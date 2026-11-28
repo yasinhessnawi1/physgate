@@ -15,7 +15,9 @@ The binary exposes no seed and no temperature, so there are two levels:
     installation check took; a token line's ``message_id``; the scratch
     ``graph_root`` of a proposal check; a review's usage ``message_id``s; a
     trajectory's seal, whose stream carries uuids and durations by design; the flag
-    cache a session's binary held, which the provider's side changes between sessions; the
+    cache a session's binary held, which the provider's side changes between sessions; a
+    spawned process's pid and start time, and its role prompt's digest and length (the prompt
+    can name the session's own directory, and a run recorded before them has none); the
     escalation decision's latency; and the first line's configuration digest,
     which is replaced by comparing the two configurations with the run id mapped.
 
@@ -69,8 +71,11 @@ DROPPED: dict[str, frozenset[str]] = {
     "decomposed": frozenset({"flag_cache"}),
     "leftover_read": frozenset({"trajectory_seal"}),
     "run_started": frozenset({"config_sha256"}),
-    # A spawned process's pid and start time are the machine's, never the same twice.
-    "session_spawned": frozenset({"pid", "started"}),
+    # A spawned process's pid and start time are the machine's, never the same twice. A role
+    # session's prompt digest and length: the prompt names the session's own directory where
+    # it is given an issued state, which no mapping reaches inside a digest; and a run recorded
+    # before they were has none, so leaving them out compares what every comparison did before.
+    "session_spawned": frozenset({"pid", "started", "prompt_sha256", "prompt_bytes"}),
 }
 #: Dropped at a path inside a line, per event kind; ``*`` stands for every item of
 #: a list. A review's message ids are random on any real API, like a token line's.

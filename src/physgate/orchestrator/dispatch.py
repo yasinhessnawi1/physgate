@@ -1803,11 +1803,17 @@ class ClaudeDispatcher:
         self._tool_environment_scan: str | None = None
         #: The last stop's leftovers, each with the end it writes once the loop has their findings.
         self._ending: list[tuple[Path, dict[str, Any], bool]] = []
+        #: Each role session's prompt as it was sent, by digest and byte length, by session id.
+        self._prompts_sent: dict[str, tuple[str, int]] = {}
         harness = harness_root()
         #: Every canary the harness's rubric promotions recorded, read once.
         self._canaries = (
             canaries(harness / KNOWLEDGE_ROOT / PROMOTIONS_NAME) if harness else frozenset()
         )
+
+    def prompt_sent(self, session_id: str) -> tuple[str, int] | None:
+        """The sha256 and byte length of the prompt role session ``session_id`` was sent."""
+        return self._prompts_sent.get(session_id)
 
     def environment(self) -> InstallFacts:
         """The installation's and the session directories' facts, taken once."""
@@ -2373,11 +2379,12 @@ class ClaudeDispatcher:
             if self._config.claude_version in TRAFFIC_ALLOWED_VERSIONS
             else None
         )
+        prompt = role_prompt(
+            request, issued_state_path(sdir) if request.issued_state is not None else None
+        )
         argv = role_argv(
             self._binary,
-            prompt=role_prompt(
-                request, issued_state_path(sdir) if request.issued_state is not None else None
-            ),
+            prompt=prompt,
             spawn_args=installed.spawn_args,
             model=request.model,
             session_id=session_id,
@@ -2388,6 +2395,10 @@ class ClaudeDispatcher:
             wrappers=contained_by,
             debug_file=debug_file,
         )
+        # Known before the spawn is told, so the loop's line of the spawn holds it: the bytes the
+        # binary is given as its prompt, never their text.
+        sent = prompt.encode()
+        self._prompts_sent[session_id] = (hashlib.sha256(sent).hexdigest(), len(sent))
         stdout = sdir / "stdout.jsonl"
         before = placeholders.snapshot(str(worktree), absent=named_in(installed, worktree))
         held: list[RootsRecord] = []

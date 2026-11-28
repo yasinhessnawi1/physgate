@@ -44,6 +44,15 @@ to that version's check record in the store ``S``, and leaves out what it flagge
 writing nothing, if the records are not every trial the design registered, once each, a
 published number lacks its record, or such a suite's version has no check record.
 
+``physgate per-role design --store S --role control --version V --tier T --trials N --seed K
+--experiment TEXT --out FILE [--arms A ...] [--label L] [--shakedown]`` writes the design that
+report requires for one tier of a version (:mod:`physgate.evaluation.per_role.design`): one
+suite, ``<role>_<tier>``, the tier's every task a harness round runs on it, the version named.
+A protected tier's design is written beneath the role's withheld root, or refused
+(``out_not_withheld``) before anything of the version is read; a practice version's only with
+``--shakedown``. It prints counts and the design's digest on one JSON line, or
+``refused_because`` with exit 1, and never names a task.
+
 The scorer's numerical libraries are the evaluation group's, which the hooks' own
 installation does not carry; so this module imports them only when a command runs, and
 the ``physgate`` command loads without them.
@@ -145,6 +154,30 @@ def add_parser(subparsers: Any) -> None:
     # A practice version's records are a shakedown's: reported only when said so.
     rep.add_argument("--shakedown", action="store_true")
     rep.set_defaults(func=_report)
+    des = commands.add_parser(
+        "design",
+        help="write the design the report requires for one tier of a store's version",
+        description=(
+            "Writes a design of one suite, the tier's whole, as the report reads it: named "
+            "<role>_<tier>, its tasks those a harness round runs on the tier in the order of "
+            "their ids' digests, the version named. A protected tier's design is written beneath "
+            "the role's withheld root only. Prints counts and the design's digest, never a task."
+        ),
+    )
+    des.add_argument("--store", type=Path, required=True)
+    des.add_argument("--role", choices=("control",), required=True)
+    des.add_argument("--version", required=True)
+    des.add_argument("--tier", choices=("visible", "validation", "held_out"), required=True)
+    des.add_argument("--trials", type=int, required=True)
+    # The bootstrap's seed and the experiment's words are the experiment's own: no default.
+    des.add_argument("--seed", type=int, required=True)
+    des.add_argument("--experiment", required=True)
+    des.add_argument("--arms", nargs="+", choices=("harness", "observe", "raw"))
+    des.add_argument("--label")
+    des.add_argument("--out", type=Path, required=True, help="the new file the design goes in")
+    # A practice version's design is a shakedown's: written only when said so.
+    des.add_argument("--shakedown", action="store_true")
+    des.set_defaults(func=_design)
 
 
 def sha256sums(root: Path) -> str:
@@ -222,6 +255,50 @@ def _report(args: argparse.Namespace) -> int:
         sys.stdout.write(text)
     else:
         args.out.write_text(text, encoding="utf-8")
+    return 0
+
+
+def _design(args: argparse.Namespace) -> int:
+    from physgate.evaluation.per_role.design import (
+        design_for,
+        out_refusal,
+        suite_name,
+        write_design,
+    )
+    from physgate.evaluation.per_role.exceptions import PerRoleError
+
+    store, out = args.store.resolve(), args.out.absolute()
+    try:
+        # Before anything of the version is read: a protected tier's design has one place.
+        refused = out_refusal(store, args.role, args.tier, out)
+        if refused is not None:
+            raise refused
+        data = design_for(
+            store,
+            args.role,
+            args.version,
+            args.tier,
+            trials=args.trials,
+            seed=args.seed,
+            experiment=args.experiment,
+            arms=tuple(args.arms or ("harness", "raw")),
+            label=args.label,
+            shakedown=args.shakedown,
+        )
+        digest = write_design(data, out)
+    except PerRoleError as exc:
+        reason = exc.context.get("refused_because", "refused")
+        print(json.dumps({"refused_because": reason, "error": str(exc)}, sort_keys=True))
+        return 1
+    (suite,) = json.loads(data)["suites"]
+    said = {
+        "suite": suite_name(args.role, args.tier),
+        "tasks": len(suite["tasks"]),
+        "arms": suite["arms"],
+        "trials": suite["trials"],
+        "design_sha256": digest,
+    }
+    print(json.dumps(said, sort_keys=True))
     return 0
 
 

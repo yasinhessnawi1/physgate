@@ -66,8 +66,10 @@ set by what is controllable, at two levels, chosen from the recorded endpoint.
     - *dropped:* `ts`, the `seconds` of a worktree removal and of the
       installation check, a token line's `message_id` and a review's usage
       `message_id`s, a proposal check's
-      scratch `graph_root`, trajectory seals, and the first line's
-      configuration digest.
+      scratch `graph_root`, trajectory seals, a spawned process's pid and
+      start time and its role prompt's digest and length (the prompt can name
+      the session's own directory, and a run recorded before them has none),
+      and the first line's configuration digest.
 - **Decisions**, for a real model. Only the decision sequence is scored: each
   planned subtask; per attempt the gate verdict and failing check (or why it was
   skipped), the review verdict, and how the attempt ended; the integration gate;

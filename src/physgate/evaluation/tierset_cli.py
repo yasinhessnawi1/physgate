@@ -101,7 +101,9 @@ version, its tasks by what a session reading them is left without, from the brie
 what a session is given now (:mod:`physgate.evaluation.tiers.issued_check`): a name of the
 scorer's the brief writes with no value, a value it calls given with none, a value the scorer
 takes by default. It prints one JSON line of counts, never a task id, a brief or a value, and
-writes nothing; a version it cannot read is one ``refused_because`` line with exit 1.
+writes nothing; a version it cannot read is one ``refused_because`` line with exit 1. Its exit is
+1 too where any tier counts a task a session is now short of
+(:data:`~physgate.evaluation.tiers.issued_check.SHORT_COUNTS`), and 0 otherwise.
 
 ``physgate tiers probe --withheld W --version V --seed N`` is the isolation probe
 (:mod:`physgate.evaluation.tiers.probe`): for each task of ``V``'s held-out tier and each
@@ -193,6 +195,14 @@ def add_parser(subparsers: Any) -> None:
     values = commands.add_parser(
         "values-check",
         help="count, for each tier of a version, the tasks that leave a session without a value",
+        description=(
+            "Prints one JSON line of counts for each tier of the version. It exits 1 when any "
+            "tier counts a task a session is now short of (symbol_without_value.issued, "
+            "given_without_value.issued, not_issuable, issued_leak_unchecked or "
+            "issued_leaks_by_kind.unread_input_or_brief above zero), and exits 0 otherwise; a "
+            "leak of the harmless kinds alone exits 0. A version it cannot read exits 1 too, "
+            "with a refused_because line in place of the counts."
+        ),
     )
     values.add_argument("--store", type=Path, required=True)
     values.add_argument("--role", required=True, choices=_ROLES)
@@ -456,7 +466,7 @@ def _launch_check(args: argparse.Namespace) -> int:
 
 def _values_check(args: argparse.Namespace) -> int:
     """The counts of one version's tasks by what they leave a session without; one JSON line."""
-    from physgate.evaluation.tiers.issued_check import ValuesCheckError, value_counts
+    from physgate.evaluation.tiers.issued_check import ValuesCheckError, short_counts, value_counts
 
     try:
         said = value_counts(args.store.resolve(), args.role, args.version)
@@ -465,7 +475,7 @@ def _values_check(args: argparse.Namespace) -> int:
         print(json.dumps({"refused_because": reason, "error": str(exc)}, sort_keys=True))
         return 1
     print(json.dumps(said, sort_keys=True))
-    return 0
+    return 1 if short_counts(said) else 0
 
 
 def _probe(args: argparse.Namespace) -> int:
