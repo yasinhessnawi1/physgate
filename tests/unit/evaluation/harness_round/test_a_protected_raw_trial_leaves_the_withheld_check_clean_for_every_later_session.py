@@ -459,9 +459,13 @@ def test_a_closed_directory_swapped_before_it_is_opened_is_never_changed_through
     elsewhere.mkdir(mode=0o500)
     elsewhere.chmod(0o500)
     walked = secured._found
+    swapped: list[bool] = []
 
     def then_swapped(top: int) -> list[Any]:
         found = walked(top)
+        if swapped:
+            return found  # swapped once, after the first walk; later walks find what is there
+        swapped.append(True)
         # Between the walk and the change, as a process left running could. Moved aside, never
         # removed, so its inode is not taken again by what is put in its place.
         closed.rename(closed.with_name("aside"))
