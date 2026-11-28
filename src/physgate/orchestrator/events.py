@@ -2249,6 +2249,20 @@ class SessionSpawned(_Event):
     session_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
     pid: Annotated[int, Field(ge=1)]
     started: NonEmptyStr
+    #: For a role session: the sha256 and byte length of its prompt as the dispatcher sent it,
+    #: never its text. Left out of a review session's spawn, of one a dispatcher that tells no
+    #: prompt spawned, and of a line written before they were recorded, so each keeps its bytes.
+    prompt_sha256: Sha256 | None = Field(default=None, exclude_if=lambda v: v is None)
+    prompt_bytes: Annotated[int, Field(ge=1)] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+
+    @model_validator(mode="after")
+    def _a_prompt_by_both_or_neither(self) -> SessionSpawned:
+        if (self.prompt_sha256 is None) != (self.prompt_bytes is None):
+            msg = "a spawned session's prompt is recorded by its digest and its length, or not"
+            raise ValueError(msg)
+        return self
 
 
 class LeftoverRead(_Event):

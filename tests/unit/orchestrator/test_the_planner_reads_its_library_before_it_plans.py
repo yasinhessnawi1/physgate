@@ -753,11 +753,12 @@ NEW_FIELDS = ("planner_library", "prompt_sha256", "prompt_bytes")
 
 
 def test_the_exact_comparison_does_not_drop_the_new_fields() -> None:
+    # Dropped everywhere, dropped for the decomposed kind, or named in a path that applies to it.
+    # Another kind may drop a field of the same name (a spawned session's prompt digest).
     dropped = set(sequence.DROPPED_EVERYWHERE)
-    for fields in sequence.DROPPED.values():
-        dropped |= fields
-    for paths in sequence.DROPPED_AT.values():
-        dropped |= {step for path in paths for step in path}
+    dropped |= sequence.DROPPED.get("decomposed", frozenset())
+    for path in sequence.DROPPED_AT.get("decomposed", ()):
+        dropped |= set(path)
     assert not dropped & set(NEW_FIELDS)
     same = {"seq": 2, "kind": "decomposed", "subtasks": 1}
     held = {

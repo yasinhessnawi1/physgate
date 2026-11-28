@@ -3,7 +3,7 @@
 **What it is given.** A tier-set store, a role and a version, the tiers to run, how many trials
 of each task, a seed base, the run parameters, a registered run root, a pristine target
 repository to clone, the hooks' installation and the price sheet's date. Nothing names a task:
-the tasks are read from the version (:func:`_version_tasks`, this module's one reader of the
+the tasks are read from the version (:func:`version_tasks`, this module's one reader of the
 store), and every place a protected task's brief, answer, score or record is written lies
 beneath the role's withheld root, which every run on the store withholds.
 
@@ -612,7 +612,7 @@ class _Version:
     canaries: frozenset[str]
 
 
-def _version_tasks(store: Path, role: Role, version: str) -> _Version:
+def version_tasks(store: Path, role: Role, version: str) -> _Version:
     """The version held to its manifest, its tasks by tier and brief, and the canaries to look for.
 
     Raises:
@@ -919,7 +919,7 @@ def _refusals(inputs: Inputs) -> tuple[_Version, frozenset[str], str]:
             # them unclean, and a resume is refused.
             msg = f"the round's output directory lies in its {name}; give it a place of its own"
             raise _refuse("out_misplaced", msg)
-    found = _version_tasks(store, role, inputs.version)
+    found = version_tasks(store, role, inputs.version)
     held = found.tasks["held_out"]
     by_digest: dict[str, list[str]] = {}
     for brief, task in held.items():

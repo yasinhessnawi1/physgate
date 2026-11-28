@@ -874,9 +874,16 @@ def run_raw(
     """
     kept = work if harness is None else harness
     made: list[tuple[int, int]] = []
-    record = run_session(issued_text(task), setup, work, cap=cap, identity=made)
+    prompt = issued_text(task)
+    record = run_session(prompt, setup, work, cap=cap, identity=made)
+    sent = prompt.encode()
     record.update(
         task=task.id,
+        # The prompt as the session was given it, by digest and length: beside the pins'
+        # ``brief_sha256``, which is the task's computed again, never these bytes. Not a pin:
+        # the pair is held to its pins exactly, and a record written before these has neither.
+        prompt_sha256=hashlib.sha256(sent).hexdigest(),
+        prompt_bytes=len(sent),
         answer=_take_answer(work / "worktree", task, kept / "answer" / task.answer.path, made),
         pins=pins(task, setup),
         # The harness run's held-out digests, which name the versions a canary in this stream

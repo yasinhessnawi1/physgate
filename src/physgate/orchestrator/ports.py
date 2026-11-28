@@ -302,6 +302,18 @@ class RecordsSpawns(Protocol):
         ...
 
 
+@runtime_checkable
+class TellsPromptsSent(Protocol):
+    """A dispatcher that tells, for a role session it spawned, the prompt that session was sent."""
+
+    def prompt_sent(self, session_id: str) -> tuple[str, int] | None:
+        """The sha256 and byte length of the prompt ``session_id`` was spawned with, if known.
+
+        Known from before the session's spawn is told, so the spawn's line can hold it.
+        """
+        ...
+
+
 #: Told a review session's id once the review's own scan of its stream showed a held-out canary,
 #: before the stream is redacted: the redaction may replace the very line the scan counted.
 ShownHook = Callable[[str], None]
