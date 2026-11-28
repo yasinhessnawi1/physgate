@@ -28,7 +28,7 @@ from pydantic import TypeAdapter, ValidationError
 from physgate.evaluation.observe import sequence
 from physgate.orchestrator import dispatch
 from physgate.orchestrator.events import Event, SessionSpawned, read_events
-from physgate.orchestrator.ports import SessionReport, SessionRequest, SpawnHook
+from physgate.orchestrator.ports import SessionReport, SessionRequest, SpawnHook, TellsPromptsSent
 
 EVENT: TypeAdapter[Event] = TypeAdapter(Event)
 #: A repair instruction with characters of more than one byte each, so the prompt's length in
@@ -42,6 +42,8 @@ def test_the_dispatcher_tells_the_prompt_it_spawned_the_binary_with_before_the_s
 ) -> None:
     run = base.Run(tmp_path, "plain")
     dispatcher = run.dispatcher(monkeypatch)
+    # The loop asks the dispatcher a run is given, which is this one, unwrapped.
+    assert isinstance(dispatcher, TellsPromptsSent)
     seen: dict[str, Any] = {}
     real_spawn = dispatch.spawn_held
 
