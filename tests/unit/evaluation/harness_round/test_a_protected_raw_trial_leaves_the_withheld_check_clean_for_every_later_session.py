@@ -41,7 +41,7 @@ from test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place i
 )
 from test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once import _installed
 
-from physgate.evaluation.baseline import secured
+from physgate.evaluation.baseline import runner, secured
 from physgate.evaluation.baseline.runner import BaselineError, RunSet, run_baseline
 from physgate.evaluation.baseline.secured import CLEARED
 from physgate.evaluation.harness_round import ROUND_RECORD, RoundError, run_round
@@ -375,6 +375,22 @@ def test_a_harness_trial_halted_on_an_incident_gives_no_figure_and_its_pair_a_ce
     with pytest.raises(PerRoleError, match="incident"):
         harness_total(Path(first["run_dir"]))
     assert summary.get("no_figure") == {"visible": 1}
+    # The raw pairs: the clean trial's capped at its own total, the halted one's by the cell's
+    # rule, at the same task's other figure.
+    raw = _raw(rig, _cell_runs(rig), StandInArm())
+    assert not isinstance(raw, BaselineError), raw.context
+    caps = {
+        json.loads(c.read_bytes())["rule"]: json.loads(c.read_bytes())["cap"]
+        for c in (rig.root / "raw").glob("work/*/harness/cap.json")
+    }
+    assert caps == {"pair": second["harness_total"], "task_largest": second["harness_total"]}
+
+
+def _cell_runs(rig: Rig) -> RunSet:
+    runs = RunSet.model_validate_json(next((rig.root / "out").glob("**/*runs.json")).read_bytes())
+    for entry in runs.trials:
+        _installed(Path(entry.run_dir))
+    return runs
 
 
 def test_a_cell_whose_every_trial_halted_on_an_incident_gives_no_cap(rig: Rig) -> None:
@@ -385,6 +401,44 @@ def test_a_cell_whose_every_trial_halted_on_an_incident_gives_no_cap(rig: Rig) -
     assert [x["no_figure"]["because"] for x in _assembled(rig)] == ["incident", "incident"]
     assert status == "done_without_caps", summary
     assert summary.get("no_figure") == {"visible": 2}
+    # The baseline has nothing to cap either raw trial at: it refuses before any session.
+    arm = StandInArm()
+    raw = _raw(rig, _cell_runs(rig), arm)
+    assert isinstance(raw, BaselineError), "a raw trial ran with no cap the rule could give"
+    assert raw.context["refused_because"] == "no_cap_in_the_cell", raw.context
+    assert arm.calls == []
+
+
+def test_a_round_killed_inside_the_check_after_the_move_makes_it_on_its_resume(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _first_place(rig)
+    planted = withheld_root(rig.made.store, "control") / "planted"
+
+    def leave(work: Path, _harness: Path) -> None:
+        _client_tree(work)
+        planted.mkdir()
+        (planted / "x").symlink_to(work)
+
+    checks = runner._withheld_clean
+
+    def killed(_trial: Any, _held: Any) -> None:  # noqa: ANN401
+        raise Killed
+
+    monkeypatch.setattr(runner, "_withheld_clean", killed)
+    with pytest.raises(Killed):
+        _raw(rig, runs, StandInArm(left=leave))
+    # Killed once the trial was withheld, before the check passed: its record of work is there.
+    assert _trial(rig).is_dir()
+    monkeypatch.setattr(runner, "_withheld_clean", checks)
+    raw = _raw(rig, runs, StandInArm(), resume=True)
+    assert isinstance(raw, BaselineError), "the resume went on with the check never made"
+    assert raw.context["refused_because"] == "withheld_file_unsure", raw.context
+    assert [x["because"] for x in _ledger(rig) if x["kind"] == "stopped"] == [
+        "withheld_file_unsure"
+    ]
+    after = _next_place(rig)
+    assert isinstance(after, RoundError) and after.context["refused_because"] == "work_left"
 
 
 def test_a_clearing_a_kill_cut_short_is_finished_and_its_record_added_to(

@@ -340,8 +340,8 @@
   {
     "name": "a_secure_stop_is_named_as_a_failed_move",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "                    \"because\": because if because in SECURE_STOPS else \"move\",\n",
-    "new": "                    \"because\": \"move\",\n",
+    "old": "                \"because\": because if because in SECURE_STOPS else \"move\",\n",
+    "new": "                \"because\": \"move\",\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
     ],
@@ -420,6 +420,32 @@
     "file": "src/physgate/evaluation/harness_round.py",
     "old": "        return \"incident\"\n",
     "new": "        return \"no_role_session\"\n",
+    "tests": [
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+      "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_resume_after_a_kill_in_the_check_skips_it",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "    if held.protected_root_of(trial) is not None and os.path.lexists(working):\n",
+    "new": "    if False:\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
     ],

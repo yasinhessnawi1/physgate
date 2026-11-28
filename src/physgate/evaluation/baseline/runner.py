@@ -2665,7 +2665,10 @@ def _move_if_left(trial: Planned, held: _Round, session: int) -> None:
 
     The ledger named the step before the move began. Where the place still lies in the work
     root the move had not ended: what a copy across filesystems made at the destination is
-    removed (the place is whole until the copy is), and the move is made again.
+    removed (the place is whole until the copy is), and the move is made again. Where a
+    protected trial was withheld and its record of work is still there, the kill came before the
+    check that follows the move had passed: it is made now (:func:`_withheld_clean`), before the
+    record goes.
     """
     index = trial.index
     place, working = held.place(index, session), held.working(index, session)
@@ -2674,8 +2677,14 @@ def _move_if_left(trial: Planned, held: _Round, session: int) -> None:
         if held.protected_root_of(trial) is None and os.path.lexists(kept):
             shutil.rmtree(kept)
         _move_or_stop(trial, held, session, place, working)
-    else:
-        working.unlink(missing_ok=True)
+        return
+    if held.protected_root_of(trial) is not None and os.path.lexists(working):
+        try:
+            _withheld_clean(trial, held)
+        except BaselineError as exc:
+            _name_the_stop(trial, held, session, exc)
+            raise
+    working.unlink(missing_ok=True)
 
 
 def _clear_unstarted(trial: Planned, held: _Round, session: int) -> None:
@@ -2735,19 +2744,24 @@ def _move_or_stop(
             checked=None if protected is None else (lambda: _withheld_clean(trial, held)),
         )
     except BaselineError as exc:
-        because = exc.context.get("refused_because")
-        if held.ledger.stopped(trial.index) is None:
-            held.ledger.add(
-                {
-                    "kind": "stopped",
-                    "index": trial.index,
-                    "session": session,
-                    "because": because if because in SECURE_STOPS else "move",
-                }
-            )
-        exc.context.setdefault("entry", str(trial.index))
-        exc.context["session_started"] = "true"
+        _name_the_stop(trial, held, session, exc)
         raise
+
+
+def _name_the_stop(trial: Planned, held: _Round, session: int, exc: BaselineError) -> None:
+    """Name a failed move, or a check after it, as the entry's stop on the ledger, once."""
+    because = exc.context.get("refused_because")
+    if held.ledger.stopped(trial.index) is None:
+        held.ledger.add(
+            {
+                "kind": "stopped",
+                "index": trial.index,
+                "session": session,
+                "because": because if because in SECURE_STOPS else "move",
+            }
+        )
+    exc.context.setdefault("entry", str(trial.index))
+    exc.context["session_started"] = "true"
 
 
 def _withheld_clean(trial: Planned, held: _Round) -> None:
