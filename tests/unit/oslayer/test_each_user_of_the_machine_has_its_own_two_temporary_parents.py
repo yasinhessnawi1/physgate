@@ -16,6 +16,7 @@ own a folder as another.
 from __future__ import annotations
 
 import os
+import secrets
 import shutil
 from pathlib import Path
 
@@ -162,7 +163,7 @@ def test_a_name_already_there_is_never_taken(base: Path, monkeypatch: pytest.Mon
     taken = _stand_in(parent / ("a" * digits))
     before = _listing(taken)
     names = iter(["a" * 10, "b" * 10])
-    monkeypatch.setattr(session_temp.secrets, "token_hex", lambda _n: next(names))
+    monkeypatch.setattr(secrets, "token_hex", lambda _n: next(names))
     try:
         made: Path | None = session_temp.make_session_temp()
     except OSError:
