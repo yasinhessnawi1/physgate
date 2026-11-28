@@ -189,7 +189,9 @@
       "tests/unit/oslayer/test_each_user_of_the_machine_has_its_own_two_temporary_parents.py",
       "tests/unit/hooks/test_a_parent_as_named_before_each_user_had_its_own_is_refused_to_every_session.py"
     ],
-    "data": [],
+    "data": [
+      "tests/unit/hooks/hook_helpers.py"
+    ],
     "paths": [
       "knowledge"
     ]
