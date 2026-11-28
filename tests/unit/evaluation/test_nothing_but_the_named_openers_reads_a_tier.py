@@ -89,7 +89,7 @@ NAMED: dict[str, str] = {
     # The gatherer: a cell's records for the report, held to the version's practice mark.
     "physgate.evaluation.baseline.gather:gather": "the version a cell is gathered on",
     # The harness round: each task's brief written for its trial, found again by its digest.
-    "physgate.evaluation.harness_round:_version_tasks": "the tasks a harness round runs",
+    "physgate.evaluation.harness_round:version_tasks": "the tasks a harness round runs",
 }
 
 

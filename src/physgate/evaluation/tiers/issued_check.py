@@ -305,4 +305,44 @@ def value_counts(store: Path, role: Role, version: str) -> dict[str, Any]:
     return {"role": role, "version": version, "tiers": tiers}
 
 
-__all__ = ["LEAK_KINDS", "TIERS", "ValuesCheckError", "value_counts"]
+#: The counts of a tier that leave a session short of what its task is scored on, as a session
+#: is given the task now, each by its place in the check's line: a name of the scorer's the
+#: issued text gives no value; a value the brief calls given that the issued text does not give;
+#: a task no session can be given; a task whose leak could not be checked; and a task whose
+#: issued text holds a number of its reference in an input the scorer does not read, or in the
+#: brief. A count of the brief alone is what a session was given before, and a leak of the
+#: harmless kinds (a plant's own number, a digit of a name, a unit or a power) is no give-away.
+SHORT_COUNTS: tuple[tuple[str, ...], ...] = (
+    ("symbol_without_value", "issued"),
+    ("given_without_value", "issued"),
+    ("not_issuable",),
+    ("issued_leak_unchecked",),
+    ("issued_leaks_by_kind", "unread_input_or_brief"),
+)
+
+
+def short_counts(said: dict[str, Any]) -> list[str]:
+    """Each count of :data:`SHORT_COUNTS` above zero in a tier of ``said``, as ``tier.place``.
+
+    ``said`` is what :func:`value_counts` returns; an empty list is a version a session is
+    given whole.
+    """
+    found: list[str] = []
+    for tier, counts in said["tiers"].items():
+        for path in SHORT_COUNTS:
+            value: Any = counts
+            for key in path:
+                value = value[key]
+            if value > 0:
+                found.append(".".join((tier, *path)))
+    return found
+
+
+__all__ = [
+    "LEAK_KINDS",
+    "SHORT_COUNTS",
+    "TIERS",
+    "ValuesCheckError",
+    "short_counts",
+    "value_counts",
+]
