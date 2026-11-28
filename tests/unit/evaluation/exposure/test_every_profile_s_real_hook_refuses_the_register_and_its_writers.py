@@ -27,9 +27,10 @@ from physgate.hooks.paths import HELD_OUT_READERS_REFUSED
 from physgate.hooks.reasons import HELD_OUT_REASON
 from physgate.hooks.registry import REGISTRY
 from physgate.hooks.settings import PROFILE_TOOLS, InstallRequest, install
+from physgate.oslayer.session_temp import session_temps_root
 
 SESSION = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
-OWN_TEMP = "/var/tmp/pgs/0123456789"
+OWN_TEMP = f"{session_temps_root()}/0123456789"
 LOGS = ("register.jsonl", "register.head", "run-roots.jsonl", "run-roots.head")
 
 

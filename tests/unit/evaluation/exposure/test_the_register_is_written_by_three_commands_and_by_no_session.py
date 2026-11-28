@@ -39,6 +39,7 @@ from physgate.hooks import paths, shell_paths
 from physgate.hooks.settings import InstallRequest, build_config, current_installation
 from physgate.hooks.shell import parse
 from physgate.oslayer.policy import sandbox_policy
+from physgate.oslayer.session_temp import session_temps_root
 
 EXPOSURE = "physgate.evaluation.tiers.exposure"
 
@@ -358,7 +359,7 @@ def test_a_role_session_of_a_run_on_the_store_cannot_read_or_write_the_register_
     config = _role_config(base, made)
     wt = str(base / "wt")
     policy = sandbox_policy(
-        config, home=str(base / "outside" / "home"), temp_dir="/var/tmp/pgs/0123456789"
+        config, home=str(base / "outside" / "home"), temp_dir=f"{session_temps_root()}/0123456789"
     )
     filesystem = policy.settings["sandbox"]["filesystem"]
     withheld = withheld_root(made.store, "control")

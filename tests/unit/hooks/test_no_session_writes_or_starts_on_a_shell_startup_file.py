@@ -34,7 +34,7 @@ from physgate.hooks.config import HookInput, SessionConfig
 from physgate.hooks.registry import REGISTRY
 from physgate.hooks.settings import InstallRequest, build_config, current_installation, install
 from physgate.oslayer.policy import sandbox_policy
-from physgate.oslayer.session_temp import make_session_temp
+from physgate.oslayer.session_temp import make_session_temp, session_temps_root
 
 ZSH = (".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout")
 #: What zsh reads in place of each when it lies beside it and is the newer.
@@ -94,7 +94,7 @@ def test_a_startup_file_in_the_home_is_refused_on_every_route(
         "tool_input": {"file_path": target, "old_string": "a", "new_string": "b"},
     }
     filesystem = sandbox_policy(
-        config, home=str(home), temp_dir="/var/tmp/pgs/0123456789"
+        config, home=str(home), temp_dir=f"{session_temps_root()}/0123456789"
     ).settings["sandbox"]["filesystem"]
     watched = [r.watch for r in config.protected_roots if r.path == target]
     routes = {
@@ -140,7 +140,7 @@ def test_the_home_itself_stays_writable_and_an_ordinary_file_there_is_no_root(
         shell_paths, config, tool_name="Bash", tool_input={"command": f"echo x > {ordinary}"}
     )
     filesystem = sandbox_policy(
-        config, home=str(home), temp_dir="/var/tmp/pgs/0123456789"
+        config, home=str(home), temp_dir=f"{session_temps_root()}/0123456789"
     ).settings["sandbox"]["filesystem"]
     assert str(home) in filesystem["allowWrite"]
     assert str(home) not in filesystem["denyWrite"]
@@ -236,7 +236,7 @@ def test_each_held_directory_is_write_denied_as_it_stands(
     home = Path(request.user_home)
     config = build_config(request, current_installation())
     filesystem = sandbox_policy(
-        config, home=str(home), temp_dir="/var/tmp/pgs/0123456789"
+        config, home=str(home), temp_dir=f"{session_temps_root()}/0123456789"
     ).settings["sandbox"]["filesystem"]
     for name in HELD:
         assert (home / name).is_dir(), name

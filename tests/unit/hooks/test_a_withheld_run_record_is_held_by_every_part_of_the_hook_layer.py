@@ -20,6 +20,7 @@ from physgate.hooks import paths, sentinel
 from physgate.hooks.config import HookInput, SessionConfig
 from physgate.hooks.settings import InstallRequest, build_config
 from physgate.hooks.settings import current_installation as installation
+from physgate.oslayer.session_temp import session_temps_root
 
 CANARY = "cd" * 16
 #: What the refusal of a withheld record says it is: the words a session is told.
@@ -71,7 +72,12 @@ def test_the_installer_command_withholds_the_record_it_is_told(
             *("--state-dir", str(outside / "state"), "--target", str(outside / "session")),
             *("--claude-config-dir", str(outside / "config"), "--user-home", str(outside / "home")),
             *("--ceiling", "1000", "--withheld", str(record)),
-            *("--sessions-root", str(outside / "sessions"), "--temp", "/var/tmp/pgs/0123456789"),
+            *(
+                "--sessions-root",
+                str(outside / "sessions"),
+                "--temp",
+                f"{session_temps_root()}/0123456789",
+            ),
         ]
     )
     assert args.func(args) == 0

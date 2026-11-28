@@ -19,6 +19,7 @@ from loop_fakes import Rig, plan
 from physgate.hooks.registry import REGISTRY
 from physgate.hooks.settings import InstallRequest, install
 from physgate.orchestrator.dispatch import HELD_RECORDS
+from physgate.oslayer.session_temp import session_temps_root
 
 #: The installation a resume's check runs from: this interpreter's environment, where the
 #: hooks the tests install come from.
@@ -64,7 +65,7 @@ def sentinel_installed(sdir: Path, protected: Path) -> None:
             # The run's held records, compared as the dispatcher's installer has them compared.
             extra_protected_record=tuple(str(sdir.parent.parent / n) for n in HELD_RECORDS),
             sessions_root=str(sdir.parent),
-            temp_dir="/var/tmp/pgs/0123456789",
+            temp_dir=f"{session_temps_root()}/0123456789",
         ),
         REGISTRY,
     )

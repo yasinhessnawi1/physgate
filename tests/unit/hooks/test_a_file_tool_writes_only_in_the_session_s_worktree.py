@@ -52,7 +52,9 @@ from physgate.orchestrator.credentials import Credential  # noqa: E402
 from physgate.orchestrator.dispatch import harness_protection, place_apart  # noqa: E402
 from physgate.orchestrator.merge import RunGit  # noqa: E402
 from physgate.orchestrator.ports import SessionRequest  # noqa: E402
+from physgate.oslayer.harness_temp import harness_temps_root  # noqa: E402
 from physgate.oslayer.probe import Absent, shared_temp_dirs  # noqa: E402
+from physgate.oslayer.session_temp import session_temps_root  # noqa: E402
 
 try:
     from physgate.orchestrator import left_out
@@ -65,8 +67,8 @@ pytestmark = pytest.mark.machine_temps
 SID = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
 REVIEW_ID = "7d0c5e1a-3b2f-4c6d-8e9f-0a1b2c3d4e5f"
 #: Named to the installer, never made: the session's own temporary directory and another's.
-OWN_TEMP = Path("/var/tmp/pgs/0123456789")
-OTHER_TEMP = Path("/var/tmp/pgs/ffffffffff")
+OWN_TEMP = Path(f"{session_temps_root()}/0123456789")
+OTHER_TEMP = Path(f"{session_temps_root()}/ffffffffff")
 WRITERS = ("Write", "Edit", "NotebookEdit")
 GIT_ENV = {
     "PATH": "/usr/bin:/bin",
@@ -568,7 +570,7 @@ def outside_targets(s: SimpleNamespace) -> list[tuple[str, str, dict[str, str]]]
         ),
         (
             "the place the harness keeps its own temporary files",
-            "/var/tmp/pgh/0123456789/physgate-git-store-x/config",
+            f"{harness_temps_root()}/0123456789/physgate-git-store-x/config",
             {k: HARNESS_TEMPS for k in (*ROLE, *RAW)},
         ),
         (

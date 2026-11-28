@@ -27,6 +27,7 @@ from physgate.hooks import paths, shell_paths, tools
 from physgate.hooks.config import HookInput, SessionConfig
 from physgate.hooks.settings import InstallRequest, build_config, current_installation
 from physgate.oslayer.policy import EVERY_ENTRY, sandbox_policy
+from physgate.oslayer.session_temp import session_temps_root
 
 #: Each kind of root, as a file beneath it, relative to the request's base directory.
 FILES = {
@@ -216,7 +217,9 @@ def _row(base: Path, config: SessionConfig, profile: str, path: str) -> str:
             _decide(shell_paths, config, wt, **bash, tool_input={"command": f"echo x > {path}"}),
         ]
         fs = sandbox_policy(
-            config, home=str(base / "outside" / "home"), temp_dir="/var/tmp/pgs/0123456789"
+            config,
+            home=str(base / "outside" / "home"),
+            temp_dir=f"{session_temps_root()}/0123456789",
         )
         filesystem = fs.settings["sandbox"]["filesystem"]
         cells += [_under(path, filesystem["denyRead"]), _under(path, filesystem["denyWrite"])]

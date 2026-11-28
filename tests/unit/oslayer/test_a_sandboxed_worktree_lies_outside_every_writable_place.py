@@ -23,8 +23,9 @@ from physgate.hooks.registry import REGISTRY
 from physgate.hooks.settings import InstallRequest, install
 from physgate.oslayer.placement import machine_writable, placement_refusal
 from physgate.oslayer.probe import claude_temp_dirs, shared_temp_dirs
+from physgate.oslayer.session_temp import session_temps_root
 
-TEMP = "/var/tmp/pgs/0123456789"
+TEMP = f"{session_temps_root()}/0123456789"
 
 
 def _request(root: Path, worktree: Path, *, profile: Profile = "role") -> InstallRequest:

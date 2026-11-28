@@ -28,6 +28,7 @@ from physgate.hooks.settings import InstallRequest, build_config
 from physgate.hooks.settings import current_installation as installation
 from physgate.hooks.shell import parse
 from physgate.oslayer.policy import sandbox_policy
+from physgate.oslayer.session_temp import session_temps_root
 
 CANARY = "cd" * 16
 #: The held-out stand-in's bytes: nothing else in the tree holds them.
@@ -128,7 +129,7 @@ def test_the_os_layer_denies_every_read_of_the_state_directory(root: Path, profi
     config = _started(root, profile)
     (pack, *_) = _packs(config)
     home = str(root / "run" / "sessions" / SESSION / "home")
-    policy = sandbox_policy(config, home=home, temp_dir="/var/tmp/pgs/0123456789")
+    policy = sandbox_policy(config, home=home, temp_dir=f"{session_temps_root()}/0123456789")
     deny = policy.settings["sandbox"]["filesystem"]["denyRead"]
     allow = policy.settings["sandbox"]["filesystem"]["allowRead"]
 
