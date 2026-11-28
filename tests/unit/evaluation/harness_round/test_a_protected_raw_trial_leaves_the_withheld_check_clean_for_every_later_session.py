@@ -462,8 +462,9 @@ def test_a_closed_directory_swapped_before_it_is_opened_is_never_changed_through
 
     def then_swapped(top: int) -> list[Any]:
         found = walked(top)
-        # Between the walk and the change, as a process left running could.
-        closed.rmdir()
+        # Between the walk and the change, as a process left running could. Moved aside, never
+        # removed, so its inode is not taken again by what is put in its place.
+        closed.rename(closed.with_name("aside"))
         if swapped_for == "another directory":
             closed.mkdir(mode=0o500)
             closed.chmod(0o500)
@@ -478,6 +479,7 @@ def test_a_closed_directory_swapped_before_it_is_opened_is_never_changed_through
     if swapped_for == "another directory":
         assert stat.S_IMODE(os.lstat(closed).st_mode) == 0o500
     elsewhere.chmod(0o700)
+    closed.with_name("aside").chmod(0o700)
     if not closed.is_symlink():
         closed.chmod(0o700)
 

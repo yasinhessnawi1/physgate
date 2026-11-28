@@ -10,13 +10,13 @@ setup it is given, so a pair differs only where a row makes it differ.
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import os
 import shutil
 import sys
 import tempfile
-import weakref
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -594,7 +594,7 @@ class StandInArm:
     #: Per call: what the tripwire found over the roots the session is installed with, at its
     #: start, each problem as its path and what was found there.
     surveyed: list[list[tuple[str, str]]] = field(default_factory=list)
-    #: Where the recorded tool environment lies; ``None``: a directory of the arm's own.
+    #: Where the recorded tool environment lies; ``None``: the process's own (``_shared_tools``).
     tools: Path | None = None
 
     def __call__(
@@ -676,11 +676,24 @@ class StandInArm:
 
     def _tools(self) -> ToolEnvironment:
         if self.tools is None:
-            # Outside the store, as a provisioned environment lies: a directory of the arm's own,
-            # removed with it (a link left to it is a link all the same).
-            self.tools = Path(tempfile.mkdtemp(prefix="stand-in-toolenv-")) / "env"
-            weakref.finalize(self, shutil.rmtree, self.tools.parent, True)
+            self.tools = _shared_tools()
         return stand_in_tools(self.tools)
+
+
+_TOOLS: list[Path] = []
+
+
+def _shared_tools() -> Path:
+    """The process's stand-in tool environment: outside every store, as a provisioned one lies.
+
+    One per process, kept until it exits, so a link a session's place holds to it leads to it
+    wherever a row copies that place.
+    """
+    if not _TOOLS:
+        made = Path(tempfile.mkdtemp(prefix="stand-in-toolenv-"))
+        atexit.register(shutil.rmtree, made, True)
+        _TOOLS.append(made / "env")
+    return _TOOLS[0]
 
 
 #: A session window's reset in the stand-in refusal: 1:20pm in Oslo on 13 November 2026.
