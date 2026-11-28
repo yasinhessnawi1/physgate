@@ -155,3 +155,21 @@ def test_a_line_with_the_digest_or_the_length_alone_is_refused(half: dict[str, A
 
 def test_the_exact_comparison_leaves_the_prompt_s_digest_and_length_out() -> None:
     assert {"prompt_sha256", "prompt_bytes"} <= sequence.DROPPED["session_spawned"]
+
+
+def test_a_spawn_line_differing_in_its_prompt_alone_does_not_diverge_a_decomposed_one_does(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "run.json").write_text(json.dumps({"run_id": "run-x"}))
+    (tmp_path / "events.jsonl").write_text("")
+    view = sequence.RunView(tmp_path)
+
+    def parted(kind: str) -> sequence.Divergence | None:
+        base = {"seq": 3, "kind": kind}
+        a = view.line({**base, "prompt_sha256": "a" * 64, "prompt_bytes": 10})
+        b = view.line({**base, "prompt_sha256": "b" * 64, "prompt_bytes": 11})
+        return sequence.first_divergence("events", [a], [b])
+
+    assert parted("session_spawned") is None
+    found = parted("decomposed")
+    assert found is not None and found.field == "prompt_bytes"

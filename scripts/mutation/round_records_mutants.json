@@ -231,6 +231,21 @@
     ]
   },
   {
+    "name": "decomposed_drops_the_prompt_digest",
+    "file": "src/physgate/evaluation/observe/sequence.py",
+    "old": "    \"decomposed\": frozenset({\"flag_cache\"}),\n",
+    "new": "    \"decomposed\": frozenset({\"flag_cache\", \"prompt_sha256\", \"prompt_bytes\"}),\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_role_session_s_spawn_line_holds_the_digest_and_length_of_its_prompt_as_sent.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
     "name": "design_of_a_protected_tier_written_anywhere",
     "file": "src/physgate/evaluation/per_role/design.py",
     "old": "    if tier in PROTECTED_TIERS:\n",

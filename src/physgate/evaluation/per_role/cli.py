@@ -161,7 +161,8 @@ def add_parser(subparsers: Any) -> None:
             "Writes a design of one suite, the tier's whole, as the report reads it: named "
             "<role>_<tier>, its tasks those a harness round runs on the tier in the order of "
             "their ids' digests, the version named. A protected tier's design is written beneath "
-            "the role's withheld root only. Prints counts and the design's digest, never a task."
+            "the role's withheld root only. Prints counts and the design's digest, never a task. "
+            "It does not check exposure."
         ),
     )
     des.add_argument("--store", type=Path, required=True)

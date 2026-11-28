@@ -88,12 +88,12 @@ def design_for(
         PerRoleError: the version cannot be read as a harness round reads it, for the reason
             it names (the tier at most, never a task).
     """
-    from physgate.evaluation.harness_round import _version_tasks
+    from physgate.evaluation.harness_round import version_tasks
     from physgate.evaluation.tiers.manifest import VERSION_NAME, practice_refusal
 
     if not VERSION_NAME.fullmatch(version):
         raise _refuse("version_unknown", "a version is named by its 64 hex digits")
-    found = _version_tasks(store, role, version)
+    found = version_tasks(store, role, version)
     practice = practice_refusal(found.manifest, shakedown=shakedown)
     if practice is not None:
         raise _refuse(practice[0], practice[1])
