@@ -53,7 +53,7 @@ from physgate.evaluation.tiers import exposure
 from physgate.evaluation.tiers.store import PLACE, withheld_root
 from physgate.evaluation.tiers.task import Task
 from physgate.hooks import withheld
-from physgate.orchestrator.events import read_events
+from physgate.orchestrator.events import Incident, read_events
 from physgate.orchestrator.run_config import load_run_config
 from physgate.orchestrator.tool_environment import wire_session
 
@@ -80,9 +80,9 @@ def _unsure(rig: Rig) -> list[tuple[str, str]]:
 
 def _incidents(rig: Rig) -> list[str]:
     """Every incident's cause in every harness run of the run root."""
-    causes = []
+    causes: list[str] = []
     for log in sorted(rig.run_root.glob("**/events.jsonl")):
-        causes += [e.cause for e in read_events(log) if e.kind == "incident"]  # type: ignore[attr-defined]
+        causes += [str(e.cause) for e in read_events(log) if isinstance(e, Incident)]
     return causes
 
 
