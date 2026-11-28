@@ -209,13 +209,14 @@ def test_what_a_session_made_itself_deep_in_its_place_is_cleared_and_recorded(ri
         expected.add((f"{deep}/s", "socket"))
     assert expected <= found, sorted(expected - found)
     assert {e["target"] for e in _cleared(trial) if e["path"] == f"{deep}/root"} == {"/"}
-    # What a file with another name held stays, each name a file of its own; the user's file
-    # elsewhere has its one name again.
+    # Every name of a file with another name goes, never copied; the user's file elsewhere has
+    # its one name again, and what it holds untouched.
     here = trial / deep
-    assert [(here / n).read_text() for n in ("one.txt", "two.txt")] == ["one\n", "one\n"]
-    assert (here / "outside.txt").read_text() == outside.read_text()
+    assert {e["names"] for e in _cleared(trial) if e["kind"] == "other_names"} == {2}
     assert os.stat(outside).st_nlink == 1
-    assert not any(os.path.lexists(here / n) for n in ("root", "gone", "pipe", "s"))
+    assert outside.read_text() == "a file of the user's elsewhere\n"
+    gone = ("root", "gone", "pipe", "s", "one.txt", "two.txt", "outside.txt")
+    assert not any(os.path.lexists(here / n) for n in gone)
     assert (
         trial / PLACE / "session" / "home" / "unsearchable" / "kept.txt"
     ).read_text() == "kept\n"
@@ -408,6 +409,7 @@ def test_a_clearing_a_kill_cut_short_is_finished_and_its_record_added_to(
     with pytest.raises(Killed):
         secured.clear_for_withholding(trial, record)
     # Written whole before the first change: every entry the pass found, one of them gone.
+    assert record.is_file(), "the first change was made before anything was recorded"
     assert [e["path"] for e in _cleared(trial)] == [f"{PLACE}/session/bin/{p}" for p in PROGRAMS]
     assert len(list((trial / PLACE / "session" / "bin").iterdir())) == len(PROGRAMS) - 1
     monkeypatch.setattr(secured, "_act", acted)
@@ -437,3 +439,76 @@ def test_a_place_the_clearing_cannot_walk_whole_stops_the_round_before_it_is_mov
     # Left where it ran, in the work root, with its record of work: never withheld so.
     assert not list(_baseline(rig).glob(f"*/*/{PLACE}"))
     assert list(rig.made.store.glob(f"control/work/*/{PLACE}/session/bin"))
+
+
+def _closed_tree(tmp_path: Path) -> tuple[Path, Path]:
+    trial = tmp_path / "trial"
+    closed = trial / PLACE / "worktree" / "closed"
+    closed.mkdir(parents=True)
+    (trial / "harness").mkdir()
+    closed.chmod(0o000)
+    return trial, closed
+
+
+@pytest.mark.parametrize("swapped_for", ["a link to a directory elsewhere", "another directory"])
+def test_a_closed_directory_swapped_before_it_is_opened_is_never_changed_through_its_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, swapped_for: str
+) -> None:
+    trial, closed = _closed_tree(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir(mode=0o500)
+    elsewhere.chmod(0o500)
+    walked = secured._found
+
+    def then_swapped(top: int) -> list[Any]:
+        found = walked(top)
+        # Between the walk and the change, as a process left running could.
+        closed.rmdir()
+        if swapped_for == "another directory":
+            closed.mkdir(mode=0o500)
+            closed.chmod(0o500)
+        else:
+            closed.symlink_to(elsewhere)
+        return found
+
+    monkeypatch.setattr(secured, "_found", then_swapped)
+    with pytest.raises(secured.PlaceNotCleared):
+        secured.clear_for_withholding(trial, trial / "harness" / CLEARED)
+    assert stat.S_IMODE(os.stat(elsewhere).st_mode) == 0o500
+    if swapped_for == "another directory":
+        assert stat.S_IMODE(os.lstat(closed).st_mode) == 0o500
+    elsewhere.chmod(0o700)
+    if not closed.is_symlink():
+        closed.chmod(0o700)
+
+
+@pytest.mark.parametrize("mode", [0o000, 0o300, 0o500, 0o600])
+def test_a_directory_closed_to_its_owner_is_opened_through_itself(
+    tmp_path: Path, mode: int
+) -> None:
+    trial, closed = _closed_tree(tmp_path)
+    (closed.parent / "inside").mkdir()
+    closed.chmod(0o700)
+    (closed / "link").symlink_to(tmp_path)
+    closed.chmod(mode)
+    assert secured.clear_for_withholding(trial, trial / "harness" / CLEARED) == 2
+    assert stat.S_IMODE(os.lstat(closed).st_mode) == mode | 0o700
+    assert [e["kind"] for e in _cleared(trial)] == ["directory_closed", "link"]
+    assert withheld.survey_found([str(trial)])[1] == []
+
+
+def test_a_sparse_file_with_another_name_is_removed_never_copied(tmp_path: Path) -> None:
+    trial = tmp_path / "trial"
+    here = trial / PLACE / "worktree"
+    here.mkdir(parents=True)
+    (trial / "harness").mkdir()
+    with (here / "big").open("wb") as made:
+        made.truncate(1 << 40)  # a terabyte that holds nothing
+    os.link(here / "big", here / "same")
+    assert secured.clear_for_withholding(trial, trial / "harness" / CLEARED) == 2
+    assert sorted(here.iterdir()) == []
+    assert [(e["path"], e["names"]) for e in _cleared(trial)] == [
+        (f"{PLACE}/worktree/big", 2),
+        (f"{PLACE}/worktree/same", 2),
+    ]
+    assert withheld.survey_found([str(trial)])[1] == []

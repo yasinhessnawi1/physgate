@@ -14,10 +14,13 @@ had:
 
 - an entry that is neither a directory nor a regular file (a link, to a file or to a directory,
   a pipe, a socket, a device) is removed, never followed; a link's target is recorded as text;
-- a regular file with another name, here or anywhere else, is replaced by a copy of itself with
-  one name, so what it held stays; one that cannot be read is removed;
+- a regular file with another name, here or anywhere else, has that name removed, with how
+  many names it had: never copied, so no file a session shaped (a sparse one, say) costs the
+  harness more than its removal; every name of such a file found in the place goes, the walk
+  having found them all before anything is removed, whatever their order;
 - a directory its owner cannot list or search is opened to its owner (``u+rwx``), its mode as
-  found recorded.
+  found recorded: the directory itself, held by a descriptor opened without following a link
+  and held to the device and inode the walk found, never a path that may lead elsewhere since.
 
 Every name is reached through directory descriptors, no link followed at any step, as the
 tripwire reaches them. The record is written, and synced, before anything is changed, and a
@@ -55,7 +58,8 @@ OTHER_NAMES = "other_names"
 MOST_PASSES = 64
 #: The bits a directory's owner needs for the tripwire to list it and look at what it holds.
 _OWNER_ALL = stat.S_IRWXU
-_COPY_CHUNK = 1 << 20
+#: A descriptor naming a directory without reading it (Linux): opened with no permission on it.
+_PATH_ONLY = getattr(os, "O_PATH", 0)
 
 
 class PlaceNotCleared(Exception):  # noqa: N818 - named for what is left, as the runner says it
@@ -72,8 +76,8 @@ class _Entry:
     target: str | None = None
     names: int | None = None
     mode: str | None = None
-    #: For a file with other names: whether a copy of it is kept (it can be read) or not.
-    kept: bool | None = None
+    #: A closed directory's device and inode as the walk found it; never recorded.
+    identity: tuple[int, int] | None = None
 
     @property
     def path(self) -> str:
@@ -81,7 +85,7 @@ class _Entry:
 
     def recorded(self) -> dict[str, Any]:
         line: dict[str, Any] = {"path": self.path, "kind": self.kind}
-        for key in ("target", "names", "mode", "kept"):
+        for key in ("target", "names", "mode"):
             value = getattr(self, key)
             if value is not None:
                 line[key] = value
@@ -143,7 +147,8 @@ def _found(top: int) -> list[_Entry]:
             if stat.S_ISDIR(info.st_mode):
                 if info.st_mode & _OWNER_ALL != _OWNER_ALL:
                     mode = oct(stat.S_IMODE(info.st_mode))
-                    found.append(_Entry(parts, name, CLOSED, mode=mode))
+                    held = (info.st_dev, info.st_ino)
+                    found.append(_Entry(parts, name, CLOSED, mode=mode, identity=held))
                     continue
                 child = os.open(name, _DIRECTORY, dir_fd=fd)
                 try:
@@ -155,8 +160,7 @@ def _found(top: int) -> list[_Entry]:
                 target = os.readlink(name, dir_fd=fd) if stat.S_ISLNK(info.st_mode) else None
                 found.append(_Entry(parts, name, _kind(info.st_mode), target=target))
             elif info.st_nlink != 1:
-                kept = bool(info.st_mode & stat.S_IRUSR)
-                found.append(_Entry(parts, name, OTHER_NAMES, names=info.st_nlink, kept=kept))
+                found.append(_Entry(parts, name, OTHER_NAMES, names=info.st_nlink))
     finally:
         for fd, _, _ in stack:
             os.close(fd)
@@ -201,45 +205,57 @@ def _write_record(record: Path, found: list[_Entry]) -> None:
         os.close(directory)
 
 
-def _one_name(fd: int, name: str) -> None:
-    """Replace the file ``name`` in ``fd`` by a copy of itself with one name."""
-    source = os.open(name, _READ, dir_fd=fd)
+def _open_to_owner(fd: int, entry: _Entry) -> None:
+    """Give a closed directory's owner every bit it lacks, through the directory itself.
+
+    The entry is opened beneath ``fd`` without following a link, its device and inode held to
+    what the walk found, and changed through that descriptor: never by a name a link put in its
+    place since. A directory its owner can read is changed by its own descriptor (``fchmod``).
+    One it cannot read is opened without reading (Linux's ``O_PATH``) and changed through the
+    descriptor's own name in ``/proc/self/fd``, which is that very directory; where there is no
+    such open (macOS), by its name in ``fd`` with the last step not followed
+    (``fchmodat(AT_SYMLINK_NOFOLLOW)``), and held to the walk's identity again after. Where
+    neither is there, nothing is changed and the clearing fails.
+    """
+    assert entry.identity is not None and entry.mode is not None  # set on every closed entry
+    mode = int(entry.mode, 8) | _OWNER_ALL
     try:
-        info = os.fstat(source)
-        if not stat.S_ISREG(info.st_mode):
-            msg = "a file in the trial's place changed while it was copied"
-            raise PlaceNotCleared(msg)
-        twin = f".{name[:200]}.{secrets.token_hex(6)}"
-        made = os.open(twin, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+        held = os.open(entry.name, _DIRECTORY, dir_fd=fd)
+    except PermissionError:
+        held = -1
+    if held < 0 and _PATH_ONLY:
+        held = os.open(entry.name, _PATH_ONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+        _held_to(os.fstat(held), entry)
         try:
-            while chunk := os.read(source, _COPY_CHUNK):
-                os.write(made, chunk)
-            os.fchmod(made, stat.S_IMODE(info.st_mode))
-            os.fsync(made)
+            os.chmod(f"/proc/self/fd/{held}", mode)
         finally:
-            os.close(made)
-    finally:
-        os.close(source)
-    os.rename(twin, name, src_dir_fd=fd, dst_dir_fd=fd)
+            os.close(held)
+    elif held >= 0:
+        try:
+            _held_to(os.fstat(held), entry)
+            os.fchmod(held, mode)
+        finally:
+            os.close(held)
+    elif os.chmod in os.supports_follow_symlinks and os.chmod in os.supports_dir_fd:
+        _held_to(os.stat(entry.name, dir_fd=fd, follow_symlinks=False), entry)
+        os.chmod(entry.name, mode, dir_fd=fd, follow_symlinks=False)
+    else:
+        msg = "a directory closed to its owner cannot be opened here without following a link"
+        raise PlaceNotCleared(msg)
+    _held_to(os.stat(entry.name, dir_fd=fd, follow_symlinks=False), entry)
+
+
+def _held_to(info: os.stat_result, entry: _Entry) -> None:
+    if not stat.S_ISDIR(info.st_mode) or (info.st_dev, info.st_ino) != entry.identity:
+        msg = "a directory in the trial's place changed while it was opened"
+        raise PlaceNotCleared(msg)
 
 
 def _act(top: int, entry: _Entry) -> None:
     fd = _open_beneath(top, entry.parent)
     try:
         if entry.kind == CLOSED:
-            info = os.stat(entry.name, dir_fd=fd, follow_symlinks=False)
-            if not stat.S_ISDIR(info.st_mode):
-                msg = "a directory in the trial's place changed while it was opened"
-                raise PlaceNotCleared(msg)
-            # Not followed: it was a directory as it was looked at, and nothing runs in the
-            # place now. Looked at again once opened: the same directory, never a link.
-            os.chmod(entry.name, stat.S_IMODE(info.st_mode) | _OWNER_ALL, dir_fd=fd)
-            again = os.stat(entry.name, dir_fd=fd, follow_symlinks=False)
-            if not stat.S_ISDIR(again.st_mode) or again.st_ino != info.st_ino:
-                msg = "a directory in the trial's place changed while it was opened"
-                raise PlaceNotCleared(msg)
-        elif entry.kind == OTHER_NAMES and entry.kept:
-            _one_name(fd, entry.name)
+            _open_to_owner(fd, entry)
         else:
             info = os.stat(entry.name, dir_fd=fd, follow_symlinks=False)
             if stat.S_ISDIR(info.st_mode):
