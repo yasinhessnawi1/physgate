@@ -43,7 +43,7 @@ from physgate.orchestrator.events import (
 )
 from physgate.orchestrator.exceptions import CorruptEventLogError
 from physgate.orchestrator.managed import answering_models
-from physgate.orchestrator.replay import replay
+from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.run_config import RunConfig, load_run_config
 from physgate.orchestrator.session_ends import open_sessions
 from physgate.orchestrator.session_files import FileRefused, read_beneath
@@ -318,6 +318,9 @@ def harness_total(run_dir: Path) -> int:
     - the run halted where a resume continues it (the infrastructure's retries ran out, the
       credential was refused, the OS layer would not start, or a person resolved the
       incident it halted on): a resume continues the same attempt and spends more;
+    - the run halted on an incident and stands at that halt: what it spent is what the fault
+      cost it (a session refused at every call spends until its own bounds end it), which is no
+      budget a plain agent's session is held to;
     - the run had no role session: it ended at its decomposition (the call failed, or its plan
       was refused), so what it spent is the call's alone, and a raw session held to it would be
       held to no harness's work on the task.
@@ -359,6 +362,12 @@ def harness_total(run_dir: Path) -> int:
     if step == "halted" and state.halt_resumable():
         msg = "the run halted for a resume; what the resume would spend is uncounted"
         raise ComparisonError(msg, log=str(log))
+    if halted_on_an_incident(state):
+        msg = (
+            "the run halted on an incident: what it spent is what the fault cost it, no budget a "
+            "plain agent's session is held to, and no raw session is capped at it"
+        )
+        raise ComparisonError(msg, log=str(log))
     if not _ran_a_role_session(events):
         msg = (
             "the run had no role session (it ended at its decomposition): its spend is no "
@@ -366,6 +375,12 @@ def harness_total(run_dir: Path) -> int:
         )
         raise ComparisonError(msg, log=str(log))
     return TokenAccount.from_events(events).total().total()
+
+
+def halted_on_an_incident(state: RunState) -> bool:
+    """Whether the run stands at a halt on an incident, which no resume has cleared."""
+    halt = state.halted
+    return state.next_step().kind == "halted" and halt is not None and halt.reason == "incident"
 
 
 def _ran_a_role_session(events: Sequence[Event]) -> bool:

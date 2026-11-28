@@ -43,11 +43,18 @@ record in the role's root names the trial's directory before the session starts.
 
 Once a trial is scored and compared, the harness moves it. A protected trial's whole directory
 is renamed beneath the role's withheld root, ``withheld/baseline/<round id>/``: a validation or
-held-out task's trial is never in a visible place, at any step. A visible trial's is moved
-beneath the round's directory, ``work/<name>``, the destination made new, so one already there
-refuses the move. Where the round's directory lies on another filesystem than the store, the
-move is a copy, file by file: each file read as every file a session could have reached is read
-(:func:`.orchestrator.session_files.open_beneath`: no link followed, a regular file with no
+held-out task's trial is never in a visible place, at any step. That root is held out from every
+later session of the store, whose withheld-file tripwire refuses every call of a session that
+finds one entry there that is not a directory or a regular file with one name; so before the
+rename every other entry of the trial's directory (the links to the tool environment's programs,
+and anything the session made) is removed or made one, and recorded in the harness's directory
+of the trial (:mod:`.secured`). Once withheld, the store's held-out roots are surveyed as a
+session's tripwire surveys them, and its register read: either not clean stops the round there
+under its own name, its record of work kept (:func:`_withheld_clean`). A visible trial's is
+moved beneath the round's directory, ``work/<name>``, the destination made new, so one already
+there refuses the move. Where the round's directory lies on another filesystem than the store,
+the move is a copy, file by file: each file read as every file a session could have reached is
+read (:func:`.orchestrator.session_files.open_beneath`: no link followed, a regular file with no
 other name, under a size bound) and written as a new file, never through a link; a link is
 copied as the link it is; anything else refuses the move; and the trial's directory is removed
 only once the copy is whole. A move that fails removes what it had made beneath the round's
@@ -131,6 +138,11 @@ from physgate.evaluation.baseline.record import (
     record_bytes,
     tiers_record,
     write_new,
+)
+from physgate.evaluation.baseline.secured import (
+    CLEARED,
+    PlaceNotCleared,
+    clear_for_withholding,
 )
 from physgate.evaluation.harness_round_reruns import RerunCause, rerun_cause
 from physgate.evaluation.observe.cost import DatedSheet
@@ -894,10 +906,11 @@ class _Caps:
 def harness_figure(run_dir: Path) -> int | None:
     """The harness run's token total, or ``None`` where it gives no figure: the one reading.
 
-    A run gives no figure where its token account cannot show every token it spent
-    (:func:`.arms.compare.harness_total` refuses it): it was ended for good by the machine, it
-    stopped where nothing continues it, or a session a killed orchestrator left was read
-    without a result. Its raw trial is then capped by the rule of :mod:`.caps`.
+    A run gives no figure where :func:`.arms.compare.harness_total` refuses it: its token
+    account cannot show every token it spent (it was ended for good by the machine, it stopped
+    where nothing continues it, or a session a killed orchestrator left was read without a
+    result), or it halted on an incident. Its raw trial is then capped by the rule of
+    :mod:`.caps`.
     """
     try:
         return harness_total(run_dir)
@@ -2692,30 +2705,95 @@ def _clear_unstarted(trial: Planned, held: _Round, session: int) -> None:
     held.ledger.add({"kind": "cleared", "index": index, "session": session})
 
 
+#: The stops of a protected trial's move that are named for themselves, not as a failed move:
+#: its directory could not be made what the withheld-file tripwire accepts, or, once withheld,
+#: the store's held-out roots or its register do not read clean.
+SECURE_STOPS = frozenset({"place_not_cleared", "withheld_file_unsure", "register_unreadable"})
+
+
 def _move_or_stop(
     trial: Planned, held: _Round, session: int, trial_dir: Path, working: Path
 ) -> None:
     """Move a session's directory out of the work root, or name the failed move as a stop.
 
+    A protected trial's is checked once it lies beneath the withheld root
+    (:func:`_withheld_clean`); a check that fails is the entry's stop under its own name.
+
     Raises:
-        BaselineError: the move failed (``move``); the ledger names it as the entry's stop.
+        BaselineError: the move failed (``move``), or a protected trial's directory could not
+            be cleared or left the store unclean (:data:`SECURE_STOPS`); the ledger names it as
+            the entry's stop.
     """
+    protected = held.protected_root_of(trial)
     try:
         _finish(
             trial_dir,
             working,
-            held.protected_root_of(trial),
+            protected,
             held.out,
             f"{trial.index:04d}-{session}",
+            checked=None if protected is None else (lambda: _withheld_clean(trial, held)),
         )
     except BaselineError as exc:
+        because = exc.context.get("refused_because")
         if held.ledger.stopped(trial.index) is None:
             held.ledger.add(
-                {"kind": "stopped", "index": trial.index, "session": session, "because": "move"}
+                {
+                    "kind": "stopped",
+                    "index": trial.index,
+                    "session": session,
+                    "because": because if because in SECURE_STOPS else "move",
+                }
             )
         exc.context.setdefault("entry", str(trial.index))
         exc.context["session_started"] = "true"
         raise
+
+
+def _withheld_clean(trial: Planned, held: _Round) -> None:
+    """Refuse to go on from a protected trial just withheld unless the store reads clean.
+
+    Every later session of the store holds the harness run's held-out roots, the withheld root
+    among them, and its sentinel's tripwire (:func:`physgate.hooks.withheld.survey_found`)
+    refuses every call of a session that finds one entry there it cannot be sure of; every later
+    place reads the register. So both are read here, as they will be read then: a store either
+    leaves unclean is never left for the next session to halt on. What is found is said by count
+    and kind, never by path.
+
+    Raises:
+        BaselineError: ``withheld_file_unsure`` (the tripwire finds a problem, or cannot walk a
+            root whole) or ``register_unreadable``.
+    """
+    from physgate.evaluation.tiers.exposure import exposed_versions
+    from physgate.hooks import withheld
+
+    try:
+        _, found = withheld.survey_found(trial.config.held_out)
+    except RecursionError:
+        found = [("", "too deep to walk")]
+    if found:
+        kinds = sorted({what.split(" (", 1)[0] for _, what in found})
+        msg = (
+            "once the protected trial was withheld, the store's held-out roots hold "
+            f"{len(found)} entr{'y' if len(found) == 1 else 'ies'} the withheld-file tripwire "
+            f"cannot be sure of ({', '.join(kinds)}); every later session of the store would "
+            "halt on them, so the round stops and nothing starts on the store until a person "
+            "has looked"
+        )
+        raise BaselineError(msg, refused_because="withheld_file_unsure", found=str(len(found)))
+    try:
+        exposed_versions(held.store, held.role)
+    except PerRoleError as exc:
+        msg = (
+            "once the protected trial was withheld, the register cannot be read whole; no later "
+            "place could start, so the round stops and nothing starts on the store until a "
+            "person has looked"
+        )
+        raise BaselineError(
+            msg,
+            refused_because="register_unreadable",
+            read=str(exc.context.get("refused_because", "register_unreadable")),
+        ) from None
 
 
 def _after_session(
@@ -2911,17 +2989,39 @@ def _record_line(
 
 
 def _finish(
-    trial_dir: Path, working: Path, protected_root: Path | None, out: Path, name: str
+    trial_dir: Path,
+    working: Path,
+    protected_root: Path | None,
+    out: Path,
+    name: str,
+    *,
+    checked: Callable[[], None] | None = None,
 ) -> None:
     """Move a finished trial out of the work root, then clear its record of work.
 
-    A protected trial beneath the withheld root; a visible one beneath the round's directory.
+    A protected trial beneath the withheld root, once every entry of its directory is one the
+    withheld-file tripwire accepts (:func:`.secured.clear_for_withholding`, what was changed
+    recorded in its harness's directory), and then ``checked``; a visible one beneath the
+    round's directory.
 
     Raises:
-        BaselineError: the move failed; the trial is where it ran, with its record.
+        BaselineError: the directory could not be cleared (``place_not_cleared``) or moved: the
+            trial is where it ran, with its record; or ``checked`` refused: the trial is
+            withheld and its record of work kept, so nothing starts on the store until a person
+            has looked.
     """
     if protected_root is not None:
+        try:
+            clear_for_withholding(trial_dir, trial_dir / HARNESS / CLEARED)
+        except PlaceNotCleared as exc:
+            msg = (
+                "a protected trial's directory could not be made what the withheld-file "
+                f"tripwire accepts: {exc}; it is left in the store's work root with its record"
+            )
+            raise BaselineError(msg, refused_because="place_not_cleared") from None
         _secure(trial_dir, protected_root / name)
+        if checked is not None:
+            checked()
     else:
         _move_out(trial_dir, out / WORK, name)
     working.unlink(missing_ok=True)

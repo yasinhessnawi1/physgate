@@ -177,6 +177,7 @@ from physgate.evaluation.observe.manifest import manifest_id_of, read_run_events
 from physgate.evaluation.per_role.arms.compare import (
     ENDED_STEPS,
     ComparisonError,
+    halted_on_an_incident,
     harness_total,
     next_step,
 )
@@ -3153,8 +3154,11 @@ def _assemble(ctx: _Round, planned: _Planned, attempt: int, events: list[Event])
 #: Why a harness trial gives the raw arm no figure, read from its own records, never from the
 #: refusal's words: its log cannot be read; the machine ended it after its one more go; a
 #: session was read without a result to check it against (or never ended); it stands where a
-#: resume continues it, or has not ended; it ended at its decomposition with no role session.
-NoFigure = Literal["log_unreadable", "unscored", "leftover_unread", "stuck", "no_role_session"]
+#: resume continues it, or has not ended; it halted on an incident no resume has cleared; it
+#: ended at its decomposition with no role session.
+NoFigure = Literal[
+    "log_unreadable", "unscored", "leftover_unread", "stuck", "incident", "no_role_session"
+]
 
 
 def _no_figure_because(run_dir: Path, unscored: bool) -> NoFigure:
@@ -3177,6 +3181,8 @@ def _no_figure_because(run_dir: Path, unscored: bool) -> NoFigure:
     step = state.next_step().kind
     if step not in ENDED_STEPS or (step == "halted" and state.halt_resumable()):
         return "stuck"
+    if halted_on_an_incident(state):
+        return "incident"
     return "no_role_session"
 
 
