@@ -46,7 +46,6 @@ from startup_stand_in import stand_in_spawn_env
 from physgate.evaluation.baseline import runner as baseline_runner
 from physgate.evaluation.baseline.record import BaselineRecord
 from physgate.evaluation.baseline.runner import (
-    CLEARED,
     HARNESS,
     PLACE,
     SCORE,
@@ -54,6 +53,7 @@ from physgate.evaluation.baseline.runner import (
     BaselineError,
     run_baseline,
 )
+from physgate.evaluation.baseline.secured import CLEARED, clear_for_withholding
 from physgate.evaluation.observe.cost import load_price_sheet
 from physgate.evaluation.per_role.arms import raw
 from physgate.evaluation.per_role.arms.raw import RawSetup
@@ -311,7 +311,7 @@ def test_a_move_that_fails_leaves_nothing_half_made_and_the_trial_in_the_work_ro
         (place / "worktree").mkdir()
         (place / "worktree" / "first.txt").write_text("copied before the refusal")
 
-    clear = baseline_runner.clear_for_withholding
+    clear = clear_for_withholding
 
     def then_made(trial_dir: Path, record: Path) -> int:
         changed = clear(trial_dir, record)
