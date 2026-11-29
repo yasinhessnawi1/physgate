@@ -258,8 +258,9 @@ def test_a_killed_session_given_another_credential_since_is_kept_without_its_str
 
     _done(store, runs, out, StandInArm(), resume=True, setup=replaced)
     killed = _ledger(out)[2]
-    assert killed["left"]["streams_removed"] is True
+    # Its stream still held the old secret, which the credential in hand could not scrub.
     assert not (out / WORK / "0000-1" / "place" / "session" / "stdout.jsonl").exists()
+    assert killed["left"].get("streams_removed") is True
     started = [line for line in _ledger(out) if line["kind"] == "started"]
     assert started[0]["credential"] == fingerprint(Credential("subscription", SECRET))
     assert started[1]["credential"] == fingerprint(Credential("subscription", "new-one"))
@@ -529,17 +530,30 @@ def _from(commit: str) -> Callable[[RunConfig, Role], RawSetup]:
     return setup
 
 
+@pytest.mark.parametrize("development", [False, True])
 def test_a_round_started_again_from_another_checkout_is_refused_before_anything(
-    tmp_path: Path, store: StandInStore
+    tmp_path: Path, store: StandInStore, development: bool
 ) -> None:
+    """A development round forgives a checkout other than its harness run's, never its own."""
     out, runs = tmp_path / "round", _one(tmp_path, store)
-    outcome = _outcome(store, runs, out, StandInArm(limited={1: RESET_EPOCH}))
+    outcome = _outcome(
+        store, runs, out, StandInArm(limited={1: RESET_EPOCH}), development=development
+    )
     assert isinstance(outcome, RoundWaits)
     arm = StandInArm()
-    refused = _refused(store, runs, out, arm, at=AFTER, resume=True, setup=_from("d" * 40))
+    refused = _refused(
+        store,
+        runs,
+        out,
+        arm,
+        at=AFTER,
+        resume=True,
+        setup=_from("d" * 40),
+        development=development,
+    )
     assert refused.context["refused_because"] == "harness_differs"
     assert arm.calls == [] and _kinds(out) == ["round", "started", "limit"]
-    record = _done(store, runs, out, arm, at=AFTER, resume=True)
+    record = _done(store, runs, out, arm, at=AFTER, resume=True, development=development)
     assert record.counts["visible"].passed == 1
 
 
