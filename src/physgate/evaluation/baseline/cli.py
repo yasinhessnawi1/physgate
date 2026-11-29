@@ -17,8 +17,11 @@ It exits 1, naming no task, if the round is refused or stopped, and prints one l
 or ``null``) and ``session_started``: true where the entry was stopped for a cause after its
 session started, at this start or an earlier one (a pair that differs, other pins, an error, a
 move that failed, ``entry_stopped``): it is never run again in its round, only once more with
-``--rerun-of``. False is a refusal before any session of this start: it spent nothing, and the
-same round is started again once its cause is removed.
+``--rerun-of``; but where the stop is of the trial's move, of the check after it, or on an error
+once the trial's score was written, the same round is started again with ``--resume`` once the
+cause is removed, which finishes the trial from its files and never runs it a second time, and
+``--rerun-of`` is refused. False is a refusal before any session of this start: it spent
+nothing, and the same round is started again once its cause is removed.
 ``--rerun-of OUT`` runs once more, as a new round of its one entry, an entry the earlier round
 ``OUT`` stopped on for a cause, recorded excluded for a reason its records give for not trusting
 the answer, or ran under a harness run that was itself run once more (named by the sheet beside

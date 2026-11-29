@@ -341,8 +341,8 @@
   {
     "name": "a_secure_stop_is_named_as_a_failed_move",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "    named = because if because in SECURE_STOPS or because == OUTSIDE else \"move\"\n",
-    "new": "    named = because if because == OUTSIDE else \"move\"\n",
+    "old": "    named = str(because) if because in SECURE_STOPS or final else \"move\"\n",
+    "new": "    named = str(because) if final else \"move\"\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
     ],
@@ -445,8 +445,8 @@
   {
     "name": "a_resume_after_a_kill_in_the_check_skips_it",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "    if os.path.lexists(working):\n",
-    "new": "    if False:\n",
+    "old": "    if stands or os.path.lexists(working):\n",
+    "new": "    if stands:\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
     ],
@@ -552,8 +552,8 @@
   {
     "name": "a_resume_checks_only_a_protected_trial",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "    if os.path.lexists(working):\n",
-    "new": "    if held.protected_root_of(trial) is not None and os.path.lexists(working):\n",
+    "old": "    if stands or os.path.lexists(working):\n",
+    "new": "    if stands or (held.protected_root_of(trial) is not None and os.path.lexists(working)):\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_visible_raw_trial_leaves_the_withheld_check_clean_for_every_later_session_of_its_round.py"
     ],

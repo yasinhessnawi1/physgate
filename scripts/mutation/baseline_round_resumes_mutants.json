@@ -175,7 +175,7 @@
   {
     "name": "a_stop_on_an_error_is_not_named",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "            started = _stopped_on_an_error(ledger, trial.index, exc)\n",
+    "old": "            started = _stopped_on_an_error(\n                ledger, trial.index, exc, scored=_score_written(held, trial.index)\n            )\n",
     "new": "            started = False\n",
     "tests": [
       "tests/unit/evaluation/baseline/test_a_killed_baseline_round_goes_on_from_its_own_files_and_spends_nothing.py"

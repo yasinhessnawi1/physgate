@@ -198,22 +198,7 @@ def _found(top: int) -> list[_Entry]:
 
 def _write_record(record: Path, found: list[_Entry]) -> None:
     """Add ``found`` to the record at ``record``, through a twin synced and renamed over it."""
-    entries: list[dict[str, Any]] = []
-    if os.path.lexists(record):
-        try:
-            fd = os.open(record, _READ)
-        except OSError as exc:
-            raise PlaceNotCleared("the record of an earlier clearing cannot be opened") from exc
-        with os.fdopen(fd, "rb") as handle:
-            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
-                raise PlaceNotCleared("the record of an earlier clearing is not a file")
-            try:
-                earlier = json.loads(handle.read())
-            except ValueError as exc:
-                raise PlaceNotCleared("the record of an earlier clearing does not read") from exc
-        if not isinstance(earlier, dict) or not isinstance(earlier.get("cleared"), list):
-            raise PlaceNotCleared("the record of an earlier clearing is not one")
-        entries = list(earlier["cleared"])
+    entries = _earlier(record)
     # A pass a kill cut short recorded what it found before it changed any of it: what it had
     # not changed yet is found again, and is not written twice.
     entries += [line for line in (entry.recorded() for entry in found) if line not in entries]
@@ -232,6 +217,30 @@ def _write_record(record: Path, found: list[_Entry]) -> None:
         os.fsync(directory)
     finally:
         os.close(directory)
+
+
+def _earlier(record: Path) -> list[dict[str, Any]]:
+    """What earlier clearings of the trial recorded at ``record``; nothing where there is none.
+
+    Raises:
+        PlaceNotCleared: the record is there and cannot be read as one.
+    """
+    if not os.path.lexists(record):
+        return []
+    try:
+        fd = os.open(record, _READ)
+    except OSError as exc:
+        raise PlaceNotCleared("the record of an earlier clearing cannot be opened") from exc
+    with os.fdopen(fd, "rb") as handle:
+        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+            raise PlaceNotCleared("the record of an earlier clearing is not a file")
+        try:
+            earlier = json.loads(handle.read())
+        except ValueError as exc:
+            raise PlaceNotCleared("the record of an earlier clearing does not read") from exc
+    if not isinstance(earlier, dict) or not isinstance(earlier.get("cleared"), list):
+        raise PlaceNotCleared("the record of an earlier clearing is not one")
+    return list(earlier["cleared"])
 
 
 def _open_to_owner(fd: int, entry: _Entry) -> None:
@@ -303,7 +312,9 @@ def clear_for_withholding(trial_dir: Path, record: Path) -> int:
 
     Raises:
         NameOutsideThePlace: a file in it has a name outside it. Recorded; neither it nor
-            anything else the same walk found is changed.
+            anything else the same walk found is changed. Raised again by every later clearing
+            of the trial, from the record alone: the other name may be gone by then, and what
+            the session could read by it is no less read.
         PlaceNotCleared: the directory cannot be walked whole, the record cannot be written, or
             an entry cannot be made acceptable. What is done by then stays done and recorded;
             the trial is the caller's to leave where it is.
@@ -316,6 +327,12 @@ def clear_for_withholding(trial_dir: Path, record: Path) -> int:
         raise PlaceNotCleared(f"the trial's directory cannot be opened ({exc.strerror})") from None
     changed = 0
     try:
+        before = [e for e in _earlier(record) if isinstance(e, dict) and e.get("kind") == OUTSIDE]
+        if before:
+            # One line per name found inside, each saying how many of its file's were: so many
+            # lines of a file as it had names inside.
+            files = sum(1 / max(int(e.get("inside") or 1), 1) for e in before)
+            raise NameOutsideThePlace(max(round(files), 1), len(before))
         for _ in range(MOST_PASSES):
             found = _walked(top)
             whole = not any(entry.kind == CLOSED for entry in found)
