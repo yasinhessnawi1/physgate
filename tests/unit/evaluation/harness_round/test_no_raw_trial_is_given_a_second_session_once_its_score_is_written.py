@@ -45,6 +45,7 @@ from test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_
 )
 from test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once import _installed
 
+from physgate.evaluation.baseline import record as records
 from physgate.evaluation.baseline import runner, secured
 from physgate.evaluation.baseline.audit import audit_raw
 from physgate.evaluation.baseline.cli import replaced_run
@@ -52,7 +53,9 @@ from physgate.evaluation.baseline.pairs import standing_in
 from physgate.evaluation.baseline.runner import BaselineError, RoundWaits, RunSet, run_baseline
 from physgate.evaluation.harness_round import HARNESS_ROUNDS, ROUND_RECORD, run_round
 from physgate.evaluation.observe.cost import load_price_sheet
+from physgate.evaluation.per_role.arms import compare
 from physgate.evaluation.tiers.store import PLACE, WORKING, role_root, withheld_root, work_root
+from physgate.orchestrator import session_files
 
 UNSURE = "withheld_file_unsure"
 NOT_CLEARED = "place_not_cleared"
@@ -218,7 +221,7 @@ def test_a_resume_makes_the_check_though_the_record_of_work_was_removed_by_hand(
     # The cause removed: the same resume records the trial, from where the round kept it.
     shutil.rmtree(_planted(rig))
     raw = _run(rig, runs, arm, resume=True)
-    assert not isinstance(raw, BaseException), raw.context
+    assert not isinstance(raw, BaseException), getattr(raw, "context", raw)
     assert _kinds(rig)[2:] == [f"stopped:{UNSURE}", "stop_cleared", "recorded"]
     _recorded_once(rig, arm, runs)
 
@@ -308,7 +311,7 @@ def test_a_round_under_a_stop_of_its_move_keeps_its_later_pair_with_the_record_o
     assert other_arm.calls == []
     arm.left = None
     raw = _run(rig, whole, arm, resume=True)
-    assert not isinstance(raw, BaseException), raw.context
+    assert not isinstance(raw, BaseException), getattr(raw, "context", raw)
     assert len(arm.calls) == 2
 
 
@@ -375,7 +378,7 @@ def test_a_scored_protected_trial_whose_move_failed_is_moved_and_recorded_on_res
     # A person removes what took the trial's place: the resume moves and records it.
     taken[0].rmdir()
     raw = _run(rig, runs, arm, score=score, resume=True)
-    assert not isinstance(raw, BaseException), raw.context
+    assert not isinstance(raw, BaseException), getattr(raw, "context", raw)
     assert _kinds(rig) == ["started", "moving", f"stopped:{MOVE}", "stop_cleared", "recorded"]
     assert score.calls == 1, "the trial was scored again"
     _recorded_once(rig, arm, runs)
@@ -483,7 +486,7 @@ def test_a_visible_trial_whose_copy_was_cut_short_is_copied_again_and_recorded_o
 ) -> None:
     runs = _visible(rig)
     _cross_filesystem(monkeypatch, rig)
-    real = runner.open_beneath
+    real = session_files.open_beneath
     failing = [True]
 
     def open_beneath(anchor: Path, names: Any, **kwargs: Any) -> int:  # noqa: ANN401
@@ -501,7 +504,7 @@ def test_a_visible_trial_whose_copy_was_cut_short_is_copied_again_and_recorded_o
     assert _kinds(rig) == ["started", "moving", f"stopped:{MOVE}"] and len(_left(rig)) == 1
     failing[0] = False
     raw = _run(rig, runs, arm, score=score, resume=True)
-    assert not isinstance(raw, BaseException), raw.context
+    assert not isinstance(raw, BaseException), getattr(raw, "context", raw)
     _whole(_kept_visible(rig))
     assert _kinds(rig)[2:] == [f"stopped:{MOVE}", "copied", "stop_cleared", "recorded"]
     assert score.calls == 1
@@ -526,7 +529,7 @@ def test_what_took_a_visible_trial_s_place_is_left_as_it_is_until_a_person_remov
     assert _kinds(rig) == ["started", "moving", f"stopped:{MOVE}"] and len(_left(rig)) == 1
     shutil.rmtree(_kept_visible(rig))
     raw = _run(rig, runs, arm, resume=True)
-    assert not isinstance(raw, BaseException), raw.context
+    assert not isinstance(raw, BaseException), getattr(raw, "context", raw)
     _whole(_kept_visible(rig))
     _recorded_once(rig, arm, runs)
 
@@ -604,7 +607,7 @@ def test_a_session_the_limit_ended_whose_move_failed_runs_in_its_own_round_as_it
 
 def _erring(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
     """The pair's comparison, which follows the score, raises while the flag is set."""
-    real = runner.differences
+    real = compare.differences
     erring = [True]
 
     def differences(*given: Any, **named: Any) -> Any:  # noqa: ANN401
@@ -637,7 +640,7 @@ def test_a_trial_stopped_on_an_error_after_its_score_is_finished_from_its_files_
     # The cause removed: the resume finishes the trial from the files it was scored from.
     erring[0] = False
     raw = _run(rig, runs, arm, score=score, resume=True)
-    assert not isinstance(raw, BaseException), raw.context
+    assert not isinstance(raw, BaseException), getattr(raw, "context", raw)
     assert _kinds(rig) == [
         "started",
         f"stopped:{SCORED_ERROR}",
@@ -701,7 +704,7 @@ def test_an_error_before_any_score_is_still_a_stop_a_trial_is_run_once_more_for(
     for record in _records_of_work(rig):
         record.unlink()
     once = _once_more(rig, runs)
-    assert not isinstance(once, BaseException), once.context
+    assert not isinstance(once, BaseException), getattr(once, "context", once)
     assert once.rerun_of is not None and once.rerun_of["because"] == "stopped:error"
 
 
@@ -709,7 +712,7 @@ def test_a_score_file_a_failed_write_cut_short_is_no_score(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runs = _first_place(rig)
-    real = runner.write_new
+    real = records.write_new
 
     def cut(path: Path, payload: bytes) -> None:
         if path.name != "score.json":
@@ -730,7 +733,7 @@ def test_a_resume_past_the_error_that_then_finds_the_pair_differs_leaves_the_pai
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runs = _first_place(rig)
-    real = runner.differences
+    real = compare.differences
     erring = [True]
 
     def differences(*given: Any, **named: Any) -> Any:  # noqa: ANN401
@@ -750,7 +753,7 @@ def test_a_resume_past_the_error_that_then_finds_the_pair_differs_leaves_the_pai
     # The entry stands as a pair that differs does: stopped in its round, once more as a new one.
     monkeypatch.setattr(runner, "differences", real)
     once = _once_more(rig, runs)
-    assert not isinstance(once, BaseException), once.context
+    assert not isinstance(once, BaseException), getattr(once, "context", once)
     assert once.rerun_of is not None and once.rerun_of["because"] == "stopped:pair"
 
 
@@ -772,7 +775,7 @@ def test_a_resume_that_fails_for_another_cause_names_it_and_both_are_settled_tog
     assert _kinds(rig) == ["started", "moving", f"stopped:{NOT_CLEARED}", f"stopped:{UNSURE}"]
     shutil.rmtree(_planted(rig))
     raw = _run(rig, runs, arm, resume=True)
-    assert not isinstance(raw, BaseException), raw.context
+    assert not isinstance(raw, BaseException), getattr(raw, "context", raw)
     (settled,) = [x for x in _lines(rig.root / "raw") if x["kind"] == "stop_cleared"]
     assert settled["stops"] == [NOT_CLEARED, UNSURE]
     _recorded_once(rig, arm, runs)
@@ -886,7 +889,7 @@ def test_a_trial_stopped_on_what_may_be_an_exposure_is_not_run_once_more_after_a
     else:
         # The stop's line as the round writes it for a session whose stream showed a canary,
         # set down by hand on a round that ran: only what the link reads is under test.
-        assert not isinstance(first, BaseException), first.context
+        assert not isinstance(first, BaseException), getattr(first, "context", first)
         line = {"kind": "stopped", "index": 0, "session": 1, "because": stop}
         with (earlier / "ledger.jsonl").open("a") as ledger:
             ledger.write(json.dumps(line, sort_keys=True) + "\n")
