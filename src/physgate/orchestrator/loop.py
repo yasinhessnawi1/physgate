@@ -204,6 +204,7 @@ from physgate.orchestrator.ports import (
     RecordsSpawns,
     SessionReport,
     SessionRequest,
+    TellsPromptsSent,
 )
 from physgate.orchestrator.protocols import (
     REJECTING_RESULTS,
@@ -896,8 +897,26 @@ class Loop:
         return path.stat().st_size if path.exists() else 0
 
     def _spawned(self, session_id: str, pid: int, started: str) -> None:
-        """Record a role session's process before it runs anything: what a resume holds it to."""
-        self._emit(SessionSpawned(**self._env(), session_id=session_id, pid=pid, started=started))
+        """Record a role session's process before it runs anything: what a resume holds it to.
+
+        A role session's line also holds the digest and length of the prompt it was sent, where
+        the dispatcher tells them; a review session's holds neither.
+        """
+        sent = (
+            self._dispatcher.prompt_sent(session_id)
+            if isinstance(self._dispatcher, TellsPromptsSent)
+            else None
+        )
+        self._emit(
+            SessionSpawned(
+                **self._env(),
+                session_id=session_id,
+                pid=pid,
+                started=started,
+                prompt_sha256=None if sent is None else sent[0],
+                prompt_bytes=None if sent is None else sent[1],
+            )
+        )
 
     def _stop_leftovers(self) -> None:
         """Stop what a previous process left running, before anything reads or writes.
