@@ -178,7 +178,7 @@ from physgate.oslayer.containment import (
     contained_servers,
     wrappers,
 )
-from physgate.oslayer.harness_temp import harness_temps_root
+from physgate.oslayer.harness_temp import earlier_parents, harness_temps_root
 from physgate.oslayer.placement import machine_writable, placement_refusal
 from physgate.oslayer.probe import Absent, Present, claude_temp_dirs, judge_here
 from physgate.oslayer.reaper_install import CANARY_EXPORT
@@ -2262,6 +2262,7 @@ class ClaudeDispatcher:
         places += withheld_whole_roots(self._config.withheld_whole)
         # And the harness's own temporary place, every process's, as every role session is.
         places.append(os.path.realpath(harness_temps_root()))
+        places += map(os.path.realpath, earlier_parents())
         return tuple(sorted(set(places)))
 
     def _forbidden_by_session(self) -> list[str]:

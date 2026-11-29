@@ -43,9 +43,10 @@ from physgate.hooks.config import ProtectedRoot, SessionConfig
 from physgate.hooks.registry import REGISTRY
 from physgate.hooks.settings import InstallRequest, build_config, current_installation, install
 from physgate.orchestrator.run_config import write_run_config
+from physgate.oslayer.session_temp import session_temps_root
 
 #: The session's own temporary directory, as the dispatcher makes one.
-OWN_TEMP = "/var/tmp/pgs/0123456789"
+OWN_TEMP = f"{session_temps_root()}/0123456789"
 
 #: The hooks that hold the design discipline, and the ones every role session keeps.
 DROPPED_HOOKS = {"graph", "reading", "token_ceiling"}
@@ -384,7 +385,7 @@ def test_the_installer_command_refuses_hooks_the_run_did_not_record(
 def _installed_with_the_layer(root: Path, hooks: Hooks) -> dict[str, Any]:
     """The settings a role session of ``root`` is given with the OS layer, as written."""
     fields = _fields(root) | {"temp_dir": None, "os_layer_temp_dir": OWN_TEMP}
-    fields |= {"session_temps": "/var/tmp/pgs", "spawns_with_canary": True, "hooks": hooks}
+    fields |= {"session_temps": session_temps_root(), "spawns_with_canary": True, "hooks": hooks}
     request = outcome_of(lambda: InstallRequest(**fields))
     assert isinstance(request, InstallRequest), request
     settings: dict[str, Any] = json.loads(install(request, REGISTRY).settings_path.read_text())
@@ -471,7 +472,7 @@ def _installed_with_the_layer_more(
     root: Path, hooks: Hooks, more: dict[str, Any]
 ) -> dict[str, Any]:
     fields = _fields(root) | {"temp_dir": None, "os_layer_temp_dir": OWN_TEMP} | more
-    fields |= {"session_temps": "/var/tmp/pgs", "spawns_with_canary": True, "hooks": hooks}
+    fields |= {"session_temps": session_temps_root(), "spawns_with_canary": True, "hooks": hooks}
     request = outcome_of(lambda: InstallRequest(**fields))
     assert isinstance(request, InstallRequest), request
     settings: dict[str, Any] = json.loads(install(request, REGISTRY).settings_path.read_text())

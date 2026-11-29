@@ -24,6 +24,7 @@ from physgate.orchestrator.exceptions import InvocationError
 from physgate.orchestrator.parts_reading import parts_files
 from physgate.orchestrator.ports import SessionRequest
 from physgate.orchestrator.protocols import IssuedState
+from physgate.oslayer.session_temp import session_temps_root
 
 pytestmark = pytest.mark.integration
 
@@ -65,7 +66,7 @@ def _setup(tmp_path: Path) -> tuple[Any, Any, str, str]:
 
 def _install(run: Any, cfg: Any, request: SessionRequest, worktree: Path, sdir: Path) -> Any:  # noqa: ANN401
     return contracts._dispatcher(cfg, run, contracts._dev_physgate_binary())._install(  # noqa: SLF001
-        request, worktree, sdir, None, own_temp=Path("/var/tmp/pgs/0123456789")
+        request, worktree, sdir, None, own_temp=Path(f"{session_temps_root()}/0123456789")
     )
 
 

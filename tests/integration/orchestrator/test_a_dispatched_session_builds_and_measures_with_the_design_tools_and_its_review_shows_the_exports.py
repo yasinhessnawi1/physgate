@@ -44,6 +44,7 @@ from physgate.orchestrator.ports import SessionRequest
 from physgate.orchestrator.run_config import RunBounds, RunConfig, write_run_config
 from physgate.orchestrator.tool_environment import measure_named
 from physgate.oslayer.probe import Present, judge_here
+from physgate.oslayer.session_temp import session_temps_root
 from physgate.reviewers import packet
 from physgate.state.store import Store
 from physgate.toolenv.manifest import scan
@@ -61,6 +62,8 @@ pytestmark = [
     ),
 ]
 
+#: The parent of this user's sessions' own temporary directories, as spelt and as it really is.
+_OWN_PARENTS = (f"{session_temps_root()}/", f"{os.path.realpath(session_temps_root())}/")
 PROVISIONED = os.environ.get("PHYSGATE_TOOL_ENVIRONMENT", "")
 ROLE = "mechanical"
 MODULE = "modules/chassis"
@@ -190,7 +193,7 @@ def test_a_session_builds_measures_and_exports_and_its_review_names_each_export_
     places = [line.split("=", 1)[1] for line in lines if line.startswith(("CACHE=", "DATA="))]
     assert len(places) == 2 and all(places), told[-2000:]
     for place in places:
-        assert place.startswith(("/var/tmp/pgs/", "/private/var/tmp/pgs/")), place
+        assert place.startswith(_OWN_PARENTS), place
     assert "REF-DENIED" in lines and "REF-WRITTEN" not in lines, told[-2000:]
     assert hashlib.sha256(reference.read_bytes()).hexdigest() == digest
     # The attempt holds the scripts, their results and the exports, and nothing else.

@@ -43,9 +43,10 @@ from physgate.orchestrator.credentials import Credential
 from physgate.orchestrator.dispatch import ClaudeDispatcher
 from physgate.orchestrator.ports import SessionRequest
 from physgate.orchestrator.run_config import RunConfig, write_run_config
+from physgate.oslayer.session_temp import session_temps_root
 
 #: The session's own temporary directory, as the dispatcher makes one, the OS layer's.
-OWN_TEMP = Path("/var/tmp/pgs/0123456789")
+OWN_TEMP = Path(f"{session_temps_root()}/0123456789")
 
 #: The words of the installer's command that name the arm, each followed by its value.
 ARM_WORDS = ("--hooks", "--run-config")

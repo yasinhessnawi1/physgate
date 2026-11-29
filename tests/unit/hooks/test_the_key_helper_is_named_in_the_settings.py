@@ -10,6 +10,7 @@ import pytest
 
 from physgate.hooks.registry import REGISTRY
 from physgate.hooks.settings import InstallRequest, install
+from physgate.oslayer.session_temp import session_temps_root
 
 
 def _request(tmp: Path, **overrides: Any) -> InstallRequest:  # noqa: ANN401 - test fields
@@ -27,7 +28,7 @@ def _request(tmp: Path, **overrides: Any) -> InstallRequest:  # noqa: ANN401 - t
         "user_home": str(tmp / "home"),
         "token_ceiling": 4000,
         "sessions_root": str(tmp / "sessions"),
-        "temp_dir": "/var/tmp/pgs/0123456789",
+        "temp_dir": f"{session_temps_root()}/0123456789",
     }
     fields.update(overrides)
     return InstallRequest(**fields)

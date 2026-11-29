@@ -33,6 +33,7 @@ from physgate.hooks.settings import (
     render_settings,
 )
 from physgate.hooks.views import ConfigView, InputView
+from physgate.oslayer.session_temp import session_temps_root
 
 
 def _allow(_: InputView, __: ConfigView) -> Decision:
@@ -46,7 +47,7 @@ REGISTRY = {
 
 
 #: The session's own temporary directory, as the dispatcher makes one.
-OWN_TEMP = "/var/tmp/pgs/0123456789"
+OWN_TEMP = f"{session_temps_root()}/0123456789"
 
 
 def _request(tmp: Path, **overrides: Any) -> InstallRequest:  # noqa: ANN401 - test fields
