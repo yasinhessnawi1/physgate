@@ -5,8 +5,10 @@ round may take their pairs: they read as free. A stop of a trial's move is diffe
 round's own resume has settled it (its ``stop_cleared`` line): the round goes on to its later
 entries. From that line on the stop is read by no other round, so the later pairs stay the
 round's own, also when the round was killed before the next entry's session started; and an
-entry whose session was no trial stands, once settled, where its own line leaves it. A stop that
-still stands, and one written after the settled one, are read as before.
+entry whose session was no trial stands, once settled, where its own line leaves it. A stop for
+a cause no resume settles, standing or written after the settled one, is read as before. A stop
+of a trial's move that still stands gives up nothing either: the round can be resumed and go on,
+so its later pairs stay its own whether or not the trial's record of work is still there.
 
 The line that settles is written before the trial's record of work is removed. So a kill between
 the two never leaves a stop standing with no record of work, which would let another round start
@@ -331,9 +333,10 @@ LIMITED_THEN_STOPPED = [
 @pytest.mark.parametrize(
     ("lines", "entry", "stands"),
     [
-        # A stop that stands: the entry is stopped, the entries not started are free.
+        # A stop of the move that stands: the entry is stopped; the round can be resumed, so
+        # the entries it has not started stay its own.
         (SCORED_THEN_STOPPED, 0, "stopped"),
-        (SCORED_THEN_STOPPED, 1, "free"),
+        (SCORED_THEN_STOPPED, 1, "claimed"),
         # Settled, not yet recorded: the entry's session is not settled, the round goes on.
         ([*SCORED_THEN_STOPPED, _line("stop_cleared", 0)], 0, "started"),
         ([*SCORED_THEN_STOPPED, _line("stop_cleared", 0)], 1, "claimed"),
@@ -378,10 +381,10 @@ LIMITED_THEN_STOPPED = [
         ),
         # A settled stop of one entry settles no other entry's.
         ([*SCORED_THEN_STOPPED, _line("stop_cleared", 1)], 0, "stopped"),
-        ([*SCORED_THEN_STOPPED, _line("stop_cleared", 1)], 2, "free"),
+        ([*SCORED_THEN_STOPPED, _line("stop_cleared", 1)], 2, "claimed"),
         # A line that settles comes after the stop it settles, never before it.
         ([ROUND, _line("stop_cleared", 0), *SCORED_THEN_STOPPED[1:]], 0, "stopped"),
-        ([ROUND, _line("stop_cleared", 0), *SCORED_THEN_STOPPED[1:]], 1, "free"),
+        ([ROUND, _line("stop_cleared", 0), *SCORED_THEN_STOPPED[1:]], 1, "claimed"),
     ],
 )
 def test_where_an_entry_stands_is_read_past_a_settled_stop_and_no_other(

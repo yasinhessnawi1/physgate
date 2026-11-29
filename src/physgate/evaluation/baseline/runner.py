@@ -113,6 +113,7 @@ from pydantic import Field, StringConstraints
 
 from physgate.evaluation.baseline.caps import CellTrial, NoCapError, RawCap, raw_cap
 from physgate.evaluation.baseline.pairs import (
+    SETTLED_STOPS,
     STOP_CLEARED,
     SUPERSEDED_BY,
     HarnessPlace,
@@ -394,8 +395,9 @@ def stopped_entry_refusal(index: int, because: str) -> NoReturn:
     raw arm again in this round. It may be run once more only as a new round of its one entry,
     once the cause is removed (``--rerun-of`` names this round there), and its first session's
     records are never read. A stop that may be an exposure (a held-out canary shown, a file with
-    a name outside the trial's place) is refused here the same and is never run once more. A
-    stop of a trial's move alone is not refused here: the round's resume settles it.
+    a name outside the trial's place) is refused here the same and is never run once more, as
+    is a trial that no longer lies where the round kept it. A stop of a trial's move alone, or
+    on an error once its score was written, is not refused here: the round's resume settles it.
 
     Raises:
         BaselineError: always (``entry_stopped``).
@@ -1235,7 +1237,7 @@ def _secure(work: Path, place: Path) -> None:
     place.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if place.exists():
         msg = "a trial's place beneath the withheld root is taken"
-        raise BaselineError(msg)
+        raise BaselineError(msg, refused_because="move")
     shutil.move(str(work), str(place))
 
 
@@ -1507,10 +1509,11 @@ def run_baseline(
     yet is taken as the entry's own where it is the one its files give; a ledger line a kill cut
     is dropped (a ``cut`` line). An entry stopped for a cause is never run again in its round
     (:func:`stopped_entry_refusal`). A round stopped because a trial's directory could not be
-    cleared, or left the roots later sessions hold out or the register unclean once moved
-    (:data:`SECURE_STOPS`), is started again once a person has removed the cause: the clearing,
-    the move and the check are made again, and a trial that was scored is recorded from its
-    files, never run a second time (:func:`_settled`).
+    cleared or moved, or left the roots later sessions hold out or the register unclean once
+    moved, or because an error came once a trial's score was written (:data:`SETTLED_STOPS`), is
+    started again once a person has removed the cause: the clearing, the move and the check are
+    made again, and a trial that was scored is recorded from its files, never run a second time
+    (:func:`_settled`).
 
     Raises:
         BaselineError: the round was refused before it started, or stopped for a cause (a pair
@@ -1663,7 +1666,9 @@ def run_baseline(
         except BaselineError:
             raise  # the runner's own: it names the entry and fields, never the task
         except Exception as exc:
-            started = _stopped_on_an_error(ledger, trial.index, exc)
+            started = _stopped_on_an_error(
+                ledger, trial.index, exc, scored=_score_written(held, trial.index)
+            )
             if not protected:
                 # A visible task may be named: its words are kept, chained, beside the entry.
                 msg = f"a visible trial stopped on an error ({type(exc).__name__}): {exc}"
@@ -1784,10 +1789,28 @@ def raw_rerun_cause(reason: str) -> RerunCause:
 
 
 #: The stops a raw trial is run once more after, as a new round of its one entry, once the
-#: cause is removed: never a stop on what may be an exposure (a held-out canary shown, a file
-#: with a name outside the trial's place), and never a stop of an already scored trial's move
-#: (:data:`SECURE_STOPS`), which its own round's resume settles without a second session.
-RERUN_STOPS = frozenset({"pair", "pins", "error", "move"})
+#: cause is removed: never a stop on what may be an exposure (:data:`EXPOSURE_STOPS`), and never
+#: a stop its own round's resume settles without a second session (:data:`SETTLED_STOPS`): a
+#: failed move or a check around it, or an error that came once the trial's score was written.
+#: A second session there would be a second draw after a score exists.
+RERUN_STOPS = frozenset({"pair", "pins", "error"})
+
+#: The stops on what may be an exposure: a held-out canary a session showed, a file with a name
+#: outside the trial's place. No trial is run once more after one, for whatever reason it is
+#: asked: not for the stop, and not because its harness trial was run once more.
+EXPOSURE_STOPS = frozenset({"held_out_seen", OUTSIDE})
+
+#: The stop on an error that came once the session's score was written where it ran. The trial
+#: is finished from its files by its round's resume, never given to the raw arm again.
+SCORED_ERROR = "error_after_score"
+
+#: The stop of a settle that did not find the trial where the round keeps it: nothing is left
+#: to record, and nothing says what became of it. Never settled, never run once more.
+NOT_KEPT = "trial_not_kept"
+
+#: The ledger line written once a trial's copy across filesystems is whole, before its
+#: directory in the work root is removed: from it on the copy is the trial.
+COPIED = "copied"
 
 #: Why a round is refused for a pair an earlier round holds, by where the pair stands there.
 _HELD_BY = {
@@ -1907,7 +1930,9 @@ def rerun_link(
     names, the one a re-run harness trial superseded), and either it stopped for a cause
     (:data:`RERUN_STOPS`), or its trial was recorded excluded for a reason its records give for
     not trusting the answer (:func:`raw_rerun_cause`), or, where its harness trial was run once
-    more, it ran under the superseded run's total. An earlier round that is itself such a
+    more, it ran under the superseded run's total. An entry that stands under a stop on what may
+    be an exposure (:data:`EXPOSURE_STOPS`) is refused whichever of these is asked for. An
+    earlier round that is itself such a
     once-more is never run again: a second stop on the same entry leaves the cell without a
     record. The earlier round's records are kept as they are and never read again for a score.
 
@@ -1956,6 +1981,11 @@ def rerun_link(
     if not stops and recorded is None:
         refuse("earlier_not_ended", "the earlier round's entry has not ended; it is resumed")
     if not same:
+        # A stop on what may be an exposure keeps the trial from the raw arm on this branch as
+        # on the next: also where its harness trial was run once more.
+        exposed = next((why for why in stops if why in EXPOSURE_STOPS), None)
+        if exposed is not None:
+            refuse("stop_not_rerun", f"the earlier round stopped on this entry for {exposed}")
         because = "harness_rerun"
     elif stops:
         # Every stop the entry stands under, not only the first named: a stop that may be an
@@ -2157,25 +2187,45 @@ def in_order(planned: Sequence[Planned]) -> list[Planned]:
     return [t for t in planned if not t.no_figure] + [t for t in planned if t.no_figure]
 
 
-def _stopped_on_an_error(ledger: Ledger, index: int, exc: Exception) -> bool:
+def _stopped_on_an_error(ledger: Ledger, index: int, exc: Exception, *, scored: bool) -> bool:
     """Name on the ledger a stop on an error after the entry's session started; whether it had.
 
     An error before the ``started`` line (a setup refused, an arm that refuses before it makes
-    anything) is a refusal before start, and no line is written.
+    anything) is a refusal before start, and no line is written. ``scored``: the session's score
+    was written where it ran (:func:`_score_written`), so the stop is named as one the round's
+    resume settles from the trial's files (:data:`SCORED_ERROR`), never as one a trial is run
+    once more for. An entry that stands under a stop already keeps it: an error that comes again
+    while a resume finishes the trial writes no second line.
     """
-    last = ledger.last(index, skipping=PASSING)
+    last = ledger.last(index, skipping=STANDING)
     if last is None or last["kind"] != "started":
         return False
-    ledger.add(
-        {
-            "kind": "stopped",
-            "index": index,
-            "session": last["session"],
-            "because": "error",
-            "error": type(exc).__name__,
-        }
-    )
+    if not ledger.stops(index):
+        ledger.add(
+            {
+                "kind": "stopped",
+                "index": index,
+                "session": last["session"],
+                "because": SCORED_ERROR if scored else "error",
+                "error": type(exc).__name__,
+            }
+        )
     return True
+
+
+def _score_written(held: _Round, index: int) -> bool:
+    """Whether the entry's last session left its score, whole, where it ran.
+
+    A fact of the trial's files, not of when the error came: the score file in the session's
+    harness directory in the work root, read as the round reads it. A file that is not there,
+    or does not read as a score (a write cut short), is no score.
+    """
+    harness = held.place(index, held.ledger.sessions(index)) / HARNESS
+    try:
+        found = json.loads(read_beneath(harness, (SCORE,), limit=MAX_SESSION_FILE_BYTES))
+    except (OSError, FileRefused, ValueError):
+        return False
+    return isinstance(found, dict)
 
 
 def own_places(store: Path, role: Role, round_id: str) -> frozenset[Path]:
@@ -2209,9 +2259,9 @@ def own_places(store: Path, role: Role, round_id: str) -> frozenset[Path]:
 
 #: The lines a step passes over when it asks where an entry stands: a never-started place
 #: cleared away is no step of the entry's.
-PASSING = frozenset({"cleared", "signalled", STOP_CLEARED})
-#: And, where the entry is settled or goes on: a stop of its trial's move besides. The step the
-#: move belonged to is the line before it, and no entry under any other stop gets that far.
+PASSING = frozenset({"cleared", "signalled", STOP_CLEARED, COPIED})
+#: And, where the entry is settled or goes on: a stop its round's resume settles besides. The
+#: step it came in is the line before it, and no entry under any other stop gets that far.
 STANDING = PASSING | {"stopped"}
 
 
@@ -2472,14 +2522,15 @@ def _one_trial(trial: Planned, held: _Round, setup_for: SetupFor, *, word: bool)
         )
         raise BaselineError(msg, entry=str(index), refused_because="os_layer_absent")
     _require_the_round_s_checkout(ledger, setup, index)
-    # A stop of the trial's move alone (:data:`SECURE_STOPS`) is settled below from the round's
-    # own files, as a move a kill cut short is: no session is run for it. Any other stop the
-    # entry stands under, whichever was named first, refuses the entry in this round for good.
+    # A stop of the trial's move, or on an error once its score was written
+    # (:data:`SETTLED_STOPS`), is settled below from the round's own files, as a move a kill cut
+    # short is: no session is run for it. Any other stop the entry stands under, whichever was
+    # named first, refuses the entry in this round for good.
     barred = next(
         (
             why
             for line in ledger.stops(index)
-            if (why := str(line.get("because"))) not in SECURE_STOPS
+            if (why := str(line.get("because"))) not in SETTLED_STOPS
         ),
         None,
     )
@@ -2646,12 +2697,15 @@ def _settled(trial: Planned, held: _Round, setup: RawSetup) -> Ended | Literal["
       line recorded (:func:`_record_line`);
     - a wait's or a machine end's line, or ``killed``: a move a kill cut short is finished.
 
-    A stop of the session's move (:data:`SECURE_STOPS`) is passed over to the line before it,
-    which named the step the move belonged to: the clearing, the move where it was not made and
-    the check are made again as after a kill, and what follows is that line's. A scored trial is
+    A stop the round's resume settles (:data:`SETTLED_STOPS`) is passed over to the line before
+    it, which named the step it came in: the clearing, the move where it was not made and the
+    check are made again as after a kill, and what follows is that line's. A scored trial is
     recorded from the files it was scored from, never run again; a session that was no trial
-    leaves its entry where a wait or a kill leaves it. A check that still fails stops the round
-    again under its name, the trial and its record of work where they were.
+    leaves its entry where a wait or a kill leaves it. A check or a move that still fails stops
+    the round again under its name, the trial and its record of work where they were. An entry
+    stopped on an error once its score was written stands at its ``started`` line: its session
+    is finished from the record and the score it left, and where either is gone the entry is
+    stopped for good (:data:`NOT_KEPT`), never taken for a session a kill left and run again.
 
     A place for the entry's next session that a kill left before its ``started`` line holds
     nothing of a session, and is cleared away (a ``cleared`` line).
@@ -2663,6 +2717,10 @@ def _settled(trial: Planned, held: _Round, setup: RawSetup) -> Ended | Literal["
     if last is not None and last["kind"] == "started":
         place = held.place(index, session)
         record_file = place / HARNESS / "raw.json"
+        if ledger.stops(index) and not (
+            os.path.lexists(record_file) and os.path.lexists(place / HARNESS / SCORE)
+        ):
+            _not_kept(trial, held, session)
         if os.path.lexists(record_file):
             record = read_record(place / HARNESS)
             halted = utc_stamp(datetime.fromtimestamp(os.lstat(record_file).st_mtime, UTC))
@@ -2681,10 +2739,12 @@ def _settled(trial: Planned, held: _Round, setup: RawSetup) -> Ended | Literal["
 
 
 def _stop_settled(trial: Planned, held: _Round, session: int) -> None:
-    """Say on the ledger that a stop of the trial's move stands no more, once it is settled.
+    """Say on the ledger that the stops the entry stands under stand no more, once settled.
 
     Called once the session's directory is cleared, moved and checked (:func:`_move_if_left`),
-    which a round stopped by any of the three (:data:`SECURE_STOPS`) had not finished, and
+    which a round stopped on its move had not finished, or once a session stopped on an error
+    after its score was written has been read again from its files as far as its step's line
+    (:func:`_after_session`); and
     before the trial's record of work is removed: a stop never stands with no record of work
     beside it, so no other round starts on the store, or reads this round's later entries as
     given up, between the two. A kill after this line leaves the record, which the round's next
@@ -2777,27 +2837,32 @@ def _killed(
 def _move_if_left(
     trial: Planned, held: _Round, session: int, *, settled: Callable[[], None] | None = None
 ) -> None:
-    """Finish the move of the entry's session a kill cut short; clear its record of work.
+    """Finish the move of the entry's session a kill or a stop cut short; clear its record of work.
 
     ``settled`` is called once the check has read clean and before the record of work goes.
 
     The ledger named the step before the move began. Where the place still lies in the work
-    root the move had not ended: what a copy across filesystems made at the destination is
-    removed (the place is whole until the copy is), and the move is made again. Where the trial
-    was moved, protected or visible, and its record of work is still there, the kill came before
+    root the move had not ended, and is made again (:func:`_move_again`). Where the trial was
+    moved, protected or visible, and its record of work is still there, the kill came before
     the check that follows the move had passed: it is made now (:func:`_withheld_clean`), before
     the record goes.
+
+    Where the entry stands under a stop, the record of work is no witness: a person may have
+    removed it with the cause still there, or the trial itself. So the trial must lie where the
+    round keeps it (:func:`_require_kept`) and the check is made whether or not the record is
+    there; neither is said settled, and nothing is recorded, over a trial that is gone or a
+    store that does not read clean.
     """
     index = trial.index
     place, working = held.place(index, session), held.working(index, session)
-    if os.path.lexists(place):
-        kept = held.kept(trial, session)
-        if held.protected_root_of(trial) is None and os.path.lexists(kept):
-            shutil.rmtree(kept)
+    if os.path.lexists(place) and _move_again(trial, held, session, place):
         _move_or_stop(trial, held, session, place, working, settled=settled)
         return
-    if os.path.lexists(working):
+    stands = bool(held.ledger.stops(index))
+    if stands or os.path.lexists(working):
         try:
+            if stands:
+                _require_kept(trial, held, session)
             _withheld_clean(trial, held)
         except BaselineError as exc:
             _name_the_stop(trial, held, session, exc)
@@ -2805,6 +2870,101 @@ def _move_if_left(
     if settled is not None:
         settled()
     working.unlink(missing_ok=True)
+
+
+def _move_again(trial: Planned, held: _Round, session: int, place: Path) -> bool:
+    """Whether the session's directory, still in the work root, is to be moved again.
+
+    A protected trial's move is a rename: its directory is in the work root or moved, and one
+    still there is moved. A visible trial's may be a copy across filesystems, so both may be
+    there, and which of them is the trial is read from the ledger, never guessed:
+
+    - the copy was whole (its :data:`COPIED` line): the copy is the trial, and what is left in
+      the work root is what a removal cut short left of it. That is removed, never moved over
+      the copy; ``False``, the trial is moved;
+    - nothing lies at the destination, or a directory holding nothing: the move is made again;
+    - the entry stands under a failed move and something lies at the destination: it is not
+      known to be this round's, and is left as it is for a person; the stop stands;
+    - otherwise a kill cut the copy short: what it made is removed (the place is whole until
+      the copy is), and the move is made again.
+
+    Raises:
+        BaselineError: ``move`` or :data:`NOT_KEPT`, named as the entry's stop.
+    """
+    kept = held.kept(trial, session)
+    index = trial.index
+    if held.protected_root_of(trial) is not None:
+        return True
+    whole = any(
+        line["kind"] == COPIED and line.get("session") == session for line in held.ledger.of(index)
+    )
+    refusal: BaselineError | None = None
+    if whole and not os.path.lexists(kept):
+        refusal = _gone(index)
+    elif whole:
+        try:
+            shutil.rmtree(place)
+        except OSError as exc:
+            msg = (
+                "a visible trial was copied beneath the round's directory, but its directory in "
+                "the store's work root could not be removed; it is left there with its record"
+            )
+            refusal = BaselineError(msg, refused_because="move", error=str(exc.strerror))
+        else:
+            return False
+    elif not os.path.lexists(kept):
+        return True
+    elif kept.is_dir() and not kept.is_symlink() and not any(os.scandir(kept)):
+        os.rmdir(kept)
+        return True
+    elif any(line.get("because") == "move" for line in held.ledger.stops(index)):
+        msg = (
+            "a visible trial's place beneath the round's directory holds something its move did "
+            "not finish there; it is left as it is, and the trial where it ran with its record, "
+            "until a person has removed what lies beneath the round's directory"
+        )
+        refusal = BaselineError(msg, refused_because="move")
+    else:
+        shutil.rmtree(kept)
+        return True
+    _name_the_stop(trial, held, session, refusal)
+    raise refusal
+
+
+def _gone(index: int) -> BaselineError:
+    """The refusal of a settle whose trial does not lie where the round keeps it."""
+    msg = (
+        "the round stopped on this entry, and its trial does not lie where the round keeps it: "
+        "nothing is left to record, and the trial is never run once more; a person must look"
+    )
+    return BaselineError(msg, entry=str(index), refused_because=NOT_KEPT)
+
+
+def _not_kept(trial: Planned, held: _Round, session: int) -> NoReturn:
+    """Stop the entry for good: its trial is not where the round keeps it."""
+    refusal = _gone(trial.index)
+    _name_the_stop(trial, held, session, refusal)
+    raise refusal
+
+
+def _require_kept(trial: Planned, held: _Round, session: int) -> None:
+    """Refuse to settle a stop unless the session's directory lies where a moved one is kept.
+
+    A session that ended left the raw arm's record, which is what its trial is recorded from;
+    one a kill left has only its directory, and one whose place was gone when the kill was
+    read (its ``killed`` line says so) left nothing to keep.
+
+    Raises:
+        BaselineError: :data:`NOT_KEPT`.
+    """
+    last = held.ledger.last(trial.index, skipping=STANDING)
+    kept = held.kept(trial, session)
+    if last is not None and last["kind"] == "killed":
+        there = not dict(last.get("left") or {}).get("place", True) or os.path.lexists(kept)
+    else:
+        there = os.path.lexists(kept / HARNESS / "raw.json")
+    if not there:
+        raise _gone(trial.index)
 
 
 def _clear_unstarted(trial: Planned, held: _Round, session: int) -> None:
@@ -2836,7 +2996,9 @@ def _clear_unstarted(trial: Planned, held: _Round, session: int) -> None:
 
 #: The stops of a trial's move that are named for themselves, not as a failed move: its
 #: directory could not be made what the withheld-file tripwire accepts, or, once moved, the
-#: held-out roots of the store and of the round or the register do not read clean.
+#: held-out roots of the store and of the round or the register do not read clean. With a
+#: failed move itself, and an error once a score was written, they are the stops a round's
+#: resume settles (:data:`SETTLED_STOPS`).
 SECURE_STOPS = frozenset({"place_not_cleared", "withheld_file_unsure", "register_unreadable"})
 
 
@@ -2868,6 +3030,9 @@ def _move_or_stop(
             held.protected_root_of(trial),
             held.out,
             f"{trial.index:04d}-{session}",
+            copied=lambda: held.ledger.add(
+                {"kind": COPIED, "index": trial.index, "session": session}
+            ),
             checked=lambda: _checked_then(trial, held, settled),
         )
     except BaselineError as exc:
@@ -2883,13 +3048,23 @@ def _checked_then(trial: Planned, held: _Round, settled: Callable[[], None] | No
 
 
 def _name_the_stop(trial: Planned, held: _Round, session: int, exc: BaselineError) -> None:
-    """Name a failed move, or a check around it, as the entry's stop on the ledger, once."""
+    """Name a failed move, or a check around it, as the entry's stop on the ledger, once.
+
+    The first stop names the entry's. A later one is named besides where it closes the entry
+    for good (a name outside the place, a trial that is gone), whatever stopped it first; and
+    where the entry stands only under stops a resume settles and this one is another of them,
+    so the ledger names what the resume met, not only what it came for. An entry stopped for
+    its pair, its pins or an exposure keeps that stop alone: a failed move after it adds none.
+    """
     because = exc.context.get("refused_because")
-    named = because if because in SECURE_STOPS or because == OUTSIDE else "move"
+    final = because in (OUTSIDE, NOT_KEPT)
+    named = str(because) if because in SECURE_STOPS or final else "move"
     standing = [str(line.get("because")) for line in held.ledger.stops(trial.index)]
-    # The first stop names the entry's; a name outside the place is always named besides, since
-    # whatever stopped the entry first, it must never be run once more.
-    if not standing or (named == OUTSIDE and OUTSIDE not in standing):
+    if (
+        not standing
+        or (final and named not in standing)
+        or (named not in standing and all(why in SETTLED_STOPS for why in standing))
+    ):
         line = {"kind": "stopped", "index": trial.index, "session": session, "because": named}
         if named == OUTSIDE:
             line["found"] = int(exc.context.get("found", 0))
@@ -3018,6 +3193,14 @@ def _after_session(
         # model to hold to the pin, and the trial is recorded unscored, never a stop.
         allowed |= {"answered_by"}
     named = sorted({f.split(":", 1)[0] for f in found} - allowed)
+    these = pin_set(record["pins"])
+    line_of = trial_line(
+        trial, held.role, record, stream, held.prices, scored, unscored=end == "machine"
+    )
+    # A session stopped on an error once its score was written, read again from its files: it
+    # is past that error here, so the stop stands no more and the entry stands as the step's
+    # own line, written next, leaves it.
+    _stop_settled(trial, held, session)
     if named:
         ledger.add(
             {
@@ -3036,7 +3219,6 @@ def _after_session(
             refused_because="pair_differs",
             session_started="true",
         )
-    these = pin_set(record["pins"])
     if held.pins is not None and these != held.pins:
         ledger.add({"kind": "stopped", "index": index, "session": session, "because": "pins"})
         _move_or_stop(trial, held, session, trial_dir, working)
@@ -3044,9 +3226,6 @@ def _after_session(
         raise BaselineError(
             msg, entry=str(index), refused_because="pins_differ", session_started="true"
         )
-    line_of = trial_line(
-        trial, held.role, record, stream, held.prices, scored, unscored=end == "machine"
-    )
     ledger.add({"kind": "moving", "index": index, "session": session})
     _move_or_stop(trial, held, session, trial_dir, working)
     _record_line(trial, held, line_of, session)
@@ -3145,6 +3324,7 @@ def _finish(
     name: str,
     *,
     checked: Callable[[], None] | None = None,
+    copied: Callable[[], None] | None = None,
 ) -> None:
     """Move a finished trial out of the work root, then clear its record of work.
 
@@ -3183,20 +3363,24 @@ def _finish(
     if protected_root is not None:
         _secure(trial_dir, protected_root / name)
     else:
-        _move_out(trial_dir, out / WORK, name)
+        _move_out(trial_dir, out / WORK, name, copied)
     if checked is not None:
         checked()
     working.unlink(missing_ok=True)
 
 
-def _move_out(trial_dir: Path, work: Path, name: str) -> None:
+def _move_out(
+    trial_dir: Path, work: Path, name: str, copied: Callable[[], None] | None = None
+) -> None:
     """Move a visible trial's whole directory to ``work/name``, made new, nothing followed.
 
     The destination is made first, so one already there refuses the move; the directory is then
     renamed over that empty one, which only an empty directory lets happen. Across filesystems
     it is copied (:func:`_copy_tree`, at most :data:`MAX_COPY_DEPTH` deep) and removed only once
-    the copy is whole. Whatever stops a move, what it made is removed and the trial is left where
-    it ran; an interrupt or an exit is then raised on as it came.
+    the copy is whole and ``copied`` has said so: from then on the copy is the trial, and a
+    removal cut short is finished, never the copy made again from what is left
+    (:func:`_move_again`). Whatever stops a move, what it made is removed and the trial is left
+    where it ran; an interrupt or an exit is then raised on as it came.
 
     Raises:
         BaselineError: the move failed or was refused; it names no path.
@@ -3229,6 +3413,8 @@ def _move_out(trial_dir: Path, work: Path, name: str) -> None:
             if exc.errno != errno.EXDEV:
                 raise
             _copy_tree(trial_dir, destination)
+            if copied is not None:
+                copied()
         else:
             return
     except BaseException as exc:

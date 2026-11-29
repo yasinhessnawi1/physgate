@@ -57,6 +57,19 @@ SUPERSEDED_BY = "superseded_by"
 #: The ledger line of a resume that settled a stop of a trial's move: the cause was gone, the
 #: trial's directory was cleared, moved and checked again, and read clean.
 STOP_CLEARED = "stop_cleared"
+#: The stops a round's own resume settles, once a person has removed the cause, with no second
+#: session: the trial's directory could not be cleared or moved, what later sessions hold out
+#: or the register did not read clean once it was moved, or an error came once the trial's score
+#: was written. A round that stands under these alone can still go on to its later entries.
+SETTLED_STOPS = frozenset(
+    {
+        "place_not_cleared",
+        "withheld_file_unsure",
+        "register_unreadable",
+        "move",
+        "error_after_score",
+    }
+)
 
 
 class PairError(PerRoleError):
@@ -371,7 +384,7 @@ def claim(store: Path, role: Role, key: str, round_id: str, out: Path, entry: in
 #:   killed): that round is resumed, never another started;
 #: - ``claimed``: no session started yet, and the round can still reach it;
 #: - ``free``: no session started, and the round stopped on another entry for a cause that
-#:   stands, so never reaches it;
+#:   stands and that no resume of it settles, so never reaches it;
 #: - ``unread``: the round's directory or ledger cannot be read, or is not the round's.
 Standing = Literal["superseded", "recorded", "stopped", "started", "claimed", "free", "unread"]
 
@@ -408,7 +421,10 @@ def standing_in(lines: Sequence[Mapping[str, Any]], entry: int) -> Standing:
         return "stopped"
     if "started" in kinds:
         return "started"
-    if stops:
+    # Given up only by a stop the round can never go on from. Under a stop its own resume
+    # settles (:data:`SETTLED_STOPS`) the round still reaches its later entries, whether or not
+    # the stopped trial's record of work is there to hold every other round off the store.
+    if any(str(x.get("because")) not in SETTLED_STOPS for x in stops):
         return "free"
     return "claimed"
 

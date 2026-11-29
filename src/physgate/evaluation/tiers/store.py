@@ -824,7 +824,10 @@ def leftover_refusal(
         f"{counts['temporary_version_left']} version(s) being written and "
         f"{counts['work_left']} record(s) of a session's work out of a role's root, whose tasks "
         "are or become held-out and validation ones and carry no canary; nothing starts on it "
-        "until a person has looked at them and removed them"
+        "until a person has looked at them and removed them. A record of work a stopped "
+        "baseline round left is not removed by hand: where that round stopped on a trial's "
+        "move, on the check after it, or on an error once the trial was scored, the cause is "
+        "removed and the round resumed, which settles the trial and removes the record itself"
     )
 
 
