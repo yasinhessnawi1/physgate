@@ -58,6 +58,7 @@ from physgate.evaluation.tiers.exposure import add_run_root, run_roots  # noqa: 
 from physgate.evaluation.tiers.heldout import tier_digest  # noqa: E402
 from physgate.evaluation.tiers.store import role_root  # noqa: E402
 from physgate.evaluation.tiers.task import Role, Task  # noqa: E402
+from physgate.hooks import withheld  # noqa: E402
 from physgate.knowledge.library import LibraryError  # noqa: E402
 from physgate.orchestrator import decompose as core_decompose  # noqa: E402
 from physgate.orchestrator import design_rounds  # noqa: E402
@@ -242,6 +243,20 @@ class AnswerSession(FakeSession):
     counter: list[int] = field(default_factory=lambda: [0])
 
     def run(self, request: SessionRequest, on_spawn: SpawnHook | None = None) -> SessionReport:
+        report = self._run(request, on_spawn)
+        if report.withheld_problems is not None:
+            return report
+        # The tripwire on the files no session reads, as the dispatcher runs it before the
+        # attempt is committed (``withheld_before_commit``): over the run's held-out roots, every
+        # problem joined, which the loop takes as the incident ``withheld_file_unsure``.
+        held_out = load_run_config(self.layout.run_dir / "run.json").held_out
+        _, found = withheld.survey_found(held_out)
+        if not found:
+            return report
+        problems = "; ".join(f"{path}: {what}" for path, what in found)
+        return report.model_copy(update={"withheld_problems": problems})
+
+    def _run(self, request: SessionRequest, on_spawn: SpawnHook | None) -> SessionReport:
         self.counter[0] += 1
         call = self.counter[0]
         if call in self.killed:

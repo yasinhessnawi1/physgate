@@ -2,8 +2,10 @@
 
 The raw arm's cap for a (task, trial) is the token total of its paired harness run
 (:func:`.per_role.arms.compare.harness_total`). A harness trial can give no figure: the machine
-ended it for good (unscored), it stopped where nothing continues it, or a session it left at a
-kill was read without a result. Such a trial never blocks its pair. Its raw trial's cap is:
+ended it for good (unscored), it stopped where nothing continues it, a session it left at a
+kill was read without a result, or it halted on an incident (what it spent then is what the
+fault cost, no budget a plain agent is held to). Such a trial never blocks its pair. Its raw
+trial's cap is:
 
 1. **the largest total among the same task's other harness trials of the cell** that give one;
 2. if none of them gives one, **the median of the totals of every harness trial of the cell**
