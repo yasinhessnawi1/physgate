@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from physgate.evaluation.baseline.pairs import claims, standing, standing_in
+from physgate.evaluation.baseline.pairs import STOP_CLEARED, claims, standing, standing_in
 from physgate.evaluation.baseline.record import (
     BASELINE_RECORD,
     EXTERNAL_TIERS,
@@ -58,7 +58,6 @@ from physgate.evaluation.baseline.runner import (
     BASELINE_DIR,
     CAP,
     PLACE,
-    STOP_CLEARED,
     TRIALS,
     WORK,
     BaselineError,

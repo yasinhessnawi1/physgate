@@ -7,7 +7,8 @@
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
    "tests/unit/evaluation/harness_round/test_a_trial_stopped_by_the_check_of_its_move_is_settled_on_resume_and_never_run_again.py",
-   "tests/unit/evaluation/harness_round/test_a_baseline_round_whose_output_directory_lies_in_a_run_root_the_target_or_the_store_is_refused.py"
+   "tests/unit/evaluation/harness_round/test_a_baseline_round_whose_output_directory_lies_in_a_run_root_the_target_or_the_store_is_refused.py",
+   "tests/unit/evaluation/harness_round/test_a_round_whose_stop_was_settled_keeps_the_pairs_it_has_not_started.py"
   ],
   "data": [
    "tests/unit/evaluation/baseline/baseline_fixtures.py",
@@ -596,6 +597,141 @@
   ]
  },
  {
+  "name": "a_settled_stop_still_gives_up_the_round_s_later_pairs",
+  "file": "src/physgate/evaluation/baseline/pairs.py",
+  "old": "    if stops:\n        return \"free\"\n",
+  "new": "    if any(x[\"kind\"] == \"stopped\" for x in lines):\n        return \"free\"\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_round_whose_stop_was_settled_keeps_the_pairs_it_has_not_started.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_settled_stop_still_reads_as_the_entry_stopped",
+  "file": "src/physgate/evaluation/baseline/pairs.py",
+  "old": "    if any(x.get(\"index\") == entry for x in stops):\n",
+  "new": "    if \"stopped\" in kinds:\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_round_whose_stop_was_settled_keeps_the_pairs_it_has_not_started.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_settled_stop_of_one_entry_settles_every_entry_s",
+  "file": "src/physgate/evaluation/baseline/pairs.py",
+  "old": "at > settled.get(line.get(\"index\"), -1)",
+  "new": "at > max(settled.values(), default=-1)",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_round_whose_stop_was_settled_keeps_the_pairs_it_has_not_started.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_stop_after_the_settled_one_is_passed_over_too",
+  "file": "src/physgate/evaluation/baseline/pairs.py",
+  "old": "at > settled.get(line.get(\"index\"), -1)",
+  "new": "line.get(\"index\") not in settled",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_round_whose_stop_was_settled_keeps_the_pairs_it_has_not_started.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "every_stop_of_a_round_is_passed_over",
+  "file": "src/physgate/evaluation/baseline/pairs.py",
+  "old": "    stops = standing_stops(lines)\n",
+  "new": "    stops: list[Mapping[str, Any]] = []\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_round_whose_stop_was_settled_keeps_the_pairs_it_has_not_started.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
   "name": "baseline_last",
   "file": "src/physgate/evaluation/baseline/secured.py",
   "old": "",
@@ -603,7 +739,8 @@
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
    "tests/unit/evaluation/harness_round/test_a_trial_stopped_by_the_check_of_its_move_is_settled_on_resume_and_never_run_again.py",
-   "tests/unit/evaluation/harness_round/test_a_baseline_round_whose_output_directory_lies_in_a_run_root_the_target_or_the_store_is_refused.py"
+   "tests/unit/evaluation/harness_round/test_a_baseline_round_whose_output_directory_lies_in_a_run_root_the_target_or_the_store_is_refused.py",
+   "tests/unit/evaluation/harness_round/test_a_round_whose_stop_was_settled_keeps_the_pairs_it_has_not_started.py"
   ],
   "data": [
    "tests/unit/evaluation/baseline/baseline_fixtures.py",

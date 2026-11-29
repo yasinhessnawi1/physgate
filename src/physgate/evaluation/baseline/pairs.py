@@ -21,7 +21,9 @@ protected round's records lie, ``withheld/baseline/pairs/<digest of the pair>.js
 baseline round that took the pair on, with the directory its ledger lies in. A round writes its
 line before its first session, under the work root's hold, and the next round of the same pair
 reads every earlier one's ledger to say where the pair stands there (:func:`standing`): a record,
-a stop, a session started and not settled, or nothing yet. A round that ended before the register
+a stop, a session started and not settled, or nothing yet. A stop of a trial's move that the
+round's own resume settled (its ``stop_cleared`` line) is read by no other round: that round goes
+on, and the entries it has not started stay its own. A round that ended before the register
 existed wrote no line, and is not seen by it. A development round is never counted: it writes no
 line, and no line holds it.
 """
@@ -52,6 +54,9 @@ SET_TIERS = ("visible", "validation", "held_out")
 PAIRS = "pairs"
 #: The ledger line a once-more round writes on the earlier round's ledger: the entry it supersedes.
 SUPERSEDED_BY = "superseded_by"
+#: The ledger line of a resume that settled a stop of a trial's move: the cause was gone, the
+#: trial's directory was cleared, moved and checked again, and read clean.
+STOP_CLEARED = "stop_cleared"
 
 
 class PairError(PerRoleError):
@@ -360,11 +365,13 @@ def claim(store: Path, role: Role, key: str, round_id: str, out: Path, entry: in
 #: Where a pair stands in a round that took it on, read from that round's own ledger:
 #: - ``superseded``: a once-more round runs the entry in its place (its ``superseded_by`` line);
 #: - ``recorded``: the round recorded the entry's trial, its one record;
-#: - ``stopped``: the round stopped on the entry for a cause; only a once-more runs it again;
+#: - ``stopped``: the round stopped on the entry for a cause that stands; only a once-more runs
+#:   it again;
 #: - ``started``: a session of the entry started and was not settled (the round waits, or was
 #:   killed): that round is resumed, never another started;
 #: - ``claimed``: no session started yet, and the round can still reach it;
-#: - ``free``: no session started, and the round stopped on another entry, so never reaches it;
+#: - ``free``: no session started, and the round stopped on another entry for a cause that
+#:   stands, so never reaches it;
 #: - ``unread``: the round's directory or ledger cannot be read, or is not the round's.
 Standing = Literal["superseded", "recorded", "stopped", "started", "claimed", "free", "unread"]
 
@@ -394,15 +401,35 @@ def standing_in(lines: Sequence[Mapping[str, Any]], entry: int) -> Standing:
         return "superseded"
     own = [x for x in lines if x.get("index") == entry]
     kinds = {x["kind"] for x in own}
+    stops = standing_stops(lines)
     if "recorded" in kinds:
         return "recorded"
-    if "stopped" in kinds:
+    if any(x.get("index") == entry for x in stops):
         return "stopped"
     if "started" in kinds:
         return "started"
-    if any(x["kind"] == "stopped" for x in lines):
+    if stops:
         return "free"
     return "claimed"
+
+
+def standing_stops(lines: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """The ``stopped`` lines of a baseline round's ledger that stand, in order.
+
+    A stop of a trial's move that the round's resume settled stands no more: a ``stopped`` line
+    with a later :data:`STOP_CLEARED` line of the same entry. The round goes on from there, so
+    it is neither stopped on that entry nor done with the entries it has not started. A stop
+    written after the line that settled the earlier one stands.
+    """
+    settled: dict[Any, int] = {}
+    for at, line in enumerate(lines):
+        if line["kind"] == STOP_CLEARED:
+            settled[line.get("index")] = at
+    return [
+        line
+        for at, line in enumerate(lines)
+        if line["kind"] == "stopped" and at > settled.get(line.get("index"), -1)
+    ]
 
 
 def superseded_by(lines: Sequence[Mapping[str, Any]], entry: int) -> Mapping[str, Any] | None:

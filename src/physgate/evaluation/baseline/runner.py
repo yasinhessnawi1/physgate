@@ -113,6 +113,7 @@ from pydantic import Field, StringConstraints
 
 from physgate.evaluation.baseline.caps import CellTrial, NoCapError, RawCap, raw_cap
 from physgate.evaluation.baseline.pairs import (
+    STOP_CLEARED,
     SUPERSEDED_BY,
     HarnessPlace,
     HarnessRounds,
@@ -1286,11 +1287,6 @@ def _inputs_sha256(
     return hashlib.sha256(canonical_json(given)).hexdigest()
 
 
-#: The ledger line of a resume that settled a stop of a trial's move: the cause was gone, the
-#: trial's directory was cleared, moved and checked again, and read clean.
-STOP_CLEARED = "stop_cleared"
-
-
 class Ledger:
     """The round's ledger: its lines as read, and each new one appended and synced."""
 
@@ -1819,7 +1815,8 @@ def pairs_refusal(
     Every round that took a pair on wrote a line for it beneath the withheld root
     (:func:`.pairs.claim`); each is read here, in its own ledger (:func:`.pairs.standing`). A
     pair is free for this round where no other round holds it, where the other round runs it no
-    more (a once-more runs it in its place, or that round stopped on another entry first), or
+    more (a once-more runs it in its place, or that round stopped on another entry first, for a
+    cause that still stands), or
     where this round is the once-more of that very round (``link``, held by :func:`rerun_link`).
 
     Raises:
