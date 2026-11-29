@@ -161,6 +161,7 @@ from physgate.evaluation.per_role.arms.raw import (
     held_out_seen,
     hold_tools,
     run_raw,
+    withheld_halt,
 )
 from physgate.evaluation.per_role.assemble import (
     OWN_ENDS,
@@ -395,7 +396,8 @@ def stopped_entry_refusal(index: int, because: str) -> NoReturn:
     raw arm again in this round. It may be run once more only as a new round of its one entry,
     once the cause is removed (``--rerun-of`` names this round there), and its first session's
     records are never read. A stop that may be an exposure (a held-out canary shown, a file with
-    a name outside the trial's place) is refused here the same and is never run once more, as
+    a name outside the trial's place, a session whose sentinel halted on the withheld-file
+    check) is refused here the same and is never run once more, as
     is a trial that no longer lies where the round kept it. A stop of a trial's move alone, or
     on an error once its score was written, is not refused here: the round's resume settles it.
 
@@ -1795,10 +1797,18 @@ def raw_rerun_cause(reason: str) -> RerunCause:
 #: A second session there would be a second draw after a score exists.
 RERUN_STOPS = frozenset({"pair", "pins", "error"})
 
+#: The stop on a session whose own sentinel halted on the withheld-file check, whenever it ran
+#: (:func:`.arms.raw.withheld_halt`): a file it was withheld may have had a name it could read
+#: it by, and what made the check halt may still lie in the store, where every later session
+#: would halt on it too. Not the round's own check once a trial is moved
+#: (``withheld_file_unsure``, :func:`_withheld_clean`), which a resume settles.
+WITHHELD_HALT = "withheld_halt"
+
 #: The stops on what may be an exposure: a held-out canary a session showed, a file with a name
-#: outside the trial's place. No trial is run once more after one, for whatever reason it is
-#: asked: not for the stop, and not because its harness trial was run once more.
-EXPOSURE_STOPS = frozenset({"held_out_seen", OUTSIDE})
+#: outside the trial's place, a session whose sentinel halted on the withheld-file check. No
+#: trial is run once more after one, for whatever reason it is asked: not for the stop, and not
+#: because its harness trial was run once more.
+EXPOSURE_STOPS = frozenset({"held_out_seen", OUTSIDE, WITHHELD_HALT})
 
 #: The stop on an error that came once the session's score was written where it ran. The trial
 #: is finished from its files by its round's resume, never given to the raw arm again.
@@ -2771,11 +2781,14 @@ def _killed(
     files, the sentinel's record of the protected paths, the secret in its streams), its streams
     scanned for the run's held-out canaries, and the place kept where a finished trial lies. Its
     streams are removed instead where the credential in hand is not the one the session was
-    given, since that one could not be scrubbed from them. A canary in them stops the round.
+    given, since that one could not be scrubbed from them. A canary in them stops the round, and
+    so does a halt of its sentinel on the withheld-file check, read from its hook log: neither
+    session is run again.
 
     Raises:
         BaselineError: the place could not be cleared or moved (``left_session_not_cleared``,
-            ``move``), or its stream showed a held-out canary (``held_out_seen``).
+            ``move``), its stream showed a held-out canary (``held_out_seen``), or its sentinel
+            halted on the withheld-file check (``withheld_halt``).
     """
     index, ledger = trial.index, held.ledger
     place = held.place(index, session)
@@ -2788,6 +2801,7 @@ def _killed(
         "stream": os.path.lexists(stream),
     }
     seen: bool | None = False
+    halted = False
     if left["process"]:
         # It left its process facts, so it left the hold and ran: it must be known to have ended.
         living = living_session(held.store, held.role)
@@ -2808,6 +2822,8 @@ def _killed(
             ) from None
         if left["stream"]:
             seen = held_out_seen(stream, tuple(trial.config.held_out_canaries))
+        # Its hook log is kept by the clearing: what its sentinel's withheld-file check found.
+        halted = withheld_halt(work / "session" / "state")
         if started.get("credential") != fingerprint(setup.credential):
             for name in ("stdout.jsonl", "stderr.txt"):
                 with contextlib.suppress(FileNotFoundError):
@@ -2819,6 +2835,10 @@ def _killed(
     if seen:
         ledger.add(
             {"kind": "stopped", "index": index, "session": session, "because": "held_out_seen"}
+        )
+    if halted:
+        ledger.add(
+            {"kind": "stopped", "index": index, "session": session, "because": WITHHELD_HALT}
         )
     if left["place"]:
         _move_or_stop(trial, held, session, place, held.working(index, session))
@@ -2832,6 +2852,22 @@ def _killed(
         raise BaselineError(
             msg, entry=str(index), refused_because="held_out_seen", session_started="true"
         )
+    if halted:
+        raise _halted_on_the_withheld_check(index)
+
+
+def _halted_on_the_withheld_check(index: int) -> BaselineError:
+    """The refusal of a round whose session's own sentinel halted on the withheld-file check."""
+    msg = (
+        "the session's own sentinel halted on the withheld-file check: a file it was withheld "
+        "may have had a name it could read it by, and what the check found may still lie in "
+        "the store, where every later session would halt on it; the round stops, as every "
+        "possible exposure stops it, the trial is never run once more, and nothing after it "
+        "runs until a person has looked"
+    )
+    return BaselineError(
+        msg, entry=str(index), refused_because=WITHHELD_HALT, session_started="true"
+    )
 
 
 def _move_if_left(
@@ -3139,6 +3175,15 @@ def _after_session(
     run_dir = Path(trial.entry.run_dir)
     work, harness = trial_dir / PLACE, trial_dir / HARNESS
     stream = work / "session" / "stdout.jsonl"
+    if record.get(WITHHELD_HALT, False) is not False:
+        # Before anything else is read of the session: not a machine's end given one more go,
+        # not a wait, not a score. The trial is moved as any stopped trial is; where the cause
+        # lies in the store the check after the move says so too, and this stop stands alone.
+        ledger.add(
+            {"kind": "stopped", "index": index, "session": session, "because": WITHHELD_HALT}
+        )
+        _move_or_stop(trial, held, session, trial_dir, working)
+        raise _halted_on_the_withheld_check(index)
     end, limit = machine_end(record, stream, task)
     step = next_step(end, ledger.once_more_spent(index))
     spent = {"index": index, "session": session, "tokens": int(record.get("tokens", 0))}

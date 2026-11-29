@@ -9,8 +9,9 @@ not an answer.
   into a fresh run directory with the same seed; the raw arm as a new round of its one entry),
   the first draw kept and named, never counted. A second such exclusion is kept as the trial's
   record, and the cell it feeds has no verdict.
-- **exposure:** a held-out canary found, a held-out read recorded, or a raw record that cannot
-  say no canary showed. Never run again: the experiment stops on it, by the register and the
+- **exposure:** a held-out canary found, a held-out read recorded, a raw record that cannot
+  say no canary showed, or a raw session whose sentinel halted on the withheld-file check.
+  Never run again: the experiment stops on it, by the register and the
   launch script.
 - **unknown:** a field nobody enumerated. Never run again.
 
@@ -35,8 +36,10 @@ HARNESS_UNTRUSTED: frozenset[str] = frozenset(
 #: refused the session, a stream written after its result, and a score whose verdict is not a bool.
 RAW_UNTRUSTED: frozenset[str] = frozenset({"end", "sentinel_after_stop", "stream", "score"})
 #: Either arm's exposures: the task's canary found by a fresh scan, a held-out read the run
-#: recorded, and a raw record that says a canary showed or cannot say none did.
-EXPOSURES: frozenset[str] = frozenset({"canary", "incident", "held_out_seen"})
+#: recorded, a raw record that says a canary showed or cannot say none did, and a raw record
+#: whose session's sentinel halted on the withheld-file check (a held-out file may have had a
+#: name the session could read it by).
+EXPOSURES: frozenset[str] = frozenset({"canary", "incident", "held_out_seen", "withheld_halt"})
 
 
 def reason_field(reason: str) -> str:

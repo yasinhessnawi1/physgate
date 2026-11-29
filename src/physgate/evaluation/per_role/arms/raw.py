@@ -57,6 +57,7 @@ from physgate.evaluation.tiers.issued import issued_sha256, issued_text
 from physgate.evaluation.tiers.task import Task
 from physgate.hooks.config import SessionConfig
 from physgate.hooks.settings import session_tool_search
+from physgate.hooks.state import LOG_NAME
 from physgate.orchestrator.accounting import settle
 from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.canaries import canary_seen
@@ -546,6 +547,41 @@ def held_out_seen(stream: Path, canaries: tuple[str, ...]) -> bool | None:
     return review_material_seen(stream, frozenset(canaries)) is not None
 
 
+#: The decision the hook sentinel logs when its withheld-file check finds an entry it cannot be
+#: sure of (:mod:`physgate.hooks.withheld`), and halts on it.
+WITHHELD_DECISION = "withheld"
+
+
+def withheld_halt(state: Path) -> bool:
+    """Whether a sentinel of the session halted on the withheld-file check, at any point.
+
+    Read from the session's own hook log in ``state``, whole: the check runs at the session's
+    start, at its end, at the first hook of any kind, and once more after the stop, and each
+    time it finds something it logs that decision and refuses every call from then on. The end
+    check after the stop says no more of it than that it refused (a refusal that needs nothing
+    more, as a change put back is), so the log's own line is what tells this halt from any
+    other. A file with a second name beneath a held-out root can be read by that name, so the
+    session may have had held-out material within reach: the record says so, and its reader
+    takes the trial for a possible exposure.
+
+    A log that is not there says nothing was found. One that cannot be read is passed over
+    here: the end check after the stop reads the same log and refuses the session on it. A line
+    that is no record is passed over, and the lines around it are read.
+    """
+    try:
+        data = read_session_file(state / LOG_NAME)
+    except InvocationError:
+        return False
+    for line in data.splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict) and record.get("decision") == WITHHELD_DECISION:
+            return True
+    return False
+
+
 def require_stopped(watch: BudgetWatch) -> None:
     """Refuse the result of a session the watch could not stop as it meant to.
 
@@ -945,6 +981,8 @@ def _run(
         "held_out_seen": held_out_seen(stdout, setup.held_out_canaries),
         "watch_failure": watch.failure,
         "sentinel_after_stop": after.get("refused"),
+        # Whether the session's sentinel halted on the withheld-file check, whenever it ran.
+        "withheld_halt": withheld_halt(sdir / "state"),
     }
 
 
