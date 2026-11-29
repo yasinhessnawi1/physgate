@@ -79,18 +79,35 @@ its decomposition's first record is walked whole by the register, so the target 
 directory nested deeper than five beneath it (``target_too_deep``: the register would refuse
 every reader, the trial's own ``decompose`` among them) and no file named ``run.json``,
 ``raw.json`` or ``params_source.json`` (``target_holds_a_record``: it would be read as a
-record). It reads nothing else and writes nothing; exit 0 when the target passes.
+record); and it holds nothing named ``knowledge``, in any case, at its top, where a
+decomposition copies the planned roles' knowledge (``target_holds_role_knowledge``: a library
+folder the target brought would be read in every run's worktree as another role's). It reads
+nothing else and writes nothing; exit 0 when the target passes. The round driver does not call
+it: the launch does, on the target the round clones from, before the round starts.
 
-``physgate tiers practice --store S --implementer-model M [--seed N]`` builds, at the new
-directory ``S``, a store holding one version of practice tasks written for a shakedown
+``physgate tiers practice --store S --implementer-model M [--seed N] [--kind K]`` builds, at the
+new directory ``S``, a store holding one version of practice tasks written for a shakedown
 (:mod:`physgate.evaluation.tiers.practice`): two control tasks to a tier, each labelled practice
-in its brief and held to the split's entry checks, and a stand-in check record in the imported
-form that flags none and names no session. It never reads another store. It prints the version
-and its tiers' counts and digests on one JSON line, or ``refused_because`` with exit 1. It runs
+by its id and its version's manifest (never in its brief) and held to the split's entry checks,
+and a stand-in check record in the imported form that flags none and names no session. ``K`` is
+``bare`` (the default: a plant and its criteria all in the brief) or ``shaped`` (tasks shaped like
+a real control tier's: a named system, the plant's values in the inputs, most briefs writing the
+plant in the scorer's symbols). It never reads another store. It prints the version and its
+tiers' counts and digests on one JSON line (with ``kind`` for a kind other than ``bare``), or
+``refused_because`` with exit 1. It runs
 in the evaluation environment, since each task's scorer is run on its references; elsewhere
 it refuses (``evaluation_environment_missing``) and writes nothing. A shakedown on it then
 registers a run root for the store (``physgate tiers add-run-root --withheld
 S/control/withheld --path DIR``) before its harness runs, as every measured run's store needs.
+
+``physgate tiers values-check --store S --role R --version V`` counts, for each tier of the
+version, its tasks by what a session reading them is left without, from the brief alone and from
+what a session is given now (:mod:`physgate.evaluation.tiers.issued_check`): a name of the
+scorer's the brief writes with no value, a value it calls given with none, a value the scorer
+takes by default. It prints one JSON line of counts, never a task id, a brief or a value, and
+writes nothing; a version it cannot read is one ``refused_because`` line with exit 1. Its exit is
+1 too where any tier counts a task a session is now short of
+(:data:`~physgate.evaluation.tiers.issued_check.SHORT_COUNTS`), and 0 otherwise.
 
 ``physgate tiers probe --withheld W --version V --seed N`` is the isolation probe
 (:mod:`physgate.evaluation.tiers.probe`): for each task of ``V``'s held-out tier and each
@@ -163,6 +180,7 @@ def add_parser(subparsers: Any) -> None:
     practice.add_argument("--store", type=Path, required=True)
     practice.add_argument("--implementer-model", dest="implementer_model", required=True)
     practice.add_argument("--seed", type=int)
+    practice.add_argument("--kind", choices=_PRACTICE_KINDS, default=_PRACTICE_KINDS[0])
     practice.set_defaults(func=_practice)
     launch = commands.add_parser(
         "launch-check",
@@ -179,6 +197,29 @@ def add_parser(subparsers: Any) -> None:
         "--also", type=Path, action="append", default=[], help="a further place a session reads"
     )
     launch.set_defaults(func=_launch_check)
+    values = commands.add_parser(
+        "values-check",
+        help="count, for each tier of a version, the tasks that leave a session without a value",
+        description=(
+            "Prints one JSON line of counts for each tier of the version. It exits 1 when any "
+            "tier counts a task a session is now short of (symbol_without_value.issued, "
+            "given_without_value.issued, not_issuable, issued_leak_unchecked or "
+            "issued_leaks_by_kind.unread_input_or_brief above zero), and exits 0 otherwise; a "
+            "leak of the harmless kinds alone exits 0. A version it cannot read exits 1 too, "
+            "with a refused_because line in place of the counts."
+        ),
+    )
+    values.add_argument("--store", type=Path, required=True)
+    values.add_argument("--role", required=True, choices=_ROLES)
+    values.add_argument("--version", required=True)
+    values.set_defaults(func=_values_check)
+
+
+#: The roles a version is counted for, said where the flag is listed.
+_ROLES = ("control", "firmware", "whole_run")
+#: The kinds of practice version ``tiers practice`` writes, the first its default: the practice
+#: module's own (:data:`.tiers.practice.KINDS`), spelt here so the help imports none of it.
+_PRACTICE_KINDS = ("bare", "shaped")
 
 
 #: What ``--publish`` takes, said where the flag is listed. Kept here, beside the parser, so the
@@ -431,6 +472,20 @@ def _launch_check(args: argparse.Namespace) -> int:
     return 1 if found else 0
 
 
+def _values_check(args: argparse.Namespace) -> int:
+    """The counts of one version's tasks by what they leave a session without; one JSON line."""
+    from physgate.evaluation.tiers.issued_check import ValuesCheckError, short_counts, value_counts
+
+    try:
+        said = value_counts(args.store.resolve(), args.role, args.version)
+    except ValuesCheckError as exc:
+        reason = exc.context.get("refused_because", "refused")
+        print(json.dumps({"refused_because": reason, "error": str(exc)}, sort_keys=True))
+        return 1
+    print(json.dumps(said, sort_keys=True))
+    return 1 if short_counts(said) else 0
+
+
 def _probe(args: argparse.Namespace) -> int:
     """The isolation probe of one version's held-out tier; one JSON line."""
     from physgate.evaluation.per_role.exceptions import PerRoleError
@@ -490,10 +545,11 @@ def _practice(args: argparse.Namespace) -> int:
             args.store.absolute(),
             implementer_model=args.implementer_model,
             seed=SEED if args.seed is None else args.seed,
+            kind=args.kind,
         )
     except PerRoleError as exc:
         reason = exc.context.get("refused_because", "practice_refused")
         print(json.dumps({"refused_because": reason, "error": str(exc)}, sort_keys=True))
         return 1
-    print(describe(manifest))
+    print(describe(manifest, kind=args.kind))
     return 0

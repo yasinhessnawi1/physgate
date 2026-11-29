@@ -33,6 +33,7 @@ from physgate.orchestrator.credentials import Credential
 from physgate.orchestrator.ports import SessionRequest
 from physgate.orchestrator.protocols import IssuedState
 from physgate.oslayer.policy import sandbox_policy
+from physgate.oslayer.session_temp import session_temps_root
 
 PROFILES = ("role", "baseline")
 #: A sibling session's login, as the subscription mode writes it.
@@ -92,7 +93,7 @@ def _argv(base: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
             worktree,
             base / "run" / "sessions" / SID,
             None,
-            own_temp=Path("/var/tmp/pgs/0123456789"),
+            own_temp=Path(f"{session_temps_root()}/0123456789"),
         )
     (argv,) = seen
     return argv
@@ -165,9 +166,9 @@ def test_the_os_layer_denies_every_read_of_a_sibling_session_s_directory(
     config = _installed(base, monkeypatch, profile)
     login, _ = _sibling(base)
     home = base / "run" / "sessions" / SID / "home"
-    fs = sandbox_policy(config, home=str(home), temp_dir="/var/tmp/pgs/0123456789").settings[
-        "sandbox"
-    ]["filesystem"]
+    fs = sandbox_policy(
+        config, home=str(home), temp_dir=f"{session_temps_root()}/0123456789"
+    ).settings["sandbox"]["filesystem"]
 
     def covered(path: str, listed: list[str]) -> bool:
         return any(path == d or path.startswith(d.rstrip("/") + "/") for d in listed)

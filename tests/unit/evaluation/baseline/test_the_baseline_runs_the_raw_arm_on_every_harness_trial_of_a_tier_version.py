@@ -18,8 +18,10 @@ from baseline_fixtures import (
     MODEL,
     PRICES,
     SCORED,
+    RoundPlace,
     StandInArm,
     StandInStore,
+    harness_round_of,
     harness_run,
     run_set,
     setup_for,
@@ -218,6 +220,22 @@ def test_a_run_given_no_task_of_the_version_is_refused_before_any_session(
     _refused(store, runs, tmp_path / "round", "no task of this version")
 
 
+@pytest.mark.parametrize("tier", ["visible", "held_out"])
+def test_a_run_given_its_task_s_brief_alone_is_refused_by_its_own_name_before_any_session(
+    tmp_path: Path, store: StandInStore, tier: str
+) -> None:
+    task = store.tasks[tier][0]
+    alone = hashlib.sha256(task.brief.encode()).hexdigest()
+    runs = run_set((harness_run(tmp_path / "runs", task, store, brief_sha256=alone), 0))
+    _refused(
+        store,
+        runs,
+        tmp_path / "round",
+        "brief without its values",
+        because={"refused_because": "given_the_brief_alone"},
+    )
+
+
 def test_a_trial_listed_twice_is_refused_before_any_session(
     tmp_path: Path, store: StandInStore
 ) -> None:
@@ -229,7 +247,9 @@ def test_a_run_that_gives_no_figure_alone_in_its_cell_is_refused_before_any_sess
     tmp_path: Path, store: StandInStore
 ) -> None:
     """No trial of its cell gives a total, so the cap rule gives its raw trial none."""
-    run = harness_run(tmp_path / "runs", store.tasks["held_out"][0], store, ended=False)
+    task = store.tasks["held_out"][0]
+    run = harness_run(tmp_path / "runs", task, store, ended=False)
+    harness_round_of(store, [RoundPlace(run, 0, task, tier="held_out")])
     _refused(
         store,
         run_set((run, 0)),
@@ -457,13 +477,23 @@ def test_a_second_round_writes_a_record_of_its_own_and_keeps_the_first(
     tmp_path: Path, store: StandInStore
 ) -> None:
     run = harness_run(tmp_path / "runs", store.tasks["visible"][0], store)
+    other = harness_run(tmp_path / "runs", store.tasks["visible"][1], store)
     first = _round(store, run_set((run, 0)), tmp_path / "one", StandInArm())
     kept = (tmp_path / "one" / BASELINE_RECORD).read_bytes()
-    second = _round(store, run_set((run, 0)), tmp_path / "two", StandInArm())
+    second = _round(store, run_set((other, 0)), tmp_path / "two", StandInArm())
     assert first.id != second.id
     assert (tmp_path / "one" / BASELINE_RECORD).read_bytes() == kept
     digest = hashlib.sha256(kept).hexdigest()
     assert digest == hashlib.sha256((tmp_path / "one" / BASELINE_RECORD).read_bytes()).hexdigest()
+    # A second round of the first's own trial is refused, and the first's record is kept.
+    _refused(
+        store,
+        run_set((run, 0)),
+        tmp_path / "three",
+        "holds the pair's raw record",
+        because={"refused_because": "pair_recorded", "earlier_round": first.id},
+    )
+    assert (tmp_path / "one" / BASELINE_RECORD).read_bytes() == kept
 
 
 def test_the_command_is_registered_with_the_physgate_command(
@@ -717,6 +747,7 @@ def test_a_held_out_run_killed_during_its_review_is_refused_before_any_session(
     )
     # It gives no figure, and alone in its cell the cap rule gives its raw trial no cap.
     assert harness_figure(run) is None
+    harness_round_of(store, [RoundPlace(run, 0, task, tier="held_out")])
     _refused(store, run_set((run, 0)), tmp_path / "round", "no cap")
 
 

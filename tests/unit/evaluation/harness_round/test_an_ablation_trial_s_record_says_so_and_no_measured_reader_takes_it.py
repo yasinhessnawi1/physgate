@@ -23,7 +23,7 @@ from test_an_ablation_arm_runs_beside_its_reference_and_is_never_read_as_the_har
     _whole,
 )
 
-from physgate.evaluation.baseline.audit import HarnessCell, audit_harness
+from physgate.evaluation.baseline.audit import AuditError, HarnessCell, audit_harness
 from physgate.evaluation.baseline.cli import replaced_run
 from physgate.evaluation.baseline.runner import BaselineError, RunSet
 from physgate.evaluation.observe.cost import load_price_sheet
@@ -138,12 +138,14 @@ def test_the_record_audit_holds_the_mark_to_the_run(ran: Rig, tmp_path: Path) ->
     out = ran.root / "out"
     runs = RunSet.model_validate_json((out / f"ablation.{ARM}.runs.json").read_bytes())
 
-    def audit(trials: Path) -> list[tuple[str, str, int | None]]:
+    def audit(
+        trials: Path, given: RunSet = runs, *, arm: bool = True
+    ) -> list[tuple[str, str, int | None]]:
         found = audit_harness(
             store=ran.made.store,
             role="control",
             version=ran.made.version,
-            cells=[HarnessCell("visible", runs, trials)],
+            cells=[HarnessCell("visible", given, trials, ablation=arm)],
             prices=load_price_sheet(PRICES),
             score=_score,
             scratch=tmp_path / "scratch",
@@ -156,3 +158,45 @@ def test_the_record_audit_holds_the_mark_to_the_run(ran: Rig, tmp_path: Path) ->
     del lines[0]["ablation"]
     stripped.write_text("".join(json.dumps(x) + "\n" for x in lines))
     assert audit(stripped) == [("visible", "ablation", 0)]
+    # Where a harness cell is asked for, the arm's set or its records refuse the audit, by the
+    # record's own mark and the run's: never "nothing differs".
+    measured = RunSet.model_validate_json((out / "visible.runs.json").read_bytes())
+    for trials, given in (
+        (_arm_trials(ran), runs),
+        (_arm_trials(ran), measured),
+        (out / "visible.trials.jsonl", runs),
+        (stripped, runs),
+    ):
+        with pytest.raises(AuditError) as refused:
+            audit(trials, given, arm=False)
+        assert refused.value.context["refused_because"] == "ablation_record"
+    # And a measured run where an arm's cell is asked for.
+    with pytest.raises(AuditError) as refused:
+        audit(out / "visible.trials.jsonl", measured)
+    assert refused.value.context["refused_because"] == "not_an_ablation_record"
+
+
+def test_a_record_that_does_not_carry_its_place_s_mark_stops_the_round_record_not_the_arm_s(
+    ran: Rig,
+) -> None:
+    from physgate.evaluation import harness_round  # noqa: PLC0415 - the driver's own writer
+    from physgate.evaluation.harness_round import HARNESS_ROUNDS, RoundError  # noqa: PLC0415
+    from physgate.evaluation.tiers.store import withheld_root  # noqa: PLC0415
+
+    place = next((withheld_root(ran.made.store, "control") / HARNESS_ROUNDS).iterdir())
+    lines = [json.loads(x) for x in _lines(place / "ledger.jsonl")]
+    assembled = [x for x in lines if x["kind"] == "assembled"]
+    arm_places = {p["index"] for p in lines[0]["order"] if p.get("arm") is not None}
+    arm_line = next(x for x in assembled if x["index"] in arm_places)
+    harness_line = next(x for x in assembled if x["index"] not in arm_places)
+    # Each as written: its own place's mark, or none.
+    assert harness_round._record_line(harness_line)
+    assert harness_round._record_line(arm_line, arm=ARM)
+    unmarked = {
+        **arm_line,
+        "record": {k: v for k, v in arm_line["record"].items() if k != "ablation"},
+    }
+    for line, arm in ((unmarked, ARM), (harness_line, ARM), (arm_line, None)):
+        with pytest.raises(RoundError) as refused:
+            harness_round._record_line(line, arm=arm)
+        assert refused.value.context["refused_because"] == "record_not_the_arm_s"

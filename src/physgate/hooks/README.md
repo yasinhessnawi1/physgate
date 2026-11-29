@@ -90,8 +90,19 @@ refused to every role, baseline and reviewer session both ways, on every layer: 
 tools' hook, the shell hook (whose refusal says to write in `$TMPDIR`) and the OS layer's
 denials; no sandboxed command writes there. A place of the session's own that lies in one
 (only a session without the OS layer can be installed so) is opened again there alone. So is
-`/var/tmp/pgh`, where each harness process keeps its own temporary files (the stores it reads
-a change check and a review's packet through).
+`/var/tmp/pgh-<uid>`, where each harness process of the user keeps its own temporary files (the
+stores it reads a change check and a review's packet through), and so are `/var/tmp/pgh` and
+`/var/tmp/pgs`, the two parents as they were named before each user had its own, where one is
+left. Each user of the machine has its own two parents (`/var/tmp/pgs-<uid>` for the sessions'
+own temporary directories, `/var/tmp/pgh-<uid>` for the harness's), so two accounts run the
+harness at once.
+
+Every user's two parents are refused so, another user's as this user's own: each directory in
+`/var/tmp` named exactly `pgs-` or `pgh-` and decimal digits that is there as the session is
+installed. Another user's would otherwise be kept from a session by its mode alone. They are
+found by reading `/var/tmp`, so no pattern is handed to a rule; a link or a file at such a name
+is not one and is never followed. One made after a session was installed is not named for that
+session: its mode alone keeps that session out, and the next session installed is refused it.
 
 The installer records the worktree's device and inode, and refuses a worktree whose path is a
 link. Every hook call holds the worktree's path to them before any hook runs, and refuses every

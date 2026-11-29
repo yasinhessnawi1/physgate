@@ -28,6 +28,7 @@ from gap_fixtures import (
 )
 
 from physgate.evaluation.observe.compare import DRIFT
+from physgate.evaluation.tiers.issued import issued_sha256
 from physgate.evaluation.tiers.store import withheld_root
 
 WRITE = "physgate.evaluation.tiers.measure.write_vector"
@@ -86,6 +87,7 @@ def test_a_vector_is_written_beneath_the_withheld_root_as_counts_alone(
     for task in made.tasks["held_out"]:
         assert task.id not in text, "the vector names a task"
         assert hashlib.sha256(task.brief.encode()).hexdigest() not in text, "a brief's digest"
+        assert issued_sha256(task) not in text, "the digest of what a session is given"
     for run_dir in m.run_dirs:
         assert str(run_dir) not in text and run_dir.name not in text, "the vector names a run"
     for word in ("seed", "wall_clock", "usd", "tokens", "suite"):
@@ -164,6 +166,15 @@ def test_a_run_on_another_tier_s_task_is_refused(tmp_path: Path, made: StandInSt
     assert _refused(made, "held_out", Measured(runs, trials, m.run_dirs, m.tasks)) == (
         "run_not_in_tier"
     )
+
+
+@pytest.mark.parametrize("tier", ["validation", "held_out"])
+def test_a_run_given_a_task_s_brief_without_its_values_is_refused_by_its_own_name(
+    tmp_path: Path, made: StandInStore, tier: str
+) -> None:
+    alone = hashlib.sha256(made.tasks[tier][0].brief.encode()).hexdigest()
+    m = measured(made, tier, tmp_path / "a", tasks=1, brief_sha256=alone)
+    assert _refused(made, tier, m) == "given_the_brief_alone"
 
 
 def test_a_run_listed_twice_is_refused(tmp_path: Path, made: StandInStore) -> None:
@@ -282,3 +293,14 @@ def test_an_exposure_recorded_after_the_rule_and_before_the_count_is_seen(
 
     monkeypatch.setattr(module, "census", then_marked)
     assert _refused(made, "held_out", m) == "version_exposed"
+
+
+def test_runs_made_from_two_harness_commits_are_refused(tmp_path: Path, made: StandInStore) -> None:
+    # One commit for every counted trial: a run of another commit is a condition the rest did not
+    # share, however small the change.
+    m = measured(made, "held_out", tmp_path / "a")
+    other = {"commit": "d" * 40, "clean": True, "uncommitted_sha256": None}
+    odd = measured(made, "held_out", tmp_path / "b", tasks=1, trials=1, harness=other)
+    runs = [(r, i % 2) for i, r in enumerate(m.run_dirs)]
+    runs[1] = (odd.run_dirs[0], 1)
+    assert _refused(made, "held_out", _swap_runs(m, runs)) == "harness_commit_differs"

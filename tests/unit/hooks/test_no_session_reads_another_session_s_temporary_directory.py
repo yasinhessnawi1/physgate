@@ -254,8 +254,8 @@ def test_a_write_through_a_case_variant_or_a_link_of_its_own_directory_is_refuse
         assert _shell(f"echo x > {target}", config) != "allow", target
 
 
-# The parent's spelling. On Linux the parent is named where it is (/var/tmp/pgs). On macOS /var
-# is a link to /private/var, so the parent the harness names and the spelling a session's
+# The parent's spelling. On Linux the parent is named where it is (/var/tmp/pgs-<uid>). On macOS
+# /var is a link to /private/var, so the parent the harness names and the spelling a session's
 # variables carry pass through a link above it, while the installer names the session's own
 # directory where it really is. Both are built here on one machine: the parent named as it is,
 # and the parent named through a linked ancestor.

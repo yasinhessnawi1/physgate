@@ -10,10 +10,13 @@ setup it is given, so a pair differs only where a row makes it differ.
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
+import os
 import shutil
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,14 +29,21 @@ if str(PER_ROLE_TESTS) not in sys.path:
 from task_fixtures import controller, own_task, write_task_dir  # noqa: E402
 
 from physgate.evaluation.baseline.runner import RunSet, setup_from_run  # noqa: E402
-from physgate.evaluation.per_role.arms.raw import RawSetup, held_out_seen, pins  # noqa: E402
+from physgate.evaluation.per_role.arms.raw import (  # noqa: E402
+    RawSetup,
+    held_out_but,
+    held_out_seen,
+    pins,
+)
 from physgate.evaluation.tiers.heldout import tier_digest  # noqa: E402
+from physgate.evaluation.tiers.issued import issued_sha256  # noqa: E402
 from physgate.evaluation.tiers.store import (  # noqa: E402
     withheld_root,
     work_root,
     write_version,
 )
 from physgate.evaluation.tiers.task import Role, Task, canonical_json, parse_task  # noqa: E402
+from physgate.hooks import withheld  # noqa: E402
 from physgate.hooks.settings import CONFIG_NAME, PROFILE_TOOLS  # noqa: E402
 from physgate.orchestrator.binaries import measure  # noqa: E402
 from physgate.orchestrator.credentials import Credential  # noqa: E402
@@ -46,7 +56,10 @@ from physgate.orchestrator.events import (  # noqa: E402
 from physgate.orchestrator.protocols import Usage  # noqa: E402
 from physgate.orchestrator.review_root_record import record_review_root  # noqa: E402
 from physgate.orchestrator.run_config import HarnessState, RunConfig  # noqa: E402
+from physgate.orchestrator.tool_environment import wire_session  # noqa: E402
 from physgate.oslayer.probe import Present  # noqa: E402
+from physgate.toolenv.record import ToolEnvironment  # noqa: E402
+from physgate.toolenv.session import SESSION_FILE  # noqa: E402
 
 EXAMPLES = Path(__file__).parents[4] / "src/physgate/orchestrator/examples"
 MODEL = "claude-opus-5-5"
@@ -233,7 +246,7 @@ def config(task: Task, made: StandInStore, **changes: Any) -> RunConfig:  # noqa
     params.update(
         run_id="r",
         seed=1,
-        brief_sha256=hashlib.sha256(task.brief.encode()).hexdigest(),
+        brief_sha256=issued_sha256(task),
         target_head="b" * 40,
         claude_version="2.1.301",
         endpoint="default",
@@ -312,6 +325,162 @@ def harness_run_spending(
     return run_dir
 
 
+@dataclass(frozen=True)
+class RoundPlace:
+    """One place of a stand-in harness round: the draw it kept, and what came before it."""
+
+    run_dir: Path
+    trial: int
+    task: Task
+    tier: str = "visible"
+    #: Draws the round excluded and superseded before the one it kept, in order.
+    earlier: tuple[Path, ...] = ()
+    #: The round kept the draw as excluded (a second exclusion is kept as the record).
+    excluded: bool = False
+    #: The ablation arm the place is of, or ``None`` for the harness as measured.
+    arm: str | None = None
+    #: Not yet assembled: the round has the place left.
+    left: bool = False
+
+
+def harness_record(place: RoundPlace) -> dict[str, Any]:
+    """The record a harness round assembled for ``place``: a pass, or the exclusion it kept."""
+    from physgate.evaluation.per_role.assemble import ExcludedTrial
+    from physgate.evaluation.per_role.report import TrialRecord
+
+    common: dict[str, Any] = {
+        "suite": f"control_{place.tier}",
+        "task": place.task.id,
+        "arm": "harness",
+        "trial": place.trial,
+    }
+    if place.arm is not None:
+        common["ablation"] = "reviewers=off"
+    if place.excluded:
+        excluded = ExcludedTrial.model_validate_json(
+            json.dumps({**common, "reason": "score: not a bool"})
+        )
+        return excluded.model_dump(mode="json")
+    record = TrialRecord.model_validate_json(
+        json.dumps(
+            {
+                **common,
+                "outcome": "pass",
+                "cost": {"tokens": 1000, "usd": "0", "basis": "list_price", "lower_bound": False},
+                "wall_clock_s": 1.0,
+                "gate": {"checks_run": 0, "artefacts_caught": 0, "caught_after_reviewer_passed": 0},
+                "review": {"reviews": 0, "failed": 0, "blocked": 0},
+                "control": {"no_gain_crossover": False},
+            }
+        )
+    )
+    return record.model_dump(mode="json")
+
+
+def harness_round_of(
+    made: StandInStore,
+    places: Sequence[RoundPlace],
+    *,
+    round_id: str = "a1b2c3d4e5f60718",
+    started: str = "2026-11-28T10:00:00Z",
+    version: str | None = None,
+    shakedown: bool = False,
+) -> Path:
+    """A harness round's directory beneath the withheld root, its ledger as the driver writes it.
+
+    Its first line names the version it ran on (``made``'s unless ``version`` is given), whether
+    it is a shakedown, and when it started. Every place is placed, each earlier draw excluded and
+    superseded, and each place not left assembled; a round with no place left has ended, its
+    combined run set written. Its directory.
+    """
+    from physgate.orchestrator.run_config import load_run_config
+
+    place_dir = withheld_root(made.store, "control") / "harness" / round_id
+    place_dir.mkdir(mode=0o700, parents=True)
+    order = []
+    for index, place in enumerate(places):
+        brief = load_run_config(place.run_dir / "run.json").brief_sha256
+        line: dict[str, Any] = {
+            "index": index,
+            "tier": place.tier,
+            "brief_sha256": brief,
+            "trial": place.trial,
+            "seed": place.trial + 1,
+        }
+        if place.arm is not None:
+            line["arm"] = place.arm
+        order.append(line)
+    inputs: dict[str, Any] = {"version": made.version if version is None else version}
+    if shakedown:
+        inputs["shakedown"] = True
+    lines: list[dict[str, Any]] = [
+        {
+            "kind": "round",
+            "format": 1,
+            "round": round_id,
+            "inputs": inputs,
+            "order": order,
+            "started": started,
+        }
+    ]
+    for index, place in enumerate(places):
+        arm = {} if place.arm is None else {"arm": place.arm}
+        draws = (*place.earlier, place.run_dir)
+        for attempt, draw in enumerate(draws, 1):
+            real = os.path.realpath(draw)
+            run_id = f"{round_id}-{index:04d}-{attempt}"
+            lines.append(
+                {
+                    "kind": "placed",
+                    "index": index,
+                    "attempt": attempt,
+                    "run_id": run_id,
+                    "run_dir": real,
+                    "seed": place.trial + 1,
+                    **arm,
+                }
+            )
+            if draw != place.run_dir:
+                lines.append(
+                    {
+                        "kind": "excluded",
+                        "index": index,
+                        "attempt": attempt,
+                        "run_id": run_id,
+                        "run_dir": real,
+                        "reason": "score: not a bool",
+                        **arm,
+                    }
+                )
+            elif not place.left:
+                record = harness_record(place)
+                lines.append(
+                    {
+                        "kind": "assembled",
+                        "index": index,
+                        "attempt": attempt,
+                        "run_id": run_id,
+                        "run_dir": real,
+                        "outcome": record.get("outcome", "excluded"),
+                        "record": record,
+                        "harness_total": None,
+                        **arm,
+                    }
+                )
+    if not any(place.left for place in places):
+        combined = [
+            {"run_dir": os.path.realpath(p.run_dir), "trial": p.trial}
+            for tier in TIERS
+            for p in places
+            if p.tier == tier and p.arm is None
+        ]
+        runs = RunSet.model_validate_json(json.dumps({"format": 1, "trials": combined}))
+        (place_dir / "all.runs.json").write_text(runs.model_dump_json())
+        lines.append({"kind": "ended", "register_after": None})
+    (place_dir / "ledger.jsonl").write_bytes(b"".join(canonical_json(x) for x in lines))
+    return place_dir
+
+
 def run_set(*runs: tuple[Path, int]) -> RunSet:
     """The run set naming each harness run by its directory and trial number."""
     trials = [{"run_dir": str(r), "trial": t} for r, t in runs]
@@ -333,9 +502,62 @@ def setup_for(config: RunConfig, role: Role) -> RawSetup:
     )
 
 
+#: The programs a control role's recorded tool environment gives its sessions by name: the
+#: wiring writes a link to each in the session's own ``bin``.
+TOOL_PROGRAMS = ("avrsim", "pio", "platformio")
+
+
+def stand_in_tools(root: Path) -> ToolEnvironment:
+    """A recorded tool environment at ``root`` (made if not there), with its session file.
+
+    Its file names :data:`TOOL_PROGRAMS`, so a session wired to it has a link to each in its own
+    ``bin`` and a launcher for the interpreter, as the real wiring makes them
+    (:func:`physgate.toolenv.session.wire`).
+    """
+    root = Path(os.path.realpath(root))
+    if not (root / SESSION_FILE).exists():
+        (root / "bin").mkdir(parents=True)
+        for program in ("python3", *TOOL_PROGRAMS):
+            (root / "bin" / program).write_text("#!/bin/sh\n")
+            (root / "bin" / program).chmod(0o755)
+        wiring = {"programs": {name: f"bin/{name}" for name in TOOL_PROGRAMS}}
+        (root / SESSION_FILE).write_text(json.dumps(wiring))
+    return ToolEnvironment(
+        interpreter=str(root / "bin" / "python3"),
+        resolved=str(root / "bin" / "python3"),
+        python_version="3.12.9",
+        prefix=str(root),
+        distributions=(),
+        native_tools=(),
+        roots=(str(root),),
+        manifest_digest="0" * 64,
+        entries=1,
+        total_bytes=0,
+    )
+
+
+def installed_held_out(setup: RawSetup, work: Path) -> tuple[str, ...]:
+    """The held-out roots a raw session working in ``work`` is installed with, as the arm says.
+
+    The run's roots with the session's own place taken out where one is carved, and the places
+    withheld from it besides (:func:`physgate.evaluation.per_role.arms.raw._install`): what its
+    sentinel's withheld-file tripwire surveys.
+    """
+    held = setup.held_out
+    if setup.held_out_carved is not None:
+        held = held_out_but(setup.held_out, Path(setup.held_out_carved))
+    return (*held, *setup.held_out_also)
+
+
 @dataclass
 class StandInArm:
-    """The raw arm, leaving what it leaves; a row changes one thing it does."""
+    """The raw arm, leaving what it leaves; a row changes one thing it does.
+
+    As a real raw session's, its place is wired to a recorded tool environment (outside the
+    place) by the real wiring, so the session's ``bin`` holds a link to each program; and at its
+    start the withheld-file tripwire's survey of the roots it is installed with is taken, as its
+    sentinel's first check takes it (:attr:`surveyed`).
+    """
 
     #: Per call (from 1): a result the session ended on instead of answering.
     ended: dict[int, dict[str, Any]] = field(default_factory=dict)
@@ -369,6 +591,11 @@ class StandInArm:
     notices: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
     #: Per call: no model's message at all; the stream holds the client's notices alone.
     unanswered: set[int] = field(default_factory=set)
+    #: Per call: what the tripwire found over the roots the session is installed with, at its
+    #: start, each problem as its path and what was found there.
+    surveyed: list[list[tuple[str, str]]] = field(default_factory=list)
+    #: Where the recorded tool environment lies; ``None``: the process's own (``_shared_tools``).
+    tools: Path | None = None
 
     def __call__(
         self, task: Task, setup: RawSetup, work: Path, *, cap: int, harness: Path | None = None
@@ -378,8 +605,17 @@ class StandInArm:
         if n in self.raises:
             raise self.raises[n]
         work.mkdir(parents=True)
+        self.surveyed.append(withheld.survey_found(installed_held_out(setup, work))[1])
         session = work / "session"
         (session / "session").mkdir(parents=True)
+        # Wired as the raw arm wires its session (``_session``): the programs' links in its own
+        # ``bin``, what the environment's file asks for in a temporary directory of its own.
+        temp = work.parent / "temp"
+        temp.mkdir()
+        try:
+            wire_session(self._tools(), bin_dir=session / "bin", temp=temp, taken=("PATH",))
+        finally:
+            shutil.rmtree(temp)
         installed = {"profile": "baseline", "role": None}
         installed["tools_allowed"] = list(PROFILE_TOOLS["baseline"])  # type: ignore[assignment]
         (session / "session" / CONFIG_NAME).write_text(json.dumps(installed))
@@ -437,6 +673,27 @@ class StandInArm:
         }
         (kept / "raw.json").write_text(json.dumps(record))
         return record
+
+    def _tools(self) -> ToolEnvironment:
+        if self.tools is None:
+            self.tools = _shared_tools()
+        return stand_in_tools(self.tools)
+
+
+_TOOLS: list[Path] = []
+
+
+def _shared_tools() -> Path:
+    """The process's stand-in tool environment: outside every store, as a provisioned one lies.
+
+    One per process, kept until it exits, so a link a session's place holds to it leads to it
+    wherever a row copies that place.
+    """
+    if not _TOOLS:
+        made = Path(tempfile.mkdtemp(prefix="stand-in-toolenv-"))
+        atexit.register(shutil.rmtree, made, True)
+        _TOOLS.append(made / "env")
+    return _TOOLS[0]
 
 
 #: A session window's reset in the stand-in refusal: 1:20pm in Oslo on 13 November 2026.

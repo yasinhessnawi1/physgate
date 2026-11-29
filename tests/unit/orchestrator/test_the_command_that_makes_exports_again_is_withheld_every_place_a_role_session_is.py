@@ -132,6 +132,45 @@ def test_each_place_a_session_s_layers_name_is_in_the_set_by_its_own_name(
     assert str(run.run.run_dir) in withheld, withheld
 
 
+def test_a_temporary_parent_as_named_before_each_user_had_its_own_is_in_the_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Left on the machine, it is refused to every role session, so it is withheld the command."""
+    from physgate.oslayer import harness_temp, session_temp
+
+    monkeypatch.setattr(session_temp, "SESSION_TEMPS", str(tmp_path / "var-tmp" / "pgs"))
+    monkeypatch.setattr(harness_temp, "HARNESS_TEMPS", str(tmp_path / "var-tmp" / "pgh"))
+    left = tmp_path / "var-tmp" / "pgs"
+    left.mkdir(parents=True)
+    run = HeldOutRun(tmp_path, "writes-module")
+    withheld = run.dispatcher(monkeypatch).regeneration_withheld()
+    assert os.path.realpath(left) in withheld, withheld
+    assert os.path.realpath(tmp_path / "var-tmp" / "pgh") not in withheld, withheld
+
+
+def test_every_user_s_temporary_parents_are_in_the_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Refused to every role session where one is there, so withheld the command: by name only."""
+    from physgate.oslayer import harness_temp, session_temp
+
+    var_tmp = Path(os.path.realpath(tmp_path)) / "var-tmp"
+    var_tmp.mkdir()
+    monkeypatch.setattr(session_temp, "SESSION_TEMPS", str(var_tmp / "pgs"))
+    monkeypatch.setattr(harness_temp, "HARNESS_TEMPS", str(var_tmp / "pgh"))
+    other = os.getuid() + 1
+    for name in (f"pgs-{other}", f"pgh-{other}", "pgs-12a", "pgs-", "pgsx-501"):
+        (var_tmp / name).mkdir()
+    elsewhere = var_tmp / "elsewhere"
+    elsewhere.mkdir()
+    (var_tmp / f"pgs-{other + 1}").symlink_to(elsewhere)
+    run = HeldOutRun(tmp_path, "writes-module")
+    withheld = run.dispatcher(monkeypatch).regeneration_withheld()
+    assert {str(var_tmp / f"pgs-{other}"), str(var_tmp / f"pgh-{other}")} <= set(withheld)
+    for name in ("pgs-12a", "pgs-", "pgsx-501", f"pgs-{other + 1}", "elsewhere"):
+        assert str(var_tmp / name) not in withheld, name
+
+
 def test_the_set_is_read_from_the_run_and_holds_after_a_resume(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

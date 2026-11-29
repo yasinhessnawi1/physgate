@@ -519,7 +519,10 @@ def test_the_installer_writes_a_role_s_settings_without_the_sandbox_for_a_run_th
 ) -> None:
     write_run_config(tmp_path / "run.json", make_config(os_layer_absent="allow"))
     run_config = ("--run-config", str(tmp_path / "run.json"))
-    assert main(_role_install(tmp_path, *run_config, "--temp", "/var/tmp/pgs/0123456789")) == 0
+    assert (
+        main(_role_install(tmp_path, *run_config, "--temp", f"{session_temps_root()}/0123456789"))
+        == 0
+    )
     settings = json.loads(Path(json.loads(capsys.readouterr().out)["settings"]).read_text())
     assert "sandbox" not in settings
 
@@ -527,7 +530,7 @@ def test_the_installer_writes_a_role_s_settings_without_the_sandbox_for_a_run_th
 def test_the_installer_writes_a_role_s_settings_with_the_sandbox_and_needs_no_run_configuration(
     outside_tmp: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    temp = "/var/tmp/pgs/0123456789"
+    temp = f"{session_temps_root()}/0123456789"
     home = str(outside_tmp / "home")
     args = _role_install(
         outside_tmp, "--os-layer-temp", temp, "--spawns-with-canary", "--user-home", home
@@ -559,7 +562,7 @@ def test_the_dispatcher_names_the_run_s_configuration_to_an_install_without_the_
 
     absent = _install_argv(tmp_path, monkeypatch, temp=None)
     assert _values(absent, "--run-config") == [str(tmp_path / "run" / "run.json")]
-    inside = _install_argv(tmp_path, monkeypatch, temp=Path("/var/tmp/pgs/0123456789"))
+    inside = _install_argv(tmp_path, monkeypatch, temp=Path(f"{session_temps_root()}/0123456789"))
     assert "--run-config" not in inside
 
 

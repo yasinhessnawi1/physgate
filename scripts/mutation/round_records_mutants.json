@@ -1,0 +1,369 @@
+[
+  {
+    "name": "baseline_first",
+    "file": "src/physgate/evaluation/tiers/issued_check.py",
+    "old": "    (\"not_issuable\",),\n",
+    "new": "    (\"not_issuable\",),\n",
+    "tests": [
+      "tests/unit/evaluation/test_the_values_check_exits_non_zero_where_a_session_is_given_less_than_it_is_scored_on.py",
+      "tests/unit/evaluation/per_role/test_the_raw_record_holds_the_digest_and_length_of_the_prompt_its_session_was_given.py",
+      "tests/unit/orchestrator/test_a_role_session_s_spawn_line_holds_the_digest_and_length_of_its_prompt_as_sent.py",
+      "tests/unit/evaluation/per_role/test_a_design_is_written_for_a_version_s_tier_as_the_report_reads_it.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/per_role/report_fixtures.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/per_role/test_the_two_arms_differ_in_the_harness_alone.py",
+      "tests/unit/evaluation/test_the_values_check_counts_what_a_version_s_tasks_leave_a_session_without.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py"
+    ]
+  },
+  {
+    "name": "values_check_misses_a_name_the_issued_text_gives_no_value",
+    "file": "src/physgate/evaluation/tiers/issued_check.py",
+    "old": "    (\"symbol_without_value\", \"issued\"),\n",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/test_the_values_check_exits_non_zero_where_a_session_is_given_less_than_it_is_scored_on.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_values_check_counts_what_a_version_s_tasks_leave_a_session_without.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py"
+    ]
+  },
+  {
+    "name": "values_check_misses_a_value_called_given_the_issued_text_does_not_give",
+    "file": "src/physgate/evaluation/tiers/issued_check.py",
+    "old": "    (\"given_without_value\", \"issued\"),\n",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/test_the_values_check_exits_non_zero_where_a_session_is_given_less_than_it_is_scored_on.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_values_check_counts_what_a_version_s_tasks_leave_a_session_without.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py"
+    ]
+  },
+  {
+    "name": "values_check_misses_a_task_no_session_can_be_given",
+    "file": "src/physgate/evaluation/tiers/issued_check.py",
+    "old": "    (\"not_issuable\",),\n",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/test_the_values_check_exits_non_zero_where_a_session_is_given_less_than_it_is_scored_on.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_values_check_counts_what_a_version_s_tasks_leave_a_session_without.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py"
+    ]
+  },
+  {
+    "name": "values_check_misses_a_leak_that_could_not_be_checked",
+    "file": "src/physgate/evaluation/tiers/issued_check.py",
+    "old": "    (\"issued_leak_unchecked\",),\n",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/test_the_values_check_exits_non_zero_where_a_session_is_given_less_than_it_is_scored_on.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_values_check_counts_what_a_version_s_tasks_leave_a_session_without.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py"
+    ]
+  },
+  {
+    "name": "values_check_fails_on_every_leak_however_harmless",
+    "file": "src/physgate/evaluation/tiers/issued_check.py",
+    "old": "    (\"issued_leaks_by_kind\", \"unread_input_or_brief\"),\n",
+    "new": "    (\"issued_leaks\",),\n",
+    "tests": [
+      "tests/unit/evaluation/test_the_values_check_exits_non_zero_where_a_session_is_given_less_than_it_is_scored_on.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_values_check_counts_what_a_version_s_tasks_leave_a_session_without.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py"
+    ]
+  },
+  {
+    "name": "values_check_counts_only_a_count_above_one",
+    "file": "src/physgate/evaluation/tiers/issued_check.py",
+    "old": "            if value > 0:\n",
+    "new": "            if value > 1:\n",
+    "tests": [
+      "tests/unit/evaluation/test_the_values_check_exits_non_zero_where_a_session_is_given_less_than_it_is_scored_on.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_values_check_counts_what_a_version_s_tasks_leave_a_session_without.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py"
+    ]
+  },
+  {
+    "name": "values_check_exits_0_whatever_it_counts",
+    "file": "src/physgate/evaluation/tierset_cli.py",
+    "old": "    return 1 if short_counts(said) else 0\n",
+    "new": "    return 0\n",
+    "tests": [
+      "tests/unit/evaluation/test_the_values_check_exits_non_zero_where_a_session_is_given_less_than_it_is_scored_on.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_values_check_counts_what_a_version_s_tasks_leave_a_session_without.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py"
+    ]
+  },
+  {
+    "name": "raw_record_holds_no_prompt_digest",
+    "file": "src/physgate/evaluation/per_role/arms/raw.py",
+    "old": "        prompt_sha256=hashlib.sha256(sent).hexdigest(),\n        prompt_bytes=len(sent),\n",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/per_role/test_the_raw_record_holds_the_digest_and_length_of_the_prompt_its_session_was_given.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/test_the_two_arms_differ_in_the_harness_alone.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/baseline/baseline_fixtures.py"
+    ]
+  },
+  {
+    "name": "raw_record_digests_the_task_computed_again",
+    "file": "src/physgate/evaluation/per_role/arms/raw.py",
+    "old": "        prompt_sha256=hashlib.sha256(sent).hexdigest(),\n",
+    "new": "        prompt_sha256=issued_sha256(task),\n",
+    "tests": [
+      "tests/unit/evaluation/per_role/test_the_raw_record_holds_the_digest_and_length_of_the_prompt_its_session_was_given.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/test_the_two_arms_differ_in_the_harness_alone.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/baseline/baseline_fixtures.py"
+    ]
+  },
+  {
+    "name": "raw_record_counts_characters_not_bytes",
+    "file": "src/physgate/evaluation/per_role/arms/raw.py",
+    "old": "        prompt_bytes=len(sent),\n",
+    "new": "        prompt_bytes=len(prompt),\n",
+    "tests": [
+      "tests/unit/evaluation/per_role/test_the_raw_record_holds_the_digest_and_length_of_the_prompt_its_session_was_given.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/test_the_two_arms_differ_in_the_harness_alone.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/baseline/baseline_fixtures.py"
+    ]
+  },
+  {
+    "name": "dispatcher_counts_characters_not_bytes",
+    "file": "src/physgate/orchestrator/dispatch.py",
+    "old": "(hashlib.sha256(sent).hexdigest(), len(sent))",
+    "new": "(hashlib.sha256(sent).hexdigest(), len(prompt))",
+    "tests": [
+      "tests/unit/orchestrator/test_a_role_session_s_spawn_line_holds_the_digest_and_length_of_its_prompt_as_sent.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "dispatcher_tells_no_prompt",
+    "file": "src/physgate/orchestrator/dispatch.py",
+    "old": "        return self._prompts_sent.get(session_id)\n",
+    "new": "        return None\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_role_session_s_spawn_line_holds_the_digest_and_length_of_its_prompt_as_sent.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "spawn_line_leaves_the_told_prompt_out",
+    "file": "src/physgate/orchestrator/loop.py",
+    "old": "                prompt_sha256=None if sent is None else sent[0],\n                prompt_bytes=None if sent is None else sent[1],\n",
+    "new": "",
+    "tests": [
+      "tests/unit/orchestrator/test_a_role_session_s_spawn_line_holds_the_digest_and_length_of_its_prompt_as_sent.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "spawn_line_takes_the_digest_or_the_length_alone",
+    "file": "src/physgate/orchestrator/events.py",
+    "old": "        if (self.prompt_sha256 is None) != (self.prompt_bytes is None):\n            msg = \"a spawned session's prompt is recorded by its digest and its length, or not\"\n",
+    "new": "        if False:\n            msg = \"a spawned session's prompt is recorded by its digest and its length, or not\"\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_role_session_s_spawn_line_holds_the_digest_and_length_of_its_prompt_as_sent.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "rerun_compares_the_prompt_digest",
+    "file": "src/physgate/evaluation/observe/sequence.py",
+    "old": "    \"session_spawned\": frozenset({\"pid\", \"started\", \"prompt_sha256\", \"prompt_bytes\"}),\n",
+    "new": "    \"session_spawned\": frozenset({\"pid\", \"started\"}),\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_role_session_s_spawn_line_holds_the_digest_and_length_of_its_prompt_as_sent.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "decomposed_drops_the_prompt_digest",
+    "file": "src/physgate/evaluation/observe/sequence.py",
+    "old": "    \"decomposed\": frozenset({\"flag_cache\"}),\n",
+    "new": "    \"decomposed\": frozenset({\"flag_cache\", \"prompt_sha256\", \"prompt_bytes\"}),\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_role_session_s_spawn_line_holds_the_digest_and_length_of_its_prompt_as_sent.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "design_of_a_protected_tier_written_anywhere",
+    "file": "src/physgate/evaluation/per_role/design.py",
+    "old": "    if tier in PROTECTED_TIERS:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/evaluation/per_role/test_a_design_is_written_for_a_version_s_tier_as_the_report_reads_it.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/report_fixtures.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/baseline/baseline_fixtures.py"
+    ]
+  },
+  {
+    "name": "design_command_reads_before_it_refuses_the_place",
+    "file": "src/physgate/evaluation/per_role/cli.py",
+    "old": "        if refused is not None:\n            raise refused\n",
+    "new": "        if False:\n            raise refused\n",
+    "tests": [
+      "tests/unit/evaluation/per_role/test_a_design_is_written_for_a_version_s_tier_as_the_report_reads_it.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/report_fixtures.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/baseline/baseline_fixtures.py"
+    ]
+  },
+  {
+    "name": "design_tasks_in_the_order_of_their_ids",
+    "file": "src/physgate/evaluation/per_role/design.py",
+    "old": "key=lambda t: id_digest(t.id))",
+    "new": "key=lambda t: t.id)",
+    "tests": [
+      "tests/unit/evaluation/per_role/test_a_design_is_written_for_a_version_s_tier_as_the_report_reads_it.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/report_fixtures.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/baseline/baseline_fixtures.py"
+    ]
+  },
+  {
+    "name": "design_of_a_practice_version_without_a_shakedown",
+    "file": "src/physgate/evaluation/per_role/design.py",
+    "old": "    if practice is not None:\n        raise _refuse(practice[0], practice[1])\n",
+    "new": "    if False:\n        raise _refuse(practice[0], practice[1])\n",
+    "tests": [
+      "tests/unit/evaluation/per_role/test_a_design_is_written_for_a_version_s_tier_as_the_report_reads_it.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/report_fixtures.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/baseline/baseline_fixtures.py"
+    ]
+  },
+  {
+    "name": "design_names_no_version",
+    "file": "src/physgate/evaluation/per_role/design.py",
+    "old": "                \"version\": version,\n",
+    "new": "                \"version\": None,\n",
+    "tests": [
+      "tests/unit/evaluation/per_role/test_a_design_is_written_for_a_version_s_tier_as_the_report_reads_it.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/report_fixtures.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/baseline/baseline_fixtures.py"
+    ]
+  },
+  {
+    "name": "design_file_overwritten",
+    "file": "src/physgate/evaluation/per_role/design.py",
+    "old": "os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW",
+    "new": "os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW",
+    "tests": [
+      "tests/unit/evaluation/per_role/test_a_design_is_written_for_a_version_s_tier_as_the_report_reads_it.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/report_fixtures.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/baseline/baseline_fixtures.py"
+    ]
+  },
+  {
+    "name": "design_label_never_says_practice",
+    "file": "src/physgate/evaluation/per_role/design.py",
+    "old": "        label = f\"{'practice ' if found.manifest.practice else ''}{tier} cell\"\n",
+    "new": "        label = f\"{tier} cell\"\n",
+    "tests": [
+      "tests/unit/evaluation/per_role/test_a_design_is_written_for_a_version_s_tier_as_the_report_reads_it.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/report_fixtures.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/baseline/baseline_fixtures.py"
+    ]
+  },
+  {
+    "name": "baseline_last",
+    "file": "src/physgate/evaluation/tiers/issued_check.py",
+    "old": "    (\"not_issuable\",),\n",
+    "new": "    (\"not_issuable\",),\n",
+    "tests": [
+      "tests/unit/evaluation/test_the_values_check_exits_non_zero_where_a_session_is_given_less_than_it_is_scored_on.py",
+      "tests/unit/evaluation/per_role/test_the_raw_record_holds_the_digest_and_length_of_the_prompt_its_session_was_given.py",
+      "tests/unit/orchestrator/test_a_role_session_s_spawn_line_holds_the_digest_and_length_of_its_prompt_as_sent.py",
+      "tests/unit/evaluation/per_role/test_a_design_is_written_for_a_version_s_tier_as_the_report_reads_it.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/per_role/report_fixtures.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/per_role/test_the_two_arms_differ_in_the_harness_alone.py",
+      "tests/unit/evaluation/test_the_values_check_counts_what_a_version_s_tasks_leave_a_session_without.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py"
+    ]
+  }
+]

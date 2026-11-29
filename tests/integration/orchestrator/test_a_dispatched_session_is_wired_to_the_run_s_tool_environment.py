@@ -32,11 +32,14 @@ from physgate.orchestrator.invocation import claude_binary
 from physgate.orchestrator.run_config import RunBounds, RunConfig
 from physgate.orchestrator.tool_environment import measure_named
 from physgate.oslayer.probe import Absent, Present, judge_here
+from physgate.oslayer.session_temp import session_temps_root
 from physgate.toolenv.manifest import scan
 from physgate.toolenv.session import SESSION_FILE
 
 pytestmark = [pytest.mark.integration]
 
+#: The parent of this user's sessions' own temporary directories, as spelt and as it really is.
+_OWN_PARENTS = (f"{session_temps_root()}/", f"{os.path.realpath(session_temps_root())}/")
 PROVISIONED = os.environ.get("PHYSGATE_TOOL_ENVIRONMENT", "")
 WIRING = {
     "programs": {"report-size": "bin/report-size"},
@@ -130,7 +133,7 @@ def test_a_session_finds_the_environment_s_programs_and_variables_as_its_file_sa
     assert cores, told[-1500:]
     core = cores[0]
     assert core.endswith("/core"), core
-    assert core.startswith("/var/tmp/pgs/") or core.startswith("/private/var/tmp/pgs/"), core
+    assert core.startswith(_OWN_PARENTS), core
     assert "a package of the store" in lines
     assert sorted(p.name for p in (sdir / "bin").iterdir()) == ["python3", "report-size"]
     assert str(root / "bin" / "python3") in (sdir / "bin" / "python3").read_text()

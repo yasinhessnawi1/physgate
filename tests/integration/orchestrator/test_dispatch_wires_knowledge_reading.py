@@ -31,6 +31,7 @@ from physgate.orchestrator.git import commit_all
 from physgate.orchestrator.merge import RunGit
 from physgate.orchestrator.ports import SessionRequest
 from physgate.orchestrator.run_config import RunConfig, harness_root, write_run_config
+from physgate.oslayer.session_temp import session_temps_root
 from physgate.state.store import Store
 
 pytestmark = pytest.mark.integration
@@ -105,7 +106,7 @@ def test_the_installed_session_config_carries_loaders_full_reading_set(tmp_path:
     worktree = run.open_subtask(request.subtask_id)
     sdir = run.run_dir / "sessions" / "probe"
     installed = dispatcher._install(
-        request, worktree, sdir, None, own_temp=Path("/var/tmp/pgs/0123456789")
+        request, worktree, sdir, None, own_temp=Path(f"{session_temps_root()}/0123456789")
     )  # noqa: SLF001 - the thing under test
 
     written = SessionConfig.model_validate_json(Path(installed.config).read_text())
@@ -156,7 +157,7 @@ def test_what_a_dispatched_session_is_given_to_read_is_outside_the_harness_and_r
     worktree = run.open_subtask(request.subtask_id)
     sdir = run.run_dir / "sessions" / "probe-given"
     installed = dispatcher._install(
-        request, worktree, sdir, None, own_temp=Path("/var/tmp/pgs/0123456789")
+        request, worktree, sdir, None, own_temp=Path(f"{session_temps_root()}/0123456789")
     )  # noqa: SLF001 - the thing under test
     written = SessionConfig.model_validate_json(Path(installed.config).read_text())
 
@@ -194,7 +195,9 @@ def test_an_install_without_the_layer_for_a_run_that_does_not_allow_it_is_refuse
     worktree = run.open_subtask(request.subtask_id)
     sdir = run.run_dir / "sessions" / "probe-refused"
     with pytest.raises(InvocationError, match="installer refused") as refused:
-        dispatcher._install(request, worktree, sdir, None, own_temp=Path("/var/tmp/pgs/0123456789"))  # noqa: SLF001 - the thing under test
+        dispatcher._install(
+            request, worktree, sdir, None, own_temp=Path(f"{session_temps_root()}/0123456789")
+        )  # noqa: SLF001 - the thing under test
     assert "runs only inside the OS layer" in refused.value.context["stderr"]
     assert not (sdir / "session").exists()
 
@@ -235,7 +238,7 @@ def test_a_role_whose_always_loaded_set_is_over_the_ceiling_fails_a_session_star
     worktree = run.open_subtask(request.subtask_id)
     sdir = run.run_dir / "sessions" / "probe-over-ceiling"
     installed = dispatcher._install(
-        request, worktree, sdir, None, own_temp=Path("/var/tmp/pgs/0123456789")
+        request, worktree, sdir, None, own_temp=Path(f"{session_temps_root()}/0123456789")
     )  # noqa: SLF001 - the thing under test
     written = SessionConfig.model_validate_json(Path(installed.config).read_text())
 

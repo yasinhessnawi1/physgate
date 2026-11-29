@@ -29,6 +29,7 @@ from physgate.orchestrator.run_config import RunBounds
 from physgate.orchestrator.tool_environment import measure_named
 from physgate.orchestrator.trajectory import Seal
 from physgate.oslayer.probe import Absent, Present, judge_here
+from physgate.oslayer.session_temp import session_temps_root
 from physgate.series.collect import REFUSED_DIR, series_library
 from physgate.series.reader import read_record, record_path
 from physgate.toolenv.manifest import scan
@@ -189,7 +190,8 @@ def test_a_library_backed_record_seals_and_a_session_s_own_copy_of_the_library_d
         # directory, never left out.
         loaded = json.loads((kept / name).read_bytes())["producer"]["loaded"]
         copies = [e["path"] for e in loaded if e["path"].endswith("/control/__init__.py")]
-        assert copies and all("/pgs/" in path for path in copies), (name, copies)
+        parent = Path(session_temps_root())
+        assert copies and all(Path(path).is_relative_to(parent) for path in copies), (name, copies)
     for sealed in series.records:
         held = record_path(run.run_dir, "s1", 1, session_id, sealed.record_id)
         environment = json.loads(held.read_bytes())["producer"]["environment"]

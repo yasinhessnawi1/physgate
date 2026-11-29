@@ -1,0 +1,367 @@
+[
+  {
+    "name": "baseline_first",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py",
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py",
+      "tests/unit/orchestrator/test_the_command_that_makes_exports_again_is_withheld_every_place_a_role_session_is.py",
+      "tests/unit/evaluation/per_role/test_the_held_out_scan_refuses_whenever_it_is_in_doubt.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py",
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/test_a_role_session_s_own_directory_names_no_protected_task.py",
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py",
+      "tests/unit/orchestrator/test_committed_exports_are_regenerated_from_their_committed_schematic.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "any_name_after_the_hyphen_is_a_user_s",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "_USER_ID = re.compile(r\"[0-9]+\")\n",
+    "new": "_USER_ID = re.compile(r\".+\")\n",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py",
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py",
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_stem_and_a_hyphen_alone_is_a_user_s",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "_USER_ID = re.compile(r\"[0-9]+\")\n",
+    "new": "_USER_ID = re.compile(r\"[0-9]*\")\n",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py",
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py",
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_digit_of_any_script_is_a_user_s",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "_USER_ID = re.compile(r\"[0-9]+\")\n",
+    "new": "_USER_ID = re.compile(r\"\\d+\")\n",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "digits_at_the_start_are_enough",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "_USER_ID.fullmatch(",
+    "new": "_USER_ID.match(",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py",
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py",
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "any_stem_of_the_same_length_is_one",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "                    if not entry.name.startswith(prefix):\n                        continue\n",
+    "new": "",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_link_at_such_a_name_is_followed",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "if entry.is_dir(follow_symlinks=False):\n                            found.add",
+    "new": "if entry.is_dir():\n                            found.add",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py",
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py",
+      "tests/unit/orchestrator/test_the_command_that_makes_exports_again_is_withheld_every_place_a_role_session_is.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py",
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/test_a_role_session_s_own_directory_names_no_protected_task.py",
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py",
+      "tests/unit/orchestrator/test_committed_exports_are_regenerated_from_their_committed_schematic.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_file_at_such_a_name_is_one",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "if entry.is_dir(follow_symlinks=False):\n                            found.add",
+    "new": "if entry.name:\n                            found.add",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py",
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py"
+    ],
+    "data": [
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "named_as_the_stem_is_spelt_not_where_it_is",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "        directory = os.path.realpath(os.path.dirname(stem))\n",
+    "new": "        directory = os.path.dirname(stem)\n",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_sessions_parents_alone_are_named",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "    for stem in (session_temp.SESSION_TEMPS, HARNESS_TEMPS):\n",
+    "new": "    for stem in (session_temp.SESSION_TEMPS,):\n",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py",
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py",
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_harness_s_parents_alone_are_named",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "    for stem in (session_temp.SESSION_TEMPS, HARNESS_TEMPS):\n",
+    "new": "    for stem in (HARNESS_TEMPS,):\n",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py",
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py",
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "one_stem_s_missing_directory_ends_the_reading",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "        except OSError:\n            continue\n    return tuple(sorted(found))\n",
+    "new": "        except OSError:\n            return ()\n    return tuple(sorted(found))\n",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "no_user_s_parent_is_refused_a_session",
+    "file": "src/physgate/hooks/settings.py",
+    "old": "        for parent in request.every_users_temps:\n",
+    "new": "        for parent in ():\n",
+    "tests": [
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py",
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "this_user_s_own_parents_lose_their_reasons",
+    "file": "src/physgate/hooks/settings.py",
+    "old": "            if parent not in protected:\n                protected[parent] = (HARNESS_TEMPS_REASON, \"none\")\n",
+    "new": "            if parent:\n                protected[parent] = (HARNESS_TEMPS_REASON, \"none\")\n",
+    "tests": [
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py"
+    ],
+    "data": [
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "another_user_s_parent_is_left_to_the_file_tools",
+    "file": "src/physgate/hooks/settings.py",
+    "old": "                reads[parent] = \"denied\"\n",
+    "new": "                reads[parent] = \"shell_denied\"\n",
+    "tests": [
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py",
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_named_parent_is_resolved_again",
+    "file": "src/physgate/hooks/settings.py",
+    "old": "        for parent in request.every_users_temps:\n",
+    "new": "        for parent in map(os.path.realpath, request.every_users_temps):\n",
+    "tests": [
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py"
+    ],
+    "data": [
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_parents_are_not_taken_from_the_machine",
+    "file": "src/physgate/hooks/settings.py",
+    "old": "        default_factory=lambda: every_users_parents()\n",
+    "new": "        default_factory=lambda: ()\n",
+    "tests": [
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py",
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_export_command_is_not_withheld_them",
+    "file": "src/physgate/orchestrator/dispatch.py",
+    "old": "        places += every_users_parents()\n",
+    "new": "        places += ()\n",
+    "tests": [
+      "tests/unit/orchestrator/test_the_command_that_makes_exports_again_is_withheld_every_place_a_role_session_is.py"
+    ],
+    "data": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/test_a_role_session_s_own_directory_names_no_protected_task.py",
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py",
+      "tests/unit/orchestrator/test_committed_exports_are_regenerated_from_their_committed_schematic.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_launch_check_does_not_pass_over_them",
+    "file": "src/physgate/evaluation/launch_check.py",
+    "old": "        *map(Path, every_users_parents()),\n",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_scan_s_sessions_are_refused_their_own_scratch",
+    "file": "src/physgate/evaluation/tiers/heldout.py",
+    "old": "            every_users_temps=(),\n",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/per_role/test_the_held_out_scan_refuses_whenever_it_is_in_doubt.py"
+    ],
+    "paths": [
+      "knowledge"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/task_fixtures.py"
+    ]
+  },
+  {
+    "name": "baseline_last",
+    "file": "src/physgate/oslayer/harness_temp.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/oslayer/test_every_user_s_temporary_parents_are_named_where_they_are.py",
+      "tests/unit/hooks/test_every_user_s_temporary_parents_are_refused_to_every_session.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py",
+      "tests/unit/orchestrator/test_the_command_that_makes_exports_again_is_withheld_every_place_a_role_session_is.py",
+      "tests/unit/evaluation/per_role/test_the_held_out_scan_refuses_whenever_it_is_in_doubt.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py",
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/orchestrator/left_session.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/test_a_role_session_s_own_directory_names_no_protected_task.py",
+      "tests/unit/orchestrator/test_a_session_s_hooks_never_fork_the_run_s_own_records.py",
+      "tests/unit/orchestrator/test_committed_exports_are_regenerated_from_their_committed_schematic.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  }
+]

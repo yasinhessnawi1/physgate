@@ -84,7 +84,10 @@ from physgate.orchestrator.review_root_record import record_review_root  # noqa:
 from physgate.orchestrator.run_config import RunConfig  # noqa: E402
 from physgate.oslayer.policy import sandbox_policy  # noqa: E402
 from physgate.oslayer.probe import Absent  # noqa: E402
-from physgate.oslayer.session_temp import make_session_temp  # noqa: E402
+from physgate.oslayer.session_temp import (  # noqa: E402
+    make_session_temp,
+    session_temps_root,
+)
 from physgate.reviewers.packet import WORKTREE_NAME  # noqa: E402
 from physgate.reviewers.places import READ_DIRNAME, SESSION_DIRNAME, standing_root  # noqa: E402
 
@@ -233,7 +236,7 @@ def _let_through(config: SessionConfig, target: Path, home: Path) -> list[str]:
         let.append("the file tool")
     if not shell_paths.check(parse(f"cat {target}")[0], wt, config):
         let.append("the shell's hooks")
-    policy = sandbox_policy(config, home=str(home), temp_dir="/var/tmp/pgs/0123456789")
+    policy = sandbox_policy(config, home=str(home), temp_dir=f"{session_temps_root()}/0123456789")
     deny = policy.settings["sandbox"]["filesystem"]["denyRead"]
     allow = policy.settings["sandbox"]["filesystem"]["allowRead"]
 

@@ -29,6 +29,7 @@ from physgate.evaluation.harness_round import (
     RoundError,
     run_round,
 )
+from physgate.evaluation.tiers.issued import issued_sha256
 from physgate.evaluation.tiers.store import withheld_root
 from physgate.evaluation.tiers.task import id_digest
 from physgate.orchestrator.run_config import load_run_config
@@ -50,6 +51,18 @@ def _drawn(rig: Rig, tasks: int, trials: int) -> list[tuple[str, int]]:
     pairs = sorted((d, n) for d in digests for n in range(trials))
     random.Random("1124:order:control_visible").shuffle(pairs)
     return pairs
+
+
+def _given(rig: Rig, brief_sha256: str) -> str:
+    """The digest a run given the task of the place ``brief_sha256`` keys records."""
+    import hashlib
+
+    task = next(
+        t
+        for t in rig.made.tasks["visible"]
+        if hashlib.sha256(t.brief.encode()).hexdigest() == brief_sha256
+    )
+    return issued_sha256(task)
 
 
 def _id_of(rig: Rig, brief_sha256: str) -> str:
@@ -150,8 +163,9 @@ def test_the_call_that_assembles_the_last_place_ends_the_round_in_the_order(
     order = _ledger(rig)[0]["order"]
     # The tier's set names each trial by its number within its task, in the round's order.
     assert [e.trial for e in runs.trials] == [p["trial"] for p in order]
+    # The order keeps each place by its task's brief; each run records what it was given.
     briefs = [load_run_config(Path(e.run_dir) / "run.json").brief_sha256 for e in runs.trials]
-    assert briefs == [p["brief_sha256"] for p in order]
+    assert briefs == [_given(rig, p["brief_sha256"]) for p in order]
     assert sorted((p["brief_sha256"], p["trial"]) for p in order) == sorted(
         (b, n) for b in {p["brief_sha256"] for p in order} for n in (0, 1)
     )
@@ -228,3 +242,32 @@ def test_the_command_takes_the_order_and_the_place_and_exits_by_the_raw_pair(
     said = json.loads(line)
     assert said["status"] == "trial_assembled"
     assert said["trial"]["raw_pair"] == ("now" if code == 0 else "at_cell_end")
+
+
+def test_a_held_out_cell_with_a_flagged_task_is_ordered_as_the_shuffle_of_its_other_tasks(
+    tmp_path: Path,
+) -> None:
+    import hashlib
+
+    # One held-out task is flagged by the version's blind check: it is no trial of the cell, so
+    # the registered order is the shuffle of the other tasks' pairs, never one with it in.
+    rig = make_rig(tmp_path, store={"flagged": (0,)})
+    flagged = id_digest(rig.made.tasks["held_out"][0].id)
+    inputs = rig.inputs(tiers=("held_out",), trials=3, tasks=None, order_seed=1124, seed_base=1)
+    status, _summary = run_round(
+        inputs, driver=rig.driver(), scorer=_score, sleep=lambda _: None, only=0
+    )
+    assert status == "trial_assembled"
+    order = _ledger(rig)[0]["order"]
+    by_brief = {
+        hashlib.sha256(t.brief.encode()).hexdigest(): id_digest(t.id)
+        for t in rig.made.tasks["held_out"]
+    }
+    got = [(by_brief[p["brief_sha256"]], p["trial"]) for p in order]
+    others = sorted(d for d in by_brief.values() if d != flagged)
+    pairs = sorted((d, n) for d in others for n in range(3))
+    random.Random("1124:order:control_held_out").shuffle(pairs)
+    assert got == pairs
+    assert len(order) == 3 * (len(rig.made.tasks["held_out"]) - 1)
+    assert flagged not in {d for d, _n in got}
+    assert all(p["seed"] == p["trial"] + 1 for p in order)

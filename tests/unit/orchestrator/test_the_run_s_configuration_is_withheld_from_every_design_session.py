@@ -25,6 +25,7 @@ from physgate.hooks.settings import InstallRequest, build_config, current_instal
 from physgate.hooks.shell import parse
 from physgate.orchestrator import dispatch
 from physgate.oslayer.policy import sandbox_policy
+from physgate.oslayer.session_temp import session_temps_root
 
 CANARY = "cd" * 16
 PROFILES = ("role", "baseline")
@@ -99,7 +100,7 @@ def test_the_os_layer_denies_every_read_of_the_run_s_configuration(
 ) -> None:
     config, _, run_json = _session(base, profile)
     policy = sandbox_policy(
-        config, home=str(base / "outside" / "home"), temp_dir="/var/tmp/pgs/0123456789"
+        config, home=str(base / "outside" / "home"), temp_dir=f"{session_temps_root()}/0123456789"
     )
     deny = policy.settings["sandbox"]["filesystem"]["denyRead"]
     assert any(str(run_json) == d or str(run_json).startswith(d.rstrip("/") + "/") for d in deny), (
@@ -111,7 +112,7 @@ def test_every_role_session_is_installed_with_the_run_s_configuration_withheld(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     named = [str(tmp_path / "run" / "run.json"), str(tmp_path / "run" / "decomposition")]
-    for temp in (None, Path("/var/tmp/pgs/0123456789")):
+    for temp in (None, Path(f"{session_temps_root()}/0123456789")):
         argv = _install_argv(tmp_path, monkeypatch, temp=temp)
         assert _values(argv, "--withheld") == named, argv
 
@@ -243,7 +244,7 @@ def test_no_file_a_role_session_could_read_after_one_session_holds_a_canary_or_a
         bounds=cfg.bounds,
     )
     installed = dispatcher._install(
-        request, worktree, sdir, None, own_temp=Path("/var/tmp/pgs/0123456789")
+        request, worktree, sdir, None, own_temp=Path(f"{session_temps_root()}/0123456789")
     )
     config = SessionConfig.model_validate_json(Path(installed.config).read_bytes())
     for event in ("SessionStart", "PreToolUse", "PostToolUse"):
@@ -273,7 +274,7 @@ def test_no_file_a_role_session_could_read_after_one_session_holds_a_canary_or_a
     # Not vacuous: the records that name the canaries, and the tier itself, are found.
     assert {"run.json", "review_session.json", "params.json", "scenario.json"} <= names, names
     deny = sandbox_policy(
-        config, home=str(sdir / "home"), temp_dir="/var/tmp/pgs/0123456789"
+        config, home=str(sdir / "home"), temp_dir=f"{session_temps_root()}/0123456789"
     ).settings["sandbox"]["filesystem"]["denyRead"]
     for path in holding:
         assert paths.protection(str(path), str(worktree), config, writing=False) is not None, path

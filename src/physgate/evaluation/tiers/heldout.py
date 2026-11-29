@@ -303,6 +303,7 @@ def _session_problems(root: Path, scratch: Path) -> list[str]:
             # place is named around it (the scratch lies in the harness's own temporary place).
             shared_temps=(),
             harness_temps=str(work / "harness-temps"),
+            every_users_temps=(),
         )
         config = build_config(request, current_installation())
         if str(root) not in config.held_out:

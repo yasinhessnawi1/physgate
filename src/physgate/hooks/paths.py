@@ -136,7 +136,8 @@ OUTSIDE_THE_WORKTREE = (
     "the target lies outside it, as written or as resolved, or is reached through a link. Name "
     "the file by its own path in the worktree. A throwaway helper script or note goes in the "
     "worktree's .physgate/scratch/ folder, which is never part of an attempt and is emptied "
-    "when the session ends; nothing computed by code there is accepted as a record."
+    "when the session ends, each file recorded by name and digest for the review; a record that "
+    "names code in it is refused."
 )
 RELATIVE_TO_UNKNOWN = (
     "{path} is a relative path and this call's working directory ({cwd!r}) is not an "
@@ -252,10 +253,10 @@ def _passes_through(path: str, root: str) -> bool:
 
     :func:`_reaches` resolves the path whole, so a path that enters ``root`` through a linked
     ancestor above it and then leaves it again through a link beneath it is never seen inside.
-    On macOS ``/var`` is a link to ``/private/var``: a command naming ``/var/tmp/pgs/<own>/x``,
-    where ``x`` is a link out of the parent, would otherwise be judged as if it never named the
-    parent at all, where on Linux the same command names it. Each existing ancestor is resolved
-    on its own and compared, so both platforms decide the same.
+    On macOS ``/var`` is a link to ``/private/var``: a command naming
+    ``/var/tmp/pgs-<uid>/<own>/x``, where ``x`` is a link out of the parent, would otherwise be
+    judged as if it never named the parent at all, where on Linux the same command names it. Each
+    existing ancestor is resolved on its own and compared, so both platforms decide the same.
     """
     root_spellings, _ = _root(root)
     current = path

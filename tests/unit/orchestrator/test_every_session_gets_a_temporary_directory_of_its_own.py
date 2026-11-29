@@ -27,6 +27,7 @@ from physgate.orchestrator.dispatch import ClaudeDispatcher
 from physgate.orchestrator.exceptions import InvocationError
 from physgate.orchestrator.ports import SessionRequest
 from physgate.oslayer.probe import Absent, Present
+from physgate.oslayer.session_temp import session_temps_root
 
 ABSENT = Absent(reason="stand-in: no sandbox here")
 PRESENT = Present(mechanism="seatbelt", claude_version="2.1.301")
@@ -112,7 +113,7 @@ def _dispatch(
 
 #: The one parent of every session's own temporary directory, which every session is refused
 #: but for its own child: outside every place the OS layer makes writable.
-SESSION_TEMPS = "/var/tmp/pgs"
+SESSION_TEMPS = session_temps_root()
 
 
 def _own(temps: dict[str, bool]) -> Path:

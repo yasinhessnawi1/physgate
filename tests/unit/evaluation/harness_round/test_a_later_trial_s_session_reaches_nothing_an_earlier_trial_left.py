@@ -53,7 +53,7 @@ from physgate.orchestrator.merge import RunGit
 from physgate.orchestrator.ports import SessionRequest
 from physgate.orchestrator.run_config import load_run_config
 from physgate.oslayer.policy import sandbox_policy
-from physgate.oslayer.session_temp import make_session_temp
+from physgate.oslayer.session_temp import make_session_temp, session_temps_root
 from physgate.reviewers.packet import WORKTREE_NAME
 
 #: What the earlier trial left that a later session must not read, by what it is.
@@ -235,7 +235,7 @@ def _let_through(config: SessionConfig, target: Path, home: Path) -> list[str]:
         let.append("the file tool")
     if not shell_paths.check(parse(f"cat {target}")[0], wt, config):
         let.append("the shell's hooks")
-    policy = sandbox_policy(config, home=str(home), temp_dir="/var/tmp/pgs/0123456789")
+    policy = sandbox_policy(config, home=str(home), temp_dir=f"{session_temps_root()}/0123456789")
     deny = policy.settings["sandbox"]["filesystem"]["denyRead"]
     allow = policy.settings["sandbox"]["filesystem"]["allowRead"]
 

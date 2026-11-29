@@ -36,7 +36,10 @@ and when; a settle also says, for a person, the path of the directory it settles
   plan review showed held-out material (:func:`_decomposition_findings`); or a mark made by a
   person at a terminal. Nothing inside a run directory is
   entered or parsed (the harness holds no run inside a run); a directory there that looks like
-  a run, and a link to a directory anywhere, leave the root reported as not read whole. An
+  a run, and a link to a directory anywhere, leave the root reported as not read whole. Nor is
+  a protected raw trial's session place, beneath the withheld root's baseline records, entered
+  (beside the harness's directory, where the trial's record lies, which is read): the session
+  shaped it, and its stream was scanned into that record. An
   incident names no root, so the run's held-out digests name the versions it marks: every
   version of the role whose validation or held-out tier the run recorded. A run or record that
   names none marks every version of the role.
@@ -107,15 +110,17 @@ from physgate.evaluation.per_role.exceptions import PerRoleError
 from physgate.evaluation.tiers.base import _Frozen
 from physgate.evaluation.tiers.canaries import root_canaries
 from physgate.evaluation.tiers.heldout import scan, tier_digest
+from physgate.evaluation.tiers.issued import brief_sha256, issued_sha256
 from physgate.evaluation.tiers.manifest import VERSION_NAME, TierSet, read_version
 from physgate.evaluation.tiers.store import (
+    PLACE,
     PROTECTED,
     role_root,
     role_roots,
     spelt_as_on_disk,
     withheld_root,
 )
-from physgate.evaluation.tiers.task import Role, Sha256, canonical_json, parse_task
+from physgate.evaluation.tiers.task import Role, Sha256, Task, canonical_json, parse_task
 from physgate.orchestrator.events import Incident, read_events
 from physgate.orchestrator.run_config import RunConfig, load_run_config
 from physgate.oslayer.harness_temp import harness_temp_dir
@@ -154,6 +159,8 @@ MOST_RECORD_BYTES = 1024 * 1024
 #: How deep, and how many entries, a walk of the run roots takes before it refuses.
 MOST_DEPTH = 8
 MOST_ENTRIES = 200_000
+#: How many of the runs a refused settle found it names, the first by path.
+MOST_NAMED_RUNS = 10
 #: What a hand mark's reason must at least hold: more than one bare word.
 FEWEST_REASON_WORDS = 2
 #: The most characters a hand mark's name or reason holds, each.
@@ -163,6 +170,12 @@ MOST_TEXT = 500
 #: walk enters nothing inside a run directory: a session writes in its worktree and its
 #: scratch, so nothing there is parsed.
 NESTED_RUN_PLACES: frozenset[str] = frozenset()
+#: Inside a raw trial's directory, beside the session's own place (``PLACE``): the harness's,
+#: where the trial's raw record lies. Beneath the withheld root's baseline records, a directory
+#: holding one is a raw trial's, and the walk does not enter the place beside it: the session
+#: made what is there, as deep as it liked, and its stream was scanned for the held-out canaries
+#: into that record before the trial was moved.
+TRIAL_HARNESS = "harness"
 _PREFIX = 8
 
 Key = Sha256
@@ -691,14 +704,18 @@ class _Walk:
     settled: frozenset[str] = frozenset()
 
 
-def _walk(root: Path, walk: _Walk, *, required: bool) -> None:
+def _walk(root: Path, walk: _Walk, *, required: bool, trials: bool = False) -> None:
     """Every run directory and raw record beneath ``root``, no link followed, bounded.
 
     Inside a run directory the walk enters only :data:`NESTED_RUN_PLACES` and parses nothing
-    else. A directory with no run configuration, beneath the root and not the root itself, whose
-    parameters record (the first thing a ``decompose`` writes) reads as one is a decomposition's:
-    read by :func:`_decomposition_findings`, and walked but for what it put there (:func:`_own`;
-    a settled one whose record does not read is walked only into an entry holding a run's
+    else. Beneath the withheld root's baseline records (``trials``), where the harness alone
+    moves its protected raw trials, inside a raw trial's directory (one holding
+    :data:`TRIAL_HARNESS`) it does not enter the session's place (``PLACE``), and reads the
+    record in the harness's; a run root is walked into every such directory. A directory with no
+    run configuration, beneath the root and not the root itself, whose parameters record (the
+    first thing a ``decompose`` writes) reads as one is a decomposition's: read by
+    :func:`_decomposition_findings`, and walked but for what it put there (:func:`_own`; a
+    settled one whose record does not read is walked only into an entry holding a run's
     configuration at its top). A directory inside a run that holds a run's configuration is
     neither read nor ignored: its root is
     recorded as not read whole, with its position. A link to a directory is not followed, and
@@ -735,8 +752,7 @@ def _walk(root: Path, walk: _Walk, *, required: bool) -> None:
             )
             raise _refuse("register_unreadable", msg)
         names = {e.name: e for e in listed}
-        run = names.get(RUN_RECORD)
-        is_run = run is not None and run.is_file(follow_symlinks=False)
+        is_run = _is_run_record(names.get(RUN_RECORD))
         if is_run:
             walk.runs.append(here)
         # A decomposition cut before its run's configuration (killed, or its start refused once
@@ -748,6 +764,10 @@ def _walk(root: Path, walk: _Walk, *, required: bool) -> None:
         record = names.get(RAW_RECORD)
         if not is_run and record is not None and not record.is_dir(follow_symlinks=False):
             walk.records.append(here / RAW_RECORD)
+        harness = names.get(TRIAL_HARNESS)
+        trial = (
+            trials and not is_run and harness is not None and harness.is_dir(follow_symlinks=False)
+        )
         for entry in listed:
             where = Path(entry.path)
             if entry.is_symlink():
@@ -756,7 +776,7 @@ def _walk(root: Path, walk: _Walk, *, required: bool) -> None:
                 continue
             if not entry.is_dir(follow_symlinks=False):
                 continue
-            if is_run and entry.name not in NESTED_RUN_PLACES:
+            if (is_run and entry.name not in NESTED_RUN_PLACES) or (trial and entry.name == PLACE):
                 # Not entered and nothing in it parsed; one that looks like a run is said.
                 if os.path.lexists(where / RUN_RECORD):
                     places.append(where.relative_to(root).as_posix())
@@ -1206,6 +1226,11 @@ def _keep_scan(withheld: Path, key: str, *, shown: bool) -> None:
 def _protected_briefs(store: Path, role: Role) -> dict[str, frozenset[str]]:
     """Each brief digest of a validation or held-out task of the role, and the versions holding it.
 
+    A task's brief digest is taken both ways a session's record may pin it: the digest of what a
+    session is given for it (:func:`.issued.issued_sha256`), and that of its brief alone, which a
+    record made before every session was given the task's values pins. A session given either
+    read the task, so either finds the versions it may have exposed.
+
     Raises:
         ExposureError: a task of a version cannot be read; only its tier is said.
     """
@@ -1221,8 +1246,9 @@ def _protected_briefs(store: Path, role: Role) -> dict[str, frozenset[str]]:
             try:
                 entries = sorted(p for p in here.iterdir() if p.is_dir() and not p.is_symlink())
                 for entry in entries:
-                    brief = parse_task((entry / "task.json").read_bytes()).brief
-                    found.setdefault(_digest(brief.encode()), set()).add(name)
+                    task = parse_task((entry / "task.json").read_bytes())
+                    for digest in _given_digests(task):
+                        found.setdefault(digest, set()).add(name)
             except (OSError, PerRoleError) as exc:
                 # The error may name the task; only the tier is said.
                 msg = f"a task of the {tier} tier of {name[:_PREFIX]} cannot be read"
@@ -1323,7 +1349,7 @@ def survey(store: Path, role: Role, roots: Sequence[Path]) -> Survey:
     for root in roots:
         _walk(root, walk, required=True)
     withheld = withheld_root(store, role)
-    _walk(withheld / BASELINE_RECORDS, walk, required=False)
+    _walk(withheld / BASELINE_RECORDS, walk, required=False, trials=True)
     cache: list[Mapping[str, frozenset[str]]] = []
 
     def briefs() -> Mapping[str, frozenset[str]]:
@@ -1516,7 +1542,7 @@ def _refusal_of(
     """
     walk = _Walk(runs=[], records=[], settled=settled)
     try:
-        if os.path.isfile(directory / RUN_RECORD) and not os.path.islink(directory / RUN_RECORD):
+        if _is_run(directory):
             _run_findings(directory, known, settled)
         elif os.path.lexists(directory / PARAMS_RECORD) and _own(directory, walk) is not None:
             _decomposition_findings(directory, known, settled, withheld)
@@ -1528,6 +1554,82 @@ def _refusal_of(
 def _for_a_person(path: str) -> str:
     """``path`` as a register line can hold it: a name the disk does not spell in UTF-8 escaped."""
     return path.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+def _is_run_record(entry: os.DirEntry[str] | None) -> bool:
+    """Whether ``entry`` makes its directory a run's, as the register's walk reads it.
+
+    A plain file named as a run's configuration, no link: the walk reads such a directory as a
+    run (its configuration, log and journal), and any other directory by its parameters record.
+    """
+    return entry is not None and entry.is_file(follow_symlinks=False)
+
+
+def _is_run(directory: Path) -> bool:
+    """Whether ``directory`` is a run's, by :func:`_is_run_record`, the walk's own test."""
+    try:
+        with os.scandir(directory) as listed:
+            return _is_run_record(next((e for e in listed if e.name == RUN_RECORD), None))
+    except OSError:
+        return False
+
+
+def _params_torn(directory: Path) -> bool:
+    """Whether ``directory``'s parameters record is there and does not read as one."""
+    fd = _dir_fd(directory)
+    if fd is None:
+        return False
+    try:
+        try:
+            params = _record_at(fd, PARAMS_RECORD)
+        except ExposureError:
+            return True
+        return params is not None and _absolute(params.get("params")) is None
+    finally:
+        os.close(fd)
+
+
+def _require_no_run_beneath(directory: Path) -> None:
+    """Refuse a settle of ``directory`` where a run's or a raw trial's record lies in it, anywhere.
+
+    Walked without following a link, every entry counted against :data:`MOST_ENTRIES`; a folder
+    that cannot be listed, or more entries than that, refuses too: what lies there is not known.
+
+    Raises:
+        ExposureError: ``settle_passes_over_a_run``, naming each record found by its path beneath
+            ``directory``; or ``settle_cannot_look_beneath``.
+    """
+    found: list[str] = []
+    seen = 0
+    stack = [directory]
+    while stack:
+        here = stack.pop()
+        try:
+            with os.scandir(here) as listed:
+                entries = list(listed)
+        except OSError as exc:
+            msg = (
+                f"a folder in the directory cannot be listed ({exc.strerror}), so whether a run "
+                "lies beneath it is not known; a person makes it readable to this user first"
+            )
+            raise _refuse("settle_cannot_look_beneath", msg) from None
+        seen += len(entries)
+        if seen > MOST_ENTRIES:
+            msg = f"the directory holds more than {MOST_ENTRIES} entries; a person looks first"
+            raise _refuse("settle_cannot_look_beneath", msg)
+        for entry in entries:
+            if entry.name in (RUN_RECORD, RAW_RECORD):
+                found.append(Path(entry.path).relative_to(directory).as_posix())
+            if entry.is_dir(follow_symlinks=False):
+                stack.append(Path(entry.path))
+    if found:
+        named = ", ".join(_for_a_person(f) for f in sorted(found)[:MOST_NAMED_RUNS])
+        msg = (
+            f"a run lies in the directory ({named}): settled, it would be read by nobody, since "
+            "a directory whose parameters record does not read is not walked; a person moves it "
+            "out of the directory, within the run roots, and then settles"
+        )
+        raise _refuse("settle_passes_over_a_run", msg)
 
 
 def settle_directory(
@@ -1547,7 +1649,9 @@ def settle_directory(
     Refused for a directory that is not one (a link, or not there), one that lies outside every
     run root of the role (or is a run root itself), and one the register refuses nothing for, or
     for nothing a settle passes over (its read is told by its kind, so a settle that would pass
-    over nothing is never recorded).
+    over nothing is never recorded). Where its parameters record does not read, refused too
+    while a run's or a raw trial's record lies anywhere in it (:func:`_require_no_run_beneath`):
+    a settle never passes over a run.
 
     Raises:
         ExposureError: as said; or the register, the run roots or the version cannot be read.
@@ -1581,6 +1685,10 @@ def settle_directory(
     if why is not None:
         msg = f"{why}; a settle is recorded only for a directory it makes readable"
         raise _refuse("settle_refuses_nothing", msg)
+    if not _is_run(real) and _params_torn(real):
+        # Settled, such a directory is not walked but for a run at its top: a run or a raw
+        # trial's record deeper in it would be read by nobody afterwards.
+        _require_no_run_beneath(real)
     payload = {
         "kind": "settle",
         "key": key,
@@ -1722,11 +1830,30 @@ def prepared_target_refusal(target: Path) -> tuple[str, str] | None:
     decomposition's parameters record, is walked whole, clone and all: a directory nested deeper
     than :data:`PREPARED_TARGET_DEPTH` beneath the target then refuses every reader of the
     register, a measured trial's own ``decompose`` among them; and a file named as a run's, a
-    raw trial's or a decomposition's record anywhere in it is read as that record. A launch calls
-    this on the round's target before the round starts. ``None`` where neither holds; the reason
-    and its words otherwise (the record's place beneath the target is said, never its content).
+    raw trial's or a decomposition's record anywhere in it is read as that record. Nor may the
+    target hold, at its top, the place a decomposition copies the planned roles' knowledge into
+    (``knowledge``, in any case: :data:`physgate.knowledge.loader.DEFAULT_ROOT`): a library
+    folder the target brought would stand in a run's worktree beside the roles' own, and a
+    reviewer reads another role's library folder there as the sign of a system to be built
+    (``target_holds_role_knowledge``). A launch calls this on the round's target before the round
+    starts. ``None`` where none holds; the reason and its words otherwise (the record's place
+    beneath the target is said, never its content).
     """
+    from physgate.knowledge.loader import DEFAULT_ROOT
     from physgate.orchestrator.decompose import records_in
+
+    library = DEFAULT_ROOT.parts[0]
+    try:
+        top = [entry.name for entry in target.iterdir()]
+    except OSError as exc:
+        return "target_unreadable", f"the target cannot be looked into whole: {exc}"
+    brought = sorted(name for name in top if name.casefold() == library.casefold())
+    if brought:
+        return "target_holds_role_knowledge", (
+            f"the target holds {brought[0]!r} at its top, where a decomposition copies the planned "
+            "roles' knowledge: what the target brought there would stand in every run's worktree "
+            "beside the roles' own, and be read as another role's library"
+        )
 
     try:
         deepest, found = records_in(target)
@@ -1761,8 +1888,24 @@ def _protected_tier_of(path: Path) -> tuple[Path, Role, str, str] | None:
     return None
 
 
-def _versions_with_brief(store: Path, role: Role, brief: str) -> list[str]:
-    """Every version of the role one of whose tasks, in any tier, has the brief digest ``brief``.
+def _given_digests(task: Task) -> tuple[str, ...]:
+    """The digests a session's record may pin for ``task``: what it is given, and its brief alone.
+
+    A task whose values its scorer cannot read is given to no session, so only its brief's.
+    """
+    alone = brief_sha256(task)
+    try:
+        return (issued_sha256(task), alone)
+    except PerRoleError:
+        return (alone,)
+
+
+def _versions_with_brief(store: Path, role: Role, brief: str, *, alone: bool = False) -> list[str]:
+    """Every version of the role one of whose tasks, in any tier, a run given ``brief`` was given.
+
+    ``brief`` is the digest a run recorded for its brief file, found against the digest of what a
+    session is given for each task (:func:`.issued.issued_sha256`); with ``alone``, against each
+    task's brief alone instead, which is how a run given a brief without its values is told apart.
 
     Raises:
         ExposureError: a task of a version cannot be read; only its tier is said.
@@ -1778,10 +1921,8 @@ def _versions_with_brief(store: Path, role: Role, brief: str) -> list[str]:
             here = root / name / tier
             try:
                 entries = sorted(p for p in here.iterdir() if p.is_dir() and not p.is_symlink())
-                briefs = {
-                    _digest(parse_task((e / "task.json").read_bytes()).brief.encode())
-                    for e in entries
-                }
+                tasks = [parse_task((e / "task.json").read_bytes()) for e in entries]
+                briefs = {brief_sha256(t) if alone else _issued_or_none(t) for t in tasks}
             except (OSError, PerRoleError) as exc:
                 # The error may name the task; only the tier is said.
                 msg = f"a task of the {tier} tier of {name[:_PREFIX]} cannot be read"
@@ -1790,6 +1931,13 @@ def _versions_with_brief(store: Path, role: Role, brief: str) -> list[str]:
                 found.append(name)
                 break
     return found
+
+
+def _issued_or_none(task: Task) -> str | None:
+    try:
+        return issued_sha256(task)
+    except PerRoleError:
+        return None
 
 
 def _scan_refusal(
@@ -1865,7 +2013,7 @@ def results_refusal(store: Path, role: Role, version: str) -> tuple[str, str] | 
     walk = _Walk(runs=[], records=[], settled=_settled(store, role))
     for root in run_roots(store, role):
         _walk(root, walk, required=True)
-    _walk(withheld_root(store, role) / BASELINE_RECORDS, walk, required=False)
+    _walk(withheld_root(store, role) / BASELINE_RECORDS, walk, required=False, trials=True)
     if walk.missing or walk.unread:
         return "run_roots_unread", _roots_unread_words(walk, said)
     digests = frozenset({manifest.held_out.sha256, manifest.validation.sha256})
@@ -2018,6 +2166,14 @@ def _version_refusal(config: RunConfig, run_dir: Path | None) -> tuple[str, str]
     on: list[tuple[Path, Role, str]] = []
     for store, role in role_roots(tuple(config.held_out)):
         on += [(store, role, v) for v in _versions_with_brief(store, role, config.brief_sha256)]
+    if not on and any(
+        _versions_with_brief(store, role, config.brief_sha256, alone=True)
+        for store, role in role_roots(tuple(config.held_out))
+    ):
+        return "given_the_brief_alone", (
+            "a measured run is given what a session is given for a task, its values with its "
+            "brief, and this run's brief is a task's brief alone"
+        )
     if not on:
         return "brief_in_no_version", (
             "a measured run naming a tier-set store is given a task of one of its versions, and "

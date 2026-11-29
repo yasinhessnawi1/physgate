@@ -3,7 +3,7 @@
 **What it is given.** A tier-set store, a role and a version, the tiers to run, how many trials
 of each task, a seed base, the run parameters, a registered run root, a pristine target
 repository to clone, the hooks' installation and the price sheet's date. Nothing names a task:
-the tasks are read from the version (:func:`_version_tasks`, this module's one reader of the
+the tasks are read from the version (:func:`version_tasks`, this module's one reader of the
 store), and every place a protected task's brief, answer, score or record is written lies
 beneath the role's withheld root, which every run on the store withholds.
 
@@ -23,7 +23,9 @@ not have, that the register marks exposed, or that has no record of its blind ch
 that is not its real path spelt as the disk spells it, that is not one of the role's registered
 run roots, or beneath which the core would refuse a trial's review root (a word in its path that
 tells a reviewer what it reads, or a git checkout around it); parameters that are not
-reportable, that do not withhold every protected place of the store or do not look for every
+reportable, that pin a model to any role but the round's one or ask which parts a person has
+(a round's task is one role's, never a system to be built), that do not withhold every
+protected place of the store or do not look for every
 canary of the version and the store; parameters of any tier whose trials are not withheld from
 one another (``withheld_whole`` naming every registered run root of the store and nothing else,
 the run roots spelt as on disk, by the core's own rule, checked and never written); a target
@@ -69,8 +71,11 @@ arm's remaining places at once and for good (:func:`_drop`); the harness's go on
 **Each trial** is one harness run on a fresh clone of the target placed inside the trial's run
 directory, ``<run root>/<round>/<iiii>-<n>``, with its review root beside the clone in the same
 directory: so every place a trial's sessions and reviewers write lies in one run directory
-beneath a registered run root. The trial's brief is the task's brief, byte for byte, written
-beneath the withheld root. The run is decomposed and driven through the ``physgate`` command
+beneath a registered run root. The trial's brief is what a session is given for the task
+(:func:`.tiers.issued.issued_text`: its brief, the values it gives and where its answer goes),
+the same bytes the raw arm's prompt is, written beneath the withheld root. The round's order
+and places are keyed by the task's brief alone, and a trial's run is held to the digest of what
+it was given. The run is decomposed and driven through the ``physgate`` command
 in this process (:class:`CommandDriver`), its output written beneath the withheld root and
 never relayed: ``decompose`` prints the planner's module names. Once the run has ended, its
 answer is extracted from its run branch (:func:`.per_role.arms.harness.extract`), scored,
@@ -165,12 +170,14 @@ from typing import Any, Literal, Protocol, get_args
 from physgate.evaluation.baseline.record import VERSION_TIERS
 from physgate.evaluation.baseline.runner import RunSet
 from physgate.evaluation.harness_round_reruns import reason_field, rerun_cause
+from physgate.evaluation.launch_check import CHANGED, NOT_HELD, SUBMODULES, Finding
 from physgate.evaluation.observe.compare import DRIFT
 from physgate.evaluation.observe.cost import DatedSheet, price_run
 from physgate.evaluation.observe.manifest import manifest_id_of, read_run_events
 from physgate.evaluation.per_role.arms.compare import (
     ENDED_STEPS,
     ComparisonError,
+    halted_on_an_incident,
     harness_total,
     next_step,
 )
@@ -189,6 +196,12 @@ from physgate.evaluation.per_role.exceptions import PerRoleError
 from physgate.evaluation.per_role.report import TrialRecord
 from physgate.evaluation.tiers.canaries import store_canaries
 from physgate.evaluation.tiers.checks import check_path
+from physgate.evaluation.tiers.issued import (
+    given_the_brief_alone,
+    issued_bytes,
+    issued_sha256,
+    issued_text,
+)
 from physgate.evaluation.tiers.manifest import TierSet, practice_refusal, read_version
 from physgate.evaluation.tiers.store import (
     leftover_refusal,
@@ -211,7 +224,7 @@ from physgate.evaluation.tiers.task import (
 )
 from physgate.orchestrator.accounting import TokenAccount
 from physgate.orchestrator.common import utc_now, utc_stamp
-from physgate.orchestrator.credentials import SECRET_VARIABLE
+from physgate.orchestrator.credentials import SECRET_VARIABLE, credential_for
 from physgate.orchestrator.decomposition_review import stop_left_review
 from physgate.orchestrator.design_rounds import journal_spend, rounds_on_the_limit
 from physgate.orchestrator.events import (
@@ -599,12 +612,13 @@ class _Version:
     canaries: frozenset[str]
 
 
-def _version_tasks(store: Path, role: Role, version: str) -> _Version:
+def version_tasks(store: Path, role: Role, version: str) -> _Version:
     """The version held to its manifest, its tasks by tier and brief, and the canaries to look for.
 
     Raises:
-        RoundError: a task cannot be read, two share a brief, or a canary list cannot be read;
-            the tier is said, never a task.
+        RoundError: a task cannot be read, two share a brief, a task gives values its scorer
+            cannot read (``task_not_issuable``), or a canary list cannot be read; the tier is
+            said, never a task.
     """
     directory = version_dir(store, role, version)
     try:
@@ -622,6 +636,15 @@ def _version_tasks(store: Path, role: Role, version: str) -> _Version:
             entries = sorted(p for p in here.iterdir() if p.is_dir() and not p.is_symlink())
             for entry in entries:
                 task = parse_task((entry / "task.json").read_bytes())
+                try:
+                    issued_text(task)
+                except PerRoleError:
+                    # The reason may name the task; only its tier is said.
+                    msg = (
+                        f"a task of the {tier} tier gives values its scorer cannot read, so no "
+                        "session can be given it"
+                    )
+                    raise RoundError(msg, refused_because="task_not_issuable", tier=tier) from None
                 brief = hashlib.sha256(task.brief.encode()).hexdigest()
                 if brief in briefs:
                     msg = f"two tasks of the version share a brief (one in the {tier} tier)"
@@ -740,11 +763,60 @@ def _target_head(target: Path) -> str:
     if (target / "run.json").exists():
         msg = "the target's top holds a run's configuration; a target is a design repository"
         raise _refuse("target_holds_a_run", msg)
-    head = _git("-C", str(target), "rev-parse", "--verify", "HEAD^{commit}").strip()
-    if _git("-C", str(target), "status", "--porcelain", "--untracked-files=all").strip():
-        msg = "the target's worktree is not clean; every trial clones one commit, as it is"
-        raise _refuse("target_not_clean", msg)
+    # Read with no git command run in the target: its configuration, attributes and hooks are
+    # files a session may have written, and a status there would run what they name (a
+    # file-system monitor, a filter driver). What git ignores counts too: a session reads it.
+    from physgate.evaluation.launch_check import source_state
+
+    head, found = source_state(target)
+    said = "; ".join(f.detail for f in found)
+    if head is None:
+        msg = (
+            f"the target is no repository of its own checked out at a commit ({said}); "
+            f"{_ONLY_ITS_COMMIT}: {_what_to_remove(found)}"
+        )
+        raise _refuse("git", msg, error=said)
+    if found:
+        msg = (
+            f"the target's worktree is not clean ({said}); every trial clones one commit, as it "
+            f"is; {_ONLY_ITS_COMMIT}: {_what_to_remove(found)}; or make the target afresh, a new "
+            "repository whose one commit holds none of that, with nothing beside it"
+        )
+        raise _refuse("target_not_clean", msg, found=said)
     return head
+
+
+#: Why the target check counts what git ignores, a submodule, an indirection and a change a clean
+#: filter would normalise, where git itself would call the worktree clean.
+_ONLY_ITS_COMMIT = "a round's target is a repository made for the round and holds nothing else"
+
+
+def _what_to_remove(found: Sequence[Finding]) -> str:
+    """What a person removes from the target, by the kinds of what was found (never by name)."""
+    said: list[str] = []
+    for f in found:
+        if f.kind == "source_files":
+            if NOT_HELD in f.detail:
+                said.append("remove every file its commit does not hold, those git ignores too")
+            if CHANGED in f.detail:
+                said.append(
+                    "put every file its commit holds back as committed, byte for byte (a file "
+                    "whose bytes a clean filter would normalise counts as changed)"
+                )
+            if SUBMODULES in f.detail:
+                said.append("remove every submodule, its entry in the commit too")
+        elif f.kind == "source_indirect":
+            said.append(
+                "give it a .git directory of its own, holding its own references and objects "
+                "(no pointer file, link, common directory, alternates or reference table)"
+            )
+        elif f.kind == "source_unreadable":
+            said.append("check it out at its one commit, all of its git directory readable")
+        else:
+            said.append(
+                "make every folder in it readable to this user, and hold its commit's files alone"
+            )
+    return "; ".join(dict.fromkeys(said))
 
 
 def _register_head(store: Path, role: Role) -> dict[str, Any]:
@@ -847,7 +919,7 @@ def _refusals(inputs: Inputs) -> tuple[_Version, frozenset[str], str]:
             # them unclean, and a resume is refused.
             msg = f"the round's output directory lies in its {name}; give it a place of its own"
             raise _refuse("out_misplaced", msg)
-    found = _version_tasks(store, role, inputs.version)
+    found = version_tasks(store, role, inputs.version)
     held = found.tasks["held_out"]
     by_digest: dict[str, list[str]] = {}
     for brief, task in held.items():
@@ -918,11 +990,24 @@ def _run_dir(run_root: Path, round_id: str, index: int, attempt: int) -> Path:
 
 
 def _require_params(inputs: Inputs, canaries: frozenset[str]) -> None:
-    """Refuse parameters that are not a measured run's on this store.
+    """Refuse parameters that are not a measured run's on this store, or not one role's task.
+
+    A round measures one role on that role's tasks: a task is a design-level task, not a system
+    to be built. So the parameters pin a model to the round's role and to no other role
+    (``models.roles``), and ask nobody which parts they have (``parts_on_hand: off``). Given
+    another design role, the planner may give it a module, and the run is then reviewed as a
+    system whose other modules build on this one, held to limits a tier task never states, so
+    every trial would be the harness's failure; given the integration role, no plan of one
+    role's module passes the plan's check, so every trial would fail at planning; asked about
+    parts, a measured run (which acts on no decision) cannot start. Neither is a measurement of
+    the role. The pins of the reviewers and the decomposition are the core's to hold, at each
+    run. A round of whole runs, which the command does not drive, names every role it builds,
+    and is refused by this rule until one is written for it.
 
     Raises:
-        RoundError: not reportable, a protected place of the store not withheld, or a canary
-            not looked for; places by the store's own words, canaries by count.
+        RoundError: not reportable, roles other than the round's one (named), parts asked
+            about, a protected place of the store not withheld, or a canary not looked for;
+            places by the store's own words, canaries by count.
     """
     try:
         params = json.loads(inputs.params.read_bytes())
@@ -931,6 +1016,24 @@ def _require_params(inputs: Inputs, canaries: frozenset[str]) -> None:
     if not isinstance(params, dict) or params.get("reportable") is not True:
         msg = "the run parameters are not reportable; a round's runs are measured runs"
         raise _refuse("params_not_reportable", msg)
+    models = params.get("models")
+    roles = models.get("roles") if isinstance(models, dict) else None
+    if not (isinstance(roles, dict) and all(isinstance(r, str) for r in roles)):
+        msg = "the run parameters pin their roles' models as an object, models.roles"
+        raise _refuse("params_unreadable", msg)
+    if set(roles) != {inputs.role}:
+        found = ", ".join(sorted(roles)) or "none"
+        msg = (
+            f"a round measures one role's tasks: the run parameters pin {inputs.role} and no "
+            f"other role, and here they pin {found}"
+        )
+        raise _refuse("params_roles_not_the_round_s", msg, roles=found)
+    if params.get("parts_on_hand") != "off":
+        msg = (
+            "a round's runs ask nobody which parts they have: parts_on_hand: off, here "
+            f"{params.get('parts_on_hand')}"
+        )
+        raise _refuse("params_ask_about_parts", msg)
     held_out = params.get("held_out")
     looked = params.get("held_out_canaries")
     if not (
@@ -1275,9 +1378,13 @@ class _Round:
         return float(delays[0]) if delays else 0.0
 
     def brief(self, planned: _Planned) -> Path:
-        """The trial's brief file beneath the withheld root: the task's brief, byte for byte."""
+        """The trial's brief file beneath the withheld root: what a session is given for the task.
+
+        A file written before (a round made before every session was given the task's values
+        holds the brief alone) is refused as changed: such a round cannot be resumed.
+        """
         path = self.place / "briefs" / f"{planned.index:04d}.md"
-        data = self.tasks[planned.brief_sha256].brief.encode()
+        data = issued_bytes(self.tasks[planned.brief_sha256])
         if path.exists():
             if path.read_bytes() != data:
                 msg = "a trial's brief file is not its task's brief"
@@ -1309,22 +1416,23 @@ def run_round(
 ) -> tuple[Status, dict[str, Any]]:
     """Run, or go on with, the round ``inputs`` name; how it left off and its counts and digests.
 
-    ``limit_reset`` is a person's word that the account's usage limit reset, for the wait the
-    round stands at, held to the core's rule for a run's (:func:`resume_refusal`); ``set_aside``
-    names the trial the round stands stopped at for a person, whose directory is then set aside on
-    the person's word. Either given to a round that stands at no such wait is refused, before
-    anything is made. ``credential_replaced`` is a person's word that the refused credential the
-    round stands stopped at was replaced with another secret: the trial's halted run is resumed
-    with that word (``physgate resume --credential-replaced``), which records both fingerprints;
-    given to a round that stands at no refused credential, it is refused before anything is
-    made. ``only`` names one place of the round's order: the round takes that trial on until it
-    is assembled (or waits) and stops there, ``trial_assembled``, its one-entry run set written,
-    so a raw trial can run right after it; only the first place not yet assembled may be named,
-    or one already assembled (which only says it again). ``now`` is the clock a limit's wait is
-    read against. ``drop`` is a person's word that drops the ablation arm's places not yet
-    assembled, at once and for good: written on the ledger with who and why before anything else
-    is taken on, so the harness's places go on alone; every later start of the round says the
-    same, or is refused.
+    ``limit_reset`` is a person's word that the account's usage limit reset, for the wait the round
+    stands at, held to the core's rule for a run's (:func:`resume_refusal`); ``set_aside`` names the
+    trial the round stands stopped at for a person, whose directory is then set aside on the
+    person's word (a run halted on a refused credential only once its resume on the replaced
+    credential was refused while the run's secret was set, and once per trial). Either given to a
+    round that stands at no such wait is refused, before anything is made. ``credential_replaced``
+    is a person's word that the refused credential the round stands stopped at was replaced with
+    another secret: the trial's halted run is resumed with that word (``physgate resume
+    --credential-replaced``), which records both fingerprints; given to a round that stands at no
+    refused credential, it is refused before anything is made. ``only`` names one place of the
+    round's order: the round takes that trial on until it is assembled (or waits) and stops there,
+    ``trial_assembled``, its one-entry run set written, so a raw trial can run right after it; only
+    the first place not yet assembled may be named, or one already assembled (which only says it
+    again). ``now`` is the clock a limit's wait is read against. ``drop`` is a person's word that
+    drops the ablation arm's places not yet assembled, at once and for good: written on the ledger
+    with who and why before anything else is taken on, so the harness's places go on alone; every
+    later start of the round says the same, or is refused.
 
     Raises:
         RoundError: the round is refused, or stopped at a step it names; nothing of a task.
@@ -1471,6 +1579,8 @@ def _go(
                 "person; nothing is set aside"
             )
             raise _refuse("set_aside_not_waiting", msg, index=str(set_aside))
+        if set_aside is not None:
+            _require_a_refused_resume(ctx, set_aside)
         ctx.set_aside_for = set_aside
         if limit_reset:
             ctx.reset_for = _waiting_at_start(ctx)
@@ -1664,8 +1774,8 @@ def _sheet(ctx: _Round, planned: _Planned) -> dict[str, Any]:
         "index": planned.index,
         "tier": planned.tier,
         "suite": f"{ctx.inputs.role}_{planned.tier}",
-        # The arm the trial is of: every trial of this driver's is the harness as measured; an
-        # arm with a part taken away would name itself here, and never take a raw pair.
+        # The arm the trial is of: a place of the harness as measured (an ablation arm's place
+        # has a sheet of its own, which names its arm and never takes a raw pair).
         "arm": "harness",
         "trial": planned.trial,
         "seed": planned.seed,
@@ -2169,7 +2279,8 @@ def _stopped_for_a_person_at(ctx: _Round) -> int | None:
     state = _state(ctx.run_dir(i, last))
     if state == "run" and _halted_on_a_credential(ctx.run_dir(i, last)):
         # A run halted on a refused credential: a person resumes it on the credential put right,
-        # or sets its directory aside and the trial is decomposed afresh, spending nothing.
+        # or, only once that resume was refused with the secret set, sets its directory aside and
+        # the trial is decomposed afresh, spending nothing (:func:`_require_a_refused_resume`).
         return i
     if state == "spent" and _once_more_taken(ctx, i):
         return i
@@ -2503,9 +2614,15 @@ def _step(ctx: _Round, planned: _Planned, attempt: int) -> Status | None:
         if _touched(ctx, i, attempt):
             return _wait_for_a_person(ctx, planned, attempt, CREDENTIAL_REFUSED)
         ctx.acted.add(("credential", i, attempt))
-        return _drive(
-            ctx, planned, attempt, "resume", resume=True, replaced=_replaced(ctx, i, attempt)
-        )
+        replaced = _replaced(ctx, i, attempt)
+        # Read before the drive, as the command reads it: whether its refusal may open a set-aside.
+        present = _secret_present(run_dir)
+        try:
+            return _drive(ctx, planned, attempt, "resume", resume=True, replaced=replaced)
+        except RoundError as exc:
+            if exc.context.get("refused_because") == "resume_refused":
+                _resume_refused(ctx, planned, attempt, replaced=replaced, present=present)
+            raise
     elif halt is not None and halt.reason == USAGE_LIMIT:
         # Never an end: the run is resumed past the limit, however often it met it, once the
         # core would resume it; until then the round waits, saying until when.
@@ -2533,6 +2650,7 @@ def _set_aside_on_a_credential(
     i = planned.index
     _left_behind(ctx, planned, attempt, run_dir)
     ctx.set_aside_for = None
+    refused = _refused_resumes(ctx, i, attempt, replaced=True, present=True)
     ctx.add(
         {
             "kind": "credential",
@@ -2543,9 +2661,138 @@ def _set_aside_on_a_credential(
             "by": "operator",
             "from_run": True,
             "held": _held(run_dir),
+            # The refused resume on the replaced credential the set-aside rests on.
+            "after_refused_resume": None if not refused else _named(refused[-1], _REFUSED_RESUME),
         }
     )
     return None
+
+
+#: What a refused resume's line names of it: whose, with the person's word or not, whether the
+#: run's secret was set where the command reads it, the command's status and words, and when.
+_REFUSED_RESUME = (
+    "index",
+    "attempt",
+    "run_id",
+    "credential_replaced",
+    "secret_present",
+    "status",
+    "why",
+    "at",
+)
+
+
+def _secret_present(run_dir: Path) -> bool:
+    """Whether the run's secret is set in the environment, as the command reads it for a resume.
+
+    Not known (the run's parameters cannot be read) is not set.
+    """
+    try:
+        credential_for(load_run_config(run_dir / "run.json").auth, os.environ)
+    except Exception:  # noqa: BLE001 - not known is not set: no set-aside rests on it
+        return False
+    return True
+
+
+def _resume_refused(
+    ctx: _Round, planned: _Planned, attempt: int, *, replaced: bool, present: bool
+) -> None:
+    """Record that the command refused the resume of a run halted on a refused credential.
+
+    Written before the round stops on the refusal: which run, whether the person's word that the
+    credential was replaced went with it, whether the run's secret was set in the environment the
+    command reads it from (:func:`_secret_present`), the command's exit status, the words it
+    refused with (its last refusal line in the drive's log, beneath the withheld root), and when.
+    A set-aside of the run rests on such a line (:func:`_require_a_refused_resume`).
+    """
+    i = planned.index
+    ctx.add(
+        {
+            "kind": "resume_refused",
+            "index": i,
+            "attempt": attempt,
+            "run_id": ctx.run_id(i, attempt),
+            "credential_replaced": replaced,
+            "secret_present": present,
+            "status": REFUSED,
+            "why": _refusal_words(_log(ctx, i, attempt, "drive")),
+            "at": utc_stamp(ctx.now()),
+        }
+    )
+
+
+def _refusal_words(log: Path) -> str | None:
+    """The words of the last refusal the command printed to ``log`` (its ``error``), if any."""
+    try:
+        text = log.read_text(errors="replace")
+    except OSError:
+        return None
+    for raw in reversed(text.splitlines()):
+        try:
+            line = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(line, dict) and isinstance(line.get("error"), str) and line["error"]:
+            return str(line["error"])
+    return None
+
+
+def _refused_resumes(
+    ctx: _Round, i: int, attempt: int, *, replaced: bool | None = None, present: bool = False
+) -> list[dict[str, Any]]:
+    """The run's refused resumes on the ledger.
+
+    With ``replaced``, only those given (or not given) the person's word that the credential was
+    replaced; with ``present``, only those tried while the run's secret was set. A line written
+    before lines said whether it was set says nothing of it, and is never one of those.
+    """
+    return [
+        x
+        for x in ctx.of(i, "resume_refused")
+        if x["attempt"] == attempt
+        and (replaced is None or x["credential_replaced"] is replaced)
+        and (not present or x.get("secret_present") is True)
+    ]
+
+
+def _require_a_refused_resume(ctx: _Round, i: int) -> None:
+    """Refuse a set-aside of a run halted on a refused credential that the rule does not allow.
+
+    Only where the run's resume on the replaced credential was tried and refused, which its
+    ``resume_refused`` line records, tried while the run's secret was set where the command
+    reads it: a resume refused because no secret was set opens nothing, so nobody reaches a fresh
+    plan by unsetting a variable, and a line that does not say whether it was set opens nothing
+    either. Once per trial, across its draws (a re-run's draw included). The other directories a
+    person may set aside keep their own rules.
+
+    Raises:
+        RoundError: no refused resume with the person's word and the secret set is recorded for
+            the run, or the trial already had a run set aside on a refused credential.
+    """
+    standing = _standing(ctx)
+    if standing is None or standing[0].index != i:
+        return
+    _planned, last, _closing = standing
+    run_dir = ctx.run_dir(i, last)
+    if _state(run_dir) != "run" or not _halted_on_a_credential(run_dir):
+        return
+    if not _refused_resumes(ctx, i, last, replaced=True, present=True):
+        if _refused_resumes(ctx, i, last, replaced=True):
+            msg = (
+                "the run halted on a refused credential is set aside only where its resume on "
+                "the replaced credential was refused while the run's secret was set; its resume "
+                "with the word was refused with no secret set, or before the round recorded "
+                "whether one was: set the secret and resume it with the word again"
+            )
+        else:
+            msg = (
+                "the run halted on a refused credential is set aside only where its resume on the "
+                "replaced credential was tried and refused; resume it with the word first"
+            )
+        raise _refuse("set_aside_without_a_refused_resume", msg, index=str(i), attempt=str(last))
+    if any(x.get("by") == "operator" and x.get("from_run") for x in ctx.of(i, "credential")):
+        msg = "the trial already had a run set aside on a refused credential; there is no second"
+        raise _refuse("set_aside_spent", msg, index=str(i), attempt=str(last))
 
 
 def _decompose(ctx: _Round, planned: _Planned, attempt: int, run_dir: Path) -> Status | None:
@@ -2689,13 +2936,18 @@ def _the_trial_s(ctx: _Round, planned: _Planned, attempt: int) -> None:
     """Refuse a run in the trial's directory that is not the trial's, before it is driven.
 
     Raises:
-        RoundError: another run id, brief or target commit.
+        RoundError: another run id, brief or target commit; or a run given the task's brief
+            without its values (``given_the_brief_alone``).
     """
     i = planned.index
     config = load_run_config(ctx.run_dir(i, attempt) / "run.json")
+    task = ctx.tasks[planned.brief_sha256]
+    if given_the_brief_alone(config.brief_sha256, [task]):
+        msg = "the run in the trial's directory was given the task's brief without its values"
+        raise _refuse("given_the_brief_alone", msg, index=str(i), attempt=str(attempt))
     if (
         config.run_id != ctx.run_id(i, attempt)
-        or config.brief_sha256 != planned.brief_sha256
+        or config.brief_sha256 != issued_sha256(task)
         or config.target_head != ctx.lines[0]["inputs"]["target_head"]
     ):
         msg = "the run in the trial's directory is not the trial's"
@@ -2902,8 +3154,11 @@ def _assemble(ctx: _Round, planned: _Planned, attempt: int, events: list[Event])
 #: Why a harness trial gives the raw arm no figure, read from its own records, never from the
 #: refusal's words: its log cannot be read; the machine ended it after its one more go; a
 #: session was read without a result to check it against (or never ended); it stands where a
-#: resume continues it, or has not ended; it ended at its decomposition with no role session.
-NoFigure = Literal["log_unreadable", "unscored", "leftover_unread", "stuck", "no_role_session"]
+#: resume continues it, or has not ended; it halted on an incident no resume has cleared; it
+#: ended at its decomposition with no role session.
+NoFigure = Literal[
+    "log_unreadable", "unscored", "leftover_unread", "stuck", "incident", "no_role_session"
+]
 
 
 def _no_figure_because(run_dir: Path, unscored: bool) -> NoFigure:
@@ -2926,6 +3181,8 @@ def _no_figure_because(run_dir: Path, unscored: bool) -> NoFigure:
     step = state.next_step().kind
     if step not in ENDED_STEPS or (step == "halted" and state.halt_resumable()):
         return "stuck"
+    if halted_on_an_incident(state):
+        return "incident"
     return "no_role_session"
 
 
@@ -3144,7 +3401,10 @@ def _ends(ctx: _Round, arm: str | None) -> dict[str, list[dict[str, Any]]]:
         "superseded": every("superseded", _SUPERSEDED),
         "left": every("left", _LEFT),
         "excluded_runs": every("excluded", _EXCLUDED),
-        "credential_refused": every("credential", ("index", "attempt", "run_id", "tokens", "by")),
+        "credential_refused": every(
+            "credential", ("index", "attempt", "run_id", "tokens", "by", "after_refused_resume")
+        ),
+        "resume_refused": every("resume_refused", _REFUSED_RESUME),
         "usage_limit": every("limit", ("index", "attempt", "run_id", "tokens")),
     }
 

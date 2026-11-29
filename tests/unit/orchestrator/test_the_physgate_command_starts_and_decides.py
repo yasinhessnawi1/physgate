@@ -11,6 +11,7 @@ import pytest
 from physgate.cli import main
 from physgate.orchestrator.queue import ApprovalQueue, escalation_item
 from physgate.orchestrator.repair import Finding
+from physgate.oslayer.session_temp import session_temps_root
 
 PARAMS = {
     "auth": "api_key",
@@ -196,7 +197,7 @@ def test_the_hook_layer_is_still_reachable_through_the_one_command(
             "--user-home",
             str(tmp_path / "home"),
             "--temp",
-            "/var/tmp/pgs/0123456789",
+            f"{session_temps_root()}/0123456789",
         ]
     )
     assert code == 0

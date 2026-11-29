@@ -47,6 +47,7 @@ import generator  # noqa: E402
 
 from physgate.hooks.registry import REGISTRY  # noqa: E402
 from physgate.hooks.settings import InstallRequest, install  # noqa: E402
+from physgate.oslayer.session_temp import session_temps_root  # noqa: E402
 from physgate.state.store import Store  # noqa: E402
 
 ROUNDS = 21
@@ -125,7 +126,7 @@ def _fixture() -> tuple[Path, Path, list[str], dict[str, list[str]]]:
             always_loaded=tuple(reading),
             held_out=(str(root / "outside" / "heldout"),),
             sessions_root=str(root / "outside" / "sessions"),
-            temp_dir="/var/tmp/pgs/0123456789",
+            temp_dir=f"{session_temps_root()}/0123456789",
         ),
         REGISTRY,
     )

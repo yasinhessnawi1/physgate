@@ -45,13 +45,23 @@ Once a trial is scored and compared, the harness moves it. A protected trial's w
 is renamed beneath the role's withheld root, ``withheld/baseline/<round id>/``: a validation or
 held-out task's trial is never in a visible place, at any step. A visible trial's is moved
 beneath the round's directory, ``work/<name>``, the destination made new, so one already there
-refuses the move. Where the round's directory lies on another filesystem than the store, the
-move is a copy, file by file: each file read as every file a session could have reached is read
-(:func:`.orchestrator.session_files.open_beneath`: no link followed, a regular file with no
-other name, under a size bound) and written as a new file, never through a link; a link is
-copied as the link it is; anything else refuses the move; and the trial's directory is removed
-only once the copy is whole. A move that fails removes what it had made beneath the round's
-directory. The record is removed once the trial is moved. A round stopped at any step leaves the
+refuses the move. Both are held out: the withheld root from every later session of the store,
+the round's directory from every later session of the round (an entry's next session, after the
+machine's end or a kill, as much as the next entry's), and a session's withheld-file tripwire
+refuses every call of it once it finds one entry there that is not a directory or a regular
+file with one name. So before either move every other entry of the trial's directory (the links
+to the tool environment's programs, and anything the session made) is removed or made one, and
+recorded in the harness's directory of the trial (:mod:`.secured`). Once moved, the store's
+held-out roots and the round's directory are surveyed as a session's tripwire surveys them, and
+the register read: either not clean stops the round there under its own name, its record of work
+kept (:func:`_withheld_clean`). Where the round's directory lies on another filesystem than the
+store, a visible trial's move is a copy, file by file: each file read as every file a session
+could have reached is read (:func:`.orchestrator.session_files.open_beneath`: no link followed,
+a regular file with no other name, under a size bound) and written as a new file, never through
+a link; a link (made since the clearing) is copied as the link it is; anything else refuses the
+move; and the trial's directory is removed only once the copy is whole. A move that fails
+removes what it had made beneath the round's directory. The record is removed once the trial is
+moved and checked. A round stopped at any step leaves the
 trial's directory where it was, in the work root or moved whole, and the record, and nothing
 starts on the store until a person has looked. A setup that cannot be made (no credential,
 another binary) is refused before the record is written, so it leaves nothing. A protected
@@ -102,6 +112,21 @@ from typing import Annotated, Any, Literal, NoReturn, get_args
 from pydantic import Field, StringConstraints
 
 from physgate.evaluation.baseline.caps import CellTrial, NoCapError, RawCap, raw_cap
+from physgate.evaluation.baseline.pairs import (
+    STOP_CLEARED,
+    SUPERSEDED_BY,
+    HarnessPlace,
+    HarnessRounds,
+    PairError,
+    RoundCell,
+    baseline_lines,
+    claim,
+    claims,
+    round_cell,
+    run_key,
+    standing,
+    superseded_by,
+)
 from physgate.evaluation.baseline.record import (
     BASELINE_RECORD,
     EXTERNAL_RECORD,
@@ -117,6 +142,13 @@ from physgate.evaluation.baseline.record import (
     record_bytes,
     tiers_record,
     write_new,
+)
+from physgate.evaluation.baseline.secured import (
+    CLEARED,
+    OUTSIDE,
+    NameOutsideThePlace,
+    PlaceNotCleared,
+    clear_for_withholding,
 )
 from physgate.evaluation.harness_round_reruns import RerunCause, rerun_cause
 from physgate.evaluation.observe.cost import DatedSheet
@@ -143,6 +175,7 @@ from physgate.evaluation.tiers.base import _Frozen
 from physgate.evaluation.tiers.canaries import store_canaries
 from physgate.evaluation.tiers.checks import CheckRecord, LeftOut, left_out, said
 from physgate.evaluation.tiers.heldout import tier_digest
+from physgate.evaluation.tiers.issued import brief_sha256, given_the_brief_alone, issued_sha256
 from physgate.evaluation.tiers.manifest import TierSet, practice_refusal, read_version
 from physgate.evaluation.tiers.store import (
     BASELINE_DIR as BASELINE_DIR,
@@ -360,7 +393,9 @@ def stopped_entry_refusal(index: int, because: str) -> NoReturn:
     entry run again, spending nothing, but an entry stopped for a cause is never given to the
     raw arm again in this round. It may be run once more only as a new round of its one entry,
     once the cause is removed (``--rerun-of`` names this round there), and its first session's
-    records are never read.
+    records are never read. A stop that may be an exposure (a held-out canary shown, a file with
+    a name outside the trial's place) is refused here the same and is never run once more. A
+    stop of a trial's move alone is not refused here: the round's resume settles it.
 
     Raises:
         BaselineError: always (``entry_stopped``).
@@ -407,6 +442,9 @@ class Planned:
     review_root: Path
     #: The step of the cap rule that gave ``cap``, and its inputs (:mod:`.caps`).
     cap_rule: RawCap
+    #: The harness trial the entry pairs, as the pair register names it (:mod:`.pairs`): the
+    #: harness round and place that placed its run, or the run itself where no round did.
+    pair: str = ""
 
     @property
     def no_figure(self) -> bool:
@@ -486,7 +524,10 @@ def setup_from_run(
 
 
 def _tasks(directory: Path) -> dict[str, tuple[TierName, Task]]:
-    """Every task of the version at ``directory``, by its brief's digest.
+    """Every task of the version at ``directory``, by the digest a run given it records.
+
+    That is the digest of what a session is given for it (:func:`.tiers.issued.issued_sha256`);
+    two tasks are still held apart by their briefs alone.
 
     Raises:
         BaselineError: a task cannot be read, or two share a brief; counts and the tier only.
@@ -501,18 +542,34 @@ def _tasks(directory: Path) -> dict[str, tuple[TierName, Task]]:
                 # The error may name the task; only its tier is said.
                 msg = f"a task of the {tier} tier cannot be read"
                 raise BaselineError(msg, tier=tier) from exc
-            brief = hashlib.sha256(task.brief.encode()).hexdigest()
-            if brief in found:
+            if brief_sha256(task) in {brief_sha256(t) for _, t in found.values()}:
                 msg = "two tasks of the version share a brief, so a run's task cannot be told"
                 raise BaselineError(msg, tier=tier)
-            found[brief] = (tier, task)
+            found[_issued(task, tier)] = (tier, task)
     return found
+
+
+def _issued(task: Task, tier: str) -> str:
+    """The digest a run given ``task`` records, or the refusal of a task no session can be given.
+
+    Raises:
+        BaselineError: the task gives values its scorer cannot read; only the tier is said.
+    """
+    try:
+        return issued_sha256(task)
+    except PerRoleError:
+        msg = f"a task of the {tier} tier gives values its scorer cannot read"
+        raise BaselineError(msg, tier=tier, refused_because="task_not_issuable") from None
+
+
+def _of(tasks: Mapping[str, tuple[TierName, Task]]) -> list[Task]:
+    return [task for _, task in tasks.values()]
 
 
 def _external_tasks(
     store: Path, role: Role, directory: Path
 ) -> tuple[ExternalSetRecord, dict[str, tuple[TierName, Task]]]:
-    """The external set at ``directory``: its record, and every task by its brief's digest.
+    """The external set at ``directory``: its record, and every task by what a run given it records.
 
     Raises:
         BaselineError: the set holds no task, holds one that is not an external task of the
@@ -533,11 +590,10 @@ def _external_tasks(
             msg = f"the external set holds a task that is not an external one of the {role} role"
             raise BaselineError(msg, external=str(directory), tier=task.tier)
         benchmarks.add(task.source.benchmark)
-        brief = hashlib.sha256(task.brief.encode()).hexdigest()
-        if brief in found:
+        if brief_sha256(task) in {brief_sha256(t) for _, t in found.values()}:
             msg = "two tasks of the external set share a brief, so a run's task cannot be told"
             raise BaselineError(msg, external=str(directory))
-        found[brief] = ("external", task)
+        found[_issued(task, "external")] = ("external", task)
     if not found:
         msg = "the external set holds no task"
         raise BaselineError(msg, external=str(directory))
@@ -570,13 +626,19 @@ def plan(
     """Every harness trial of ``runs``, read and found, or the round refused before it starts.
 
     The round's source is the store's ``version``, or the external set at ``external``: one.
-    Each entry's cap is taken by the rule of :mod:`.caps` from ``cell``, the run set of every
-    harness trial of the cell (the round's own run set where none is given): its harness run's
-    total, or for one that gives no figure the largest of its task's other trials, else the
-    cell's median. Whether ``cell`` holds every trial of the cell is the caller's to say; the
-    rule's inputs are recorded with each trial. A practice version is refused unless the round is
-    told it is a shakedown (``shakedown``). ``own_places``: what a round being resumed left in
-    the store's work root and role root itself, which it settles, so they do not refuse it.
+    Each entry is the harness trial it pairs (:mod:`.pairs`): the harness round's place that
+    placed its run, or the run itself where no round did; two entries of one harness trial
+    refuse the round. Each entry's cap is taken by the rule of :mod:`.caps`: its harness run's
+    total; for one that gives no figure, from its cell, the largest of its task's other trials,
+    else the cell's median. The cell is the entry's own harness round's set of its tier
+    (:func:`.pairs.round_cell`), found from the entry and never from a file a person names, and
+    only once that round has ended; a run no harness round placed has a cell only in a
+    development or an external round, its round's own run set. ``cell``, where given, is held to
+    be that set, or the round is refused: it is never what a cap is taken from. The rule's step
+    and inputs, and the cell's origin, are recorded with each trial. A practice version is
+    refused unless the round is told it is a shakedown (``shakedown``). ``own_places``: what a
+    round being resumed left in the store's work root and role root itself, which it settles, so
+    they do not refuse it.
 
     Raises:
         BaselineError: the store, the source or an entry refuses the round; it names the
@@ -584,7 +646,7 @@ def plan(
     """
     if (version is None) == (external is None):
         msg = "a round names one source: a tier version or an external task set"
-        raise BaselineError(msg)
+        raise BaselineError(msg, refused_because="one_source")
     # Before the store's own scan, which would read a set put in the store as work left there.
     if external is not None and external.resolve().is_relative_to(store.resolve()):
         msg = "an external task set is kept apart from the store's tiers, and this one is in it"
@@ -610,16 +672,19 @@ def plan(
     canaries |= _listed(store)
     of_what = "this version" if version is not None else "this external set"
     planned: list[Planned] = []
-    found_trials: list[tuple[int, RunSetEntry, RunConfig, Task, TierName, Path]] = []
-    seen: set[tuple[str, int]] = set()
+    found_trials: list[_Found] = []
+    seen: set[str] = set()
     binary_seen: ClaudeBinary | None = None
+    rounds = HarnessRounds(store, role)
     for index, entry in enumerate(runs.trials):
         where = {"entry": str(index)}
-        key = (os.path.realpath(entry.run_dir), entry.trial)
-        if key in seen:
+        place = _place_of(rounds, entry, where)
+        pair = run_key(entry.run_dir, entry.trial) if place is None else place.key
+        if pair in seen:
+            # The same run twice, or two draws of one harness trial: one raw trial a pair.
             msg = "a harness trial is listed twice in the run set"
-            raise BaselineError(msg, **where)
-        seen.add(key)
+            raise BaselineError(msg, **where, refused_because="pair_listed_twice")
+        seen.add(pair)
         run_dir = Path(entry.run_dir)
         config = load_run_config(run_dir / "run.json")
         try:
@@ -633,6 +698,9 @@ def plan(
         _require_withheld(store, role, config, canaries, where)
         reviewed = _require_reviewed_inside(run_dir, where)
         found = tasks.get(config.brief_sha256)
+        if found is None and given_the_brief_alone(config.brief_sha256, _of(tasks)):
+            msg = f"the harness run was given a task of {of_what}'s brief without its values"
+            raise BaselineError(msg, **where, refused_because="given_the_brief_alone")
         if found is None:
             msg = f"the harness run was given no task of {of_what}"
             raise BaselineError(msg, **where)
@@ -661,25 +729,196 @@ def plan(
             msg = "the harness runs executed different builds of the session binary"
             raise BaselineError(msg, **where, refused_because="binary")
         binary_seen = config.binary
-        found_trials.append((index, entry, config, task, tier, reviewed))
-    trials = _cell_trials(runs, cell, tasks, leaving)
-    for index, entry, config, task, tier, reviewed in found_trials:
-        own = trials.own(entry, tier, index)
-        try:
-            rule = raw_cap(own, trials.of(tier))
-        except NoCapError as exc:
-            raise BaselineError(str(exc), entry=str(index), **exc.context) from None
-        planned.append(Planned(index, entry, config, task, tier, rule.cap, reviewed, rule))
+        found_trials.append(_Found(index, entry, config, task, tier, reviewed, place, pair))
+    by_hand = development or external is not None
+    caps = _Caps(runs, cell, tasks, leaving, by_hand=by_hand)
+    if cell is not None:
+        caps.hold_the_given_cell(found_trials)
+    for each in found_trials:
+        rule = caps.rule(each)
+        planned.append(
+            Planned(
+                each.index,
+                each.entry,
+                each.config,
+                each.task,
+                each.tier,
+                rule.cap,
+                each.reviewed,
+                rule,
+                each.pair,
+            )
+        )
     return source, planned
+
+
+@dataclass(frozen=True)
+class _Found:
+    """One entry of the run set as the plan found it, before its cap."""
+
+    index: int
+    entry: RunSetEntry
+    config: RunConfig
+    task: Task
+    tier: TierName
+    reviewed: Path
+    #: The harness round's place that placed the entry's run, or ``None`` where none did.
+    place: HarnessPlace | None
+    pair: str
+
+
+def _place_of(
+    rounds: HarnessRounds, entry: RunSetEntry, where: Mapping[str, str]
+) -> HarnessPlace | None:
+    """The harness round's place the entry's run is a draw of, held to the entry's trial number.
+
+    Raises:
+        BaselineError: a harness round's ledger cannot be read, or the entry gives the run
+            another trial number than its round's place has (``not_the_place_s_trial``).
+    """
+    try:
+        place = rounds.place_of(entry.run_dir)
+    except PairError as exc:
+        raise BaselineError(str(exc), **where, **exc.context) from None
+    if place is not None and place.trial != entry.trial:
+        msg = "the entry gives its harness run another trial number than its round's place has"
+        raise BaselineError(msg, **where, refused_because="not_the_place_s_trial")
+    return place
+
+
+class _Caps:
+    """Each entry's cap by the rule of :mod:`.caps`, its cell found from the entry."""
+
+    def __init__(
+        self,
+        runs: RunSet,
+        cell: RunSet | None,
+        tasks: Mapping[str, tuple[TierName, Task]],
+        leaving: frozenset[str],
+        *,
+        by_hand: bool,
+    ) -> None:
+        self.runs, self.cell, self.tasks, self.leaving = runs, cell, tasks, leaving
+        #: Whether a run no harness round placed may be capped from the round's own run set: in a
+        #: development or an external round only, whose figures are never the experiment's.
+        self.by_hand = by_hand
+        self._given: _Cell | None = None
+
+    def given(self) -> _Cell:
+        """The round's own run set, or ``cell``, as the cell of runs no harness round placed."""
+        if self._given is None:
+            self._given = _cell_trials(self.runs, self.cell, self.tasks, self.leaving)
+        return self._given
+
+    def hold_the_given_cell(self, found: Sequence[_Found]) -> None:
+        """Hold a cell given by name to be the one the entries' own harness round gives.
+
+        Raises:
+            BaselineError: ``cell_not_the_round_s``: the entries are not of one harness round's
+                tier, or the cell given is not that round's set of it.
+        """
+        places = {(f.place.held.round_id, f.place.tier) for f in found if f.place is not None}
+        if not places:
+            if not self.by_hand:
+                msg = "a cell is the harness round's own, and no harness round placed these runs"
+                raise BaselineError(msg, refused_because="no_harness_round")
+            return
+        first = next(f.place for f in found if f.place is not None)
+        if len(places) != 1 or any(f.place is None for f in found):
+            msg = (
+                "a cell given by name is one harness round's set of one tier; these entries are not"
+            )
+            raise BaselineError(msg, refused_because="cell_not_the_round_s")
+        try:
+            own = round_cell(first)
+        except PairError as exc:
+            raise BaselineError(str(exc), **exc.context) from None
+        assert self.cell is not None  # called only where one is given
+        given = [(os.path.realpath(e.run_dir), e.trial) for e in self.cell.trials]
+        if given != [(os.path.realpath(r), t) for r, t, _ in own.trials]:
+            msg = (
+                "the cell given is not the harness round's own set of the tier; the cap is taken "
+                "from the round's own set, and a cell given by name must be it"
+            )
+            raise BaselineError(msg, refused_because="cell_not_the_round_s")
+
+    def rule(self, found: _Found) -> RawCap:
+        """The entry's cap: its run's total, or for one with no figure its cell's rule.
+
+        Raises:
+            BaselineError: the entry's cap cannot be taken; it names the entry by its place.
+        """
+        where = {"entry": str(found.index)}
+        run_dir = Path(found.entry.run_dir)
+        figure = harness_figure(run_dir)
+        if figure is not None:
+            # Its own total, the rule's first step, recorded at its place in the cell's run set
+            # as before the cell was found from the round: the given cell's place, else its own.
+            place = found.index
+            if self.cell is not None:
+                place = self.given().own(found.entry, found.tier, found.index).place
+            return RawCap("pair", figure, ((place, figure),))
+        if found.place is None:
+            if not self.by_hand:
+                msg = (
+                    "the harness trial gives no figure, and its cap is taken from its harness "
+                    "round's cell; no harness round placed this run"
+                )
+                raise BaselineError(msg, **where, refused_because="no_harness_round")
+            given = self.given()
+            return self._capped(
+                given.own(found.entry, found.tier, found.index), given.of(found.tier), where
+            )
+        if not found.place.final:
+            msg = (
+                "the run is a draw its harness round did not keep; a trial with no figure is "
+                "capped only as the draw its round kept"
+            )
+            raise BaselineError(msg, **where, refused_because="not_the_final_draw")
+        try:
+            cell = round_cell(found.place)
+        except PairError as exc:
+            raise BaselineError(str(exc), **where, **exc.context) from None
+        trials = self._round_trials(cell, where)
+        real = os.path.realpath(found.entry.run_dir)
+        own = next(
+            t
+            for (r, _, _), t in zip(cell.trials, trials, strict=True)
+            if os.path.realpath(r) == real
+        )
+        return replace(self._capped(own, trials, where), cell=cell.origin())
+
+    def _round_trials(self, cell: RoundCell, where: Mapping[str, str]) -> list[CellTrial]:
+        """The round's cell as the rule reads it: each trial by its place in the round's set."""
+        trials = []
+        for place, (run_dir, _, excluded) in enumerate(cell.trials):
+            config = load_run_config(Path(run_dir) / "run.json")
+            if config.ablation:
+                msg = "a trial of the harness round's cell is an ablation run; no cap is from one"
+                raise BaselineError(
+                    msg, **where, cell_entry=str(place), refused_because="cell_ablation"
+                )
+            # A trial the round kept as excluded is in its set and gives no figure.
+            total = None if excluded else harness_figure(Path(run_dir))
+            trials.append(CellTrial(place, config.brief_sha256, total))
+        return trials
+
+    @staticmethod
+    def _capped(own: CellTrial, cell: Sequence[CellTrial], where: Mapping[str, str]) -> RawCap:
+        try:
+            return raw_cap(own, cell)
+        except NoCapError as exc:
+            raise BaselineError(str(exc), **where, **exc.context) from None
 
 
 def harness_figure(run_dir: Path) -> int | None:
     """The harness run's token total, or ``None`` where it gives no figure: the one reading.
 
-    A run gives no figure where its token account cannot show every token it spent
-    (:func:`.arms.compare.harness_total` refuses it): it was ended for good by the machine, it
-    stopped where nothing continues it, or a session a killed orchestrator left was read
-    without a result. Its raw trial is then capped by the rule of :mod:`.caps`.
+    A run gives no figure where :func:`.arms.compare.harness_total` refuses it: its token
+    account cannot show every token it spent (it was ended for good by the machine, it stopped
+    where nothing continues it, or a session a killed orchestrator left was read without a
+    result), or it halted on an incident. Its raw trial is then capped by the rule of
+    :mod:`.caps`.
     """
     try:
         return harness_total(run_dir)
@@ -738,6 +977,9 @@ def _cell_trials(
             raise BaselineError(msg, cell_entry=str(place), refused_because="cell_ablation")
         brief = config.brief_sha256
         found = tasks.get(brief)
+        if found is None and given_the_brief_alone(brief, _of(tasks)):
+            msg = "a harness trial of the cell was given a task's brief without its values"
+            raise BaselineError(msg, cell_entry=str(place), refused_because="given_the_brief_alone")
         if found is None:
             msg = "a harness trial of the cell was given no task of the round's source"
             raise BaselineError(msg, cell_entry=str(place))
@@ -1123,9 +1365,20 @@ class Ledger:
         """Whether the entry's one more go was taken: a session the machine ended otherwise."""
         return any(line["kind"] == "machine" for line in self.of(index))
 
+    def stops(self, index: int) -> list[dict[str, Any]]:
+        """The entry's ``stopped`` lines that stand, in order: the causes the round stopped on it.
+
+        A stop of a trial's move that a resume settled (a :data:`STOP_CLEARED` line) stands no
+        more, nor does any line before it.
+        """
+        own = self.of(index)
+        settled = [at for at, line in enumerate(own) if line["kind"] == STOP_CLEARED]
+        since = settled[-1] + 1 if settled else 0
+        return [line for line in own[since:] if line["kind"] == "stopped"]
+
     def stopped(self, index: int) -> dict[str, Any] | None:
-        """The entry's ``stopped`` line, if the round stopped on it for a cause."""
-        return next((line for line in self.of(index) if line["kind"] == "stopped"), None)
+        """The entry's first ``stopped`` line that stands: the cause the round stopped on it for."""
+        return next(iter(self.stops(index)), None)
 
     def last(self, index: int, *, skipping: frozenset[str] = frozenset()) -> dict[str, Any] | None:
         """The entry's last line but those of the kinds ``skipping``, or ``None``."""
@@ -1212,6 +1465,8 @@ def run_baseline(
     """Run the raw arm on every trial of ``runs``, and write the round's records under ``out``.
 
     ``out`` is new: a round gets a directory of its own, and its records are never replaced;
+    one that lies in a run root, a target, the store or a held-out root is refused before
+    anything is made (:func:`_require_out_apart`);
     ``resume`` goes on with the round ``out`` holds, given the same inputs. A round that has
     ended, started again, gives the record it wrote and does nothing else. ``base_url`` is the
     operator's endpoint, ``None`` for the binary's default; every harness run must have recorded
@@ -1251,7 +1506,11 @@ def run_baseline(
     never run again. A move a kill cut short is finished; a trial line the ledger does not name
     yet is taken as the entry's own where it is the one its files give; a ledger line a kill cut
     is dropped (a ``cut`` line). An entry stopped for a cause is never run again in its round
-    (:func:`stopped_entry_refusal`).
+    (:func:`stopped_entry_refusal`). A round stopped because a trial's directory could not be
+    cleared, or left the roots later sessions hold out or the register unclean once moved
+    (:data:`SECURE_STOPS`), is started again once a person has removed the cause: the clearing,
+    the move and the check are made again, and a trial that was scored is recorded from its
+    files, never run a second time (:func:`_settled`).
 
     Raises:
         BaselineError: the round was refused before it started, or stopped for a cause (a pair
@@ -1288,7 +1547,7 @@ def run_baseline(
             return finished
     elif out.exists():
         msg = "the round's directory exists; each round gets a directory of its own"
-        raise BaselineError(msg, out=str(out))
+        raise BaselineError(msg, out=str(out), refused_because="out_exists")
     # Withheld from every session of the round, by its name: its finished trials and its records
     # lie there. So it is named as the filesystem spells it, as the store's roots are: on a
     # volume that ignores case another case names the same directory, and a session naming it
@@ -1331,6 +1590,7 @@ def run_baseline(
         shakedown=shakedown,
         own_places=own,
     )
+    _require_out_apart(store, role, Path(withheld_out), planned)
     if not resume:
         link = None
         if rerun_of is not None:
@@ -1338,27 +1598,42 @@ def run_baseline(
                 msg = "a raw trial is run once more as a new round of its one entry"
                 raise BaselineError(msg, refused_because="rerun_refused", why="not_one_entry")
             link = rerun_link(store, role, rerun_of, planned[0], replaces=replaces)
-        out.mkdir(mode=0o700, parents=True)
-        round_id = secrets.token_hex(8)
-        ledger = Ledger(out / LEDGER, [])
-        first: dict[str, Any] = {
-            "kind": "round",
-            "format": LEDGER_FORMAT,
-            "round": round_id,
-            "inputs_sha256": given,
-            "started": utc_stamp(now()),
-            # The run set itself, so a later round of one of its entries can name this one.
-            "runs": runs.model_dump(mode="json"),
-        }
-        if link is not None:
-            first["rerun_of"] = link
-        ledger.add(first)
+        # Looked at, and the round's own lines written, under the work root's hold: no two
+        # rounds take the same pair on at once, and no round is made for a pair another holds.
+        with _work_root_held(store, role):
+            if not development:
+                pairs_refusal(store, role, planned, None, link)
+            out.mkdir(mode=0o700, parents=True)
+            round_id = secrets.token_hex(8)
+            ledger = Ledger(out / LEDGER, [])
+            first: dict[str, Any] = {
+                "kind": "round",
+                "format": LEDGER_FORMAT,
+                "round": round_id,
+                "inputs_sha256": given,
+                "started": utc_stamp(now()),
+                # The run set itself, so a later round of one of its entries can name this one.
+                "runs": runs.model_dump(mode="json"),
+            }
+            if link is not None:
+                first["rerun_of"] = link
+            ledger.add(first)
+            if not development:
+                take_pairs(store, role, planned, round_id, out, link)
+    elif not development:
+        # A round begun before it wrote its pairs, or killed before it had, writes them now; and
+        # it is held to every other round of its pairs as a new one is. A development round is
+        # never counted, so it neither holds a pair nor is held by one.
+        link = ledger.lines[0].get("rerun_of")
+        with _work_root_held(store, role):
+            pairs_refusal(store, role, planned, round_id, link)
+            take_pairs(store, role, planned, round_id, out, link)
     protected_root = withheld_root(store, role) / BASELINE_DIR / round_id
     counted = EXTERNAL_TIERS if isinstance(source, ExternalSetRecord) else VERSION_TIERS
     order = in_order(planned)
     done = {int(line["index"]) for line in ledger.recorded()}
     standing = next((trial for trial in order if trial.index not in done), None)
-    stood = None if standing is None else ledger.last(standing.index, skipping=PASSING)
+    stood = None if standing is None else ledger.last(standing.index, skipping=STANDING)
     if limit_reset and (stood is None or stood["kind"] != "limit"):
         msg = "the round stands waiting for no usage limit; the word is for none"
         raise BaselineError(msg, refused_because="limit_reset_not_waiting")
@@ -1454,6 +1729,51 @@ def run_baseline(
     return baseline
 
 
+def _require_out_apart(store: Path, role: Role, out: Path, planned: Sequence[Planned]) -> None:
+    """Refuse a round whose directory lies in a run root, a target, the store or a held-out root.
+
+    The round's directory holds its finished visible trials, each a session's whole place. In a
+    run root the exposure scan walks it as it walks a run, deeper than it reads, and the
+    register then reads as unreadable to every later place; in the target or the store, or any
+    root a run holds out, it leaves them unclean. As the harness round refuses its own
+    (``out_misplaced``), and before the round makes anything: the role's registered run roots
+    and every root its harness runs withhold whole, the target each harness round of the role
+    cloned from (as its ledger names it; a run no harness round placed names none), the store,
+    and every held-out root of the round's harness runs.
+
+    Raises:
+        BaselineError: ``out_misplaced``, naming the kind of place, never the path; or the run
+            roots or the harness rounds cannot be read (the reader's own name).
+    """
+    from physgate.evaluation.tiers.exposure import run_roots
+
+    try:
+        roots = [str(root) for root in run_roots(store, role)]
+        rounds = HarnessRounds(store, role).every()
+    except PerRoleError as exc:
+        reason = exc.context.get("refused_because", "register_unreadable")
+        msg = f"where the round's directory may lie cannot be told: {exc}"
+        raise BaselineError(msg, refused_because=reason) from None
+    targets = [
+        target
+        for held in rounds
+        if isinstance(target := (held.lines[0].get("inputs") or {}).get("target_from"), str)
+    ]
+    configs = [trial.config for trial in planned]
+    places = (
+        ("run root", [*roots, *(root for config in configs for root in config.withheld_whole)]),
+        ("target", targets),
+        ("store", [str(store)]),
+        ("held-out root", [root for config in configs for root in config.held_out]),
+    )
+    for name, named in places:
+        for place in named:
+            there = Path(os.path.realpath(place))
+            if out == there or there in out.parents:
+                msg = f"the round's directory lies in a {name}; give it a place of its own"
+                raise BaselineError(msg, refused_because="out_misplaced")
+
+
 def raw_rerun_cause(reason: str) -> RerunCause:
     """What a raw trial's exclusion reason is, by the field it begins with; nothing else is read.
 
@@ -1464,8 +1784,112 @@ def raw_rerun_cause(reason: str) -> RerunCause:
 
 
 #: The stops a raw trial is run once more after, as a new round of its one entry, once the
-#: cause is removed: never a stop on an exposure.
+#: cause is removed: never a stop on what may be an exposure (a held-out canary shown, a file
+#: with a name outside the trial's place), and never a stop of an already scored trial's move
+#: (:data:`SECURE_STOPS`), which its own round's resume settles without a second session.
 RERUN_STOPS = frozenset({"pair", "pins", "error", "move"})
+
+#: Why a round is refused for a pair an earlier round holds, by where the pair stands there.
+_HELD_BY = {
+    "recorded": "the earlier round {round} holds the pair's raw record; it is never given to the "
+    "raw arm again, but once more by a round of its one entry (--rerun-of) where the rule allows",
+    "stopped": "the earlier round {round} stopped on the pair for a cause; it is run again only "
+    "once more, as a round of its one entry (--rerun-of)",
+    "started": "a session of the pair started in the earlier round {round} and was not settled; "
+    "that round is resumed, never another started",
+    "claimed": "the earlier round {round} has the pair still to run; that round is resumed",
+    "unread": "the earlier round {round} took the pair on and its ledger cannot be read as its "
+    "own, so where the pair stands is not known; a person must look",
+}
+
+
+def pairs_refusal(
+    store: Path,
+    role: Role,
+    planned: Sequence[Planned],
+    round_id: str | None,
+    link: Mapping[str, Any] | None,
+) -> None:
+    """Refuse a round for a pair another round holds, before the round's first session.
+
+    Every round that took a pair on wrote a line for it beneath the withheld root
+    (:func:`.pairs.claim`); each is read here, in its own ledger (:func:`.pairs.standing`). A
+    pair is free for this round where no other round holds it, where the other round runs it no
+    more (a once-more runs it in its place, or that round stopped on another entry first, for a
+    cause that still stands), or
+    where this round is the once-more of that very round (``link``, held by :func:`rerun_link`).
+
+    Raises:
+        BaselineError: ``pair_recorded``, ``pair_stopped``, ``pair_started``, ``pair_claimed`` or
+            ``pair_unread``, naming the entry and the earlier round.
+    """
+    for trial in planned:
+        try:
+            found = claims(store, role, trial.pair)
+        except PairError as exc:
+            raise BaselineError(str(exc), entry=str(trial.index), **exc.context) from None
+        for line in found:
+            if line["round"] == round_id:
+                continue
+            state = standing(line)
+            if state in ("superseded", "free"):
+                continue
+            if (
+                link is not None
+                and line["round"] == link["round"]
+                and state in ("recorded", "stopped")
+            ):
+                continue
+            raise BaselineError(
+                _HELD_BY[state].format(round=line["round"]),
+                refused_because=f"pair_{state}",
+                entry=str(trial.index),
+                earlier_round=str(line["round"]),
+            )
+
+
+def take_pairs(
+    store: Path,
+    role: Role,
+    planned: Sequence[Planned],
+    round_id: str,
+    out: Path,
+    link: Mapping[str, Any] | None,
+) -> None:
+    """Write the round's line for each of its pairs, and a once-more's line on the earlier round.
+
+    Each once, so a start after a kill writes what the kill left unwritten. The earlier round's
+    ledger is told which round runs its entry once more in its place (``superseded_by``), so a
+    second once-more of it is refused (:func:`rerun_link`) and every reader of the pair takes
+    this round's record in its place.
+
+    Raises:
+        BaselineError: the earlier round's entry is run once more by another round already.
+    """
+    for trial in planned:
+        claim(store, role, trial.pair, round_id, out, trial.index)
+    if link is None:
+        return
+    earlier = Path(str(link["out"]))
+    lines = baseline_lines(earlier) or []
+    there = superseded_by(lines, int(link["entry"]))
+    if there is not None and there["round"] != round_id:
+        raise BaselineError(
+            f"the earlier round's entry is run once more already, by the round {there['round']}",
+            refused_because="rerun_refused",
+            why="rerun_twice",
+            entry="0",
+            earlier_round=str(there["round"]),
+        )
+    if there is None:
+        Ledger(earlier / LEDGER, lines).add(
+            {
+                "kind": SUPERSEDED_BY,
+                "entry": int(link["entry"]),
+                "round": round_id,
+                "out": os.path.realpath(out),
+            }
+        )
 
 
 def rerun_link(
@@ -1516,18 +1940,30 @@ def rerun_link(
     if place is None:
         refuse("not_this_entry", "the earlier round holds no entry of this harness trial")
     index, same = place
-    stopped = earlier.stopped(index)
+    again = superseded_by(earlier.lines, index)
+    if again is not None:
+        # The one once-more there is: a second would be the entry's third run.
+        raise BaselineError(
+            f"the earlier round's entry is run once more already, by the round {again['round']}",
+            refused_because="rerun_refused",
+            why="rerun_twice",
+            entry="0",
+            earlier_round=str(again["round"]),
+        )
+    stops = [str(line.get("because")) for line in earlier.stops(index)]
     recorded = next((line for line in earlier.recorded() if int(line["index"]) == index), None)
     session = earlier.sessions(index)
-    if stopped is None and recorded is None:
+    if not stops and recorded is None:
         refuse("earlier_not_ended", "the earlier round's entry has not ended; it is resumed")
     if not same:
         because = "harness_rerun"
-    elif stopped is not None:
-        why = str(stopped.get("because"))
-        if why not in RERUN_STOPS:
-            refuse("stop_not_rerun", f"the earlier round stopped on this entry for {why}")
-        because = f"stopped:{why}"
+    elif stops:
+        # Every stop the entry stands under, not only the first named: a stop that may be an
+        # exposure, named after another, still keeps the trial from being run once more.
+        barred = next((why for why in stops if why not in RERUN_STOPS), None)
+        if barred is not None:
+            refuse("stop_not_rerun", f"the earlier round stopped on this entry for {barred}")
+        because = f"stopped:{stops[0]}"
     else:
         assert recorded is not None
         line = _earlier_line(store, role, earlier_out, earlier, runs, index, trial.tier)
@@ -1773,7 +2209,10 @@ def own_places(store: Path, role: Role, round_id: str) -> frozenset[Path]:
 
 #: The lines a step passes over when it asks where an entry stands: a never-started place
 #: cleared away is no step of the entry's.
-PASSING = frozenset({"cleared", "signalled"})
+PASSING = frozenset({"cleared", "signalled", STOP_CLEARED})
+#: And, where the entry is settled or goes on: a stop of its trial's move besides. The step the
+#: move belonged to is the line before it, and no entry under any other stop gets that far.
+STANDING = PASSING | {"stopped"}
 
 
 def _how_it_goes_on(
@@ -1787,7 +2226,7 @@ def _how_it_goes_on(
     Raises:
         RoundWaits: the entry stands at a usage limit the core would still wait for.
     """
-    last = ledger.last(index, skipping=PASSING)
+    last = ledger.last(index, skipping=STANDING)
     if last is None or last["kind"] != "limit":
         return None
     if _waiting_for_limit(last, now, word=False) is None:
@@ -2033,16 +2472,26 @@ def _one_trial(trial: Planned, held: _Round, setup_for: SetupFor, *, word: bool)
         )
         raise BaselineError(msg, entry=str(index), refused_because="os_layer_absent")
     _require_the_round_s_checkout(ledger, setup, index)
-    stopped = ledger.stopped(index)
-    if stopped is not None:
-        stopped_entry_refusal(index, str(stopped.get("because")))
+    # A stop of the trial's move alone (:data:`SECURE_STOPS`) is settled below from the round's
+    # own files, as a move a kill cut short is: no session is run for it. Any other stop the
+    # entry stands under, whichever was named first, refuses the entry in this round for good.
+    barred = next(
+        (
+            why
+            for line in ledger.stops(index)
+            if (why := str(line.get("because"))) not in SECURE_STOPS
+        ),
+        None,
+    )
+    if barred is not None:
+        stopped_entry_refusal(index, barred)
     _require_before_started(trial, setup, held)
     with _work_root_held(held.store, held.role):
         settled = _settled(trial, held, setup)
     if settled is not None and settled != "again":
         return settled
     if settled is None:
-        last = ledger.last(index, skipping=PASSING)
+        last = ledger.last(index, skipping=STANDING)
         if last is not None and last["kind"] == "machine":
             # Stopped between the session the machine ended and its one more go: its delay again.
             held.sleep(float(last["delay_s"]))
@@ -2108,7 +2557,7 @@ def _signalled(
     cleared: bool | str = True
     if (work / "session").exists():
         try:
-            clean_left_session(work, setup.credential.secret)
+            clean_left_session(work, setup.credential.secret, tuple(trial.config.held_out_canaries))
         except PerRoleError as exc:
             cleared = type(exc).__name__
     stop.entry, stop.session_started = trial.index, True
@@ -2197,11 +2646,18 @@ def _settled(trial: Planned, held: _Round, setup: RawSetup) -> Ended | Literal["
       line recorded (:func:`_record_line`);
     - a wait's or a machine end's line, or ``killed``: a move a kill cut short is finished.
 
+    A stop of the session's move (:data:`SECURE_STOPS`) is passed over to the line before it,
+    which named the step the move belonged to: the clearing, the move where it was not made and
+    the check are made again as after a kill, and what follows is that line's. A scored trial is
+    recorded from the files it was scored from, never run again; a session that was no trial
+    leaves its entry where a wait or a kill leaves it. A check that still fails stops the round
+    again under its name, the trial and its record of work where they were.
+
     A place for the entry's next session that a kill left before its ``started`` line holds
     nothing of a session, and is cleared away (a ``cleared`` line).
     """
     index, ledger = trial.index, held.ledger
-    last = ledger.last(index, skipping=PASSING)
+    last = ledger.last(index, skipping=STANDING)
     session = ledger.sessions(index)
     outcome: Ended | Literal["again"] | None = None
     if last is not None and last["kind"] == "started":
@@ -2216,12 +2672,30 @@ def _settled(trial: Planned, held: _Round, setup: RawSetup) -> Ended | Literal["
         else:
             _killed(trial, held, setup, session, last)
     elif last is not None and last["kind"] == "moving":
-        _move_if_left(trial, held, session)
+        _move_if_left(trial, held, session, settled=lambda: _stop_settled(trial, held, session))
         return _finish_recorded(trial, held, session)
     elif last is not None and last["kind"] in ("limit", "credential", "machine", "killed"):
-        _move_if_left(trial, held, session)
+        _move_if_left(trial, held, session, settled=lambda: _stop_settled(trial, held, session))
     _clear_unstarted(trial, held, ledger.sessions(index) + 1)
     return outcome
+
+
+def _stop_settled(trial: Planned, held: _Round, session: int) -> None:
+    """Say on the ledger that a stop of the trial's move stands no more, once it is settled.
+
+    Called once the session's directory is cleared, moved and checked (:func:`_move_if_left`),
+    which a round stopped by any of the three (:data:`SECURE_STOPS`) had not finished, and
+    before the trial's record of work is removed: a stop never stands with no record of work
+    beside it, so no other round starts on the store, or reads this round's later entries as
+    given up, between the two. A kill after this line leaves the record, which the round's next
+    start removes as it does after any move a kill cut short. The stop's own line is kept; this
+    one says it was settled, and by which session's files.
+    """
+    stops = [str(line.get("because")) for line in held.ledger.stops(trial.index)]
+    if stops:
+        held.ledger.add(
+            {"kind": STOP_CLEARED, "index": trial.index, "session": session, "stops": stops}
+        )
 
 
 def _killed(
@@ -2262,7 +2736,8 @@ def _killed(
             raise BaselineError(msg, entry=str(index), refused_because="session_lives")
     if left["session"]:
         try:
-            clean_left_session(work, setup.credential.secret)
+            # Its stream scanned before its scrub: what showed is marked, and read below.
+            clean_left_session(work, setup.credential.secret, tuple(trial.config.held_out_canaries))
         except PerRoleError as exc:
             msg = (
                 "a session a kill left could not be cleared of its credential; it is left where it "
@@ -2299,12 +2774,19 @@ def _killed(
         )
 
 
-def _move_if_left(trial: Planned, held: _Round, session: int) -> None:
+def _move_if_left(
+    trial: Planned, held: _Round, session: int, *, settled: Callable[[], None] | None = None
+) -> None:
     """Finish the move of the entry's session a kill cut short; clear its record of work.
+
+    ``settled`` is called once the check has read clean and before the record of work goes.
 
     The ledger named the step before the move began. Where the place still lies in the work
     root the move had not ended: what a copy across filesystems made at the destination is
-    removed (the place is whole until the copy is), and the move is made again.
+    removed (the place is whole until the copy is), and the move is made again. Where the trial
+    was moved, protected or visible, and its record of work is still there, the kill came before
+    the check that follows the move had passed: it is made now (:func:`_withheld_clean`), before
+    the record goes.
     """
     index = trial.index
     place, working = held.place(index, session), held.working(index, session)
@@ -2312,9 +2794,17 @@ def _move_if_left(trial: Planned, held: _Round, session: int) -> None:
         kept = held.kept(trial, session)
         if held.protected_root_of(trial) is None and os.path.lexists(kept):
             shutil.rmtree(kept)
-        _move_or_stop(trial, held, session, place, working)
-    else:
-        working.unlink(missing_ok=True)
+        _move_or_stop(trial, held, session, place, working, settled=settled)
+        return
+    if os.path.lexists(working):
+        try:
+            _withheld_clean(trial, held)
+        except BaselineError as exc:
+            _name_the_stop(trial, held, session, exc)
+            raise
+    if settled is not None:
+        settled()
+    working.unlink(missing_ok=True)
 
 
 def _clear_unstarted(trial: Planned, held: _Round, session: int) -> None:
@@ -2344,13 +2834,32 @@ def _clear_unstarted(trial: Planned, held: _Round, session: int) -> None:
     held.ledger.add({"kind": "cleared", "index": index, "session": session})
 
 
+#: The stops of a trial's move that are named for themselves, not as a failed move: its
+#: directory could not be made what the withheld-file tripwire accepts, or, once moved, the
+#: held-out roots of the store and of the round or the register do not read clean.
+SECURE_STOPS = frozenset({"place_not_cleared", "withheld_file_unsure", "register_unreadable"})
+
+
 def _move_or_stop(
-    trial: Planned, held: _Round, session: int, trial_dir: Path, working: Path
+    trial: Planned,
+    held: _Round,
+    session: int,
+    trial_dir: Path,
+    working: Path,
+    *,
+    settled: Callable[[], None] | None = None,
 ) -> None:
     """Move a session's directory out of the work root, or name the failed move as a stop.
 
+    Every trial's, protected or visible, is checked once it lies where it is moved
+    (:func:`_withheld_clean`); a check that fails is the entry's stop under its own name.
+    ``settled`` is called once the check has read clean, before the record of work is removed.
+
     Raises:
-        BaselineError: the move failed (``move``); the ledger names it as the entry's stop.
+        BaselineError: the move failed (``move``), the trial's directory could not be cleared
+            or left what a later session holds out unclean (:data:`SECURE_STOPS`), or a file in
+            it has a name outside it (``name_outside_the_place``); the ledger names it as the
+            entry's stop.
     """
     try:
         _finish(
@@ -2359,15 +2868,81 @@ def _move_or_stop(
             held.protected_root_of(trial),
             held.out,
             f"{trial.index:04d}-{session}",
+            checked=lambda: _checked_then(trial, held, settled),
         )
     except BaselineError as exc:
-        if held.ledger.stopped(trial.index) is None:
-            held.ledger.add(
-                {"kind": "stopped", "index": trial.index, "session": session, "because": "move"}
-            )
-        exc.context.setdefault("entry", str(trial.index))
-        exc.context["session_started"] = "true"
+        _name_the_stop(trial, held, session, exc)
         raise
+
+
+def _checked_then(trial: Planned, held: _Round, settled: Callable[[], None] | None) -> None:
+    """The check after a trial's move, and then ``settled``: both before its record of work goes."""
+    _withheld_clean(trial, held)
+    if settled is not None:
+        settled()
+
+
+def _name_the_stop(trial: Planned, held: _Round, session: int, exc: BaselineError) -> None:
+    """Name a failed move, or a check around it, as the entry's stop on the ledger, once."""
+    because = exc.context.get("refused_because")
+    named = because if because in SECURE_STOPS or because == OUTSIDE else "move"
+    standing = [str(line.get("because")) for line in held.ledger.stops(trial.index)]
+    # The first stop names the entry's; a name outside the place is always named besides, since
+    # whatever stopped the entry first, it must never be run once more.
+    if not standing or (named == OUTSIDE and OUTSIDE not in standing):
+        line = {"kind": "stopped", "index": trial.index, "session": session, "because": named}
+        if named == OUTSIDE:
+            line["found"] = int(exc.context.get("found", 0))
+        held.ledger.add(line)
+    exc.context.setdefault("entry", str(trial.index))
+    exc.context["session_started"] = "true"
+
+
+def _withheld_clean(trial: Planned, held: _Round) -> None:
+    """Refuse to go on from a trial just moved unless what later sessions hold out reads clean.
+
+    Every later session of the store holds the harness run's held-out roots, the withheld root
+    among them, and every later raw session of the round holds the round's own directory
+    besides, where a visible trial is moved; its sentinel's tripwire
+    (:func:`physgate.hooks.withheld.survey_found`) refuses every call of a session that finds
+    one entry there it cannot be sure of; every later place reads the register. So both are
+    read here, as they will be read then: a trial that leaves either unclean is never left for
+    the next session to halt on. What is found is said by count and kind, never by path.
+
+    Raises:
+        BaselineError: ``withheld_file_unsure`` (the tripwire finds a problem, or cannot walk a
+            root whole) or ``register_unreadable``.
+    """
+    from physgate.evaluation.tiers.exposure import exposed_versions
+    from physgate.hooks import withheld
+
+    try:
+        _, found = withheld.survey_found((*trial.config.held_out, held.withheld_out))
+    except RecursionError:
+        found = [("", "too deep to walk")]
+    if found:
+        kinds = sorted({what.split(" (", 1)[0] for _, what in found})
+        msg = (
+            "once the trial was moved, the held-out roots of the store and of the round hold "
+            f"{len(found)} entr{'y' if len(found) == 1 else 'ies'} the withheld-file tripwire "
+            f"cannot be sure of ({', '.join(kinds)}); every later session that holds them would "
+            "halt on them, so the round stops and nothing starts on the store until a person "
+            "has looked"
+        )
+        raise BaselineError(msg, refused_because="withheld_file_unsure", found=str(len(found)))
+    try:
+        exposed_versions(held.store, held.role)
+    except PerRoleError as exc:
+        msg = (
+            "once the trial was moved, the register cannot be read whole; no later "
+            "place could start, so the round stops and nothing starts on the store until a "
+            "person has looked"
+        )
+        raise BaselineError(
+            msg,
+            refused_because="register_unreadable",
+            read=str(exc.context.get("refused_because", "register_unreadable")),
+        ) from None
 
 
 def _after_session(
@@ -2563,19 +3138,54 @@ def _record_line(
 
 
 def _finish(
-    trial_dir: Path, working: Path, protected_root: Path | None, out: Path, name: str
+    trial_dir: Path,
+    working: Path,
+    protected_root: Path | None,
+    out: Path,
+    name: str,
+    *,
+    checked: Callable[[], None] | None = None,
 ) -> None:
     """Move a finished trial out of the work root, then clear its record of work.
 
-    A protected trial beneath the withheld root; a visible one beneath the round's directory.
+    Once every entry of its directory is one the withheld-file tripwire accepts
+    (:func:`.secured.clear_for_withholding`, what was changed recorded in its harness's
+    directory): a protected trial beneath the withheld root, a visible one beneath the round's
+    directory, each held out from later sessions; and then ``checked``.
 
     Raises:
-        BaselineError: the move failed; the trial is where it ran, with its record.
+        BaselineError: the directory could not be cleared (``place_not_cleared``), holds a
+            file with a name outside it (``name_outside_the_place``) or could not be moved: the
+            trial is where it ran, with its record; or ``checked`` refused: the trial is moved
+            and its record of work kept, so nothing starts on the store until a person has
+            looked.
     """
+    try:
+        clear_for_withholding(trial_dir, trial_dir / HARNESS / CLEARED)
+    except NameOutsideThePlace as exc:
+        # Never removed, never moved: the other name may be a file the session was withheld,
+        # read here by this one. Said by count; the record of the clearing holds where.
+        msg = (
+            f"{exc}, which the clearing never removes: the other name may be a file the session "
+            "was withheld, which it could read by the name in its place; the trial is left in "
+            "the store's work root with its record, the round stops, and the trial is never run "
+            "once more, until a person has looked"
+        )
+        raise BaselineError(
+            msg, refused_because=OUTSIDE, found=str(exc.files), names=str(exc.names)
+        ) from None
+    except PlaceNotCleared as exc:
+        msg = (
+            "a trial's directory could not be made what the withheld-file tripwire accepts: "
+            f"{exc}; it is left in the store's work root with its record"
+        )
+        raise BaselineError(msg, refused_because="place_not_cleared") from None
     if protected_root is not None:
         _secure(trial_dir, protected_root / name)
     else:
         _move_out(trial_dir, out / WORK, name)
+    if checked is not None:
+        checked()
     working.unlink(missing_ok=True)
 
 
@@ -2607,10 +3217,11 @@ def _move_out(trial_dir: Path, work: Path, name: str) -> None:
     except OSError as exc:
         msg = "a visible trial's place beneath the round's directory is taken or cannot be made"
         raise BaselineError(msg, refused_because="move", error=str(exc.strerror)) from None
-    # What lands at ``work/<name>/place`` is session-made content, links included (they are made
-    # again as links, never followed, as a rename on one filesystem carries them): the harness
-    # never reads it by path and never gives it to git. Whoever reads it later reads files a
-    # session could have shaped.
+    # What lands at ``work/<name>/place`` is session-made content, cleared of what the tripwire
+    # refuses (:func:`_finish`); a link made since is made again as a link, never followed, as a
+    # rename on one filesystem carries it, and the check after the move stops the round on it.
+    # The harness never reads it by path and never gives it to git. Whoever reads it later reads
+    # files a session could have shaped.
     try:
         try:
             os.rename(trial_dir, destination)

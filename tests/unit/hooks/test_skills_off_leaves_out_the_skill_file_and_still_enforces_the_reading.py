@@ -26,6 +26,7 @@ from physgate.hooks.config import HookInput, SessionConfig
 from physgate.hooks.settings import InstallRequest, build_config, current_installation
 from physgate.knowledge import loader
 from physgate.oslayer.policy import sandbox_policy
+from physgate.oslayer.session_temp import session_temps_root
 
 ROLE = "electrical"
 SPEC = Path(".physgate/specs/e1.md")
@@ -195,7 +196,7 @@ def test_the_os_layer_s_policy_is_the_one_under_skills_on(base: Path, hooks: str
     for arm in ("on", "off"):
         config = _config(base / arm, arm, hooks)
         home = str(base / arm / "outside" / "home")
-        policy = sandbox_policy(config, home=home, temp_dir="/var/tmp/pgs/0123456789")
+        policy = sandbox_policy(config, home=home, temp_dir=f"{session_temps_root()}/0123456789")
         policies.append(_spelled(policy.settings, base / arm))
     assert policies[1] == policies[0], f"skills: off changes the OS layer (hooks: {hooks})"
 

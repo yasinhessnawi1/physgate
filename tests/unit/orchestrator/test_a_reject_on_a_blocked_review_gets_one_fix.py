@@ -49,6 +49,7 @@ from physgate.orchestrator.ports import Leftover
 from physgate.orchestrator.protocols import Artefact, ReviewResult
 from physgate.orchestrator.queue import read_queue
 from physgate.orchestrator.repair import LAST_ATTEMPT, STILL_GOVERNS, fix_instruction
+from physgate.oslayer.session_temp import session_temps_root
 
 NOTE = "the pole is the one the plant model's linearisation gives"
 
@@ -365,7 +366,11 @@ def test_a_fix_session_is_installed_with_exactly_a_role_sessions_hooks(
     for n, request in enumerate((base, fix)):
         sdir = tmp_path / f"sdir-{n}"
         dispatcher._install(
-            request, tmp_path / "worktree", sdir, None, own_temp=Path("/var/tmp/pgs/0123456789")
+            request,
+            tmp_path / "worktree",
+            sdir,
+            None,
+            own_temp=Path(f"{session_temps_root()}/0123456789"),
         )
         installed.append([arg.replace(str(sdir), "<session>") for arg in seen[-1]])
     assert installed[0] == installed[1] and installed[0]

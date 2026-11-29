@@ -6,15 +6,20 @@ runs; a store a split left unclean; a version the role does not have,
 or that the register marks exposed, or that has no record of its blind check; a run root that is
 not registered, that is not spelt as the disk spells it, or beneath which the core would refuse a
 trial's review root (a telltale word in its path, a checkout around it); parameters that are not
-reportable, that leave a protected place of the store open, or that do not look for every
+reportable, that pin a model to any role but the round's one (the roles named) or ask which parts
+a person has, that leave a protected place of the store open, or that do not look for every
 canary; parameters of any tier whose trials are not withheld from one another (the core's rule:
 every registered run root of the store withheld whole, nothing else, every root spelt as on
-disk); a target whose worktree is not clean, or whose top holds a run's configuration. A held-out
-task the check flagged is never run. The command says the refusal as one JSON line and exits 1.
+disk); a target whose worktree is not clean (a file git ignores, a submodule, a .git that sends
+git elsewhere and a change a clean filter would normalise count, and the words say what to
+remove), or whose top holds a run's configuration. A held-out task the check flagged is never
+run, and a round on its one role's parameters records its inputs and pins as it did. The command
+says the refusal as one JSON line and exits 1.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -29,9 +34,11 @@ import pytest
 from round_rig import SCORED, Rig, make_rig
 
 from physgate.cli import main
-from physgate.evaluation.harness_round import RoundError, run_round
+from physgate.evaluation.harness_round import HARNESS_ROUNDS, LEDGER, RoundError, run_round
 from physgate.evaluation.tiers import exposure
+from physgate.evaluation.tiers.checks import check_path
 from physgate.evaluation.tiers.exposure import add_run_root, mark_exposed, run_roots
+from physgate.evaluation.tiers.issued import issued_bytes
 from physgate.evaluation.tiers.store import (
     BASELINE_DIR,
     PLACE,
@@ -162,10 +169,193 @@ def test_a_round_is_refused_with_parameters_that_do_not_look_for_every_canary(
     assert _refused(rig) == "canaries_not_looked_for"
 
 
+def _roles(rig: Rig, roles: list[str]) -> None:
+    def pin(fields: dict[str, Any]) -> None:
+        model = fields["models"]["roles"]["control"]
+        fields["models"] = {**fields["models"], "roles": dict.fromkeys(roles, model)}
+
+    _params(rig, pin)
+
+
+@pytest.mark.parametrize(
+    "roles",
+    [
+        ["control", "mechanical"],
+        ["control", "integration"],
+        ["control", "electrical", "firmware", "mechanical"],
+        ["firmware"],
+        [],
+    ],
+)
+def test_a_round_is_refused_with_parameters_that_pin_any_role_but_its_own_naming_them(
+    tmp_path: Path, roles: list[str]
+) -> None:
+    """Another design role is given a module and its review reads a system to be built."""
+    rig = make_rig(tmp_path)
+    _roles(rig, roles)
+    driver = rig.driver()
+    with pytest.raises(RoundError) as refused:
+        run_round(rig.inputs(), driver=driver, scorer=_score, sleep=lambda _: None)
+    assert refused.value.context["refused_because"] == "params_roles_not_the_round_s"
+    assert refused.value.context["roles"] == (", ".join(sorted(roles)) or "none")
+    assert driver.decomposed == [] and driver.drives == []
+    assert not (rig.root / "out").exists()
+    assert list(rig.run_root.iterdir()) == []
+
+
+@pytest.mark.parametrize("models", [None, {"decomposition": "x"}, {"roles": ["control"]}])
+def test_a_round_whose_parameters_pin_their_roles_otherwise_than_as_an_object_is_refused(
+    tmp_path: Path, models: object
+) -> None:
+    rig = make_rig(tmp_path)
+    _params(rig, lambda fields: fields.update(models=models))
+    assert _refused(rig) == "params_unreadable"
+
+
+@pytest.mark.parametrize("asked", ["on", None, "OFF"])
+def test_a_round_is_refused_with_parameters_that_ask_which_parts_a_person_has(
+    tmp_path: Path, asked: str | None
+) -> None:
+    rig = make_rig(tmp_path)
+    _params(rig, lambda fields: fields.update(parts_on_hand=asked))
+    assert _refused(rig) == "params_ask_about_parts"
+
+
+def test_a_round_on_its_one_role_s_parameters_records_its_inputs_and_pins_as_it_did(
+    tmp_path: Path,
+) -> None:
+    """What the ledger's first line holds is spelt out here: a resume is held to its digest."""
+    rig = make_rig(tmp_path)
+    driver = rig.driver()
+    status, summary = run_round(rig.inputs(), driver=driver, scorer=_score, sleep=lambda _: None)
+    assert status in {"done", "done_without_caps"}
+    place = withheld_root(rig.made.store, "control") / HARNESS_ROUNDS / str(summary["round"])
+    first = json.loads((place / LEDGER).read_bytes().splitlines()[0])
+    check = check_path(rig.made.store, "control", rig.made.version)
+    prices = rig.inputs().prices
+    head = subprocess.run(
+        ["git", "-C", str(rig.target), "rev-parse", "HEAD"],  # noqa: S607 - the test's own git
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert first["inputs"] == {
+        "store": os.path.realpath(rig.made.store),
+        "role": "control",
+        "version": rig.made.version,
+        "tiers": ["visible"],
+        "trials": 2,
+        "tasks": 1,
+        "seed_base": 100,
+        "params_sha256": hashlib.sha256(rig.params.read_bytes()).hexdigest(),
+        "run_root": os.path.realpath(rig.run_root),
+        "target_from": os.path.realpath(rig.target),
+        "target_head": head,
+        "install": os.path.realpath(rig.root / "install"),
+        "prices": prices.sheet.date,
+        "prices_sha256": prices.sha256,
+        "check_sha256": hashlib.sha256(check.read_bytes()).hexdigest(),
+    }
+    assert first["pins"] == driver.pins(rig.inputs())
+    assert len(driver.decomposed) == 2
+
+
 def test_a_round_is_refused_with_a_target_whose_worktree_is_not_clean(tmp_path: Path) -> None:
     rig = make_rig(tmp_path)
     (rig.target / "notes.txt").write_text("not committed\n")
     assert _refused(rig) == "target_not_clean"
+
+
+@pytest.mark.parametrize("names", ["a file-system monitor", "a filter driver"])
+def test_a_target_s_own_configuration_runs_nothing_when_its_worktree_is_judged(
+    tmp_path: Path, names: str
+) -> None:
+    # The round's target is a repository whose configuration and attributes a session may have
+    # written: judging its worktree runs no program they name, and a change is still seen.
+    rig = make_rig(tmp_path)
+    marker = tmp_path / "it-ran"
+    script = tmp_path / "program.sh"
+    script.write_text(f"#!/bin/sh\ntouch '{marker}'\ncat\n")
+    script.chmod(0o700)
+    keys = ["core.fsmonitor"] if names == "a file-system monitor" else ["filter.x.clean"]
+    for key in keys:
+        subprocess.run(["git", "-C", str(rig.target), "config", key, str(script)], check=True)
+    if names == "a filter driver":
+        info = rig.target / ".git" / "info"
+        info.mkdir(exist_ok=True)
+        (info / "attributes").write_text("* filter=x\n")
+    tracked = sorted(p for p in rig.target.iterdir() if p.is_file())[0]
+    time.sleep(0.01)
+    data = tracked.read_bytes()
+    tracked.write_bytes(bytes([data[0] ^ 1]) + data[1:])  # the same length: only its content
+    assert _refused(rig) == "target_not_clean"
+    assert not marker.exists(), f"{names} the target names ran"
+
+
+def _git_in(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", *args],  # noqa: S607
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("holds", "reason", "remove"),
+    [
+        (
+            "a file git does not track",
+            "target_not_clean",
+            "remove every file its commit does not hold",
+        ),
+        ("a file git ignores", "target_not_clean", "remove every file its commit does not hold"),
+        ("a tracked file changed", "target_not_clean", "put every file its commit holds back"),
+        ("a submodule", "target_not_clean", "remove every submodule, its entry in the commit too"),
+        ("a .git pointer file", "git", "give it a .git directory of its own"),
+    ],
+)
+def test_a_target_holding_anything_beside_its_commit_is_refused_in_words_that_say_what_to_remove(
+    tmp_path: Path, holds: str, reason: str, remove: str
+) -> None:
+    # Stricter than git's own status, on purpose: a round's target is a repository made for the
+    # round and holds nothing else, since every session reads the target's directory itself. The
+    # refusal names what to remove by kind, never a file by its name.
+    rig = make_rig(tmp_path)
+    target = rig.target
+    if holds == "a file git does not track":
+        (target / "left-behind.txt").write_text("an earlier run's work\n")
+    elif holds == "a file git ignores":
+        (target / ".gitignore").write_text("build/\n")
+        _git_in(target, "add", ".gitignore")
+        _git_in(target, "commit", "-q", "-m", "ignore")
+        (target / "build").mkdir()
+        (target / "build" / "left-behind.txt").write_text("ignored, read all the same\n")
+    elif holds == "a tracked file changed":
+        (target / "README.md").write_text("left-behind\n")
+    elif holds == "a submodule":
+        inner = tmp_path / "inner"
+        inner.mkdir()
+        _git_in(inner, "init", "-q", "-b", "main")
+        (inner / "left-behind.txt").write_text("x\n")
+        _git_in(inner, "add", "-A")
+        _git_in(inner, "commit", "-q", "-m", "inner")
+        _git_in(
+            target, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(inner), "sub"
+        )
+        _git_in(target, "commit", "-q", "-m", "a submodule")
+    else:
+        (target / ".git").rename(tmp_path / "elsewhere.git")
+        (target / ".git").write_text(f"gitdir: {tmp_path / 'elsewhere.git'}\n")
+    driver = rig.driver()
+    with pytest.raises(RoundError) as refused:
+        run_round(rig.inputs(), driver=driver, scorer=_score, sleep=lambda _: None)
+    assert driver.decomposed == [] and driver.drives == []
+    assert refused.value.context["refused_because"] == reason
+    said = str(refused.value)
+    assert "a round's target is a repository made for the round and holds nothing else" in said
+    assert remove in said, said
+    assert "left-behind" not in said and "build" not in said, said
 
 
 def test_a_round_is_refused_with_a_target_whose_top_holds_a_run(tmp_path: Path) -> None:
@@ -284,7 +474,7 @@ def test_a_held_out_task_the_check_flagged_is_never_run(tmp_path: Path) -> None:
     )
     assert status == "done" and summary["tiers"]["held_out"]["trials"] == 7
     given = {c.brief.read_bytes() for c in driver.decomposed}
-    assert len(given) == 7 and flagged.brief.encode() not in given
+    assert len(given) == 7 and issued_bytes(flagged) not in given
 
 
 def _command(rig: Rig, run_root: Path) -> list[str]:
@@ -372,3 +562,42 @@ def test_a_round_whose_output_directory_lies_in_its_run_root_target_or_store_is_
     where = {"run root": rig.run_root, "target": rig.target, "store": rig.made.store}[inside]
     assert _refused(rig, out=where / "round-out") == "out_misplaced"
     assert not (where / "round-out").exists()
+
+
+def test_a_trial_s_clone_of_its_target_runs_nothing_the_target_names(tmp_path: Path) -> None:
+    # The clone is made by git's own local copy into a new repository: the target's configuration
+    # (a file-system monitor, a filter's programs), its hooks and a filter its committed
+    # attributes select are not the clone's, so none of them runs as the trial is prepared.
+    from types import SimpleNamespace
+
+    from physgate.evaluation import harness_round
+
+    marker = tmp_path / "it-ran"
+    script = tmp_path / "program.sh"
+    script.write_text(f"#!/bin/sh\ntouch '{marker}'\ncat\n")
+    script.chmod(0o700)
+    source = tmp_path / "source"
+    source.mkdir()
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(source), *args], check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    (source / ".gitattributes").write_text("* filter=x\n")
+    (source / "a.txt").write_text("a\n")
+    git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", "-A")
+    git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "x")
+    for key in ("core.fsmonitor", "filter.x.clean", "filter.x.smudge", "filter.x.process"):
+        git("config", key, str(script))
+    for name in ("post-checkout", "reference-transaction", "post-index-change"):
+        (source / ".git" / "hooks" / name).write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+        (source / ".git" / "hooks" / name).chmod(0o700)
+    head = git("rev-parse", "HEAD")
+    ctx = SimpleNamespace(
+        inputs=SimpleNamespace(target_from=source), lines=[{"inputs": {"target_head": head}}]
+    )
+    harness_round._prepare(ctx, tmp_path / "trial")  # type: ignore[arg-type]
+    assert (tmp_path / "trial" / "target" / "a.txt").read_text() == "a\n"
+    assert not marker.exists(), "a program the target names ran as its clone was made"
