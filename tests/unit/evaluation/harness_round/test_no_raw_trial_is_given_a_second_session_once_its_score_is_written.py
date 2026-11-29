@@ -555,18 +555,24 @@ def test_a_whole_copy_deleted_by_hand_is_never_made_again_from_what_its_removal_
 ) -> None:
     runs = _visible(rig)
     _cross_filesystem(monkeypatch, rig)
-    failure = OSError(errno.EACCES, os.strerror(errno.EACCES))
-    real = _source_removal_cut_short(monkeypatch, rig, failure)
+    real = _source_removal_cut_short(monkeypatch, rig, Killed())
     arm = StandInArm(left=_leaves_notes)
-    assert _why(_run(rig, runs, arm)) == MOVE
+    with pytest.raises(Killed):
+        _run(rig, runs, arm)
     monkeypatch.setattr(shutil, "rmtree", real)
     shutil.rmtree(_kept_visible(rig))
     again = _run(rig, runs, arm, resume=True)
     assert _why(again) == NOT_KEPT, getattr(again, "context", again)
-    assert _kinds(rig)[-2:] == [f"stopped:{MOVE}", f"stopped:{NOT_KEPT}"]
+    # The entry's one stop: no other stood before it.
+    assert _kinds(rig) == ["started", "moving", "copied", f"stopped:{NOT_KEPT}"]
     # What the removal left is not moved in the trial's place.
     assert not os.path.lexists(_kept_visible(rig)) and len(_left(rig)) == 1
     assert _trial_lines(rig) == 0 and len(arm.calls) == 1
+    # And with what is left taken away by hand, the trial is still not run once more.
+    shutil.move(str(_left(rig)[0]), str(rig.root / "aside"))
+    for record in _records_of_work(rig):
+        record.unlink()
+    _never_once_more(rig, runs)
 
 
 def test_a_session_the_limit_ended_whose_move_failed_runs_in_its_own_round_as_it_would_have(
