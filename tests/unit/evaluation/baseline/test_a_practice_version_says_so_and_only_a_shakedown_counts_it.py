@@ -78,6 +78,15 @@ def test_a_practice_version_says_so_in_its_manifest_and_is_another_version(
     assert practice_refusal(manifest, shakedown=True) is None
 
 
+def test_a_manifest_with_no_mark_writes_no_practice_field(practice: StandInStore) -> None:
+    """No field at all, never a null: a real version's bytes, and so its id, stay as they were."""
+    marked = _manifest(practice).model_dump(mode="json")
+    unmarked = {k: v for k, v in marked.items() if k != "practice"}
+    fields = _manifest(practice).model_copy(update={"practice": None}).model_dump(mode="json")
+    assert "practice" not in fields
+    assert version_id(fields) == version_id(unmarked)
+
+
 def _round(made: StandInStore, runs: RunSet, out: Path, **how: Any) -> BaselineRecord | Exception:  # noqa: ANN401
     try:
         return run_baseline(
