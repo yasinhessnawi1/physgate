@@ -8,10 +8,12 @@ So what lies in those places is a launch condition, checked here and printed by 
   holds a run's, a raw trial's, a decomposition's, a round's or a review's own record, beneath
   the operator's home, the store outside its roles' roots or the machine's other places a session
   reads, and not beneath a place every measured session is refused (each role's root in the
-  store, its registered run roots, the standing review root, this user's parents of the
-  harness's and the sessions' temporary directories and the two as they were named before each
-  user had its own, the shared temporary ones); a folder the walk cannot list is named as not
-  established, another user's parents among them;
+  store, its registered run roots, the standing review root, every user's parents of the
+  harness's and the sessions' temporary directories that are there, another user's as this
+  user's own and one this user cannot list as one it can, the two as they were named before
+  each user had its own, the shared temporary ones); a folder the walk cannot list is named as
+  not established. Only a directory is passed over as a user's parent: a link at such a name
+  is never followed, so what it names is read where it lies;
 - **the repository the trials are cloned from holds only what a trial may see**: one branch,
   no other reference (no tag, remote branch, stash or note), no linked worktree, and no object
   that branch does not reach, where an earlier run's work could lie; and, since every session
@@ -494,7 +496,11 @@ def launch_findings(
     from physgate.evaluation.tiers.exposure import ExposureError, run_roots
     from physgate.evaluation.tiers.store import role_root
     from physgate.evaluation.tiers.task import Role
-    from physgate.oslayer.harness_temp import earlier_parents, harness_temps_root
+    from physgate.oslayer.harness_temp import (
+        earlier_parents,
+        every_users_parents,
+        harness_temps_root,
+    )
     from physgate.oslayer.probe import claude_temp_dirs, shared_temp_dirs
     from physgate.oslayer.session_temp import session_temps_root
     from physgate.reviewers.places import standing_root
@@ -515,6 +521,8 @@ def launch_findings(
         Path(harness_temps_root()),
         Path(session_temps_root()),
         *map(Path, earlier_parents()),
+        # Every user's parents: passed over only since every session is refused each by rule.
+        *map(Path, every_users_parents()),
         *map(Path, shared_temp_dirs()),
         *map(Path, claude_temp_dirs()),
     ]

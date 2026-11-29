@@ -12,6 +12,10 @@ uses or removes the other's.
 
 The process's directory is made on first use and removed when the process exits.
 
+Every user's two parents that are there are refused to every session, another user's as this
+user's own (:func:`every_users_parents`): another's is kept from a session by its mode only
+where no rule names it, and a mode is no rule.
+
 The two parents as they were named before each user had its own (``/var/tmp/pgh`` and
 ``/var/tmp/pgs``) are never made, used or removed here. Where one is left it may still hold an
 earlier session's or process's files, so it is refused to every session as these are
@@ -23,6 +27,7 @@ from __future__ import annotations
 import atexit
 import contextlib
 import os
+import re
 import secrets
 import shutil
 import stat
@@ -34,6 +39,10 @@ from physgate.oslayer import session_temp
 #: the parent is this, a hyphen and the user's numeric id. Alone, the parent as it was named
 #: before.
 HARNESS_TEMPS = "/var/tmp/pgh"
+
+#: What follows a stem and a hyphen in a user's parent's name: the user's numeric id, in
+#: decimal digits and nothing else.
+_USER_ID = re.compile(r"[0-9]+")
 
 _OWN: dict[tuple[int, str], Path] = {}
 
@@ -51,6 +60,40 @@ def earlier_parents() -> tuple[str, ...]:
     there is not named.
     """
     return tuple(p for p in (session_temp.SESSION_TEMPS, HARNESS_TEMPS) if os.path.lexists(p))
+
+
+def every_users_parents() -> tuple[str, ...]:
+    """Every user's two parents that are on the machine now, this user's own among them.
+
+    Each directory beside a stem whose name is exactly the stem's, a hyphen and decimal digits,
+    found by reading the directory the stem lies in: no pattern is handed to a rule, so nothing
+    a session names later is matched by one. Each is spelt where the stem's directory really is
+    (``/private/var/tmp/pgs-502`` on macOS) and is never itself resolved: a link or a file at
+    such a name is not one, since a link there could name any place at all, and what it names
+    is neither refused nor passed over for it. One this user cannot list is named all the same.
+
+    Refused to every session, on every layer, as the harness's own temporary places are, and
+    passed over by the launch check as those are. One that is not there is not named: one made
+    after a session was installed is kept from that session by its mode alone, and is named
+    for the next.
+    """
+    found: set[str] = set()
+    for stem in (session_temp.SESSION_TEMPS, HARNESS_TEMPS):
+        directory = os.path.realpath(os.path.dirname(stem))
+        prefix = f"{os.path.basename(stem)}-"
+        try:
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    if not entry.name.startswith(prefix):
+                        continue
+                    if _USER_ID.fullmatch(entry.name[len(prefix) :]) is None:
+                        continue
+                    with contextlib.suppress(OSError):
+                        if entry.is_dir(follow_symlinks=False):
+                            found.add(os.path.join(directory, entry.name))
+        except OSError:
+            continue
+    return tuple(sorted(found))
 
 
 def _parent(root: Path) -> Path:
