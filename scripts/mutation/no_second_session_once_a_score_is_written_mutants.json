@@ -678,8 +678,35 @@
   {
     "name": "the_stop_on_an_error_is_never_said_settled",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "    _stop_settled(trial, held, session)\n    if named:\n",
-    "new": "    if named:\n",
+    "old": "    _stop_settled(trial, held, session)\n    ledger.add({\"kind\": \"moving\", \"index\": index, \"session\": session})\n",
+    "new": "    ledger.add({\"kind\": \"moving\", \"index\": index, \"session\": session})\n",
+    "tests": [
+      "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_stop_on_an_error_stands_beside_the_pair_s",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "        _stop_settled(trial, held, session)\n        ledger.add(\n            {\n                \"kind\": \"stopped\",\n                \"index\": index,\n                \"session\": session,\n                \"because\": \"pair\",\n",
+    "new": "        ledger.add(\n            {\n                \"kind\": \"stopped\",\n                \"index\": index,\n                \"session\": session,\n                \"because\": \"pair\",\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py"
     ],

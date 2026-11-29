@@ -3193,15 +3193,11 @@ def _after_session(
         # model to hold to the pin, and the trial is recorded unscored, never a stop.
         allowed |= {"answered_by"}
     named = sorted({f.split(":", 1)[0] for f in found} - allowed)
-    these = pin_set(record["pins"])
-    line_of = trial_line(
-        trial, held.role, record, stream, held.prices, scored, unscored=end == "machine"
-    )
-    # A session stopped on an error once its score was written, read again from its files: it
-    # is past that error here, so the stop stands no more and the entry stands as the step's
-    # own line, written next, leaves it.
-    _stop_settled(trial, held, session)
+    # Before each line below that names the session's step: a session stopped on an error once
+    # its score was written, read again from its files, is past that error where its step is
+    # named, so the stop stands no more and the entry stands as that line leaves it.
     if named:
+        _stop_settled(trial, held, session)
         ledger.add(
             {
                 "kind": "stopped",
@@ -3219,13 +3215,19 @@ def _after_session(
             refused_because="pair_differs",
             session_started="true",
         )
+    these = pin_set(record["pins"])
     if held.pins is not None and these != held.pins:
+        _stop_settled(trial, held, session)
         ledger.add({"kind": "stopped", "index": index, "session": session, "because": "pins"})
         _move_or_stop(trial, held, session, trial_dir, working)
         msg = "the round's trials ran under different pins; no one baseline holds them"
         raise BaselineError(
             msg, entry=str(index), refused_because="pins_differ", session_started="true"
         )
+    line_of = trial_line(
+        trial, held.role, record, stream, held.prices, scored, unscored=end == "machine"
+    )
+    _stop_settled(trial, held, session)
     ledger.add({"kind": "moving", "index": index, "session": session})
     _move_or_stop(trial, held, session, trial_dir, working)
     _record_line(trial, held, line_of, session)
