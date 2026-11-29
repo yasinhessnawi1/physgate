@@ -341,8 +341,8 @@
   {
     "name": "a_secure_stop_is_named_as_a_failed_move",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "                \"because\": because if because in SECURE_STOPS else \"move\",\n",
-    "new": "                \"because\": \"move\",\n",
+    "old": "    named = because if because in SECURE_STOPS or because == OUTSIDE else \"move\"\n",
+    "new": "    named = because if because == OUTSIDE else \"move\"\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
     ],
@@ -498,8 +498,8 @@
   {
     "name": "only_a_protected_trial_is_checked",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "            checked=lambda: _withheld_clean(trial, held),\n",
-    "new": "            checked=None if held.protected_root_of(trial) is None else (lambda: _withheld_clean(trial, held)),\n",
+    "old": "            checked=lambda: _checked_then(trial, held, settled),\n",
+    "new": "            checked=None if held.protected_root_of(trial) is None else (lambda: _checked_then(trial, held, settled)),\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_visible_raw_trial_leaves_the_withheld_check_clean_for_every_later_session_of_its_round.py"
     ],

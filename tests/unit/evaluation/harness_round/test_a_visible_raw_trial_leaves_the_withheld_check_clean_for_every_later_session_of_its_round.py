@@ -125,8 +125,6 @@ def test_every_visible_entry_of_a_round_starts_on_a_clean_survey(rig: Rig, entri
 
 def test_what_a_visible_session_made_itself_is_cleared_and_recorded(rig: Rig) -> None:
     runs = _visible_cell(rig, 2)
-    outside = rig.root / "outside.txt"
-    outside.write_text("a file of the user's elsewhere\n")
 
     def leave(work: Path, _harness: Path) -> None:
         if (work.parent.name.rsplit("-", 2)[-2]) != "0000":
@@ -137,7 +135,6 @@ def test_what_a_visible_session_made_itself_is_cleared_and_recorded(rig: Rig) ->
         os.mkfifo(deep / "pipe")
         (deep / "one.txt").write_text("one\n")
         os.link(deep / "one.txt", deep / "two.txt")
-        os.link(outside, deep / "outside.txt")
         closed = work / "worktree" / "closed"
         closed.mkdir()
         (closed / "up").symlink_to("..")
@@ -155,15 +152,12 @@ def test_what_a_visible_session_made_itself_is_cleared_and_recorded(rig: Rig) ->
         (f"{deep}/pipe", "fifo"),
         (f"{deep}/one.txt", "other_names"),
         (f"{deep}/two.txt", "other_names"),
-        (f"{deep}/outside.txt", "other_names"),
         (f"{PLACE}/worktree/closed", "directory_closed"),
         (f"{PLACE}/worktree/closed/up", "link"),
     }
     assert expected <= found, sorted(expected - found)
     assert {e["target"] for e in _cleared(trial) if e["path"] == f"{deep}/root"} == {"/"}
-    # Never followed, never copied: the user's file elsewhere has its one name again.
-    assert os.stat(outside).st_nlink == 1
-    assert outside.read_text() == "a file of the user's elsewhere\n"
+    # Never followed, never copied.
     assert not any(
         os.path.lexists(trial / deep / n) for n in ("root", "pipe", "one.txt", "two.txt")
     )

@@ -134,7 +134,7 @@
   {
     "name": "a_round_stopped_on_another_entry_still_holds_the_pair",
     "file": "src/physgate/evaluation/baseline/pairs.py",
-    "old": "    if any(x[\"kind\"] == \"stopped\" for x in lines):\n        return \"free\"\n",
+    "old": "    if stops:\n        return \"free\"\n",
     "new": "    if False:\n        return \"free\"\n",
     "tests": [
       "tests/unit/evaluation/baseline/test_a_harness_trial_has_one_counted_raw_record_across_every_round.py"

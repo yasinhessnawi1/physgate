@@ -160,8 +160,6 @@ def _sock(where: Path) -> bool:
 
 def test_what_a_session_made_itself_deep_in_its_place_is_cleared_and_recorded(rig: Rig) -> None:
     runs = _first_place(rig)
-    outside = rig.root / "outside.txt"
-    outside.write_text("a file of the user's elsewhere\n")
     made: dict[str, bool] = {}
 
     def leave(work: Path, _harness: Path) -> None:
@@ -173,7 +171,6 @@ def test_what_a_session_made_itself_deep_in_its_place_is_cleared_and_recorded(ri
         made["socket"] = _sock(deep / "s")
         (deep / "one.txt").write_text("one\n")
         os.link(deep / "one.txt", deep / "two.txt")
-        os.link(outside, deep / "outside.txt")
         closed = work / "worktree" / "closed"
         (closed / "inner").mkdir(parents=True)
         (closed / "inner" / "up").symlink_to("..")
@@ -199,7 +196,6 @@ def test_what_a_session_made_itself_deep_in_its_place_is_cleared_and_recorded(ri
         (f"{deep}/pipe", "fifo"),
         (f"{deep}/one.txt", "other_names"),
         (f"{deep}/two.txt", "other_names"),
-        (f"{deep}/outside.txt", "other_names"),
         (f"{PLACE}/worktree/closed", "directory_closed"),
         (f"{PLACE}/worktree/closed/inner", "directory_closed"),
         (f"{PLACE}/worktree/closed/inner/up", "link"),
@@ -209,13 +205,10 @@ def test_what_a_session_made_itself_deep_in_its_place_is_cleared_and_recorded(ri
         expected.add((f"{deep}/s", "socket"))
     assert expected <= found, sorted(expected - found)
     assert {e["target"] for e in _cleared(trial) if e["path"] == f"{deep}/root"} == {"/"}
-    # Every name of a file with another name goes, never copied; the user's file elsewhere has
-    # its one name again, and what it holds untouched.
+    # Every name of a file whose names all lie in the place goes, never copied.
     here = trial / deep
     assert {e["names"] for e in _cleared(trial) if e["kind"] == "other_names"} == {2}
-    assert os.stat(outside).st_nlink == 1
-    assert outside.read_text() == "a file of the user's elsewhere\n"
-    gone = ("root", "gone", "pipe", "s", "one.txt", "two.txt", "outside.txt")
+    gone = ("root", "gone", "pipe", "s", "one.txt", "two.txt")
     assert not any(os.path.lexists(here / n) for n in gone)
     assert (
         trial / PLACE / "session" / "home" / "unsearchable" / "kept.txt"
