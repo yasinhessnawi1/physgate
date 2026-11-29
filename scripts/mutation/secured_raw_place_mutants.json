@@ -5,7 +5,8 @@
     "old": "",
     "new": "",
     "tests": [
-      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_a_visible_raw_trial_leaves_the_withheld_check_clean_for_every_later_session_of_its_round.py"
     ],
     "data": [
       "tests/unit/evaluation/baseline/baseline_fixtures.py",
@@ -234,10 +235,10 @@
     ]
   },
   {
-    "name": "a_protected_trial_is_withheld_uncleared",
+    "name": "a_trial_is_moved_uncleared",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "            clear_for_withholding(trial_dir, trial_dir / HARNESS / CLEARED)\n",
-    "new": "            pass\n",
+    "old": "        clear_for_withholding(trial_dir, trial_dir / HARNESS / CLEARED)\n",
+    "new": "        pass\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
     ],
@@ -260,10 +261,10 @@
     ]
   },
   {
-    "name": "nothing_is_checked_once_it_is_withheld",
+    "name": "nothing_is_checked_once_it_is_moved",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "        if checked is not None:\n",
-    "new": "        if False:\n",
+    "old": "    if checked is not None:\n",
+    "new": "    if False:\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
     ],
@@ -288,7 +289,7 @@
   {
     "name": "only_the_trial_s_own_round_is_surveyed",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "        _, found = withheld.survey_found(trial.config.held_out)\n",
+    "old": "        _, found = withheld.survey_found((*trial.config.held_out, held.withheld_out))\n",
     "new": "        _, found = withheld.survey_found([str(held.protected_root)])\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
@@ -366,8 +367,8 @@
   {
     "name": "the_record_of_work_goes_before_the_check",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "        if checked is not None:\n            checked()\n    else:\n        _move_out(trial_dir, out / WORK, name)\n    working.unlink(missing_ok=True)\n",
-    "new": "        working.unlink(missing_ok=True)\n        if checked is not None:\n            checked()\n    else:\n        _move_out(trial_dir, out / WORK, name)\n    working.unlink(missing_ok=True)\n",
+    "old": "    if checked is not None:\n        checked()\n    working.unlink(missing_ok=True)\n",
+    "new": "    working.unlink(missing_ok=True)\n    if checked is not None:\n        checked()\n    working.unlink(missing_ok=True)\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
     ],
@@ -444,7 +445,7 @@
   {
     "name": "a_resume_after_a_kill_in_the_check_skips_it",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "    if held.protected_root_of(trial) is not None and os.path.lexists(working):\n",
+    "old": "    if os.path.lexists(working):\n",
     "new": "    if False:\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
@@ -468,12 +469,148 @@
     ]
   },
   {
+    "name": "only_a_protected_trial_is_cleared",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "        clear_for_withholding(trial_dir, trial_dir / HARNESS / CLEARED)\n",
+    "new": "        if protected_root is not None:\n            clear_for_withholding(trial_dir, trial_dir / HARNESS / CLEARED)\n",
+    "tests": [
+      "tests/unit/evaluation/harness_round/test_a_visible_raw_trial_leaves_the_withheld_check_clean_for_every_later_session_of_its_round.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "only_a_protected_trial_is_checked",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "            checked=lambda: _withheld_clean(trial, held),\n",
+    "new": "            checked=None if held.protected_root_of(trial) is None else (lambda: _withheld_clean(trial, held)),\n",
+    "tests": [
+      "tests/unit/evaluation/harness_round/test_a_visible_raw_trial_leaves_the_withheld_check_clean_for_every_later_session_of_its_round.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_round_s_own_directory_is_not_surveyed",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "        _, found = withheld.survey_found((*trial.config.held_out, held.withheld_out))\n",
+    "new": "        _, found = withheld.survey_found(trial.config.held_out)\n",
+    "tests": [
+      "tests/unit/evaluation/harness_round/test_a_visible_raw_trial_leaves_the_withheld_check_clean_for_every_later_session_of_its_round.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_resume_checks_only_a_protected_trial",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "    if os.path.lexists(working):\n",
+    "new": "    if held.protected_root_of(trial) is not None and os.path.lexists(working):\n",
+    "tests": [
+      "tests/unit/evaluation/harness_round/test_a_visible_raw_trial_leaves_the_withheld_check_clean_for_every_later_session_of_its_round.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_visible_trial_s_clearing_is_recorded_in_its_place",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "        clear_for_withholding(trial_dir, trial_dir / HARNESS / CLEARED)\n",
+    "new": "        clear_for_withholding(trial_dir, trial_dir / (HARNESS if protected_root is not None else PLACE) / CLEARED)\n",
+    "tests": [
+      "tests/unit/evaluation/harness_round/test_a_visible_raw_trial_leaves_the_withheld_check_clean_for_every_later_session_of_its_round.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
     "name": "baseline_last",
     "file": "src/physgate/evaluation/baseline/secured.py",
     "old": "",
     "new": "",
     "tests": [
-      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_a_visible_raw_trial_leaves_the_withheld_check_clean_for_every_later_session_of_its_round.py"
     ],
     "data": [
       "tests/unit/evaluation/baseline/baseline_fixtures.py",

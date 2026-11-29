@@ -1,16 +1,17 @@
-"""A trial's directory made what the withheld-file tripwire accepts, before it is withheld.
+"""A trial's directory made what the withheld-file tripwire accepts, before it is moved.
 
-A protected trial's whole directory is moved beneath the role's withheld root once its session
-has ended, and that root is one every later session of the store holds as held out: its
-sentinel's tripwire (:mod:`physgate.hooks.withheld`) takes anything beneath it that is not a
-directory it can open and list, or a regular file with exactly one name, as a file it cannot be
-sure of, and refuses every call of that session. The session's place holds what the session and
-the harness wired for it made there: the links to the tool environment's programs in its own
-``bin``, and whatever the session itself made, as deep as it made it (a link, a pipe, a socket, a
-second name of a file, a directory it closed to its owner). So before the move, every such entry
-in the trial's directory is made into one the tripwire accepts, and what was done is written
-first, in the harness's own directory of the trial (:data:`CLEARED`), which the session never
-had:
+A raw trial's whole directory is moved once its session has ended: a protected trial's beneath
+the role's withheld root, which every later session of the store holds as held out, a visible
+one's beneath the baseline round's own directory, which every later raw session of the round
+holds as held out. Each session's sentinel's tripwire (:mod:`physgate.hooks.withheld`) takes
+anything beneath them that is not a directory it can open and list, or a regular file with
+exactly one name, as a file it cannot be sure of, and refuses every call of that session. The
+session's place holds what the session and the harness wired for it made there: the links to the
+tool environment's programs in its own ``bin``, and whatever the session itself made, as deep as
+it made it (a link, a pipe, a socket, a second name of a file, a directory it closed to its
+owner). So before the move, every such entry in the trial's directory is made into one the
+tripwire accepts, and what was done is written first, in the harness's own directory of the
+trial (:data:`CLEARED`), which the session never had:
 
 - an entry that is neither a directory nor a regular file (a link, to a file or to a directory,
   a pipe, a socket, a device) is removed, never followed; a link's target is recorded as text;

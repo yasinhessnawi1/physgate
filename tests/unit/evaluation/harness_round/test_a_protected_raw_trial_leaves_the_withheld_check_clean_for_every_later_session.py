@@ -309,7 +309,9 @@ def test_a_register_the_withheld_trial_leaves_unreadable_stops_the_round(rig: Ri
     assert _unsure(rig) == []
 
 
-def test_a_visible_raw_trial_is_moved_as_it_was(rig: Rig) -> None:
+def test_a_visible_raw_trial_is_cleared_as_a_protected_one_and_moved_beneath_its_round(
+    rig: Rig,
+) -> None:
     status, summary = run_round(
         rig.inputs(tiers=("visible",), trials=1, tasks=1, seed_base=1, order_seed=1124),
         driver=rig.driver(),
@@ -323,10 +325,12 @@ def test_a_visible_raw_trial_is_moved_as_it_was(rig: Rig) -> None:
     raw = _raw(rig, runs, StandInArm())
     assert not isinstance(raw, BaselineError), raw.context
     (moved,) = (rig.root / "raw").glob(f"work/*/{PLACE}")
-    # Beneath the round's own directory, links and all, and nothing cleared or recorded.
+    # Beneath the round's own directory, which every later raw session of the round holds as
+    # held out: cleared and recorded as a protected trial is, never beneath the withheld root.
     bin_dir = moved / "session" / "bin"
-    assert {p.name for p in bin_dir.iterdir() if p.is_symlink()} == set(PROGRAMS)
-    assert not (moved.parent / "harness" / CLEARED).exists()
+    assert sorted(p.name for p in bin_dir.iterdir()) == ["python3"]
+    links = [e for e in _cleared(moved.parent) if e["kind"] == "link"]
+    assert sorted(e["path"] for e in links) == [f"{PLACE}/session/bin/{p}" for p in PROGRAMS]
     assert not list(_baseline(rig).glob(f"*/*/{PLACE}"))
 
 
