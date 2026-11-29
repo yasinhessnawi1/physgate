@@ -3415,8 +3415,6 @@ def _move_out(
             if exc.errno != errno.EXDEV:
                 raise
             _copy_tree(trial_dir, destination)
-            if copied is not None:
-                copied()
         else:
             return
     except BaseException as exc:
@@ -3429,6 +3427,10 @@ def _move_out(
         msg = "a visible trial could not be moved beneath the round's directory; it is left "
         msg += "in the store's work root with its record"
         raise BaselineError(msg, refused_because="move", error=_why_not_moved(exc)) from None
+    # Outside what removes a failed copy: once this line may be on the ledger the copy is kept,
+    # so a line that says it never stands over a copy that was taken away again.
+    if copied is not None:
+        copied()
     try:
         shutil.rmtree(trial_dir)
     except OSError as exc:

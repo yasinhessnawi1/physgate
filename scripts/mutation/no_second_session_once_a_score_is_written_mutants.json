@@ -381,8 +381,8 @@
   {
     "name": "a_whole_copy_is_not_said_on_the_ledger",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "            if copied is not None:\n                copied()\n",
-    "new": "            if copied is not None:\n                pass\n",
+    "old": "    if copied is not None:\n        copied()\n    try:\n        shutil.rmtree(trial_dir)\n",
+    "new": "    if copied is not None:\n        pass\n    try:\n        shutil.rmtree(trial_dir)\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py"
     ],
