@@ -221,12 +221,12 @@ def test_a_halted_session_the_machine_also_ended_is_stopped_before_anything_else
     rig: Rig, ended: str
 ) -> None:
     runs = _first_place(rig)
-    how: dict[str, Any] = {
+    ends: dict[str, dict[str, Any]] = {
         "the machine": {"ended": {1: API_ERROR, 2: API_ERROR}},
         "the usage limit": {"limited": {1: 1794572400}},
         "a refused credential": {"refused": {1}},
-    }[ended]
-    arm = SaysOfTheHalt(says={1: True, 2: True}, **how)
+    }
+    arm = SaysOfTheHalt(says={1: True, 2: True}, **ends[ended])
     raw = _raw(rig, runs, arm)
     assert not isinstance(raw, RoundWaits), f"the round waits to run the session again: {raw!r}"
     assert len(arm.calls) == 1, "a session that halted on the withheld check was run once more"

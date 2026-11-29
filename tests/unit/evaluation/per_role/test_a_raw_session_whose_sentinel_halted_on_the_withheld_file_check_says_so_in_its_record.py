@@ -127,7 +127,7 @@ def _session(
     work = lay.home / "raw-work" / "w1"
     work.parent.mkdir(parents=True)
     after: list[dict[str, Any]] = []
-    real = raw.check_after_stop
+    real = dispatch.check_after_stop
 
     def checked(*a: Any, **k: Any) -> dict[str, Any]:  # noqa: ANN401
         after.append(real(*a, **k))
