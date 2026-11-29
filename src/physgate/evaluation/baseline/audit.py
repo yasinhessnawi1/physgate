@@ -58,6 +58,7 @@ from physgate.evaluation.baseline.runner import (
     BASELINE_DIR,
     CAP,
     PLACE,
+    STOP_CLEARED,
     TRIALS,
     WORK,
     BaselineError,
@@ -266,13 +267,21 @@ def _rederive_raw(
     """The record the round's rule gives of ``trial`` from its kept sessions, and any oddity.
 
     ``lines`` are the entry's ledger lines. A session the ledger names ``killed`` left no record
-    and is passed over; one it names ``stopped`` is never read. Every other kept session is read
+    and is passed over; one it names ``stopped`` is never read, but where the stop was of its
+    move alone and a resume settled it. Every other kept session is read
     as the round read it, and the step its rule gives is held to the line the ledger closed it
     with. A round written before its ledger named the step before a move (``moving``) recorded
     a trial with no such line, and is read so.
     """
+    # A stop of a session's move that a resume settled closes nothing: the session is read by
+    # the line before it, as the round read it when it settled the stop.
+    settled = max(
+        (at for at, line in enumerate(lines) if line.get("kind") == STOP_CLEARED), default=-1
+    )
     closing = {
-        int(line["session"]): str(line["kind"]) for line in lines if line.get("kind") in _CLOSING
+        int(line["session"]): str(line["kind"])
+        for at, line in enumerate(lines)
+        if line.get("kind") in _CLOSING and not (line["kind"] == "stopped" and at < settled)
     }
     started = {int(line["session"]) for line in lines if line.get("kind") == "started"}
     gone = {

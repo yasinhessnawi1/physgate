@@ -341,8 +341,8 @@
   {
     "name": "a_secure_stop_is_named_as_a_failed_move",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "                \"because\": because if because in SECURE_STOPS else \"move\",\n",
-    "new": "                \"because\": \"move\",\n",
+    "old": "    named = because if because in SECURE_STOPS or because == OUTSIDE else \"move\"\n",
+    "new": "    named = because if because == OUTSIDE else \"move\"\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
     ],
