@@ -906,6 +906,10 @@ def test_bounds_other_than_the_harness_s_are_named(tmp_path: Path, bounds: dict[
 
 
 def _halted(log: EventLog) -> None:
+    log.append(Halted(**log.envelope(), reason="role_not_built", detail="no role session kind"))
+
+
+def _halted_on_an_incident(log: EventLog) -> None:
     log.append(Halted(**log.envelope(), reason="incident", detail="held_out_read"))
 
 
@@ -914,6 +918,12 @@ def test_a_harness_total_is_taken_from_a_run_that_ended(
     tmp_path: Path, end: Callable[[EventLog], None]
 ) -> None:
     assert harness_total(_harness_run(tmp_path, end=end)) == 1000
+
+
+def test_a_run_that_halted_on_an_incident_gives_no_total(tmp_path: Path) -> None:
+    # What it spent is what the fault cost it: no budget a plain agent's session is held to.
+    with pytest.raises(ComparisonError, match="halted on an incident"):
+        harness_total(_harness_run(tmp_path, end=_halted_on_an_incident))
 
 
 def _planned_then_spend(log: EventLog) -> None:

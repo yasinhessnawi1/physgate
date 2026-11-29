@@ -9,11 +9,12 @@ place or harness files, not a finished trial's score, not the round's directory 
 
 Once a visible trial has ended, the harness moves its whole directory beneath the round's,
 ``work/<name>``: the destination made new (one already there refuses the move), nothing
-followed. Where the two lie on different filesystems the move is a copy, file by file, each
-read as every file a session could have reached is read and written as a new file, and the
-source removed only after the copy is whole. A move that fails leaves nothing half made beneath
-the round's directory and the trial in the work root with its record, as a protected trial
-stopped at any step is left. A protected trial is not moved out, as before.
+followed, every entry the withheld-file tripwire refuses cleared first and recorded, as a
+protected trial's is. Where the two lie on different filesystems the move is a copy, file by
+file, each read as every file a session could have reached is read and written as a new file,
+and the source removed only after the copy is whole. A move that fails leaves nothing half made
+beneath the round's directory and the trial in the work root with its record, as a protected
+trial stopped at any step is left. A protected trial is not moved out, as before.
 """
 
 from __future__ import annotations
@@ -52,6 +53,7 @@ from physgate.evaluation.baseline.runner import (
     BaselineError,
     run_baseline,
 )
+from physgate.evaluation.baseline.secured import CLEARED, clear_for_withholding
 from physgate.evaluation.observe.cost import load_price_sheet
 from physgate.evaluation.per_role.arms import raw
 from physgate.evaluation.per_role.arms.raw import RawSetup
@@ -264,7 +266,7 @@ def _cross_filesystem(monkeypatch: pytest.MonkeyPatch, store: StandInStore) -> l
 def test_a_visible_trial_on_another_filesystem_is_copied_whole_and_its_source_removed(
     tmp_path: Path, made: StandInStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """File by file, as written; a link copied as the link it is, never followed."""
+    """File by file, as written; a link the session made removed and recorded, never followed."""
     store = copied(made, tmp_path / "store")
     decoy = tmp_path / "decoy.txt"
     decoy.write_text("outside the place")
@@ -282,8 +284,11 @@ def test_a_visible_trial_on_another_filesystem_is_copied_whole_and_its_source_re
     trial = tmp_path / "round" / "work" / "0000-1"
     worktree = trial / PLACE / "worktree"
     assert (worktree / "deep" / "notes.txt").read_text() == "the session's own"
-    assert (worktree / "pointer").is_symlink(), "a link was copied as what it points at"
-    assert os.readlink(worktree / "pointer") == str(decoy)
+    # Cleared before the move, as every trial's place is: never copied as what it points at.
+    assert not os.path.lexists(worktree / "pointer"), "a link the session made was moved"
+    cleared = json.loads((trial / HARNESS / CLEARED).read_bytes())["cleared"]
+    pointer = {"kind": "link", "path": f"{PLACE}/worktree/pointer", "target": str(decoy)}
+    assert pointer in cleared, cleared
     assert (trial / HARNESS / SCORE).is_file()
     assert not list(work_root(store.store, "control").iterdir())
     assert not list(role_root(store.store, "control").glob(f"*{WORKING}"))
@@ -293,7 +298,11 @@ def test_a_visible_trial_on_another_filesystem_is_copied_whole_and_its_source_re
 def test_a_move_that_fails_leaves_nothing_half_made_and_the_trial_in_the_work_root(
     tmp_path: Path, made: StandInStore, monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
-    """A file the copy refuses stops the round; the round's directory holds none of the trial."""
+    """A file the copy refuses stops the round; the round's directory holds none of the trial.
+
+    The clearing before the move removes such a file; this one is made after it, as a process
+    that outlived its session could make it.
+    """
     store = copied(made, tmp_path / "store")
     outside = tmp_path / "outside.txt"
     outside.write_text("a file elsewhere")
@@ -301,12 +310,19 @@ def test_a_move_that_fails_leaves_nothing_half_made_and_the_trial_in_the_work_ro
     def leave(place: Path, _harness: Path) -> None:
         (place / "worktree").mkdir()
         (place / "worktree" / "first.txt").write_text("copied before the refusal")
-        left = place / "worktree" / "zz-left"
+
+    clear = clear_for_withholding
+
+    def then_made(trial_dir: Path, record: Path) -> int:
+        changed = clear(trial_dir, record)
+        left = trial_dir / PLACE / "worktree" / "zz-left"
         if kind == "named pipe":
             os.mkfifo(left)
         else:
             os.link(outside, left)
+        return changed
 
+    monkeypatch.setattr(baseline_runner, "clear_for_withholding", then_made)
     _cross_filesystem(monkeypatch, store)
     outcome = _outcome(lambda: _round(store, tmp_path, StandInArm(left=leave), "visible"))
     assert isinstance(outcome, BaselineError), f"not refused by the move: {outcome!r}"
