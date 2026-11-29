@@ -192,8 +192,8 @@
   {
     "name": "the_work_left_words_ask_only_for_removal",
     "file": "src/physgate/evaluation/tiers/store.py",
-    "old": "the cause is \"\n        \"removed and the round resumed",
-    "new": "the cause is \"\n        \"looked at and the round resumed",
+    "old": "the cause is removed and the round resumed",
+    "new": "the cause is looked at and the round resumed",
     "tests": [
       "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py"
     ],
@@ -732,8 +732,8 @@
   {
     "name": "a_second_error_says_no_session_started",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "    last = ledger.last(index, skipping=STANDING)\n    if last is None or last[\"kind\"] != \"started\":\n",
-    "new": "    last = ledger.last(index, skipping=PASSING)\n    if last is None or last[\"kind\"] != \"started\":\n",
+    "old": "    last = ledger.last(index, skipping=STANDING)\n    if last is not None and last[\"kind\"] == \"moving\":\n",
+    "new": "    last = ledger.last(index, skipping=PASSING)\n    if last is not None and last[\"kind\"] == \"moving\":\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py"
     ],
