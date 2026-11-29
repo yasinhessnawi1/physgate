@@ -7,7 +7,7 @@
     "tests": [
       "tests/unit/oslayer/test_each_user_of_the_machine_has_its_own_two_temporary_parents.py",
       "tests/unit/hooks/test_a_parent_as_named_before_each_user_had_its_own_is_refused_to_every_session.py",
-      "tests/unit/evaluation/test_the_launch_check_passes_over_this_user_s_temporary_parents_and_names_another_s.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py",
       "tests/unit/orchestrator/test_the_command_that_makes_exports_again_is_withheld_every_place_a_role_session_is.py"
     ],
     "data": [
@@ -203,7 +203,7 @@
     "new": "    return ()\n",
     "tests": [
       "tests/unit/oslayer/test_each_user_of_the_machine_has_its_own_two_temporary_parents.py",
-      "tests/unit/evaluation/test_the_launch_check_passes_over_this_user_s_temporary_parents_and_names_another_s.py"
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
     ],
     "data": [
       "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py"
@@ -284,7 +284,7 @@
     "old": "        *map(Path, earlier_parents()),\n",
     "new": "",
     "tests": [
-      "tests/unit/evaluation/test_the_launch_check_passes_over_this_user_s_temporary_parents_and_names_another_s.py"
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
     ],
     "data": [
       "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py"
@@ -299,7 +299,7 @@
     "old": "        try:\n            found += _working_files(source, head)\n        except OSError as exc:\n            found.append(Finding(\"source_unreadable\", str(source), _no_store(exc)))\n",
     "new": "        found += _working_files(source, head)\n",
     "tests": [
-      "tests/unit/evaluation/test_the_launch_check_passes_over_this_user_s_temporary_parents_and_names_another_s.py"
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
     ],
     "data": [
       "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py"
@@ -314,7 +314,7 @@
     "old": "        except OSError as exc:\n            found.append(Finding(\"source_unreadable\", str(source), _no_store(exc)))\n        else:\n",
     "new": "        else:\n",
     "tests": [
-      "tests/unit/evaluation/test_the_launch_check_passes_over_this_user_s_temporary_parents_and_names_another_s.py"
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
     ],
     "data": [
       "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py"
@@ -329,7 +329,7 @@
     "old": "    return f\"the harness could not read it in a store of its own: {exc}\"\n",
     "new": "    return \"its objects cannot be walked\"\n",
     "tests": [
-      "tests/unit/evaluation/test_the_launch_check_passes_over_this_user_s_temporary_parents_and_names_another_s.py"
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py"
     ],
     "data": [
       "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py"
@@ -346,7 +346,7 @@
     "tests": [
       "tests/unit/oslayer/test_each_user_of_the_machine_has_its_own_two_temporary_parents.py",
       "tests/unit/hooks/test_a_parent_as_named_before_each_user_had_its_own_is_refused_to_every_session.py",
-      "tests/unit/evaluation/test_the_launch_check_passes_over_this_user_s_temporary_parents_and_names_another_s.py",
+      "tests/unit/evaluation/test_the_launch_check_passes_over_every_user_s_temporary_parents.py",
       "tests/unit/orchestrator/test_the_command_that_makes_exports_again_is_withheld_every_place_a_role_session_is.py"
     ],
     "data": [

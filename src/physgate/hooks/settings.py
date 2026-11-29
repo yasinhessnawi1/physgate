@@ -73,7 +73,11 @@ from physgate.hooks.reasons import WITHHELD_WHOLE_REASON as WITHHELD_WHOLE_REASO
 from physgate.hooks.reasons import series_outbox_reason
 from physgate.hooks.runtime import EVENTS, HookSpec
 from physgate.oslayer import reaper_install
-from physgate.oslayer.harness_temp import earlier_parents, harness_temps_root
+from physgate.oslayer.harness_temp import (
+    earlier_parents,
+    every_users_parents,
+    harness_temps_root,
+)
 from physgate.oslayer.placement import machine_writable, placement_refusal
 from physgate.oslayer.policy import NETWORK_UNENFORCED, sandbox_policy
 from physgate.oslayer.probe import claude_temp_dirs, shared_temp_dirs
@@ -281,6 +285,15 @@ class InstallRequest(BaseModel):
     #: every read and write of a role, baseline or reviewer session, on every layer, as the
     #: harness's own place is. Taken from the machine, never from the spawner.
     earlier_temps: tuple[AbsolutePath, ...] = Field(default_factory=lambda: earlier_parents())
+    #: Every user's two parents that are on the machine as the session is installed, another
+    #: user's as this user's own: refused to every read and write of a role, baseline or
+    #: reviewer session, on every layer, as the harness's own place is. Another user's is kept
+    #: from a session by its mode only where no rule names it. Named as given and never
+    #: resolved: each is a directory where it really is, and a link put at its name is not
+    #: followed. Taken from the machine, never from the spawner.
+    every_users_temps: tuple[AbsolutePath, ...] = Field(
+        default_factory=lambda: every_users_parents()
+    )
     #: Further places of the session's own that its shell commands read, where they sit
     #: inside a root the OS layer keeps from them (the run's ``sessions/``): the
     #: directory holding the run's named interpreter for this session.
@@ -902,6 +915,13 @@ def build_config(request: InstallRequest, installation: Installation) -> Session
             if left not in protected:
                 protected[left] = (HARNESS_TEMPS_REASON, "none")
                 reads[left] = "denied"
+        # And every user's parents that are there, another user's as this user's own: this
+        # user's own two, refused above, keep their reasons and the session's own child open.
+        # Never resolved here: a link put at one's name after it was found is not followed.
+        for parent in request.every_users_temps:
+            if parent not in protected:
+                protected[parent] = (HARNESS_TEMPS_REASON, "none")
+                reads[parent] = "denied"
         # The temporary directories every session on the machine shares, both ways: what one
         # trial leaves there another reads or changes, and the harness keeps nothing there.
         # Always named whole. A place of the session's own that lies in one (a test's tree in

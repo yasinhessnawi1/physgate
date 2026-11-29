@@ -12,6 +12,9 @@ after a session started is still denied to that session's commands. A child's na
 hexadecimal digits as keep its resolved spelling within :data:`OS_LAYER_TEMP_LIMIT` (on macOS
 ``/private/var/tmp/pgs-501/<7>``, 32 characters), at most 10, so Claude Code takes it.
 
+Another user's parent is refused to every session too, where it is there as the session is
+installed (:func:`~physgate.oslayer.harness_temp.every_users_parents`).
+
 ``/var/tmp/pgs`` itself is the parent as it was named before each user had one. It is never made,
 used or removed here; where it is left it is refused to every session as the harness's own
 temporary places are (:func:`~physgate.oslayer.harness_temp.earlier_parents`).

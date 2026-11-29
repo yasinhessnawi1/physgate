@@ -97,6 +97,13 @@ left. Each user of the machine has its own two parents (`/var/tmp/pgs-<uid>` for
 own temporary directories, `/var/tmp/pgh-<uid>` for the harness's), so two accounts run the
 harness at once.
 
+Every user's two parents are refused so, another user's as this user's own: each directory in
+`/var/tmp` named exactly `pgs-` or `pgh-` and decimal digits that is there as the session is
+installed. Another user's would otherwise be kept from a session by its mode alone. They are
+found by reading `/var/tmp`, so no pattern is handed to a rule; a link or a file at such a name
+is not one and is never followed. One made after a session was installed is not named for that
+session: its mode alone keeps that session out, and the next session installed is refused it.
+
 The installer records the worktree's device and inode, and refuses a worktree whose path is a
 link. Every hook call holds the worktree's path to them before any hook runs, and refuses every
 call where the path no longer leads to that directory (renamed away, a link or another

@@ -57,6 +57,25 @@ def test_a_sound_tier_and_run_has_no_problem(tmp_path: Path) -> None:
     assert _scan(base, _tier(base)) == []
 
 
+def test_a_scan_whose_scratch_lies_in_the_harness_s_own_temporary_place_has_no_problem(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Where the scan's scratch really lies, and every session is refused that parent.
+
+    Every user's parents are refused to every session, this user's harness parent among them;
+    the scan's sessions are only looked at there, so none is named around them.
+    """
+    from physgate.oslayer import harness_temp, session_temp
+
+    base = tmp_path.resolve()
+    (base / "var-tmp").mkdir()
+    monkeypatch.setattr(session_temp, "SESSION_TEMPS", str(base / "var-tmp" / "pgs"))
+    monkeypatch.setattr(harness_temp, "HARNESS_TEMPS", str(base / "var-tmp" / "pgh"))
+    scratch = Path(harness_temp.harness_temps_root()) / "0123456789" / "scan"
+    scratch.mkdir(parents=True)
+    assert _scan(base, _tier(base), scratch=scratch) == []
+
+
 def test_a_held_out_task_that_does_not_load_refuses_the_run(tmp_path: Path) -> None:
     base = tmp_path.resolve()
     root = _tier(base)
