@@ -732,6 +732,60 @@
   ]
  },
  {
+  "name": "the_record_of_work_goes_before_a_moved_trial_s_stop_is_settled",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    if settled is not None:\n        settled()\n    working.unlink(missing_ok=True)\n",
+  "new": "    working.unlink(missing_ok=True)\n    if settled is not None:\n        settled()\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_round_whose_stop_was_settled_keeps_the_pairs_it_has_not_started.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_record_of_work_goes_before_the_stop_of_a_trial_moved_now_is_settled",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "            checked=lambda: _checked_then(trial, held, settled),\n        )\n",
+  "new": "            checked=lambda: _withheld_clean(trial, held),\n        )\n        if settled is not None:\n            settled()\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_round_whose_stop_was_settled_keeps_the_pairs_it_has_not_started.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
   "name": "baseline_last",
   "file": "src/physgate/evaluation/baseline/secured.py",
   "old": "",

@@ -7,11 +7,18 @@ entries. From that line on the stop is read by no other round, so the later pair
 round's own, also when the round was killed before the next entry's session started; and an
 entry whose session was no trial stands, once settled, where its own line leaves it. A stop that
 still stands, and one written after the settled one, are read as before.
+
+The line that settles is written before the trial's record of work is removed. So a kill between
+the two never leaves a stop standing with no record of work, which would let another round start
+and take the later pairs as given up: either the record is still there and refuses every other
+start, or the stop is settled.
 """
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,12 +32,12 @@ from test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place i
 )
 from test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once import _installed
 
-from physgate.evaluation.baseline import runner
+from physgate.evaluation.baseline import runner, secured
 from physgate.evaluation.baseline.pairs import standing_in
 from physgate.evaluation.baseline.runner import BaselineError, RoundWaits, RunSet, run_baseline
 from physgate.evaluation.harness_round import run_round
 from physgate.evaluation.observe.cost import load_price_sheet
-from physgate.evaluation.tiers.store import withheld_root
+from physgate.evaluation.tiers.store import WORKING, role_root, withheld_root
 
 UNSURE = "withheld_file_unsure"
 #: The stand-in usage limit's reset, an instant before it and one after.
@@ -222,6 +229,84 @@ def test_a_stop_of_the_move_that_stands_holds_every_other_round_off_the_store(ri
     other = _raw(rig, later, rig.root / "raws" / "other", other_arm)
     assert isinstance(other, BaselineError), "another round started beside a trial not settled"
     assert other_arm.calls == []
+
+
+def _records_of_work(rig: Rig) -> list[str]:
+    root = role_root(rig.made.store, "control")
+    return sorted(p.name for p in root.iterdir() if p.name.endswith(WORKING))
+
+
+def _stopped_after_its_move(rig: Rig, whole: RunSet, out: Path, arm: StandInArm) -> str:
+    """The round stopped on its first entry once the trial was moved; the cause then removed."""
+    arm.left = _plants(rig)
+    raw = _raw(rig, whole, out, arm)
+    assert _because(raw) == UNSURE, raw
+    shutil.rmtree(_planted(rig))
+    arm.left = None
+    return UNSURE
+
+
+def _stopped_before_its_move(
+    rig: Rig, whole: RunSet, out: Path, arm: StandInArm, monkeypatch: pytest.MonkeyPatch
+) -> str:
+    """The round stopped on its first entry where the trial ran; the cause then removed."""
+    walked = secured._found
+
+    def too_many(_top: int) -> list[Any]:
+        raise OSError(errno.EMFILE, os.strerror(errno.EMFILE))
+
+    monkeypatch.setattr(secured, "_found", too_many)
+    raw = _raw(rig, whole, out, arm)
+    assert _because(raw) == "place_not_cleared", raw
+    monkeypatch.setattr(secured, "_found", walked)
+    return "place_not_cleared"
+
+
+@pytest.mark.parametrize("moved", [True, False], ids=["moved", "where it ran"])
+@pytest.mark.parametrize("line_written", [False, True], ids=["before the line", "after the line"])
+def test_a_kill_inside_the_settle_never_leaves_a_stop_standing_with_no_record_of_work(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, moved: bool, line_written: bool
+) -> None:
+    whole, _, later = _sets(rig)
+    first = rig.root / "raws" / "first"
+    arm = StandInArm()
+    if moved:
+        stop = _stopped_after_its_move(rig, whole, first, arm)
+    else:
+        stop = _stopped_before_its_move(rig, whole, first, arm, monkeypatch)
+    assert len(_records_of_work(rig)) == 1
+    # The resume's check reads clean; the process is killed at the line that settles the stop.
+    settling = runner._stop_settled
+
+    def killed(*given: Any) -> None:  # noqa: ANN401
+        if line_written:
+            settling(*given)
+        raise Killed
+
+    monkeypatch.setattr(runner, "_stop_settled", killed)
+    with pytest.raises(Killed):
+        _raw(rig, whole, first, arm, resume=True)
+    monkeypatch.setattr(runner, "_stop_settled", settling)
+    settled = ["0:stop_cleared"] if line_written else []
+    assert _kinds(first) == ["0:started", "0:moving", f"0:stopped:{stop}", *settled]
+    # Either way the record of work is still there, and refuses every other start.
+    assert len(_records_of_work(rig)) == 1, "the record of work went before the stop was settled"
+    other_arm = StandInArm()
+    try:
+        other = _raw(rig, later, rig.root / "raws" / "other", other_arm)
+    except Exception as exc:  # noqa: BLE001 - whichever refusal the store's leftovers give
+        other = exc
+    assert isinstance(other, Exception), "another round started beside a settle a kill cut"
+    assert other.context["refused_because"] == "work_left", other.context  # type: ignore[attr-defined]
+    assert other_arm.calls == []
+    # The first round's resume goes on from it and ends: each entry recorded once.
+    raw = _raw(rig, whole, first, arm, resume=True)
+    assert not isinstance(raw, BaseException), getattr(raw, "context", raw)
+    kinds = _kinds(first)
+    assert kinds.count("0:stop_cleared") == 1 and kinds.count("0:recorded") == 1, kinds
+    assert kinds[-3:] == ["1:started", "1:moving", "1:recorded"], kinds
+    assert len(arm.calls) == 2 and _records_of_work(rig) == []
+    assert _because(_raw(rig, later, rig.root / "raws" / "after")) == "pair_recorded"
 
 
 def _line(kind: str, index: int, **more: Any) -> dict[str, Any]:  # noqa: ANN401

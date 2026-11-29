@@ -2672,12 +2672,10 @@ def _settled(trial: Planned, held: _Round, setup: RawSetup) -> Ended | Literal["
         else:
             _killed(trial, held, setup, session, last)
     elif last is not None and last["kind"] == "moving":
-        _move_if_left(trial, held, session)
-        _stop_settled(trial, held, session)
+        _move_if_left(trial, held, session, settled=lambda: _stop_settled(trial, held, session))
         return _finish_recorded(trial, held, session)
     elif last is not None and last["kind"] in ("limit", "credential", "machine", "killed"):
-        _move_if_left(trial, held, session)
-        _stop_settled(trial, held, session)
+        _move_if_left(trial, held, session, settled=lambda: _stop_settled(trial, held, session))
     _clear_unstarted(trial, held, ledger.sessions(index) + 1)
     return outcome
 
@@ -2686,9 +2684,12 @@ def _stop_settled(trial: Planned, held: _Round, session: int) -> None:
     """Say on the ledger that a stop of the trial's move stands no more, once it is settled.
 
     Called once the session's directory is cleared, moved and checked (:func:`_move_if_left`),
-    which a round stopped by any of the three (:data:`SECURE_STOPS`) had not finished: its
-    record of work was kept until the check read clean, so a start that finds it gone settled
-    it. The stop's own line is kept; this one says it was settled, and by which session's files.
+    which a round stopped by any of the three (:data:`SECURE_STOPS`) had not finished, and
+    before the trial's record of work is removed: a stop never stands with no record of work
+    beside it, so no other round starts on the store, or reads this round's later entries as
+    given up, between the two. A kill after this line leaves the record, which the round's next
+    start removes as it does after any move a kill cut short. The stop's own line is kept; this
+    one says it was settled, and by which session's files.
     """
     stops = [str(line.get("because")) for line in held.ledger.stops(trial.index)]
     if stops:
@@ -2773,8 +2774,12 @@ def _killed(
         )
 
 
-def _move_if_left(trial: Planned, held: _Round, session: int) -> None:
+def _move_if_left(
+    trial: Planned, held: _Round, session: int, *, settled: Callable[[], None] | None = None
+) -> None:
     """Finish the move of the entry's session a kill cut short; clear its record of work.
+
+    ``settled`` is called once the check has read clean and before the record of work goes.
 
     The ledger named the step before the move began. Where the place still lies in the work
     root the move had not ended: what a copy across filesystems made at the destination is
@@ -2789,7 +2794,7 @@ def _move_if_left(trial: Planned, held: _Round, session: int) -> None:
         kept = held.kept(trial, session)
         if held.protected_root_of(trial) is None and os.path.lexists(kept):
             shutil.rmtree(kept)
-        _move_or_stop(trial, held, session, place, working)
+        _move_or_stop(trial, held, session, place, working, settled=settled)
         return
     if os.path.lexists(working):
         try:
@@ -2797,6 +2802,8 @@ def _move_if_left(trial: Planned, held: _Round, session: int) -> None:
         except BaselineError as exc:
             _name_the_stop(trial, held, session, exc)
             raise
+    if settled is not None:
+        settled()
     working.unlink(missing_ok=True)
 
 
@@ -2834,12 +2841,19 @@ SECURE_STOPS = frozenset({"place_not_cleared", "withheld_file_unsure", "register
 
 
 def _move_or_stop(
-    trial: Planned, held: _Round, session: int, trial_dir: Path, working: Path
+    trial: Planned,
+    held: _Round,
+    session: int,
+    trial_dir: Path,
+    working: Path,
+    *,
+    settled: Callable[[], None] | None = None,
 ) -> None:
     """Move a session's directory out of the work root, or name the failed move as a stop.
 
     Every trial's, protected or visible, is checked once it lies where it is moved
     (:func:`_withheld_clean`); a check that fails is the entry's stop under its own name.
+    ``settled`` is called once the check has read clean, before the record of work is removed.
 
     Raises:
         BaselineError: the move failed (``move``), the trial's directory could not be cleared
@@ -2854,11 +2868,18 @@ def _move_or_stop(
             held.protected_root_of(trial),
             held.out,
             f"{trial.index:04d}-{session}",
-            checked=lambda: _withheld_clean(trial, held),
+            checked=lambda: _checked_then(trial, held, settled),
         )
     except BaselineError as exc:
         _name_the_stop(trial, held, session, exc)
         raise
+
+
+def _checked_then(trial: Planned, held: _Round, settled: Callable[[], None] | None) -> None:
+    """The check after a trial's move, and then ``settled``: both before its record of work goes."""
+    _withheld_clean(trial, held)
+    if settled is not None:
+        settled()
 
 
 def _name_the_stop(trial: Planned, held: _Round, session: int, exc: BaselineError) -> None:
