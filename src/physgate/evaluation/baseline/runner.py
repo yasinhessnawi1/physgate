@@ -2195,9 +2195,13 @@ def _stopped_on_an_error(ledger: Ledger, index: int, exc: Exception, *, scored: 
     was written where it ran (:func:`_score_written`), so the stop is named as one the round's
     resume settles from the trial's files (:data:`SCORED_ERROR`), never as one a trial is run
     once more for. An entry that stands under a stop already keeps it: an error that comes again
-    while a resume finishes the trial writes no second line.
+    while a resume finishes the trial writes no second line. An error after the ``moving`` line
+    writes none either, since the round's resume records the trial from its files; its session
+    had started all the same, and ran and was scored.
     """
     last = ledger.last(index, skipping=STANDING)
+    if last is not None and last["kind"] == "moving":
+        return True
     if last is None or last["kind"] != "started":
         return False
     if not ledger.stops(index):
