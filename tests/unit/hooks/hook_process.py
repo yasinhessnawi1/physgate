@@ -19,6 +19,7 @@ from hook_helpers import SESSION, make_store, node
 
 from physgate.hooks.registry import REGISTRY
 from physgate.hooks.settings import InstallRequest, install
+from physgate.oslayer.session_temp import session_temps_root
 
 
 class InstalledSession:
@@ -54,7 +55,7 @@ class InstalledSession:
                 required_reading=tuple(self.reading),
                 always_loaded=tuple(self.reading),
                 sessions_root=str(tmp / "outside" / "sessions"),
-                temp_dir="/var/tmp/pgs/0123456789",
+                temp_dir=f"{session_temps_root()}/0123456789",
             ),
             REGISTRY,
         )

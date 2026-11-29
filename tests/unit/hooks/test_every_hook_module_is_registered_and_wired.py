@@ -16,6 +16,7 @@ from pathlib import Path
 import physgate.hooks
 from physgate.hooks.registry import REGISTRY
 from physgate.hooks.settings import InstallRequest, install
+from physgate.oslayer.session_temp import session_temps_root
 
 
 def _hook_modules() -> dict[str, str]:
@@ -53,7 +54,7 @@ def test_every_registered_hook_is_named_in_the_settings_for_each_of_its_events(
             user_home=str(tmp_path / "home"),
             token_ceiling=1000,
             sessions_root=str(tmp_path / "sessions"),
-            temp_dir="/var/tmp/pgs/0123456789",
+            temp_dir=f"{session_temps_root()}/0123456789",
         ),
         REGISTRY,
     )

@@ -8,9 +8,10 @@ So what lies in those places is a launch condition, checked here and printed by 
   holds a run's, a raw trial's, a decomposition's, a round's or a review's own record, beneath
   the operator's home, the store outside its roles' roots or the machine's other places a session
   reads, and not beneath a place every measured session is refused (each role's root in the
-  store, its registered run roots, the standing review root, the harness's and the sessions'
-  temporary directories, the shared temporary ones); a folder the walk cannot list is named as
-  not established;
+  store, its registered run roots, the standing review root, this user's parents of the
+  harness's and the sessions' temporary directories and the two as they were named before each
+  user had its own, the shared temporary ones); a folder the walk cannot list is named as not
+  established, another user's parents among them;
 - **the repository the trials are cloned from holds only what a trial may see**: one branch,
   no other reference (no tag, remote branch, stash or note), no linked worktree, and no object
   that branch does not reach, where an earlier run's work could lie; and, since every session
@@ -374,6 +375,11 @@ def source_state(source: Path) -> tuple[str | None, list[Finding]]:
     return head, _working_files(source, head)
 
 
+def _no_store(exc: OSError) -> str:
+    """Why the source was not read where the store of the harness's it is read in was not made."""
+    return f"the harness could not read it in a store of its own: {exc}"
+
+
 def source_findings(source: Path) -> list[Finding]:
     """What the repository the trials are cloned from holds beyond one branch's own work.
 
@@ -417,12 +423,17 @@ def source_findings(source: Path) -> list[Finding]:
             Finding("source_unreadable", str(source), "what it is checked out at is unread")
         )
     else:
-        found += _working_files(source, head)
+        try:
+            found += _working_files(source, head)
+        except OSError as exc:
+            found.append(Finding("source_unreadable", str(source), _no_store(exc)))
     if branches:
         try:
             loose = unreachable_from(source, [oid for _, oid in sorted(refs.items())])
         except GitError:
             found.append(Finding("source_unreadable", str(source), "its objects cannot be walked"))
+        except OSError as exc:
+            found.append(Finding("source_unreadable", str(source), _no_store(exc)))
         else:
             if loose:
                 found.append(
@@ -483,7 +494,7 @@ def launch_findings(
     from physgate.evaluation.tiers.exposure import ExposureError, run_roots
     from physgate.evaluation.tiers.store import role_root
     from physgate.evaluation.tiers.task import Role
-    from physgate.oslayer.harness_temp import harness_temps_root
+    from physgate.oslayer.harness_temp import earlier_parents, harness_temps_root
     from physgate.oslayer.probe import claude_temp_dirs, shared_temp_dirs
     from physgate.oslayer.session_temp import session_temps_root
     from physgate.reviewers.places import standing_root
@@ -503,6 +514,7 @@ def launch_findings(
         standing_root(home),
         Path(harness_temps_root()),
         Path(session_temps_root()),
+        *map(Path, earlier_parents()),
         *map(Path, shared_temp_dirs()),
         *map(Path, claude_temp_dirs()),
     ]

@@ -90,6 +90,9 @@ def _request(root: Path, profile: str, layer: bool) -> InstallRequest:
         "session_temps": str(root / "temps"),
         "shared_temps": (str(root / "shared-temp"),),
         "harness_temps": str(root / "harness-temps"),
+        # None left from before each user had its own parents: those are the subject of their
+        # own rows, and the machine's own are not this table's.
+        "earlier_temps": (),
     }
     if layer:
         fields["os_layer_temp_dir"] = str(root / "temps" / "own")

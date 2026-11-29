@@ -20,6 +20,7 @@ from physgate.hooks.paths import protection
 from physgate.hooks.reasons import SHARED_TEMP_REASON
 from physgate.hooks.settings import InstallRequest, build_config, current_installation
 from physgate.oslayer.policy import sandbox_policy
+from physgate.oslayer.session_temp import session_temps_root
 
 
 def _config(shared: Path, profile: str = "role") -> SessionConfig:
@@ -81,7 +82,7 @@ def test_the_os_layer_refuses_a_worktree_there_and_opens_a_home_there_alone(
         sandbox_policy(
             _config(shared),
             home=str(shared / "run" / "sessions" / "s1" / "home"),
-            temp_dir="/var/tmp/pgs/0123456789",
+            temp_dir=f"{session_temps_root()}/0123456789",
         )
     # A home there, the worktree elsewhere: the directory is denied, the home alone opened.
     elsewhere = shared.parent / "elsewhere"
@@ -104,9 +105,9 @@ def test_the_os_layer_refuses_a_worktree_there_and_opens_a_home_there_alone(
         shared_claude_temp=(),
     )
     config = build_config(request, current_installation())
-    fs = sandbox_policy(config, home=str(home), temp_dir="/var/tmp/pgs/0123456789").settings[
-        "sandbox"
-    ]["filesystem"]
+    fs = sandbox_policy(
+        config, home=str(home), temp_dir=f"{session_temps_root()}/0123456789"
+    ).settings["sandbox"]["filesystem"]
     assert str(shared) in fs["denyRead"]
     assert str(shared) not in fs["allowRead"] and str(shared) not in fs["allowWrite"]
     assert str(home) in fs["allowRead"] and str(home) in fs["allowWrite"]

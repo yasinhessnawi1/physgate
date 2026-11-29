@@ -20,6 +20,7 @@ from physgate.hooks import paths, shell_paths
 from physgate.hooks.settings import InstallRequest, build_config, current_installation
 from physgate.hooks.shell import parse
 from physgate.oslayer.policy import sandbox_policy
+from physgate.oslayer.session_temp import session_temps_root
 
 VERSION = "a" * 64
 
@@ -90,7 +91,7 @@ def test_a_run_s_session_is_refused_what_sessions_wrote_on_every_route(
         tier.mkdir(parents=True, exist_ok=True)
     config = _config(base, profile, held)
     policy = sandbox_policy(
-        config, home=str(base / "outside" / "home"), temp_dir="/var/tmp/pgs/0123456789"
+        config, home=str(base / "outside" / "home"), temp_dir=f"{session_temps_root()}/0123456789"
     )
     deny_read = policy.settings["sandbox"]["filesystem"]["denyRead"]
     wt = str(base / "wt")
@@ -146,7 +147,7 @@ def test_a_run_s_session_is_refused_the_blind_check_s_work_on_every_route(
         )
     config = _config(base, profile, held)
     policy = sandbox_policy(
-        config, home=str(base / "outside" / "home"), temp_dir="/var/tmp/pgs/0123456789"
+        config, home=str(base / "outside" / "home"), temp_dir=f"{session_temps_root()}/0123456789"
     )
     deny_read = policy.settings["sandbox"]["filesystem"]["denyRead"]
     wt = str(base / "wt")
@@ -185,7 +186,7 @@ def test_a_check_s_session_is_refused_all_of_the_role_s_root_but_its_own_work(
         pytest.fail(f"the check's roots are not given its own work: {exc}")
     config = _config(base, profile, held)
     policy = sandbox_policy(
-        config, home=str(base / "outside" / "home"), temp_dir="/var/tmp/pgs/0123456789"
+        config, home=str(base / "outside" / "home"), temp_dir=f"{session_temps_root()}/0123456789"
     )
     deny_read = policy.settings["sandbox"]["filesystem"]["denyRead"]
     wt = str(base / "wt")
@@ -219,7 +220,7 @@ def test_a_check_s_session_is_refused_every_other_role_s_root(tmp_path: Path, pr
     held = tuple(_api("physgate.evaluation.tiers.store.check_roots")(store, "control", own))
     config = _config(base, profile, held)
     policy = sandbox_policy(
-        config, home=str(base / "outside" / "home"), temp_dir="/var/tmp/pgs/0123456789"
+        config, home=str(base / "outside" / "home"), temp_dir=f"{session_temps_root()}/0123456789"
     )
     deny_read = policy.settings["sandbox"]["filesystem"]["denyRead"]
     wt = str(base / "wt")
@@ -457,7 +458,12 @@ def test_the_install_command_carries_a_protected_root_s_exceptions(
     argv += ["--claude-config-dir", str(base / "config"), "--user-home", str(base / "home")]
     argv += ["--ceiling", "40960", "--protect", str(store), "--protect-except", str(own)]
     # What every baseline session is installed with: its own directory and its own temp.
-    argv += ["--sessions-root", str(base / "session"), "--temp", "/var/tmp/pgs/0123456789"]
+    argv += [
+        "--sessions-root",
+        str(base / "session"),
+        "--temp",
+        f"{session_temps_root()}/0123456789",
+    ]
     try:
         assert main(argv) == 0
     except (SystemExit, ValueError) as exc:

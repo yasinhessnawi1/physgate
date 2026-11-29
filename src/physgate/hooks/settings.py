@@ -73,10 +73,11 @@ from physgate.hooks.reasons import WITHHELD_WHOLE_REASON as WITHHELD_WHOLE_REASO
 from physgate.hooks.reasons import series_outbox_reason
 from physgate.hooks.runtime import EVENTS, HookSpec
 from physgate.oslayer import reaper_install
-from physgate.oslayer.harness_temp import harness_temps_root
+from physgate.oslayer.harness_temp import earlier_parents, harness_temps_root
 from physgate.oslayer.placement import machine_writable, placement_refusal
 from physgate.oslayer.policy import NETWORK_UNENFORCED, sandbox_policy
 from physgate.oslayer.probe import claude_temp_dirs, shared_temp_dirs
+from physgate.oslayer.session_temp import OS_LAYER_TEMP_LIMIT as OS_LAYER_TEMP_LIMIT
 from physgate.oslayer.session_temp import session_temps_root
 from physgate.toolenv.register import load_register, server_tools
 
@@ -275,6 +276,11 @@ class InstallRequest(BaseModel):
     #: a role, baseline or reviewer session, on every layer. Taken from the machine, never from
     #: the spawner.
     harness_temps: AbsolutePath = Field(default_factory=lambda: harness_temps_root())
+    #: The two parents above as they were named before each user had its own, where one is left
+    #: on the machine: it may hold an earlier session's or process's files, so it is refused to
+    #: every read and write of a role, baseline or reviewer session, on every layer, as the
+    #: harness's own place is. Taken from the machine, never from the spawner.
+    earlier_temps: tuple[AbsolutePath, ...] = Field(default_factory=lambda: earlier_parents())
     #: Further places of the session's own that its shell commands read, where they sit
     #: inside a root the OS layer keeps from them (the run's ``sessions/``): the
     #: directory holding the run's named interpreter for this session.
@@ -333,12 +339,6 @@ def wired_hooks(request: InstallRequest, registry: Mapping[str, HookSpec]) -> di
     dropped = DISCIPLINE_HOOKS if request.hooks == "off" else ()
     return {name: spec for name, spec in registry.items() if name not in dropped}
 
-
-#: The longest temporary directory Claude Code takes for a sandboxed session. A longer
-#: one is silently replaced by the per-user default, shared by every session of the
-#: user (measured on 2.1.301: 32 characters taken, 34 and more replaced). Held for every
-#: session's own temporary directory, with the OS layer or without it.
-OS_LAYER_TEMP_LIMIT = 32
 
 #: The profiles given a temporary directory of their own and refused the shared one: every
 #: session under test, doing design work or judging it.
@@ -896,6 +896,12 @@ def build_config(request: InstallRequest, installation: Installation) -> Session
         harness = os.path.realpath(request.harness_temps)
         protected[harness] = (HARNESS_TEMPS_REASON, "none")
         reads[harness] = "denied"
+        # And the parents as they were named before each user had its own, where one is left;
+        # one already refused here (named as this request's own parent) keeps its own reason.
+        for left in map(os.path.realpath, request.earlier_temps):
+            if left not in protected:
+                protected[left] = (HARNESS_TEMPS_REASON, "none")
+                reads[left] = "denied"
         # The temporary directories every session on the machine shares, both ways: what one
         # trial leaves there another reads or changes, and the harness keeps nothing there.
         # Always named whole. A place of the session's own that lies in one (a test's tree in

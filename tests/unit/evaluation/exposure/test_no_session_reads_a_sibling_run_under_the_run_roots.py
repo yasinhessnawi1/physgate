@@ -53,7 +53,10 @@ from physgate.orchestrator.credentials import Credential  # noqa: E402
 from physgate.orchestrator.dispatch import ClaudeDispatcher  # noqa: E402
 from physgate.orchestrator.ports import SessionRequest  # noqa: E402
 from physgate.oslayer.policy import sandbox_policy  # noqa: E402
-from physgate.oslayer.session_temp import make_session_temp  # noqa: E402
+from physgate.oslayer.session_temp import (  # noqa: E402
+    make_session_temp,
+    session_temps_root,
+)
 from physgate.reviewers.packet import WORKTREE_NAME  # noqa: E402
 
 #: What run A left that a later session must not read, by what it is.
@@ -210,7 +213,7 @@ def _refused_on_every_layer(config: SessionConfig, target: Path, home: Path) -> 
         let.append("the file tool")
     if not shell_paths.check(parse(f"cat {target}")[0], wt, config):
         let.append("the shell's hooks")
-    policy = sandbox_policy(config, home=str(home), temp_dir="/var/tmp/pgs/0123456789")
+    policy = sandbox_policy(config, home=str(home), temp_dir=f"{session_temps_root()}/0123456789")
     deny = policy.settings["sandbox"]["filesystem"]["denyRead"]
     allow = policy.settings["sandbox"]["filesystem"]["allowRead"]
 

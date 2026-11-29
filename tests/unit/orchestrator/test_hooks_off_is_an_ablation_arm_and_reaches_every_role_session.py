@@ -25,6 +25,7 @@ from physgate.orchestrator.credentials import Credential
 from physgate.orchestrator.dispatch import ClaudeDispatcher
 from physgate.orchestrator.ports import SessionRequest
 from physgate.orchestrator.run_config import RunConfig
+from physgate.oslayer.session_temp import session_temps_root
 
 
 def _config(**fields: Any) -> Any:  # noqa: ANN401 - a configuration, or why there is none
@@ -92,7 +93,7 @@ def _install_argv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config: RunCo
         repair_instruction=None,
         bounds=SCRIPTED_BOUNDS,
     )
-    temp = Path("/var/tmp/pgs/0123456789")
+    temp = Path(f"{session_temps_root()}/0123456789")
     dispatcher._install(request, tmp_path / "worktree", tmp_path / "sdir", temp, own_temp=temp)
     return seen[0]
 
