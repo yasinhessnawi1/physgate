@@ -112,6 +112,7 @@ WHAT IS REFUSED, AND WHAT IS NOT JUDGED
     - the file is longer than 65536 bytes;
     - the form or the version is not the one given above;
     - a key given above, not marked optional, is missing;
+    - a key written twice in one object (key_written_twice);
     - a key this form does not name (the scorer reads a few optional keys that a designer never
       writes; any other is refused);
     - a setting, a timing field or a coefficient that is not {"value": N, "unit": "U"}, or whose
@@ -135,6 +136,7 @@ WHAT IS REFUSED, AND WHAT IS NOT JUDGED
     - a command that is not a line in the unit 1;
     - a state whose next is not the name of a line;
     - a state marked "applied" whose next is not the command line (malformed);
+    - more than one state marked "applied" (malformed);
     - a "per" coefficient whose value is 0 (zero_divisor);
     - a number of a law (a coefficient, the period, a term's number) that reads as 0 as a float
       though it is not written as 0 (number_underflows);

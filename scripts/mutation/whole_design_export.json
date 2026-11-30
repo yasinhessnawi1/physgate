@@ -19,7 +19,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -42,7 +48,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -65,7 +77,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -88,7 +106,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -111,7 +135,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -134,7 +164,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -157,7 +193,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -180,7 +222,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -203,7 +251,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -226,7 +280,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -249,7 +309,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -272,7 +338,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -295,7 +367,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -318,7 +396,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -341,7 +425,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -364,7 +454,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -387,7 +483,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -410,7 +512,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -433,7 +541,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -456,7 +570,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -479,7 +599,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -502,7 +628,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -525,7 +657,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -548,7 +686,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -571,7 +715,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -594,7 +744,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -617,7 +773,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -640,7 +802,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -663,7 +831,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -686,7 +860,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -709,7 +889,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -732,7 +918,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -755,7 +947,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -778,7 +976,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -801,7 +1005,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -824,7 +1034,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -847,7 +1063,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -870,7 +1092,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -893,7 +1121,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -916,7 +1150,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -939,7 +1179,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -962,7 +1208,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   },
   {
@@ -985,7 +1237,13 @@
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
       "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
-      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl"
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
     ]
   }
 ]

@@ -32,12 +32,12 @@ kinds are not held that way and are read another way, each held by a row:
 
 The block says only what the scorer does. It lists what is refused, each by a case that breaks
 that rule alone, and never claims that a rule it states is refused when it is not. A sign written
-``true`` is refused as a sign that is not 1 or -1, as the list says; two states marked
-``applied`` and a key written twice are refused too, each with a reason that names the rule, and
-the block states both rules ("only on the one state", "each key once") without listing them. A
-number with more significant digits than the block asks for is still read and decided as
-written, so the block asks for at most that many and says nothing of a refusal (the rows that hold
-each of these are named in the tests).
+``true`` is refused as a sign that is not 1 or -1, as the list says; more than one state marked
+``applied`` and a key written twice in one object are refused too, each with a reason that names
+the rule, and the block both states those rules ("only on the one state", "each key once") and
+lists them as refused. A number with more significant digits than the block asks for is still
+read and decided as written, so the block asks for at most that many and says nothing of a
+refusal (the rows that hold each of these are named in the tests).
 
 What is **not told** to a designer is listed, each with its reason, in :data:`NOT_TOLD`; a row
 holds every field and bound of the answer's models to being named in the block or listed there.
@@ -111,6 +111,7 @@ REFUSED: tuple[Rule, ...] = (
     Rule("too_long", "the file is longer than $max_bytes bytes"),
     Rule("wrong_form", "the form or the version is not the one given above"),
     Rule("missing_key", "a key given above, not marked optional, is missing"),
+    Rule("key_twice", "a key written twice in one object", law_module.KEY_WRITTEN_TWICE),
     Rule(
         "unlisted_key",
         "a key this form does not name (the scorer reads a few optional keys that a designer never "
@@ -162,6 +163,7 @@ REFUSED: tuple[Rule, ...] = (
         'a state marked "$Memory_applied" whose next is not the command line',
         "malformed",
     ),
+    Rule("applied_twice", 'more than one state marked "$Memory_applied"', "malformed"),
     Rule("zero_divisor", 'a "per" coefficient whose value is 0', "zero_divisor"),
     Rule(
         "number_underflows",

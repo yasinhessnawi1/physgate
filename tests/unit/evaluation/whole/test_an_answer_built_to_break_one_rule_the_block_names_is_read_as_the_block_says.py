@@ -46,6 +46,7 @@ def test_the_example_itself_is_read_without_a_refusal_and_without_a_term_out_of_
 @pytest.mark.parametrize(("key", "case"), ALL, ids=IDS)
 def test_an_answer_built_to_break_one_rule_is_read_as_the_block_says(key: str, case: Case) -> None:
     assert case.changed, f"{case.label}: the edit found its text in the example not exactly once"
+    assert key in RULES, f"{key}: a case for a rule the block does not list"
     rule = RULES[key]
     refusal = _read(case)
     if case.parse == "parses":
@@ -117,6 +118,7 @@ def test_a_key_written_twice_after_a_nest_python_cannot_read_is_still_a_refused_
 
 def test_a_fault_of_the_answer_beats_a_term_that_is_not_judged() -> None:
     for case in precedence():
+        assert case.changed, f"{case.label}: the edit found its text not exactly once"
         refusal = _read(case)
         assert isinstance(refusal, TaskFormatError) and not isinstance(refusal, OutsideScope)
 
