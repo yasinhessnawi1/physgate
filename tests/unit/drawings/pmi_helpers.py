@@ -57,9 +57,14 @@ def hole(
     v: float,
     tolerance: float | None,
     fit: dict[str, Any] | None = None,
+    depth: float = 3.0,
 ) -> dict[str, Any]:
-    """A hole along z as a record of layout 2 holds it."""
+    """A through hole along z as a record of layout 2 holds it."""
+    # A record whose layout states a hole's depth and kind is given them; one that does not
+    # know the two fields is not.
+    stated = {"depth": _mm(depth), "kind": "through"} if "depth" in Hole.model_fields else {}
     return {
+        **stated,
         "id": name,
         "diameter": _mm(diameter),
         "position": {"u": _mm(u), "v": _mm(v)},
@@ -102,7 +107,9 @@ PLATE_HOLES: list[dict[str, Any]] = [
 ]
 #: The block (40 by 40 by 30 mm), its lower face, and its 8 mm hole through the middle.
 BLOCK_DATUM: dict[str, Any] = datum((0.0, 0.0, -15.0), 1549.734518, (-20.0, -20.0, -15.0))
-BLOCK_HOLES: list[dict[str, Any]] = [hole("h1", 8.0, 20.0, 20.0, 0.1, _fit("H", 7, 15.0, 0.0))]
+BLOCK_HOLES: list[dict[str, Any]] = [
+    hole("h1", 8.0, 20.0, 20.0, 0.1, _fit("H", 7, 15.0, 0.0), depth=30.0)
+]
 
 
 def models(
