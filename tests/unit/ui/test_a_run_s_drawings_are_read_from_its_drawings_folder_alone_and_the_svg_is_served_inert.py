@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Literal
@@ -230,7 +231,11 @@ def test_a_field_a_later_record_layout_adds_reaches_the_answer(
     # A drawing of a later layout, current, passing and released, is the one case nothing
     # stands against.
     assert shown["why_not_for_manufacture"] == ["no person has released it"]
+    # A release file alone changes nothing; the queue's word does.
     write_release(_folder(run_dir))
+    forged = _json(live, f"{BASE}/{PART}")
+    assert (forged["release"]["state"], forged["not_for_manufacture"]) == ("unconfirmed", True)
+    monkeypatch.setattr(drawings, "_released_by_queue", lambda *asked: True)
     released = _json(live, f"{BASE}/{PART}")
     assert released["release"]["state"] == "released"
     assert (released["not_for_manufacture"], released["why_not_for_manufacture"]) == (False, [])
@@ -248,18 +253,62 @@ def test_without_a_sign_off_a_drawing_is_not_released_and_not_for_manufacture(
     assert "no person has released it" in shown["why_not_for_manufacture"]
 
 
-def test_an_approval_of_the_record_as_it_lies_now_is_a_release_and_names_its_item(
+def test_a_release_file_the_queue_holds_no_approval_for_releases_nothing_and_is_said_to_be_forged(
     run_dir: Path, live: Live
 ) -> None:
+    """Whoever can write the run's folder can write this file: it is never taken at its word."""
     write_release(_folder(run_dir))
     shown = _json(live, f"{BASE}/{PART}")
-    assert shown["release"]["state"] == "released"
+    assert shown["release"]["state"] == "unconfirmed"
+    assert "the release file does not match the queue" in shown["release"]["reason"]
     assert (shown["release"]["item"], shown["release"]["decision"]) == ("Q-0007", "approve")
-    assert "no person has released it" not in shown["why_not_for_manufacture"]
-    # A drawing of the first record layout carries no tolerance: released or not, it is not for
-    # manufacture, and the answer says why.
+    assert "no person has released it" in shown["why_not_for_manufacture"]
     assert shown["not_for_manufacture"] is True
+    (row,) = _json(live, BASE)["drawings"]
+    assert (row["release"], row["not_for_manufacture"]) == ("unconfirmed", True)
+
+
+def test_only_the_queue_s_answer_releases_and_it_is_asked_about_the_record_as_it_lies_now(
+    run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Released with no file at all when the queue says so; and a drawing made again is not."""
+    folder = _folder(run_dir)
+    approved = record_sha256(folder)
+    asked: list[tuple[str, str]] = []
+
+    def queue(context: object, run: Path, part: str, sha256: str) -> bool:
+        asked.append((part, sha256))
+        return (run, part, sha256) == (run_dir, PART, approved)
+
+    monkeypatch.setattr(drawings, "_released_by_queue", queue)
+    shown = _json(live, f"{BASE}/{PART}")
+    assert shown["release"]["state"] == "released"
+    assert asked == [(PART, approved)]
+    assert "no person has released it" not in shown["why_not_for_manufacture"]
+    # A drawing of the first record layout carries no tolerance: released, it is still not for
+    # manufacture, and the answer says why.
     assert shown["why_not_for_manufacture"] == ["it carries no tolerance, fit or datum"]
+
+    def again(record: dict[str, Any]) -> None:
+        record["shown"] += " "
+
+    edit_json(folder / "plate.drawing.json", again)
+    write_release(folder, record=approved)
+    regenerated = _json(live, f"{BASE}/{PART}")
+    assert asked[-1] == (PART, record_sha256(folder)) != (PART, approved)
+    assert regenerated["release"]["state"] == "other_record"
+    assert "no person has released it" in regenerated["why_not_for_manufacture"]
+
+
+def test_as_shipped_the_queue_question_answers_no_so_nothing_is_released(
+    run_dir: Path, live: Live
+) -> None:
+    folder = _folder(run_dir)
+    context = context_over(run_dir.parent, ui_root=fake_ui(run_dir.parent.parent / "other"))
+    assert drawings._released_by_queue(context, run_dir, PART, record_sha256(folder)) is False
+    for decision in ("approve", "reject", "choose"):
+        write_release(folder, decision=decision)
+        assert _json(live, f"{BASE}/{PART}")["release"]["state"] != "released"
 
 
 @pytest.mark.parametrize(
@@ -267,7 +316,7 @@ def test_an_approval_of_the_record_as_it_lies_now_is_a_release_and_names_its_ite
     [
         (lambda folder: write_release(folder, record="0" * 64), "other_record"),
         (lambda folder: write_release(folder, decision="reject"), "not_released"),
-        (lambda folder: write_release(folder, decision="APPROVE"), "not_released"),
+        (lambda folder: write_release(folder, decision="APPROVE"), "unreadable"),
         (lambda folder: (folder / "plate.release.json").write_text("[]\n"), "unreadable"),
         (lambda folder: (folder / "plate.release.json").write_text("{nope\n"), "unreadable"),
         (
@@ -300,12 +349,12 @@ def test_a_sign_off_that_is_not_an_approval_of_these_bytes_is_no_release(
     assert _json(live, BASE)["drawings"][0]["release"] == state
 
 
-def test_a_record_edited_after_its_sign_off_is_no_longer_released(
+def test_a_release_file_left_from_before_a_drawing_was_made_again_names_another_record(
     run_dir: Path, live: Live
 ) -> None:
     folder = _folder(run_dir)
     write_release(folder)
-    assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "released"
+    assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "unconfirmed"
 
     def touch(record: dict[str, Any]) -> None:
         record["shown"] += " "
@@ -325,6 +374,12 @@ def test_the_part_in_a_route_is_held_to_the_drawing_record_s_own_rule_for_a_part
         assert PARAMETERS["part"].fullmatch(bad) is None, bad
     for good in ("plate", "motor-mount_2", "0a"):
         assert PARAMETERS["part"].fullmatch(good) is not None, good
+
+
+def test_the_page_s_rule_for_a_part_s_name_is_the_server_s() -> None:
+    page = Path(__file__).resolve().parents[3] / "ui" / "src" / "api" / "drawings.ts"
+    (written,) = re.findall(r"^export const PART_PATTERN = /(.+)/;$", page.read_text(), re.M)
+    assert written == PARAMETERS["part"].pattern
 
 
 @pytest.mark.parametrize("bad", ["Plate", "..", "%2e%2e", "plate%2f..%2f..", "a.b", "plate%00"])

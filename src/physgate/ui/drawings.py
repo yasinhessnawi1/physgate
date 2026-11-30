@@ -31,12 +31,15 @@ folder, the checker judges the drawing against it and a part whose hash moved re
 none, nothing says what the part is now: the state is ``unknown``, never current, and the checks
 are not run.
 
-**A release is a person's sign-off on these bytes.** ``<part>.release.json`` names the sha256 of
-the drawing's record, the approval-queue item and the decision. It counts only when it names the
-record as it lies in the folder now and the decision is an approval. Anything else, an unreadable
-file included, is not a release. A drawing is said to be not for manufacture unless it is
-released, current, passes every check, and is of a record layout later than the first, whose
-drawings carry no tolerance at all.
+**A release is the approval queue's word, never a file's.** A drawing is released only when
+the queue's own decisions record holds a person's approval of a drawing-release item bound to
+this part and to the sha256 of the drawing's record as it lies in the folder now
+(:func:`_released_by_queue`, the one place that is believed; it answers no until the queue's own
+function for it is in this version). ``<part>.release.json`` lies in the run's folder, where
+whoever writes the folder can write it: it is read only to say what it claims and which item it
+names. A file that claims an approval the queue does not hold is shown as exactly that. A drawing
+is said to be not for manufacture unless it is released, current, passes every check, and is of
+a record layout later than the first, whose drawings carry no tolerance at all.
 
 **No path of the machine.** Every file is named relative to the run, in every answer and refusal.
 """
@@ -131,6 +134,9 @@ _DATA_ATTRIBUTE = re.compile(r"^data-[a-z][a-z0-9-]{0,31}$")
 #: can spell any of these), or a function (``url()``).
 _STYLE_REFUSED = ("@", "\\", "(")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+#: A queue item's id and a decision's word as a release file may claim them: short and plain.
+_ITEM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$")
+_DECISION = re.compile(r"^[a-z_]{1,32}$")
 
 
 class DrawingRefusedError(UIError):
@@ -336,9 +342,34 @@ def _checked(
     }
 
 
+def _released_by_queue(context: Context, run_dir: Path, part: str, record_sha256: str) -> bool:
+    """Whether the run's approval queue holds a person's approval releasing exactly this record.
+
+    The one place a release is believed. The answer is the queue's own: an approving decision,
+    in the decisions record only the queue's decision function writes, on a drawing-release item
+    bound to this part and to the sha256 of the drawing's record as it lies now. Until the
+    queue's own function for that question is in this version, nothing is released: a file in
+    the run's folder is never taken at its word.
+    """
+    del context, run_dir, part, record_sha256
+    return False
+
+
 def _release(context: Context, run_dir: Path, part: str, record_sha256: str) -> dict[str, Any]:
-    """The sign-off beside the drawing, and whether it is a release of the record as it lies now."""
-    told: dict[str, Any] = {"state": "none", "item": None, "decision": None, "reason": None}
+    """Whether the drawing is released, by the queue's word, and what the file beside it claims.
+
+    ``<part>.release.json`` is a file in the run's folder, which whoever can write the folder
+    can write. It is read only to say what it claims and which queue item it names; it never
+    makes a drawing released. A file that claims an approval of this record which the queue
+    does not hold is said to be exactly that, as its own state.
+    """
+    released = _released_by_queue(context, run_dir, part, record_sha256)
+    told: dict[str, Any] = {
+        "state": "released" if released else "none",
+        "item": None,
+        "decision": None,
+        "reason": None,
+    }
     name = f"{part}.release.json"
     where = _relative(part, name)
     try:
@@ -347,6 +378,8 @@ def _release(context: Context, run_dir: Path, part: str, record_sha256: str) -> 
             return told
         data = json.loads(_read(path, MAX_RELEASE_BYTES, where))
     except (UIError, ValueError) as exc:
+        if released:
+            return told
         return {**told, "state": "unreadable", "reason": f"{where} could not be read: {exc}"}
     signed = data.get("record_sha256") if isinstance(data, dict) else None
     item = data.get("item") if isinstance(data, dict) else None
@@ -355,19 +388,27 @@ def _release(context: Context, run_dir: Path, part: str, record_sha256: str) -> 
         not isinstance(signed, str)
         or _SHA256.fullmatch(signed) is None
         or not isinstance(item, str)
-        or not item
+        or _ITEM.fullmatch(item) is None
         or not isinstance(decision, str)
-        or not decision
+        or _DECISION.fullmatch(decision) is None
     ):
+        if released:
+            return told
         why = f"{where} does not name a record's sha256, an item and a decision"
         return {**told, "state": "unreadable", "reason": why}
     told = {**told, "item": item, "decision": decision, "record_sha256": signed}
+    if released:
+        return told
     if signed != record_sha256:
-        why = "the sign-off names another record than the one in the folder now"
+        why = "the release file names another record than the one in the folder now"
         return {**told, "state": "other_record", "reason": why}
     if decision != RELEASING_DECISION:
         return {**told, "state": "not_released", "reason": "the decision is not an approval"}
-    return {**told, "state": "released"}
+    why = (
+        "the release file does not match the queue: it claims an approval of this record, and "
+        "the approval queue holds no such decision"
+    )
+    return {**told, "state": "unconfirmed", "reason": why}
 
 
 def _why_not_for_manufacture(
