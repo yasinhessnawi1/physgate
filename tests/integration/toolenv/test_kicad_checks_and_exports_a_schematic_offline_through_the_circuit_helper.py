@@ -305,7 +305,8 @@ generate_schematic(filepath=sys.argv[1], top_name="divider", title="divider", se
 """
 
 
-def _generated(session: Session, script: Path, out: Path) -> bytes:
+def _generated(session: Session, script: Path, out: Path) -> tuple[bytes, int]:
+    """The generated schematic's bytes, and how many routing attempts failed before one routed."""
     out.mkdir()
     done = subprocess.run(
         [*session.prefix, "python3", "-I", str(script), str(out)],
@@ -319,15 +320,13 @@ def _generated(session: Session, script: Path, out: Path) -> bytes:
     # The last line names the exception; the tail alone can open inside an unrelated warning.
     last = done.stderr.strip().splitlines()[-1:]
     assert done.returncode == 0, (last, done.stderr[-3000:])
-    failed = done.stderr.count(FAILED_ATTEMPT)
-    print(f"\n[measure] {out.name}: {failed} routing attempt(s) failed before one routed")
     schematics = sorted(out.rglob("*.kicad_sch"))
     assert len(schematics) == 1, schematics
-    return schematics[0].read_bytes()
+    return schematics[0].read_bytes(), done.stderr.count(FAILED_ATTEMPT)
 
 
 def test_a_skidl_script_generates_a_schematic_from_the_pinned_libraries_that_is_checked(
-    session: Session,
+    session: Session, capsys: pytest.CaptureFixture[str]
 ) -> None:
     script = session.module / "divider.py"
     script.write_text(SKIDL, encoding="utf-8")
@@ -337,7 +336,9 @@ def test_a_skidl_script_generates_a_schematic_from_the_pinned_libraries_that_is_
     # generated file is held here; the committed schematic is the record. Each run's file is
     # read by the check.
     for n in (1, 2):
-        body = _generated(session, script, session.module / f"gen{n}")
+        body, failed = _generated(session, script, session.module / f"gen{n}")
+        with capsys.disabled():
+            print(f"\n[measure] gen{n}: {failed} routing attempt(s) failed before one routed")
         for ref in (b'"R1"', b'"R2"', b'"J1"'):
             assert ref in body, (n, ref)
         schematic = next((session.module / f"gen{n}").rglob("*.kicad_sch"))
