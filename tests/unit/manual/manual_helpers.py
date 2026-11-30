@@ -59,19 +59,35 @@ def edit_json(path: Path, change: Callable[[Any], Any]) -> None:
     path.write_text(json.dumps(data if changed is None else changed, indent=2), encoding="utf-8")
 
 
+def without_closeouts(folder: Path, *names: str) -> Path:
+    """``folder`` with the close-outs ``names`` removed, or with none at all if none is named."""
+    if names:
+        for name in names:
+            (folder / name).unlink()
+    else:
+        shutil.rmtree(folder / "closeouts")
+    return folder
+
+
 def assemble(
-    folder: Path, out: Path, capsys: pytest.CaptureFixture[str]
+    folder: Path, out: Path, capsys: pytest.CaptureFixture[str], *, run: Path | None = None
 ) -> tuple[int, dict[str, Any] | None]:
-    """The command's exit status, and its refusal as data where it refused."""
+    """The command's exit status, and its refusal as data where it refused.
+
+    ``run`` is the run's directory, named so that its approval queue is asked.
+    """
     capsys.readouterr()
-    status = main(["assemble", str(folder), "--out", str(out)])
+    named = [] if run is None else ["--run", str(run)]
+    status = main(["assemble", str(folder), "--out", str(out), *named])
     err = capsys.readouterr().err
     return status, (json.loads(err) if err else None)
 
 
-def manual_of(folder: Path, out: Path, capsys: pytest.CaptureFixture[str]) -> str:
+def manual_of(
+    folder: Path, out: Path, capsys: pytest.CaptureFixture[str], *, run: Path | None = None
+) -> str:
     """The manual assembled from ``folder``, which must be written."""
-    status, refusal = assemble(folder, out, capsys)
+    status, refusal = assemble(folder, out, capsys, run=run)
     assert (status, refusal) == (0, None)
     return (out / "manual.md").read_text(encoding="utf-8")
 

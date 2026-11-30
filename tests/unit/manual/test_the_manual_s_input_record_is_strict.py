@@ -3,7 +3,8 @@
 The record is a closed layout: a field it does not name (a time, a host), a bare number where a
 size goes, a name that leaves the folder, an input named twice or out of order, another
 statement or another manual file are each refused by its reader. What the assembler writes it
-reads back equal.
+reads back equal. The queue asked is named by its run's id and its files' names, sizes and
+sha256, never by where the run lies.
 """
 
 from __future__ import annotations
@@ -17,7 +18,8 @@ import pytest
 from manual_helpers import FIXTURE, assemble
 
 from physgate.build.manual.errors import ManualError
-from physgate.build.manual.record import RECORD_FILE, load_record, render
+from physgate.build.manual.record import QUEUE_FILES, RECORD_FILE, load_record, render
+from physgate.orchestrator.queue import DECISIONS_NAME, QUEUE_NAME
 
 
 @pytest.fixture
@@ -38,6 +40,28 @@ def _first_input(change: Callable[[dict[str, Any]], None]) -> Callable[[dict[str
     return apply
 
 
+QUEUE_FILE: dict[str, Any] = {
+    "file": "queue.jsonl",
+    "size": {"value": 12, "unit": "byte"},
+    "sha256": "3f" * 32,
+}
+QUEUE: dict[str, Any] = {"run_id": "run-1", "files": [QUEUE_FILE]}
+
+
+def test_a_record_that_names_the_queue_asked_reads_back_equal(written: Path) -> None:
+    data = json.loads(written.read_text(encoding="utf-8"))
+    assert data["queue"] is None
+    data["queue"] = QUEUE
+    written.write_text(json.dumps(data), encoding="utf-8")
+    asked = load_record(written).queue
+    assert asked is not None
+    assert (asked.run_id, [one.file for one in asked.files]) == ("run-1", ["queue.jsonl"])
+
+
+def test_the_queue_s_files_are_named_as_the_queue_names_them() -> None:
+    assert (QUEUE_NAME, DECISIONS_NAME) == QUEUE_FILES
+
+
 CHANGES: dict[str, Callable[[dict[str, Any]], None]] = {
     "a time of writing": lambda d: d.update(written_at="2026-11-30T12:00:00Z"),
     "a machine's name": lambda d: d["generator"].update(host="a-laptop"),
@@ -52,7 +76,23 @@ CHANGES: dict[str, Callable[[dict[str, Any]], None]] = {
     "no input": lambda d: d.update(inputs=[]),
     "another statement": lambda d: d.update(statement="Validated by a build."),
     "another manual file": lambda d: d["manual"].update(file="other.md"),
-    "another layout": lambda d: d.update(schema=2),
+    "another layout": lambda d: d.update(schema=3),
+    "the layout before the queue was named": lambda d: d.update(schema=1),
+    "no word of the queue": lambda d: d.pop("queue"),
+    "a queue with no run": lambda d: d.update(queue={"files": []}),
+    "a path to the run": lambda d: d.update(queue={**QUEUE, "run_dir": "/runs/run-1"}),
+    "a queue file by a path": lambda d: d.update(
+        queue={**QUEUE, "files": [{**QUEUE_FILE, "file": "/runs/run-1/queue.jsonl"}]}
+    ),
+    "a file that is not the queue's": lambda d: d.update(
+        queue={**QUEUE, "files": [{**QUEUE_FILE, "file": "events.jsonl"}]}
+    ),
+    "a queue file named twice": lambda d: d.update(
+        queue={**QUEUE, "files": [QUEUE_FILE, QUEUE_FILE]}
+    ),
+    "a queue file with a bare size": lambda d: d.update(
+        queue={**QUEUE, "files": [{**QUEUE_FILE, "size": 12}]}
+    ),
     "another generator": lambda d: d["generator"].update(name="a model"),
 }
 

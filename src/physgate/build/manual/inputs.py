@@ -5,23 +5,41 @@ The folder::
     events.jsonl                       the run's event log: its components and each decision
     price_sheet.json                   the price sheet the bill of materials is checked against
     quantities.json                    optional: the quantity needed per part, as a person states it
-    closeouts/<node id>.json           one close-out per component of the plan
+    closeouts/<node id>.json           optional: a component's close-out
     drawings/<part>/<part>.drawing.json  a drawing's record, and beside it the SVG it names
-    drawings/<part>/<part>.release.json  optional: the drawing's release
-    wiring/<name>.net                  a netlist a close-out names
+    drawings/<part>/<part>.release.json  optional: a copy of the drawing's release
+    wiring/<name>.net                  a netlist
+
+**Close-outs are optional, one by one.** No step of a run writes one, so a run's own folder
+holds none. A component with no close-out is printed with no notes recorded, its place in the
+assembly order is said to be not recorded, and nothing is implied of it. A close-out that is
+there means what it always did: every drawing and netlist it names must be in the folder.
+
+**A drawing or a netlist no close-out names.** Where every component has a close-out, the
+close-outs account for the whole folder, and one that none of them names is refused: an input
+nobody accounts for is one the document would pass over. Where a component has no close-out,
+the folder may hold what that component's close-out would have named, so such a drawing or
+netlist is read and shown as the folder holds it, with no component given: the event log and a
+drawing's record name no component for it, and the manual does not guess one.
 
 Every input the manual needs and does not find is named and refused, never left out of the
-document: a component of the plan with no close-out, a drawing or a netlist a close-out names
-and the folder does not hold, an SVG that is not the one its drawing's record names, a design
-with an electrical component and no netlist. So is what the folder holds and no close-out names
-(a drawing's folder, a netlist, a close-out of a component the plan does not list): an input
-nobody accounts for is one the document would pass over. A file that is a link is refused.
-Only the quantities and a drawing's release may be absent, and the document says so where they
-would be.
+document: a drawing or a netlist a close-out names and the folder does not hold, a drawing's
+folder with no record, an SVG that is not the one its drawing's record names, a design with an
+electrical component and no netlist. So is a close-out of a component the plan does not list,
+and a name among the drawings or the wiring that is no part's or no netlist's. A file that is a
+link is refused.
+
+**Whether a drawing is released** is the approval queue's to say, of the run named where the
+manual is assembled, for exactly the record's bytes read here (:mod:`.release_state`). The
+queue's answer is handed in; nothing in this module reaches the queue. The run named must be
+the run of the folder's event log. A release file beside a drawing is named among the inputs
+because it is in the folder, and is never the answer.
 """
 
 from __future__ import annotations
 
+import hashlib
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -36,7 +54,7 @@ from physgate.build.manual.errors import ManualError, first_problem
 from physgate.build.manual.netlist import MAX_NETLIST_BYTES, Net, parse_netlist
 from physgate.build.manual.order import Order, order_of
 from physgate.build.manual.record import Input, Role, input_of
-from physgate.build.manual.release_state import Release, release_of
+from physgate.build.manual.release_state import Queue, Release, Standing, release_of
 from physgate.orchestrator.events import parse_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.parts import parts_choices
@@ -56,6 +74,10 @@ MAX_INPUT_BYTES = 256 << 20
 #: The most a drawing's record, its SVG or its release may hold.
 MAX_DRAWING_BYTES = 8 << 20
 MAX_SHEET_BYTES = 8 << 20
+_NET = ".net"
+#: A part's and a netlist's name, as a close-out spells one: the names a folder's own entries
+#: are held to where no close-out names them.
+_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 
 @dataclass(frozen=True)
@@ -63,7 +85,8 @@ class Drawing:
     """One drawing as the manual shows it: by reference to its SVG, with its release state."""
 
     part: str
-    component: str
+    #: The component whose close-out names the drawing; ``None`` where no close-out does.
+    component: str | None
     record_file: str
     svg_file: str
     svg_size: int
@@ -77,7 +100,8 @@ class Netlist:
     """One netlist, the component whose close-out names it, and its nets."""
 
     name: str
-    component: str
+    #: The component whose close-out names the netlist; ``None`` where no close-out does.
+    component: str | None
     file: str
     sha256: str
     nets: tuple[Net, ...]
@@ -93,7 +117,10 @@ class Inputs:
     results: tuple[LineResult, ...]
     sheet: Header
     quantities_by: str | None
+    #: The close-outs the folder holds, in the plan's order: not every component has one.
     closeouts: tuple[CloseOut, ...]
+    #: The id of the run whose approval queue was asked, or ``None`` where no run was named.
+    asked_run: str | None
     drawings: tuple[Drawing, ...]
     netlists: tuple[Netlist, ...]
     order: Order
@@ -201,6 +228,7 @@ def _bom(
 
 
 def _closeouts(reader: _Reader, components: tuple[Component, ...]) -> tuple[CloseOut, ...]:
+    """The close-outs the folder holds, in the plan's order; a component may have none."""
     planned = [one.node for one in components]
     held = reader.entries(CLOSEOUTS)
     strays = sorted(set(held) - {f"{node}.json" for node in planned})
@@ -213,7 +241,10 @@ def _closeouts(reader: _Reader, components: tuple[Component, ...]) -> tuple[Clos
     found: list[CloseOut] = []
     for node in planned:
         name = f"{CLOSEOUTS}/{node}.json"
-        closeout = parse_closeout(reader.needed(name, "close-out", MAX_CLOSEOUT_BYTES), name)
+        data = reader.bytes_of(name, "close-out", MAX_CLOSEOUT_BYTES, needed=False)
+        if data is None:
+            continue
+        closeout = parse_closeout(data, name)
         if closeout.component != node:
             msg = f"{name} is the close-out of {closeout.component}, not of {node}"
             raise ManualError(msg)
@@ -233,7 +264,15 @@ def _named_once(closeouts: tuple[CloseOut, ...], field: str) -> dict[str, str]:
     return owner
 
 
-def _drawing(reader: _Reader, part: str, component: str) -> Drawing:
+def _asked(queue: Queue, path: Path, name: str) -> Standing:
+    try:
+        return queue.ask(path)
+    except (OrchestratorError, RecordError) as exc:
+        msg = f"the approval queue of the run named cannot be asked about {name}: {exc}"
+        raise ManualError(msg) from None
+
+
+def _drawing(reader: _Reader, part: str, component: str | None, queue: Queue | None) -> Drawing:
     folder = f"{DRAWINGS}/{part}"
     name = f"{folder}/{part}.drawing.json"
     data = reader.needed(name, "drawing record", MAX_DRAWING_BYTES)
@@ -257,11 +296,16 @@ def _drawing(reader: _Reader, part: str, component: str) -> Drawing:
     if held.size.value != svg.size.value or held.sha256 != svg.sha256:
         msg = f"{svg_name} is not the SVG its drawing's record names (its size or sha256 differ)"
         raise ManualError(msg)
+    # The copy beside the record is an input because it is in the folder; it is not parsed
+    # here and never decides: the queue's answer does, held to the bytes read above.
     release_name = f"{folder}/{part}.release.json"
+    copy = reader.bytes_of(release_name, "drawing release", MAX_DRAWING_BYTES, needed=False)
     release = release_of(
-        data,
-        reader.bytes_of(release_name, "drawing release", MAX_DRAWING_BYTES, needed=False),
-        release_name,
+        part,
+        hashlib.sha256(data).hexdigest(),
+        None if queue is None else _asked(queue, path, name),
+        run_id="" if queue is None else queue.run_id,
+        file_beside=copy is not None,
     )
     return Drawing(
         part=part,
@@ -275,67 +319,113 @@ def _drawing(reader: _Reader, part: str, component: str) -> Drawing:
     )
 
 
-def _drawings(reader: _Reader, closeouts: tuple[CloseOut, ...]) -> tuple[Drawing, ...]:
-    owner = _named_once(closeouts, "drawings")
-    strays = sorted(set(reader.entries(DRAWINGS)) - set(owner))
-    if strays:
-        msg = f"{DRAWINGS} holds a drawing no close-out names: {', '.join(strays)}"
+def _unnamed(held: list[str], named: set[str], *, all_closed_out: bool, refusal: str) -> list[str]:
+    """What the folder holds and no close-out names: refused where the close-outs are whole."""
+    unnamed = sorted(set(held) - named)
+    if unnamed and all_closed_out:
+        msg = f"{refusal}: {', '.join(unnamed)}"
         raise ManualError(msg)
-    return tuple(
-        _drawing(reader, part, closeout.component)
+    return unnamed
+
+
+def _drawings(
+    reader: _Reader, closeouts: tuple[CloseOut, ...], queue: Queue | None, *, all_closed_out: bool
+) -> tuple[Drawing, ...]:
+    owner = _named_once(closeouts, "drawings")
+    unnamed = _unnamed(
+        reader.entries(DRAWINGS),
+        set(owner),
+        all_closed_out=all_closed_out,
+        refusal=f"{DRAWINGS} holds a drawing no close-out names",
+    )
+    odd = [one for one in unnamed if _NAME.fullmatch(one) is None]
+    if odd:
+        msg = f"{DRAWINGS} holds what is no drawing's folder by its name: {', '.join(odd)}"
+        raise ManualError(msg)
+    named = [
+        _drawing(reader, part, closeout.component, queue)
         for closeout in closeouts
         for part in sorted(closeout.drawings)
+    ]
+    return (*named, *(_drawing(reader, part, None, queue) for part in unnamed))
+
+
+def _netlist(reader: _Reader, name: str, component: str | None) -> Netlist:
+    file = f"{WIRING}/{name}{_NET}"
+    data = reader.needed(file, "netlist", MAX_NETLIST_BYTES)
+    return Netlist(
+        name=name,
+        component=component,
+        file=file,
+        sha256=input_of(data, file, "netlist").sha256,
+        nets=parse_netlist(data, file),
     )
 
 
 def _netlists(
-    reader: _Reader, closeouts: tuple[CloseOut, ...], components: tuple[Component, ...]
+    reader: _Reader,
+    closeouts: tuple[CloseOut, ...],
+    components: tuple[Component, ...],
+    *,
+    all_closed_out: bool,
 ) -> tuple[Netlist, ...]:
     owner = _named_once(closeouts, "netlists")
-    strays = sorted(set(reader.entries(WIRING)) - {f"{name}.net" for name in owner})
-    if strays:
-        msg = f"{WIRING} holds what no close-out names as a netlist: {', '.join(strays)}"
+    unnamed = _unnamed(
+        reader.entries(WIRING),
+        {f"{name}{_NET}" for name in owner},
+        all_closed_out=all_closed_out,
+        refusal=f"{WIRING} holds what no close-out names as a netlist",
+    )
+    odd = [
+        one
+        for one in unnamed
+        if not one.endswith(_NET) or _NAME.fullmatch(one.removesuffix(_NET)) is None
+    ]
+    if odd:
+        msg = f"{WIRING} holds what is no netlist by its name: {', '.join(odd)}"
         raise ManualError(msg)
     electrical = [one.node for one in components if one.domain == "electrical"]
-    if electrical and not owner:
+    if electrical and not owner and not unnamed:
         msg = (
             "no wiring definition: the plan has electrical components "
-            f"({', '.join(electrical)}) and no close-out names a netlist"
+            f"({', '.join(electrical)}), no close-out names a netlist and the folder holds none"
         )
         raise ManualError(msg)
-    found: list[Netlist] = []
-    for closeout in closeouts:
-        for name in sorted(closeout.netlists):
-            file = f"{WIRING}/{name}.net"
-            data = reader.needed(file, "netlist", MAX_NETLIST_BYTES)
-            found.append(
-                Netlist(
-                    name=name,
-                    component=closeout.component,
-                    file=file,
-                    sha256=input_of(data, file, "netlist").sha256,
-                    nets=parse_netlist(data, file),
-                )
-            )
-    return tuple(found)
+    named = [
+        _netlist(reader, name, closeout.component)
+        for closeout in closeouts
+        for name in sorted(closeout.netlists)
+    ]
+    return (*named, *(_netlist(reader, one.removesuffix(_NET), None) for one in unnamed))
 
 
-def read_inputs(folder: Path) -> Inputs:
+def read_inputs(folder: Path, *, queue: Queue | None = None) -> Inputs:
     """Every input of the manual in ``folder``, read and checked against one another.
 
+    ``queue`` is the approval queue of the run named, asked once per drawing whether it is
+    released; with none, no drawing is released and the document says the queue was not asked.
+
     Raises:
-        ManualError: an input is missing, unreadable, a link, not what it should be, or not
-            accounted for by a close-out; the message names it.
+        ManualError: an input is missing, unreadable, a link or not what it should be; the run
+            named is not the folder's run, or its queue cannot be asked; the message names it.
     """
     if folder.is_symlink() or not folder.is_dir():
         msg = "the folder to assemble from is not a folder"
         raise ManualError(msg)
     reader = _Reader(folder)
     run_id, components, choices, lines = _run(reader)
+    if queue is not None and queue.run_id != run_id:
+        msg = (
+            f"the run named is {queue.run_id} and the folder's records are of run {run_id}: "
+            "another run's approval queue says nothing of these drawings"
+        )
+        raise ManualError(msg)
     results, header, quantities_by = _bom(reader, lines)
     closeouts = _closeouts(reader, components)
-    drawings = _drawings(reader, closeouts)
-    netlists = _netlists(reader, closeouts, components)
+    closed_out = {one.component for one in closeouts}
+    without = tuple(one.node for one in components if one.node not in closed_out)
+    drawings = _drawings(reader, closeouts, queue, all_closed_out=not without)
+    netlists = _netlists(reader, closeouts, components, all_closed_out=not without)
     return Inputs(
         run_id=run_id,
         components=components,
@@ -344,8 +434,9 @@ def read_inputs(folder: Path) -> Inputs:
         sheet=header,
         quantities_by=quantities_by,
         closeouts=closeouts,
+        asked_run=None if queue is None else queue.run_id,
         drawings=drawings,
         netlists=netlists,
-        order=order_of(closeouts),
+        order=order_of(closeouts, without),
         read=tuple(reader.read),
     )

@@ -1,10 +1,11 @@
 """A missing or unaccounted input is named and refused, and nothing is written.
 
-The manual never leaves a section out because an input is not there: a component with no
-close-out, a drawing, an SVG or a netlist a close-out names and the folder lacks, a design with
-an electrical component and no wiring, and anything the folder holds that no close-out accounts
-for, are each refused with the input named. So is an order with a hole or a loop in it, and an
-output folder that would overwrite a manual or become an input. A refusal writes nothing.
+The manual never leaves a section out because an input is not there: a drawing, an SVG or a
+netlist a close-out names and the folder lacks, a design with an electrical component and no
+wiring, and, where every component has a close-out, anything the folder holds that none of them
+accounts for, are each refused with the input named. So is an order with a hole or a loop in
+it, and an output folder that would overwrite a manual or become an input. A refusal writes
+nothing. Only a component's close-out may be absent: that row is with the close-outs' own.
 """
 
 from __future__ import annotations
@@ -52,6 +53,12 @@ def _no_wiring(folder: Path) -> None:
     (folder / "wiring/board.net").unlink()
 
 
+def _release_linked(folder: Path) -> None:
+    target = folder.parent / "elsewhere.release.json"
+    target.write_bytes(b"{}")
+    (folder / "drawings/plate/plate.release.json").symlink_to(target)
+
+
 def _linked(folder: Path) -> None:
     target = folder.parent / "elsewhere.json"
     (folder / BATTERY).rename(target)
@@ -82,10 +89,6 @@ STEP = {"id": "fit-battery", "text": "Fit the pack.", "after": []}
 CASES: dict[str, tuple[Callable[[Path], None], str]] = {
     "no event log": (_gone("events.jsonl"), "the input events.jsonl (event log) is missing"),
     "no price sheet": (_gone("price_sheet.json"), "price_sheet.json (price sheet) is missing"),
-    "no close-out of a component": (
-        _gone(BATTERY),
-        "the input closeouts/electrical.battery_pack.json (close-out) is missing",
-    ),
     "no drawing record a close-out names": (
         _gone("drawings/plate/plate.drawing.json"),
         "drawings/plate/plate.drawing.json (drawing record) is missing",
@@ -178,9 +181,9 @@ CASES: dict[str, tuple[Callable[[Path], None], str]] = {
         _cut("wiring/board.net", -3),
         "the netlist wiring/board.net is not one this manual reads: a list does not close",
     ),
-    "a release record that is not one": (
-        _write("drawings/plate/plate.release.json", b'{"decision": "approve"}'),
-        "drawings/plate/plate.release.json is not a release record this manual reads",
+    "a release file that is a link": (
+        _release_linked,
+        "the input drawings/plate/plate.release.json (drawing release) is a link",
     ),
     "quantities of a part that is no line": (
         _json(

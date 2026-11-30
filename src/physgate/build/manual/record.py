@@ -5,6 +5,10 @@ from, what it was read as, its size and its sha256, in the order of their names;
 own file the same way. It holds no time, no absolute path and no machine's name: assembled twice
 from the same inputs, anywhere, its bytes are the same. Its layout is closed: a field it does not
 name, a bare number where a size goes, or a name that leaves the folder is refused by its reader.
+
+It also says which approval queue was asked whether each drawing is released: the id of the run
+named and the queue's files as they were read, by name, size and sha256, never the place the run
+lies in; or that no run was named, so no queue was asked.
 """
 
 from __future__ import annotations
@@ -25,14 +29,16 @@ from pydantic import (
 
 from physgate.build.manual.errors import ManualError, first_problem
 
-#: The record's layout version.
-SCHEMA = 1
+#: The record's layout version. 2: the record says which approval queue was asked.
+SCHEMA = 2
 #: The generator's name and version, written into the record.
 GENERATOR = "physgate manual"
 GENERATOR_VERSION = "1"
 #: The manual's file and its record's file, as written into the output folder.
 MANUAL_FILE = "manual.md"
 RECORD_FILE = "manual.inputs.json"
+#: The approval queue's files in a run's directory: its items and the decisions on them.
+QUEUE_FILES = ("queue.jsonl", "queue_decisions.jsonl")
 #: What the manual is, said on its first page and in its record.
 STATEMENT = (
     "Assembled by rule from the run's records. It has not been validated by a build: no one "
@@ -81,6 +87,36 @@ class Input(_Closed):
     sha256: Sha256
 
 
+class QueueFile(_Closed):
+    """One file of the approval queue asked, as it was read in the run's directory."""
+
+    file: Literal["queue.jsonl", "queue_decisions.jsonl"]
+    size: Bytes
+    sha256: Sha256
+
+
+class QueueAsked(_Closed):
+    """The approval queue asked whether each drawing is released."""
+
+    #: The id of the run named, which is the run of the folder's event log.
+    run_id: Annotated[
+        str,
+        StringConstraints(
+            min_length=1, max_length=256, pattern=r"^[^\x00-\x1f\x7f-\x9f\u2028\u2029]+$"
+        ),
+    ]
+    #: The queue's files that were there; a run nobody listed an item in may hold none.
+    files: tuple[QueueFile, ...]
+
+    @model_validator(mode="after")
+    def _files_once_in_name_order(self) -> QueueAsked:
+        names = [one.file for one in self.files]
+        if names != sorted(set(names)):
+            msg = "the queue's files are not each named once, in the order of their names"
+            raise ValueError(msg)
+        return self
+
+
 class Output(_Closed):
     """The manual's own file."""
 
@@ -99,7 +135,7 @@ class Generator(_Closed):
 class ManualRecord(_Closed):
     """The record of one manual's inputs."""
 
-    schema_: Literal[1] = Field(alias="schema")
+    schema_: Literal[2] = Field(alias="schema")
     kind: Literal["assembly manual inputs"]
     statement: Literal[
         "Assembled by rule from the run's records. It has not been validated by a build: no one "
@@ -108,6 +144,9 @@ class ManualRecord(_Closed):
     generator: Generator
     manual: Output
     inputs: Annotated[tuple[Input, ...], Field(min_length=1)]
+    #: The approval queue asked; ``None`` says no run was named and no queue was asked. The
+    #: field is always written, so a record never leaves the question open.
+    queue: QueueAsked | None
 
     @model_validator(mode="after")
     def _inputs_once_in_name_order(self) -> ManualRecord:
@@ -128,8 +167,19 @@ def input_of(data: bytes, file: str, role: Role) -> Input:
     )
 
 
-def record_of(manual: bytes, inputs: list[Input]) -> ManualRecord:
-    """The record of ``manual`` assembled from ``inputs``."""
+def queue_file_of(data: bytes, file: str) -> QueueFile:
+    """One of the queue's files as the record names it: its name, its size and its sha256."""
+    return QueueFile.model_validate(
+        {
+            "file": file,
+            "size": Bytes(value=len(data), unit="byte"),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+    )
+
+
+def record_of(manual: bytes, inputs: list[Input], queue: QueueAsked | None) -> ManualRecord:
+    """The record of ``manual`` assembled from ``inputs``, with ``queue`` asked or none named."""
     return ManualRecord.model_validate(
         {
             "schema": SCHEMA,
@@ -142,6 +192,7 @@ def record_of(manual: bytes, inputs: list[Input]) -> ManualRecord:
                 sha256=hashlib.sha256(manual).hexdigest(),
             ),
             "inputs": tuple(sorted(inputs, key=lambda one: one.file)),
+            "queue": queue,
         }
     )
 

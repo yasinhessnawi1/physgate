@@ -1,69 +1,130 @@
-"""Whether a drawing is released, read from the release record beside it, and never assumed.
+"""Whether a drawing is released: the answer of the run's approval queue, held to the bytes read.
 
 ARCH-110 asks a person's sign-off on every drawing before it reaches a workshop. The sign-off is
-not in the drawing's record (signing would change the bytes the sign-off binds), so a release is
-a file of its own beside the record, ``<part>.release.json``: the sha256 of the drawing record's
-bytes it releases, the approval queue's item that decided it, and the decision. This module reads
-only those three fields, and the release command's writer is the authority on the file; a field
-it adds is no concern of the manual's.
+an approve in the approval queue of the run the drawing was made from, bound to the item that
+binds the drawing's part and the sha256 of its record's bytes. That queue is the one authority.
+A release file beside a drawing is a copy of what the queue held when it was written, and a
+session could have written one: this module never reads it, and it releases nothing by itself.
 
-A drawing is released only when that file is there, names this record's bytes exactly and the
-decision is an approve. No file, a reject, or a release of another version of the record: not
-released, and the document says which. A file that is there and cannot be read so is refused:
-it is an input the manual would otherwise pass over in silence.
+Nothing here reaches the queue. The answer comes in (:class:`Queue`), as the run's directory is
+named where the manual is assembled, and is judged here against the bytes the manual read:
+
+- no run named: the queue was not asked, the drawing is not released, and the document says so;
+- the queue says released: taken only if the item it read binds this part and exactly the
+  sha256 of the record's bytes as the manual read them; an answer about anything else releases
+  nothing;
+- anything else the queue says (no item, an open item, a reject, an item of older bytes, a
+  release file it does not bear out): not released, with the queue's word and its reason.
 """
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Protocol
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
-
-from physgate.build.manual.errors import ManualError, first_problem
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
 
 #: The words a drawing that is not released is marked with, wherever it is shown.
 NOT_RELEASED = "not released, not for manufacture"
+#: Why no drawing is released where no run was named.
+NOT_ASKED = (
+    "no run was named, so the approval queue was not asked; only an approve in the queue of "
+    "the run releases a drawing"
+)
+#: What is said of a release file that lies beside a drawing whose queue was not asked.
+FILE_ALONE = "the release file beside the drawing is a copy and releases nothing by itself"
+#: The standing of a drawing whose queue was not asked, and of an answer the bytes do not bear.
+NOT_ASKED_STANDING = "not_asked"
+NOT_BORNE_OUT = "not_borne_out"
 
 
-class _Read(BaseModel):
-    """The fields of the release record read here; the release command's file may hold more."""
+class SignedOff(Protocol):
+    """The release item the queue read, as far as the manual holds it to a drawing."""
 
-    model_config = ConfigDict(frozen=True, extra="ignore", strict=True)
+    @property
+    def item_id(self) -> str:
+        """The item's id."""
 
-    drawing_sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
-    item: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")]
-    decision: Literal["approve", "reject"]
+    @property
+    def part(self) -> str:
+        """The part the item binds."""
+
+    @property
+    def record_sha256(self) -> str:
+        """The sha256 of the record's bytes the item binds."""
+
+
+class Standing(Protocol):
+    """What the run's approval queue says of one drawing."""
+
+    @property
+    def released(self) -> bool:
+        """Whether the queue says the drawing is released."""
+
+    @property
+    def standing(self) -> str:
+        """The queue's word for where the drawing stands."""
+
+    @property
+    def why(self) -> str:
+        """Why, in a sentence."""
+
+    @property
+    def sign_off(self) -> SignedOff | None:
+        """The item that binds this part and these bytes, where the queue holds one."""
+
+
+@dataclass(frozen=True)
+class Queue:
+    """The approval queue of the run named: the run's id, and how it is asked about a record."""
+
+    run_id: str
+    #: Asked with the place of a drawing's record in the folder; answers for its bytes there.
+    ask: Callable[[Path], Standing]
 
 
 @dataclass(frozen=True)
 class Release:
-    """A drawing's release state, and the reason in words."""
+    """A drawing's release state, where it stands in a word, and the reason in words."""
 
     released: bool
+    standing: str
     reason: str
     item: str | None
 
 
-def release_of(record_bytes: bytes, release_bytes: bytes | None, name: str) -> Release:
-    """The release state of the drawing whose record is ``record_bytes``.
+def release_of(
+    part: str, record_sha256: str, answer: Standing | None, *, run_id: str, file_beside: bool
+) -> Release:
+    """The release state of the drawing of ``part`` whose record's bytes have ``record_sha256``.
 
-    ``release_bytes`` is the release record beside it, read from the file ``name``, or ``None``
-    where there is none.
-
-    Raises:
-        ManualError: a release record is there and is not one this manual reads.
+    ``answer`` is what the queue of run ``run_id`` said of it, or ``None`` where no run was
+    named; ``file_beside`` says whether a release file lies beside the record.
     """
-    if release_bytes is None:
-        return Release(False, "no release record is beside the drawing", None)
-    try:
-        held = _Read.model_validate_json(release_bytes)
-    except ValidationError as exc:
-        msg = f"{name} is not a release record this manual reads ({first_problem(exc)})"
-        raise ManualError(msg) from None
-    if held.drawing_sha256 != hashlib.sha256(record_bytes).hexdigest():
-        return Release(False, "its release names another version of the drawing", held.item)
-    if held.decision != "approve":
-        return Release(False, f"item {held.item} rejected it", held.item)
-    return Release(True, f"released by an approve on item {held.item}", held.item)
+    if answer is None:
+        reason = f"{NOT_ASKED}; {FILE_ALONE}" if file_beside else NOT_ASKED
+        return Release(False, NOT_ASKED_STANDING, reason, None)
+    signed = answer.sign_off
+    item = None if signed is None else signed.item_id
+    if not answer.released:
+        said = answer.standing.replace("_", " ")
+        reason = f"the approval queue says {said}: {answer.why}"
+        return Release(False, answer.standing, reason, item)
+    if (
+        answer.standing != "released"
+        or signed is None
+        or signed.part != part
+        or signed.record_sha256 != record_sha256
+    ):
+        reason = (
+            "the approval queue's answer is not of an item that binds this part and exactly "
+            "this record's bytes"
+        )
+        return Release(False, NOT_BORNE_OUT, reason, item)
+    reason = (
+        f"an approve in the approval queue of run {run_id} is bound to item {signed.item_id}, "
+        "which binds exactly this record's bytes"
+    )
+    return Release(True, "released", reason, signed.item_id)

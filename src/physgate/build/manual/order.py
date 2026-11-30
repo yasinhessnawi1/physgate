@@ -5,7 +5,8 @@ a step's stage is one more than the latest stage of the steps it follows, and a 
 follows none is in the first. Steps in one stage have no order stated between them, and the
 document says so rather than number them. A component whose close-out states no step is named
 as one whose order the design does not state. If no close-out states a step, there is no order
-to derive, and the document says only that.
+to derive, and the document says only that. A component with no close-out is another case and
+is kept apart: nothing was recorded of it, which is not the design stating that it has no step.
 
 A step that follows a step no close-out states, follows itself, or is part of a cycle is refused:
 an order with a hole or a loop in it is no order a builder can follow.
@@ -23,6 +24,8 @@ if TYPE_CHECKING:
 
 #: What the document says where the design states no order.
 NOT_STATED = "order not stated by the design"
+#: What it says of a component with no close-out: nothing recorded, which states nothing.
+NOT_RECORDED = "order not recorded"
 
 
 @dataclass(frozen=True)
@@ -39,10 +42,14 @@ class Order:
 
     stages: tuple[tuple[Placed, ...], ...]
     unstated: tuple[str, ...]
+    #: The components with no close-out: no record says whether they have a step.
+    unrecorded: tuple[str, ...] = ()
 
 
-def order_of(closeouts: tuple[CloseOut, ...]) -> Order:
+def order_of(closeouts: tuple[CloseOut, ...], unrecorded: tuple[str, ...] = ()) -> Order:
     """The stages of every stated step, in the order of ``closeouts`` within a stage.
+
+    ``unrecorded`` names the components that have no close-out.
 
     Raises:
         ManualError: two steps share an id, a step follows one no close-out states or itself,
@@ -85,4 +92,4 @@ def order_of(closeouts: tuple[CloseOut, ...]) -> Order:
         for number in range(1, count + 1)
     )
     unstated = tuple(one.component for one in closeouts if one.steps is None)
-    return Order(stages=stages, unstated=unstated)
+    return Order(stages=stages, unstated=unstated, unrecorded=unrecorded)

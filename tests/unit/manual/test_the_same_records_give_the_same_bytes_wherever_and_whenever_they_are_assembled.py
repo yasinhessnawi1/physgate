@@ -43,6 +43,15 @@ def test_neither_file_names_a_path_a_machine_or_a_time_of_its_own(
         for own in filter(None, (str(tmp_path), str(Path.home()), str(FIXTURE), platform.node())):
             assert own not in written, (name, own)
     record = json.loads(files["manual.inputs.json"])
-    assert set(record) == {"generator", "inputs", "kind", "manual", "schema", "statement"}
+    assert set(record) == {
+        "generator",
+        "inputs",
+        "kind",
+        "manual",
+        "queue",
+        "schema",
+        "statement",
+    }
+    assert record["queue"] is None
     assert all(set(one) == {"file", "role", "sha256", "size"} for one in record["inputs"])
     assert [one["file"] for one in record["inputs"]] == sorted(o["file"] for o in record["inputs"])

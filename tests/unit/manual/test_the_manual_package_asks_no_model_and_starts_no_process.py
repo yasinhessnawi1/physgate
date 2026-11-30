@@ -5,8 +5,11 @@ library or anything that starts a process, and of the harness it imports only th
 run's records it needs: the run-event log's parser and replay, the parts decisions, the
 bill-of-materials check and the drawing record's reader. Unlike the drawing package it does read
 the orchestrator's records, because the parts and the person's decision on each are in the run's
-event log and nowhere else; it imports no module that spawns a session. An assembly is also run
-with every way of starting a process or opening a connection made to fail: it still completes.
+event log and nowhere else; it imports no module that spawns a session. Whether a drawing is
+released is the approval queue's to say, and the command's module is the one place that asks
+it: no other module of the package names the queue's reader, and each takes the answer handed
+in. An assembly is also run with every way of starting a process or opening a connection made
+to fail, with no run named and with one: it still completes.
 """
 
 from __future__ import annotations
@@ -58,6 +61,9 @@ SPAWNING = (
     "physgate.orchestrator.loop",
     "physgate.orchestrator.cli",
 )
+#: The one module that asks the approval queue, and the reader it asks through.
+ASKS_THE_QUEUE = "cli.py"
+QUEUE_READER = "physgate.orchestrator.drawing_release"
 OS_PROCESS = ("system", "popen", "fork", "forkpty", "posix_spawn", "posix_spawnp")
 OS_PROCESS_PREFIXES = ("exec", "spawn")
 
@@ -111,7 +117,17 @@ def test_no_module_imports_a_model_client_a_network_library_or_a_process() -> No
 def test_of_the_harness_only_the_readers_of_a_run_s_records_are_imported() -> None:
     for path in sorted(ROOT.glob("*.py")):
         harness = [name for name in _imports(path) if name.startswith("physgate")]
+        if path.name == ASKS_THE_QUEUE:
+            assert QUEUE_READER in harness
+            harness.remove(QUEUE_READER)
         assert all(name.startswith(HARNESS_ALLOWED) for name in harness), (path.name, harness)
+
+
+def test_only_the_command_s_module_names_the_queue_s_reader() -> None:
+    for path in sorted(ROOT.glob("*.py")):
+        names = _imports(path)
+        assert "physgate.orchestrator.queue" not in names, path.name
+        assert (QUEUE_READER in names) == (path.name == ASKS_THE_QUEUE), path.name
 
 
 def test_importing_the_package_loads_no_module_that_spawns_a_session_or_calls_a_model() -> None:
@@ -142,3 +158,16 @@ def test_an_assembly_completes_with_every_process_and_connection_made_to_fail(
         if hasattr(os, name):
             monkeypatch.setattr(os, name, refused)
     assert assemble(FIXTURE, tmp_path / "out", capsys) == (0, None)
+    assert assemble(FIXTURE, tmp_path / "asked", capsys, run=_a_run_of_the_fixture(tmp_path)) == (
+        0,
+        None,
+    )
+    assert "was asked of the approval queue" in (tmp_path / "asked/manual.md").read_text()
+
+
+def _a_run_of_the_fixture(tmp_path: Path) -> Path:
+    """A directory holding the fixture's own event log and no queue: a run nobody listed in."""
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "events.jsonl").write_bytes((FIXTURE / "events.jsonl").read_bytes())
+    return run

@@ -5,7 +5,8 @@ run's event log names the plan's components and a person's decision on each, and
 how a component is assembled or what a builder should know of it. So the layout is fixed here,
 small and closed, and a run's records map onto it as the package's docstring says.
 
-One file per component of the plan, ``closeouts/<node id>.json``:
+A component need not have one: the manual then says no notes and no order are recorded for it.
+Where there is one, it is ``closeouts/<node id>.json``:
 
 - ``component``: the plan's node id of the component, the file's own name without ``.json``;
 - ``drawings``: the drawings of the component's parts, by part name; each is the folder
