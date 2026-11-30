@@ -1,4 +1,4 @@
-"""The two scripts a drawing asks of the CAD kernel, run on a provisioned tool environment.
+"""What a drawing asks of the CAD kernel: scripts run on a provisioned tool environment.
 
 The kernel is not in the harness's environment: it lives in the provisioned tool environment
 (``toolenv/provision.py``), with the geometry helper beside it. As provisioning's own self-check
@@ -6,7 +6,8 @@ and the chassis fixture do, a script is handed to the environment's interpreter 
 (``<tree>/venv/bin/python -I -c SCRIPT <tree>/helpers ...``), with a home, caches and a temporary
 directory of its own that are removed afterwards, no display and a plain search path. It prints
 one line of JSON, read here. Nothing of the harness is imported by a script, and nothing of the
-kernel by this module.
+kernel by this module. :func:`run_script` is how any script is run; the two below are this
+module's own, and another module of the package brings its script and calls it.
 
 - :data:`EXAMPLE_PART`: the chassis fixture's plate (110 by 60 by 3 mm with four 3.2 mm holes),
   with its length a parameter, built, exported and recorded with the environment's own geometry
@@ -154,8 +155,18 @@ def _last_line(said: str) -> str:
     return lines[-1][:400] if lines else "(nothing on its error stream)"
 
 
-def run_script(tree: Path, script: str, marker: str, *arguments: str) -> Any:  # noqa: ANN401 - JSON
+def run_script(
+    tree: Path, script: str, marker: str, *arguments: str, timeout_s: float = TIMEOUT_S
+) -> Any:  # noqa: ANN401 - JSON
     """Run ``script`` on the environment's interpreter; the JSON it printed after ``marker``.
+
+    The one way any module of this package asks the kernel anything: the module keeps its script
+    as text and hands it here, so this is the only place a process is started. The script is
+    run as ``<tree>/venv/bin/python -I -c SCRIPT <tree>/helpers *arguments``, with no shell, in a
+    working directory of its own and the quiet environment of :func:`_quiet`, both removed
+    afterwards. So in the script ``sys.argv[1]`` is the helpers' directory, to put on its search
+    path, and ``arguments`` follow from ``sys.argv[2]``; a path among them is given absolute.
+    The script answers by printing one line, ``marker``, a space, and JSON.
 
     Raises:
         KernelError: the environment cannot be used, the script failed or ran out of time, or
@@ -171,11 +182,11 @@ def run_script(tree: Path, script: str, marker: str, *arguments: str) -> Any:  #
                 env=_quiet(work),
                 capture_output=True,
                 text=True,
-                timeout=TIMEOUT_S,
+                timeout=timeout_s,
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:
-            msg = f"the kernel's script ran out of its {TIMEOUT_S:g} s"
+            msg = f"the kernel's script ran out of its {timeout_s:g} s"
             raise KernelError(msg) from exc
     if done.returncode != 0:
         msg = f"the kernel's script failed ({done.returncode}): {_last_line(done.stderr)}"
