@@ -70,6 +70,14 @@ export const VIEWS: readonly ViewDef[] = [
   },
   {
     group: "run",
+    area: "orchestration",
+    slug: "design-files",
+    title: "Design files",
+    icon: "package",
+    component: lazy(() => import("./design-files/DesignFiles")),
+  },
+  {
+    group: "run",
     area: "home",
     slug: "run-records",
     title: "Run records",

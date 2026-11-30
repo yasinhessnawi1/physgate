@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pytest
 from ui_concepts_rig import INTEGRATED_SET, build_sets
+from ui_design_files_rig import plant_swept
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
 from ui_rig import context_over, evaluation_rig, fake_ui, sealed_session, serving, swept
 
@@ -107,6 +108,8 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> World:
             "withheld_whole": tuple(str(r) for r in whole),
         },
     )
+    # Real design files in the run's merged modules, so the design-files routes read records.
+    plant_swept(runs / RUN)
     return World(
         runs=runs,
         roots=roots,

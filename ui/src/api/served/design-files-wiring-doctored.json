@@ -1,0 +1,259 @@
+{
+  "circuits": [
+    {
+      "image": {
+        "file": "exports/sensor_wiring.svg",
+        "reason": null,
+        "state": "served"
+      },
+      "name": "sensor_wiring",
+      "netlist": {
+        "components": 3,
+        "date": "2000-01-01T00:00:00",
+        "date_is_fixed": true,
+        "file": "exports/sensor_wiring.net",
+        "nets": [
+          {
+            "code": "1",
+            "connections": [
+              {
+                "function": "",
+                "pin": "1",
+                "reference": "C1",
+                "type": "passive"
+              },
+              {
+                "function": "Pin_3_3",
+                "pin": "3",
+                "reference": "J1",
+                "type": "passive"
+              },
+              {
+                "function": "Pin_3_3",
+                "pin": "3",
+                "reference": "J2",
+                "type": "passive"
+              }
+            ],
+            "name": "/5V"
+          },
+          {
+            "code": "2",
+            "connections": [
+              {
+                "function": "",
+                "pin": "2",
+                "reference": "C1",
+                "type": "passive"
+              },
+              {
+                "function": "Pin_2_2",
+                "pin": "2",
+                "reference": "J1",
+                "type": "passive"
+              },
+              {
+                "function": "Pin_2_2",
+                "pin": "2",
+                "reference": "J2",
+                "type": "passive"
+              }
+            ],
+            "name": "/GND"
+          },
+          {
+            "code": "3",
+            "connections": [
+              {
+                "function": "Pin_1_1",
+                "pin": "1",
+                "reference": "J1",
+                "type": "passive"
+              },
+              {
+                "function": "Pin_1_1",
+                "pin": "1",
+                "reference": "J2",
+                "type": "passive"
+              }
+            ],
+            "name": "/SENSOR_OUT"
+          }
+        ],
+        "nets_total": 3,
+        "reason": null,
+        "source": "sensor_wiring.kicad_sch",
+        "state": "read",
+        "tool": "Eeschema 10.0.8"
+      },
+      "parts_list": {
+        "bill_of_materials": {
+          "reason": "the bill-of-materials check looks a part up by its plan node id, and a parts list's line holds a reference and a value: no record joins the two, so no verdict is shown here",
+          "state": "not_joined"
+        },
+        "columns": ["Reference", "Value", "MPN", "Quantity"],
+        "file": "exports/sensor_wiring.csv",
+        "part_number_column": "MPN",
+        "reason": null,
+        "rows": [
+          ["C1", "10u", "GRM21BR61A106KE19L", "1"],
+          ["J1", "S3B-PH-K-S", "S3B-PH-K-S", "1"]
+        ],
+        "rows_total": 2,
+        "state": "read"
+      },
+      "rules_check": {
+        "by_severity": [
+          {
+            "count": 1,
+            "severity": "error"
+          },
+          {
+            "count": 2,
+            "severity": "exclusion"
+          },
+          {
+            "count": 1,
+            "severity": "warning"
+          }
+        ],
+        "date": "2026-11-30T19:54:00",
+        "date_is_fixed": false,
+        "errors": 1,
+        "exclusions": [
+          {
+            "description": "Input pin not driven",
+            "items": ["Symbol C1 Pin 1"],
+            "reason": "the supply comes in on J2, which the sheet cannot mark as a source",
+            "severity": "exclusion",
+            "sheet": "/",
+            "type": "pin_not_driven"
+          },
+          {
+            "description": "Label not connected",
+            "items": [],
+            "reason": null,
+            "severity": "exclusion",
+            "sheet": "/",
+            "type": "label_dangling"
+          }
+        ],
+        "file": "exports/sensor_wiring.erc.json",
+        "findings": [
+          {
+            "description": "Pin not connected",
+            "items": ["Symbol J1 Pin 1"],
+            "severity": "error",
+            "sheet": "/",
+            "type": "pin_not_connected"
+          },
+          {
+            "description": "Symbol does not match the library",
+            "items": [],
+            "severity": "warning",
+            "sheet": "/",
+            "type": "lib_symbol_mismatch"
+          }
+        ],
+        "ignored_checks": [
+          {
+            "description": "Global label only appears once in the schematic",
+            "key": "single_global_label"
+          },
+          {
+            "description": "Four connection points are joined together",
+            "key": "four_way_junction"
+          },
+          {
+            "description": "SPICE model issue",
+            "key": "simulation_model_issue"
+          },
+          {
+            "description": "Assigned footprint doesn't match footprint filters",
+            "key": "footprint_filter"
+          }
+        ],
+        "reason": null,
+        "sheets": 1,
+        "source": "sensor_wiring.kicad_sch",
+        "state": "read",
+        "tool_version": "10.0.8",
+        "total": 4,
+        "warnings": 1
+      },
+      "schematic": "sensor_wiring.kicad_sch"
+    }
+  ],
+  "files": [
+    {
+      "claims": [],
+      "file": "sensor_wiring.kicad_sch",
+      "reason": null,
+      "recorded": null,
+      "sha256": "606353deb381cd50f01fb84731cb9f8757c724c62dd05925fdcf05646b07fb6f",
+      "size": {
+        "unit": "byte",
+        "value": 9655
+      },
+      "state": "not_recorded"
+    },
+    {
+      "claims": [],
+      "file": "exports/sensor_wiring.csv",
+      "reason": null,
+      "recorded": null,
+      "sha256": "4f5ff0cd9bceb42a0abdd32c4bb15bff91f539311b18a27f8da4b967bf455a66",
+      "size": {
+        "unit": "byte",
+        "value": 108
+      },
+      "state": "not_recorded"
+    },
+    {
+      "claims": [],
+      "file": "exports/sensor_wiring.erc.json",
+      "reason": null,
+      "recorded": null,
+      "sha256": "90a1a7aa577318c6f4c8497927a98c23c3224c954b145a0463831bdbd4ad669f",
+      "size": {
+        "unit": "byte",
+        "value": 1823
+      },
+      "state": "not_recorded"
+    },
+    {
+      "claims": [],
+      "file": "exports/sensor_wiring.net",
+      "reason": null,
+      "recorded": null,
+      "sha256": "565606745c6d5574a569cf31feb4a199c75500343310577ea23169bbe18dc33f",
+      "size": {
+        "unit": "byte",
+        "value": 6276
+      },
+      "state": "not_recorded"
+    },
+    {
+      "claims": [],
+      "file": "exports/sensor_wiring.svg",
+      "reason": null,
+      "recorded": null,
+      "sha256": "a05a1bb6cb42b09194cc05fc4dcc380ea719f8fb46e0f5fb7afa7dd04ec6a56b",
+      "size": {
+        "unit": "byte",
+        "value": 501
+      },
+      "state": "not_recorded"
+    }
+  ],
+  "folder": "worktrees/_integration/modules/sensor-wiring",
+  "merge": {
+    "attempt": 1,
+    "commit": "1111111111111111111111111111111111111111"
+  },
+  "module_dir": "modules/sensor-wiring",
+  "name": "sensor-wiring",
+  "parts": [],
+  "role": "electrical",
+  "subtask": "sensor-wiring-cb9c76"
+}

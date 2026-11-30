@@ -19,6 +19,7 @@ const VIEWS = [
   "Run timeline",
   "Design graph",
   "Gate checks",
+  "Design files",
   "Run records",
   "Simulation",
   "Evidence",
