@@ -42,8 +42,8 @@
   {
     "name": "the_fixed_fastener_halving_used_for_every_screw",
     "file": "src/physgate/build/drawings/position.py",
-    "old": "        tolerance=_mm(hole - screw),\n",
-    "new": "        tolerance=_mm((hole - screw) // 2),\n",
+    "old": "        tolerance=_mm(hole - screw),\n        hole_smallest=_mm(hole),\n        fastener_largest=_mm(screw),\n        fastener_from=\"declared\",\n",
+    "new": "        tolerance=_mm((hole - screw) // 2),\n        hole_smallest=_mm(hole),\n        fastener_largest=_mm(screw),\n        fastener_from=\"declared\",\n",
     "tests": [
       "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
     ],
@@ -60,16 +60,6 @@
     "data": []
   },
   {
-    "name": "a_screw_hole_with_no_fastener_not_refused",
-    "file": "src/physgate/build/drawings/position.py",
-    "old": "    if fastener is None:\n        msg = (\n",
-    "new": "    if fastener is None and False:\n        msg = (\n",
-    "tests": [
-      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
-    ],
-    "data": []
-  },
-  {
     "name": "a_fastener_on_a_fitted_hole_left_unread",
     "file": "src/physgate/build/drawings/position.py",
     "old": "    if fastener is not None:\n        msg = (\n            f\"a {fit.tag} hole's position tolerance is not computed",
@@ -80,20 +70,60 @@
     "data": []
   },
   {
-    "name": "a_fitted_hole_with_no_declared_value_not_refused",
+    "name": "a_fitted_hole_with_no_declared_value_not_said_so",
     "file": "src/physgate/build/drawings/position.py",
-    "old": "    if declared is None:\n        msg = (\n            f\"no general rule",
-    "new": "    if False:\n        msg = (\n            f\"no general rule",
+    "old": "    if declared is None:\n        return _not_declared(",
+    "new": "    if False:\n        return _not_declared(",
     "tests": [
       "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
     ],
     "data": []
   },
   {
-    "name": "a_size_in_fractions_of_a_micrometre_taken",
+    "name": "a_size_of_two_threads_given_the_first",
     "file": "src/physgate/build/drawings/position.py",
-    "old": "    if abs(scaled - whole) > 1e-6:\n",
-    "new": "    if abs(scaled - whole) > 0.5:\n",
+    "old": "        if len(found) > 1:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "only_the_medium_series_read",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "        for series in SERIES\n",
+    "new": "        for series in (\"medium\",)\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "an_m3_medium_cell_misread",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "    _row(3, 3.2, 3.4, 3.6),\n",
+    "new": "    _row(3, 3.2, 3.5, 3.6),\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_default_f_taken_from_the_fine_hole",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "        screw = _micrometres(row.thread.value, \"the thread's nominal diameter\")\n",
+    "new": "        screw = _micrometres(row.fine.value, \"the thread's nominal diameter\")\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_two_not_declared_phrases_swapped",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "        said = NO_FASTENER if given.tag in COMPUTED_TAGS else NOT_DECLARED\n",
+    "new": "        said = NOT_DECLARED if given.tag in COMPUTED_TAGS else NO_FASTENER\n",
     "tests": [
       "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
     ],
