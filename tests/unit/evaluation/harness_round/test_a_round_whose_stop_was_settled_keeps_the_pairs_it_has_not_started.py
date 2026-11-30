@@ -210,7 +210,8 @@ def test_a_round_stopped_for_a_cause_that_stands_gives_up_the_pairs_it_has_not_s
     first = rig.root / "raws" / "first"
     stopped = _raw(rig, whole, first, StandInArm(answered={1: "claude-other-1"}))
     assert _because(stopped) == "pair_differs", stopped
-    assert _kinds(first) == ["0:started", "0:stopped:pair"]
+    # The pair's stop, and the check after its move kept clean: what a once more is given on.
+    assert _kinds(first) == ["0:started", "0:stopped:pair", "0:left_surveyed"]
     same = _raw(rig, zero, rig.root / "raws" / "same")
     assert _because(same) == "pair_stopped", getattr(same, "context", same)
     assert same.context["earlier_round"] == _id(first)
