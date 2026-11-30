@@ -2,15 +2,16 @@
 
 A run's drawings lie in its ``drawings`` folder, one folder per part, named by the part:
 ``<part>.drawing.json`` (the drawing's record), the SVG and the projection the record names, and,
-when they are there, the part's record (``<part>.result.json``) and the record of a person's
-sign-off (``<part>.release.json``). These routes show the operator those files and only those.
+when it is there, the copy of a person's sign-off (``<part>.release.json``). These routes show
+the operator those files, and hold them to two things of the same run: the part as it lies now
+in the run's merged modules, and the run's approval queue.
 
-**Nothing is read outside the part's folder.** A part is named by the drawing record's own rule
-for a part's name, so no request names a path. Every file is built from the run's directory, the
-folder's name, the part and one file name without a separator, held to the allowlist, and then
-required to be exactly the path as built: a folder or a file that is a link, even to another file
-of the same run, is refused and never followed. A record that names its SVG or its projection by
-anything but a plain file name is refused too.
+**Of a drawing, nothing is read outside the part's folder.** A part is named by the drawing
+record's own rule for a part's name, so no request names a path. Every file is built from the
+run's directory, the folder's name, the part and one file name without a separator, held to the
+allowlist, and then required to be exactly the path as built: a folder or a file that is a link,
+even to another file of the same run, is refused and never followed. A record that names its SVG
+or its projection by anything but a plain file name is refused too.
 
 **The drawing's record is read by the drawings package's own reader**, the checks are that
 package's own checker, and the whole record is sent as it was read, so a field a later layout of
@@ -26,21 +27,29 @@ record names, or nothing. The page shows it only as an image, where a browser ru
 loads nothing, and every answer of this server carries a content security policy that allows no
 inline script.
 
-**Stale is read from the part's record beside the drawing.** With the part's record in the
-folder, the checker judges the drawing against it and a part whose hash moved reads stale. With
-none, nothing says what the part is now: the state is ``unknown``, never current, and the checks
-are not run.
+**Stale is read from the part as it lies now, on every request.** The part's current record is
+the one in the run's merged module (``worktrees/_integration/<module directory>/
+<part>.result.json``), found from the run's event log by the drawings package's own reader of a
+run's parts (:func:`_parts_now`). The checker judges the drawing against that record, so a part
+that changed after the drawing was made reads stale with both hashes, and nobody has to run a
+command for it. A copy of the part's record kept beside the drawing is never read for this: a
+copy made when the drawing was made says what the part was, never what it is. The event log and
+the merged tree are held to the allowlist as the folder's files are, and the record found is
+required to be its own real path before the checker opens it. Where the run's parts cannot be
+read, or no merged module holds the part, the state is ``unknown`` with the reason, never
+current, and the checks are not run.
 
 **A release is the approval queue's word, never a file's.** A drawing is released only when
 the queue's own decisions record holds a person's approval of a drawing-release item bound to
 this part and to the sha256 of the drawing's record as it lies in the folder now
-(:func:`_released_by_queue`, the one place that is believed; it asks the queue's own function,
-and answers no in a version whose queue has none). ``<part>.release.json`` lies in the run's
-folder, where whoever writes the folder can write it: it is read only to say what it claims and
-which item it
-names. A file that claims an approval the queue does not hold is shown as exactly that. A drawing
-is said to be not for manufacture unless it is released, current, passes every check, and is of
-a record layout later than the first, whose drawings carry no tolerance at all.
+(:func:`_release`, the one place that is believed; it asks the queue's own function). The
+answer carries the queue's standing and its sentence as they are: no item, open, rejected, not
+bound, an item of an older record, or released. ``<part>.release.json`` lies in the run's
+folder, where whoever writes the folder can write it: what it says is handed to the queue as a
+claim, and one the queue does not bear out, or one that cannot be read, is a mismatch and never
+a release. A drawing is said to be not for manufacture unless it is released, current, passes
+every check, and is of a record layout later than the first, whose drawings carry no tolerance
+at all.
 
 **No path of the machine.** Every file is named relative to the run, in every answer and refusal.
 """
@@ -48,15 +57,13 @@ a record layout later than the first, whose drawings carry no tolerance at all.
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
 
-import physgate.orchestrator.queue as queue_module
 from physgate.build.drawings.check import MAX_SVG_BYTES, Finding, check_drawing
 from physgate.build.drawings.record import (
     MAX_RECORD_BYTES,
@@ -65,7 +72,16 @@ from physgate.build.drawings.record import (
     load_drawing,
     load_part,
 )
+from physgate.build.drawings.release import claim_of, read_release, release_name
+from physgate.build.drawings.stale import EVENTS, INTEGRATION, RunError, RunParts, read_run
 from physgate.orchestrator.exceptions import OrchestratorError
+from physgate.orchestrator.queue import (
+    DECISIONS_NAME,
+    QUEUE_NAME,
+    ReleaseClaim,
+    ReleaseState,
+    released,
+)
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, PathRefusedError, UIError
 from physgate.ui.readers import run_dir_of
 from physgate.ui.routes import PARAMETERS, Context, Response, json_response
@@ -74,10 +90,10 @@ from physgate.ui.routes import PARAMETERS, Context, Response, json_response
 DRAWINGS_DIR = "drawings"
 #: The media type the SVG is served as, and no other.
 SVG_TYPE = "image/svg+xml"
-#: The most a release record may hold before it is read: it names a digest, an item, a decision.
-MAX_RELEASE_BYTES = 1 << 16
-#: The decision that releases a drawing: the approval queue's approving verb.
-RELEASING_DECISION = "approve"
+#: The one standing of the queue's that is a release.
+RELEASED = "released"
+#: The release's state where the run's queue itself could not be read: nothing is released.
+QUEUE_UNREAD = "queue_unread"
 #: The first layout of the drawing's record, whose drawings carry no tolerance, fit or datum.
 FIRST_SCHEMA = 1
 
@@ -136,14 +152,6 @@ _DATA_ATTRIBUTE = re.compile(r"^data-[a-z][a-z0-9-]{0,31}$")
 #: What a style sheet that only styles never holds: an at-rule (``@import``), an escape (which
 #: can spell any of these), or a function (``url()``).
 _STYLE_REFUSED = ("@", "\\", "(")
-#: The queue's own answer to whether a drawing's record is released, ``released(run_dir, part,
-#: record_sha256)``, read from the run's queue alone; ``None`` in a version whose queue has no
-#: such function yet, where nothing is released.
-_QUEUE_RELEASED: Callable[[Path, str, str], object] | None = getattr(queue_module, "released", None)
-_SHA256 = re.compile(r"^[0-9a-f]{64}$")
-#: A queue item's id and a decision's word as a release file may claim them: short and plain.
-_ITEM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$")
-_DECISION = re.compile(r"^[a-z_]{1,32}$")
 
 
 class DrawingRefusedError(UIError):
@@ -320,25 +328,87 @@ def _sheet_state(
     return {**told, "state": "served", "reason": None}
 
 
+def _held_in_run(context: Context, run_dir: Path, relative: str) -> Path:
+    """The path ``relative`` of the run, as built from the run: never through a link.
+
+    For what a drawing is held to outside its own folder: the run's event log, its merged
+    modules, and its queue's two files.
+
+    Raises:
+        DrawingRefusedError: the path as built is not its own real path (a link, or a step that
+            leaves the folder it names).
+        PathRefusedError: the allowlist refuses it; said relative to the run.
+    """
+    built = run_dir.joinpath(*relative.split("/"))
+    try:
+        real = context.allowlist.resolve(built)
+    except PathRefusedError as exc:
+        raise PathRefusedError(str(exc), file=relative) from None
+    if real != built or os.path.islink(built):
+        msg = "a link among a run's records and merged modules is not followed"
+        raise DrawingRefusedError(msg, file=relative)
+    return built
+
+
+def _parts_now(context: Context, run_dir: Path) -> RunParts | str:
+    """The parts the run's merged modules hold now, or why they cannot be read.
+
+    The drawings package's own reader of a run's parts: the module directories the event log
+    plans and then merges, in the run's integration tree. The log and that tree are held to the
+    allowlist first; the reader follows no link below them, and every file it opens is opened
+    under the request's guard. A log or a tree that is a link inside the run, or that is not
+    there or does not read, is a reason and no part is known.
+
+    Raises:
+        PathRefusedError: the allowlist refuses the log or the tree (a link out of the roots, or
+            to what nothing may read): the request is refused, as on every route that reads it.
+    """
+    try:
+        _held_in_run(context, run_dir, EVENTS)
+        _held_in_run(context, run_dir, "/".join(INTEGRATION))
+        return read_run(run_dir)
+    except (DrawingRefusedError, RunError) as exc:
+        return f"the run's parts could not be read: {exc}"
+
+
+def _part_now(parts: RunParts | str, part: str) -> tuple[str | None, str]:
+    """Where ``part``'s current record lies, relative to the run; or none, and why there is none."""
+    if isinstance(parts, str):
+        return None, parts
+    name = f"{part}.result.json"
+    found = next((p for p in parts.parts if p.name == part), None)
+    if found is not None:
+        return "/".join((*INTEGRATION, found.module, name)), ""
+    for left in parts.not_drawn:
+        if left.file is not None and left.file.rpartition("/")[2] == name:
+            return None, f"the part's record in the run's merged modules is not read: {left.reason}"
+    why = "no merged module of the run holds a part of this name now"
+    # A module the reader could not look into may be the one that holds it: said with its reason.
+    unread = [f"{left.module}: {left.reason}" for left in parts.not_drawn if left.file is None]
+    return None, "; ".join((why, *unread))
+
+
 def _checked(
     context: Context,
     run_dir: Path,
     part: str,
     record: Any,  # noqa: ANN401 - the record, of whichever layout
+    parts: RunParts | str,
 ) -> tuple[list[dict[str, str]] | None, dict[str, Any]]:
-    """The checker's verdict lines and the stale state, from the part's record beside the drawing.
+    """The checker's verdict lines and the stale state, against the part as it lies now.
 
-    With no part's record in the folder, or one that cannot be read, the checks are not run and
-    the state is ``unknown``: nothing here says what the part is now.
+    The part's current record is the one in the run's merged module (``parts``), never a copy
+    beside the drawing. Where the run's parts cannot be read, no merged module holds the part,
+    or its record cannot be read, the checks are not run and the state is ``unknown`` with the
+    reason: nothing here says what the part is now.
     """
     made_from = str(record.geometry_hash)
     unknown: dict[str, Any] = {"state": "unknown", "made_from": made_from, "part_now": None}
-    name = f"{part}.result.json"
+    where, why_none = _part_now(parts, part)
+    if where is None:
+        return None, {**unknown, "reason": why_none}
     try:
-        path = _held(context, run_dir, part, name)
-        if not path.is_file():
-            why = f"the part's record ({name}) is not in the drawing's folder"
-            return None, {**unknown, "reason": why}
+        path = _held_in_run(context, run_dir, where)
         # Every file the checker opens is held first: it reads beside the record, by name.
         for named in (record.files.svg, record.files.projection):
             _held(context, run_dir, part, str(named.file))
@@ -371,82 +441,76 @@ def _checked(
     }
 
 
-def _released_by_queue(context: Context, run_dir: Path, part: str, record_sha256: str) -> bool:
-    """Whether the run's approval queue holds a person's approval releasing exactly this record.
+def _standing(
+    context: Context, run_dir: Path, part: str, record_sha256: str
+) -> tuple[ReleaseState, ReleaseClaim | None]:
+    """What the run's queue says of this record, and what a release file beside it claims.
 
-    The one place a release is believed, and the answer is the queue's own function's
-    (:data:`_QUEUE_RELEASED`): an approve, in the decisions record only the queue's decision
-    function writes, bound to the item that binds this part and the sha256 of the drawing's
-    record as it lies now. A queue of a version without that function, a queue that does not
-    read, and any answer that is not exactly a release, release nothing: a file in the run's
-    folder is never taken at its word.
+    The file is read only as a claim, handed to the queue's own function with the sha256 of the
+    drawing's record as it lies now: one the queue does not bear out is a mismatch there. A
+    release file that is a link, or is not one of the layout the release command writes, is a
+    mismatch too, and the queue is not asked what it would otherwise say: a folder that holds
+    such a file is not one to read a release from.
+
+    Raises:
+        OrchestratorError: the run's queue cannot be read.
+        DrawingRefusedError: a file of the run's queue is a link.
+        PathRefusedError: the allowlist refuses a file of the run's queue.
     """
-    del context
-    if _QUEUE_RELEASED is None:
-        return False
+    for held in (QUEUE_NAME, DECISIONS_NAME):
+        _held_in_run(context, run_dir, held)
+    name = release_name(part)
+    claimed: ReleaseClaim | None = None
     try:
-        standing = _QUEUE_RELEASED(run_dir, part, record_sha256)
-    except OrchestratorError:
-        return False
-    return getattr(standing, "released", False) is True
+        path = _held(context, run_dir, part, name)
+        if os.path.lexists(path):
+            item_id, sha256 = claim_of(read_release(path))
+            claimed = ReleaseClaim(item_id=item_id, record_sha256=sha256)
+    except GuardRefusedError:
+        raise
+    except (UIError, RecordError) as exc:
+        why = f"the release file beside the record is not read: {exc}"
+        return ReleaseState("mismatch", why), None
+    return released(run_dir, part, record_sha256, claimed=claimed), claimed
 
 
 def _release(context: Context, run_dir: Path, part: str, record_sha256: str) -> dict[str, Any]:
-    """Whether the drawing is released, by the queue's word, and what the file beside it claims.
+    """Whether the drawing is released, in the queue's own standing and sentence.
 
-    ``<part>.release.json`` is a file in the run's folder, which whoever can write the folder
-    can write. It is read only to say what it claims and which queue item it names; it never
-    makes a drawing released. A file that claims an approval of this record which the queue
-    does not hold is said to be exactly that, as its own state.
+    The one place a release is believed: ``released`` only where the queue's function answers
+    exactly that for this part and these bytes, which it does only for an approve, in the
+    decisions record only the queue's decision function writes, bound to the item that binds
+    them. ``item`` and ``decision`` are the queue's item for these bytes and the verb decided on
+    it, where the queue holds one; ``claimed_item`` is what a release file beside the drawing
+    names, shown apart, since whoever can write the folder can write it. A queue that does not
+    read releases nothing.
+
+    Raises:
+        DrawingRefusedError: a file of the run's queue is a link.
+        PathRefusedError: the allowlist refuses a file of the run's queue.
     """
-    released = _released_by_queue(context, run_dir, part, record_sha256)
-    told: dict[str, Any] = {
-        "state": "released" if released else "none",
-        "item": None,
-        "decision": None,
-        "reason": None,
-    }
-    name = f"{part}.release.json"
-    where = _relative(part, name)
     try:
-        path = _held(context, run_dir, part, name)
-        if not path.exists():
-            return told
-        data = json.loads(_read(path, MAX_RELEASE_BYTES, where))
+        state, claimed = _standing(context, run_dir, part, record_sha256)
     except GuardRefusedError:
         raise
-    except (UIError, ValueError) as exc:
-        if released:
-            return told
-        return {**told, "state": "unreadable", "reason": f"{where} could not be read: {exc}"}
-    signed = data.get("record_sha256") if isinstance(data, dict) else None
-    item = data.get("item") if isinstance(data, dict) else None
-    decision = data.get("decision") if isinstance(data, dict) else None
-    if (
-        not isinstance(signed, str)
-        or _SHA256.fullmatch(signed) is None
-        or not isinstance(item, str)
-        or _ITEM.fullmatch(item) is None
-        or not isinstance(decision, str)
-        or _DECISION.fullmatch(decision) is None
-    ):
-        if released:
-            return told
-        why = f"{where} does not name a record's sha256, an item and a decision"
-        return {**told, "state": "unreadable", "reason": why}
-    told = {**told, "item": item, "decision": decision, "record_sha256": signed}
-    if released:
-        return told
-    if signed != record_sha256:
-        why = "the release file names another record than the one in the folder now"
-        return {**told, "state": "other_record", "reason": why}
-    if decision != RELEASING_DECISION:
-        return {**told, "state": "not_released", "reason": "the decision is not an approval"}
-    why = (
-        "the release file does not match the queue: it claims an approval of this record, and "
-        "the approval queue holds no such decision"
-    )
-    return {**told, "state": "unconfirmed", "reason": why}
+    except OrchestratorError:
+        return {
+            "state": QUEUE_UNREAD,
+            "item": None,
+            "decision": None,
+            "claimed_item": None,
+            "reason": "the run's approval queue could not be read, so nothing is released",
+        }
+    signed = state.sign_off
+    decided = None if signed is None else signed.decision
+    return {
+        # The queue's own word; of its standings only "released" is a release.
+        "state": state.standing,
+        "item": None if signed is None else signed.item_id,
+        "decision": None if decided is None else decided.verb,
+        "claimed_item": None if claimed is None else claimed.item_id,
+        "reason": state.why,
+    }
 
 
 def _why_not_for_manufacture(
@@ -458,7 +522,7 @@ def _why_not_for_manufacture(
 ) -> list[str]:
     """Every reason the drawing is not for manufacture; none only when nothing stands against it."""
     why: list[str] = []
-    if release["state"] != "released":
+    if release["state"] != RELEASED:
         why.append("no person has released it")
     if stale["state"] == "stale":
         why.append("it is stale: the part changed after it was made")
@@ -473,8 +537,8 @@ def _why_not_for_manufacture(
     return why
 
 
-def _shown(context: Context, run_dir: Path, part: str) -> dict[str, Any]:
-    """Everything the routes say about one part's drawing.
+def _shown(context: Context, run_dir: Path, part: str, parts: RunParts | str) -> dict[str, Any]:
+    """Everything the routes say about one part's drawing; ``parts`` is the run's parts now.
 
     Raises:
         NotFoundError: the run has no drawing of that part.
@@ -496,7 +560,7 @@ def _shown(context: Context, run_dir: Path, part: str) -> dict[str, Any]:
     dumped: dict[str, Any] = record.model_dump(mode="json", by_alias=True)
     fields = dict(record.title_block)
     ordered = [*(f for f in TITLE_FIELDS if f in fields), *sorted(set(fields) - set(TITLE_FIELDS))]
-    lines, stale = _checked(context, run_dir, part, record)
+    lines, stale = _checked(context, run_dir, part, record, parts)
     sheet = _sheet_state(context, run_dir, part, record.files.svg)
     release = _release(context, run_dir, part, record_sha256)
     why = _why_not_for_manufacture(dumped.get("schema"), lines, stale, sheet, release)
@@ -516,10 +580,10 @@ def _shown(context: Context, run_dir: Path, part: str) -> dict[str, Any]:
     }
 
 
-def _row(context: Context, run_dir: Path, part: str) -> dict[str, Any]:
+def _row(context: Context, run_dir: Path, part: str, parts: RunParts | str) -> dict[str, Any]:
     """One part's line of the listing, or the reason its drawing could not be read."""
     try:
-        shown = _shown(context, run_dir, part)
+        shown = _shown(context, run_dir, part, parts)
     except GuardRefusedError:
         raise
     except UIError as exc:
@@ -569,8 +633,10 @@ def listing(context: Context, params: Mapping[str, str]) -> Response:
                 and entry.is_dir(follow_symlinks=False)
             )
     kept = [p for p in parts if (folder / p / f"{p}.drawing.json").is_file()]
+    # The run's parts are read once for the whole listing, and only where there is a drawing.
+    now = _parts_now(context, run_dir) if kept else ""
     return json_response(
-        {"folder": DRAWINGS_DIR, "drawings": [_row(context, run_dir, part) for part in kept]}
+        {"folder": DRAWINGS_DIR, "drawings": [_row(context, run_dir, p, now) for p in kept]}
     )
 
 
@@ -583,7 +649,9 @@ def drawing(context: Context, params: Mapping[str, str]) -> Response:
         PathRefusedError: the allowlist refuses the folder or the record.
     """
     run_dir = run_dir_of(context, params)
-    return json_response(_shown(context, run_dir, params["part"]))
+    part = params["part"]
+    _folder(context, run_dir, part)
+    return json_response(_shown(context, run_dir, part, _parts_now(context, run_dir)))
 
 
 def svg(context: Context, params: Mapping[str, str]) -> Response:

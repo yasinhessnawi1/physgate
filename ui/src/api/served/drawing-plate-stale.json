@@ -202,10 +202,11 @@
   "record_file": "drawings/plate/plate.drawing.json",
   "record_sha256": "fa7ca1b6b1552c9c474864a11693ec0d7e03b2a0df636cf36c9528160cdd5d1d",
   "release": {
+    "claimed_item": null,
     "decision": null,
     "item": null,
-    "reason": null,
-    "state": "none"
+    "reason": "the queue holds no release item for this part",
+    "state": "no_item"
   },
   "sheet": {
     "file": "plate.svg",

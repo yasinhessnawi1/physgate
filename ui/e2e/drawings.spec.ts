@@ -9,15 +9,17 @@ import { cspViolations, hitAreasShort, idsLeading, THEMES, watch, type Watch } f
  * both widths the screen passes axe, scrolls nowhere sideways, leads its rows and headings with
  * words, draws the sheet as an image whose lines are stroked, offers nothing that decides, asks
  * the server only for the run's routes and its drawings routes, and makes no outbound request.
- * Then each fixture run shows its own case: a part that changed (stale), a release file the
- * queue holds no approval for, and four drawing files a browser must never be handed, each
- * sealed again by its record, which the server refuses and the screen does not draw.
+ * Then each fixture run shows its own case: a part that changed in the run's merged module after
+ * its drawing was made (stale), a release file the queue holds no approval for, and four drawing
+ * files a browser must never be handed, each sealed again by its record, which the server
+ * refuses and the screen does not draw.
  */
 
 const WIDTHS = [1440, 1280] as const;
-const AS_MADE = "drive-on";
+/** A run that merged its module, where the part lies as the drawing was made from it. */
+const AS_MADE = "drive-off";
 const STALE = "drive-observe";
-const FORGED = "drive-off";
+const FORGED = "drive-on";
 /** The run whose drawing file holds each thing, and what the server says it holds. */
 const HOSTILE: readonly (readonly [string, string, RegExp])[] = [
   ["a script", "run-on", /it holds the element script/],

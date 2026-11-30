@@ -145,6 +145,11 @@ ALLOWED_MODULES = {
     # package's command or its kernel module, which start the CAD kernel's interpreter.
     "physgate.build.drawings.record",
     "physgate.build.drawings.check",
+    # The reader of a run's parts as they lie now in its merged modules, which a drawing is held
+    # to for stale, and the reader of a release file, whose claim is handed to the queue. Both
+    # read files; the server calls neither module's writer, and a read route can write nothing.
+    "physgate.build.drawings.stale",
+    "physgate.build.drawings.release",
     # The XML parser, to hold a run's SVG to plain shapes and text before a browser is handed
     # it. It fetches nothing: a file that declares a document type or an entity is refused
     # before it is parsed.
@@ -207,11 +212,14 @@ def test_the_fence_reaches_the_module_of_every_route_the_root_registers() -> Non
 
 def test_the_drawings_routes_import_the_reader_and_the_checker_and_never_the_kernel() -> None:
     """The drawings package's command and kernel start a process; the server names neither."""
-    assert {"physgate.build.drawings.record", "physgate.build.drawings.check"} <= ALLOWED_MODULES
-    assert not {m for m in ALLOWED_MODULES if m.startswith("physgate.build")} - {
+    readers = {
         "physgate.build.drawings.record",
         "physgate.build.drawings.check",
+        "physgate.build.drawings.stale",
+        "physgate.build.drawings.release",
     }
+    assert readers <= ALLOWED_MODULES
+    assert not {m for m in ALLOWED_MODULES if m.startswith("physgate.build")} - readers
     planted = PACKAGE / "drawings.py"
     assert _problems(planted) == []
     source = planted.read_text()

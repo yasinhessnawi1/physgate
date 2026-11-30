@@ -55,7 +55,8 @@ export const DRAWINGS_COPY = {
   openItem: "Open the queue item",
   forgedTitle: "The release file does not match the queue",
   forgedBody:
-    "A file beside this drawing claims a person approved it, and the approval queue holds no such decision. The drawing is not released.",
+    "A file beside this drawing claims a person approved it, and the approval queue does not bear that out: it holds no such decision for this drawing as it is now, or the file could not be read. The drawing is not released.",
+  inQueue: "What the queue holds",
   claimed: "What the release file claims",
   decidedInQueue: "A drawing is released by a person's decision in the Queue, never here.",
   item: "Queue item",
@@ -117,15 +118,21 @@ export function staleWord(state: string): string {
   return spaced(state);
 }
 
-/** The release's state in words. Only ``released`` reads as a release. */
+/**
+ * The release's state in words: the approval queue's own standing for the drawing as it is now.
+ * Only ``released`` reads as a release.
+ */
 export function releaseWords(state: string): string {
   const known: Readonly<Record<string, string>> = {
-    none: "Not released: the queue holds no approval of it",
+    no_item: "Not released: the queue holds no release item for this drawing",
+    open: "Not released: its release item is open in the queue, and no person has decided it",
+    rejected: "Not released: a person rejected it in the queue",
+    not_bound: "Not released: the decision in the queue is not an approval of the item as shown",
+    stale_item:
+      "Not released: the queue's release items are for an earlier version of this drawing",
+    mismatch: "Not released: the release file does not match the queue",
+    queue_unread: "Not released: the run's queue could not be read",
     released: "Released by a person's approval in the queue",
-    not_released: "Not released: the decision was not an approval",
-    other_record: "Not released: the release file is for another version of this drawing",
-    unreadable: "Not released: the release file could not be read",
-    unconfirmed: "Not released: the release file does not match the queue",
   };
   return known[state] ?? `Not released: ${spaced(state).toLowerCase()}`;
 }

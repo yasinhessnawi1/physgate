@@ -249,14 +249,14 @@ function Release({ drawing, run }: { readonly drawing: DrawingDetail; readonly r
         </State>
       </header>
       <p className="pg-drawing-line">{releaseWords(release.state)}.</p>
-      {release.state === "unconfirmed" && (
+      {release.state === "mismatch" && (
         <StateBanner kind="error" title={DRAWINGS_COPY.forgedTitle}>
           {DRAWINGS_COPY.forgedBody}
         </StateBanner>
       )}
       {release.reason !== null && <p className="pg-panel-note">{release.reason}.</p>}
       {(release.item !== null || release.decision !== null) && (
-        <p className="pg-label">{DRAWINGS_COPY.claimed}</p>
+        <p className="pg-label">{DRAWINGS_COPY.inQueue}</p>
       )}
       {(release.item !== null || release.decision !== null) && (
         <Facts
@@ -272,6 +272,17 @@ function Release({ drawing, run }: { readonly drawing: DrawingDetail; readonly r
             ...(release.decision === null
               ? []
               : [[DRAWINGS_COPY.decision, spaced(release.decision)] as const]),
+          ]}
+        />
+      )}
+      {release.claimedItem !== null && <p className="pg-label">{DRAWINGS_COPY.claimed}</p>}
+      {release.claimedItem !== null && (
+        <Facts
+          facts={[
+            [
+              DRAWINGS_COPY.item,
+              <Id key="claimed" value={release.claimedItem} copy={false} />,
+            ] as const,
           ]}
         />
       )}

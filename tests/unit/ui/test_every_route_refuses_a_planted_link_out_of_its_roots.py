@@ -77,10 +77,14 @@ def _routes_reading(planted: str, session: str) -> list[str]:
             f"{run}/graph/history/{NODE}",
             f"{run}/queue",
             f"{run}/queue/items/0",
+            # A run's drawings are held to its parts as they lie now, found from the log.
+            f"{run}/drawings",
+            f"{run}/{DRAWING}",
         ],
         "ledger.jsonl": [f"{run}/ledger"],
-        "queue.jsonl": [f"{run}/queue", f"{run}/queue/items/0"],
-        "queue_decisions.jsonl": [f"{run}/queue", f"{run}/queue/items/0"],
+        # One drawing is held to the queue's two files for its release.
+        "queue.jsonl": [f"{run}/queue", f"{run}/queue/items/0", f"{run}/{DRAWING}"],
+        "queue_decisions.jsonl": [f"{run}/queue", f"{run}/queue/items/0", f"{run}/{DRAWING}"],
         "store/journal.jsonl": [
             f"{run}/graph",
             f"{run}/graph/at/1",

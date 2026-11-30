@@ -3,9 +3,10 @@
  * The Drawings screen over the answers the server's drawings routes send.
  *
  * The files in ``api/served/drawing*.json`` are those routes' own answers for the committed
- * chassis plate's drawing planted in a run: as made, with the part's hash moved (stale), with an
- * SVG that holds a script (its sheet refused), and with a release file beside it that the queue
- * holds no approval for. A later
+ * chassis plate's drawing planted in a finished run: as made, with the part changed in the run's
+ * merged module after the drawing was made (stale), with an SVG that holds a script (its sheet
+ * refused), with a release file beside it that the queue holds no approval for, and with a
+ * person's approve of its release item in the run's queue (released). A later
  * record layout's answer is one of them with fields added here, since no such record is written
  * yet. The screen is mounted over a stand-in ``fetch`` that answers exactly those.
  */
@@ -18,12 +19,18 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { drawingDetail, drawingsListing, PART_PATTERN, sheetRoute } from "../../api/drawings";
+import { queueListing } from "../../api/queue";
+import released from "../../api/served/drawing-plate-released.json";
+import releaseApproved from "../../api/served/drawing-release-queue-approved.json";
+import releaseOpen from "../../api/served/drawing-release-queue-open.json";
 import refusedSheet from "../../api/served/drawing-plate-sheet-refused.json";
 import signed from "../../api/served/drawing-plate-signed.json";
 import stale from "../../api/served/drawing-plate-stale.json";
 import plate from "../../api/served/drawing-plate.json";
 import listing from "../../api/served/drawings-listing.json";
+import { bannedIn, FINDING_VERDICT, queueHeadline, SOURCE_WORDS } from "../../words/queue";
 import Drawings from "./Drawings";
+import { CHECK_NAMES, releaseWord, releaseWords } from "./words";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -112,7 +119,7 @@ const section = (host: Element, label: string): Element | null =>
   host.querySelector(`section[aria-label="${label}"]`);
 
 /** A later record layout's answer: the served one with fields this module has no name for. */
-function laterLayout(from: unknown = signed): Record<string, unknown> {
+function laterLayout(from: unknown = released): Record<string, unknown> {
   const answer = copy(from) as Record<string, unknown> & { record: Record<string, unknown> };
   // The second layout's four fields, shaped as that layout's record writes them.
   answer.record.schema = 2;
@@ -158,11 +165,50 @@ function laterLayout(from: unknown = signed): Record<string, unknown> {
   answer.record.pmi = null;
   // What the server sends once the queue holds the approval: only the server says so.
   (answer.release as Record<string, unknown>).state = "released";
-  (answer.release as Record<string, unknown>).reason = null;
   answer.not_for_manufacture = false;
   answer.why_not_for_manufacture = [];
   return answer;
 }
+
+describe("a drawing's release item, as the queue route sends it, is read by the Queue's reader", () => {
+  // The queue route's own answers over a finished run whose queue lists the plate's release
+  // item: open, and after a person's approve of it.
+  it("the open item is read with the kind it is, though it links no transcript", () => {
+    const { open, decided } = queueListing(releaseOpen);
+    expect(decided).toEqual([]);
+    expect(open.map((item) => item.source)).toEqual(["drawing_release"]);
+    const [item] = open;
+    // The item the drawing's own answer names once it is approved: one id for these bytes.
+    expect(item?.itemId).toBe(released.release.item);
+    expect(item?.trajectories).toEqual([]);
+    // A decision on it is recorded and changes nothing in the run, whichever the verb.
+    expect(item?.consequence?.onApprove).toBe("record_only");
+    expect(item?.consequence?.onReject).toBe("record_only");
+    expect(item?.consequence?.whyRecordOnly).toBe("source");
+  });
+
+  it("the approved item is read as decided, with nothing left open", () => {
+    const { open, decided } = queueListing(releaseApproved);
+    expect(open).toEqual([]);
+    expect(decided.map((d) => [d.itemId, d.decision])).toEqual([
+      [released.release.item, "approve"],
+    ]);
+  });
+
+  it("the item is named in words that say what each verb binds and promise nothing of the run", () => {
+    const words = SOURCE_WORDS.drawing_release;
+    expect(words.kind).toBe("A drawing to sign off");
+    expect(words.why).toContain("bound to the drawing's record by the sha256 it shows");
+    expect(words.why).toContain("approving signs off exactly those bytes");
+    expect(words.why).toContain("rejecting is final for them");
+    expect(words.why).toContain("no decision changes anything in it");
+    expect(bannedIn(`${words.kind} ${words.why}`)).toEqual([]);
+    expect(FINDING_VERDICT.drawing_release).toBeNull();
+    expect(queueHeadline({ source: "drawing_release", decisionRequired: "x" })).toBe(
+      "A drawing to sign off",
+    );
+  });
+});
 
 describe("the answers are read as the routes send them", () => {
   it("the listing names the plate's drawing with its states", () => {
@@ -174,7 +220,7 @@ describe("the answers are read as the routes send them", () => {
         stale: "current",
         checks: { passes: 5, fails: 0, stale: 0 },
         sheet: "served",
-        release: "none",
+        release: "no_item",
         notForManufacture: true,
       },
     ]);
@@ -300,7 +346,13 @@ describe("the screen shows one drawing, read only", () => {
     expect(text(head)).toContain("Not for manufacture");
     expect(text(host.querySelector(".pg-drawing-why"))).toContain("no person has released it");
     const release = section(host, "Release");
-    expect(text(release)).toContain("Not released: the queue holds no approval of it");
+    expect(text(release)).toContain(
+      "Not released: the queue holds no release item for this drawing",
+    );
+    // The queue's own sentence for the standing is shown with it.
+    expect(text(release)).toContain("the queue holds no release item for this part.");
+    expect(text(release)).not.toContain("What the queue holds");
+    expect(text(release)).not.toContain("What the release file claims");
     const link = release?.querySelector("a");
     expect(link?.getAttribute("href")).toBe("#/collaboration/approval-queue?run=0%2Frun-7");
     expect(text(link ?? null)).toBe("Open the Queue");
@@ -355,15 +407,104 @@ describe("the screen shows one drawing, read only", () => {
     expect(text(alert ?? null)).toContain("The release file does not match the queue");
     expect(text(alert ?? null)).toContain("The drawing is not released.");
     expect(text(release)).not.toMatch(/Released by/);
-    // What the file claims is shown as a claim, with the item it names to look for in the Queue.
+    // What the file claims is shown as a claim, apart from what the queue holds: here nothing,
+    // so the link opens the Queue and names no item the queue does not hold.
+    expect(signed.release.state).toBe("mismatch");
     expect(text(release)).toContain("What the release file claims");
-    expect(text(release)).toContain("Q-0007");
+    expect(text(release)).toContain(signed.release.claimed_item);
+    expect(text(release)).not.toContain("What the queue holds");
     expect(release?.querySelector("a")?.getAttribute("href")).toBe(
-      "#/collaboration/approval-queue?run=0%2Frun-7&item=Q-0007",
+      "#/collaboration/approval-queue?run=0%2Frun-7",
     );
     expect(text(host.querySelector(".pg-drawing-head"))).toContain("Not for manufacture");
     expect(text(host.querySelector(".pg-drawing-head"))).not.toContain("Released");
     expect(text(host.querySelector(".pg-drawing-why"))).toContain("no person has released it");
+  });
+
+  it("a person's approve in the queue is shown as the release, with the queue's item and decision", async () => {
+    // The route's answer over a run whose queue holds an approve of this drawing's release
+    // item, with the release command's file beside the drawing.
+    expect(released.release.state).toBe("released");
+    serve(released);
+    const host = await mount();
+    const release = section(host, "Release");
+    expect(text(release)).toContain("Released by a person's approval in the queue");
+    expect(text(release)).toContain("an approve is bound to the item that binds this record.");
+    expect(release?.querySelector('[role="alert"]')).toBeNull();
+    expect(text(release)).toContain("What the queue holds");
+    expect(text(release)).toContain(released.release.item);
+    expect(text(release)).toContain("Approve");
+    const link = release?.querySelector("a");
+    expect(link?.getAttribute("href")).toBe(
+      `#/collaboration/approval-queue?run=0%2Frun-7&item=${released.release.item}`,
+    );
+    expect(text(link ?? null)).toBe("Open the queue item");
+    // Of the first record layout, it carries no tolerance: released, it keeps its label.
+    expect(text(host.querySelector(".pg-drawing-head"))).toContain("Not for manufacture");
+    const why = text(host.querySelector(".pg-drawing-why"));
+    expect(why).toContain("it carries no tolerance, fit or datum");
+    expect(why).not.toContain("no person has released it");
+  });
+
+  it("every standing of the queue's but released reads as not released, in its own words", async () => {
+    const standings = [
+      "no_item",
+      "open",
+      "rejected",
+      "not_bound",
+      "stale_item",
+      "mismatch",
+      "queue_unread",
+    ];
+    const said = standings.map((state) => releaseWords(state));
+    expect(new Set(said).size).toBe(standings.length);
+    for (const [i, state] of standings.entries()) {
+      expect(said[i], state).toMatch(/^Not released: /);
+      // Each has words of its own, not the word as written.
+      expect(said[i], state).not.toBe(`Not released: ${state.replaceAll("_", " ")}`);
+      expect(releaseWord(state), state).toBe("Not released");
+    }
+    expect(releaseWords("released")).not.toMatch(/Not released/);
+    const answer = copy(released) as unknown as {
+      release: { state: string; reason: string };
+      not_for_manufacture: boolean;
+      why_not_for_manufacture: string[];
+    };
+    answer.release = {
+      ...answer.release,
+      state: "rejected",
+      reason: "the release item was rejected",
+    };
+    answer.why_not_for_manufacture = ["no person has released it"];
+    serve(answer);
+    const release = section(await mount(), "Release");
+    expect(text(release)).toContain("Not released: a person rejected it in the queue");
+    expect(text(release)).toContain("the release item was rejected.");
+    expect(text(release)).not.toMatch(/Released by/);
+  });
+
+  it("the lines a later layout's checker adds are named in plain words", async () => {
+    const answer = copy(plate) as unknown as {
+      checks: { check: string; verdict: string; message: string }[];
+    };
+    const added = ["datum", "holes", "fits", "pmi"];
+    answer.checks = [
+      ...answer.checks,
+      ...added.map((check) => ({ check, verdict: "passes", message: "as recorded" })),
+    ];
+    serve(answer);
+    const host = await mount();
+    const names = [...(section(host, "Checks")?.querySelectorAll("tbody th") ?? [])].map((th) =>
+      text(th),
+    );
+    expect(names.slice(-4)).toEqual([
+      "The datum is the one the part gives",
+      "Every hole is placed and toleranced",
+      "Every fit is the table's",
+      "The exchange file carries what the record says",
+    ]);
+    // Words of their own: none is the line's name as written.
+    for (const check of added) expect(CHECK_NAMES[check]?.toLowerCase(), check).not.toBe(check);
   });
 
   it("a later layout's drawing the server calls released drops the label and shows its added fields", async () => {

@@ -1,15 +1,20 @@
 """A run's drawings are read from its drawings folder alone, and its SVG is served only inert.
 
 The drawing here is a real one: the committed chassis plate's, as ``physgate drawing make``
-composed it, copied into a run's ``drawings/plate`` folder. The routes are asked over a live
-server on loopback, so every row reads the answer a page would get, headers included.
+composed it, copied into a run's ``drawings/plate`` folder. The run is one the real loop drove
+to its end over stand-in sessions, with the plate's record in its merged module. The routes are
+asked over a live server on loopback, so every row reads the answer a page would get, headers
+included.
 
-Three things are held. What is shown is the drawings package's own reading: its record, its
-checker's lines, stale when the part's hash moved. Nothing is read outside the part's folder:
-not through a link, not by a name with a separator, and no file that is not the bytes the record
-names. And the SVG, a file a run produced, is served only when it is a plain drawing: each
-hostile file below is sealed again by its record first, so the digest passes and it is the
-vocabulary check alone that refuses it; with that check taken out, the same file is served.
+Five things are held. What is shown is the drawings package's own reading: its record and its
+checker's lines. Stale is read on every request from the part as it lies now in the run's merged
+module, never from a copy beside the drawing. A release is the run's approval queue's word, over
+real release items decided through the queue's own function: a file beside the drawing is a
+claim held to the queue. Of a drawing nothing is read outside the part's folder: not through a
+link, not by a name with a separator, and no file that is not the bytes the record names. And
+the SVG, a file a run produced, is served only when it is a plain drawing: each hostile file
+below is sealed again by its record first, so the digest passes and it is the vocabulary check
+alone that refuses it; with that check taken out, the same file is served.
 """
 
 from __future__ import annotations
@@ -25,9 +30,16 @@ from typing import Any
 import pytest
 from ui_drawings_rig import (
     FIXTURE,
+    MODULE,
     PART,
+    decide,
     edit_json,
+    finished_run,
+    merged_modules,
+    move_hash,
     plant_drawing,
+    plant_part,
+    raise_release,
     record_sha256,
     reseal_svg,
     write_release,
@@ -35,8 +47,17 @@ from ui_drawings_rig import (
 from ui_rig import RECORDER, Live, context_over, fake_ui, serving, write_run
 
 from physgate.build.drawings.check import check_drawing
-from physgate.build.drawings.record import TITLE_FIELDS, DrawingRecord, PartName, load_drawing
-from physgate.orchestrator.exceptions import QueueError
+from physgate.build.drawings.record import (
+    TITLE_FIELDS,
+    DrawingRecord,
+    DrawingRecordV2,
+    PartName,
+    load_drawing,
+)
+from physgate.build.drawings.release import read_release
+from physgate.orchestrator import drawing_release
+from physgate.orchestrator.queue import DECISIONS_NAME, QUEUE_NAME, ReleaseClaim
+from physgate.orchestrator.queue import released as queue_s_own
 from physgate.ui import drawings
 from physgate.ui.exceptions import GuardRefusedError
 from physgate.ui.routes import PARAMETERS
@@ -52,10 +73,10 @@ MARKER = b"HOSTILE-MARKER-7f3a"
 
 @pytest.fixture
 def run_dir(tmp_path: Path) -> Path:
-    """A run under ``tmp_path/root`` holding the plate's drawing."""
-    run = tmp_path / "root" / RUN
-    write_run(run, RUN)
+    """A finished run under ``tmp_path/root``: the plate in its merged module, and its drawing."""
+    run = finished_run(tmp_path / "root" / RUN)
     plant_drawing(run)
+    plant_part(run)
     return run
 
 
@@ -80,6 +101,15 @@ def _folder(run_dir: Path) -> Path:
     return run_dir / "drawings" / PART
 
 
+def _part_now(run_dir: Path) -> Path:
+    """The plate's record where the run keeps what it merged: the part as it lies now."""
+    return run_dir / "worktrees" / "_integration" / MODULE / "plate.result.json"
+
+
+def _opened(path: Path) -> list[str]:
+    return [p for p in RECORDER.opened if os.path.realpath(p) == os.path.realpath(path)]
+
+
 # -- what is shown is the drawings package's own reading -------------------------------------
 
 
@@ -100,7 +130,7 @@ def test_the_listing_names_each_part_with_its_state_and_a_run_with_none_lists_no
                 "stale": "current",
                 "checks": {"passes": 5, "fails": 0, "stale": 0},
                 "sheet": "served",
-                "release": "none",
+                "release": "no_item",
                 "not_for_manufacture": True,
             }
         ],
@@ -128,7 +158,7 @@ def test_one_drawing_is_its_record_as_read_and_the_checker_s_own_lines(
     assert shown["record"] == on_disk
     assert shown["record_sha256"] == record_sha256(folder)
     assert shown["record_file"] == "drawings/plate/plate.drawing.json"
-    findings = check_drawing(folder / "plate.drawing.json", folder / "plate.result.json")
+    findings = check_drawing(folder / "plate.drawing.json", _part_now(run_dir))
     assert shown["checks"] == [
         {"check": f.check, "verdict": f.verdict, "message": f.message} for f in findings
     ]
@@ -151,38 +181,228 @@ def test_one_drawing_is_its_record_as_read_and_the_checker_s_own_lines(
     }
 
 
-def test_a_drawing_whose_part_s_hash_moved_reads_stale_everywhere(
+# -- stale is read from the part as it lies now ------------------------------------------------
+
+
+def test_a_part_changed_in_its_module_after_the_drawing_was_made_reads_stale_on_the_next_request(
     run_dir: Path, live: Live
 ) -> None:
-    moved = "sha256:" + "ab" * 32
-
-    def change(part: dict[str, Any]) -> None:
-        part["geometry_hash"] = moved
-
-    edit_json(_folder(run_dir) / "plate.result.json", change)
+    """Nobody runs a command between the two requests: only the part's record changes."""
+    before = _json(live, f"{BASE}/{PART}")
+    assert before["stale"]["state"] == "current"
+    made_from = before["stale"]["made_from"]
+    beside = (_folder(run_dir) / "plate.result.json").read_bytes()
+    moved = move_hash(_part_now(run_dir))
     shown = _json(live, f"{BASE}/{PART}")
-    assert shown["stale"]["state"] == "stale"
-    assert shown["stale"]["part_now"] == moved
-    assert shown["stale"]["made_from"] != moved
-    assert [line["verdict"] for line in shown["checks"] if line["check"] == "part"] == ["stale"]
+    assert shown["stale"] == {
+        "state": "stale",
+        "made_from": made_from,
+        "part_now": moved,
+        "reason": None,
+    }
+    assert made_from != moved
+    (line,) = [line for line in shown["checks"] if line["check"] == "part"]
+    assert line["verdict"] == "stale"
+    assert made_from in line["message"] and moved in line["message"]
     assert "it is stale: the part changed after it was made" in shown["why_not_for_manufacture"]
     (row,) = _json(live, BASE)["drawings"]
     assert row["stale"] == "stale"
     assert row["checks"]["stale"] == 1
+    # The copy of the part's record kept beside the drawing still says what the part was.
+    assert (_folder(run_dir) / "plate.result.json").read_bytes() == beside
 
 
-def test_with_no_part_s_record_beside_it_a_drawing_is_never_said_to_be_current(
+def test_a_copy_of_the_part_s_record_beside_the_drawing_is_never_what_stale_is_read_from(
     run_dir: Path, live: Live
 ) -> None:
-    (_folder(run_dir) / "plate.result.json").unlink()
+    """A copy made at drawing time cannot show a later change, and a changed copy shows none."""
+    copy = _folder(run_dir) / "plate.result.json"
+    move_hash(copy)
+    with RECORDER.recording():
+        shown = _json(live, f"{BASE}/{PART}")
+        (row,) = _json(live, BASE)["drawings"]
+    assert shown["stale"]["state"] == "current"
+    assert shown["stale"]["part_now"] == shown["stale"]["made_from"]
+    assert [line["verdict"] for line in shown["checks"]] == ["passes"] * 5
+    assert row["stale"] == "current"
+    assert _opened(copy) == []
+    assert _opened(_part_now(run_dir)) != []
+    # And with no copy there at all, the drawing is as current as the part in the module says.
+    copy.unlink()
+    assert _json(live, f"{BASE}/{PART}")["stale"]["state"] == "current"
+
+
+def test_the_checks_are_run_against_the_part_s_current_record(
+    run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[Path, Path]] = []
+
+    def checked(record: Path, part: Path) -> object:
+        asked.append((record, part))
+        return check_drawing(record, part)
+
+    monkeypatch.setattr(drawings, "check_drawing", checked)
+    _json(live, f"{BASE}/{PART}")
+    assert asked == [(_folder(run_dir) / "plate.drawing.json", _part_now(run_dir))]
+
+
+def _gone(run_dir: Path) -> None:
+    _part_now(run_dir).unlink()
+
+
+def _not_json(run_dir: Path) -> None:
+    _part_now(run_dir).write_text("{not json\n")
+
+
+def _not_a_part_s(run_dir: Path) -> None:
+    def cut(part: dict[str, Any]) -> None:
+        del part["geometry_hash"]
+
+    edit_json(_part_now(run_dir), cut)
+
+
+def _another_part_s(run_dir: Path) -> None:
+    def rename(part: dict[str, Any]) -> None:
+        part["part"] = "bracket"
+
+    edit_json(_part_now(run_dir), rename)
+
+
+def _linked(run_dir: Path) -> None:
+    kept = _part_now(run_dir).rename(run_dir / "kept.result.json")
+    _part_now(run_dir).symlink_to(kept)
+
+
+def _no_merged_tree(run_dir: Path) -> None:
+    (run_dir / "worktrees").rename(run_dir / "moved-away")
+
+
+def _linked_tree(run_dir: Path) -> None:
+    tree = run_dir / "worktrees" / "_integration"
+    tree.symlink_to(tree.rename(run_dir / "kept-tree"), target_is_directory=True)
+
+
+def _linked_module(run_dir: Path) -> None:
+    module = _part_now(run_dir).parent
+    module.symlink_to(module.rename(run_dir / "kept-module"), target_is_directory=True)
+
+
+def _no_log(run_dir: Path) -> None:
+    (run_dir / "events.jsonl").unlink()
+
+
+def _log_linked_in_the_run(run_dir: Path) -> None:
+    log = run_dir / "events.jsonl"
+    log.symlink_to(log.rename(run_dir / "kept-events.jsonl"))
+
+
+def _never_merged(run_dir: Path) -> None:
+    log = run_dir / "events.jsonl"
+    kept = [line for line in log.read_text().splitlines() if json.loads(line)["kind"] != "merged"]
+    log.write_text("\n".join(kept) + "\n")
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (_gone, "no merged module of the run holds a part of this name now"),
+        (_not_json, "the result file is not JSON"),
+        (_not_a_part_s, "the part's record is not one the geometry helper writes"),
+        (_another_part_s, "the file is the record of part bracket"),
+        (_linked, "the result file is a link or no file"),
+        (_no_merged_tree, "the run holds no integration worktree"),
+        (_linked_tree, "a link among a run's records and merged modules is not followed"),
+        (_linked_module, "the module's directory is not a plain directory"),
+        (_no_log, "the run's event log is a link or no file"),
+        (_log_linked_in_the_run, "a link among a run's records and merged modules is not followed"),
+        (_never_merged, "no merged module of the run holds a part of this name now"),
+    ],
+    ids=lambda value: value.__name__.strip("_") if callable(value) else None,
+)
+def test_a_part_that_is_gone_or_cannot_be_read_is_never_said_to_be_current_and_the_reason_is_said(
+    run_dir: Path,
+    live: Live,
+    change: Any,  # noqa: ANN401 - a row's own edit
+    reason: str,
+) -> None:
+    """The copy of the part's record beside the drawing is there each time: it decides nothing."""
+    assert _json(live, f"{BASE}/{PART}")["stale"]["state"] == "current"
+    change(run_dir)
     shown = _json(live, f"{BASE}/{PART}")
     assert shown["checks"] is None
-    assert shown["stale"]["state"] == "unknown"
-    assert shown["stale"]["part_now"] is None
-    assert "plate.result.json" in shown["stale"]["reason"]
+    assert (shown["stale"]["state"], shown["stale"]["part_now"]) == ("unknown", None)
+    assert reason in shown["stale"]["reason"]
     assert "it has not been checked against the part" in shown["why_not_for_manufacture"]
+    assert shown["not_for_manufacture"] is True
     (row,) = _json(live, BASE)["drawings"]
     assert (row["stale"], row["checks"]) == ("unknown", None)
+    # The reason names files by their names, never by where the run lies on this machine.
+    assert str(run_dir.parent.parent) not in shown["stale"]["reason"]
+    assert os.path.realpath(run_dir.parent.parent) not in shown["stale"]["reason"]
+
+
+def test_a_part_two_merged_modules_hold_is_not_known_and_the_reason_is_said(
+    tmp_path: Path,
+) -> None:
+    run = finished_run(tmp_path / "root" / RUN, "s1", "s2")
+    assert merged_modules(run) == ["modules/s1", "modules/s2"]
+    plant_drawing(run)
+    plant_part(run, "modules/s2")
+    context = context_over(run.parent, ui_root=fake_ui(tmp_path / "checkout"))
+    with serving(context, ROUTES) as server:
+        # Found in the second module the run merged, whichever module that is.
+        assert _json(server, f"{BASE}/{PART}")["stale"]["state"] == "current"
+        plant_part(run, "modules/s1")
+        shown = _json(server, f"{BASE}/{PART}")
+    assert shown["stale"]["state"] == "unknown"
+    assert "two modules of the run hold a part of this name" in shown["stale"]["reason"]
+
+
+def test_a_part_s_record_linked_out_of_the_roots_is_not_followed_and_its_target_never_opened(
+    tmp_path: Path, run_dir: Path, live: Live
+) -> None:
+    outside = tmp_path / "outside.result.json"
+    outside.write_bytes(_part_now(run_dir).read_bytes())
+    _part_now(run_dir).unlink()
+    _part_now(run_dir).symlink_to(outside)
+    with RECORDER.recording():
+        shown = _json(live, f"{BASE}/{PART}")
+        _json(live, BASE)
+    assert shown["stale"]["state"] == "unknown"
+    assert _opened(outside) == []
+
+
+def test_a_run_s_event_log_linked_out_of_the_roots_refuses_the_request_and_is_never_opened(
+    tmp_path: Path, run_dir: Path, live: Live
+) -> None:
+    outside = tmp_path / "outside-events.jsonl"
+    (run_dir / "events.jsonl").rename(outside)
+    (run_dir / "events.jsonl").symlink_to(outside)
+    with RECORDER.recording():
+        answers = [_get(live, target) for target in (BASE, f"{BASE}/{PART}")]
+    assert [status for status, _, _ in answers] == [403, 403]
+    assert _opened(outside) == []
+
+
+def test_reading_a_run_s_drawings_writes_nothing_in_the_run(run_dir: Path, live: Live) -> None:
+    decide(run_dir, raise_release(run_dir), "approve")
+    drawing_release.release(run_dir, _folder(run_dir) / "plate.drawing.json")
+
+    def files() -> dict[str, bytes]:
+        return {
+            str(path.relative_to(run_dir)): path.read_bytes()
+            for path in sorted(run_dir.rglob("*"))
+            if path.is_file()
+        }
+
+    before = files()
+    assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "released"
+    move_hash(_part_now(run_dir))
+    changed = files()
+    assert _json(live, f"{BASE}/{PART}")["stale"]["state"] == "stale"
+    _json(live, BASE)
+    assert files() == changed
+    assert set(changed) == set(before)
 
 
 def test_a_record_that_cannot_be_read_is_refused_and_is_its_own_row_of_the_listing(
@@ -218,7 +438,7 @@ def test_a_field_a_later_record_layout_adds_reaches_the_answer(
     class Later:
         """The record as read, with what a later layout adds in what it dumps."""
 
-        def __init__(self, read: DrawingRecord) -> None:
+        def __init__(self, read: DrawingRecord | DrawingRecordV2) -> None:
             self._read = read
 
         def __getattr__(self, name: str) -> object:
@@ -238,11 +458,12 @@ def test_a_field_a_later_record_layout_adds_reaches_the_answer(
     # A drawing of a later layout, current, passing and released, is the one case nothing
     # stands against.
     assert shown["why_not_for_manufacture"] == ["no person has released it"]
-    # A release file alone changes nothing; the queue's word does.
+    # A release file alone changes nothing; a person's approve in the queue does.
     write_release(_folder(run_dir))
     forged = _json(live, f"{BASE}/{PART}")
-    assert (forged["release"]["state"], forged["not_for_manufacture"]) == ("unconfirmed", True)
-    monkeypatch.setattr(drawings, "_released_by_queue", lambda *asked: True)
+    assert (forged["release"]["state"], forged["not_for_manufacture"]) == ("mismatch", True)
+    (_folder(run_dir) / "plate.release.json").unlink()
+    decide(run_dir, raise_release(run_dir), "approve")
     released = _json(live, f"{BASE}/{PART}")
     assert released["release"]["state"] == "released"
     assert (released["not_for_manufacture"], released["why_not_for_manufacture"]) == (False, [])
@@ -251,128 +472,232 @@ def test_a_field_a_later_record_layout_adds_reaches_the_answer(
 # -- the release ---------------------------------------------------------------------------------
 
 
-def test_without_a_sign_off_a_drawing_is_not_released_and_not_for_manufacture(
+def _release(live: Live) -> dict[str, Any]:
+    shown = _json(live, f"{BASE}/{PART}")
+    released = shown["release"]["state"] == "released"
+    assert ("no person has released it" in shown["why_not_for_manufacture"]) is not released
+    (row,) = _json(live, BASE)["drawings"]
+    assert row["release"] == shown["release"]["state"]
+    assert shown["not_for_manufacture"] is True and row["not_for_manufacture"] is True
+    told: dict[str, Any] = shown["release"]
+    return told
+
+
+def test_with_no_release_item_a_drawing_is_not_released_and_the_queue_s_sentence_is_shown(
     live: Live,
 ) -> None:
-    shown = _json(live, f"{BASE}/{PART}")
-    assert shown["release"] == {"state": "none", "item": None, "decision": None, "reason": None}
-    assert shown["not_for_manufacture"] is True
-    assert "no person has released it" in shown["why_not_for_manufacture"]
+    assert _release(live) == {
+        "state": "no_item",
+        "item": None,
+        "decision": None,
+        "claimed_item": None,
+        "reason": "the queue holds no release item for this part",
+    }
 
 
-def test_a_release_file_the_queue_holds_no_approval_for_releases_nothing_and_is_said_to_be_forged(
+def test_an_open_release_item_releases_nothing_and_is_named(run_dir: Path, live: Live) -> None:
+    item = raise_release(run_dir)
+    assert _release(live) == {
+        "state": "open",
+        "item": item.item_id,
+        "decision": None,
+        "claimed_item": None,
+        "reason": "the release item is open: no person has decided it",
+    }
+
+
+def test_a_person_s_approve_in_the_queue_shows_the_drawing_released(
     run_dir: Path, live: Live
 ) -> None:
-    """Whoever can write the run's folder can write this file: it is never taken at its word."""
-    write_release(_folder(run_dir))
+    """With no file beside the drawing at all, and then with the one the release command writes."""
+    item = raise_release(run_dir)
+    decide(run_dir, item, "approve")
     shown = _json(live, f"{BASE}/{PART}")
-    assert shown["release"]["state"] == "unconfirmed"
-    assert "the release file does not match the queue" in shown["release"]["reason"]
-    assert (shown["release"]["item"], shown["release"]["decision"]) == ("Q-0007", "approve")
-    assert "no person has released it" in shown["why_not_for_manufacture"]
-    assert shown["not_for_manufacture"] is True
-    (row,) = _json(live, BASE)["drawings"]
-    assert (row["release"], row["not_for_manufacture"]) == ("unconfirmed", True)
-
-
-def test_only_the_queue_s_answer_releases_and_it_is_asked_about_the_record_as_it_lies_now(
-    run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Released with no file at all when the queue says so; and a drawing made again is not."""
-    folder = _folder(run_dir)
-    approved = record_sha256(folder)
-    asked: list[tuple[str, str]] = []
-
-    def queue(context: object, run: Path, part: str, sha256: str) -> bool:
-        asked.append((part, sha256))
-        return (run, part, sha256) == (run_dir, PART, approved)
-
-    monkeypatch.setattr(drawings, "_released_by_queue", queue)
-    shown = _json(live, f"{BASE}/{PART}")
-    assert shown["release"]["state"] == "released"
-    assert asked == [(PART, approved)]
-    assert "no person has released it" not in shown["why_not_for_manufacture"]
+    assert shown["release"] == {
+        "state": "released",
+        "item": item.item_id,
+        "decision": "approve",
+        "claimed_item": None,
+        "reason": "an approve is bound to the item that binds this record",
+    }
     # A drawing of the first record layout carries no tolerance: released, it is still not for
     # manufacture, and the answer says why.
     assert shown["why_not_for_manufacture"] == ["it carries no tolerance, fit or datum"]
+    assert _json(live, BASE)["drawings"][0]["release"] == "released"
+    drawing_release.release(run_dir, _folder(run_dir) / "plate.drawing.json")
+    copied = _json(live, f"{BASE}/{PART}")["release"]
+    assert (copied["state"], copied["item"], copied["claimed_item"]) == (
+        "released",
+        item.item_id,
+        item.item_id,
+    )
+
+
+def test_a_person_s_reject_in_the_queue_shows_the_drawing_not_released(
+    run_dir: Path, live: Live
+) -> None:
+    item = raise_release(run_dir)
+    decide(run_dir, item, "reject", "the hole spacing is not dimensioned")
+    assert _release(live) == {
+        "state": "rejected",
+        "item": item.item_id,
+        "decision": "reject",
+        "claimed_item": None,
+        "reason": "the release item was rejected",
+    }
+
+
+def test_a_forged_release_file_with_no_item_in_the_queue_never_shows_released(
+    run_dir: Path, live: Live
+) -> None:
+    """Whoever can write the run's folder can write this file: it is never taken at its word."""
+    forged = write_release(_folder(run_dir))
+    # It is a release file of the layout the release command writes, claiming these very bytes.
+    claim = read_release(forged)
+    assert (claim.record.sha256, claim.decision.verb) == (
+        record_sha256(_folder(run_dir)),
+        "approve",
+    )
+    told = _release(live)
+    assert told["state"] == "mismatch"
+    assert (told["item"], told["decision"]) == (None, None)
+    assert told["claimed_item"] == claim.item.item_id
+    assert "the release file names an item the queue does not hold" in told["reason"]
+
+
+def test_a_release_file_naming_another_item_is_a_mismatch_even_where_the_queue_approves(
+    run_dir: Path, live: Live
+) -> None:
+    """What the file says is handed to the queue as a claim, and the queue does not bear it out."""
+    item = raise_release(run_dir)
+    decide(run_dir, item, "approve")
+    assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "released"
+    write_release(
+        _folder(run_dir), item=item.item_id[:-1] + ("0" if item.item_id[-1] != "0" else "1")
+    )
+    told = _release(live)
+    assert told["state"] == "mismatch"
+    assert told["item"] == item.item_id != told["claimed_item"]
+
+
+def test_a_drawing_made_again_after_an_approve_is_not_released(run_dir: Path, live: Live) -> None:
+    """The approve is of the older record's bytes: the record as it lies now has others."""
+    folder = _folder(run_dir)
+    old = raise_release(run_dir)
+    decide(run_dir, old, "approve")
+    drawing_release.release(run_dir, folder / "plate.drawing.json")
+    approved = record_sha256(folder)
+    assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "released"
+    carried = (folder / "plate.release.json").read_bytes()
+    (folder / "plate.release.json").unlink()
 
     def again(record: dict[str, Any]) -> None:
         record["shown"] += " "
 
     edit_json(folder / "plate.drawing.json", again)
-    write_release(folder, record=approved)
-    regenerated = _json(live, f"{BASE}/{PART}")
-    assert asked[-1] == (PART, record_sha256(folder)) != (PART, approved)
-    assert regenerated["release"]["state"] == "other_record"
-    assert "no person has released it" in regenerated["why_not_for_manufacture"]
+    assert record_sha256(folder) != approved
+    told = _release(live)
+    assert (told["state"], told["item"], told["decision"]) == ("stale_item", None, None)
+    assert "the drawing was made again" in told["reason"]
+    # The release file of the older drawing, carried over, names the older item and bytes.
+    (folder / "plate.release.json").write_bytes(carried)
+    assert _release(live)["state"] == "mismatch"
+    # Its own item, once listed, is open; and only an approve of it releases the new record.
+    (folder / "plate.release.json").unlink()
+    new = raise_release(run_dir)
+    assert new.item_id != old.item_id
+    assert _release(live)["state"] == "open"
+    decide(run_dir, new, "approve")
+    assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "released"
 
 
-def test_a_run_whose_queue_holds_no_release_item_releases_nothing_whatever_a_file_says(
-    run_dir: Path, live: Live
+def test_the_queue_is_asked_about_this_part_these_bytes_and_what_the_file_claims(
+    run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """With the queue's function or without it: this run's queue holds no item at all."""
     folder = _folder(run_dir)
-    context = context_over(run_dir.parent, ui_root=fake_ui(run_dir.parent.parent / "other"))
-    assert drawings._released_by_queue(context, run_dir, PART, record_sha256(folder)) is False
-    for decision in ("approve", "reject", "choose"):
-        write_release(folder, decision=decision)
-        assert _json(live, f"{BASE}/{PART}")["release"]["state"] != "released"
+    asked: list[tuple[Path, str, str, ReleaseClaim | None]] = []
 
+    def released(
+        run: Path, part: str, sha256: str, *, claimed: ReleaseClaim | None = None
+    ) -> object:
+        asked.append((run, part, sha256, claimed))
+        return queue_s_own(run, part, sha256, claimed=claimed)
 
-class _Standing:
-    def __init__(self, released: object) -> None:
-        self.released = released
+    monkeypatch.setattr(drawings, "released", released)
+    _json(live, f"{BASE}/{PART}")
+    forged = read_release(write_release(folder))
+    _json(live, f"{BASE}/{PART}")
+    assert asked == [
+        (run_dir, PART, record_sha256(folder), None),
+        (
+            run_dir,
+            PART,
+            record_sha256(folder),
+            ReleaseClaim(item_id=forged.item.item_id, record_sha256=forged.record.sha256),
+        ),
+    ]
 
 
 @pytest.mark.parametrize(
-    ("answer", "released"),
+    "made",
     [
-        (_Standing(True), True),
-        (_Standing(False), False),
-        # Only exactly a release releases: not a truthy word, not an answer with no such field.
-        (_Standing("released"), False),
-        (_Standing(1), False),
-        (object(), False),
-        (None, False),
-        (QueueError("the queue holds a line the writer could not have written"), False),
+        lambda folder: (folder / "plate.release.json").write_text(
+            json.dumps(
+                {"record_sha256": record_sha256(folder), "item": "Q-0007", "decision": "approve"}
+            )
+        ),
+        lambda folder: (folder / "plate.release.json").write_text("[]\n"),
+        lambda folder: (folder / "plate.release.json").write_text("{nope\n"),
+        lambda folder: (folder / "plate.release.json").mkdir(),
+        lambda folder: (folder / "plate.release.json").symlink_to(
+            write_release(folder).rename(folder / "elsewhere.json")
+        ),
     ],
-    ids=[
-        "released",
-        "not",
-        "a-word",
-        "a-number",
-        "no-field",
-        "nothing",
-        "a-queue-that-does-not-read",
-    ],
+    ids=["another-layout", "a-list", "not-json", "a-folder", "link"],
 )
-def test_the_queue_s_own_function_is_asked_about_this_part_and_these_bytes_and_only_it_releases(
-    run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch, answer: object, released: bool
+def test_a_release_file_that_cannot_be_read_is_a_mismatch_even_where_the_queue_approves(
+    run_dir: Path,
+    live: Live,
+    made: Any,  # noqa: ANN401 - a row's own edit
 ) -> None:
-    folder = _folder(run_dir)
-    asked: list[tuple[Path, str, str]] = []
-
-    def queue_released(run: Path, part: str, sha256: str) -> object:
-        asked.append((run, part, sha256))
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
-
-    monkeypatch.setattr(drawings, "_QUEUE_RELEASED", queue_released)
-    # A release file that claims an approval is there in every case: it decides nothing.
-    write_release(folder)
-    shown = _json(live, f"{BASE}/{PART}")
-    assert asked == [(run_dir, PART, record_sha256(folder))]
-    assert shown["release"]["state"] == ("released" if released else "unconfirmed")
-    assert ("no person has released it" in shown["why_not_for_manufacture"]) is not released
+    decide(run_dir, raise_release(run_dir), "approve")
+    assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "released"
+    made(_folder(run_dir))
+    told = _release(live)
+    assert told["state"] == "mismatch"
+    assert "the release file beside the record is not read" in told["reason"]
+    assert told["claimed_item"] is None
 
 
-def test_a_queue_with_no_such_function_releases_nothing(
-    run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch
+def test_a_queue_that_does_not_read_releases_nothing(run_dir: Path, live: Live) -> None:
+    decide(run_dir, raise_release(run_dir), "approve")
+    assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "released"
+    with (run_dir / QUEUE_NAME).open("ab") as queue:
+        queue.write(b'{"not": "a line the queue writes"}\n')
+    told = _release(live)
+    assert told == {
+        "state": "queue_unread",
+        "item": None,
+        "decision": None,
+        "claimed_item": None,
+        "reason": "the run's approval queue could not be read, so nothing is released",
+    }
+
+
+@pytest.mark.parametrize("name", [QUEUE_NAME, DECISIONS_NAME])
+def test_a_queue_file_linked_out_of_the_roots_refuses_the_drawing_and_is_never_opened(
+    tmp_path: Path, run_dir: Path, live: Live, name: str
 ) -> None:
-    monkeypatch.setattr(drawings, "_QUEUE_RELEASED", None)
-    write_release(_folder(run_dir))
-    assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "unconfirmed"
+    decide(run_dir, raise_release(run_dir), "approve")
+    outside = tmp_path / f"outside-{name}"
+    (run_dir / name).rename(outside)
+    (run_dir / name).symlink_to(outside)
+    with RECORDER.recording():
+        status, _, body = _get(live, f"{BASE}/{PART}")
+        (row,) = _json(live, BASE)["drawings"]
+    assert status == 403, body[:300]
+    assert (row["state"], "release" in row) == ("refused", False)
+    assert _opened(outside) == []
 
 
 def test_a_run_given_as_the_root_itself_through_a_linked_parent_is_read_as_any_other(
@@ -385,71 +710,23 @@ def test_a_run_given_as_the_root_itself_through_a_linked_parent_is_read_as_any_o
         shown = _json(server, f"{BASE}/{PART}")
         status, _, body = _get(server, f"{BASE}/{PART}/svg")
     assert shown["sheet"]["state"] == "served"
+    assert shown["stale"]["state"] == "current"
     assert (status, body) == (200, SVG)
 
 
 def test_the_guard_s_refusal_of_a_read_is_never_turned_into_a_row(
     run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuses(*asked: object) -> object:
+    def refuses(*asked: object, **named: object) -> object:
         raise GuardRefusedError("a request opened a file outside the roots it may read")
 
-    monkeypatch.setattr(drawings, "check_drawing", refuses)
-    for target in (BASE, f"{BASE}/{PART}"):
-        status, _, body = _get(live, target)
-        assert status == 500, (target, status, body[:200])
-
-
-@pytest.mark.parametrize(
-    ("made", "state"),
-    [
-        (lambda folder: write_release(folder, record="0" * 64), "other_record"),
-        (lambda folder: write_release(folder, decision="reject"), "not_released"),
-        (lambda folder: write_release(folder, decision="APPROVE"), "unreadable"),
-        (lambda folder: (folder / "plate.release.json").write_text("[]\n"), "unreadable"),
-        (lambda folder: (folder / "plate.release.json").write_text("{nope\n"), "unreadable"),
-        (
-            lambda folder: (folder / "plate.release.json").write_text(
-                json.dumps({"record_sha256": record_sha256(folder), "decision": "approve"})
-            ),
-            "unreadable",
-        ),
-        (
-            lambda folder: (folder / "plate.release.json").symlink_to(
-                write_release(folder).rename(folder / "elsewhere.json")
-            ),
-            "unreadable",
-        ),
-    ],
-    ids=["another-record", "rejected", "another-spelling", "a-list", "not-json", "no-item", "link"],
-)
-def test_a_sign_off_that_is_not_an_approval_of_these_bytes_is_no_release(
-    run_dir: Path,
-    live: Live,
-    made: Any,
-    state: str,  # noqa: ANN401 - a row's own edit
-) -> None:
-    made(_folder(run_dir))
-    shown = _json(live, f"{BASE}/{PART}")
-    assert shown["release"]["state"] == state
-    assert shown["release"]["reason"]
-    assert "no person has released it" in shown["why_not_for_manufacture"]
-    assert shown["not_for_manufacture"] is True
-    assert _json(live, BASE)["drawings"][0]["release"] == state
-
-
-def test_a_release_file_left_from_before_a_drawing_was_made_again_names_another_record(
-    run_dir: Path, live: Live
-) -> None:
-    folder = _folder(run_dir)
-    write_release(folder)
-    assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "unconfirmed"
-
-    def touch(record: dict[str, Any]) -> None:
-        record["shown"] += " "
-
-    edit_json(folder / "plate.drawing.json", touch)
-    assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "other_record"
+    for name in ("check_drawing", "read_run", "released", "read_release"):
+        with monkeypatch.context() as patch:
+            patch.setattr(drawings, name, refuses)
+            write_release(_folder(run_dir))
+            for target in (BASE, f"{BASE}/{PART}"):
+                status, _, body = _get(live, target)
+                assert status == 500, (name, target, status, body[:200])
 
 
 # -- nothing is read outside the part's folder ---------------------------------------------------

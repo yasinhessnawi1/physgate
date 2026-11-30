@@ -71,7 +71,7 @@ export interface ListedDrawing {
   readonly checks: CheckCounts | null;
   /** As written: ``served`` or ``refused`` today. */
   readonly sheet: string;
-  /** As written: ``none``, ``released``, ``not_released``, ``other_record``, ``unreadable``. */
+  /** As written: the queue's standing (see ``ReleaseState``). Only ``released`` is a release. */
   readonly release: string;
   readonly notForManufacture: boolean;
 }
@@ -145,7 +145,7 @@ export interface StaleState {
   readonly state: string;
   /** The hash the drawing was made from. */
   readonly madeFrom: string;
-  /** The hash the part's record beside the drawing holds now, when there is one. */
+  /** The hash the part's record in the run's merged module holds now, when it was read. */
   readonly partNow: string | null;
   readonly reason: string | null;
 }
@@ -160,10 +160,20 @@ export interface SheetState {
 }
 
 export interface ReleaseState {
-  /** As written: ``none``, ``released``, ``not_released``, ``other_record``, ``unreadable``. */
+  /**
+   * As written, the approval queue's own standing for the record as it lies now: ``no_item``,
+   * ``open``, ``rejected``, ``not_bound``, ``stale_item`` (the queue's items are of an older
+   * record), ``mismatch`` (a release file beside the drawing that the queue does not bear out)
+   * or ``released``; ``queue_unread`` where the queue itself could not be read.
+   */
   readonly state: string;
+  /** The queue's item for this record, where it holds one. */
   readonly item: string | null;
+  /** The verb a person decided on that item, where one did. */
   readonly decision: string | null;
+  /** The item a release file beside the drawing names: a claim, shown apart. */
+  readonly claimedItem: string | null;
+  /** The queue's own sentence for the standing. */
   readonly reason: string | null;
 }
 
@@ -290,6 +300,7 @@ export function drawingDetail(value: unknown): DrawingDetail {
       state: nonEmpty(release.state, "the release's state"),
       item: optionalText(release.item, "the release's item"),
       decision: optionalText(release.decision, "the release's decision"),
+      claimedItem: optionalText(release.claimed_item, "the item a release file names"),
       reason: optionalText(release.reason, "why it is not a release"),
     },
     notForManufacture: flag(

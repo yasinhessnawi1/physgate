@@ -202,11 +202,11 @@
   "record_file": "drawings/plate/plate.drawing.json",
   "record_sha256": "fa7ca1b6b1552c9c474864a11693ec0d7e03b2a0df636cf36c9528160cdd5d1d",
   "release": {
-    "decision": "approve",
-    "item": "Q-0007",
-    "reason": "the release file does not match the queue: it claims an approval of this record, and the approval queue holds no such decision",
-    "record_sha256": "fa7ca1b6b1552c9c474864a11693ec0d7e03b2a0df636cf36c9528160cdd5d1d",
-    "state": "unconfirmed"
+    "claimed_item": "run-1-DRAWING-plate-0123456789abcdef",
+    "decision": null,
+    "item": null,
+    "reason": "the release file names an item the queue does not hold for this record, or another record than this one",
+    "state": "mismatch"
   },
   "sheet": {
     "file": "plate.svg",

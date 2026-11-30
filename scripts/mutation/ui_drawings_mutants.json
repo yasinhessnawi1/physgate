@@ -5,13 +5,17 @@
   "old": "",
   "new": "",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -20,13 +24,17 @@
   "old": "    if found != named.sha256 or len(data) != named.size.value:",
   "new": "    if False:",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -35,13 +43,17 @@
   "old": "    refusal = svg_refusal(data)\n    if refusal is not None:",
   "new": "    refusal = None\n    if refusal is not None:",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -50,13 +62,17 @@
   "old": "    if real != built or os.path.islink(built):\n        msg = \"a link in a run's drawings folder is not followed\"\n        raise DrawingRefusedError(msg, file=where)",
   "new": "    if False:\n        msg = \"a link in a run's drawings folder is not followed\"\n        raise DrawingRefusedError(msg, file=where)",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -65,13 +81,17 @@
   "old": "    if real != folder or os.path.islink(folder):",
   "new": "    if False:",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -80,13 +100,17 @@
   "old": "    if name is not None and (\n        \"/\" in name",
   "new": "    if False and (\n        \"/\" in name",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -95,13 +119,17 @@
   "old": "        if not tag.startswith(_SVG_NS) or name not in SVG_ELEMENTS:",
   "new": "        if not tag.startswith(_SVG_NS):",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -110,13 +138,17 @@
   "old": "        if not tag.startswith(_SVG_NS) or name not in SVG_ELEMENTS:",
   "new": "        if name not in SVG_ELEMENTS:",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -125,13 +157,17 @@
   "old": "            if attribute not in SVG_ATTRIBUTES and _DATA_ATTRIBUTE.fullmatch(attribute) is None:",
   "new": "            if False:",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -140,13 +176,17 @@
   "old": "            if any(mark in sheet for mark in _STYLE_REFUSED) or len(element) > 0:",
   "new": "            if False:",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -155,13 +195,17 @@
   "old": "    if \"<!DOCTYPE\" in text or \"<!ENTITY\" in text:",
   "new": "    if False:",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -170,28 +214,17 @@
   "old": "    if b\"<?\" in body:",
   "new": "    if False:",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
-  ]
- },
- {
-  "name": "forged_release_not_said",
-  "file": "src/physgate/ui/drawings.py",
-  "old": "    return {**told, \"state\": \"unconfirmed\", \"reason\": why}",
-  "new": "    return {**told, \"state\": \"none\", \"reason\": why}",
-  "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
-  ],
-  "data": [
-   "tests/unit/drawings/plate_drawing/plate.result.json",
-   "tests/unit/drawings/plate_drawing/plate.svg",
-   "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -200,13 +233,17 @@
   "old": "    unknown: dict[str, Any] = {\"state\": \"unknown\", \"made_from\": made_from, \"part_now\": None}",
   "new": "    unknown: dict[str, Any] = {\"state\": \"current\", \"made_from\": made_from, \"part_now\": None}",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -215,13 +252,17 @@
   "old": "    if not isinstance(schema, int) or isinstance(schema, bool) or schema <= FIRST_SCHEMA:",
   "new": "    if False:",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -230,58 +271,17 @@
   "old": "    if stale[\"state\"] == \"stale\":\n        why.append(\"it is stale: the part changed after it was made\")",
   "new": "    if False:\n        why.append(\"it is stale: the part changed after it was made\")",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
-  ]
- },
- {
-  "name": "queue_without_the_function_releases",
-  "file": "src/physgate/ui/drawings.py",
-  "old": "    if _QUEUE_RELEASED is None:\n        return False",
-  "new": "    if _QUEUE_RELEASED is None:\n        return True",
-  "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
-  ],
-  "data": [
-   "tests/unit/drawings/plate_drawing/plate.result.json",
-   "tests/unit/drawings/plate_drawing/plate.svg",
-   "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
-  ]
- },
- {
-  "name": "any_truthy_answer_releases",
-  "file": "src/physgate/ui/drawings.py",
-  "old": "    return getattr(standing, \"released\", False) is True",
-  "new": "    return bool(getattr(standing, \"released\", False))",
-  "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
-  ],
-  "data": [
-   "tests/unit/drawings/plate_drawing/plate.result.json",
-   "tests/unit/drawings/plate_drawing/plate.svg",
-   "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
-  ]
- },
- {
-  "name": "unreadable_queue_releases",
-  "file": "src/physgate/ui/drawings.py",
-  "old": "    except OrchestratorError:\n        return False",
-  "new": "    except OrchestratorError:\n        return True",
-  "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
-  ],
-  "data": [
-   "tests/unit/drawings/plate_drawing/plate.result.json",
-   "tests/unit/drawings/plate_drawing/plate.svg",
-   "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -290,13 +290,188 @@
   "old": "            if unread is not None:\n                why = f\"the drawing file is not handed to the checker: {unread}\"",
   "new": "            if False:\n                why = f\"the drawing file is not handed to the checker: {unread}\"",
   "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "claim_not_handed_to_the_queue",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    return released(run_dir, part, record_sha256, claimed=claimed), claimed",
+  "new": "    return released(run_dir, part, record_sha256), claimed",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "unreadable_release_file_passed_over",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "        return ReleaseState(\"mismatch\", why), None",
+  "new": "        return released(run_dir, part, record_sha256), None",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "unreadable_queue_releases",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "            \"state\": QUEUE_UNREAD,",
+  "new": "            \"state\": RELEASED,",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "queue_files_not_held",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    for held in (QUEUE_NAME, DECISIONS_NAME):",
+  "new": "    for held in ():",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "any_standing_is_a_release",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    if release[\"state\"] != RELEASED:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "stale_read_from_the_copy_beside_the_drawing",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    where, why_none = _part_now(parts, part)",
+  "new": "    where, why_none = \"/\".join((DRAWINGS_DIR, part, f\"{part}.result.json\")), \"\"",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "event_log_not_held",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "        _held_in_run(context, run_dir, EVENTS)\n",
+  "new": "        pass\n",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "merged_tree_not_held",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "        _held_in_run(context, run_dir, \"/\".join(INTEGRATION))\n",
+  "new": "        pass\n",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "unread_part_record_reads_as_gone",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "            return None, f\"the part's record in the run's merged modules is not read: {left.reason}\"",
+  "new": "            continue",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  }
 ]
