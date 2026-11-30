@@ -103,7 +103,7 @@ def _folder(context: Context, root: Root, name: str) -> Path:
         NotFoundError: there is no such folder.
     """
     real = context.allowlist.resolve(root.path / name)
-    if not _is(real.parent, root.ids):
+    if real.name != name or not _is(real.parent, root.ids):
         msg = "the set's folder does not lie in the folder of concept alternatives"
         raise PathRefusedError(msg, set=name)
     if not real.is_dir():

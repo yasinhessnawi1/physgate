@@ -101,8 +101,11 @@ export const VIEWS: readonly ViewDef[] = [
     icon: "chart-line",
     component: lazy(() => import("./simulation/Simulation")),
   },
+  // The thesis-only views, from the build's slot: none when the build has no thesis folder. The
+  // slot's list is the thesis folder's, typed there as views of this registry.
+  ...(THESIS_VIEWS as readonly ViewDef[]),
   // Concept alternatives, shown side by side and never measured: read-only, at the address
-  // area kept for the concept stage.
+  // area kept for the concept stage; listed last under Analyse, after the slot's views.
   {
     group: "analyse",
     area: "concept",
@@ -111,9 +114,6 @@ export const VIEWS: readonly ViewDef[] = [
     icon: "git-compare-arrows",
     component: lazy(() => import("./concepts/Concepts")),
   },
-  // The thesis-only views, from the build's slot: none when the build has no thesis folder. The
-  // slot's list is the thesis folder's, typed there as views of this registry.
-  ...(THESIS_VIEWS as readonly ViewDef[]),
   // How this app is set up, at the navigation's foot.
   {
     group: "settings",

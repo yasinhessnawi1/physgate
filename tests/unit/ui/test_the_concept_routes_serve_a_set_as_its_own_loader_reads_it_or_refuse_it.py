@@ -383,6 +383,20 @@ def test_a_set_folder_that_is_a_link_into_a_run_root_is_refused_though_the_allow
     assert "linked" not in [row["name"] for row in listed["sets"]]
 
 
+def test_a_link_to_another_set_in_the_folder_serves_that_set_under_no_other_name(
+    world: dict[str, Path],
+) -> None:
+    (world["concepts"] / "alias").symlink_to(
+        world["concepts"] / PLAIN_SET, target_is_directory=True
+    )
+    status, answer = _get(world, f"{LISTING}/alias")
+    assert status == 403
+    assert "does not lie in the folder of concept alternatives" in answer["error"]
+    assert "record" not in answer
+    status, listed = _get(world, LISTING)
+    assert "alias" not in [row["name"] for row in listed["sets"]]
+
+
 def test_a_set_folder_that_is_a_link_out_of_every_root_is_refused(world: dict[str, Path]) -> None:
     outside = world["base"] / "outside" / "away"
     shutil.copytree(world["concepts"] / PLAIN_SET, outside)

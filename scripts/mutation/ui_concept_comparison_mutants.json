@@ -19,8 +19,25 @@
  {
   "name": "the_folder_need_not_lie_in_the_folder_of_sets",
   "file": "src/physgate/ui/concepts.py",
-  "old": "    if not _is(real.parent, root.ids):",
-  "new": "    if False:",
+  "old": "    if real.name != name or not _is(real.parent, root.ids):",
+  "new": "    if real.name != name:",
+  "tests": [
+   "tests/unit/ui/test_the_concept_routes_serve_a_set_as_its_own_loader_reads_it_or_refuse_it.py"
+  ],
+  "data": [
+   "tests/unit/concepts/concepts_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": [
+   "knowledge",
+   "ui/src/api/served"
+  ]
+ },
+ {
+  "name": "a_link_serves_a_set_under_another_name",
+  "file": "src/physgate/ui/concepts.py",
+  "old": "    if real.name != name or not _is(real.parent, root.ids):",
+  "new": "    if not _is(real.parent, root.ids):",
   "tests": [
    "tests/unit/ui/test_the_concept_routes_serve_a_set_as_its_own_loader_reads_it_or_refuse_it.py"
   ],
