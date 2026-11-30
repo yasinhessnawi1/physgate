@@ -5,9 +5,11 @@ again. These rows hold that where a second thing went wrong beside the halt:
 
 - **it also showed a held-out canary.** The register marks a version from a raw record by a
   fresh scan of the record where it lies, so the mark went with the trial once a person removed
-  it. The round now records the scan itself, in the register, before the stop is named and so
-  before anything is asked of a person; the canary is named on the ledger beside the halt; and
-  the stop's words say what is removed (the record of work) and what is not (the trial);
+  it. The round now records the scan itself, in the register, once the stop is named and
+  before anything is asked of a person; a mark that fails in any way leaves the stop standing
+  and is named beside it, and each later start of the round makes it again; the canary is
+  named on the ledger beside the halt; and the stop's words say what is removed (the record of
+  work) and what is not (the trial);
 - **its runner was killed and the cause arose after its last hook.** No check after the stop ran
   for it, so its hook log holds no line. The resume takes the withheld-file survey itself, over
   the roots the session held, before it decides the session's standing;
@@ -65,7 +67,7 @@ from test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_
 )
 
 from physgate.evaluation.baseline import runner
-from physgate.evaluation.baseline.runner import RunSet, Stopped
+from physgate.evaluation.baseline.runner import BaselineError, RunSet, Stopped
 from physgate.evaluation.per_role.arms import raw as raw_arm
 from physgate.evaluation.per_role.arms.raw import RawArmError, RawSetup
 from physgate.evaluation.per_role.assemble import raw_exclusion
@@ -141,7 +143,8 @@ def test_a_halted_session_that_showed_a_canary_is_marked_in_the_register_before_
     assert _why(raw) == HALT, raw
     # The register's own line, written by the round: no later scan and no kept file is needed.
     assert _marks(rig) == [("raw_record", rig.made.version)], "the round wrote no mark of its own"
-    assert raw.context[SEEN] == "true" and raw.context["version_marked"] == "true", raw.context
+    assert raw.context.get(SEEN) == "true", raw.context
+    assert raw.context.get("version_marked") == "true", raw.context
     # A person removes the trial and its record of work, whatever the words say.
     (kept,) = _kept_trials(rig)
     shutil.rmtree(kept)
@@ -192,7 +195,7 @@ def test_the_mark_is_written_where_the_trial_is_never_moved_out_of_the_work_root
     assert _left(rig) == [] and rig.made.version in _marked_now(rig)
 
 
-def test_a_kill_right_after_the_halt_is_named_finds_the_mark_already_written(
+def test_a_kill_between_the_halt_s_stop_and_its_mark_is_made_good_by_the_next_start(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runs = _first_place(rig)
@@ -201,17 +204,97 @@ def test_a_kill_right_after_the_halt_is_named_finds_the_mark_already_written(
 
     def add(self: Any, line: dict[str, Any]) -> None:  # noqa: ANN401
         real_add(self, line)
-        if line.get("kind") == "stopped":
-            raise Killed  # the runner dies as soon as a stop's line reached the disk
+        if line.get("because") == HALT:
+            raise Killed  # the runner dies as soon as the halt's line reached the disk
 
     monkeypatch.setattr(runner.Ledger, "add", add)
     with pytest.raises(Killed):
         _raw(rig, runs, arm)
     monkeypatch.setattr(runner.Ledger, "add", real_add)
-    assert _marks(rig) == [("raw_record", rig.made.version)], "a stop was named before the mark"
-    # The version reads exposed from here on: no round is held to it, this one's resume included.
+    # The stop is named first, so the kill left it standing; the trial lies in the work root.
+    assert _stops(rig) == [SEEN, HALT] and len(_left(rig)) == 1
     again = _raw(rig, runs, arm, resume=True)
-    assert _why(again) == "version_exposed" and len(arm.calls) == 1, again
+    assert isinstance(again, BaselineError) and len(arm.calls) == 1, again
+    assert _marks(rig) == [("raw_record", rig.made.version)], "the next start wrote no mark"
+    # Here only the trial's removal frees the store; the mark does not go with it.
+    _removed_by_a_person(rig)
+    assert rig.made.version in _marked_now(rig)
+
+
+def test_a_mark_that_fails_at_every_start_is_named_on_the_ledger_once(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _first_place(rig)
+    arm = HaltedAndShown(says={1: True})
+    real_add = runner.Ledger.add
+
+    def add(self: Any, line: dict[str, Any]) -> None:  # noqa: ANN401
+        real_add(self, line)
+        if line.get("because") == HALT:
+            raise Killed
+
+    monkeypatch.setattr(runner.Ledger, "add", add)
+    with pytest.raises(Killed):
+        _raw(rig, runs, arm)
+    monkeypatch.setattr(runner.Ledger, "add", real_add)
+
+    def fails(*_a: Any, **_k: Any) -> None:  # noqa: ANN401
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(exposure, "scan_exposures", fails)
+    for _ in range(2):
+        again = _raw(rig, runs, arm, resume=True)
+        assert _why(again) == "entry_stopped", again
+    assert _stops(rig) == [SEEN, HALT, "version_not_marked"]
+    assert len(arm.calls) == 1
+
+
+def test_the_halt_s_stop_is_named_before_the_mark_is_tried(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _first_place(rig)
+    seen_at_the_mark: list[list[str]] = []
+    real = exposure.scan_exposures
+
+    def scan(*a: Any, **k: Any) -> Any:  # noqa: ANN401
+        seen_at_the_mark.append(_stops(rig))
+        return real(*a, **k)
+
+    monkeypatch.setattr(exposure, "scan_exposures", scan)
+    raw = _raw(rig, runs, HaltedAndShown(says={1: True}))
+    assert _why(raw) == HALT, raw
+    assert seen_at_the_mark == [[SEEN, HALT]], "the mark was tried before the stop was named"
+
+
+@pytest.mark.parametrize("failure", [OSError("the disk is full"), RuntimeError("anything else")])
+def test_a_mark_that_fails_in_any_way_leaves_the_stop_standing_and_is_named_beside_it(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    runs = _first_place(rig)
+
+    def fails(*_a: Any, **_k: Any) -> None:  # noqa: ANN401
+        raise failure
+
+    monkeypatch.setattr(exposure, "scan_exposures", fails)
+    arm = HaltedAndShown(says={1: True})
+    raw = _raw(rig, runs, arm)
+    assert _why(raw) == HALT, raw
+    assert _stops(rig) == [SEEN, HALT, "version_not_marked"]
+    assert raw.context.get("version_marked") == "false", raw.context
+    assert raw.context.get("mark_refused") == type(failure).__name__, raw.context
+    assert "did not reach the register" in " ".join(str(raw).split())
+    # No second session by any way: not by a resume, not once more as a new round.
+    again = _raw(rig, runs, arm, resume=True)
+    assert _why(again) in ("entry_stopped", "version_exposed"), again
+    monkeypatch.undo()
+    for kept in _kept_trials(rig):
+        shutil.rmtree(kept)
+    _removed_by_a_person(rig)
+    other = StandInArm()
+    once = _raw(rig, runs, other, out=rig.root / "raw-once-more", rerun_of=rig.root / "raw")
+    assert isinstance(once, BaselineError), once
+    assert other.calls == [] and len(arm.calls) == 1
+    assert _trial_lines(rig) == []
 
 
 def test_a_register_that_refuses_the_mark_does_not_cost_the_halt(
@@ -226,9 +309,9 @@ def test_a_register_that_refuses_the_mark_does_not_cost_the_halt(
     arm = HaltedAndShown(says={1: True})
     raw = _raw(rig, runs, arm)
     assert _why(raw) == HALT, raw
-    assert _stops(rig) == [SEEN, HALT]
-    assert raw.context["version_marked"] == "false", raw.context
-    assert raw.context["mark_refused"] == "register_unreadable", raw.context
+    assert _stops(rig) == [SEEN, HALT, "version_not_marked"]
+    assert raw.context.get("version_marked") == "false", raw.context
+    assert raw.context.get("mark_refused") == "register_unreadable", raw.context
     assert len(_records_of_work(rig)) == 1 and len(arm.calls) == 1
 
 
@@ -240,8 +323,8 @@ def test_a_scan_that_names_no_version_is_not_said_to_have_marked_one(
     monkeypatch.setattr(exposure, "scan_exposures", lambda *_a, **_k: nothing)
     raw = _raw(rig, runs, HaltedAndShown(says={1: True}))
     assert _why(raw) == HALT, raw
-    assert raw.context["version_marked"] == "false", raw.context
-    assert raw.context["mark_refused"] == "names_no_version", raw.context
+    assert raw.context.get("version_marked") == "false", raw.context
+    assert raw.context.get("mark_refused") == "names_no_version", raw.context
 
 
 @dataclass
@@ -282,7 +365,7 @@ def test_an_error_in_a_halted_trial_s_move_adds_no_second_stop(
     monkeypatch.setattr(runner, "_finish", fails)
     arm = SaysOfTheHalt(says={1: True})
     raw = _raw(rig, runs, arm)
-    assert _why(raw) == "error", raw
+    assert _why(raw) == HALT, raw
     assert _stops(rig) == [HALT], "an entry stopped for the halt was given a second stop"
     monkeypatch.undo()
     again = _raw(rig, runs, arm, resume=True)
@@ -354,7 +437,7 @@ def test_a_survey_that_could_not_be_taken_at_the_first_resume_is_kept_as_one_tha
     arm = WiredThenKilled()
     with pytest.raises(Killed):
         _raw(rig, runs, arm)
-    real, calls = runner.held_out_but, []
+    real, calls = raw_arm.held_out_but, []
 
     def unlistable_once(*a: Any, **k: Any) -> tuple[str, ...]:  # noqa: ANN401
         calls.append(a)
@@ -531,6 +614,36 @@ def test_an_arm_error_after_a_session_whose_log_cannot_be_read_is_named_for_the_
     first = _raw(rig, runs, ErrsAfterItsSession(left=a_directory_for_a_log))
     assert _why(first) == HALT, first
     assert _stops(rig) == [HALT]
+
+
+def test_an_error_after_a_record_that_says_the_session_halted_is_named_for_the_halt(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _first_place(rig)
+
+    def fails(*_a: Any, **_k: Any) -> None:  # noqa: ANN401
+        raise OSError("the ledger's disk is full")
+
+    # The record says so and the hook log holds no line of it; the error comes before any stop.
+    monkeypatch.setattr(runner, "_mark_what_showed", fails, raising=False)
+    monkeypatch.setattr(runner, "_moved_with_its_record", fails)
+    real_add = runner.Ledger.add
+
+    def add(self: Any, line: dict[str, Any]) -> None:  # noqa: ANN401
+        if line.get("kind") == "stopped" and "error" not in line:
+            raise OSError("the ledger's disk is full")
+        real_add(self, line)
+
+    monkeypatch.setattr(runner.Ledger, "add", add)
+    arm = SaysOfTheHalt(says={1: None})
+    first = _raw(rig, runs, arm)
+    assert _why(first) == HALT, first
+    assert _stops(rig) == [HALT], "the stop was named for the error, which is run once more"
+    monkeypatch.undo()
+    _removed_by_a_person(rig)
+    other = StandInArm()
+    once = _once_more(rig, runs, other)
+    assert _why(once) == "rerun_refused" and other.calls == [], once
 
 
 @pytest.mark.parametrize("facts", [False, True])
