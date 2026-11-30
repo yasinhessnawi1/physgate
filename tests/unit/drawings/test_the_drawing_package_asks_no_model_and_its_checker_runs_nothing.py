@@ -142,7 +142,11 @@ def test_every_module_the_checker_or_the_command_names_is_a_listed_name() -> Non
         "check_fits.py",
         "check_pmi.py",
     ]
-    assert [f"{module}.py" for _command, module, _help in EXTENSIONS] == ["run.py", "release.py"]
+    assert [f"{module}.py" for _command, module, _help in EXTENSIONS] == [
+        "run.py",
+        "stale.py",
+        "release.py",
+    ]
     for name in (
         *(f"{module}.py" for module, _lines in FEATURE_CHECKS),
         *(f"{module}.py" for _command, module, _help in EXTENSIONS),
@@ -181,20 +185,37 @@ def test_the_rule_on_os_finds_a_process_started_through_os(tmp_path: Path) -> No
 def test_the_checker_imports_nothing_that_starts_a_process() -> None:
     checker = _imports(ROOT / "check.py")
     own = [name for name in checker if name.startswith("physgate.")]
-    assert sorted(set(own)) == ["physgate.build.drawings.record", "physgate.build.drawings.sheet"]
+    # Its check modules are imported by their own names, written out, and nothing else of the
+    # package beside the record and the sheet.
+    assert sorted(set(own)) == [
+        *(f"{PACKAGE}.{module}" for module, _lines in FEATURE_CHECKS),
+        f"{PACKAGE}.record",
+        f"{PACKAGE}.sheet",
+    ]
     for name in ("record.py", "sheet.py", "check.py"):
         assert not _starts_a_process(ROOT / name), name
 
 
 def test_no_check_module_reaches_the_kernel_or_starts_a_process_through_what_it_imports() -> None:
-    # The checker names its check modules as text, so its own imports do not show them: each
-    # one that is in this version is followed here through everything it imports.
+    # Each check module that is in this version is followed through everything it imports.
     for module, _lines in FEATURE_CHECKS:
         reached = _reached(f"{module}.py")
         assert "kernel.py" not in reached, (module, reached)
         for name in reached:
             assert not _starts_a_process(ROOT / name), (module, name)
-    assert _reached("check.py") == ["check.py", "record.py", "sheet.py"]
+    reached = _reached("check.py")
+    assert "kernel.py" not in reached
+    assert [name for name in reached if name not in ("check.py", "record.py", "sheet.py")] == [
+        f"{module}.py" for module, _lines in FEATURE_CHECKS if (ROOT / f"{module}.py").is_file()
+    ]
+
+
+def test_no_module_imports_another_by_a_name_put_together_at_run_time() -> None:
+    for path in sorted(ROOT.glob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        assert "import_module" not in text, path.name
+        assert "__import__" not in text, path.name
+        assert "importlib" not in _imports(path), path.name
 
 
 def test_the_rule_on_check_modules_follows_an_import_to_the_kernel(tmp_path: Path) -> None:

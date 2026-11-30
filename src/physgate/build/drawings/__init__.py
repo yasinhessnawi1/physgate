@@ -19,7 +19,7 @@ from the part, never patched (ARCH-111).
 - :mod:`.check`: the five checks of every drawing, and for a record of layout 2 the check
   modules it lists by name (``check_features``, ``check_fits``, ``check_pmi``).
 - :mod:`.cli`: ``physgate drawing example-part``, ``make`` and ``check``, and the commands
-  ``run`` and ``release`` that each belong to a module it names.
+  ``run``, ``stale`` and ``release`` that each belong to a module it names.
 
 Which layout a drawing's record is written in is the sheet's to say. A check module or a
 command's module that is not in a version is answered there as not built: a line that fails, a

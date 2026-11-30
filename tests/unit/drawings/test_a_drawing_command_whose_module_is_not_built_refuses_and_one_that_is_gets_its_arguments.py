@@ -1,6 +1,6 @@
-"""``drawing run`` and ``drawing release`` refuse until their module is built, then hand over.
+"""``drawing run``, ``stale`` and ``release`` refuse until their module is built, then hand over.
 
-Each of the two commands belongs to a module the command line names in a fixed list. While that
+Each of the three commands belongs to a module the command line names in a fixed list. While that
 module is not in this version the command refuses in a sentence, with the status of a refusal,
 whatever follows it. Once it is, everything after the command's name is handed to the module's
 ``main`` untouched, an option or a call for help included, and its status is the command's.
@@ -8,18 +8,19 @@ whatever follows it. Once it is, everything after the command's name is handed t
 
 from __future__ import annotations
 
-import importlib
 import json
 import sys
 from types import ModuleType
 
 import pytest
+from layout_2_helpers import there_but_lacking
 
 from physgate.build.drawings.check import EXIT_REFUSED
 from physgate.build.drawings.cli import EXTENSIONS
 from physgate.cli import main
 
 PACKAGE = "physgate.build.drawings"
+COMMANDS = ("run", "stale", "release")
 FOLLOWING: tuple[list[str], ...] = (
     [],
     ["a-run"],
@@ -48,14 +49,15 @@ def _stand_in(monkeypatch: pytest.MonkeyPatch, module: str, status: int) -> list
     return handed
 
 
-def test_the_commands_that_belong_to_a_module_are_run_and_release() -> None:
+def test_the_commands_that_belong_to_a_module_are_run_stale_and_release() -> None:
     assert [(command, module) for command, module, _help in EXTENSIONS] == [
         ("run", "run"),
+        ("stale", "stale"),
         ("release", "release"),
     ]
 
 
-@pytest.mark.parametrize("command", ["run", "release"])
+@pytest.mark.parametrize("command", COMMANDS)
 @pytest.mark.parametrize("following", FOLLOWING, ids=" ".join)
 def test_a_command_whose_module_is_not_built_refuses_in_a_sentence_whatever_follows_it(
     monkeypatch: pytest.MonkeyPatch,
@@ -72,35 +74,28 @@ def test_a_command_whose_module_is_not_built_refuses_in_a_sentence_whatever_foll
     }
 
 
-@pytest.mark.parametrize("command", ["run", "release"])
+@pytest.mark.parametrize("command", COMMANDS)
 @pytest.mark.parametrize("following", FOLLOWING, ids=" ".join)
 def test_a_command_whose_module_is_built_hands_it_everything_that_follows_and_takes_its_status(
     monkeypatch: pytest.MonkeyPatch, command: str, following: list[str]
 ) -> None:
-    other = "release" if command == "run" else "run"
     handed = _stand_in(monkeypatch, command, 7)
-    not_handed = _stand_in(monkeypatch, other, 0)
+    not_handed = [_stand_in(monkeypatch, other, 0) for other in COMMANDS if other != command]
     assert main(["drawing", command, *following]) == 7  # noqa: PLR2004 - the stand-in's status
     assert handed == [following]
-    assert not_handed == []
+    assert not_handed == [[], []]
 
 
+@pytest.mark.parametrize("command", COMMANDS)
 def test_a_module_that_is_there_and_lacks_something_else_is_a_fault_not_a_command_not_built(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
-    real = importlib.import_module
-
-    def lacking(name: str, package: str | None = None) -> object:
-        if name == f"{PACKAGE}.run":
-            raise ModuleNotFoundError("No module named 'something_else'", name="something_else")
-        return real(name, package)
-
-    monkeypatch.setattr(importlib, "import_module", lacking)
+    there_but_lacking(monkeypatch, command)
     with pytest.raises(ModuleNotFoundError, match="something_else"):
-        main(["drawing", "run", "a-run"])
+        main(["drawing", command, "a-run"])
 
 
-def test_the_help_lists_both_commands_and_building_the_parser_imports_neither_module(
+def test_the_help_lists_the_commands_and_building_the_parser_imports_neither_module(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     handed = _stand_in(monkeypatch, "run", 0)

@@ -16,7 +16,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -33,7 +34,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -50,7 +52,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -67,7 +70,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -84,7 +88,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -101,7 +106,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -118,7 +124,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -135,7 +142,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -152,7 +160,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -169,7 +178,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -186,7 +196,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -203,7 +214,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -220,7 +232,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -237,7 +250,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -254,7 +268,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -271,7 +286,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -288,13 +304,14 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
     "name": "check_another_missing_import_reads_not_built",
     "file": "src/physgate/build/drawings/check.py",
-    "old": "        if exc.name != name:\n",
+    "old": "        if exc.name != \"physgate.build.drawings.check_fits\":\n",
     "new": "        if False:\n",
     "tests": [
       "tests/unit/drawings/test_a_drawing_of_layout_2_is_given_every_listed_check_and_passes_on_none_that_did_not_run.py",
@@ -305,7 +322,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -322,7 +340,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -339,7 +358,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -356,7 +376,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -373,7 +394,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -390,7 +412,8 @@
       "tests/unit/drawings/plate_drawing/plate.result.json",
       "tests/unit/drawings/plate_drawing/plate.svg",
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
     ]
   },
   {
@@ -399,19 +422,35 @@
     "old": "            return _refuse(f\"physgate drawing {command} is not built in this version\")\n",
     "new": "            return EXIT_PASSES\n",
     "tests": [
-      "tests/unit/drawings/test_a_drawing_command_whose_module_is_not_built_refuses_and_one_that_is_gets_its_arguments.py"
+      "tests/unit/drawings/test_a_drawing_command_whose_module_is_not_built_refuses_and_one_that_is_gets_its_arguments.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py"
     ],
-    "data": []
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
+    ]
   },
   {
     "name": "command_another_missing_import_reads_not_built",
     "file": "src/physgate/build/drawings/cli.py",
-    "old": "            if exc.name != name:\n",
-    "new": "            if False:\n",
+    "old": "        if exc.name != \"physgate.build.drawings.release\":\n",
+    "new": "        if False:\n",
     "tests": [
-      "tests/unit/drawings/test_a_drawing_command_whose_module_is_not_built_refuses_and_one_that_is_gets_its_arguments.py"
+      "tests/unit/drawings/test_a_drawing_command_whose_module_is_not_built_refuses_and_one_that_is_gets_its_arguments.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py"
     ],
-    "data": []
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
+    ]
   },
   {
     "name": "command_s_arguments_not_handed_on",
@@ -419,9 +458,17 @@
     "old": "found.main(list(args.rest))",
     "new": "found.main([])",
     "tests": [
-      "tests/unit/drawings/test_a_drawing_command_whose_module_is_not_built_refuses_and_one_that_is_gets_its_arguments.py"
+      "tests/unit/drawings/test_a_drawing_command_whose_module_is_not_built_refuses_and_one_that_is_gets_its_arguments.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py"
     ],
-    "data": []
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
+    ]
   },
   {
     "name": "command_s_status_dropped",
@@ -429,9 +476,17 @@
     "old": "        return status\n",
     "new": "        return EXIT_PASSES\n",
     "tests": [
-      "tests/unit/drawings/test_a_drawing_command_whose_module_is_not_built_refuses_and_one_that_is_gets_its_arguments.py"
+      "tests/unit/drawings/test_a_drawing_command_whose_module_is_not_built_refuses_and_one_that_is_gets_its_arguments.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py"
     ],
-    "data": []
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
+    ]
   },
   {
     "name": "command_s_help_answered_by_the_stub",
@@ -439,19 +494,35 @@
     "old": "add_help=False, prefix_chars=\"\\0\")",
     "new": "prefix_chars=\"-\")",
     "tests": [
-      "tests/unit/drawings/test_a_drawing_command_whose_module_is_not_built_refuses_and_one_that_is_gets_its_arguments.py"
+      "tests/unit/drawings/test_a_drawing_command_whose_module_is_not_built_refuses_and_one_that_is_gets_its_arguments.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py"
     ],
-    "data": []
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
+    ]
   },
   {
     "name": "release_handed_to_run_s_module",
     "file": "src/physgate/build/drawings/cli.py",
-    "old": "    (\"release\", \"release\", ",
-    "new": "    (\"release\", \"run\", ",
+    "old": "    \"release\": _release_module,\n",
+    "new": "    \"release\": _run_module,\n",
     "tests": [
-      "tests/unit/drawings/test_a_drawing_command_whose_module_is_not_built_refuses_and_one_that_is_gets_its_arguments.py"
+      "tests/unit/drawings/test_a_drawing_command_whose_module_is_not_built_refuses_and_one_that_is_gets_its_arguments.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py"
     ],
-    "data": []
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
+    ]
   },
   {
     "name": "caller_s_time_not_given",
@@ -482,5 +553,77 @@
       "tests/unit/drawings/test_a_script_is_run_on_the_tool_environment_s_interpreter_in_isolation_and_within_its_time.py"
     ],
     "data": []
+  },
+  {
+    "name": "a_hole_may_state_no_kind",
+    "file": "src/physgate/build/drawings/record.py",
+    "old": "    kind: Literal[\"through\", \"blind\"]\n",
+    "new": "    kind: Literal[\"through\", \"blind\"] | None = None\n",
+    "tests": [
+      "tests/unit/drawings/test_a_drawing_record_of_layout_2_is_read_beside_layout_1_and_held_strictly.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_may_state_no_depth",
+    "file": "src/physgate/build/drawings/record.py",
+    "old": "    depth: Positive\n",
+    "new": "    depth: Positive | None = None\n",
+    "tests": [
+      "tests/unit/drawings/test_a_drawing_record_of_layout_2_is_read_beside_layout_1_and_held_strictly.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
+    ]
+  },
+  {
+    "name": "features_file_may_go_unnamed",
+    "file": "src/physgate/build/drawings/record.py",
+    "old": "    features: FileEntry\n",
+    "new": "    features: FileEntry | None = None\n",
+    "tests": [
+      "tests/unit/drawings/test_a_drawing_record_of_layout_2_is_read_beside_layout_1_and_held_strictly.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
+    ]
+  },
+  {
+    "name": "layout_2_files_are_layout_1_s",
+    "file": "src/physgate/build/drawings/record.py",
+    "old": "    files: DrawingFilesV2\n",
+    "new": "",
+    "tests": [
+      "tests/unit/drawings/test_a_drawing_record_of_layout_2_is_read_beside_layout_1_and_held_strictly.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json"
+    ]
   }
 ]

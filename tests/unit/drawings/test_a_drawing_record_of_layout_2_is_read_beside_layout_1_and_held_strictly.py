@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from drawing_helpers import FIXTURE, Copy
-from layout_2_helpers import as_layout_2
+from drawing_helpers import FIXTURE, PLATE_HASH, Copy
+from layout_2_helpers import ADDED, FEATURES, TIE_RULE, as_layout_2
 
 from physgate.build.drawings.record import (
     DATUM_RULE,
@@ -24,6 +24,7 @@ from physgate.build.drawings.record import (
     DrawingRecord,
     DrawingRecordV2,
     RecordError,
+    entry_of,
     load_drawing,
     render,
 )
@@ -72,7 +73,8 @@ def test_a_record_that_states_schema_2_is_read_as_layout_2_with_layout_1_s_field
     assert type(record) is DrawingRecordV2
     assert isinstance(record, DrawingBase)
     assert record.schema_ == SCHEMA_V2 == 2
-    shared = set(DrawingBase.model_fields) - {"schema_"}
+    # The files are layout 1's and one more, held by a row of their own.
+    shared = set(DrawingBase.model_fields) - {"schema_", "files"}
     assert {name: getattr(record, name) for name in shared} == {
         name: getattr(first, name) for name in shared
     }
@@ -113,7 +115,7 @@ def test_layout_1_s_fields_with_schema_2_and_nothing_added_is_refused_naming_wha
     held.record(lambda record: record.update(schema=2))
     with pytest.raises(RecordError) as refused:
         load_drawing(held.drawing)
-    assert "datum: Field required" in str(refused.value)
+    assert "files.features: Field required" in str(refused.value)
 
 
 def test_layout_2_s_fields_under_schema_1_are_refused(tmp_path: Path) -> None:
@@ -141,6 +143,88 @@ def test_a_drawing_with_no_hole_lists_none_and_holes_may_not_be_null(tmp_path: P
     assert isinstance(record, DrawingRecordV2)
     assert record.holes == ()
     assert "holes" in _refusal(tmp_path, lambda record: record.update(holes=None))
+
+
+@pytest.mark.parametrize("name", ["depth", "kind"])
+def test_every_hole_states_its_depth_and_whether_it_is_through_or_blind(
+    tmp_path: Path, name: str
+) -> None:
+    held = as_layout_2(Copy(tmp_path / "stated"))
+    record = load_drawing(held.drawing)
+    assert isinstance(record, DrawingRecordV2)
+    assert [(hole.depth.value, hole.depth.unit, hole.kind) for hole in record.holes] == [
+        (3.0, "mm", "through")
+    ] * 4
+    held = as_layout_2(Copy(tmp_path / "blind"), lambda r: r["holes"][0].update(kind="blind"))
+    blind = load_drawing(held.drawing)
+    assert isinstance(blind, DrawingRecordV2)
+    assert blind.holes[0].kind == "blind"
+    said = _refusal(tmp_path, lambda record: record["holes"][0].pop(name))
+    assert f"holes.0.{name}: Field required" in said
+    said = _refusal(tmp_path, lambda record: record["holes"][0].update({name: None}))
+    assert f"holes.0.{name}" in said
+
+
+def test_a_record_of_layout_2_names_the_features_file_beside_it_and_layout_1_names_none(
+    tmp_path: Path,
+) -> None:
+    held = as_layout_2(Copy(tmp_path / "drawing"))
+    record = load_drawing(held.drawing)
+    assert isinstance(record, DrawingRecordV2)
+    named = record.files.features
+    beside = (held.root / named.file).read_bytes()
+    assert named == entry_of(beside, "plate.features.json")
+    assert beside == FEATURES.read_bytes()
+    assert (record.files.svg, record.files.projection) == (
+        load_drawing(FIXTURE / "plate.drawing.json").files.svg,
+        load_drawing(FIXTURE / "plate.drawing.json").files.projection,
+    )
+    said = _refusal(tmp_path, lambda r: r["files"].pop("features"))
+    assert "files.features: Field required" in said
+    first = Copy(tmp_path / "first")
+    first.record(lambda r: r["files"].update(features=dict(r["files"]["svg"])))
+    with pytest.raises(RecordError, match=r"files\.features: Extra inputs are not permitted"):
+        load_drawing(first.drawing)
+
+
+def test_the_sample_s_datum_and_holes_are_the_ones_in_the_plate_s_features_file() -> None:
+    # The sample is written by hand: this holds it to what the kernel reported of the plate.
+    told = json.loads(FEATURES.read_text(encoding="utf-8"))
+    assert told["geometry_hash"] == PLATE_HASH
+    largest = max(plane["area_mm2"] for plane in told["planes"])
+    lowest = min(
+        (plane for plane in told["planes"] if plane["area_mm2"] == largest),
+        key=lambda plane: plane["centre_mm"][2],
+    )
+    datum = ADDED["datum"]
+    assert datum["tie_break"] == TIE_RULE
+    assert (datum["face"]["area"]["value"], datum["face"]["centre"]["value"]) == (
+        lowest["area_mm2"],
+        lowest["centre_mm"],
+    )
+    assert datum["face"]["normal"]["value"] == lowest["normal"]
+    assert datum["corner"]["value"] == told["box_mm"][:3]
+    corner = told["box_mm"]
+    placed = sorted(
+        (
+            cylinder["start_mm"][0] - corner[0],
+            cylinder["start_mm"][1] - corner[1],
+            2 * cylinder["radius_mm"],
+            cylinder["end_mm"][2] - cylinder["start_mm"][2],
+            cylinder["start_open"] and cylinder["end_open"],
+        )
+        for cylinder in told["cylinders"]
+    )
+    assert [
+        (
+            hole["position"]["u"]["value"],
+            hole["position"]["v"]["value"],
+            hole["diameter"]["value"],
+            hole["depth"]["value"],
+            hole["kind"] == "through",
+        )
+        for hole in ADDED["holes"]
+    ] == placed
 
 
 @pytest.mark.parametrize("name", ["tag", "fit", "position_tolerance"])
@@ -171,6 +255,8 @@ def test_every_number_in_a_record_of_layout_2_is_a_value_with_its_unit(tmp_path:
 BARE: dict[str, Edit] = {
     "holes.0.diameter": lambda r: r["holes"][0].update(diameter=3.2),
     "holes.0.position.u": lambda r: r["holes"][0]["position"].update(u=6.0),
+    "holes.0.depth": lambda r: r["holes"][0].update(depth=3.0),
+    "files.features.size": lambda r: r["files"]["features"].update(size=1),
     "holes.0.axis": lambda r: r["holes"][0].update(axis=[0.0, 0.0, 1.0]),
     "holes.0.fit.upper": lambda r: r["holes"][0]["fit"].update(upper=75.0),
     "holes.0.fit.lower": lambda r: r["holes"][0]["fit"].update(lower=0.0),
@@ -270,8 +356,24 @@ WRONG: dict[str, tuple[Edit, str]] = {
         "pmi.entities.0.about",
     ),
     "a field nobody listed in a hole": (
-        lambda r: r["holes"][0].update(depth={"value": 3.0, "unit": "mm"}),
-        "holes.0.depth",
+        lambda r: r["holes"][0].update(countersink={"value": 3.0, "unit": "mm"}),
+        "holes.0.countersink",
+    ),
+    "a depth of nothing": (
+        lambda r: r["holes"][0]["depth"].update(value=0.0),
+        "holes.0.depth.value",
+    ),
+    "a hole that is neither through nor blind": (
+        lambda r: r["holes"][0].update(kind="stepped"),
+        "holes.0.kind",
+    ),
+    "a features file named out of the folder": (
+        lambda r: r["files"]["features"].update(file="../plate.features.json"),
+        "files.features.file",
+    ),
+    "a features file digest that is none": (
+        lambda r: r["files"]["features"].update(sha256="abc"),
+        "files.features.sha256",
     ),
     "holes named out of order": (
         lambda r: r["holes"][1].update(id="h3"),

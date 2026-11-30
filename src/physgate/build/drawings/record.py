@@ -18,15 +18,17 @@ a value with its unit:
   Every number in it is a value with its unit. No time, no absolute path, no machine: made twice
   from one part on one machine, its bytes are the same.
 
-The drawing's record has two layouts, told apart by its ``schema``, and :func:`load_drawing`
-reads either. Layout 1 (:class:`DrawingRecord`) is the views, the title block and the overall
+The drawing's record has two layouts, told apart by its ``schema``, and :func:`load_drawing` reads
+either. Layout 1 (:class:`DrawingRecord`) is the views, the title block and the overall
 dimensions. Layout 2 (:class:`DrawingRecordV2`) holds every field of layout 1 and adds what
 ARCH-110 asks beside them: the ``datum`` (its letter, the face it is taken from and how that face
-was chosen), the ``holes`` (each one's diameter, its position from the datum's corner, its
-functional tag, its fit with the deviations, and its position tolerance), the ``fit_table`` the
-fits were read from (its source and sha256) and the ``pmi`` (the STEP file beside the record by
-name, size and sha256, and the entities a reader must find in it). Whether a person has signed a
-drawing off is not in either layout: signing would change the bytes the signature is of.
+was chosen), the ``holes`` (each one's diameter, its position from the datum's corner, its depth,
+whether it is through or blind, its functional tag, its fit with the deviations, and its position
+tolerance), the ``fit_table`` the fits were read from (its source and sha256), the features file
+among its ``files`` (what the kernel reported of the part) and the ``pmi`` (the STEP file beside
+the record by name, size and sha256, and the entities a reader must find in it). Whether a person
+has signed a drawing off is not in either layout: signing would change the bytes the signature is
+of.
 """
 
 from __future__ import annotations
@@ -403,6 +405,11 @@ class Hole(_Frozen):
     diameter: Positive
     position: HolePosition
     axis: Direction
+    #: How far the hole's cylinder runs along its axis: a through hole's is the material's
+    #: thickness there, a blind hole's is to its floor.
+    depth: Positive
+    #: Whether both ends are open (through) or one (blind); every hole states which.
+    kind: Literal["through", "blind"]
     #: What the hole is for, or null when the part's role declared nothing for it.
     tag: FunctionalTag | None
     fit: Fit | None
@@ -436,6 +443,16 @@ class Pmi(_Frozen):
     entities: tuple[PmiEntity, ...]
 
 
+class DrawingFilesV2(DrawingFiles):
+    """The files a drawing of layout 2 is: layout 1's, and the part's features as read back.
+
+    The features file is what the kernel reported of the part's STEP file (its planes and its
+    cylinders); the datum and the holes are held to it, so it is named like the others.
+    """
+
+    features: FileEntry
+
+
 class DrawingRecordV2(DrawingBase):
     """The record written beside a drawing, layout 2: layout 1 with the datum, holes, fits, PMI.
 
@@ -444,6 +461,7 @@ class DrawingRecordV2(DrawingBase):
     """
 
     schema_: Literal[2] = Field(alias="schema")
+    files: DrawingFilesV2
     datum: Datum | None = Field(default=...)
     holes: tuple[Hole, ...]
     fit_table: FitTable | None = Field(default=...)

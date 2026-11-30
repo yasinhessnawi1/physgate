@@ -9,14 +9,14 @@ first, a failing line is 1, and only every line passing is 0.
 
 from __future__ import annotations
 
-import importlib
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 from drawing_helpers import FIXTURE, Copy, all_pass_but
-from layout_2_helpers import PACKAGE, StandIns, as_layout_2
+from layout_2_helpers import PACKAGE, StandIns, as_layout_2, there_but_lacking
 
 from physgate.build.drawings import check as checker
 from physgate.build.drawings.check import (
@@ -78,7 +78,7 @@ def test_a_listed_module_that_is_not_in_this_version_fails_its_lines_in_words(
     stand_ins = StandIns(monkeypatch)
     stand_ins.put("check_features")
     stand_ins.put("check_pmi")
-    monkeypatch.setitem(__import__("sys").modules, f"{PACKAGE}.check_fits", None)
+    monkeypatch.setitem(sys.modules, f"{PACKAGE}.check_fits", None)
     held = as_layout_2(Copy(tmp_path / "drawing"))
     findings = held.check()
     assert tuple(finding.check for finding in findings) == CHECKS_V2
@@ -94,7 +94,7 @@ def test_with_no_listed_module_a_drawing_of_layout_2_fails_all_four_and_keeps_it
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     for module, _lines in FEATURE_CHECKS:
-        monkeypatch.setitem(__import__("sys").modules, f"{PACKAGE}.{module}", None)
+        monkeypatch.setitem(sys.modules, f"{PACKAGE}.{module}", None)
     held = as_layout_2(Copy(tmp_path / "drawing"))
     findings = held.check()
     assert _verdicts(findings) == all_pass_but() | dict.fromkeys(LISTED, "fails")
@@ -249,38 +249,10 @@ def test_a_module_that_is_there_and_lacks_something_else_is_a_fault_not_a_module
 ) -> None:
     stand_ins = StandIns(monkeypatch)
     stand_ins.put_all()
-    real = importlib.import_module
-
-    def lacking(name: str, package: str | None = None) -> object:
-        if name == f"{PACKAGE}.check_fits":
-            raise ModuleNotFoundError("No module named 'something_else'", name="something_else")
-        return real(name, package)
-
-    monkeypatch.setattr(importlib, "import_module", lacking)
+    there_but_lacking(monkeypatch, "check_fits")
     held = as_layout_2(Copy(tmp_path / "drawing"))
     with pytest.raises(ModuleNotFoundError, match="something_else"):
         held.check()
-
-
-def test_only_a_listed_name_is_ever_looked_for(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    looked_for: list[str] = []
-    real = importlib.import_module
-
-    def watched(name: str, package: str | None = None) -> object:
-        looked_for.append(name)
-        return real(name, package)
-
-    stand_ins = StandIns(monkeypatch)
-    stand_ins.put_all()
-    monkeypatch.setattr(importlib, "import_module", watched)
-    as_layout_2(Copy(tmp_path / "drawing")).check()
-    assert [name for name in looked_for if name.startswith(PACKAGE)] == [
-        f"{PACKAGE}.check_features",
-        f"{PACKAGE}.check_fits",
-        f"{PACKAGE}.check_pmi",
-    ]
 
 
 def test_the_command_prints_a_line_for_each_of_the_nine_and_exits_as_the_lines_say(

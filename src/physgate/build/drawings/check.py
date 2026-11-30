@@ -47,7 +47,6 @@ never passes on a check that did not run. A check module, and all it imports, st
 from __future__ import annotations
 
 import hashlib
-import importlib
 import json
 import re
 from dataclasses import dataclass
@@ -77,6 +76,7 @@ from physgate.build.drawings.sheet import (
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+    from types import ModuleType
 
     from physgate.build.drawings.record import DrawingBase, FileEntry, PartRecord, Projection
 
@@ -486,18 +486,59 @@ def digest_problem(named: FileEntry, data: bytes) -> str | None:
     return _digest(named, data)
 
 
-def _module_check(module: str) -> tuple[tuple[str, ...], Callable[[Context], object]] | None:
-    """The lines and the check of the listed module ``module``, or None when it is not there.
+# Each listed check module is imported by its own name, written out: a name put together at run
+# time could be any module's. Only the module's own absence reads as not there; a module that is
+# there and cannot be imported for want of something else is a fault, and it is raised.
 
-    Only the module's own absence reads as not there: a module that is there and cannot be
-    imported for want of something else is a fault, and it is raised.
-    """
-    name = f"{__package__}.{module}"
+
+def _check_features() -> ModuleType | None:
+    """The module that checks the datum and the holes, or None while it is not in this version."""
     try:
-        found = importlib.import_module(name)
+        import physgate.build.drawings.check_features as found  # type: ignore[import-not-found, import-untyped, unused-ignore]  # noqa: PLC0415
     except ModuleNotFoundError as exc:
-        if exc.name != name:
+        if exc.name != "physgate.build.drawings.check_features":
             raise
+        return None
+    module: ModuleType = found
+    return module
+
+
+def _check_fits() -> ModuleType | None:
+    """The module that checks the fits, or None while it is not in this version."""
+    try:
+        import physgate.build.drawings.check_fits as found  # type: ignore[import-not-found, import-untyped, unused-ignore]  # noqa: PLC0415
+    except ModuleNotFoundError as exc:
+        if exc.name != "physgate.build.drawings.check_fits":
+            raise
+        return None
+    module: ModuleType = found
+    return module
+
+
+def _check_pmi() -> ModuleType | None:
+    """The module that checks the PMI file, or None while it is not in this version."""
+    try:
+        import physgate.build.drawings.check_pmi as found  # type: ignore[import-not-found, import-untyped, unused-ignore]  # noqa: PLC0415
+    except ModuleNotFoundError as exc:
+        if exc.name != "physgate.build.drawings.check_pmi":
+            raise
+        return None
+    module: ModuleType = found
+    return module
+
+
+#: How each listed check module is imported.
+_LISTED: dict[str, Callable[[], ModuleType | None]] = {
+    "check_features": _check_features,
+    "check_fits": _check_fits,
+    "check_pmi": _check_pmi,
+}
+
+
+def _module_check(module: str) -> tuple[tuple[str, ...], Callable[[Context], object]] | None:
+    """The lines and the check of the listed module ``module``, or None when it is not there."""
+    found = _LISTED[module]()
+    if found is None:
         return None
     return tuple(found.CHECKS), found.check
 
