@@ -94,6 +94,30 @@ def test_a_note_of_an_unread_stream_that_cannot_be_written_refuses_the_start_by_
     assert "a person removes the trial" not in str(first)
 
 
+@pytest.mark.parametrize("showed", ["canary", "halt"])
+def test_a_stop_s_line_that_cannot_be_written_still_names_what_the_session_showed(
+    rig: Rig, showed: str
+) -> None:
+    walk = Walk(rig)
+    # The stop's own line fails once. The start goes no further, and names no error: but a
+    # canary's stop, or a halt's, is not left to a later start for that.
+    first = walk.step("start", plan=[showed], fail_kind="stopped")
+    assert _why(first) == ("held_out_seen" if showed == "canary" else "withheld_halt")
+    assert [x["because"] for x in _of_kind(walk, "stopped")][:1] == [_why(first)]
+
+
+def test_a_line_that_cannot_be_written_over_a_session_that_showed_nothing_names_no_stop(
+    rig: Rig,
+) -> None:
+    walk = Walk(rig)
+    first = walk.step("start", plan=["clean"], fail_kind="moving")
+    assert _why(first) == "ledger_not_written" and first.context["line"] == "moving"
+    assert not _of_kind(walk, "stopped")
+    # Resumed, the session is finished from its files: recorded, and never run again.
+    assert isinstance(walk.step("start"), BaselineRecord)
+    assert len(walk.sessions) == 1
+
+
 def test_no_removal_after_a_note_that_could_not_be_written_gives_the_entry_a_second_session(
     rig: Rig,
 ) -> None:
@@ -212,12 +236,27 @@ def test_a_round_is_refused_at_its_start_while_a_held_out_root_is_away_and_says_
     assert isinstance(walk.step("start", plan=["clean"]), BaselineRecord)
 
 
+def test_a_work_root_a_resume_made_again_is_no_root_the_round_goes_on_over(rig: Rig) -> None:
+    walk = Walk(rig)
+    # The machine's end is named and the round killed before its trial's move: the trial
+    # lies in the work root, which is then moved aside. The resume makes an empty one.
+    walk.step("start", plan=["machine"], kill_kind="machine", after=1)
+    walk.step("root_away", which=1)
+    away = walk.step("start", plan=["clean"])
+    assert _why(away) == "held_out_root_away" and walk.held_out[1] in str(away)
+    assert len(walk.sessions) == 1
+    walk.step("root_back")
+    assert isinstance(walk.step("start", plan=["clean"]), BaselineRecord)
+    assert len(walk.sessions) == 2
+
+
 @pytest.mark.parametrize("first", ["machine", "killed_after"])
 def test_a_round_is_not_resumed_while_a_held_out_root_is_away_and_goes_on_once_it_is_back(
     rig: Rig, first: str
 ) -> None:
     walk = Walk(rig)
-    walk.step("start", plan=[first], kill_kind="started" if first == "machine" else None, after=1)
+    # Killed in its session, or once the machine's end was named and before its trial's move.
+    walk.step("start", plan=[first], kill_kind="machine" if first == "machine" else None, after=1)
     walk.step("root_away", which=3)
     away = walk.step("start")
     assert _why(away) == "held_out_root_away" and len(walk.sessions) == 1
@@ -239,6 +278,82 @@ def test_a_session_whose_process_facts_are_gone_is_surveyed_all_the_same_under_a
     walk.step("remove", what="trial")
     assert isinstance(walk.step("once_more", out="once"), BaselineError)
     assert len(walk.sessions) == 1
+
+
+def test_a_stream_that_holds_anything_is_a_session_that_ran_whatever_else_is_gone(
+    rig: Rig,
+) -> None:
+    walk = Walk(rig)
+    walk.play([("start", {"plan": ["killed_after_planted"]}), ("remove", {"what": "facts"})])
+    # Neither its process facts nor the ledger's own line: the stream alone says it ran.
+    assert walk.step("strip", kind="released")
+    again = walk.step("start", error="setup")
+    assert _why(again) == "withheld_halt"
+    assert len(walk.sessions) == 1
+
+
+def test_a_killed_session_s_line_that_does_not_say_what_was_read_gives_the_entry_no_session(
+    rig: Rig,
+) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=["killed_after"])
+    # The resume reads the session and is killed once its line is written; the line is then
+    # as a writer that kept no proof would have left it.
+    assert walk.step("start", kill_kind="killed", after=1) == "killed"
+    assert walk.step("strip", kind="killed", field="read")
+    again = walk.step("start", plan=["clean"])
+    assert _why(again) == "record_unread" and again.context["entry"] == "0"
+    assert "earlier_round" not in again.context
+    assert len(walk.sessions) == 1 and len(_of_kind(walk, "started")) == 1
+
+
+def test_a_once_more_is_asked_for_its_proof_again_where_its_session_starts(rig: Rig) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=["error_after"])
+    walk.step("remove", what="trial")
+    # The link is made on the proof, and the new round killed before its session's line.
+    assert walk.step("once_more", out="once", plan=["clean"], kill_kind="started") == "killed"
+    assert not walk.sessions[1:]
+    # The earlier round's stop then says nothing of what was read.
+    assert walk.step("strip", kind="stopped", field="read")
+    again = walk.step("start", out="once", plan=["clean"])
+    assert _why(again) == "nothing_read" and again.context.get("earlier_round")
+    assert len(walk.sessions) == 1 and not _of_kind(walk, "started", "once")
+
+
+def test_a_stream_a_start_read_and_said_so_is_read_though_it_is_gone_at_the_next(rig: Rig) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=["killed_after"])
+    # The resume reads the stream, says so, and is killed before the session's own line;
+    # the stream goes (a start that could not scrub another credential from it removes it).
+    assert walk.step("start", kill_kind="left_read", after=1) == "killed"
+    (read,) = _of_kind(walk, "left_read")
+    assert read["session"] == 1
+    for made in walk.sessions:
+        (made.work / "session" / "stdout.jsonl").unlink()
+    assert isinstance(walk.step("start", plan=["clean"]), BaselineRecord)
+    assert len(walk.sessions) == 2
+
+
+def test_a_check_that_kept_nothing_is_made_again_before_the_session_that_waits_for_it(
+    rig: Rig,
+) -> None:
+    walk = Walk(rig)
+    # The machine ends the first session, and the check after its move is made with a root
+    # away for that moment: nothing is kept. The door makes it again and then asks.
+    found = walk.step("start", plan=["machine", "clean"], check_away=True)
+    assert isinstance(found, BaselineRecord) and len(walk.sessions) == 2
+    kept = [x["session"] for x in _of_kind(walk, "left_surveyed")]
+    assert kept == [1, 2]
+
+
+def test_a_recorded_trial_whose_check_kept_nothing_is_not_run_once_more(rig: Rig) -> None:
+    walk = Walk(rig)
+    assert isinstance(walk.step("start", plan=["untrusted"], check_away=True), BaselineRecord)
+    assert not _of_kind(walk, "left_surveyed")
+    once = walk.step("once_more", out="once")
+    assert _why(once) == "left_survey_not_taken" and len(walk.sessions) == 1
+    assert "keeps the record it has" in str(once)
 
 
 def test_a_stream_with_no_process_facts_beside_it_is_no_session_that_never_ran(rig: Rig) -> None:
@@ -272,12 +387,12 @@ def test_the_kept_check_is_the_last_session_s_own_never_an_earlier_session_s(rig
     walk = Walk(rig)
     # The machine ends the first session: its trial is moved and its check kept. The second
     # differs from its pair and its move fails: no check after its move is ever kept.
-    walk.step("start", plan=["machine", "clean"], pair=True, pair_at=2, move="fails", move_at=2)
+    walk.step("start", plan=["machine", "clean"], pair=True, move="fails", move_at=2)
     (kept,) = _of_kind(walk, "left_surveyed")
     assert kept["session"] == 1
     walk.step("remove", what="trial")
     once = walk.step("once_more", out="once")
-    assert _why(once) == "left_survey_not_taken"
+    assert _why(once) == "left_survey_not_taken", (once.context, walk._ledger("raw"))
     assert "check after its trial's move" in str(once)
     assert len(walk.sessions) == 2
 

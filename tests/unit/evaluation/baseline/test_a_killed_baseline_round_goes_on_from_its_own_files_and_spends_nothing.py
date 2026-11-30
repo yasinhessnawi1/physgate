@@ -216,6 +216,9 @@ def test_a_round_killed_while_its_session_runs_runs_it_again_and_spends_nothing(
         "session": 1,
         "left": {"place": True, "session": True, "process": True, "stream": True},
         "held_out_seen": False,
+        # What the start read of the session before it said the entry runs again.
+        "read": "stream",
+        "survey": "clean",
     }
     # The killed session is kept where its tier's finished trials lie, cleared of its credential
     # and of the sentinel's record, its stream scrubbed of the secret; the store is left clean.

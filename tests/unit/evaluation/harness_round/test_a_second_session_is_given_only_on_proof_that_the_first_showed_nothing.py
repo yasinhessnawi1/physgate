@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -88,6 +89,10 @@ from physgate.orchestrator.dispatch import mark_shown, read_shown
 SEEN = "held_out_seen"
 NOT_SURVEYED = "left_survey_not_taken"
 STREAM_UNREAD = "stream_unread"
+#: Where the stop says nothing of what was read, whatever the session left.
+NOTHING_READ = "nothing_read"
+#: A round is refused at its start while a held-out root of its runs is away.
+ROOT_AWAY = "held_out_root_away"
 RECORD_UNREAD = "record_unread"
 NOT_KEPT = "trial_not_kept"
 PLACES = ["protected", "visible"]
@@ -432,7 +437,7 @@ def test_an_error_stop_that_does_not_say_what_was_read_gives_no_once_more(rig: R
     assert _why(again) == "entry_stopped", again
     _removed_by_a_person(rig)
     once, other = _once_more(rig, runs)
-    _refused_with_no_session(once, other, STREAM_UNREAD)
+    _refused_with_no_session(once, other, NOTHING_READ)
     words = _words(once)
     assert "no verdict" in words and str(rig.root) not in words, words
     assert len(arm.calls) == 1
@@ -471,7 +476,7 @@ def test_a_harness_re_run_gives_no_once_more_over_an_error_nobody_read_anything_
     _raw(rig, earlier_runs, arm, resume=True)
     _removed_by_a_person(rig)
     once, other = _once_more(rig, new_runs, replaces=replaced_run(one))
-    _refused_with_no_session(once, other, STREAM_UNREAD)
+    _refused_with_no_session(once, other, NOTHING_READ)
     assert len(arm.calls) == 1
 
 
@@ -567,7 +572,8 @@ def test_an_owed_survey_taken_while_a_held_out_root_is_not_there_keeps_no_count(
     finally:
         aside.rename(root)
     assert _lines(rig, "left_surveyed") == [], "a count was kept with a held-out root not there"
-    assert _why(again) == NOT_SURVEYED, again
+    # Said at the round's start, by the root and the way out, before any survey is asked for.
+    assert _why(again) == ROOT_AWAY and str(root) in str(again), again
     # The root back: the survey is taken, and what it kept says the roots were all there.
     again = _raw(rig, runs, arm, resume=True)
     assert _why(again) == "entry_stopped", again
@@ -649,7 +655,18 @@ def test_a_check_after_a_pair_s_move_made_with_a_held_out_root_away_keeps_nothin
     arm = StandInArm()
     with monkeypatch.context() as patch:
         patch.setattr(runner, "differences", _differs)
-        patch.setattr(runner, "_roots_all_there", lambda _roots: False, raising=False)
+        real = runner._roots_away
+
+        def away(held_out: Any, roots: Any) -> list[str]:  # noqa: ANN401
+            # Away where the check after the move asks, and nowhere else.
+            asked_by = sys._getframe(1).f_code.co_name
+            return (
+                ["a root outside the store"]
+                if asked_by == "_checked_then"
+                else real(held_out, roots)
+            )
+
+        patch.setattr(runner, "_roots_away", away)
         first = _raw(rig, runs, arm)
     assert _why(first) == "pair_differs" and _stops(rig) == ["pair"], first
     assert _lines(rig, "left_surveyed") == [], "a check with a root away was kept as clean"
@@ -975,7 +992,8 @@ def test_a_recorded_trial_whose_kept_record_says_it_showed_or_halted_gets_no_onc
     [
         ("error_before_any_session", "no_session", "never_ran"),
         ("error_after_a_session_that_ran", "stream", "clean"),
-        ("error_after_a_session_that_left_no_process_facts", "stream", "never_ran"),
+        # A stream that holds anything is a session that ran, process facts or none.
+        ("error_after_a_session_that_left_no_process_facts", "stream", "clean"),
         ("error_once_its_record_was_written", "record", "clean"),
         ("pair", "record", None),
         ("pins", "record", None),
@@ -1031,5 +1049,5 @@ def test_a_stop_line_with_either_proof_taken_out_gives_no_once_more(
     )
     _cleared_away(rig)
     once, other = _once_more(rig, runs)
-    _refused_with_no_session(once, other, STREAM_UNREAD if field == "read" else NOT_SURVEYED)
+    _refused_with_no_session(once, other, NOTHING_READ if field == "read" else NOT_SURVEYED)
     assert len(arm.calls) == 1

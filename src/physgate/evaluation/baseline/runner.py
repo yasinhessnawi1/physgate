@@ -1355,8 +1355,12 @@ class Ledger:
             )
         return ledger
 
-    def add(self, line: Mapping[str, Any]) -> None:
-        """Append ``line``, synced before the step it names goes on."""
+    def write(self, line: Mapping[str, Any]) -> None:
+        """Append ``line`` to the file, synced.
+
+        Raises:
+            OSError: it could not be written.
+        """
         fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         try:
             os.write(fd, canonical_json(dict(line)))
@@ -1365,8 +1369,8 @@ class Ledger:
             os.close(fd)
         self.lines.append(dict(line))
 
-    def keep(self, line: Mapping[str, Any]) -> None:
-        """Append a line the round goes on from, or refuse the start by name.
+    def add(self, line: Mapping[str, Any]) -> None:
+        """Append ``line``, synced before the step it names goes on; or refuse the start by name.
 
         What a later start proves of a session, it proves from these lines: one that cannot be
         written is never passed over, and the start goes no further.
@@ -1375,7 +1379,7 @@ class Ledger:
             BaselineError: the line could not be written (:data:`NOT_WRITTEN`).
         """
         try:
-            self.add(line)
+            self.write(line)
         except OSError as exc:
             msg = (
                 "a line of the round's ledger could not be written, so what a later start "
@@ -1679,7 +1683,7 @@ def run_baseline(
             }
             if link is not None:
                 first["rerun_of"] = link
-            ledger.keep(first)
+            ledger.add(first)
             if not development:
                 take_pairs(store, role, planned, round_id, out, link)
     elif not development:
@@ -1722,8 +1726,20 @@ def run_baseline(
         protected = trial.tier in PROTECTED_TIERS
         try:
             ended = _one_trial(trial, held, setup_for, arm, word=limit_reset)
-        except BaselineError:
-            raise  # the runner's own: it names the entry and fields, never the task
+        except BaselineError as refused:
+            if refused.context.get("refused_because") != NOT_WRITTEN:
+                raise  # the runner's own: it names the entry and fields, never the task
+            # A ledger line could not be written, and the start goes no further. What the
+            # entry's session showed is named all the same where it can be: a canary's stop,
+            # or a halt's, is never left to a later start because another line failed. No
+            # error is named, and nothing else is: where neither is found, the refusal stands.
+            showed, _read = _showed_under_an_error(trial, held, refused)
+            if showed is not None:
+                raise _marked_under_an_error(trial, held, showed) from None
+            halt, _survey = _halted_under_an_error(trial, held, refused)
+            if halt is not None:
+                raise halt from None
+            raise
         except Exception as exc:
             # Before the error is named: a session that halted on the withheld-file check, or
             # cannot be said not to have, is stopped for that, never for an error, which a trial
@@ -2527,7 +2543,7 @@ def _stopped_on_an_error(
             line[READ] = read
         if survey is not None:
             line[SURVEY_OWED] = survey
-        ledger.keep(line)
+        ledger.add(line)
     return True
 
 
@@ -2636,7 +2652,14 @@ def _note_unread(
     if arm_error is not None:
         line["under"] = "arm"
         line["error"] = arm_error
-    ledger.keep(line)
+    try:
+        ledger.add(line)
+    except OSError as exc:
+        # However the write failed: never passed over, and said under the ledger's own name.
+        msg = "the round's ledger could not be written; nothing is removed, and it is resumed"
+        raise BaselineError(
+            msg, entry=str(index), refused_because=NOT_WRITTEN, error=str(exc.strerror)
+        ) from None
 
 
 def _arm_error_noted(ledger: Ledger, index: int, session: int) -> str | None:
@@ -2968,7 +2991,7 @@ def _halted_under_an_error(
         left, survey = False, NOT_TAKEN
     if not said and left is False:
         return None, survey
-    ledger.keep(
+    ledger.add(
         {
             "kind": "stopped",
             "index": index,
@@ -3056,9 +3079,9 @@ def _survey_what_a_kill_left(
             raise _survey_not_taken(index, exc) from None
         if owed:
             kept = {"kind": SURVEYED, "index": index, "session": session, "found": found}
-            ledger.keep({**kept, ROOTS: ALL_THERE})
+            ledger.add({**kept, ROOTS: ALL_THERE})
         elif found:
-            ledger.keep({"kind": SURVEYED, "index": index, "session": session, "found": found})
+            ledger.add({"kind": SURVEYED, "index": index, "session": session, "found": found})
 
 
 #: How the withheld-file survey says an entry could not be surveyed at all: a root or an entry
@@ -3126,11 +3149,13 @@ def _roots_away(held_out: Sequence[str], roots: _Roots) -> list[str]:
     empty = set(roots.made_again)
     for role in get_args(Role):
         withheld = withheld_root(roots.store, role)
-        if (
-            os.path.lexists(withheld)
-            and not os.path.lexists(withheld / (REGISTER + LOG_SUFFIX))
-            and _version_there(role_root(roots.store, role))
-        ):
+        try:
+            held = os.listdir(withheld)
+        except OSError:
+            # Not there (asked below), or there and not to be listed: that one is a root
+            # that cannot be surveyed, which the survey itself says, never one that is away.
+            continue
+        if REGISTER + LOG_SUFFIX not in held and _version_there(role_root(roots.store, role)):
             empty.add(os.path.realpath(withheld))
     return [
         root for root in held_out if not os.path.lexists(root) or os.path.realpath(root) in empty
@@ -3353,7 +3378,7 @@ def _owed_survey_found(trial: Planned, held: _Round) -> None:
     if not _survey_owed(ledger, index, session) or not _kept_survey(ledger, index, session):
         return
     if all(line.get("because") != WITHHELD_HALT for line in ledger.stops(index)):
-        ledger.keep(
+        ledger.add(
             {
                 "kind": "stopped",
                 "index": index,
@@ -3449,7 +3474,7 @@ def _clear_what_a_stop_left(
     line: dict[str, Any] = {"kind": LEFT_CLEARED, "index": index, "session": session}
     recorded = _arm_recorded(place / HARNESS)
     if recorded is None and "record_unread" not in said:
-        ledger.keep({**line, "cleared": "record_unread"})
+        ledger.add({**line, "cleared": "record_unread"})
     if recorded is not False:
         return
     same = credential is not None and last.get("credential") == fingerprint(credential)
@@ -3463,21 +3488,21 @@ def _clear_what_a_stop_left(
             failed = type(exc).__name__
     if failed is not None:
         if failed not in said:
-            ledger.keep({**line, "cleared": failed})
+            ledger.add({**line, "cleared": failed})
         return
     if read_shown(work / "session")[0] and all(
         stop.get("because") != "held_out_seen" for stop in ledger.stops(index)
     ):
         # The scan just made read a canary: the entry is stopped for it, not for whatever it
         # stood under, before the stream that showed it is removed.
-        ledger.keep(
+        ledger.add(
             {"kind": "stopped", "index": index, "session": session, "because": "held_out_seen"}
         )
     if not same:
         for name in ("stdout.jsonl", "stderr.txt"):
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(work / "session" / name)
-    ledger.keep({**line, "cleared": True, "streams_removed": not same})
+    ledger.add({**line, "cleared": True, "streams_removed": not same})
 
 
 def _clear_under_an_error(trial: Planned, held: _Round) -> None:
@@ -3566,7 +3591,7 @@ def _say_passed_over(ledger: Ledger, index: int) -> None:
     if True in said or "run_unread" in said:
         return
     with contextlib.suppress(OSError):
-        ledger.keep(
+        ledger.add(
             {"kind": LEFT_CLEARED, "index": index, "session": session, "cleared": "run_unread"}
         )
 
@@ -4002,11 +4027,11 @@ def session_of(
         # cleared knowing whether the credential it held is the one in hand.
         started["harness"] = _checkout(setup)
         started["credential"] = fingerprint(setup.credential)
-        ledger.keep(started)
+        ledger.add(started)
 
         def released() -> None:
             # Before the process facts and before the session runs: no session without it.
-            ledger.keep({"kind": RELEASED, "index": index, "session": session})
+            ledger.add({"kind": RELEASED, "index": index, "session": session})
 
         given = replace(
             setup,
@@ -4118,7 +4143,7 @@ def _signalled(
         except PerRoleError as exc:
             cleared = type(exc).__name__
     stop.entry, stop.session_started = trial.index, True
-    held.ledger.keep(
+    held.ledger.add(
         {
             "kind": "signalled",
             "index": trial.index,
@@ -4281,7 +4306,7 @@ def _stop_settled(trial: Planned, held: _Round, session: int) -> None:
     """
     stops = [str(line.get("because")) for line in held.ledger.stops(trial.index)]
     if stops:
-        held.ledger.keep(
+        held.ledger.add(
             {"kind": STOP_CLEARED, "index": trial.index, "session": session, "stops": stops}
         )
 
@@ -4391,7 +4416,7 @@ def _killed(
         elif ran and not was_read:
             # Said before anything of the stream is removed: a kill of this resume after the
             # removal leaves a place with no stream, which was read all the same.
-            ledger.keep({"kind": LEFT_READ, "index": index, "session": session})
+            ledger.add({"kind": LEFT_READ, "index": index, "session": session})
         # Its hook log is kept by the clearing: what its sentinel's withheld-file check found.
         # And where it ran, the survey no check after a stop took for it, before its place is
         # moved: a second name made after its last hook is found by no line of its log. Taken
@@ -4414,7 +4439,7 @@ def _killed(
     if stands:
         # Before the ``killed`` line: an entry whose last line is ``killed`` reads as a move a
         # kill cut short, and is run again; a kill between the two lines must not leave that.
-        ledger.keep(
+        ledger.add(
             {"kind": "stopped", "index": index, "session": session, "because": WITHHELD_HALT}
         )
     ended: dict[str, Any] = {
@@ -4429,7 +4454,7 @@ def _killed(
         # again only where it says the session showed nothing (:func:`nothing_shown`).
         ended[READ] = READ_STREAM if ran else NO_SESSION
         ended[SURVEY_OWED] = CLEAN if ran else NEVER_RAN
-    ledger.keep(ended)
+    ledger.add(ended)
     if seen:
         # Its stop is named; now its mark. A session a kill left wrote no record, so the round
         # writes what the register reads of one, and the register's own scan records it.
@@ -4616,7 +4641,7 @@ def _name_not_marked(trial: Planned, held: _Round, session: int, why: str) -> No
     """Name on the ledger, once, that the register took no line of the entry's canary."""
     stops = [str(line.get("because")) for line in held.ledger.stops(trial.index)]
     if NOT_MARKED not in stops:
-        held.ledger.keep(
+        held.ledger.add(
             {
                 "kind": "stopped",
                 "index": trial.index,
@@ -4678,7 +4703,7 @@ def _name_the_canary(trial: Planned, held: _Round, session: int) -> None:
 
     Once: an entry under it is refused before anything of its session is read again.
     """
-    held.ledger.keep(
+    held.ledger.add(
         {"kind": "stopped", "index": trial.index, "session": session, "because": "held_out_seen"}
     )
 
@@ -4966,7 +4991,7 @@ def _clear_unstarted(trial: Planned, held: _Round, session: int) -> None:
             raise BaselineError(msg, entry=str(index), refused_because="unstarted_place_holds")
         os.rmdir(place)
     working.unlink(missing_ok=True)
-    held.ledger.keep({"kind": "cleared", "index": index, "session": session})
+    held.ledger.add({"kind": "cleared", "index": index, "session": session})
 
 
 #: The stops of a trial's move that are named for themselves, not as a failed move: its
@@ -5007,7 +5032,7 @@ def _move_or_stop(
             held.protected_root_of(trial),
             held.out,
             f"{trial.index:04d}-{session}",
-            copied=lambda: held.ledger.keep(
+            copied=lambda: held.ledger.add(
                 {"kind": COPIED, "index": trial.index, "session": session}
             ),
             checked=lambda: _checked_then(trial, held, settled),
@@ -5060,7 +5085,7 @@ def _keep_the_check(trial: Planned, held: _Round, session: int) -> None:
     index, ledger = trial.index, held.ledger
     if not _checked_clean(ledger, index, session):
         kept = {"kind": SURVEYED, "index": index, "session": session, "found": 0}
-        ledger.keep({**kept, ROOTS: ALL_THERE, "after": "move"})
+        ledger.add({**kept, ROOTS: ALL_THERE, "after": "move"})
 
 
 def _check_again(trial: Planned, held: _Round, session: int) -> None:
@@ -5135,7 +5160,7 @@ def _name_the_stop(trial: Planned, held: _Round, session: int, exc: BaselineErro
         line = {"kind": "stopped", "index": trial.index, "session": session, "because": named}
         if named == OUTSIDE:
             line["found"] = int(exc.context.get("found", 0))
-        held.ledger.keep(line)
+        held.ledger.add(line)
     exc.context.setdefault("entry", str(trial.index))
     exc.context["session_started"] = "true"
 
@@ -5215,10 +5240,10 @@ def _after_session(
         # register only then, so no failure of that write leaves the entry without its stop.
         seen = record.get("held_out_seen", True)
         if seen is not False and seen is not None:
-            ledger.keep(
+            ledger.add(
                 {"kind": "stopped", "index": index, "session": session, "because": "held_out_seen"}
             )
-        ledger.keep(
+        ledger.add(
             {"kind": "stopped", "index": index, "session": session, "because": WITHHELD_HALT}
         )
         shown = _mark_what_showed(trial, held, session, record, harness)
@@ -5247,7 +5272,7 @@ def _after_session(
             "resume_after": resume_after(at, limited),
             "limit": None if limited is None else limited.model_dump(mode="json"),
         }
-        ledger.keep(line)
+        ledger.add(line)
         _move_or_stop(trial, held, session, trial_dir, working)
         waiting = _waiting_for_limit(line, held.now(), word=False)
         if waiting is None:  # its reset is past already: the next start goes on
@@ -5259,7 +5284,7 @@ def _after_session(
             }
         return RoundWaits("waiting_for_limit", held.round_id, waiting)
     if step == "wait_for_a_person":
-        ledger.keep({"kind": "credential", **spent, READ: READ_RECORD})
+        ledger.add({"kind": "credential", **spent, READ: READ_RECORD})
         _move_or_stop(trial, held, session, trial_dir, working)
         return RoundWaits(
             "waiting_for_a_person", held.round_id, {"index": index, "why": CREDENTIAL_REFUSED}
@@ -5267,7 +5292,7 @@ def _after_session(
     if step == "once_more":
         delays = trial.config.bounds.infra_retry_delays_s
         delay = delays[0] if delays else 0.0
-        ledger.keep({"kind": "machine", **spent, READ: READ_RECORD, "delay_s": delay})
+        ledger.add({"kind": "machine", **spent, READ: READ_RECORD, "delay_s": delay})
         _move_or_stop(trial, held, session, trial_dir, working)
         # Only a session the machine ended is run again, once its trial is out.
         held.sleep(delay)
@@ -5293,7 +5318,7 @@ def _after_session(
     # named, so the stop stands no more and the entry stands as that line leaves it.
     if named:
         _stop_settled(trial, held, session)
-        ledger.keep(
+        ledger.add(
             {
                 "kind": "stopped",
                 "index": index,
@@ -5315,7 +5340,7 @@ def _after_session(
     these = pin_set(record["pins"])
     if held.pins is not None and these != held.pins:
         _stop_settled(trial, held, session)
-        ledger.keep(
+        ledger.add(
             {
                 "kind": "stopped",
                 "index": index,
@@ -5333,7 +5358,7 @@ def _after_session(
         trial, held.role, record, stream, held.prices, scored, unscored=end == "machine"
     )
     _stop_settled(trial, held, session)
-    ledger.keep({"kind": "moving", "index": index, "session": session})
+    ledger.add({"kind": "moving", "index": index, "session": session})
     _move_or_stop(trial, held, session, trial_dir, working)
     _record_line(trial, held, line_of, session)
     if held.pins is None:
@@ -5399,7 +5424,7 @@ def _record_line(
     if path.exists():
         cut = _drop_a_cut_line(path)
         if cut:
-            held.ledger.keep(
+            held.ledger.add(
                 {
                     "kind": "cut",
                     "file": "protected" if protected else "visible",
@@ -5420,7 +5445,7 @@ def _record_line(
         raise BaselineError(
             msg, entry=str(trial.index), refused_because="records_differ", session_started="true"
         )
-    held.ledger.keep({"kind": "recorded", "index": trial.index, "session": session})
+    held.ledger.add({"kind": "recorded", "index": trial.index, "session": session})
 
 
 def _finish(

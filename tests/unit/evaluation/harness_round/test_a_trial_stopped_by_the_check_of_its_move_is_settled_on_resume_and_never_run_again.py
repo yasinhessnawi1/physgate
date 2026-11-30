@@ -21,6 +21,7 @@ import errno
 import json
 import os
 import shutil
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -284,14 +285,23 @@ def test_a_killed_session_whose_place_stopped_the_round_is_settled_and_the_entry
     rig: Rig,
 ) -> None:
     runs = _first_place(rig)
-    arm = WiredThenKilled()
+
+    class HeldThenKilled(WiredThenKilled):
+        """Killed while its session is still held: the round is never told it left its hold."""
+
+        def __call__(self, task: Any, setup: Any, work: Path, **how: Any) -> Any:  # noqa: ANN401
+            return super().__call__(task, replace(setup, before_release=None), work, **how)
+
+    arm = HeldThenKilled()
     with pytest.raises(Killed):
         _raw(rig, runs, arm)
     # Killed before its session left the hold it is spawned in: it ran nothing, so what the
-    # store holds is not its doing. One that ran is stopped for good where the store does not
-    # read clean (the withheld-file halt's rows).
+    # store holds is not its doing: no line of the ledger says it left, it has no process
+    # facts, and its stream is empty. One that ran is stopped for good where the store does
+    # not read clean (the withheld-file halt's rows).
     (left,) = _left(rig)
     (left / PLACE / "session" / "process.json").unlink()
+    (left / PLACE / "session" / "stdout.jsonl").write_text("")
     _planted(rig).mkdir()
     (_planted(rig) / "x").symlink_to(rig.root)
     raw = _raw(rig, runs, arm, resume=True)

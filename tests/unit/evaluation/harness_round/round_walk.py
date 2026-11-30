@@ -32,6 +32,7 @@ import os
 import random
 import shutil
 import signal
+import sys
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -59,6 +60,14 @@ from physgate.evaluation.per_role.arms.raw import RawArmError, RawSetup
 from physgate.evaluation.tiers import exposure
 from physgate.evaluation.tiers.store import WORKING, role_root, withheld_root, work_root
 from physgate.evaluation.tiers.task import Task
+
+#: The ledger's own write, beneath the method that refuses a start by name where it fails.
+WRITE = "write" if hasattr(runner.Ledger, "write") else "add"
+
+
+def _ledger_write() -> Any:  # noqa: ANN401
+    return getattr(runner.Ledger, WRITE)
+
 
 START = datetime(2026, 12, 1, tzinfo=UTC)
 API_ERROR = {"is_error": True, "terminal_reason": "api_error", "api_error_status": 529}
@@ -265,6 +274,8 @@ class Fault:
     move_at: int = 1
     #: The session of the start whose pair differs (with ``pair``).
     pair_at: int = 1
+    #: A held-out root reads as away where the check after a trial's move asks, once.
+    check_away: bool = False
 
 
 @dataclass
@@ -395,6 +406,7 @@ class Walk:
         move: str | None = None,
         move_at: int = 1,
         pair_at: int = 1,
+        check_away: bool = False,
     ) -> Any:  # noqa: ANN401
         """Start the round ``out``, or go on with it where it has begun."""
         there = self.rounds.setdefault(out, {"rerun_of": rerun_of})
@@ -416,13 +428,26 @@ class Walk:
         arm = WalkArm(walk=self, out=out, plan=tuple(plan))
         fault = Fault(kill_at, after, fail_at, fail_kind, kill_kind, error, pair, move, move_at)
         fault.pair_at = pair_at
+        fault.check_away = check_away
         there["last"] = self._run(out, runs, arm, fault, how)
         there["faulted"] = fault != Fault()
         return there["last"]
 
     def _run(self, out: str, runs: RunSet, arm: WalkArm, fault: Fault, how: dict[str, Any]) -> Any:  # noqa: ANN401
-        real_add, real_new, real_diff = runner.Ledger.add, runner.write_new, runner.differences
+        real_add, real_new, real_diff = _ledger_write(), runner.write_new, runner.differences
         real_finish = runner._finish
+        real_away = getattr(runner, "_roots_away", None)
+        asked = [0]
+
+        def away(held_out: Any, roots: Any) -> list[str]:  # noqa: ANN401
+            assert real_away is not None
+            if fault.check_away and sys._getframe(1).f_code.co_name == "_checked_then":
+                asked[0] += 1
+                if asked[0] == 1:
+                    return ["a root that is away for a moment"]
+            found: list[str] = real_away(held_out, roots)
+            return found
+
         writes = [0]
         raised = [False]
 
@@ -485,8 +510,11 @@ class Walk:
                 raise RuntimeError("the scorer failed in a way of its own")
             return _score(task, answer)
 
-        runner.Ledger.add, runner.write_new, runner.differences = add, new, diff  # type: ignore[method-assign,assignment]
+        setattr(runner.Ledger, WRITE, add)
+        runner.write_new, runner.differences = new, diff
         runner._finish = finish
+        if real_away is not None:
+            runner._roots_away = away
         try:
             return run_baseline(
                 store=self.store,
@@ -510,12 +538,11 @@ class Walk:
         except Exception as exc:  # noqa: BLE001 - what the start raised is the step's outcome
             return exc
         finally:
-            runner.Ledger.add, runner.write_new, runner.differences = (  # type: ignore[method-assign]
-                real_add,
-                real_new,
-                real_diff,
-            )
+            setattr(runner.Ledger, WRITE, real_add)
+            runner.write_new, runner.differences = real_new, real_diff
             runner._finish = real_finish
+            if real_away is not None:
+                runner._roots_away = real_away
             for root, mode in self.closed:
                 root.chmod(mode)
             self.closed.clear()
@@ -561,6 +588,23 @@ class Walk:
             made.lost = True
             done = True
         return done
+
+    def do_strip(self, kind: str, field: str | None = None, out: str = "raw") -> bool:
+        """A ledger as an earlier writer would have left it: a kind of line, or a field, gone."""
+        path = self.rig.root / out / "ledger.jsonl"
+        lines = [json.loads(x) for x in path.read_text().splitlines()]
+        kept, changed = [], False
+        for line in lines:
+            if line.get("kind") == kind:
+                if field is None:
+                    changed = True
+                    continue
+                changed = changed or field in line
+                line.pop(field, None)
+            kept.append(line)
+        text = "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in kept)
+        path.write_text(text)
+        return changed
 
     def do_heal(self) -> bool:
         """A stream that could not be read for a moment reads again."""

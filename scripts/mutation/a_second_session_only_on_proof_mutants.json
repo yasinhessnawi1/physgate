@@ -38,7 +38,7 @@
  {
   "name": "a_stream_that_could_not_be_read_is_not_noted",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        _note_unread(ledger, index, session, READ_STREAM)\n",
+  "old": "        _note_unread(\n            ledger, index, session, READ_STREAM, arm_error=_kind_of(exc) if raised else None\n        )\n",
   "new": "",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
@@ -198,8 +198,8 @@
  {
   "name": "the_credential_s_files_stay_where_a_start_is_refused_for_the_stream",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        with contextlib.suppress(Exception):\n            remove_secrets(sdir / \"state\", sdir / \"config\")\n        raise\n",
-  "new": "        raise\n",
+  "old": "        with contextlib.suppress(Exception):\n            remove_secrets(sdir / \"state\", sdir / \"config\")\n        raised = isinstance(exc, ErrorLeft)",
+  "new": "        raised = isinstance(exc, ErrorLeft)",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -238,8 +238,8 @@
  {
   "name": "a_place_emptied_since_a_kill_is_read_as_a_session_that_never_ran",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if read == NO_SESSION and held.arm_called != (index, session):",
-  "new": "    if False:",
+  "old": "        return SESSION_GONE if released else NO_SESSION\n",
+  "new": "        return NO_SESSION\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -398,8 +398,8 @@
  {
   "name": "a_stream_that_is_gone_is_read_as_no_session",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        return STREAM_GONE if os.path.lexists(sdir / \"process.json\") else NO_SESSION\n",
-  "new": "        return NO_SESSION\n",
+  "old": "        if os.path.lexists(sdir / \"process.json\"):\n            return STREAM_GONE\n",
+  "new": "        if os.path.lexists(sdir / \"process.json\"):\n            return NO_SESSION\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -438,8 +438,8 @@
  {
   "name": "a_place_that_is_gone_is_read_as_no_session",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if not os.path.lexists(place):\n        return PLACE_GONE\n",
-  "new": "    if not os.path.lexists(place):\n        return NO_SESSION\n",
+  "old": "        return PLACE_GONE if released else NO_SESSION\n",
+  "new": "        return NO_SESSION\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -678,7 +678,7 @@
  {
   "name": "the_once_more_is_given_with_no_proof_asked",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    nothing_shown(\n        earlier, index, session, kept / f\"{index:04d}-{session}\" / HARNESS, recorded is not None\n    )\n",
+  "old": "    nothing_shown(earlier, index, session, kept / f\"{index:04d}-{session}\" / HARNESS, recorded)\n",
   "new": "",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
@@ -718,8 +718,8 @@
  {
   "name": "every_entry_is_taken_for_a_recorded_one_at_the_proof",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "HARNESS, recorded is not None\n    )\n",
-  "new": "HARNESS, True\n    )\n",
+  "old": "    if any(line.get(SURVEY_OWED) in (CLEAN, NEVER_RAN) for line in said):\n        return\n    if _kept_survey(earlier, index, session):",
+  "new": "    return\n    if _kept_survey(earlier, index, session):",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -798,8 +798,8 @@
  {
   "name": "an_unread_stream_is_named_as_an_unread_record",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "            refused_because=STREAM_UNREAD if stream else \"record_unread\",",
-  "new": "            refused_because=\"record_unread\",",
+  "old": "            unread = STREAM_UNREAD if any(READ in line for line in errors) else NOTHING_READ\n",
+  "new": "            unread = \"record_unread\"\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -838,8 +838,8 @@
  {
   "name": "a_kept_record_that_cannot_be_read_is_taken_for_one_that_says_none_showed",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "                \"once more without that proof. \" + for_good,\n            )\n            raise\n",
-  "new": "                \"once more without that proof. \" + for_good,\n            )\n            record = {\"held_out_seen\": False}\n",
+  "old": "                f\"{again} without that proof. \" + for_good,\n            )\n            raise\n",
+  "new": "                f\"{again} without that proof. \" + for_good,\n            )\n            record = {\"held_out_seen\": False}\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -878,8 +878,8 @@
  {
   "name": "a_kept_record_that_says_a_canary_showed_is_not_asked",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        if _says_a_canary_showed(record) or record.get(WITHHELD_HALT, False) is not False:\n            msg = (\n                \"the record the earlier round keeps",
-  "new": "        if record.get(WITHHELD_HALT, False) is not False:\n            msg = (\n                \"the record the earlier round keeps",
+  "old": "        if _says_a_canary_showed(record) or record.get(WITHHELD_HALT, False) is not False:\n            msg = (\n                f\"the record {whose} keeps",
+  "new": "        if record.get(WITHHELD_HALT, False) is not False:\n            msg = (\n                f\"the record {whose} keeps",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -918,8 +918,8 @@
  {
   "name": "a_kept_record_that_says_it_halted_is_not_asked",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        if _says_a_canary_showed(record) or record.get(WITHHELD_HALT, False) is not False:\n            msg = (\n                \"the record the earlier round keeps",
-  "new": "        if _says_a_canary_showed(record):\n            msg = (\n                \"the record the earlier round keeps",
+  "old": "        if _says_a_canary_showed(record) or record.get(WITHHELD_HALT, False) is not False:\n            msg = (\n                f\"the record {whose} keeps",
+  "new": "        if _says_a_canary_showed(record):\n            msg = (\n                f\"the record {whose} keeps",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -958,8 +958,8 @@
  {
   "name": "any_stop_is_proof_of_a_clean_survey",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if recorded or any(line.get(SURVEY_OWED) in (CLEAN, NEVER_RAN) for line in stops):\n        return\n",
-  "new": "    if recorded or stops:\n        return\n",
+  "old": "    if any(line.get(SURVEY_OWED) in (CLEAN, NEVER_RAN) for line in said):\n        return\n",
+  "new": "    if said:\n        return\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -998,8 +998,8 @@
  {
   "name": "a_survey_not_taken_is_proof_of_a_clean_one",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if recorded or any(line.get(SURVEY_OWED) in (CLEAN, NEVER_RAN) for line in stops):",
-  "new": "    if recorded or any(line.get(SURVEY_OWED) in (CLEAN, NEVER_RAN, NOT_TAKEN) for line in stops):",
+  "old": "    if any(line.get(SURVEY_OWED) in (CLEAN, NEVER_RAN) for line in said):",
+  "new": "    if any(line.get(SURVEY_OWED) in (CLEAN, NEVER_RAN, NOT_TAKEN) for line in said):",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -1558,8 +1558,8 @@
  {
   "name": "a_survey_is_taken_with_a_held_out_root_away",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if whole and not _roots_all_there(held_out):",
-  "new": "    if whole and not held_out:",
+  "old": "    away = _roots_away(held_out, roots) if whole else []\n",
+  "new": "    away = _roots_away(held_out, roots) if whole and not held_out else []\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -1598,8 +1598,8 @@
  {
   "name": "the_owed_survey_is_taken_as_a_killed_session_s_is",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "            found = _surveyed(config.held_out, work, withheld_out, whole=owed)\n",
-  "new": "            found = _surveyed(config.held_out, work, withheld_out, whole=False)\n",
+  "old": "            found = _surveyed(config.held_out, work, withheld_out, whole=owed, roots=roots)\n",
+  "new": "            found = _surveyed(config.held_out, work, withheld_out, whole=False, roots=roots)\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -2038,8 +2038,8 @@
  {
   "name": "an_unread_record_is_not_noted_where_an_error_came",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        except BaselineError as unread:\n            _note_unread(ledger, index, session)\n            unread.context.setdefault(\"entry\", str(index))\n            unread.context[\"session_started\"] = \"true\"\n            unread.args = (\n                f\"",
-  "new": "        except BaselineError as unread:\n            unread.context.setdefault(\"entry\", str(index))\n            unread.context[\"session_started\"] = \"true\"\n            unread.args = (\n                f\"",
+  "old": "        except BaselineError as unread:\n            _note_unread(ledger, index, session)\n            unread.context.setdefault(\"entry\", str(index))\n            unread.context[\"session_started\"] = \"true\"\n            unread.context[\"under\"]",
+  "new": "        except BaselineError as unread:\n            unread.context.setdefault(\"entry\", str(index))\n            unread.context[\"session_started\"] = \"true\"\n            unread.context[\"under\"]",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -2318,7 +2318,7 @@
  {
   "name": "the_check_after_a_pair_s_move_is_not_kept",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if there:\n        _keep_the_check(trial, held)\n",
+  "old": "    if there and not closed:\n        _keep_the_check(trial, held, held.ledger.sessions(trial.index))\n",
   "new": "",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
@@ -2358,8 +2358,8 @@
  {
   "name": "a_check_made_with_a_root_away_is_kept",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if there:\n        _keep_the_check(trial, held)\n",
-  "new": "    _keep_the_check(trial, held)\n",
+  "old": "    if there and not closed:\n",
+  "new": "    if not closed:\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -2398,8 +2398,8 @@
  {
   "name": "the_check_is_not_made_again_where_a_pair_s_entry_is_come_to",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        _checked_for_its_once_more(trial, held)\n",
-  "new": "",
+  "old": "            _move_if_left(trial, held, session)\n    _check_again(trial, held, session)\n",
+  "new": "            _move_if_left(trial, held, session)\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
