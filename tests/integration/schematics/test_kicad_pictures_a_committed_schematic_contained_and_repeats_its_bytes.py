@@ -3,9 +3,10 @@
 The command is run as a person runs it, on a provisioned KiCad root, over a run whose merged
 module commits the scripted slice's real schematic. Read here, on the pinned release:
 
-- the picture written is byte for byte the committed fixture, so the fixture the unit rows and
-  the screen's rows are built on is what this program makes; made a second time, into another
-  folder, it is the same bytes, and so is its record;
+- made a second time, into another folder, the picture is the same bytes, and so is its record;
+  on macOS, where the committed fixtures were made, the picture is byte for byte the fixture,
+  so what the unit rows and the screen's rows are built on is what this program makes (on
+  another system the plotter may place a glyph otherwise, so only the repeat is held there);
 - the operator UI's rule serves it, and serves the picture of a schematic that draws every
   kind of item the plotter has a shape for (wires solid and dashed, a bus, a junction, a
   no-connect, filled and outlined shapes, an arc, a curve, text plain, bold, turned and in an
@@ -49,6 +50,8 @@ from physgate.ui.design_files import svg_refusal  # noqa: E402
 pytestmark = pytest.mark.integration
 
 NAMED_ROOT = os.environ.get("PHYSGATE_KICAD_ROOT", "")
+#: The committed pictures were made on macOS: only there are KiCad's bytes held to them.
+FIXTURES_MADE_HERE = sys.platform == "darwin"
 VERSION = "10.0.8"
 
 
@@ -75,7 +78,9 @@ def test_the_command_writes_the_committed_picture_twice_over_and_the_screen_serv
     status, told = _command([str(made.run_dir), "--kicad-root", str(root)], capsys)
     assert (status, told["kicad_version"]) == (0, VERSION), told
     picture = (made.pictures / f"{STEM}.svg").read_bytes()
-    assert picture == PICTURE
+    if FIXTURES_MADE_HERE:
+        assert picture == PICTURE
+    assert picture.startswith(record.DECLARATION + b"<svg\n") and picture.count(b"<path ") > 1000
     assert svg_refusal(picture) is None
     held = record.parse((made.pictures / f"{STEM}.picture.json").read_bytes())
     assert held == record.record_of(
@@ -83,7 +88,7 @@ def test_the_command_writes_the_committed_picture_twice_over_and_the_screen_serv
         stem=STEM,
         schematic=SCHEMATIC,
         commit=made.commit,
-        picture=PICTURE,
+        picture=picture,
         kicad_version=VERSION,
     )
     # Again, into a folder elsewhere: another call, another time of export, the same bytes.
@@ -109,7 +114,10 @@ def test_a_schematic_of_every_kind_of_drawn_item_is_pictured_and_served(tmp_path
     exported = kicad.exported(found, drawn, "drawn_items.kicad_sch")
     picture = record.repeatable(exported, "drawn_items.svg")
     assert svg_refusal(picture) is None
-    assert picture == (FIXTURES / "drawn_items.svg").read_bytes()
+    again = kicad.exported(found, drawn, "drawn_items.kicad_sch")
+    assert record.repeatable(again, "drawn_items.svg") == picture
+    if FIXTURES_MADE_HERE:
+        assert picture == (FIXTURES / "drawn_items.svg").read_bytes()
     # The plotter wrote what the fixture was drawn to exercise.
     for written in (b"<circle ", b"stroke-dasharray:", b"fill-rule:evenodd", b"rotate("):
         assert written in picture, written

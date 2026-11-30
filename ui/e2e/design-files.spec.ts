@@ -236,6 +236,23 @@ test("kicad's picture of the schematic is loaded as an image and a run without o
   // An A4 sheet on its side.
   expect(shape).toBeGreaterThan(1.3);
   expect(shape).toBeLessThan(1.5);
+  // And it is painted: KiCad's paint is in style attributes, which a policy could leave unread.
+  // The sheet's corner is KiCad's paper, and somewhere the frame's red is drawn.
+  const painted = await image.evaluate((img: HTMLImageElement) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1188;
+    canvas.height = 840;
+    const context = canvas.getContext("2d");
+    if (context === null) return null;
+    context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let red = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      if ((pixels[i] ?? 0) - (pixels[i + 1] ?? 0) > 60) red += 1;
+    return { corner: [pixels[0], pixels[1], pixels[2], pixels[3]], red };
+  });
+  expect(painted?.corner).toEqual([245, 244, 239, 255]);
+  expect(painted?.red ?? 0).toBeGreaterThan(500);
   await expect(schematic.locator('[data-image="served"]')).toContainText(
     "Picture made after the run from the committed schematic, by KiCad 10.0.8.",
   );
