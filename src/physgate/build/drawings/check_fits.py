@@ -1,202 +1,170 @@
 """The fits check: each hole's fit in a drawing's record is the one the table gives for its tag.
 
-It reads three files and runs nothing: the drawing's record, the role's ``<part>.fits.json``
-beside the part's record, and the ISO 286 table (:mod:`.fits`). Two checks, each judged on its
-own:
+A check module of the drawing checker (``check.FEATURE_CHECKS``): it owns one line, ``fits``,
+for a record of layout 2, reads three things and runs nothing: the drawing's record, the part's
+role's declaration ``<part>.fits.json`` beside the part's record, and the ISO 286 table shipped
+with :mod:`.fits`. The line fails, naming each problem, unless all of these hold:
 
-1. **fit table**: the table file's sha256 is the one the drawing's record names as its
-   ``fit_table``. A table edited after the drawing was made, by one cell, fails here.
-2. **fits**: the record's holes are the holes the role declared, by name, each with the
-   diameter and the tag the role declared for it (the role's file is the authority on what a
-   hole is for; the record only repeats it); and each hole's recorded fit (class, grade, upper
-   and lower deviation, the mating part's and the kind of fit) is exactly what the table gives
-   for that tag and that diameter. A tag outside the vocabulary and a size outside the table are
-   named, never defaulted.
+- **the table**: when any hole carries a fit, the record names a fit table; the table it names
+  is the shipped file by name, by the citation (with its stated limit) and by the sha256 of its
+  bytes. A table edited after the drawing was made, by one cell or one character, fails here.
+- **the declaration**: the role's file is there, held to its closed schema (an unknown tag is
+  refused, never defaulted), and is of this part. A drawing with no holes needs none.
+- **the holes**: every hole the role declared is in the record at the diameter declared, with
+  the tag declared (the role's file is the authority on what a hole is for; the record only
+  repeats it), and its fit is exactly what the table gives for that tag and diameter: class,
+  letter, grade, upper and lower deviation. A size outside the table is named. A hole the role
+  declared nothing for carries neither a tag nor a fit.
 
-Of the drawing's record only what these checks need is read (its part, its ``fit_table`` and
-its ``holes``); the rest is the other checks' to read.
+A bad drawing never raises here: it fails the line, with the reason in words.
 """
 
 from __future__ import annotations
 
 import hashlib
-import json
-from typing import TYPE_CHECKING, Annotated
-
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from typing import TYPE_CHECKING
 
 from physgate.build.drawings.check import Finding
 from physgate.build.drawings.fits import (
     TABLE_FILE,
-    Fit,
     FitError,
     FitTableError,
-    HoleId,
     LoadedTable,
     PartFits,
-    Tag,
+    citation,
     load_part_fits,
     lookup,
     parse_table,
+    recorded_fit,
     table_bytes,
 )
-from physgate.build.drawings.record import MAX_RECORD_BYTES, Millimetres, PartName, RecordError
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-CHECKS: tuple[str, ...] = ("fit table", "fits")
+    from physgate.build.drawings.check import Context
+    from physgate.build.drawings.record import DrawingRecordV2, Fit, Hole
 
-Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
-Text = Annotated[str, StringConstraints(min_length=1)]
-
-
-class _Read(BaseModel):
-    """What of the drawing's record this check reads; the rest is left as it is."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore", strict=True, allow_inf_nan=False)
+CHECKS: tuple[str, ...] = ("fits",)
 
 
-class RecordedFitTable(_Read):
-    """The table a drawing's fits were taken from: its file and its sha256."""
-
-    source: Text
-    sha256: Sha256
+def fits_file(part_record: Path, part: str) -> Path:
+    """Where the role's declaration of a part's holes is: ``<part>.fits.json`` beside its record."""
+    return part_record.parent / f"{part}.fits.json"
 
 
-class RecordedHole(_Read):
-    """A hole as the drawing's record holds it: its name, diameter, tag and fit."""
-
-    id: HoleId
-    diameter: Millimetres
-    tag: Text
-    fit: Fit
+def check(context: Context) -> tuple[Finding, ...]:
+    """The ``fits`` line of the drawing whose context is given."""
+    declared = fits_file(context.part_record, context.record.part)
+    return (judge_fits(context.record, declared, TABLE_FILE),)
 
 
-class RecordedFits(_Read):
-    """The drawing's record as this check reads it."""
-
-    part: PartName
-    fit_table: RecordedFitTable
-    holes: Annotated[tuple[RecordedHole, ...], Field(min_length=1)]
-
-
-def load_recorded_fits(path: Path) -> RecordedFits:
-    """The fit table and the holes of the drawing's record at ``path``.
-
-    Raises:
-        RecordError: it is no file, not JSON, or holds no fit table or holes as recorded here.
-    """
-    try:
-        if path.is_symlink() or not path.is_file():
-            msg = f"the drawing's record is not a file: {path.name}"
-            raise RecordError(msg)
-        if path.stat().st_size > MAX_RECORD_BYTES:
-            msg = f"the drawing's record is over {MAX_RECORD_BYTES} bytes: {path.name}"
-            raise RecordError(msg)
-        data = path.read_bytes()
-        json.loads(data)
-        return RecordedFits.model_validate_json(data)
-    except OSError as exc:
-        msg = f"the drawing's record cannot be read: {exc.strerror}"
-        raise RecordError(msg) from exc
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        msg = f"the drawing's record is not JSON: {path.name}"
-        raise RecordError(msg) from exc
-    except ValidationError as exc:
-        error = exc.errors()[0]
-        where = ".".join(str(part) for part in error["loc"]) or "the top level"
-        msg = f"the drawing's record holds no fits this version reads: {where}: {error['msg']}"
-        raise RecordError(msg) from exc
-
-
-def check_fit_table(record: RecordedFits, table_bytes: bytes) -> Finding:
-    """Whether the table file is, by sha256, the one the record's fits were taken from."""
-    found = hashlib.sha256(table_bytes).hexdigest()
-    named = record.fit_table.sha256
-    if found != named:
-        return Finding(
-            "fit table",
-            "fails",
-            f"the fit table's file has sha256 {found}, and the record's fits were taken from "
-            f"{named}: the table is not the one the drawing was made with",
+def _table_problems(record: DrawingRecordV2, data: bytes, loaded: LoadedTable | None) -> list[str]:
+    named = record.fit_table
+    if named is None:
+        fitted = [hole.id for hole in record.holes if hole.fit is not None]
+        if fitted:
+            return [f"the holes {', '.join(fitted)} carry a fit, and the record names no fit table"]
+        return []
+    problems: list[str] = []
+    if named.file != TABLE_FILE.name:
+        problems.append(f"the record names the fit table {named.file}, not {TABLE_FILE.name}")
+    if loaded is not None and named.source != citation(loaded.table):
+        problems.append(
+            f"the record cites the fit table as {named.source!r}, and the table cites itself as "
+            f"{citation(loaded.table)!r}"
         )
-    return Finding("fit table", "passes", f"the record's fits were taken from this table: {found}")
+    found = hashlib.sha256(data).hexdigest()
+    if named.sha256 != found:
+        problems.append(
+            f"the fit table's file has sha256 {found}, and the record's fits were taken from "
+            f"{named.sha256}: the table is not the one the drawing was made with"
+        )
+    return problems
 
 
 def _differences(recorded: Fit, wanted: Fit) -> str:
     got, want = recorded.model_dump(mode="json"), wanted.model_dump(mode="json")
     return ", ".join(
-        f"{name} {json.dumps(got[name], sort_keys=True)} where the table gives "
-        f"{json.dumps(want[name], sort_keys=True)}"
+        f"{name} {got[name]} where the table gives {want[name]}"
         for name in want
         if got[name] != want[name]
     )
 
 
-def _hole_problems(
-    hole: RecordedHole, declared: dict[str, tuple[Millimetres, Tag]], table: LoadedTable
-) -> list[str]:
+def _hole_problems(hole: Hole, declared: PartFits, loaded: LoadedTable) -> list[str]:
+    said = next((held for held in declared.holes if held.hole == hole.id), None)
+    if said is None:
+        if hole.tag is not None or hole.fit is not None:
+            shown = None if hole.fit is None else hole.fit.designation
+            return [
+                f"hole {hole.id} carries the tag {hole.tag} and the fit {shown}, and the role "
+                "declared nothing for it"
+            ]
+        return []
     problems: list[str] = []
-    diameter, tag = declared[hole.id]
-    if hole.tag != tag:
-        problems.append(f"hole {hole.id} is recorded as {hole.tag}, and the role declared {tag}")
-    if hole.diameter != diameter:
+    if hole.tag != said.tag:
+        problems.append(
+            f"hole {hole.id} is recorded as {hole.tag}, and the role declared {said.tag}"
+        )
+    if hole.diameter.value != said.diameter.value:
         problems.append(
             f"hole {hole.id} is recorded at {hole.diameter.value} mm, and the role declared "
-            f"{diameter.value} mm"
+            f"{said.diameter.value} mm"
         )
     try:
-        wanted = lookup(table.table, tag, hole.diameter)
+        wanted = recorded_fit(lookup(loaded.table, said.tag, hole.diameter))
     except FitError as exc:
-        problems.append(f"hole {hole.id}: {exc}")
-        return problems
-    if hole.fit != wanted:
+        return [*problems, f"hole {hole.id}: {exc}"]
+    if hole.fit is None:
+        problems.append(f"hole {hole.id} carries no fit, and the table gives {wanted.designation}")
+    elif hole.fit != wanted:
         problems.append(f"hole {hole.id}'s fit has {_differences(hole.fit, wanted)}")
     return problems
 
 
-def check_hole_fits(record: RecordedFits, declared: PartFits, table: LoadedTable) -> Finding:
-    """Whether each hole's recorded fit is the table's for the tag and size the role declared."""
-    problems: list[str] = []
-    if record.part != declared.part:
-        problems.append(f"the record is of part {record.part}, and the fits of {declared.part}")
-    by_name = {held.hole: (held.diameter, held.tag) for held in declared.holes}
-    recorded = [hole.id for hole in record.holes]
-    twice = sorted({name for name in recorded if recorded.count(name) > 1})
-    problems += [f"the record holds hole {name} more than once" for name in twice]
-    problems += [
-        f"the role declared hole {name}, and the record has no such hole"
-        for name in by_name
-        if name not in recorded
-    ]
-    for hole in record.holes:
-        if hole.id not in by_name:
-            problems.append(f"the record has hole {hole.id}, which the role declared no tag for")
-            continue
-        problems += _hole_problems(hole, by_name, table)
-    if problems:
-        return Finding("fits", "fails", "; ".join(problems))
-    said = ", ".join(f"{hole.id} {hole.fit.designation}" for hole in record.holes)
-    return Finding("fits", "passes", f"each hole's fit is the table's for its tag and size: {said}")
+def judge_fits(record: DrawingRecordV2, fits: Path, table: Path = TABLE_FILE) -> Finding:
+    """The ``fits`` line for ``record``, with the role's declaration at ``fits``.
 
-
-def check_fits(drawing: Path, fits: Path, table: Path = TABLE_FILE) -> tuple[Finding, Finding]:
-    """Both fit checks of the drawing whose record is at ``drawing``, each judged on its own.
-
-    The table's bytes are read once: the first check hashes them, the second parses them, so a
-    table that no longer parses still fails the first check by its sha256.
-
-    Raises:
-        RecordError: the drawing's record holds no fits as recorded here.
-        FitError: the role's declaration or the table's file cannot be read.
+    The table's bytes are read once: hashed for the record's sha256, and parsed for the lookup,
+    so a table that no longer parses still fails by its sha256.
     """
-    record = load_recorded_fits(drawing)
-    declared = load_part_fits(fits)
-    data = table_bytes(table)
-    by_sha = check_fit_table(record, data)
+    try:
+        data = table_bytes(table)
+    except FitTableError as exc:
+        return Finding("fits", "fails", str(exc))
+    problems: list[str] = []
+    loaded: LoadedTable | None = None
     try:
         loaded = parse_table(data)
     except FitTableError as exc:
-        return (by_sha, Finding("fits", "fails", str(exc)))
-    return (by_sha, check_hole_fits(record, declared, loaded))
+        problems.append(str(exc))
+    problems += _table_problems(record, data, loaded)
+    if not record.holes:
+        if problems:
+            return Finding("fits", "fails", "; ".join(problems))
+        return Finding("fits", "passes", "the drawing has no holes, so no fits")
+    try:
+        declared = load_part_fits(fits)
+    except FitError as exc:
+        problems.append(f"the role's declaration of the holes cannot be read: {exc}")
+        return Finding("fits", "fails", "; ".join(problems))
+    if declared.part != record.part:
+        problems.append(f"the drawing is of part {record.part}, and the fits of {declared.part}")
+    listed = {hole.id for hole in record.holes}
+    problems += [
+        f"the role declared hole {held.hole}, and the record has no such hole"
+        for held in declared.holes
+        if held.hole not in listed
+    ]
+    if loaded is not None:
+        for hole in record.holes:
+            problems += _hole_problems(hole, declared, loaded)
+    if problems:
+        return Finding("fits", "fails", "; ".join(problems))
+    fitted = [f"{h.id} {h.fit.designation}" for h in record.holes if h.fit is not None]
+    return Finding(
+        "fits",
+        "passes",
+        f"each declared hole's fit is the table's for its tag and size: {', '.join(fitted)}",
+    )

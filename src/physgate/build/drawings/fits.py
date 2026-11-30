@@ -45,7 +45,16 @@ from pydantic import (
     model_validator,
 )
 
-from physgate.build.drawings.record import MAX_RECORD_BYTES, Millimetres, PartName
+from physgate.build.drawings.record import (
+    MAX_RECORD_BYTES,
+    HoleId,
+    Millimetres,
+    PartName,
+    Positive,
+)
+from physgate.build.drawings.record import Fit as RecordedFit
+from physgate.build.drawings.record import FitTable as RecordedFitTable
+from physgate.build.drawings.record import Micrometres as RecordedMicrometres
 
 #: The table shipped with this module.
 TABLE_FILE = Path(__file__).with_name("iso286.json")
@@ -79,7 +88,6 @@ _GRADE_SPANS: dict[ForGrades, tuple[int, int]] = {"all": (1, 18), "IT4 to IT7": 
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Text = Annotated[str, StringConstraints(min_length=1)]
 SourceId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
-HoleId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")]
 Day = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
 
 
@@ -332,7 +340,7 @@ class FitTable(_Frozen):
                     )
         return problems
 
-    def range_of(self, diameter: Millimetres) -> SizeRange:
+    def range_of(self, diameter: Millimetres | Positive) -> SizeRange:
         """The range a nominal diameter is in: above its lower edge, up to and including its upper.
 
         Raises:
@@ -436,16 +444,17 @@ def shipped_table() -> LoadedTable:
 
 
 class Limits(_Frozen):
-    """One feature's tolerance class, its grade and its limit deviations."""
+    """One feature's tolerance class, its letter and grade, and its limit deviations."""
 
     tolerance_class: ClassName
+    letter: Letter
     grade: GradeName
     upper: Micrometres
     lower: Micrometres
 
 
 class Fit(_Frozen):
-    """A hole's fit as a drawing's record holds it: from its tag and nominal diameter."""
+    """A hole's fit, from its tag and nominal diameter: the hole's class, the mate's, the kind."""
 
     tag: Tag
     nominal: Millimetres
@@ -460,7 +469,11 @@ class Fit(_Frozen):
 def _limits(table: FitTable, name: ClassName, at: RangeId) -> Limits:
     held = table.classes[name]
     return Limits(
-        tolerance_class=name, grade=held.grade, upper=held.upper[at], lower=held.lower[at]
+        tolerance_class=name,
+        letter=held.letter,
+        grade=held.grade,
+        upper=held.upper[at],
+        lower=held.lower[at],
     )
 
 
@@ -477,7 +490,7 @@ def require_tag(tag: str) -> Tag:
     raise UnknownTagError(msg)
 
 
-def lookup(table: FitTable, tag: str, diameter: Millimetres) -> Fit:
+def lookup(table: FitTable, tag: str, diameter: Millimetres | Positive) -> Fit:
     """The fit ``tag`` selects for a hole of nominal ``diameter``, as the table gives it.
 
     The diameter is taken as recorded: a size on a range's upper edge is in that range, and one
@@ -494,12 +507,41 @@ def lookup(table: FitTable, tag: str, diameter: Millimetres) -> Fit:
     mate = None if rule.mate is None else _limits(table, rule.mate, at)
     return Fit(
         tag=known,
-        nominal=diameter,
+        nominal=Millimetres(value=diameter.value, unit="mm"),
         range=at,
         designation=rule.hole if rule.mate is None else f"{rule.hole}/{rule.mate}",
         hole=hole,
         mate=mate,
         character=rule.character,
+    )
+
+
+def recorded_fit(fit: Fit) -> RecordedFit:
+    """The hole's part of ``fit`` as a drawing's record holds it: ``H7``, its letter, grade, limits.
+
+    The record holds the hole's tolerance class alone: that is what the drawing's callout and the
+    STEP file's limits and fits carry. The mating part's class and the kind of fit stay the
+    lookup's, for the sheet to write beside it if it will.
+    """
+    hole = fit.hole
+    return RecordedFit(
+        designation=hole.tolerance_class,
+        letter=hole.letter,
+        grade=hole.grade,
+        upper=RecordedMicrometres(value=float(hole.upper.value), unit="um"),
+        lower=RecordedMicrometres(value=float(hole.lower.value), unit="um"),
+    )
+
+
+def citation(table: FitTable) -> str:
+    """What a drawing's record names as its fits' source: the standard, its edition, its limit."""
+    return f"{table.standard}; {table.edition}; {table.limit}"
+
+
+def recorded_fit_table(loaded: LoadedTable) -> RecordedFitTable:
+    """The table as a drawing's record names it: its file, its citation and its sha256."""
+    return RecordedFitTable(
+        file=TABLE_FILE.name, source=citation(loaded.table), sha256=loaded.sha256
     )
 
 
@@ -510,7 +552,7 @@ class HoleTag(_Frozen):
     """One hole as the role declares it: which hole, its nominal diameter, what it is for."""
 
     hole: HoleId
-    diameter: Millimetres
+    diameter: Positive
     tag: Tag
 
 
