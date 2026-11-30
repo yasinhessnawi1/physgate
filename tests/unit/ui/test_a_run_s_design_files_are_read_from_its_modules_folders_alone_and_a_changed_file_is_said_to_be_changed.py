@@ -34,6 +34,7 @@ from ui_design_files_rig import (
     CIRCUIT,
     FIXTURE,
     KICAD_S_OWN_BYTES,
+    KICAD_S_OWN_STYLES,
     PART,
     PLAIN_IMAGE,
     REAL_PICTURE,
@@ -827,10 +828,13 @@ def test_a_picture_in_the_plain_vocabulary_alone_is_served_through_its_record_to
 
 
 def test_the_real_picture_holds_what_kicad_writes_so_the_rows_below_are_of_a_real_file() -> None:
-    """The fixture is KiCad's: its paint is in style attributes and its text is hidden text."""
+    """The fixture is KiCad's: its paint is in attributes, its text is hidden text, no style."""
     assert design_files.svg_refusal(REAL_PICTURE) is None
-    for mark in (b"<g style=", b"<path style=", b"textLength=", b'class="stroked-text"'):
+    for mark in (b'<g fill="none" stroke="#', b"stroke-width=", b"textLength=", b"stroked-text"):
         assert mark in REAL_PICTURE, mark
+    assert b"style" not in REAL_PICTURE
+    # And KiCad's own bytes do carry styles: the row that refuses them refuses something real.
+    assert KICAD_S_OWN_STYLES.count(b' style="') > 30
     assert REAL_PICTURE.count(b"<path ") > 1000
 
 
@@ -855,8 +859,8 @@ HOSTILE: dict[str, tuple[bytes, str]] = {
         with_inserted(b'<rect width="9" height="9" onclick="' + MARKER + b'"/>'),
         "carries the attribute onclick",
     ),
-    "an event handler on a group that is styled": (
-        with_inserted(b'<g style="fill:none;" onload="' + MARKER + b'"></g>'),
+    "an event handler on a group that is painted": (
+        with_inserted(b'<g fill="none" onload="' + MARKER + b'"></g>'),
         "carries the attribute onload",
     ),
     "a link out": (
@@ -903,29 +907,41 @@ HOSTILE: dict[str, tuple[bytes, str]] = {
         with_inserted(b'<set attributeName="onclick" to="' + MARKER + b'"/>'),
         "it holds the element set",
     ),
-    "a style on an element kicad never styles": (
-        with_inserted(b'<rect style="background:url(https://example.invalid/' + MARKER + b')"/>'),
-        "carries the attribute style",
+    "kicad's own picture with its paint still in styles": (
+        KICAD_S_OWN_STYLES,
+        "its g element carries the attribute style",
+    ),
+    "a style of plain paint on a group, as KiCad writes one": (
+        with_inserted(b'<g style="fill:none; stroke:#840000;"><desc>' + MARKER + b"</desc></g>"),
+        "its g element carries the attribute style",
+    ),
+    "a style of plain paint on a path": (
+        with_inserted(b'<path d="M0 0" style="fill:none"/><desc>' + MARKER + b"</desc>"),
+        "its path element carries the attribute style",
     ),
     "a style that names a resource": (
         with_inserted(b'<g style="fill:url(https://example.invalid/' + MARKER + b');"></g>'),
-        "the style of its g element is refused: its fill is not a plain value",
+        "its g element carries the attribute style",
     ),
-    "a style that names a resource on a path": (
-        with_inserted(b'<path d="M0 0" style="stroke:url(#' + MARKER + b')"/>'),
-        "the style of its path element is refused: its stroke is not a plain value",
+    "a style on an element kicad never paints": (
+        with_inserted(b'<rect style="background:url(https://example.invalid/' + MARKER + b')"/>'),
+        "carries the attribute style",
     ),
-    "a style with a property that is no paint": (
-        with_inserted(b'<g style="fill:none; background-image:none; x:' + MARKER + b'"></g>'),
-        "the style of its g element is refused: it declares 'background-image'",
+    "a paint on a group that names a resource": (
+        with_inserted(b'<g fill="url(https://example.invalid/' + MARKER + b')"></g>'),
+        "the fill of its g element is not a plain value",
     ),
-    "a style with an escape": (
-        with_inserted(b'<g style="fill:\\75 rl(' + MARKER + b')"></g>'),
-        "its fill is not a plain value",
+    "a paint on a path that names a shape of the file": (
+        with_inserted(b'<path d="M0 0" stroke="url(#' + MARKER + b')"/>'),
+        "the stroke of its path element is not a plain value",
     ),
-    "a style with an at-rule": (
-        with_inserted(b"<g style=\"@import 'https://example.invalid/" + MARKER + b"'\"></g>"),
-        "the style of its g element is refused",
+    "a width that is more than a number": (
+        with_inserted(b'<g stroke-width="1;' + MARKER + b'"></g>'),
+        "the stroke-width of its g element is not a plain value",
+    ),
+    "a paint kicad never writes": (
+        with_inserted(b'<g filter="url(#' + MARKER + b')"></g>'),
+        "carries the attribute filter",
     ),
     "a paint that names a resource": (
         with_inserted(b'<rect fill="url(https://example.invalid/' + MARKER + b')"/>'),
@@ -943,17 +959,13 @@ HOSTILE: dict[str, tuple[bytes, str]] = {
         with_inserted(b"<inkscape:page>" + MARKER + b"</inkscape:page>"),
         "it holds the element page",
     ),
-    "a style sheet": (
-        with_inserted(b"<style>@import 'https://example.invalid/x.css';</style>"),
-        "its style sheet holds an at-rule",
-    ),
     "a style sheet that imports": (
-        PLAIN_IMAGE.replace(b"<style>", b"<style>@import 'https://example.invalid/x.css';"),
-        "its style sheet holds an at-rule",
+        with_inserted(b"<style>@import 'https://example.invalid/x.css';</style>"),
+        "it holds the element style",
     ),
-    "a style sheet with a function": (
-        PLAIN_IMAGE.replace(b"<style>", b"<style>.a{fill:url(https://example.invalid/x)}"),
-        "its style sheet holds an at-rule",
+    "a style sheet that only styles": (
+        with_inserted(b"<style>.stroked-text{fill:#000000}</style><desc>" + MARKER + b"</desc>"),
+        "it holds the element style",
     ),
     "kicad's own opening, its document type kept": (
         KICAD_S_OWN_BYTES,
@@ -1006,7 +1018,10 @@ def test_a_picture_that_is_more_than_a_plain_drawing_is_refused_whole_and_never_
     assert picture.read_bytes() == data
 
 
-@pytest.mark.parametrize("holds", ["a script", "an event handler", "a style that names a resource"])
+@pytest.mark.parametrize(
+    "holds",
+    ["a script", "an event handler", "a style of plain paint on a group, as KiCad writes one"],
+)
 def test_it_is_the_vocabulary_check_alone_that_refuses_a_hostile_picture(
     modules: dict[str, Planted], live: Live, holds: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

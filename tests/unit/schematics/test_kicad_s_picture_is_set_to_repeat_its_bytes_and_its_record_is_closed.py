@@ -18,6 +18,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 import pytest
 from schematic_helpers import FIXTURES, KICAD_S_OWN, MODULE, PICTURE, SCHEMATIC, STEM, VERSION
@@ -43,14 +44,101 @@ def test_the_picture_is_kicad_s_bytes_with_the_opening_and_the_title_s_time_set(
     assert made.startswith(b'<?xml version="1.0" encoding="UTF-8"?>\n<svg\n')
     assert b"<!DOCTYPE" not in made and b"svg11.dtd" not in made
     assert b"date 2000-01-01T00:00:00 </title>" in made
-    # Nothing else differs: every other line of KiCad's is in the picture as it was.
-    before, after = KICAD_S_OWN.splitlines(), made.splitlines()
+    # With the styles left as they were, nothing else differs: every other line is KiCad's.
+    before, after = KICAD_S_OWN.splitlines(), _unpainted(KICAD_S_OWN).splitlines()
     matcher = difflib.SequenceMatcher(a=before, b=after, autojunk=False)
     differing = [op for op in matcher.get_opcodes() if op[0] != "equal"]
     removed = sum(i2 - i1 for _, i1, i2, _, _ in differing)
     added = sum(j2 - j1 for _, _, _, j1, j2 in differing)
     # Three lines of opening and the title out; one declaration and the title in.
     assert (removed, added) == (4, 2), differing
+
+
+def _unpainted(raw: bytes) -> bytes:
+    """The picture of ``raw`` with the third change left out: its styles as KiCad wrote them."""
+    opened = record.DECLARATION + raw[len(record.KICAD_OPENING) - len(b"<svg") :]
+    return re.sub(rb"date \S+ </title>", b"date 2000-01-01T00:00:00 </title>", opened)
+
+
+def _trees(raw: bytes) -> tuple[list[ElementTree.Element], list[ElementTree.Element]]:
+    return (
+        list(ElementTree.fromstring(_unpainted(raw)).iter()),
+        list(ElementTree.fromstring(repeatable(raw, NAME)).iter()),
+    )
+
+
+def test_every_style_kicad_wrote_is_in_the_picture_as_attributes_and_no_style_is_left() -> None:
+    styled, painted = _trees(KICAD_S_OWN)
+    assert len(styled) == len(painted) > 1000
+    converted = 0
+    for was, now in zip(styled, painted, strict=True):
+        assert "style" not in now.attrib
+        assert (was.tag, was.text, was.tail) == (now.tag, now.text, now.tail)
+        if "style" not in was.attrib:
+            assert was.attrib == now.attrib
+            continue
+        converted += 1
+        declared = record.paint_of(was.attrib["style"])
+        assert declared and set(declared) <= set(record.PAINT)
+        others = {key: value for key, value in was.attrib.items() if key != "style"}
+        assert now.attrib == {**others, **declared}
+    assert converted > 30
+    assert b"style" not in PICTURE
+
+
+def test_a_property_declared_twice_keeps_its_later_value_as_a_style_reads_it() -> None:
+    """KiCad ends some path styles with a second fill: the browser reads the last one."""
+    assert record.paint_of("fill:#00C800; stroke:none;fill-rule:evenodd; fill:none") == {
+        "fill": "none",
+        "stroke": "none",
+        "fill-rule": "evenodd",
+    }
+    assert record.paint_of("") == {} and record.paint_of(" ;\n; ") == {}
+
+
+NOT_PAINT: dict[str, tuple[bytes, str]] = {
+    "a property kicad never writes": (b"fill:none; background-image:none", "'background-image'"),
+    "a filter": (b"filter:none", "'filter'"),
+    "a paint that names a resource": (b"fill:url(https://example.invalid/x)", "export's fill"),
+    "a paint by a name": (b"stroke:red", "export's stroke"),
+    "a width with a unit": (b"stroke-width:1px", "export's stroke-width"),
+    "an escape": (b"fill:\\6e one", "export's fill"),
+    "an important paint": (b"fill:none !important", "export's fill"),
+    "a declaration with no value": (b"fill", "'fill'"),
+    "a custom property": (b"--x:none", "'--x'"),
+    "text that is not plain": ("fill:nöne".encode(), "not plain text"),
+}
+
+
+@pytest.mark.parametrize("holds", list(NOT_PAINT))
+@pytest.mark.parametrize("element", [b'<g style="%s"></g>', b'<path style="%s" d="M0 0"/>'])
+def test_a_style_that_is_not_paint_as_kicad_writes_it_refuses_the_picture(
+    holds: str, element: bytes
+) -> None:
+    """Refused, never passed through and never dropped: there is no picture at all."""
+    style, said = NOT_PAINT[holds]
+    raw = KICAD_S_OWN.replace(b"</svg>", element % style + b"</svg>")
+    with pytest.raises(PictureError, match=re.escape(said)):
+        repeatable(raw, NAME)
+
+
+@pytest.mark.parametrize(
+    ("inserted", "said"),
+    [
+        (b'<rect style="fill:none"/>', "is not KiCad's drawing"),
+        # A paint both as an attribute and in the style would be written twice: no XML.
+        (b'<g fill="none" style="fill:none"></g>', "not well-formed XML: duplicate attribute"),
+        (b"<!-- a comment -->", "KiCad does not write"),
+        (b'<?xml-stylesheet href="x.css"?>', "KiCad does not write"),
+        (b"<g>", "not well-formed"),
+    ],
+)
+def test_a_picture_that_is_not_kicad_s_drawing_with_its_paint_as_attributes_is_refused(
+    inserted: bytes, said: str
+) -> None:
+    raw = KICAD_S_OWN.replace(b"</svg>", inserted + b"</svg>")
+    with pytest.raises(PictureError, match=said):
+        repeatable(raw, NAME)
 
 
 def test_two_exports_made_at_different_times_give_the_same_picture() -> None:
@@ -136,7 +224,7 @@ def test_the_record_names_the_schematic_the_picture_the_commit_and_the_version()
         "kicad_version": VERSION,
         "changes": list(record.CHANGES),
     }
-    assert len(record.CHANGES) == 2
+    assert len(record.CHANGES) == 3
 
 
 def test_the_record_holds_no_time_and_no_path_and_repeats_its_bytes() -> None:

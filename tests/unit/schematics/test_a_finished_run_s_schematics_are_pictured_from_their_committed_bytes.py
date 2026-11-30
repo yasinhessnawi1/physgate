@@ -399,7 +399,10 @@ def test_bytes_that_are_not_as_kicad_writes_them_are_no_picture(made: Run, kicad
     [
         (b"<script>window.x = 1</script>", "it holds the element script"),
         (b'<image xlink:href="data:image/png;base64,AAAA"/>', "it holds the element image"),
-        (b'<g style="fill:url(https://example.invalid/x)"></g>', "its fill is not a plain value"),
+        (
+            b'<g fill="url(https://example.invalid/x)"></g>',
+            "the fill of its g element is not a plain value",
+        ),
     ],
 )
 def test_a_picture_the_screen_would_refuse_is_never_written(
@@ -409,6 +412,28 @@ def test_a_picture_the_screen_would_refuse_is_never_written(
     reason = _not_pictured(made, kicad, StandIn({f"{STEM}.svg": hostile}))
     assert "the screen would not show KiCad's picture, so it is not written" in reason
     assert said in reason
+
+
+@pytest.mark.parametrize(
+    ("styled", "said"),
+    [
+        (b'<g style="fill:url(https://example.invalid/x)"></g>', "export's fill is not a value"),
+        (b'<g style="fill:none; background-image:none"></g>', "styles with 'background-image'"),
+        (b'<path style="filter:none" d="M0 0"/>', "styles with 'filter'"),
+    ],
+)
+def test_a_style_kicad_s_plotter_does_not_write_is_never_passed_through(
+    made: Run, kicad: Kicad, styled: bytes, said: str
+) -> None:
+    """Refused in the command, before the screen's rule is asked: nothing is written."""
+    hostile = KICAD_S_OWN.replace(b"</svg>", styled + b"</svg>")
+    assert said in _not_pictured(made, kicad, StandIn({f"{STEM}.svg": hostile}))
+
+
+def test_the_picture_written_carries_no_style(made: Run, kicad: Kicad) -> None:
+    assert KICAD_S_OWN.count(b' style="') > 30
+    _run(made, kicad, StandIn())
+    assert b"style" not in _picture(made).read_bytes()
 
 
 def test_a_picture_that_cannot_be_made_again_leaves_the_earlier_one_as_it_was(

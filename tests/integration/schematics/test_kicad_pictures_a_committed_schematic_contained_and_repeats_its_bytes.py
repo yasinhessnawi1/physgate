@@ -81,6 +81,7 @@ def test_the_command_writes_the_committed_picture_twice_over_and_the_screen_serv
     if FIXTURES_MADE_HERE:
         assert picture == PICTURE
     assert picture.startswith(record.DECLARATION + b"<svg\n") and picture.count(b"<path ") > 1000
+    assert b"style" not in picture and b'stroke="#' in picture
     assert svg_refusal(picture) is None
     held = record.parse((made.pictures / f"{STEM}.picture.json").read_bytes())
     assert held == record.record_of(
@@ -119,7 +120,8 @@ def test_a_schematic_of_every_kind_of_drawn_item_is_pictured_and_served(tmp_path
     if FIXTURES_MADE_HERE:
         assert picture == (FIXTURES / "drawn_items.svg").read_bytes()
     # The plotter wrote what the fixture was drawn to exercise.
-    for written in (b"<circle ", b"stroke-dasharray:", b"fill-rule:evenodd", b"rotate("):
+    assert b"style" not in picture
+    for written in (b"<circle ", b'stroke-dasharray="', b'fill-rule="evenodd"', b"rotate("):
         assert written in picture, written
 
 

@@ -384,54 +384,6 @@
   ]
  },
  {
-  "name": "an_attribute_outside_the_vocabulary_is_let_through",
-  "file": "src/physgate/ui/design_files.py",
-  "old": "    if attribute in SVG_ATTRIBUTES or _DATA_ATTRIBUTE.fullmatch(attribute) is not None:\n        return None",
-  "new": "    if attribute in SVG_ATTRIBUTES or attribute not in KICAD_ATTRIBUTES.get(name, {}):\n        return None",
-  "tests": [
-   "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
-   "tests/unit/evaluation/observe_rig.py"
-  ],
-  "data": [
-   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
-   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
-   "tests/unit/schematics/fixtures/sensor_wiring.svg",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
-   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
-   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
-  ]
- },
- {
-  "name": "a_style_sheet_may_load",
-  "file": "src/physgate/ui/design_files.py",
-  "old": "            if any(mark in sheet for mark in _STYLE_REFUSED) or len(element) > 0:",
-  "new": "            if len(element) > 0:",
-  "tests": [
-   "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
-   "tests/unit/evaluation/observe_rig.py"
-  ],
-  "data": [
-   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
-   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
-   "tests/unit/schematics/fixtures/sensor_wiring.svg",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
-   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
-   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
-  ]
- },
- {
   "name": "a_document_type_reaches_the_parser",
   "file": "src/physgate/ui/design_files.py",
   "old": "    if \"<!DOCTYPE\" in text or \"<!ENTITY\" in text:",
@@ -744,102 +696,6 @@
   ]
  },
  {
-  "name": "a_style_s_value_is_not_held",
-  "file": "src/physgate/ui/design_files.py",
-  "old": "        if allowed.fullmatch(held.strip()) is None:",
-  "new": "        if False:",
-  "tests": [
-   "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
-   "tests/unit/evaluation/observe_rig.py"
-  ],
-  "data": [
-   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
-   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
-   "tests/unit/schematics/fixtures/sensor_wiring.svg",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
-   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
-   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
-  ]
- },
- {
-  "name": "a_style_may_declare_any_property",
-  "file": "src/physgate/ui/design_files.py",
-  "old": "        allowed = STYLE_PROPERTIES.get(name.strip())",
-  "new": "        allowed = STYLE_PROPERTIES.get(name.strip(), _PAINT)",
-  "tests": [
-   "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
-   "tests/unit/evaluation/observe_rig.py"
-  ],
-  "data": [
-   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
-   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
-   "tests/unit/schematics/fixtures/sensor_wiring.svg",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
-   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
-   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
-  ]
- },
- {
-  "name": "a_style_is_read_on_any_element",
-  "file": "src/physgate/ui/design_files.py",
-  "old": "    written = KICAD_ATTRIBUTES.get(name, {})",
-  "new": "    written = KICAD_ATTRIBUTES.get(name, KICAD_ATTRIBUTES[\"g\"])",
-  "tests": [
-   "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
-   "tests/unit/evaluation/observe_rig.py"
-  ],
-  "data": [
-   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
-   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
-   "tests/unit/schematics/fixtures/sensor_wiring.svg",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
-   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
-   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
-  ]
- },
- {
-  "name": "an_attribute_kicad_writes_takes_any_value",
-  "file": "src/physgate/ui/design_files.py",
-  "old": "    if allowed.fullmatch(value) is None:",
-  "new": "    if False:",
-  "tests": [
-   "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
-   "tests/unit/evaluation/observe_rig.py"
-  ],
-  "data": [
-   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
-   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
-   "tests/unit/schematics/fixtures/sensor_wiring.svg",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
-   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
-   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
-  ]
- },
- {
   "name": "a_picture_of_another_schematic_s_bytes_is_served",
   "file": "src/physgate/ui/design_files.py",
   "old": "        or row.get(\"sha256\") != record.schematic.sha256\n",
@@ -964,6 +820,126 @@
   "file": "src/physgate/ui/design_files.py",
   "old": "        if path is None or not path.is_file():\n            return told, None\n        record = _picture_record(_read(path, MAX_PICTURE_RECORD_BYTES))",
   "new": "        if path is None or not path.is_file():\n            return {**told, \"state\": \"served\"}, b\"\"\n        record = _picture_record(_read(path, MAX_PICTURE_RECORD_BYTES))",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
+   "tests/unit/evaluation/observe_rig.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
+   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "an_attribute_outside_the_vocabulary_is_let_through",
+  "file": "src/physgate/ui/design_files.py",
+  "old": "    if allowed is None:\n        return f\"its {name} element carries",
+  "new": "    if allowed is None and attribute != \"style\" and not attribute.startswith(\"on\"):\n        return f\"its {name} element carries",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
+   "tests/unit/evaluation/observe_rig.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
+   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_style_attribute_is_served",
+  "file": "src/physgate/ui/design_files.py",
+  "old": "    if attribute in SVG_ATTRIBUTES or _DATA_ATTRIBUTE.fullmatch(attribute) is not None:\n        return None",
+  "new": "    if attribute in (*SVG_ATTRIBUTES, \"style\") or _DATA_ATTRIBUTE.fullmatch(attribute) is not None:\n        return None",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
+   "tests/unit/evaluation/observe_rig.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
+   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_style_sheet_is_served",
+  "file": "src/physgate/ui/design_files.py",
+  "old": "        \"desc\",\n        \"g\",",
+  "new": "        \"desc\",\n        \"style\",\n        \"g\",",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
+   "tests/unit/evaluation/observe_rig.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
+   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_paint_attribute_takes_any_value",
+  "file": "src/physgate/ui/design_files.py",
+  "old": "    if allowed.fullmatch(value) is None:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
+   "tests/unit/evaluation/observe_rig.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
+   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_paint_is_allowed_on_any_element",
+  "file": "src/physgate/ui/design_files.py",
+  "old": "    allowed = KICAD_ATTRIBUTES.get(name, {}).get(attribute)",
+  "new": "    allowed = KICAD_ATTRIBUTES.get(name, KICAD_ATTRIBUTES[\"g\"]).get(attribute)",
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"

@@ -16,6 +16,17 @@ name refuses it.
 - KiCad writes the time of the export into the ``<title>``. It is set to :data:`FIXED_DATE`, the
   time the circuit helper stamps on a module's text exports.
 
+- KiCad writes every paint as an inline ``style`` attribute on a group or a path. A page that
+  forbids inline styles by its content security policy may leave those unread, and the sheet
+  is then drawn black. Each declaration is written instead as the SVG presentation attribute
+  of the same name and value (``style="fill:none; stroke:#840000"`` becomes ``fill="none"
+  stroke="#840000"``), which no style policy governs. Only the properties of :data:`PAINT`,
+  the ones KiCad 10.0.8 writes, each with a value of the shape it writes: a declaration of any
+  other property, or with any other value, refuses the picture and is never passed through.
+  Where a property is declared twice the later one is kept, as a style reads it. The picture
+  is then read as a tree beside KiCad's own and must hold the same elements, texts and other
+  attributes, and no ``style`` at all.
+
 Each is replaced only where KiCad's bytes are exactly the ones expected: an opening or a title
 of any other shape refuses the picture, and nothing is guessed at.
 """
@@ -26,6 +37,7 @@ import hashlib
 import json
 import re
 from typing import Annotated, Literal
+from xml.etree import ElementTree
 
 from pydantic import (
     BaseModel,
@@ -64,7 +76,27 @@ _TITLE = re.compile(
 CHANGES = (
     "the XML declaration and the document type replaced by a plain XML declaration",
     f"the time of export in the title set to {FIXED_DATE}",
+    "each style declaration written as the presentation attribute of the same name and value",
 )
+
+_NUMBER = r"-?[0-9]{1,9}(?:\.[0-9]{1,9})?"
+_COLOUR = re.compile(r"#[0-9A-Fa-f]{6}|none")
+#: The paint properties KiCad 10.0.8's schematic plotter declares, in the order they are written
+#: as attributes, each with the only values it may hold. Established from its own output.
+PAINT: dict[str, re.Pattern[str]] = {
+    "fill": _COLOUR,
+    "fill-opacity": re.compile(_NUMBER),
+    "fill-rule": re.compile(r"evenodd|nonzero"),
+    "stroke": _COLOUR,
+    "stroke-width": re.compile(_NUMBER),
+    "stroke-opacity": re.compile(_NUMBER),
+    "stroke-linecap": re.compile(r"round|butt|square"),
+    "stroke-linejoin": re.compile(r"round|miter|bevel"),
+    "stroke-dasharray": re.compile(rf"{_NUMBER}(?:,{_NUMBER}){{0,15}}"),
+}
+#: A ``style`` attribute in the opening tag of a group or a path, the only places KiCad writes
+#: one. KiCad escapes ``<`` in every text, so no text holds such a tag.
+_STYLED = re.compile(rb'(<(?:g|path)\s[^<>]*?)\bstyle="([^"<>]*)"')
 
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Commit = Annotated[str, StringConstraints(pattern=r"^([0-9a-f]{40}|[0-9a-f]{64})$")]
@@ -196,12 +228,77 @@ def _first(exc: ValidationError) -> str:
     return f"not a picture's record: {where}: {error['msg']}"
 
 
-def repeatable(raw: bytes, name: str) -> bytes:
-    """KiCad's SVG ``raw`` of the file ``name``, with its opening and its title's time set.
+def paint_of(style: str) -> dict[str, str]:
+    """The declarations of a ``style`` attribute as KiCad writes one: each property's last value.
 
     Raises:
-        PictureError: the bytes do not open as KiCad opens an SVG, or hold no one title of the
-            shape KiCad writes for ``name``.
+        PictureError: a declaration is of a property outside :data:`PAINT`, or its value is
+            not of the shape that property takes.
+    """
+    held: dict[str, str] = {}
+    for declaration in style.split(";"):
+        if not declaration.strip():
+            continue
+        name, colon, value = (part.strip() for part in declaration.partition(":"))
+        allowed = PAINT.get(name)
+        if not colon or allowed is None:
+            msg = f"the export styles with {name[:40]!r}, which is no paint KiCad's plotter writes"
+            raise PictureError(msg)
+        if allowed.fullmatch(value) is None:
+            msg = f"the export's {name} is not a value of the shape KiCad's plotter writes"
+            raise PictureError(msg)
+        held[name] = value
+    return held
+
+
+def _attributes(match: re.Match[bytes]) -> bytes:
+    try:
+        style = match.group(2).decode("ascii")
+    except UnicodeDecodeError:
+        msg = "the export holds a style that is not plain text"
+        raise PictureError(msg) from None
+    held = paint_of(style)
+    written = " ".join(f'{name}="{held[name]}"' for name in PAINT if name in held)
+    return match.group(1) + written.encode("ascii")
+
+
+def _same_drawing(before: bytes, after: bytes) -> None:
+    """Hold ``after`` to ``before``: the same tree, each style written as its attributes.
+
+    Raises:
+        PictureError: the two are not the same elements, texts and other attributes, or a
+            ``style`` is left.
+    """
+    not_same = "the picture with its styles written as attributes is not KiCad's drawing"
+    for data in (before, after):
+        if b"<!" in data or data.count(b"<?") != 1:
+            msg = "the export holds a declaration, a comment or an instruction KiCad does not write"
+            raise PictureError(msg)
+    try:
+        old = list(ElementTree.fromstring(before).iter())  # noqa: S314 - no document type
+        new = list(ElementTree.fromstring(after).iter())  # noqa: S314 - no document type
+    except ElementTree.ParseError as exc:
+        msg = f"the export is not well-formed XML: {exc}"
+        raise PictureError(msg) from exc
+    if len(old) != len(new):
+        raise PictureError(not_same)
+    for was, now in zip(old, new, strict=True):
+        expected = {key: value for key, value in was.attrib.items() if key != "style"}
+        # An element that was styled and already carried one of the same attributes would now
+        # carry it twice, which is no XML: the read above has refused it.
+        painted = paint_of(was.attrib.get("style", ""))
+        same = (was.tag, was.text, was.tail) == (now.tag, now.text, now.tail)
+        if not same or now.attrib != {**expected, **painted}:
+            raise PictureError(not_same)
+
+
+def repeatable(raw: bytes, name: str) -> bytes:
+    """KiCad's SVG ``raw`` of the file ``name``, as a picture: see the module's three changes.
+
+    Raises:
+        PictureError: the bytes do not open as KiCad opens an SVG, hold no one title of the
+            shape KiCad writes for ``name``, or style with anything but the paint KiCad's
+            plotter writes.
     """
     if not raw.startswith(KICAD_OPENING):
         msg = "the export does not open as KiCad opens an SVG, so its opening is not replaced"
@@ -212,4 +309,7 @@ def repeatable(raw: bytes, name: str) -> bytes:
         msg = "the export holds no one title of the shape KiCad writes, so its time is not set"
         raise PictureError(msg)
     start, end = titles[0].span(2)
-    return body[:start] + FIXED_DATE.encode("ascii") + body[end:]
+    dated = body[:start] + FIXED_DATE.encode("ascii") + body[end:]
+    painted = _STYLED.sub(_attributes, dated)
+    _same_drawing(dated, painted)
+    return painted

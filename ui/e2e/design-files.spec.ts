@@ -1,5 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { existsSync } from "node:fs";
+
+import { expect, type Locator, type Page, test, webkit } from "@playwright/test";
 
 import {
   cspViolations,
@@ -43,6 +45,31 @@ const ROUTES: readonly RegExp[] = [
 
 function unlisted(paths: Iterable<string>): string[] {
   return [...paths].filter((path) => !ROUTES.some((route) => route.test(path)));
+}
+
+/** KiCad's paper colour, as a pixel of the sheet. */
+const PAPER = [245, 244, 239, 255];
+
+/**
+ * What the browser painted of an image: a pixel of its margin, and how many pixels are red as the
+ * sheet's frame is. A picture whose paint the browser left unread is black, with no red at all.
+ */
+async function painted(image: Locator) {
+  return image.evaluate((img: HTMLImageElement) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1188;
+    canvas.height = 840;
+    const context = canvas.getContext("2d");
+    if (context === null) return null;
+    context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let red = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      if ((pixels[i] ?? 0) - (pixels[i + 1] ?? 0) > 60) red += 1;
+    // A pixel well inside the sheet's margin: an engine may blend the very edge.
+    const at = (20 * canvas.width + 20) * 4;
+    return { paper: [pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]], red };
+  });
 }
 
 async function settle(page: Page) {
@@ -220,7 +247,7 @@ test("kicad's picture of the schematic is loaded as an image and a run without o
   expect(answer.headers()["content-security-policy"]).toContain("default-src");
   const body = await answer.text();
   expect(body.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<svg')).toBe(true);
-  expect(body).not.toMatch(/<!DOCTYPE|<script|<image|href=|url\(/);
+  expect(body).not.toMatch(/<!DOCTYPE|<script|<image|href=|url\(|style/);
 
   // The screen: the image really drew (it has the sheet's own size), and says what made it.
   await open(page, AS_MADE, wiring);
@@ -236,23 +263,10 @@ test("kicad's picture of the schematic is loaded as an image and a run without o
   // An A4 sheet on its side.
   expect(shape).toBeGreaterThan(1.3);
   expect(shape).toBeLessThan(1.5);
-  // And it is painted: KiCad's paint is in style attributes, which a policy could leave unread.
-  // The sheet's corner is KiCad's paper, and somewhere the frame's red is drawn.
-  const painted = await image.evaluate((img: HTMLImageElement) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1188;
-    canvas.height = 840;
-    const context = canvas.getContext("2d");
-    if (context === null) return null;
-    context.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-    let red = 0;
-    for (let i = 0; i < pixels.length; i += 4)
-      if ((pixels[i] ?? 0) - (pixels[i + 1] ?? 0) > 60) red += 1;
-    return { corner: [pixels[0], pixels[1], pixels[2], pixels[3]], red };
-  });
-  expect(painted?.corner).toEqual([245, 244, 239, 255]);
-  expect(painted?.red ?? 0).toBeGreaterThan(500);
+  // And it is painted: the sheet's margin is KiCad's paper, and the frame's red is drawn.
+  const drawn = await painted(image);
+  expect(drawn?.paper).toEqual(PAPER);
+  expect(drawn?.red ?? 0).toBeGreaterThan(500);
   await expect(schematic.locator('[data-image="served"]')).toContainText(
     "Picture made after the run from the committed schematic, by KiCad 10.0.8.",
   );
@@ -274,6 +288,47 @@ test("kicad's picture of the schematic is loaded as an image and a run without o
   expect(seen.outbound).toEqual([]);
   expect(await cspViolations(page)).toEqual([]);
   expect(unlisted(seen.api)).toEqual([]);
+});
+
+test("the picture is painted where the page's policy is held against it: as a document, and in WebKit", async ({
+  page,
+  baseURL,
+}) => {
+  await watch(page);
+  const [, wiring] = await modules(page, AS_MADE);
+  const route = `/api/runs/0/${AS_MADE}/design-files/${wiring}/schematic`;
+
+  // Opened as a document the response's own policy governs it, and that policy forbids inline
+  // styles. The picture carries none: its paint is in attributes, so the paper is still paper.
+  await page.goto(route);
+  const paper = await page.evaluate(() => {
+    const sheet = document.querySelector("rect");
+    return sheet === null ? null : getComputedStyle(sheet).fill;
+  });
+  expect(paper).toBe("rgb(245, 244, 239)");
+  expect(await cspViolations(page)).toEqual([]);
+
+  // WebKit is the engine of the desktop app's window on macOS. Where the browser tests have it,
+  // the same screen is opened in it and the same pixels are read.
+  test.skip(
+    !existsSync(webkit.executablePath()),
+    "this machine has no WebKit for the browser tests: the picture was not seen painted in it",
+  );
+  if (baseURL === undefined) throw new Error("the browser tests name no server");
+  const browser = await webkit.launch();
+  try {
+    const other = await browser.newPage({ baseURL });
+    await open(other, AS_MADE, wiring);
+    const image = other.locator('section[aria-label="Schematic sensor_wiring"] img');
+    await expect
+      .poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+      .toBeGreaterThan(100);
+    const drawn = await painted(image);
+    expect(drawn?.paper).toEqual(PAPER);
+    expect(drawn?.red ?? 0).toBeGreaterThan(500);
+  } finally {
+    await browser.close();
+  }
 });
 
 test("a picture that holds a script is refused by the server and never drawn", async ({ page }) => {

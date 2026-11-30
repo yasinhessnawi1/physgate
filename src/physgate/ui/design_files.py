@@ -34,15 +34,17 @@ picture in a module's own ``exports`` is listed with the module's files and neve
 record says what made it. With no record the answer says that no picture was made.
 
 **What a picture may hold** (:func:`svg_refusal`): no document type, no entity, no processing
-instruction; only plain shapes and text; only attributes that place and name them; a style
-sheet that loads nothing; and, beyond that plain vocabulary, exactly what KiCad's schematic
-plotter writes (:data:`KICAD_ATTRIBUTES`), each held to its value: a ``style`` attribute is read
-as declarations of a fixed set of paint properties whose values are a hex colour, ``none``, a
-number, a list of numbers or one of a few keywords (:data:`STYLE_PROPERTIES`). No value among
-them can name a resource: there is no function, so no ``url()``. An embedded bitmap, a link, a
-script, an event handler, a reference of any kind and an element or attribute of another
-namespace are outside it, and one of them refuses the whole file. Nothing is ever removed from
-a file to make it pass.
+instruction; only plain shapes and text; only attributes that place and name them; and, beyond
+that plain vocabulary, exactly the attributes the command writes from KiCad's schematic plotter
+(:data:`KICAD_ATTRIBUTES`), each held to its value: a paint is a hex colour or ``none``, a
+width or an opacity a number, a dash pattern a list of numbers, a cap, a join or a fill rule one
+of a few keywords. No value among them can name a resource: there is no function, so no
+``url()``. **No ``style`` attribute and no ``<style>`` element is served at all**: the page's
+content security policy forbids inline styles, a browser that holds an image to that policy
+would draw a styled picture black, and a style is where a resource can be named. An embedded
+bitmap, a link, a script, an event handler, a reference of any kind and an element or attribute
+of another namespace are outside it too, and one of them refuses the whole file. Nothing is
+ever removed from a file to make it pass.
 
 **Reports are read, never judged.** The rules check's findings are counted by severity as the
 report words them, an excluded finding is listed with the reason the report holds for it, and
@@ -162,7 +164,6 @@ SVG_ELEMENTS = frozenset(
         "svg",
         "title",
         "desc",
-        "style",
         "g",
         "path",
         "rect",
@@ -202,30 +203,12 @@ SVG_ATTRIBUTES = frozenset(
     }
 )
 _DATA_ATTRIBUTE = re.compile(r"^data-[a-z][a-z0-9-]{0,31}$")
-#: What a style sheet that only styles never holds: an at-rule, an escape, or a function.
-_STYLE_REFUSED = ("@", "\\", "(")
-
 _NUMBER = r"-?[0-9]{1,9}(?:\.[0-9]{1,9})?"
 _A_NUMBER = re.compile(_NUMBER)
-#: What KiCad's schematic plotter writes beyond the plain vocabulary: by element, each
-#: attribute with the only values it may hold. ``None`` is a ``style`` attribute, read as
-#: declarations (:data:`STYLE_PROPERTIES`). Established from KiCad 10.0.8's own output.
-KICAD_ATTRIBUTES: Mapping[str, Mapping[str, re.Pattern[str] | None]] = {
-    "svg": {"version": re.compile(r"1\.1")},
-    "g": {"style": None},
-    "path": {"style": None},
-    "text": {
-        "textLength": _A_NUMBER,
-        "font-size": _A_NUMBER,
-        "lengthAdjust": re.compile(r"spacing|spacingAndGlyphs"),
-        "opacity": _A_NUMBER,
-        "stroke-opacity": _A_NUMBER,
-    },
-}
 _PAINT = re.compile(r"#[0-9A-Fa-f]{6}|none")
-#: The properties a ``style`` attribute may declare, each with the only values it may hold. None
-#: of these values is a function, so none can name a resource.
-STYLE_PROPERTIES: Mapping[str, re.Pattern[str]] = {
+#: A paint as an attribute of a group or a path, each with the only values it may hold. None of
+#: these values is a function, so none can name a resource.
+PAINT_ATTRIBUTES: Mapping[str, re.Pattern[str]] = {
     "fill": _PAINT,
     "stroke": _PAINT,
     "fill-opacity": _A_NUMBER,
@@ -236,8 +219,21 @@ STYLE_PROPERTIES: Mapping[str, re.Pattern[str]] = {
     "stroke-dasharray": re.compile(rf"{_NUMBER}(?:,{_NUMBER}){{0,15}}"),
     "fill-rule": re.compile(r"evenodd|nonzero"),
 }
-#: The most declarations one ``style`` attribute may hold.
-MAX_DECLARATIONS = 32
+#: What a picture made from KiCad's schematic plotter holds beyond the plain vocabulary: by
+#: element, each attribute with the only values it may hold. Established from KiCad 10.0.8's
+#: own output, its style declarations written as attributes by the command that makes pictures.
+KICAD_ATTRIBUTES: Mapping[str, Mapping[str, re.Pattern[str]]] = {
+    "svg": {"version": re.compile(r"1\.1")},
+    "g": PAINT_ATTRIBUTES,
+    "path": PAINT_ATTRIBUTES,
+    "text": {
+        "textLength": _A_NUMBER,
+        "font-size": _A_NUMBER,
+        "lengthAdjust": re.compile(r"spacing|spacingAndGlyphs"),
+        "opacity": _A_NUMBER,
+        "stroke-opacity": _A_NUMBER,
+    },
+}
 
 #: One token of an s-expression: space, a parenthesis, a string in double quotes (a backslash
 #: escapes the byte after it), or a word of printable ASCII. Any other byte matches the last
@@ -275,33 +271,14 @@ def _not_for_a_parser(data: bytes) -> str | None:
     return None
 
 
-def _style_refusal(value: str) -> str | None:
-    """Why a ``style`` attribute is not plain paint, or ``None`` when every declaration is."""
-    declarations = [one.strip() for one in value.split(";") if one.strip()]
-    if len(declarations) > MAX_DECLARATIONS:
-        return "it declares more than a paint needs"
-    for declaration in declarations:
-        name, colon, held = declaration.partition(":")
-        allowed = STYLE_PROPERTIES.get(name.strip())
-        if not colon or allowed is None:
-            return f"it declares {_cut(name.strip())!r}, which is no plain paint property"
-        if allowed.fullmatch(held.strip()) is None:
-            return f"its {name.strip()} is not a plain value"
-    return None
-
-
 def _attribute_refusal(name: str, attribute: str, value: str) -> str | None:
     """Why ``attribute`` with ``value`` is not one the element ``name`` may carry, or ``None``."""
     if attribute in SVG_ATTRIBUTES or _DATA_ATTRIBUTE.fullmatch(attribute) is not None:
         return None
-    written = KICAD_ATTRIBUTES.get(name, {})
     shown = attribute.rpartition("}")[2]
-    if attribute not in written:
-        return f"its {name} element carries the attribute {shown}, which is not plain"
-    allowed = written[attribute]
+    allowed = KICAD_ATTRIBUTES.get(name, {}).get(attribute)
     if allowed is None:
-        refusal = _style_refusal(value)
-        return None if refusal is None else f"the style of its {name} element is refused: {refusal}"
+        return f"its {name} element carries the attribute {shown}, which is not plain"
     if allowed.fullmatch(value) is None:
         return f"the {shown} of its {name} element is not a plain value"
     return None
@@ -332,10 +309,6 @@ def svg_refusal(data: bytes) -> str | None:
             refusal = _attribute_refusal(name, attribute, value)
             if refusal is not None:
                 return refusal
-        if name == "style":
-            sheet = "".join(element.itertext())
-            if any(mark in sheet for mark in _STYLE_REFUSED) or len(element) > 0:
-                return "its style sheet holds an at-rule, an escape or a function"
     return None
 
 

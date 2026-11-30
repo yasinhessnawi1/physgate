@@ -33,13 +33,19 @@ MERGED_WORK = ("worktrees", "_integration")
 #: Where a run keeps the pictures of its schematics, written here independently too.
 PICTURES = "schematics"
 #: A picture KiCad 10.0.8 itself made of the wiring's schematic, as the command that makes
-#: pictures after a run writes it: KiCad's bytes with the opening and the title's time set.
+#: pictures after a run writes it: KiCad's bytes with the opening and the title's time set and
+#: each style declaration written as an attribute.
 REAL_PICTURE_AT = (
     Path(__file__).resolve().parent / "unit" / "schematics" / "fixtures" / f"{CIRCUIT}.svg"
 )
 REAL_PICTURE = REAL_PICTURE_AT.read_bytes()
 #: The same export exactly as KiCad wrote it, its document type and its time of export kept.
 KICAD_S_OWN_BYTES = REAL_PICTURE_AT.with_name(f"{CIRCUIT}.kicad.svg").read_bytes()
+#: KiCad's export with a plain opening and nothing else changed: its paint still in styles.
+KICAD_S_OWN_STYLES = (
+    b'<?xml version="1.0" encoding="UTF-8"?>\n'
+    + KICAD_S_OWN_BYTES[KICAD_S_OWN_BYTES.index(b"<svg") :]
+)
 
 
 @dataclass(frozen=True)
@@ -117,15 +123,12 @@ def record_exports(folder: Path, names: tuple[str, ...]) -> Path:
     return path
 
 
-#: An image of a schematic in the plain vocabulary alone: shapes and text, a style sheet that
-#: loads nothing. KiCad writes no style sheet, so the rows about one start from this.
+#: An image of a schematic in the plain vocabulary alone: shapes and text, placed and named.
 PLAIN_IMAGE = (
     b'<?xml version="1.0" encoding="UTF-8"?>\n'
     b'<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" '
     b'viewBox="0 0 297 210">\n'
     b"<title>sensor_wiring</title>\n"
-    b"<style>.wire{stroke:#000;stroke-width:0.25;fill:none}"
-    b".label{font-family:sans-serif;font-size:3px}</style>\n"
     b'<g id="sheet">\n'
     b'<rect class="wire" x="10" y="10" width="277" height="190"/>\n'
     b'<line class="wire" x1="60" y1="80" x2="180" y2="80"/>\n'
@@ -168,6 +171,8 @@ def picture_record(planted: Planted, picture: bytes) -> dict[str, Any]:
         "changes": [
             "the XML declaration and the document type replaced by a plain XML declaration",
             "the time of export in the title set to 2000-01-01T00:00:00",
+            "each style declaration written as the presentation attribute of the same name "
+            "and value",
         ],
     }
 
