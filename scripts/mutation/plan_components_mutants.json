@@ -66,7 +66,7 @@
   {
     "name": "part_number_any_text",
     "file": "src/physgate/orchestrator/plan.py",
-    "old": "StringConstraints(pattern=r\"^[A-Za-z0-9][A-Za-z0-9 ._+#()-]{0,63}$\")",
+    "old": "StringConstraints(pattern=r\"^[A-Za-z0-9][A-Za-z0-9 ._/+#()_-]{0,63}$\")",
     "new": "StringConstraints(min_length=1)",
     "tests": [
       "tests/unit/orchestrator/test_a_plan_says_how_many_of_each_component_and_its_maker_s_part_number.py"
@@ -290,8 +290,8 @@
   {
     "name": "two_dots_taken_in_a_part_number",
     "file": "src/physgate/orchestrator/plan.py",
-    "old": "        if \"..\" in value or \"/\" in value or \"\\\\\" in value:\n",
-    "new": "        if \"/\" in value or \"\\\\\" in value:\n",
+    "old": "        if \"..\" in value or \"//\" in value or \"  \" in value:\n",
+    "new": "        if \"//\" in value or \"  \" in value:\n",
     "tests": [
       "tests/unit/orchestrator/test_a_plan_says_how_many_of_each_component_and_its_maker_s_part_number.py"
     ],

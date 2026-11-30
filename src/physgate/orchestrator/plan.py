@@ -148,8 +148,8 @@ ComponentNames = Annotated[tuple[QuantityName, ...], Field(max_length=MAX_COMPON
 #: The most pieces of one component a plan may ask for.
 MAX_PIECES = 10_000
 #: A maker's part number: printable ASCII a part is ordered by, begun by a letter or a digit,
-#: 64 characters at most.
-PartNumber = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._+#()-]{0,63}$")]
+#: 64 characters at most. A slash inside is a maker's own.
+PartNumber = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._/+#()_-]{0,63}$")]
 #: Words that stand where a part number is not known. None is a part number: a plan
 #: that has no number for a part leaves the field out. Compared without regard to case.
 PART_NUMBER_PLACEHOLDERS = frozenset({"n/a", "none", "tbd", "unknown", "-", "?"})
@@ -193,16 +193,18 @@ class Component(_Frozen):
     @field_validator("part_number")
     @classmethod
     def _a_part_number_is_a_number_and_no_path(cls, value: str | None) -> str | None:
-        # The text is the plan's, unverified, and is shown and matched as written: a word
-        # that stands for no number is refused, so no line takes it as one, and so is
-        # anything shaped like a path or padded with space.
+        # The text is the plan's, unverified, and is shown and matched as written, never
+        # used as a path: a word that stands for no number is refused, so no line takes
+        # it as one, and so is what no maker's number holds (a backslash, two dots or two
+        # slashes or two spaces together, space at either end). A maker's own slash, as
+        # in an ordering suffix, is taken.
         if value is None:
             return value
         if value.casefold() in PART_NUMBER_PLACEHOLDERS:
             msg = "a placeholder is no part number: leave the field out where none is known"
             raise ValueError(msg)
-        if ".." in value or "/" in value or "\\" in value:
-            msg = "a part number holds no path separator and no two dots together"
+        if ".." in value or "//" in value or "  " in value:
+            msg = "a part number holds no two dots, two slashes or two spaces together"
             raise ValueError(msg)
         if value != value.strip():
             msg = "a part number neither begins nor ends with space"

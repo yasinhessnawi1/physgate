@@ -245,7 +245,21 @@ def test_a_part_number_that_is_not_plain_printable_text_is_refused(number: objec
     [
         "3073",
         "JGA25-370",
-        "LM2596S-5.0",
+        # Real maker's numbers, each with a mark a path rule could wrongly refuse.
+        # Texas Instruments LM2596 data sheet (SNVS124), orderable parts: a dot and a slash.
+        "LM2596S-5.0/NOPB",
+        # Texas Instruments LM1117 data sheet (SNOS412), orderable parts: a dot and a slash.
+        "LM1117MPX-3.3/NOPB",
+        # Microchip MCP1700 data sheet (DS20001826), product identification: a slash.
+        "MCP1700-3302E/TO",
+        # Analog Devices (Maxim) MAX485 data sheet, ordering information: a lead-free plus.
+        "MAX485CSA+",
+        # J.S.T. PH connector catalogue, side-entry header of three ways: brackets.
+        "S3B-PH-K-S(LF)(SN)",
+        # Sharp GP2Y0A21YK0F data sheet, the distance sensor's own number.
+        "GP2Y0A21YK0F",
+        # The form alone: an underscore, and single spaces inside.
+        "AB_12",
         "MPU-6050",
         "GP2Y0A21YK0F",
         "a" * 64,
@@ -277,19 +291,19 @@ def test_a_placeholder_is_refused_by_name_whatever_the_pattern_takes(word: str) 
 
 @pytest.mark.parametrize(
     "number",
-    ["a/b", "LM2596S-5.0/NOPB", "A/../../x", "a\\b", "a..b", "..", "3073..", "parts/3073"],
+    ["/3073", "~3073", "~/3073", "A/../../x", "a\\b", "a..b", "..", "3073..", "a//b", "a  b"],
     ids=repr,
 )
-def test_a_part_number_shaped_like_a_path_is_refused(number: str) -> None:
+def test_a_part_number_no_maker_writes_is_refused(number: str) -> None:
     assert _field("part_number") is not None, NOT_BUILT
     cause, detail, plan, _, _ = judged(answer({**MOTOR, "part_number": number}, IMU))
     assert (cause, plan) == ("invalid_plan", None)
     assert "part_number" in detail, detail
 
 
-@pytest.mark.parametrize("number", ["a..b", "3073.."], ids=repr)
-def test_two_dots_together_are_refused_by_name_whatever_the_pattern_takes(number: str) -> None:
-    with pytest.raises(ValidationError, match="no two dots together"):
+@pytest.mark.parametrize("number", ["a..b", "3073..", "a//b", "A/../x", "a  b"], ids=repr)
+def test_a_doubled_mark_is_refused_by_name_whatever_the_pattern_takes(number: str) -> None:
+    with pytest.raises(ValidationError, match="no two dots, two slashes or two spaces"):
         Component.model_validate_json(json.dumps({**MOTOR, "part_number": number}))
 
 
@@ -342,7 +356,7 @@ def test_the_schema_sent_requires_the_count_and_offers_the_part_number(
     assert count["properties"]["unit"] == {"enum": ["1"], "title": "Unit", "type": "string"}
     assert count["properties"]["value"] == {"title": "Value", "type": "integer"}
     number = entry["properties"]["part_number"]["anyOf"][0]
-    assert number["pattern"] == r"^[A-Za-z0-9][A-Za-z0-9 ._+#()-]{0,63}$"
+    assert number["pattern"] == r"^[A-Za-z0-9][A-Za-z0-9 ._/+#()_-]{0,63}$"
     assert "how many" in entry["description"] and "part number" in entry["description"]
 
 
@@ -393,16 +407,16 @@ PARTS_SENTENCE_PINS: dict[tuple[str, ...], tuple[int, str]] = {
 #: that numbers its criteria changes the schema of a run with the integration role alone.
 PARTS_SCHEMA_PINS: dict[tuple[tuple[str, ...], str], tuple[int, str]] = {
     (DOMAIN_ONLY, "Build a robot."): (
-        5878,
-        "f805b2ede3376179e6f7b164ecf9df9c444a21f97105c5f5b9da190d639e3c48",
+        5880,
+        "addf5849e4ad9b375b287ff765c912f9eb293be9f5ab04913bb7455dca5ad4be",
     ),
     (ROLES, "Build a robot."): (
-        7895,
-        "ec17e5530a9bfc5ede024e4572e525d08bff880cfe8ddf7be45f3e02564bed15",
+        7897,
+        "9cc22ca0a48cac07329a2c011c480f29660817d197c4ff4c929912ee8c2e8b1a",
     ),
     (ROLES, NUMBERED_BRIEF): (
-        7913,
-        "a7a40097777e041fd2ca507a4df09abc0a260bcce50f223f57dff787e58aca47",
+        7915,
+        "5e97520bb3b8ca9954c6fb208438849fc78f8a4c45ca5dc0f0291c8367909518",
     ),
 }
 ASKED = (
