@@ -13,9 +13,17 @@ import hashlib
 import json
 from collections import Counter
 from collections.abc import Collection, Sequence
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    StringConstraints,
+    field_validator,
+    model_serializer,
+)
 
 from physgate.orchestrator.common import NonEmptyStr
 from physgate.state.schema import NODE_ID_MAX_LENGTH, Node, NodeIdKey
@@ -137,12 +145,34 @@ QuantityName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$
 ComponentDomain = Literal["mechanical", "electrical", "control", "firmware"]
 ComponentNames = Annotated[tuple[QuantityName, ...], Field(max_length=MAX_COMPONENT_NAMES)]
 
+#: The most pieces of one component a plan may ask for.
+MAX_PIECES = 10_000
+#: A maker's part number: printable ASCII a part is ordered by, begun by a letter or a digit,
+#: 64 characters at most. A slash inside is a maker's own.
+PartNumber = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._/+#()_-]{0,63}$")]
+#: Words that stand where a part number is not known. None is a part number: a plan
+#: that has no number for a part leaves the field out. Compared without regard to case.
+PART_NUMBER_PLACEHOLDERS = frozenset({"n/a", "none", "tbd", "unknown", "-", "?"})
+
+#: The two fields a component gained after plans were first recorded with a component list.
+LATER_COMPONENT_FIELDS = ("quantity", "part_number")
+
+
+class PieceCount(_Frozen):
+    """How many pieces: a whole number of at least one as ``value``, and the unit ``1``."""
+
+    value: Annotated[int, Field(ge=1, le=MAX_PIECES)]
+    unit: Literal["1"]
+
 
 class Component(_Frozen):
     """One physical part of the design that a person could already own or could make.
 
     The node by an id of its own, which no interface node has; the domain the part is of;
-    the role of the module it belongs to; a label a person would know the part by; and the
+    the role of the module it belongs to; a label a person would know the part by; how many
+    of the part the design needs, as ``quantity``; the maker's part number, as
+    ``part_number``, only where the brief names the part or the number is certain, and
+    otherwise left out, never a guess or a placeholder; and the
     quantities a part on hand must state, each by its catalogue name: in ``own`` those only
     its own domain reads, in ``shared`` those more than one domain depends on. Names only:
     the values are the person's to state, never the plan's.
@@ -154,6 +184,42 @@ class Component(_Frozen):
     label: Annotated[str, StringConstraints(min_length=1, max_length=LABEL_MAX_CHARS)]
     own: ComponentNames
     shared: ComponentNames
+    #: How many the design needs. A list recorded before a plan said so holds none, and reads
+    #: all the same; a plan answered now is refused without it by the plan check.
+    quantity: PieceCount | None = None
+    #: The maker's part number, where the plan gives one.
+    part_number: PartNumber | None = None
+
+    @field_validator("part_number")
+    @classmethod
+    def _a_part_number_is_a_number_and_no_path(cls, value: str | None) -> str | None:
+        # The text is the plan's, unverified, and is shown and matched as written, never
+        # used as a path: a word that stands for no number is refused, so no line takes
+        # it as one, and so is what no maker's number holds (a backslash, two dots or two
+        # slashes or two spaces together, space at either end). A maker's own slash, as
+        # in an ordering suffix, is taken.
+        if value is None:
+            return value
+        if value.casefold() in PART_NUMBER_PLACEHOLDERS:
+            msg = "a placeholder is no part number: leave the field out where none is known"
+            raise ValueError(msg)
+        if ".." in value or "//" in value or "  " in value:
+            msg = "a part number holds no two dots, two slashes or two spaces together"
+            raise ValueError(msg)
+        if value != value.strip():
+            msg = "a part number neither begins nor ends with space"
+            raise ValueError(msg)
+        return value
+
+    @model_serializer(mode="wrap")
+    def _omit_absent(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # Left out when absent, so a component recorded before the two fields existed is
+        # written, and its plan's digest taken, exactly as before.
+        data: dict[str, Any] = handler(self)
+        for name in LATER_COMPONENT_FIELDS:
+            if data.get(name) is None:
+                data.pop(name, None)
+        return data
 
 
 class PartsPlan(Plan):
@@ -201,6 +267,17 @@ def component_name_problems(entry: Component) -> list[str]:
             "reads; it is named by the catalogue's name"
         )
     return found
+
+
+def component_quantity_problems(entry: Component) -> list[str]:
+    """What is wrong where a component of a plan answered now does not say how many are needed.
+
+    Held to a new plan only (the plan check), never to a recorded list: a run decomposed
+    before a plan said how many holds components without it, and still reads.
+    """
+    if entry.quantity is None:
+        return [f"component {entry.node!r} does not say how many the design needs"]
+    return []
 
 
 def component_list_problems(

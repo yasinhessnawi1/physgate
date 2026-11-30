@@ -1,9 +1,9 @@
 {
  "header": {
   "kind": "example fixture",
-  "statement": "An example price sheet for demonstration, not live distributor data. Every availability, price, order quantity, order multiple and lead time in it is an example value written by hand to show each verdict of the check; none was read from a distributor, and none is a price to rely on. A maker's part number is given only where the reference brief's plan names it.",
+  "statement": "An example price sheet for demonstration, not live distributor data. Every availability, price, order quantity, order multiple, lead time and region shipped from in it is an example value written by hand to show each verdict of the check and each import VAT and customs flag; none was read from a distributor, and none is a price to rely on. A maker's part number is given only where the reference brief's plan names it.",
   "written_for": "the node ids that recorded plans for the reference brief have given their parts; a plan that names its parts otherwise finds them not in the sheet",
-  "written_on": "2026-11-24"
+  "written_on": "2026-11-30"
  },
  "entries": [
   {
@@ -23,7 +23,8 @@
     "minimum_order_quantity": {"value": 1, "unit": "1", "source": {"kind": "example"}},
     "order_multiple": {"value": 1, "unit": "1", "source": {"kind": "example"}},
     "lead_time_to_norway": {"value": 10, "unit": "d", "scope": "norway", "source": {"kind": "example"}}
-   }
+   },
+   "region": {"value": "eea", "source": {"kind": "example"}}
   },
   {
    "answers": [
@@ -42,7 +43,8 @@
     "minimum_order_quantity": {"value": 1, "unit": "1", "source": {"kind": "example"}},
     "order_multiple": {"value": 1, "unit": "1", "source": {"kind": "example"}},
     "lead_time_to_norway": {"value": 6, "unit": "week", "scope": "norway", "source": {"kind": "example"}}
-   }
+   },
+   "region": {"value": "non_eea", "source": {"kind": "example"}}
   },
   {
    "answers": [
@@ -59,7 +61,8 @@
     "unit_price": {"value": 60, "unit": "NOK", "source": {"kind": "example"}},
     "minimum_order_quantity": {"value": 1, "unit": "1", "source": {"kind": "example"}},
     "lead_time_to_norway": {"value": 2, "unit": "week", "scope": "norway", "source": {"kind": "example"}}
-   }
+   },
+   "region": {"value": "norway", "source": {"kind": "example"}}
   },
   {
    "answers": [
@@ -77,7 +80,8 @@
     "minimum_order_quantity": {"value": 1, "unit": "1", "source": {"kind": "example"}},
     "order_multiple": {"value": 1, "unit": "1", "source": {"kind": "example"}},
     "lead_time_to_norway": {"value": 5, "unit": "d", "scope": "generic", "source": {"kind": "example"}}
-   }
+   },
+   "region": {"value": "unknown", "source": {"kind": "example"}}
   },
   {
    "answers": [
@@ -94,7 +98,8 @@
     "minimum_order_quantity": {"value": 25, "unit": "1", "source": {"kind": "example"}},
     "order_multiple": {"value": 5, "unit": "1", "source": {"kind": "example"}},
     "lead_time_to_norway": {"value": 4, "unit": "week", "scope": "norway", "source": {"kind": "example"}}
-   }
+   },
+   "region": {"value": "non_eea", "source": {"kind": "example"}}
   }
  ]
 }
