@@ -106,9 +106,9 @@ def test_the_packet_shows_the_lines_and_the_interface_as_merged_and_holds_them_t
     # The lines the session's order ended with, word for word, and the merged contract whole.
     assert DIFFERS in text.splitlines() and STILL in text.splitlines()
     assert MERGED in text and '"value": 11.5' in text
-    # And where the reviewer's export holds the older copy, by its path in the packet.
+    # And where the reviewer's export holds the older copy.
     assert f'## Interface "{PLANT}", as merged' in text
-    assert f"worktree/.physgate/interfaces/{PLANT}.json" in text
+    assert "under worktree/ in this packet" in text and "that copy is the older one" in text
     assert str(path) in packet.required_reading
     assert str(path) in listed_paths(joined_parts(read, packet.files_parts).decode())
     assert packet.interfaces_issued_sha256 == hashlib.sha256(text.encode()).hexdigest()
@@ -172,6 +172,15 @@ def test_a_person_s_order_in_the_packet_quotes_the_lines_the_session_was_told_af
     assert said in shown and DIFFERS in shown.splitlines()
     assert shown.index(said) < shown.index(DIFFERS)
     check_parts(packet, repo=repo, base_commit=base)
+
+
+@pytest.mark.parametrize("which", sorted(ISSUED_OF))
+def test_the_file_says_nothing_about_being_evaluated(which: str) -> None:
+    from physgate.reviewers.packet import interfaces_issued_text
+    from physgate.reviewers.rubric import evaluation_words
+
+    assert evaluation_words(interfaces_issued_text(ISSUED_OF[which]).decode()) == []
+    assert evaluation_words(merged_values.HEAD + merged_values.TAIL + DIFFERS + STILL) == []
 
 
 def test_an_attempt_carries_no_record_of_interfaces_issued_that_holds_nothing() -> None:

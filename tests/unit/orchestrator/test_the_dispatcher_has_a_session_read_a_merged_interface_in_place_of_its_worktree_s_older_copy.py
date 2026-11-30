@@ -125,6 +125,27 @@ def test_a_merged_interface_is_written_where_the_worktree_holds_any_other_bytes(
     assert (_where(sdir) / f"{PLANT}.json").read_bytes() == MERGED.encode()
 
 
+@pytest.mark.parametrize("planted", ["a link to the bytes", "a longer file", "a directory"])
+def test_a_copy_that_is_no_regular_file_of_those_bytes_is_never_taken_for_them(
+    tmp_path: Path, planted: str
+) -> None:
+    # The worktree is the session's to write: whatever an earlier session left where its copy
+    # was, the dispatcher follows no link and reads no more than the contract is long.
+    sdir = tmp_path / "sdir"
+    copy = tmp_path / "worktree" / ".physgate" / "interfaces" / f"{PLANT}.json"
+    copy.parent.mkdir(parents=True)
+    if planted == "a link to the bytes":
+        elsewhere = tmp_path / "elsewhere.json"
+        elsewhere.write_text(MERGED)
+        copy.symlink_to(elsewhere)
+    elif planted == "a longer file":
+        copy.write_text(MERGED + "\n")
+    else:
+        copy.mkdir()
+    assert list(_issue(_request(PLANT), sdir)) == [f".physgate/interfaces/{PLANT}.json"]
+    assert (_where(sdir) / f"{PLANT}.json").read_bytes() == MERGED.encode()
+
+
 def test_a_merged_interface_the_worktree_holds_is_still_held_to_its_digest_first(
     tmp_path: Path,
 ) -> None:

@@ -43,8 +43,8 @@ from physgate.orchestrator import dispatch as dispatch_module
 from physgate.orchestrator.decompose import contracts_of
 from physgate.orchestrator.git import commit_all
 from physgate.orchestrator.merge import RunGit
-from physgate.orchestrator.ports import MergedInterface, SessionRequest
-from physgate.orchestrator.protocols import IssuedState
+from physgate.orchestrator.ports import SessionRequest
+from physgate.orchestrator.protocols import IssuedState, MergedInterface
 from physgate.orchestrator.run_config import RunConfig
 from physgate.oslayer.session_temp import session_temps_root
 from physgate.state.schema import Node

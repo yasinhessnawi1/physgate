@@ -1486,9 +1486,8 @@ def interfaces_issued_text(issued: InterfacesIssued) -> bytes:
     as merged, whole. Built by code from the run's record: no session's text is quoted, and an
     interface's id is shown as the record's own rendering of it.
     """
-    # Read here: both modules read this package's own.
+    # Read here: the module reads this package's own.
     from physgate.orchestrator import integration_state as render
-    from physgate.orchestrator.decompose import interface_contract
 
     lines = [
         "# Interfaces as this attempt's session was issued them",
@@ -1510,10 +1509,10 @@ def interfaces_issued_text(issued: InterfacesIssued) -> bytes:
             f"## Interface {render.held(one.interface)}, as merged",
             "",
             "The session's required reading held this interface with the values below, which a "
-            "merge on the run branch revised after the module's work began. Where "
-            f"{WORKTREE_NAME}/{interface_contract(one.interface)} in this packet holds other "
-            "values, that file is the attempt's own older copy, which the session did not have "
-            "to read: the values below are the ones the module is held to.",
+            "merge on the run branch revised after the module's work began. Where the attempt's "
+            f"own copy of this interface's contract file, under {WORKTREE_NAME}/ in this packet, "
+            "holds other values, that copy is the older one, which the session did not have to "
+            "read: the values below are the ones the module is held to.",
             *quoted(one.contract.text.rstrip("\n")),
         ]
     return ("\n".join(lines) + "\n").encode("utf-8")

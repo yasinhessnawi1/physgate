@@ -750,11 +750,31 @@ def merged_interfaces_dir(sdir: Path) -> Path:
 
 
 def _holds(path: Path, data: bytes) -> bool:
-    """Whether ``path`` is a file of exactly ``data``."""
+    """Whether ``path`` is a regular file of exactly ``data``.
+
+    The path is in a worktree, which an earlier session of its subtask could write: a link there
+    is never followed, nothing but a regular file is read, and no more of it than ``data`` is
+    long. Anything else is not the bytes, and the session is handed its own.
+    """
     try:
-        return path.read_bytes() == data
+        copy = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     except OSError:
         return False
+    try:
+        info = os.fstat(copy)
+        if not stat.S_ISREG(info.st_mode) or info.st_size != len(data):
+            return False
+        found = b""
+        while len(found) <= len(data):
+            piece = os.read(copy, len(data) + 1 - len(found))
+            if not piece:
+                break
+            found += piece
+        return found == data
+    except OSError:
+        return False
+    finally:
+        os.close(copy)
 
 
 def write_issued_state(path: Path, data: bytes) -> None:

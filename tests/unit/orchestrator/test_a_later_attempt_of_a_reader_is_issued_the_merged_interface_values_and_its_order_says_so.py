@@ -534,9 +534,11 @@ def test_a_reader_whose_first_spawn_line_no_session_followed_is_told_nothing_it_
     # its worktree was cut, the record cannot say. Sizing is approved and merges before the
     # run is taken over.
     def after_the_first_spawn_line(event: Event, written: list[Event]) -> bool:
-        return bool(written) and (
-            written[-1].kind == "stage_entered"
-            and (written[-1].subtask_id, written[-1].stage) == (CONTROL, "spawn")  # type: ignore[union-attr]
+        last = written[-1] if written else None
+        return (
+            last is not None
+            and last.kind == "stage_entered"
+            and (last.subtask_id, last.stage) == (CONTROL, "spawn")
         )
 
     case = Case(tmp_path, control=())

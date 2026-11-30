@@ -812,5 +812,21 @@
   "paths": [
    "knowledge"
   ]
+ },
+ {
+  "name": "a_link_where_the_worktree_s_copy_was_is_followed",
+  "file": "src/physgate/orchestrator/dispatch.py",
+  "old": "        copy = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)",
+  "new": "        copy = os.open(path, os.O_RDONLY | os.O_NONBLOCK)",
+  "tests": [
+   "tests/unit/orchestrator/test_the_dispatcher_has_a_session_read_a_merged_interface_in_place_of_its_worktree_s_older_copy.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
  }
 ]
