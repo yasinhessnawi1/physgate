@@ -70,6 +70,10 @@ from test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_
 from test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong import (  # noqa: E501
     ErrsAfterItsSession,
 )
+from test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding import (  # noqa: E501
+    _planted,
+    _there,
+)
 from test_no_raw_trial_is_given_a_second_session_once_its_score_is_written import (
     _superseded_and_its_re_run,
 )
@@ -181,7 +185,7 @@ def test_an_error_over_a_stream_that_cannot_be_read_names_no_stop_and_the_next_s
     assert _why(first) == STREAM_UNREAD, f"an error was named over an unread stream: {first!r}"
     assert first.context["session_started"] == "true"
     assert _stops(rig) == [], "a stop was named for a session nobody could read"
-    assert "read again when the round is next started" in _words(first)
+    assert "is read when the round is next started" in _words(first)
     again = _raw(rig, runs, arm, resume=True)
     assert _why(again) == SEEN, again
     assert _stops(rig) == [SEEN] and len(_marks(rig)) == 1
@@ -224,6 +228,81 @@ def test_a_stream_that_is_a_link_is_never_read_as_one_that_showed_nothing(rig: R
     _removed_by_a_person(rig)
     once, other = _once_more(rig, runs)
     assert isinstance(once, BaselineError) and other.calls == [] and len(arm.calls) == 1
+
+
+def test_a_stream_that_never_reads_says_the_way_out_and_is_never_a_killed_session_s(
+    rig: Rig,
+) -> None:
+    runs, arm = _killed(rig, "visible")
+    stream = _sdir(rig) / "stdout.jsonl"
+    elsewhere = rig.root / "elsewhere.jsonl"
+    elsewhere.write_text(stream.read_text())
+    stream.unlink()
+    stream.symlink_to(elsewhere)
+    first = _raw(rig, runs, arm, resume=True, setup_for=_bad_setup)
+    assert _why(first) == STREAM_UNREAD, first
+    words = _words(first)
+    assert "a person removes the trial and its record of work" in words, words
+    assert "no verdict" in words, words
+    # The way out, taken: one resume names the trial, and no session is run in its place.
+    _removed_by_a_person(rig)
+    after = _raw(rig, runs, arm, resume=True)
+    assert _why(after) == NOT_KEPT, f"the entry was taken for a session a kill left: {after!r}"
+    assert _stops(rig) == [NOT_KEPT] and len(arm.calls) == 1
+    once, other = _once_more(rig, runs)
+    assert isinstance(once, BaselineError) and other.calls == []
+
+
+def test_a_stream_that_reads_again_is_a_killed_session_s_as_before(rig: Rig) -> None:
+    runs = _first_place(rig)
+    arm = WiredThenKilled()
+    with pytest.raises(Killed):
+        _raw(rig, runs, arm)
+    stream = _sdir(rig) / "stdout.jsonl"
+    mode = stream.stat().st_mode
+    stream.chmod(0)
+    try:
+        first = _raw(rig, runs, arm, resume=True, setup_for=_bad_setup)
+    finally:
+        stream.chmod(mode)
+    assert _why(first) == STREAM_UNREAD, first
+    after = _raw(rig, runs, arm, resume=True)
+    assert not isinstance(after, BaselineError), (
+        f"a clean killed session was not run again: {after!r}"
+    )
+    assert len(arm.calls) == 2
+
+
+def test_a_start_refused_for_an_unread_stream_still_removes_the_credential_s_files(
+    rig: Rig,
+) -> None:
+    runs, arm = _killed(rig, "visible")
+    planted = _planted(rig)
+    stream = planted["stdout"]
+    mode = stream.stat().st_mode
+    stream.chmod(0)
+    try:
+        first = _raw(rig, runs, arm, resume=True, setup_for=_bad_setup)
+    finally:
+        stream.chmod(mode)
+    assert _why(first) == STREAM_UNREAD, first
+    assert "key" not in _there(planted) and "login" not in _there(planted), _there(planted)
+    assert "stdout" in _there(planted), "the stream nobody read was removed"
+
+
+def test_a_place_emptied_since_the_kill_is_not_read_as_a_session_that_never_ran(rig: Rig) -> None:
+    # Nothing of a session proves nothing where the round did not see the arm raise: the
+    # session a kill left showed a canary, and a person has removed its place since.
+    runs, arm = _killed(rig, "visible")
+    (trial,) = _left(rig)
+    shutil.rmtree(trial / PLACE)
+    first = _raw(rig, runs, arm, resume=True, setup_for=_bad_setup)
+    assert _why(first) == "error", first
+    assert _stop_line(rig, "error").get("read") == "session_gone"
+    _cleared_away(rig)
+    once, other = _once_more(rig, runs)
+    _refused_with_no_session(once, other, STREAM_UNREAD)
+    assert len(arm.calls) == 1
 
 
 @dataclass

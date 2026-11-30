@@ -2430,6 +2430,9 @@ NO_SESSION = "no_session"
 STREAM_GONE = "stream_gone"
 PLACE_GONE = "place_gone"
 RECORD_GONE = "record_gone"
+#: And where nothing of a session lies in the place, and the round did not see the arm raise
+#: in this start: what a session a kill left held there may have been removed since.
+SESSION_GONE = "session_gone"
 #: The readings that prove a session showed no held-out canary.
 SHOWED_NOTHING = frozenset({READ_RECORD, READ_STREAM, NO_SESSION})
 
@@ -2438,10 +2441,20 @@ SHOWED_NOTHING = frozenset({READ_RECORD, READ_STREAM, NO_SESSION})
 #: nothing.
 STREAM_UNREAD = "stream_unread"
 
-#: The ledger line that says a start found the session's record and could not read it. A
-#: record is written only by a session that ended, so the entry is never afterwards taken for
-#: a session a kill left, whatever a person removes.
+#: The ledger line that says a start found the session's record, or the stream of a session
+#: that left none, and could not read it (``what``). A record is written only by a session
+#: that ended, and a stream nobody could read is not one that showed nothing: once either is
+#: gone, the entry is never taken for a session a kill left, to be run again.
 UNREAD = "left_unread"
+
+#: What is said where a stream holds the round because it cannot be read.
+UNREAD_STREAM_WORDS = (
+    ". A stream that cannot be read for a moment is read when the round is next started. One "
+    "that will never read (a link, a pipe, a file with a second name) holds the round for "
+    "good, and there is one way out: a person removes the trial and its record of work, the "
+    "round is resumed once, which names the trial not kept, and the cell has no verdict for "
+    "this trial"
+)
 
 #: What is said where a record holds the round because it cannot be read.
 CUT_RECORD_WORDS = (
@@ -2452,17 +2465,18 @@ CUT_RECORD_WORDS = (
 )
 
 
-def _note_unread(ledger: Ledger, index: int, session: int) -> None:
-    """Say on the ledger, once, that the session's record was there and could not be read."""
-    if not _noted_unread(ledger, index, session):
+def _note_unread(ledger: Ledger, index: int, session: int, what: str = READ_RECORD) -> None:
+    """Say on the ledger, once, that what the session left was there and could not be read."""
+    if not _noted_unread(ledger, index, session, what):
         with contextlib.suppress(OSError):
-            ledger.add({"kind": UNREAD, "index": index, "session": session, "what": READ_RECORD})
+            ledger.add({"kind": UNREAD, "index": index, "session": session, "what": what})
 
 
-def _noted_unread(ledger: Ledger, index: int, session: int) -> bool:
-    """Whether a start found the session's record and could not read it."""
+def _noted_unread(ledger: Ledger, index: int, session: int, what: str = READ_RECORD) -> bool:
+    """Whether a start found the session's record (or its stream) and could not read it."""
     return any(
-        line["kind"] == UNREAD and line.get("session") == session for line in ledger.of(index)
+        line["kind"] == UNREAD and line.get("session") == session and line.get("what") == what
+        for line in ledger.of(index)
     )
 
 
@@ -2492,8 +2506,7 @@ def _what_the_stream_shows(place: Path, canaries: tuple[str, ...], index: int) -
         msg = (
             "a session left no record and its stream cannot be read whole, so it cannot be said "
             "that no held-out canary showed: no stop is named for the error that came, and the "
-            "trial is not run once more; nothing is removed, and the stream is read again when "
-            "the round is next started"
+            "trial is not run once more; nothing is removed" + UNREAD_STREAM_WORDS
         )
         raise BaselineError(
             msg,
@@ -2507,7 +2520,7 @@ def _what_the_stream_shows(place: Path, canaries: tuple[str, ...], index: int) -
 
 def _never_read_words(read: str | None) -> str:
     """What is said beside an error whose session left nothing that can ever be read."""
-    if read not in (STREAM_GONE, PLACE_GONE, RECORD_GONE):
+    if read not in (STREAM_GONE, PLACE_GONE, RECORD_GONE, SESSION_GONE):
         return ""
     return (
         "; what its session left can no longer be read (its stream, its record or its place "
@@ -2600,7 +2613,21 @@ def _showed_under_an_error(trial: Planned, held: _Round) -> tuple[int | None, st
         # Its record was there, unread, and is gone: the session ended, and nothing of what
         # it said can be read any more. Its stream is not read in the record's place.
         return None, RECORD_GONE
-    read = _what_the_stream_shows(place, tuple(trial.config.held_out_canaries), index)
+    try:
+        read = _what_the_stream_shows(place, tuple(trial.config.held_out_canaries), index)
+    except BaselineError:
+        # No stop is named, so the clearing a stop's session gets is not made: the
+        # credential's files are removed here all the same, and the ledger keeps that the
+        # stream was there, unread.
+        _note_unread(ledger, index, session, READ_STREAM)
+        sdir = place / PLACE / "session"
+        with contextlib.suppress(Exception):
+            remove_secrets(sdir / "state", sdir / "config")
+        raise
+    if read == NO_SESSION and held.arm_called != (index, session):
+        # Nothing of a session proves that none ran only where the round itself saw the arm
+        # raise, in this start. Read at a later start, the place may have been emptied since.
+        read = SESSION_GONE
     if read is not None:
         return None, read
     _name_the_canary(trial, held, session)
@@ -3434,6 +3461,10 @@ class _Round:
     #: The credential the start has in hand for the entry it is at; ``None`` until its setup
     #: gave one. What a session an error left is cleared with (:func:`_clear_under_an_error`).
     credential: Credential | None = None
+    #: The entry and session whose arm this start called; ``None`` until it calls one. An
+    #: error over a place that holds nothing of a session is read by it
+    #: (:func:`_showed_under_an_error`).
+    arm_called: tuple[int, int] | None = None
 
     def place(self, index: int, session: int) -> Path:
         """Where a session of the entry is made: its trial's directory in the work root."""
@@ -3567,6 +3598,7 @@ def _one_trial(trial: Planned, held: _Round, setup_for: SetupFor, *, word: bool)
             # The cap the session runs under, the step of the rule that gave it and its inputs:
             # with the trial, where its records lie.
             write_new(harness / CAP, canonical_json(trial.cap_rule.recorded()))
+            held.arm_called = (index, session)
             try:
                 record = held.arm(trial.task, given, work, cap=trial.cap, harness=harness)
             except Stopped as stop:
@@ -3721,6 +3753,12 @@ def _settled(trial: Planned, held: _Round, setup: RawSetup) -> Ended | Literal["
         elif _noted_unread(ledger, index, session):
             # Its record was there and could not be read, and is gone: the session ended, so
             # it is never a session a kill left, to be run again.
+            _not_kept(trial, held, session)
+        elif _noted_unread(ledger, index, session, READ_STREAM) and not os.path.lexists(
+            place / PLACE / "session" / "stdout.jsonl"
+        ):
+            # Its stream was there and could not be read, and is gone with nobody having
+            # read it: nothing says it showed no canary, so no session is run in its place.
             _not_kept(trial, held, session)
         else:
             _killed(trial, held, setup, session, last)
