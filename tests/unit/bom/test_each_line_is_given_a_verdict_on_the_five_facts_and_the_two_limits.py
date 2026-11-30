@@ -155,12 +155,12 @@ def test_the_exit_status_says_whether_any_line_fails_and_no_lines_is_not_a_pass(
     passing = sheet(entry([NODE]))
     failing = sheet(entry([NODE], lead_time_to_norway=_lead(29)))
     ok = check_lines([line(NODE)], passing, {NODE: count(1)})
-    assert exit_status(ok) == EXIT_PASSES == 0
-    assert exit_status(check_lines([line(NODE)], failing, {NODE: count(1)})) == EXIT_FAILS
-    assert exit_status(check_lines([line(NODE)], passing, {})) == EXIT_INCOMPLETE
-    assert exit_status(()) == EXIT_NO_LINES
+    assert exit_status(ok) == 0
+    assert exit_status(check_lines([line(NODE)], failing, {NODE: count(1)})) == 1
+    assert exit_status(check_lines([line(NODE)], passing, {})) == 3
+    assert exit_status(()) == 4
     mixed = check_lines([line(NODE), line("electrical.gone")], failing, {NODE: count(1)})
-    assert exit_status(mixed) == EXIT_FAILS
+    assert exit_status(mixed) == 1
     # The numbers are the command's contract, stated in its help: held as numbers here.
     assert (EXIT_PASSES, EXIT_FAILS, EXIT_REFUSED, EXIT_INCOMPLETE, EXIT_NO_LINES) == (
         0,

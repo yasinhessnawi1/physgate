@@ -42,15 +42,33 @@ def facts(**changed: Any) -> dict[str, Any]:  # noqa: ANN401 - a fact or None, a
     return {name: fact for name, fact in held.items() if fact is not None}
 
 
-def entry(answers: list[str], **changed: Any) -> dict[str, Any]:  # noqa: ANN401
-    """One entry answering ``answers``, with facts as :func:`facts` gives them."""
-    return {
+def region(value: str) -> dict[str, Any]:
+    """A region the part ships from, as an example value."""
+    return {"value": value, "source": EXAMPLE}
+
+
+def entry(
+    answers: list[str],
+    *,
+    ships_from: object = None,
+    **changed: Any,  # noqa: ANN401
+) -> dict[str, Any]:
+    """One entry answering ``answers``, with facts as :func:`facts` gives them.
+
+    It ships from the EEA unless ``ships_from`` says otherwise; ``ships_from={}`` leaves the
+    region out, as a sheet that does not state it.
+    """
+    held: dict[str, Any] = {
         "answers": answers,
         "description": "a part for the rows",
         "maker": {"value": "A maker", "source": EXAMPLE},
         "maker_part_number": {"value": "PN-1", "source": EXAMPLE},
         "facts": facts(**changed),
+        "region": region("eea") if ships_from is None else ships_from,
     }
+    if held["region"] == {}:
+        del held["region"]
+    return held
 
 
 def sheet_data(*entries: dict[str, Any]) -> dict[str, Any]:

@@ -1293,7 +1293,10 @@ def _clean(
         except Exception as exc:  # noqa: BLE001 - every failure is recorded and refuses below
             errors.append(repr(exc))
     if errors:
-        record = {"error": "; ".join(errors).replace(secret, "[redacted]")}
+        # With no secret in hand there is nothing to take out of the words (and an empty one
+        # would be "found" between every two characters).
+        said = "; ".join(errors)
+        record = {"error": said.replace(secret, "[redacted]") if secret else said}
         write_record(work.parent, work.name, record, "cleanup.json")
         msg = "the raw session's credential, or the sentinel's record of its protected paths, "
         msg += "could not be removed: " + record["error"]

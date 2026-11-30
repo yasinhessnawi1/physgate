@@ -868,8 +868,8 @@
   {
     "name": "sc_numerical_not_caught",
     "file": "src/physgate/evaluation/whole/scenario.py",
-    "old": "        except loop_module.NUMERICAL_FAILURES as exc:",
-    "new": "        except SyntaxError as exc:",
+    "old": "            rows = [self._row(spec, read, corner_sets) for spec in self._task.specs]\n        except loop_module.NUMERICAL_FAILURES as exc:",
+    "new": "            rows = [self._row(spec, read, corner_sets) for spec in self._task.specs]\n        except SyntaxError as exc:",
     "tests": [
       "tests/scoring/test_no_answer_crashes_or_outworks_the_scorer.py",
       "tests/scoring/test_a_whole_design_is_judged_never_on_an_unsourced_value.py",

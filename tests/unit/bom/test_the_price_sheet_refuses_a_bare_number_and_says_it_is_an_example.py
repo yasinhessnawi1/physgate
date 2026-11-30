@@ -2,7 +2,8 @@
 
 A bare number where a quantity goes is a schema error, as in the design-state graph. A count is a
 whole number of pieces with unit ``1``, a price carries a currency code, a lead time is in days or
-weeks with the scope it holds for. A sheet whose header does not call it an example fixture is
+weeks with the scope it holds for. A region the part ships from is one of four words, with its
+source. A sheet whose header does not call it an example fixture is
 refused, and so is one that answers a node id twice, since the check could not tell which entry
 a line is. The sheet committed beside the code loads, says what it is, and marks every figure it
 did not read from a distributor as an example value.
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from bom_helpers import EXAMPLE, entry, sheet_data, write_json
+from bom_helpers import EXAMPLE, entry, region, sheet_data, write_json
 
 from physgate.build.bom.sheet import EXAMPLE_SHEET, FACTS, SheetError, load_quantities, load_sheet
 
@@ -81,6 +82,21 @@ def test_a_price_or_a_lead_time_of_zero_is_refused(tmp_path: Path) -> None:
     _refused(tmp_path, sheet_data(entry(["a.part"], lead_time_to_norway=now)), "lead_time")
 
 
+def test_a_region_that_is_not_one_of_the_four_is_refused(tmp_path: Path) -> None:
+    for value in ("EU", "DE", "Norway", "non-eea", ""):
+        _refused(tmp_path, sheet_data(entry(["a.part"], ships_from=region(value))), "region")
+
+
+def test_a_region_written_as_a_bare_word_or_without_its_source_is_refused(tmp_path: Path) -> None:
+    _refused(tmp_path, sheet_data(entry(["a.part"], ships_from="eea")), "region")
+    _refused(tmp_path, sheet_data(entry(["a.part"], ships_from={"value": "eea"})), "source")
+
+
+def test_a_sheet_that_states_no_region_is_taken_and_reads_it_as_unknown(tmp_path: Path) -> None:
+    loaded = load_sheet(write_json(tmp_path / "s.json", sheet_data(entry(["a"], ships_from={}))))
+    assert loaded.entries[0].region is None
+
+
 def test_a_fact_with_no_source_note_is_refused(tmp_path: Path) -> None:
     fact = {"value": 12.5, "unit": "NOK"}
     _refused(tmp_path, sheet_data(entry(["a.part"], unit_price=fact)), "source")
@@ -118,7 +134,7 @@ def test_the_committed_sheet_loads_and_says_it_is_an_example_not_distributor_dat
     loaded = load_sheet(EXAMPLE_SHEET)
     assert loaded.header.kind == "example fixture"
     assert "not live distributor data" in loaded.header.statement
-    assert loaded.header.written_on.isoformat() == "2026-11-24"
+    assert loaded.header.written_on.isoformat() == "2026-11-30"
     assert loaded.entries
 
 
@@ -130,3 +146,4 @@ def test_every_figure_in_the_committed_sheet_is_marked_as_an_example_value() -> 
             fact = one["facts"].get(name)
             if fact is not None:
                 assert fact["source"] == {"kind": "example"}, (one["answers"][0], name)
+        assert one["region"]["source"] == {"kind": "example"}, one["answers"][0]

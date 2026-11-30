@@ -81,6 +81,7 @@ def test_an_answer_built_to_break_one_rule_is_scored_as_the_block_says(
     tmp_path: Path, key: str, case: Case
 ) -> None:
     assert case.changed, f"{case.label}: the edit found its text in the example not exactly once"
+    assert key in RULES, f"{key}: a case for a rule the block does not list"
     rule = RULES[key]
     record = _record(tmp_path, case.data, _ONE_LOOP_ROW)
     assert record["outcome"] == case.outcome, record
@@ -105,6 +106,7 @@ def test_a_fault_of_the_answer_beats_a_term_that_is_not_judged_at_the_scorer(
     tmp_path: Path,
 ) -> None:
     for at, case in enumerate(precedence()):
+        assert case.changed, f"{case.label}: the edit found its text not exactly once"
         sub = tmp_path / f"case{at}"
         sub.mkdir()
         record = _record(sub, case.data, _ONE_LOOP_ROW)
@@ -115,6 +117,7 @@ def test_the_names_the_block_prints_are_each_one_the_scorer_gave_in_a_case() -> 
     names = {r.name for r in (*form.REFUSED, *form.NOT_JUDGED) if r.name}
     assert names == {
         "malformed",
+        "key_written_twice",
         "units_do_not_balance",
         "zero_divisor",
         "number_underflows",
