@@ -22,6 +22,8 @@ module). Three things are here:
 - **the lookup**, :func:`lookup`: a tag and a nominal diameter give the hole's tolerance class,
   grade, and upper and lower deviation, and the mating part's where there is one. A size outside
   the table, and a tag outside the vocabulary, are refused; nothing is defaulted.
+  :func:`recorded_fit` and :func:`recorded_fit_table` give the drawing record's own entries for
+  a fit and for the table, so the writer and the check (:mod:`.check_fits`) share one shape.
 
 The table's file is read once and its sha256 taken over the bytes parsed, so a drawing's record
 can name the very table its fits came from; :data:`TABLE_SHA256` pins the shipped file, so a
@@ -549,7 +551,12 @@ def recorded_fit_table(loaded: LoadedTable) -> RecordedFitTable:
 
 
 class HoleTag(_Frozen):
-    """One hole as the role declares it: which hole, its nominal diameter, what it is for."""
+    """One hole as the role declares it: which hole, its nominal diameter, what it is for.
+
+    A hole is named as the drawing's record names it (``h1``, ``h2``, ... in the order the
+    holes are listed); the diameter declared beside the name is held against the record's, so a
+    tag cannot land on another hole by a slip in the numbering without the check saying so.
+    """
 
     hole: HoleId
     diameter: Positive

@@ -16,6 +16,7 @@ from physgate.build.drawings.fits import (
     SizeOutsideTableError,
     UnknownTagError,
     lookup,
+    recorded_fit,
     require_tag,
     shipped_table,
 )
@@ -137,3 +138,14 @@ def test_a_diameter_is_a_value_with_millimetres_and_a_bare_number_is_no_diameter
         Millimetres.model_validate_json('{"value": 8.0, "unit": "um"}')
     with pytest.raises(ValueError, match="should be an object"):
         Millimetres.model_validate_json("8.0")
+
+
+def test_the_record_holds_the_hole_s_class_alone_as_the_drawing_writes_it() -> None:
+    # The callout and the STEP file's limits and fits are the hole's: "H7", never "H7/p6".
+    fit = lookup(shipped_table().table, "press_fit", mm(12.0))
+    held = recorded_fit(fit)
+    assert (held.designation, held.letter, held.grade) == ("H7", "H", "IT7")
+    assert (held.upper.value, held.lower.value) == (18.0, 0.0)
+    assert held.upper.unit == held.lower.unit == "um"
+    clearance = recorded_fit(lookup(shipped_table().table, "screw_clearance", mm(3.4)))
+    assert (clearance.designation, clearance.grade, clearance.upper.value) == ("H13", "IT13", 180.0)
