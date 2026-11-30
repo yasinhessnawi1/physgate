@@ -1,0 +1,152 @@
+[
+  {
+    "name": "baseline_first",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_hole_s_lower_deviation_left_out_of_its_smallest_size",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": " + fit.hole.lower.value\n",
+    "new": "\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_fixed_fastener_case_computed_as_if_floating",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "    if fastener.case != \"floating\":\n",
+    "new": "    if fastener.case == \"neither\":\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_screw_as_large_as_the_hole_given_a_tolerance",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "    if screw >= hole:\n",
+    "new": "    if screw > hole:\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_fixed_fastener_halving_used_for_every_screw",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "        tolerance=_mm(hole - screw),\n",
+    "new": "        tolerance=_mm((hole - screw) // 2),\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_declared_value_on_a_screw_hole_left_unread",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "    if declared is not None:\n        msg = (\n            f\"a {fit.tag} hole's position tolerance is computed",
+    "new": "    if False:\n        msg = (\n            f\"a {fit.tag} hole's position tolerance is computed",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_screw_hole_with_no_fastener_not_refused",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "    if fastener is None:\n        msg = (\n",
+    "new": "    if fastener is None and False:\n        msg = (\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_fastener_on_a_fitted_hole_left_unread",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "    if fastener is not None:\n        msg = (\n            f\"a {fit.tag} hole's position tolerance is not computed",
+    "new": "    if False:\n        msg = (\n            f\"a {fit.tag} hole's position tolerance is not computed",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_fitted_hole_with_no_declared_value_not_refused",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "    if declared is None:\n        msg = (\n            f\"no general rule",
+    "new": "    if False:\n        msg = (\n            f\"no general rule",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_size_in_fractions_of_a_micrometre_taken",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "    if abs(scaled - whole) > 1e-6:\n",
+    "new": "    if abs(scaled - whole) > 0.5:\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_declared_value_in_fractions_of_a_micrometre_taken",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "    _micrometres(declared.value, \"the declared position tolerance\")\n",
+    "new": "",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "an_untagged_hole_s_declaration_left_unread",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "        if fastener is not None or declared is not None:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "an_unknown_tag_taken_as_declared",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "    if fit.tag in DECLARED_TAGS:\n",
+    "new": "    if True:\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "any_recorded_tolerance_judged_equal",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "    if held == wanted:\n",
+    "new": "    if True:\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_declared_value_not_said_to_be_the_designer_s",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "        return f\"{value}: {DECLARED}\"\n",
+    "new": "        return value\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  }
+]

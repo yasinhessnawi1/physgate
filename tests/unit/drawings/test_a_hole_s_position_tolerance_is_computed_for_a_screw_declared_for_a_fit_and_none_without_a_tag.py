@@ -174,7 +174,7 @@ def test_a_hole_with_no_tag_gets_no_position_tolerance_and_the_sheet_says_so() -
 
 REFUSED: list[tuple[str, Any, Any, Any, str]] = [
     ("no fastener", ("screw_clearance", 3.4), None, None, "declared no fastener"),
-    ("fixed fastener", ("screw_clearance", 3.4), ("fixed", 3.0), None, "projected tolerance"),
+    ("fixed fastener", ("screw_clearance", 3.4), ("fixed", 3.0), None, "tapped part"),
     ("screw as large as the hole", ("screw_clearance", 3.4), ("floating", 3.4), None, "not under"),
     ("screw larger than the hole", ("screw_clearance", 3.4), ("floating", 3.5), None, "not under"),
     ("screw in fractions of a um", ("screw_clearance", 3.4), ("floating", 3.0004), None, "whole"),
@@ -288,12 +288,16 @@ def test_the_stated_limit_names_the_datum_the_modifier_the_source_and_what_is_de
     for words_said in (
         "datum A alone",
         "no material condition modifier",
-        "not their place from the part's edges",
+        "not the pattern's place from the part's edges",
+        "basic dimensions",
+        "leaves no margin",
+        "the rule's own reasoning, not the source's words",
         "T = H - F",
         "B.3",
-        "projected tolerance zone",
+        "the tapped part's own position tolerance",
         "the designer's stated value",
         "no position tolerance",
-        "no ISO statement of it was opened",
+        "no ISO statement of either was opened",
+        "4.19",
     ):
         assert words_said in position.LIMIT
