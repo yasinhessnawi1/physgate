@@ -1,0 +1,4 @@
+"Reference","Value","Footprint","Quantity","DNP"
+"C1","10u","Capacitor_SMD:C_0805_2012Metric","1",""
+"J1","S3B-PH-K-S","Connector_JST:JST_PH_S3B-PH-K_1x03_P2.00mm_Horizontal","1",""
+"J2","A0_GND_5V","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical","1",""

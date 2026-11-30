@@ -1,0 +1,153 @@
+{
+  "circuits": [],
+  "files": [
+    {
+      "claims": [
+        {
+          "by": "sensor_bracket.result.json",
+          "sha256": "3365faf179df593d3886d7f6c05c9b05573ecfbcea7afe7e82223289f2bbd14b",
+          "size": {
+            "unit": "byte",
+            "value": 30034
+          }
+        }
+      ],
+      "file": "exports/sensor_bracket.step",
+      "reason": null,
+      "recorded": {
+        "by": "sensor_bracket.result.json",
+        "sha256": "3365faf179df593d3886d7f6c05c9b05573ecfbcea7afe7e82223289f2bbd14b",
+        "size": {
+          "unit": "byte",
+          "value": 30034
+        }
+      },
+      "sha256": "3365faf179df593d3886d7f6c05c9b05573ecfbcea7afe7e82223289f2bbd14b",
+      "size": {
+        "unit": "byte",
+        "value": 30034
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "sensor_bracket.result.json",
+          "sha256": "f78dd2b22448006c5f098ce68d4c5ad12f803b0c9510222de9e4242d4c15687c",
+          "size": {
+            "unit": "byte",
+            "value": 102284
+          }
+        }
+      ],
+      "file": "exports/sensor_bracket.stl",
+      "reason": null,
+      "recorded": {
+        "by": "sensor_bracket.result.json",
+        "sha256": "f78dd2b22448006c5f098ce68d4c5ad12f803b0c9510222de9e4242d4c15687c",
+        "size": {
+          "unit": "byte",
+          "value": 102284
+        }
+      },
+      "sha256": "f78dd2b22448006c5f098ce68d4c5ad12f803b0c9510222de9e4242d4c15687c",
+      "size": {
+        "unit": "byte",
+        "value": 102284
+      },
+      "state": "matches"
+    }
+  ],
+  "folder": "worktrees/_integration/modules/bracket",
+  "merge": {
+    "attempt": 1,
+    "commit": "1111111111111111111111111111111111111111"
+  },
+  "module_dir": "modules/bracket",
+  "name": "bracket",
+  "parts": [
+    {
+      "drawing": {
+        "exists": false
+      },
+      "exports": ["exports/sensor_bracket.step", "exports/sensor_bracket.stl"],
+      "geometry_hash": "sha256:0eef3b71f9e223b4b85a7d9cca43f192d4bd45e5a8c91b8adddac203d8feb636",
+      "inputs": [
+        {
+          "name": "density",
+          "notes": {
+            "source": "6061-T6 aluminium taken at 2.70 g/cm**3, the figure the specification gives"
+          },
+          "unit": "kg/m**3",
+          "value": 2700.0
+        }
+      ],
+      "libraries": [
+        {
+          "name": "build123d",
+          "version": "0.13.0"
+        },
+        {
+          "name": "cadquery-ocp-novtk",
+          "version": "8.0.1.1.0"
+        }
+      ],
+      "part": "sensor_bracket",
+      "reason": null,
+      "record_file": "sensor_bracket.result.json",
+      "record_sha256": "747e733ab2e96249e0d6a59fa4cf2c0032fedf1923323bafa805f820c40ea555",
+      "record_size": {
+        "unit": "byte",
+        "value": 2060
+      },
+      "state": "read",
+      "values": [
+        {
+          "name": "bounding_box.high_corner",
+          "notes": {},
+          "unit": "m",
+          "value": [0.023, 0.011, 0.00075]
+        },
+        {
+          "name": "bounding_box.low_corner",
+          "notes": {},
+          "unit": "m",
+          "value": [-0.023, -0.011, -0.00075]
+        },
+        {
+          "name": "centre_of_mass",
+          "notes": {},
+          "unit": "m",
+          "value": [-2.6901734088674473e-5, 4.9537967997522556e-5, 2.4353970446852387e-21]
+        },
+        {
+          "name": "inertia",
+          "notes": {
+            "about": "the centre of mass",
+            "axes": "parallel to the x, y and z the shape was built in"
+          },
+          "unit": "kg*m**2",
+          "value": [
+            [1.612630636674276e-7, -6.407835363169549e-10, 6.066733402979863e-27],
+            [-6.407835363169549e-10, 6.932238923186653e-7, 7.757753419342215e-26],
+            [6.066733402979863e-27, 7.757753419342215e-26, 8.53010433279079e-7]
+          ]
+        },
+        {
+          "name": "mass",
+          "notes": {},
+          "unit": "kg",
+          "value": 0.003937393885370021
+        },
+        {
+          "name": "volume",
+          "notes": {},
+          "unit": "m**3",
+          "value": 1.4582940316185263e-6
+        }
+      ]
+    }
+  ],
+  "role": "mechanical",
+  "subtask": "bracket-a93072"
+}
