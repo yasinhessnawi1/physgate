@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+import physgate.ui.design_files as design_files
 from physgate.ui import actions, library, readers, simulation
 from physgate.ui.guard import require_registered
 from physgate.ui.routes import Route, asset, engine_catalogue, index, runs
@@ -58,6 +59,16 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", f"{RUN}/graph/diff/{{from:revision}}/{{to:revision}}", "read", readers.diff),
     Route("GET", f"{RUN}/queue", "read", readers.queue),
     Route("GET", f"{RUN}/queue/items/{{position:index}}", "read", readers.queue_item),
+    # The design files a run's modules made, read from each module's folder in the run's merged
+    # work alone: the modules that hold any, one module's files, and its schematic's image.
+    Route("GET", f"{RUN}/design-files", "read", design_files.listing),
+    Route("GET", f"{RUN}/design-files/{{subtask:subtask}}", "read", design_files.module_files),
+    Route(
+        "GET",
+        f"{RUN}/design-files/{{subtask:subtask}}/schematic",
+        "read",
+        design_files.schematic_image,
+    ),
     # The run's simulation records: what each attempt sealed, read from the event log alone.
     Route("GET", f"{RUN}/series", "read", simulation.listing),
     Route(
