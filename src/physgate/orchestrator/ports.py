@@ -24,7 +24,12 @@ from physgate.orchestrator.dispute import Dispute
 from physgate.orchestrator.followed import FollowedInterface
 from physgate.orchestrator.install import InstallFacts
 from physgate.orchestrator.managed import FlagCache, ObservedTraffic
-from physgate.orchestrator.protocols import AdmittedExport, IssuedState, MessageUsage
+from physgate.orchestrator.protocols import (
+    AdmittedExport,
+    IssuedState,
+    MergedInterface,
+    MessageUsage,
+)
 from physgate.orchestrator.run_config import RunBounds
 from physgate.orchestrator.trajectory import Seal
 from physgate.orchestrator.usage_limit import AccountWindow, UsageLimit
@@ -76,6 +81,9 @@ class SessionRequest(_Frozen):
     #: The interface nodes the plan's contract pairs hold the subtask's role to, as producer or
     #: consumer, in id order: the session is told to join each.
     interfaces: tuple[NonEmptyStr, ...] = ()
+    #: For a later attempt of a subtask that reads an interface revised at a merge after its
+    #: worktree was cut: each such interface as merged, in id order. Empty for every other session.
+    merged_interfaces: tuple[MergedInterface, ...] = ()
 
     @model_validator(mode="after")
     def _a_fix_is_told_what_to_fix(self) -> SessionRequest:

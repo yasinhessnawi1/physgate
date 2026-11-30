@@ -123,14 +123,31 @@ EXPORT_OUTSIDE = (
     f"an export outside the module's {EXPORTS_DIR} folder: the design helper writes each export "
     f"into {EXPORTS_DIR}/, and nowhere else"
 )
-#: What an attempt is told about a file outside the exports folder named like one of the circuit
-#: helper's text exports: the way out is another name, not the folder, where a file the helper
-#: did not write from a committed schematic is refused again.
+#: The circuit export kinds whose files are told apart by place alone: a table (``.csv``) or a
+#: netlist (``.net``) is a file any role may write for itself, so outside the module's exports
+#: folder it is the role's own, in scope as any other file and shown in the review's diff as one;
+#: directly in the folder it is an export, held to its kind here and to its committed schematic
+#: by the regeneration at commit (``derived``), so it is never taken for the role's own there and
+#: never admitted hand-edited. The folder is exactly the one the helper writes, spelt exactly so;
+#: any other folder of the module whose name equals it ignoring case, at any depth, is a look-alike
+#: and holds no such file (:data:`LOOK_ALIKE_FOLDER`).
+OWN_OUTSIDE_THE_FOLDER: tuple[str, ...] = (".net", ".csv")
+#: What an attempt is told about a table or netlist in a folder named like the exports folder
+#: but not it: on a checkout that ignores case it would be read as an export, and nothing holds
+#: it to a schematic there.
+LOOK_ALIKE_FOLDER = (
+    f"a table or netlist in a folder named like the module's {EXPORTS_DIR} folder but not that "
+    f"folder: the circuit helper writes its exports into {EXPORTS_DIR}/ directly in the module, "
+    "spelt exactly so; a file of the role's own goes in a folder of another name"
+)
+#: What an attempt is told about a file outside the exports folder named like the circuit
+#: helper's rules-check report: the way out is another name, not the folder, where a file the
+#: helper did not write from a committed schematic is refused again.
 CIRCUIT_SUFFIX_OUTSIDE = (
     f"a file named like the circuit helper's exports outside the module's {EXPORTS_DIR} folder: "
-    f"the suffixes {', '.join(SHOWN_IN_FULL)} are kept for the exports the circuit helper writes "
-    f"into {EXPORTS_DIR}/ from a committed schematic; a table or netlist of the role's own takes "
-    "another name (for example .tsv or .txt)"
+    f"the suffix .erc.json is kept for the exports the circuit helper writes into {EXPORTS_DIR}/ "
+    "from a committed schematic; a report of the role's own takes another name (for example "
+    ".json)"
 )
 NOT_AN_EXPORT = (
     f"a file in the module's {EXPORTS_DIR} folder that is no export: only files ending in "
@@ -316,7 +333,10 @@ def write_scope_violations(
     Removing one is in scope: that is the repair.
 
     So is a misplaced or malformed export (``exports``): a file with an export suffix anywhere
-    in the module but directly in its exports folder, anything in that folder that is no export,
+    in the module but directly in its exports folder (save a table or netlist, which there is
+    the role's own, :data:`OWN_OUTSIDE_THE_FOLDER`, unless it lies in a folder named like the
+    exports folder ignoring case, :data:`LOOK_ALIKE_FOLDER`), anything in that folder that is
+    no export,
     an export over its kind's cap (:data:`~physgate.orchestrator.exports.EXPORT_CAPS`) or whose
     bytes are not what its suffix says, a binary STL with a header or attribute byte its writer
     does not write (``exports.FreeText``), and exports holding more than
@@ -386,9 +406,22 @@ def _module_path(module_dir: str) -> PurePosixPath:
     return module
 
 
+def _in_a_look_alike(path: PurePosixPath, exports_dir: PurePosixPath) -> bool:
+    """Whether a folder of the module that ``path`` lies in is named like the exports folder.
+
+    Compared ignoring case, at any depth beneath the module: on a checkout whose file system
+    ignores case, ``Exports/`` is the exports folder itself to every program that writes there.
+    """
+    module = exports_dir.parent
+    folders = path.parts[len(module.parts) : -1]
+    return any(folder.casefold() == EXPORTS_DIR.casefold() for folder in folders)
+
+
 def _misplaced_export(path: PurePosixPath, exports_dir: PurePosixPath) -> str | None:
     """Why a file the attempt wrote in its module is no admissible export, if it is not."""
     if exports_dir not in path.parents:
+        if path.name.casefold().endswith(OWN_OUTSIDE_THE_FOLDER):
+            return LOOK_ALIKE_FOLDER if _in_a_look_alike(path, exports_dir) else None
         if path.name.casefold().endswith(SHOWN_IN_FULL):
             return CIRCUIT_SUFFIX_OUTSIDE
         return EXPORT_OUTSIDE if path.name.casefold().endswith(EXPORT_SUFFIXES) else None

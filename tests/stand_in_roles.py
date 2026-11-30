@@ -1,10 +1,11 @@
 """The suite's stand-in roles, registered for tests only.
 
 The suite and the runs the browser tests read plan ``electrical`` and ``mechanical``
-stand-ins. The shipped role register holds control and firmware alone, and a run
-refuses any other role at its start, so whatever builds such runs registers the
-stand-ins first: ``conftest`` for the length of a test session, and a script outside
-pytest (``ui_e2e_runs.py``) for the length of its process.
+stand-ins, registered by whatever builds such runs: ``conftest`` for the length of a
+test session, and a script outside pytest (``ui_e2e_runs.py``) for the length of its
+process. They date from when the shipped register held both roles for planning only;
+both now ship dispatched, and a test holds each stand-in equal to the shipped row, so
+the suite dispatches no role the harness does not.
 """
 
 from __future__ import annotations

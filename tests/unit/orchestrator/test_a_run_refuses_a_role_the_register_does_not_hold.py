@@ -1,16 +1,15 @@
 """A run refuses, at its start, any role the role register does not hold.
 
-Curated content and a promoted reviewer rubric exist for roles the loop must not yet
-dispatch unsupervised: a mechanical design session owes a person's sign-off on its
-sizing, and nothing builds that sign-off yet. Content existing is not a role being
-ready, so a run is held to the register (``physgate.roles.ROLES``): decomposition
-refuses before its one model call, and the run, its resume and the loop refuse before
-anything is dispatched. Reviewing is not dispatching: the injected-error instrument
-dispatches no role session, so its reviewers are not held to the register.
+Curated content and a promoted reviewer rubric can exist for a role the loop must not yet
+dispatch: content existing is not a role being ready. So a run is held to the register
+(``physgate.roles.ROLES``): decomposition refuses before its one model call, and the run,
+its resume and the loop refuse before anything is dispatched. Reviewing is not dispatching:
+the injected-error instrument dispatches no role session, so its reviewers are not held to
+the register.
 
 The suite plans ``electrical`` and ``mechanical`` stand-ins throughout, so ``conftest``
-registers both for every test; the tests here put the shipped rows back, which register both
-roles for planning only, and refuse a role no row names.
+registers both for every test; the tests here put the shipped rows back, each of which is
+dispatched, and refuse a role no row names.
 """
 
 from __future__ import annotations
@@ -38,14 +37,14 @@ def shipped(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setitem(roles.ROLES, row.name, row)
 
 
-def test_the_register_ships_four_built_roles_and_two_for_planning_only(
+def test_the_register_ships_six_roles_and_each_is_dispatched(
     shipped: None,
 ) -> None:
     # Read from what the module ships, not from the register this suite has added to.
     names = ["control", "firmware", "sizing", "integration", "mechanical", "electrical"]
     assert [role.name for role in roles.SHIPPED] == names
     assert set(roles.ROLES) == set(names)
-    assert [n for n in names if not roles.dispatchable(n)] == ["mechanical", "electrical"]
+    assert [n for n in names if not roles.dispatchable(n)] == []
 
 
 def test_an_unregistered_role_is_refused_by_name(shipped: None) -> None:
