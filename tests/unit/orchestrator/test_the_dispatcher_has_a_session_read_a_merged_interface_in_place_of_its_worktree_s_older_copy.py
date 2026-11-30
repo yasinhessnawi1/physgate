@@ -6,7 +6,9 @@ contracts the specification commit issued, written new in the session's own dire
 back whole. The session's required reading then names that file in place of the worktree's copy
 of the same contract, so the session is never made to read the value that was replaced; its
 prompt says where the merged files are. A request that carries none is installed and told exactly
-as before: every contract read from its worktree, nothing written.
+as before: every contract read from its worktree, nothing written. So is one whose worktree
+already holds the merged bytes as its own copy: that worktree was cut after the merge, whatever
+the run's record could tell of it.
 """
 
 from __future__ import annotations
@@ -69,9 +71,17 @@ def _request(*interfaces: str, **fields: Any) -> SessionRequest:  # noqa: ANN401
 
 
 def _issue(request: Any, sdir: Path, contracts: tuple[str, ...] = CONTRACTS) -> dict[str, Path]:  # noqa: ANN401
+    """Written for a session whose worktree, beside ``sdir``, holds what a test put there."""
     write = getattr(ClaudeDispatcher, "_issue_merged_interfaces", None)
     assert write is not None, "the dispatcher writes no merged interface"
-    return dict(write(request, sdir, contracts))
+    return dict(write(request, sdir, contracts, sdir.parent / "worktree"))
+
+
+def _cut(worktree: Path, text: str) -> None:
+    """The worktree's own copy of the plant's contract, as it was cut."""
+    path = worktree / ".physgate" / "interfaces" / f"{PLANT}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
 
 
 def _where(sdir: Path) -> Path:
@@ -97,6 +107,34 @@ def test_a_merged_interface_is_written_in_the_session_s_own_directory_as_the_req
 def test_a_request_that_carries_no_merged_interface_writes_nothing(tmp_path: Path) -> None:
     assert _issue(_request(), tmp_path) == {}
     assert not (tmp_path / "issued").exists()
+
+
+def test_a_merged_interface_the_worktree_already_holds_is_not_written(tmp_path: Path) -> None:
+    sdir = tmp_path / "sdir"
+    _cut(tmp_path / "worktree", MERGED)
+    assert _issue(_request(PLANT), sdir) == {}
+    assert not (sdir / "issued").exists()
+
+
+def test_a_merged_interface_is_written_where_the_worktree_holds_any_other_bytes(
+    tmp_path: Path,
+) -> None:
+    sdir = tmp_path / "sdir"
+    _cut(tmp_path / "worktree", MERGED.replace("0.9975", "0.9"))
+    assert list(_issue(_request(PLANT), sdir)) == [f".physgate/interfaces/{PLANT}.json"]
+    assert (_where(sdir) / f"{PLANT}.json").read_bytes() == MERGED.encode()
+
+
+def test_a_merged_interface_the_worktree_holds_is_still_held_to_its_digest_first(
+    tmp_path: Path,
+) -> None:
+    sdir = tmp_path / "sdir"
+    other = MERGED.replace("0.9975", "0.9")
+    _cut(tmp_path / "worktree", other)
+    forged = _contract().model_copy(update={"text": other})
+    handed = (SimpleNamespace(interface=PLANT, contract=forged),)
+    with pytest.raises(InvocationError, match="not the one the run recorded"):
+        _issue(SimpleNamespace(subtask_id="s1", merged_interfaces=handed), sdir)
 
 
 @pytest.mark.parametrize("change", ["a byte short", "another value"])
@@ -209,6 +247,15 @@ def test_the_merged_file_is_required_reading_in_place_of_the_worktree_s_copy_of_
     # The contract that did not move is still the worktree's.
     assert str(worktree / ".physgate" / "interfaces" / f"{LOOP}.json") in _reading(argv)
     assert Path(merged).read_bytes() == MERGED.encode()
+
+
+def test_a_session_whose_worktree_holds_the_merged_bytes_is_installed_to_read_its_own_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _cut(tmp_path / "worktree", MERGED)
+    argv = _install_argv(tmp_path, monkeypatch, _request(PLANT))
+    assert _reading(argv) == _from_the_worktree(tmp_path)
+    assert not (tmp_path / "sdir" / "issued").exists()
 
 
 def test_a_request_with_no_merged_interface_is_installed_to_read_every_file_from_its_worktree(

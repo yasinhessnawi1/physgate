@@ -16,6 +16,7 @@ added and nothing is handed over: the session is issued exactly what it was befo
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -144,19 +145,132 @@ def test_while_the_producer_has_not_merged_the_order_says_the_value_is_still_the
     assert [line for line in order(second).splitlines() if OUT in line] == [STILL]
 
 
-def test_a_run_that_only_records_decisions_says_the_same_of_a_producer_that_has_not_merged(
+# --- a run that only records decisions ------------------------------------------------------------
+
+
+def _unclocked(row: Any) -> Any:  # noqa: ANN401 - a log line's JSON
+    """A log line without what a clock measured: when it was written, how long a backend took."""
+    if isinstance(row, dict):
+        return {k: _unclocked(v) for k, v in row.items() if k not in ("ts", "latency_ms")}
+    return [_unclocked(v) for v in row] if isinstance(row, list) else row
+
+
+def _issued(case: Case) -> dict[str, Any]:
+    """Everything the run issued: each session's request and prompt, each review's attempt, the log.
+
+    With the run's own directory named ``<run>``, so two runs in two places compare byte for byte.
+    """
+    from physgate.orchestrator.dispatch import merged_interfaces_dir, role_prompt
+
+    root = str(case.tmp_path)
+    sdir = case.tmp_path / "sessions" / "one"
+    requests = case.rig.dispatcher.requests
+    return {
+        "requests": [r.model_dump_json().replace(root, "<run>") for r in requests],
+        "prompts": [
+            role_prompt(r, None, merged_interfaces_dir(sdir)).replace(root, "<run>")
+            for r in requests
+        ],
+        "reviewed": [a.model_dump_json().replace(root, "<run>") for a in case.rig.reviewer.seen],
+        "log": [json.dumps(_unclocked(row)).replace(root, "<run>") for row in case.rows()],
+    }
+
+
+def _as_before_the_change(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The loop as it was before any of this: nothing is read of what merged, for any session."""
+    from physgate.orchestrator import merged_values
+
+    nothing = merged_values.Issue()
+    monkeypatch.setattr(merged_values, "issue", lambda *_a, **_k: nothing)
+    monkeypatch.setattr(merged_values, "told", lambda *_a, **_k: nothing)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        # Sizing's opening pass ends with a person and stays there: its reader is rejected and
+        # retried beside the open item, twice.
+        {"control": ("fail", "fail")},
+        # Sizing merges another value than the plan's at once; its reader is rejected and retried.
+        {"blocked": False, "control": ("fail", "fail")},
+        # Sizing is rejected once and merges at its retry; its reader is rejected and retried.
+        {"blocked": False, "sizing": ("fail",), "control": ("fail",)},
+        # A reader of two producers, one that waits for a person and one that merged.
+        {"two": True, "control": ("fail",)},
+        # The reader's first session ends for infrastructure beside the open item and starts again.
+        {"control": (), "infra": 2},
+    ],
+    ids=["beside_an_open_item", "after_the_merge", "after_a_retried_merge", "two", "started_again"],
+)
+def test_a_run_that_only_records_decisions_issues_every_session_what_it_did_before_the_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fields: dict[str, Any]
+) -> None:
+    def run(root: Path) -> Case:
+        fields_ = dict(fields)
+        infra = fields_.pop("infra", None)
+        case = Case(root, acts=False, **fields_)
+        if infra is not None:
+            case.rig.delays = (0.0,)
+            case.rig.dispatcher.infra[infra] = "api_error"
+        case.first(monkeypatch)
+        return case
+
+    now = run(tmp_path / "now")
+    with monkeypatch.context() as patched:
+        _as_before_the_change(patched)
+        before = run(tmp_path / "before")
+    assert "queue_decisions" not in now.rows()[0]
+    assert now.requests(CONTROL)[1:], "the reader had a later session"
+    assert _issued(now) == _issued(before)
+    for request in now.rig.dispatcher.requests:
+        assert merged(request) == [] and "Interface" not in order(request)
+    for artefact in now.rig.reviewer.seen:
+        assert artefact.interfaces_issued is None
+        assert "interfaces_issued" not in artefact.model_dump()
+
+
+def test_the_same_run_acting_on_decisions_does_differ_so_the_comparison_can_fail(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # No reader is held in such a run, and no decision merges the producer: its reader's retry
-    # stands beside the producer's open item whatever the two read of each other.
-    case = Case(tmp_path, acts=False)
-    case.first(monkeypatch)
-    assert "wait_cycle" not in case.rows()[0]
-    assert [r["subtask_id"] for r in case.rows() if r["kind"] == "merged"] == [CONTROL]
-    first, second = case.requests(CONTROL)
-    assert (order(first), merged(first)) == ("", [])
-    assert merged(second) == []
-    assert [line for line in order(second).splitlines() if OUT in line] == [STILL]
+    now = Case(tmp_path / "now")
+    now.first(monkeypatch)
+    with monkeypatch.context() as patched:
+        _as_before_the_change(patched)
+        before = Case(tmp_path / "before")
+        before.first(monkeypatch)
+    one, other = _issued(now), _issued(before)
+    assert one["log"] == other["log"]
+    assert one["requests"] != other["requests"] and one["prompts"] != other["prompts"]
+    assert one["reviewed"] != other["reviewed"]
+
+
+def test_a_record_whose_producer_merged_after_its_reader_began_issues_nothing_unless_the_run_acts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No run that only records can write this record: there no decision merges a producer that
+    # waits for a person. Held all the same, on the reading itself: the record of the run that
+    # showed the fault, read as a run that does not act would read it.
+    from physgate.orchestrator import merged_values
+    from physgate.orchestrator.events import read_events
+    from physgate.orchestrator.replay import replay
+
+    case = the_reproduction(tmp_path, monkeypatch)
+    events = read_events(case.rig.run_dir / "events.jsonl")
+    state = replay(events)
+    assert state.acts
+    spawned = next(
+        e.seq
+        for e in events
+        if e.kind == "stage_entered" and (e.subtask_id, e.attempt, e.stage) == (CONTROL, 2, "spawn")
+    )
+    at_the_spawn = [e for e in events if e.seq < spawned]
+    acting = merged_values.issue(at_the_spawn, state, CONTROL, 2)
+    assert acting.lines == (DIFFERS,) and [m.interface for m in acting.merged] == [OUT]
+    assert merged_values.told(events, state, CONTROL, 2) == acting
+    state.acts = False
+    for subtask, attempt in [(CONTROL, 1), (CONTROL, 2), (SIZING, 1)]:
+        assert merged_values.issue(at_the_spawn, state, subtask, attempt) == merged_values.Issue()
+        assert merged_values.told(events, state, subtask, attempt) == merged_values.Issue()
 
 
 # --- nothing differs ------------------------------------------------------------------------------
@@ -330,6 +444,126 @@ def test_a_module_reopened_after_the_merge_is_told_the_difference_and_reads_its_
     assert merged(reopened) == []
     assert order(reopened).count(DIFFERS) == 1
     assert order(first) == ""
+
+
+# --- what the attempt's reviewer is shown ---------------------------------------------------------
+
+
+def reviewed(case: Case, subtask: str) -> list[Any]:
+    return [a for a in case.rig.reviewer.seen if a.subtask_id == subtask]
+
+
+def test_the_reviewer_of_the_later_attempt_is_carried_the_lines_and_the_interface_as_merged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case = the_reproduction(tmp_path, monkeypatch)
+    first, second = reviewed(case, CONTROL)
+    assert (first.attempt, second.attempt) == (1, 2)
+    # The first attempt is recorded exactly as before: nothing of it in the dump.
+    assert first.interfaces_issued is None and "interfaces_issued" not in first.model_dump()
+    shown = second.interfaces_issued
+    assert shown is not None and shown.lines == (DIFFERS,)
+    assert [(m.interface, m.contract.text) for m in shown.merged] == [(OUT, case.contract())]
+    # Exactly what its session was handed and told.
+    request = case.requests(CONTROL)[1]
+    assert shown.merged == request.merged_interfaces
+    assert order(request).count(DIFFERS) == 1
+    # An automated repair is no person's order, and stays none.
+    assert second.ordered_by_person is None
+    # Sizing reads no interface that moves: its own reviewer is carried nothing.
+    assert all(a.interfaces_issued is None for a in reviewed(case, SIZING))
+
+
+def test_the_reviewer_is_carried_what_the_session_was_told_whatever_merged_while_it_ran(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Control's second session is told the interface still holds the estimate; the person
+    # approves sizing's item while that session runs. Its reviewer is told what the session was.
+    case = Case(tmp_path, control=("fail", "fail"))
+    case.approve_during(3)
+    case.first(monkeypatch)
+    second = case.requests(CONTROL)[1]
+    assert [line for line in order(second).splitlines() if OUT in line] == [STILL]
+    shown = reviewed(case, CONTROL)[1].interfaces_issued
+    assert shown is not None and (shown.lines, shown.merged) == ((STILL,), ())
+    # Its third session, spawned after the merge, is told the difference, and so is its reviewer.
+    third = case.requests(CONTROL)[2]
+    assert merged(third) == [(OUT, case.contract())]
+    last = reviewed(case, CONTROL)[2].interfaces_issued
+    assert last is not None and last.lines == (DIFFERS,)
+    assert last.merged == third.merged_interfaces
+
+
+def test_a_person_s_order_shown_to_the_reviewer_quotes_the_lines_its_session_was_told_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case = Case(tmp_path, control=())
+    graph: Any = case.rig.diff
+    graph.writes[CONTROL] = [
+        made("drive.main", "control", BACK, OUT, v=(ESTIMATE, "V"), period=(10, "ms"))
+    ]
+    case.rig.changes.writes = graph.writes  # type: ignore[attr-defined]
+    case.first(monkeypatch)
+    (item,) = read_queue(case.rig.run_dir).open_items()
+    decide(case.rig.run_dir, "approve", NOTE, item_id=item.item_id)
+    case.again(monkeypatch)
+    (contract,) = read_queue(case.rig.run_dir).open_items()
+    graph.writes[CONTROL] = [
+        made("drive.main", "control", BACK, OUT, v=(SIZED, "V"), period=(10, "ms"))
+    ]
+    choose(case.rig.run_dir, "producer", item_id=contract.item_id)
+    case.again(monkeypatch)
+    reopened = case.requests(CONTROL)[1]
+    carried = reviewed(case, CONTROL)[1]
+    assert carried.ordered_by_person is not None
+    assert carried.ordered_by_person.kind == "contract_conform"
+    # The order the reviewer is shown is the whole of what the session was told.
+    assert carried.ordered_by_person.instruction == reopened.repair_instruction
+    assert carried.ordered_by_person.instruction.count(DIFFERS) == 1
+    assert carried.interfaces_issued is not None
+    assert (carried.interfaces_issued.lines, carried.interfaces_issued.merged) == ((DIFFERS,), ())
+
+
+# --- a spawn line no session followed -------------------------------------------------------------
+
+
+def test_a_reader_whose_first_spawn_line_no_session_followed_is_told_nothing_it_was_never_issued(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The process dies after control's first spawn line and before any session of it: whether
+    # its worktree was cut, the record cannot say. Sizing is approved and merges before the
+    # run is taken over.
+    def after_the_first_spawn_line(event: Event, written: list[Event]) -> bool:
+        return bool(written) and (
+            written[-1].kind == "stage_entered"
+            and (written[-1].subtask_id, written[-1].stage) == (CONTROL, "spawn")  # type: ignore[union-attr]
+        )
+
+    case = Case(tmp_path, control=())
+    assert case.first(monkeypatch, kill=after_the_first_spawn_line) == "killed"
+    assert case.requests(CONTROL) == []
+    decide(case.rig.run_dir, "approve", NOTE)
+    case.again(monkeypatch)
+    rows = case.rows()
+    spawns = [
+        i for i, r in enumerate(rows) if (r.get("subtask_id"), r.get("stage")) == (CONTROL, "spawn")
+    ]
+    merge = next(
+        i for i, r in enumerate(rows) if (r["kind"], r.get("subtask_id")) == ("merged", SIZING)
+    )
+    assert len(spawns) == 2 and spawns[0] < merge < spawns[1]
+    (only,) = case.requests(CONTROL)
+    # Nothing was issued to the module before, so its order says nothing of an estimate.
+    assert only.repair_instruction is None
+    # The merged interface is still handed to it: the dispatcher leaves it out where the
+    # worktree it finds already holds those bytes.
+    assert merged(only) == [(OUT, case.contract())]
+    (seen,) = reviewed(case, CONTROL)
+    assert seen.interfaces_issued is not None
+    assert (seen.interfaces_issued.lines, seen.interfaces_issued.merged) == (
+        (),
+        only.merged_interfaces,
+    )
 
 
 # --- what does not move ---------------------------------------------------------------------------

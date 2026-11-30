@@ -24,7 +24,12 @@ from physgate.orchestrator.dispute import Dispute
 from physgate.orchestrator.followed import FollowedInterface
 from physgate.orchestrator.install import InstallFacts
 from physgate.orchestrator.managed import FlagCache, ObservedTraffic
-from physgate.orchestrator.protocols import AdmittedExport, IssuedState, MessageUsage
+from physgate.orchestrator.protocols import (
+    AdmittedExport,
+    IssuedState,
+    MergedInterface,
+    MessageUsage,
+)
 from physgate.orchestrator.run_config import RunBounds
 from physgate.orchestrator.trajectory import Seal
 from physgate.orchestrator.usage_limit import AccountWindow, UsageLimit
@@ -43,18 +48,6 @@ class _Frozen(BaseModel):
 #: a review that blocked (ARCH-133). Only the prompt's closing block reads it; the session is
 #: installed, enforced and judged as any attempt's is.
 RequestKind = Literal["attempt", "fix"]
-
-
-class MergedInterface(_Frozen):
-    """An interface as a merge revised it, for a session whose worktree holds an older copy.
-
-    ``contract`` is the interface's contract file as the merge commit wrote it on the run branch,
-    with its digest and length: the dispatcher writes it in the session's own directory and has
-    the session read it in place of its worktree's copy.
-    """
-
-    interface: NonEmptyStr
-    contract: IssuedState
 
 
 class SessionRequest(_Frozen):

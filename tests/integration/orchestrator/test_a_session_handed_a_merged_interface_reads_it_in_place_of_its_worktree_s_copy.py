@@ -9,7 +9,9 @@ says where it is.
 
 Run on the real hook installation, and with the real binary against the scripted endpoint: the
 session that reads the merged file works and is told where it is; the one that reads its
-worktree's older copy instead cannot make a tool call.
+worktree's older copy instead cannot make a tool call. A session whose worktree was cut after the
+merge, and so holds the merged bytes itself, is handed nothing and told nothing of it, whatever
+its request carries.
 """
 
 from __future__ import annotations
@@ -167,3 +169,27 @@ def test_a_session_that_reads_its_worktree_s_older_copy_instead_cannot_make_a_to
     assert f"issued/interfaces/{REVISED}.json" in refused
     assert not (worktree / "modules" / "power" / "later.py").exists()
     assert not report.reading_verified
+
+
+@needs_binary
+def test_a_session_whose_worktree_was_cut_after_the_merge_reads_its_own_copy_and_is_told_nothing(
+    tmp_path: Path,
+    install_bin: Path,  # noqa: F811 - the fixture
+) -> None:
+    run, cfg, subtask_id, request, _, merged = _after_a_merge(tmp_path)
+    # The same request for a worktree cut now, from the run branch as merged (a reopen's own
+    # worktree is such a one): what the loop hands a session whose first spawn line no session
+    # followed, when the record cannot say whether the worktree was cut before the merge.
+    again = request.model_copy(update={"reopened": 1})
+    worktree = run.open_subtask(subtask_id, 1)
+    assert (worktree / _contract(REVISED)).read_text() == merged
+    steps = _steps(worktree, subtask_id, str(worktree / _contract(REVISED)))
+    with serving(Script(main=steps)) as (api, url):
+        report = _dispatcher(cfg, run, install_bin, url).run(again)
+    assert not list((run.run_dir / "sessions").glob("*/issued/interfaces/*"))
+    prompt = api.requests[0].last_user
+    assert "revised at a merge" not in prompt and "issued/interfaces" not in prompt
+    assert ORDER in prompt
+    assert "Required reading is not complete" not in api.requests[len(steps) - 1].last_user
+    assert (worktree / "modules" / "power" / "later.py").exists()
+    assert report.reading_verified

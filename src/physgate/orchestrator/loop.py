@@ -2946,6 +2946,15 @@ class Loop:
                     reason=dispute.reason,
                 )
             )
+        # What the attempt's last session was issued of the interfaces it reads, as the record
+        # stood at its spawn: its reviewer is shown the lines its order ended with, in a person's
+        # order too, and each interface it read as merged in place of its worktree's copy.
+        read = merged_values.told(self.log.events, self.state, subtask_id, attempt)
+        order = self._instruction(subtask_id, attempt)[1]
+        if order is not None and read.lines:
+            order = order.model_copy(
+                update={"instruction": merged_values.ordered(order.instruction, read.lines)}
+            )
         artefact = Artefact(
             subtask_id=subtask_id,
             attempt=attempt,
@@ -2962,9 +2971,10 @@ class Loop:
             issued_spec=self._issued_spec(sub.plan.spec_path, session),
             earlier_sessions=self._earlier_sessions(subtask_id, attempt),
             series=self._attempt_series(subtask_id, attempt, check.series_checks),
-            ordered_by_person=self._instruction(subtask_id, attempt)[1],
+            ordered_by_person=order,
             followed=check.followed,
             exports=check.exports,
+            interfaces_issued=merged_values.shown(read),
         )
         self._stage(subtask_id, attempt, "gate")
         mode = self.config.gate_mode

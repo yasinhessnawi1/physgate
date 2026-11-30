@@ -749,6 +749,14 @@ def merged_interfaces_dir(sdir: Path) -> Path:
     return sdir / "issued" / "interfaces"
 
 
+def _holds(path: Path, data: bytes) -> bool:
+    """Whether ``path`` is a file of exactly ``data``."""
+    try:
+        return path.read_bytes() == data
+    except OSError:
+        return False
+
+
 def write_issued_state(path: Path, data: bytes) -> None:
     """Write a session's issued state, new, where it will read it."""
     path.parent.mkdir(parents=True)
@@ -2003,7 +2011,7 @@ class ClaudeDispatcher:
         issued = self._issue_state(request, sdir)
         # An interface revised at a merge after the worktree was cut is read as merged, from
         # the session's own directory, in place of the worktree's older copy of the same file.
-        as_merged = self._issue_merged_interfaces(request, sdir, contracts)
+        as_merged = self._issue_merged_interfaces(request, sdir, contracts, worktree)
         reading_args = [
             arg
             for path in reading_paths
@@ -2122,7 +2130,7 @@ class ClaudeDispatcher:
 
     @staticmethod
     def _issue_merged_interfaces(
-        request: SessionRequest, sdir: Path, contracts: Sequence[str]
+        request: SessionRequest, sdir: Path, contracts: Sequence[str], worktree: Path
     ) -> dict[str, Path]:
         """Write each merged interface the request carries; where each was written, by contract.
 
@@ -2130,7 +2138,8 @@ class ClaudeDispatcher:
         the session reads the file written here in its place. Each is one of ``contracts``, the
         contracts the specification commit issued, held to the digest and length the request
         carries before anything is written, written new and read back whole. A request with
-        none writes nothing.
+        none writes nothing, and one whose bytes ``worktree`` already holds as its own copy is
+        not written: that worktree was cut after the merge, and its session reads its own.
 
         Raises:
             InvocationError: an interface the run issued no contract for, one named twice, a
@@ -2151,6 +2160,8 @@ class ClaudeDispatcher:
                 msg = "the merged interface handed to the session is not the one the run recorded"
                 raise InvocationError(msg, subtask_id=request.subtask_id, path=relative)
             held[relative] = data
+        for relative in [r for r in held if _holds(worktree / r, held[r])]:
+            del held[relative]
         written: dict[str, Path] = {}
         for relative, data in held.items():
             path = merged_interfaces_dir(sdir) / PurePosixPath(relative).name
@@ -2462,10 +2473,21 @@ class ClaudeDispatcher:
             if self._config.claude_version in TRAFFIC_ALLOWED_VERSIONS
             else None
         )
+        # Told of the merged interfaces written for it, and of no other.
+        handed = merged_interfaces_dir(sdir)
+        told = request.model_copy(
+            update={
+                "merged_interfaces": tuple(
+                    one
+                    for one in request.merged_interfaces
+                    if (handed / PurePosixPath(interface_contract(one.interface)).name).is_file()
+                )
+            }
+        )
         prompt = role_prompt(
-            request,
+            told,
             issued_state_path(sdir) if request.issued_state is not None else None,
-            merged_interfaces_dir(sdir) if request.merged_interfaces else None,
+            handed if told.merged_interfaces else None,
         )
         argv = role_argv(
             self._binary,
