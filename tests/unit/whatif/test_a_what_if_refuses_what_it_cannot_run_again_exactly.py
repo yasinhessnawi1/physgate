@@ -36,10 +36,14 @@ DOUBLED = Requested("step", 2.0)
 
 
 def _refusal(path: Path, digest: str, *changes: Requested) -> WhatIfRefusedError:
-    with pytest.raises(WhatIfRefusedError) as refused:
-        run_what_if(path, digest, list(changes))
-    assert refused.value.kind in KINDS
-    return refused.value
+    """The refusal a run ends in. Any other error, and a run that is made, fail the row."""
+    try:
+        made = run_what_if(path, digest, list(changes))
+    except Exception as exc:  # noqa: BLE001 - whatever is raised is held to being a refusal
+        assert isinstance(exc, WhatIfRefusedError), f"not a refusal: {exc!r}"
+        assert exc.kind in KINDS
+        return exc
+    raise AssertionError(f"not refused: a what-if was made, changing {made.changed}")
 
 
 def test_the_fixture_the_refusals_start_from_is_itself_run(tmp_path: Path) -> None:
@@ -205,11 +209,49 @@ def test_a_change_of_what_the_record_does_not_state_or_the_model_does_not_read_i
     assert "does not read 'seed'" in str(seed)
 
 
-@pytest.mark.parametrize("unit", ["m", "V", "kg", "florps", "dB", "1/s", "s**2", "10**10**10*s"])
+@pytest.mark.parametrize(
+    "unit",
+    ["m", "V", "kg", "florps", "dB", "1/s", "s**2", "10**10**10*s", "degC", "delta_degC"],
+)
 def test_a_new_value_in_a_unit_of_another_kind_is_refused(tmp_path: Path, unit: str) -> None:
     path, digest = rig.sealed_lag(tmp_path)
     refused = _refusal(path, digest, Requested("denominator_s1", 0.25, unit))
     assert refused.kind == NOT_THE_UNIT
+
+
+IN_CELSIUS = {
+    "traces": [{"name": "temperature", "unit": "degC", "values": [0.0, 0.4, 0.6, 0.9, 1.0, 1.0]}],
+    "inputs": _inputs(step={"value": 1.0, "unit": "degC"}),
+}
+
+
+@pytest.mark.parametrize(
+    ("overrides", "change"),
+    [
+        # A temperature with an offset has no product or ratio: the model cannot scale it.
+        (IN_CELSIUS, Requested("step", 2.0)),
+        (IN_CELSIUS, Requested("step", 2.0, "degC")),
+        (IN_CELSIUS, Requested("step", 2.0, "delta_degC")),
+        ({"inputs": _inputs(denominator_s0={"value": 1, "unit": "degC"})}, DOUBLED),
+        ({"inputs": _inputs(denominator_s1={"value": 0.5, "unit": "m"})}, DOUBLED),
+        ({"inputs": _inputs(numerator_s0={"value": 1, "unit": "1/s"})}, DOUBLED),
+        ({"inputs": _inputs(step={"value": 1.0, "unit": "A"})}, Requested("step", 2.0)),
+    ],
+)
+def test_a_record_whose_units_the_model_cannot_bring_together_is_refused_never_a_crash(
+    tmp_path: Path, overrides: dict[str, Any], change: Requested
+) -> None:
+    path, digest = rig.sealed_lag(tmp_path, **overrides)
+    assert _refusal(path, digest, change).kind == NOT_THE_UNIT
+
+
+def test_a_time_axis_in_another_unit_of_time_is_brought_to_seconds(tmp_path: Path) -> None:
+    in_ms = {"name": "time", "unit": "ms", "values": [1000.0 * t for t in rig.LAG_TIMES]}
+    path, digest = rig.sealed_lag(tmp_path, x=in_ms)
+    made = run_what_if(path, digest, [DOUBLED])
+    plain, plain_digest = rig.sealed_lag(tmp_path / "plain")
+    assert made.traces == run_what_if(plain, plain_digest, [DOUBLED]).traces
+    assert made.x.unit == "ms"
 
 
 @pytest.mark.parametrize(

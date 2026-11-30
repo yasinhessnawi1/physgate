@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 import what_if_rig as rig
 
+from physgate.state.store import Store
 from physgate.whatif import cli
 from physgate.whatif.exceptions import NOT_A_PLACE_TO_WRITE, WhatIfRefusedError
 from physgate.whatif.place import require_place
@@ -63,10 +64,10 @@ def _worktree(root: Path) -> Path:
 
 
 def _store(root: Path) -> Path:
-    store = root / "store"
-    (store / "nodes").mkdir(parents=True)
-    (store / ".git").mkdir()
-    return store
+    # Made by the store's own opening, so the rule is held to what a store really holds.
+    store = Store(root / "store")
+    assert sorted(p.name for p in store.root.iterdir()) == ["journal.jsonl", "nodes"]
+    return store.root
 
 
 @pytest.mark.parametrize(
@@ -99,16 +100,17 @@ def test_a_run_a_run_s_worktree_and_the_graph_are_never_written_into(
     assert out.exists() == (below in ("", "series", "nodes"))
 
 
-def test_a_git_checkout_that_is_no_store_and_a_directory_named_nodes_are_written_into(
+def test_a_directory_with_only_one_of_a_store_s_two_marks_is_written_into(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path, digest = rig.sealed_lag(tmp_path)
-    checkout = tmp_path / "checkout"
-    (checkout / ".git").mkdir(parents=True)
     plain = tmp_path / "plain"
     (plain / "nodes").mkdir(parents=True)
-    assert _run(path, digest, checkout / "out") == cli.EXIT_WRITTEN
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "journal.jsonl").write_text("")
     assert _run(path, digest, plain / "nodes") == cli.EXIT_WRITTEN
+    assert _run(path, digest, other / "out") == cli.EXIT_WRITTEN
     capsys.readouterr()
 
 

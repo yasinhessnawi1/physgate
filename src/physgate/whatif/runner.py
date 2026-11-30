@@ -46,7 +46,7 @@ from physgate.whatif.exceptions import (
     NOT_THE_UNIT,
     WhatIfRefusedError,
 )
-from physgate.whatif.models import TOLERANCE, Model, code_digest, model_of
+from physgate.whatif.models import TOLERANCE, Model, code_digest, model_of, refusal_text
 from physgate.whatif.record import (
     FORMAT,
     LABEL,
@@ -169,7 +169,7 @@ def _changed(record: Record, model: Model, requested: Sequence[Requested]) -> tu
         except Exception as exc:  # noqa: BLE001 - pint raises several unrelated types
             msg = (
                 f"{asked.name} is recorded in {old.unit!r}, and {asked.unit!r} is not a unit of "
-                f"that kind: {units.pint_message(exc)}"
+                f"that kind: {refusal_text(exc)}"
             )
             raise WhatIfRefusedError(NOT_THE_UNIT, msg, name=asked.name) from None
         if in_old_unit.magnitude == units.exact(old.value):

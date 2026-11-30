@@ -6,7 +6,7 @@ above it are looked at, and the write is refused where any of them is:
 
 - a run directory (it holds the run's event log, ``events.jsonl``);
 - a worktree a run's sessions work in (it holds ``.physgate``);
-- a design-state store (it holds ``nodes`` and is a git repository).
+- a design-state store (it holds the store's journal, ``journal.jsonl``, and ``nodes``).
 
 The directory itself may not be a symbolic link, nor anything but a directory. The file is
 written under a new temporary name beside its final one, opened exclusively and never through
@@ -26,7 +26,7 @@ from physgate.whatif.exceptions import NOT_A_PLACE_TO_WRITE, WhatIfRefusedError
 RUN_LOG = "events.jsonl"
 SESSION_DIRECTORY = ".physgate"
 STORE_NODES = "nodes"
-GIT = ".git"
+STORE_JOURNAL = "journal.jsonl"
 
 
 def _refused(message: str, out: Path) -> WhatIfRefusedError:
@@ -39,7 +39,7 @@ def _inside(directory: Path) -> str | None:
         return "a run directory"
     if (directory / SESSION_DIRECTORY).exists():
         return "a worktree of a run"
-    if (directory / STORE_NODES).is_dir() and (directory / GIT).exists():
+    if (directory / STORE_NODES).is_dir() and (directory / STORE_JOURNAL).exists():
         return "a design-state store"
     return None
 

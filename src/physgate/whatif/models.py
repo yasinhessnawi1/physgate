@@ -44,8 +44,8 @@ case rather than run.
 magnitude (the larger of the recorded and the recomputed), on every sample. It is relative to
 the trace's scale and not to each sample, since a ratio per sample fails wherever the trace
 crosses zero. Measured: against the closed form of an underdamped second-order system the
-solver's largest difference is 9.2e-13 of the scale, and against an independent fixed-step
-integration of a third-order loop 1.2e-13 (one run each, the fixtures of this package's rows,
+solver's largest difference is 9.1e-13 of the scale, and against an independent fixed-step
+integration of a third-order loop 1.1e-13 (one run each, the fixtures of this package's rows,
 which hold both below 1e-9), so 1e-6 leaves the solver more than three orders of margin and
 is three orders below the three significant figures a reported value is held to its record
 with. A record made by a coarser integration than that is refused, not matched loosely.
@@ -59,7 +59,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, Protocol
+from typing import Final, Protocol
 
 from physgate.gate import units
 from physgate.series.record import Input, Record
@@ -115,28 +115,42 @@ def code_digest() -> str:
     return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
-def _refuse_unit(name: str, unit: str, wanted: str, exc: Exception) -> WhatIfRefusedError:
-    said = units.pint_message(exc) if not isinstance(exc, units.UnitRefusedError) else str(exc)
-    return WhatIfRefusedError(
-        NOT_THE_UNIT,
-        f"{name} is in {unit!r}, which is not {wanted}: {said}",
-        name=name,
-        unit=unit,
-    )
-
-
-def _converted(quantity: Any, target: str, name: str, unit: str, wanted: str) -> float:  # noqa: ANN401 - a pint quantity
+def refusal_text(exc: Exception) -> str:
+    """Why the unit registry refused, as text; its own formatter cannot always say."""
+    if isinstance(exc, units.UnitRefusedError):
+        return str(exc)
     try:
+        return units.pint_message(exc)
+    except Exception:  # noqa: BLE001 - the formatter fails on some of pint's own errors
+        return f"the unit registry refused it ({type(exc).__name__})"
+
+
+def _brought(  # noqa: PLR0913 - one quantity, what it is scaled by, and how to name it
+    name: str,
+    value: float | int,
+    unit: str,
+    wanted: str,
+    target: str,
+    *,
+    times: Sequence[str] = (),
+    over: Sequence[str] = (),
+) -> float:
+    """``value`` in ``unit``, times and over one of each unit given, as a number of ``target``.
+
+    Everything the unit registry does for the model happens here, so whatever it raises (an
+    unknown unit, another kind, an offset unit in a product) is a refusal that names the
+    input, never an error of the program.
+    """
+    try:
+        quantity = units.parse(value, unit)
+        for factor in times:
+            quantity = quantity * units.parse(1, factor)
+        for divisor in over:
+            quantity = quantity / units.parse(1, divisor)
         return float(quantity.to(target).magnitude)
     except Exception as exc:  # noqa: BLE001 - pint raises several unrelated types
-        raise _refuse_unit(name, unit, wanted, exc) from None
-
-
-def _quantity(name: str, given: Input) -> Any:  # noqa: ANN401 - a pint quantity
-    try:
-        return units.parse(given.value, given.unit)
-    except units.UnitRefusedError as exc:
-        raise _refuse_unit(name, given.unit, "a unit the registry reads", exc) from None
+        msg = f"{name} is in {unit!r}, which is not {wanted}: {refusal_text(exc)}"
+        raise WhatIfRefusedError(NOT_THE_UNIT, msg, name=name, unit=unit) from None
 
 
 def _power_of_seconds(power: int) -> str:
@@ -208,25 +222,31 @@ class TransferFunctionStep:
         m, n = orders
         trace = record.traces[0]
         step = inputs["step"]
-        lowest = inputs["denominator_s0"]
-        one_lowest = _quantity("denominator_s0", Input(value=1, unit=lowest.unit))
-        per_step = _quantity("step", Input(value=1, unit=step.unit)) / (
-            _quantity(trace.name, Input(value=1, unit=trace.unit)) * one_lowest
-        )
+        lowest = inputs["denominator_s0"].unit
         a = []
         for k in range(n + 1):
-            name = f"denominator_s{k}"
-            target = _power_of_seconds(k)
-            wanted = f"{lowest.unit} times {target}"
-            scaled = _quantity(name, inputs[name]) / one_lowest
-            a.append(_converted(scaled, target, name, inputs[name].unit, wanted))
+            name, target, given = (
+                f"denominator_s{k}",
+                _power_of_seconds(k),
+                inputs[f"denominator_s{k}"],
+            )
+            wanted = f"{lowest} times {target}"
+            a.append(_brought(name, given.value, given.unit, wanted, target, over=(lowest,)))
         b = []
         for k in range(m + 1):
-            name = f"numerator_s{k}"
-            target = _power_of_seconds(k)
-            wanted = f"{trace.unit} per {step.unit}, times {lowest.unit}, times {target}"
-            scaled = _quantity(name, inputs[name]) * per_step
-            b.append(_converted(scaled, target, name, inputs[name].unit, wanted))
+            name, target, given = f"numerator_s{k}", _power_of_seconds(k), inputs[f"numerator_s{k}"]
+            wanted = f"{trace.unit} per {step.unit}, times {lowest}, times {target}"
+            b.append(
+                _brought(
+                    name,
+                    given.value,
+                    given.unit,
+                    wanted,
+                    target,
+                    times=(step.unit,),
+                    over=(trace.unit, lowest),
+                )
+            )
         size = float(step.value)
         for name, value in (
             [("step", size)]
@@ -242,16 +262,9 @@ class TransferFunctionStep:
                 "in the model's units: with it zero the system is another one, of a lower order"
             )
             raise WhatIfRefusedError(OUTSIDE_THE_DOMAIN, msg, name=f"denominator_s{n}")
-        times = tuple(
-            _converted(
-                _quantity(record.x.name, Input(value=t, unit=record.x.unit)),
-                "s",
-                record.x.name,
-                record.x.unit,
-                "a time",
-            )
-            for t in record.x.values
-        )
+        axis = record.x
+        second = _brought(axis.name, 1, axis.unit, "a time", "s")
+        times = tuple(t * second for t in axis.values)
         alpha = tuple(a[k] / a[n] for k in range(n))
         beta = tuple((b[k] if k <= m else 0.0) / a[n] for k in range(n + 1))
         return _System(alpha=alpha, beta=beta, step=size, times=times)

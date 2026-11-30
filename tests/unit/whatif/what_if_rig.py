@@ -180,7 +180,7 @@ def recorded(root: Path, script: str, record_id: str) -> tuple[Path, str]:
 def seal(root: Path, name: str, data: bytes) -> tuple[Path, str]:
     """``data`` written where a sealed record would lie under ``root``; its path and sha256."""
     sealed = Path(os.path.realpath(root)) / "sealed"
-    sealed.mkdir(exist_ok=True)
+    sealed.mkdir(parents=True, exist_ok=True)
     (sealed / name).write_bytes(data)
     return sealed / name, hashlib.sha256(data).hexdigest()
 

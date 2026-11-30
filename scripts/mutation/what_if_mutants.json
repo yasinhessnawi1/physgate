@@ -62,8 +62,8 @@
  {
   "name": "numerator_not_brought_to_the_trace_s_unit",
   "file": "src/physgate/whatif/models.py",
-  "old": "            scaled = _quantity(name, inputs[name]) * per_step\n",
-  "new": "            scaled = _quantity(name, inputs[name])\n",
+  "old": "                    times=(step.unit,),\n                    over=(trace.unit, lowest),\n",
+  "new": "                    times=(),\n                    over=(lowest,),\n",
   "tests": [
    "tests/unit/whatif/test_a_what_if_is_run_only_where_the_model_reproduces_the_recorded_series.py",
    "tests/unit/whatif/what_if_rig.py"
@@ -260,7 +260,7 @@
  {
   "name": "the_graph_s_store_written_into",
   "file": "src/physgate/whatif/place.py",
-  "old": "    if (directory / STORE_NODES).is_dir() and (directory / GIT).exists():\n",
+  "old": "    if (directory / STORE_NODES).is_dir() and (directory / STORE_JOURNAL).exists():\n",
   "new": "    if False:\n",
   "tests": [
    "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
@@ -319,6 +319,17 @@
   "new": "import math\nimport os\nimport re\nimport subprocess  # noqa: F401\n",
   "tests": [
    "tests/unit/whatif/test_the_what_if_package_asks_no_model_starts_no_process_and_writes_in_one_place.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_unit_the_registry_refuses_left_to_crash",
+  "file": "src/physgate/whatif/models.py",
+  "old": "        return float(quantity.to(target).magnitude)\n    except Exception as exc:  # noqa: BLE001 - pint raises several unrelated types\n",
+  "new": "        return float(quantity.to(target).magnitude)\n    except ZeroDivisionError as exc:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
   ],
   "data": []
  }

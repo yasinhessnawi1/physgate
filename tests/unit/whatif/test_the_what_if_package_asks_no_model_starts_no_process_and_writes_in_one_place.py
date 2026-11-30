@@ -4,11 +4,20 @@ A what-if is computed by code. So no module of the package imports a model clien
 library, anything that starts a process, or a harness module that reaches a model or a session:
 of the orchestrator it imports only the seal's shape. Only the module that holds the rule on
 where a what-if may go creates, replaces or removes a file.
+
+**What the import rows hold and what they do not.** They hold what the package's own files
+import. Importing the seal's shape and the series reader loads the orchestrator package as a
+whole, and with it the standard library's process and network modules, which this package never
+calls. So one more row holds the whole process: with the command loaded in a fresh interpreter,
+no model client's module is loaded at all.
 """
 
 from __future__ import annotations
 
 import ast
+import json
+import subprocess
+import sys
 from pathlib import Path
 
 import physgate.whatif
@@ -141,6 +150,24 @@ def test_no_module_imports_or_runs_code_named_at_run_time() -> None:
     for path in sorted(ROOT.glob("*.py")):
         assert _run_time_code(path) == [], path.name
         assert not [name for name in _imports(path) if name.split(".")[0] == "importlib"]
+
+
+def test_a_process_that_loads_the_command_loads_no_model_client() -> None:
+    probe = (
+        "import json, sys\n"
+        "import physgate.whatif.cli, physgate.whatif.__main__\n"
+        "print(json.dumps(sorted({name.split('.')[0] for name in sys.modules})))\n"
+    )
+    done = subprocess.run(  # noqa: S603 - the test interpreter, on a probe written here
+        [sys.executable, "-c", probe], capture_output=True, text=True, timeout=120, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    loaded = set(json.loads(done.stdout))
+    assert "physgate" in loaded
+    assert (
+        loaded & {"anthropic", "openai", "httpx", "requests", "aiohttp", "claude_agent_sdk"}
+        == set()
+    )
 
 
 def test_only_the_module_that_holds_the_place_rule_writes() -> None:
