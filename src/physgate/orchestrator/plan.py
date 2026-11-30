@@ -13,9 +13,16 @@ import hashlib
 import json
 from collections import Counter
 from collections.abc import Collection, Sequence
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    StringConstraints,
+    model_serializer,
+)
 
 from physgate.orchestrator.common import NonEmptyStr
 from physgate.state.schema import NODE_ID_MAX_LENGTH, Node, NodeIdKey
@@ -137,12 +144,31 @@ QuantityName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$
 ComponentDomain = Literal["mechanical", "electrical", "control", "firmware"]
 ComponentNames = Annotated[tuple[QuantityName, ...], Field(max_length=MAX_COMPONENT_NAMES)]
 
+#: The most pieces of one component a plan may ask for.
+MAX_PIECES = 10_000
+#: The longest maker's part number, in characters.
+PART_NUMBER_MAX_CHARS = 64
+#: A maker's part number: printable ASCII a part is ordered by, begun by a letter or a digit.
+PartNumber = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._/+#()-]{0,63}$")]
+
+#: The two fields a component gained after plans were first recorded with a component list.
+LATER_COMPONENT_FIELDS = ("quantity", "part_number")
+
+
+class PieceCount(_Frozen):
+    """How many pieces: a whole number of at least one as ``value``, and the unit ``1``."""
+
+    value: Annotated[int, Field(ge=1, le=MAX_PIECES)]
+    unit: Literal["1"]
+
 
 class Component(_Frozen):
     """One physical part of the design that a person could already own or could make.
 
     The node by an id of its own, which no interface node has; the domain the part is of;
-    the role of the module it belongs to; a label a person would know the part by; and the
+    the role of the module it belongs to; a label a person would know the part by; how many
+    of the part the design needs, as ``quantity``; the maker's part number of a part that is
+    bought, as ``part_number``, left out for one that is made; and the
     quantities a part on hand must state, each by its catalogue name: in ``own`` those only
     its own domain reads, in ``shared`` those more than one domain depends on. Names only:
     the values are the person's to state, never the plan's.
@@ -154,6 +180,21 @@ class Component(_Frozen):
     label: Annotated[str, StringConstraints(min_length=1, max_length=LABEL_MAX_CHARS)]
     own: ComponentNames
     shared: ComponentNames
+    #: How many the design needs. A list recorded before a plan said so holds none, and reads
+    #: all the same; a plan answered now is refused without it by the plan check.
+    quantity: PieceCount | None = None
+    #: The maker's part number, where the plan gives one.
+    part_number: PartNumber | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_absent(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # Left out when absent, so a component recorded before the two fields existed is
+        # written, and its plan's digest taken, exactly as before.
+        data: dict[str, Any] = handler(self)
+        for name in LATER_COMPONENT_FIELDS:
+            if data.get(name) is None:
+                data.pop(name, None)
+        return data
 
 
 class PartsPlan(Plan):
@@ -201,6 +242,17 @@ def component_name_problems(entry: Component) -> list[str]:
             "reads; it is named by the catalogue's name"
         )
     return found
+
+
+def component_quantity_problems(entry: Component) -> list[str]:
+    """What is wrong where a component of a plan answered now does not say how many are needed.
+
+    Held to a new plan only (the plan check), never to a recorded list: a run decomposed
+    before a plan said how many holds components without it, and still reads.
+    """
+    if entry.quantity is None:
+        return [f"component {entry.node!r} does not say how many the design needs"]
+    return []
 
 
 def component_list_problems(

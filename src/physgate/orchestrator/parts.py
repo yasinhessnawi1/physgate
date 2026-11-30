@@ -13,6 +13,9 @@ fixed, and sourcing checks only the parts a person does not have or make. Both r
 - :func:`bom_lines` names the bill of materials' lines from the nodes alone, and
   :func:`bom_lines_to_check` the ones a check of the bill of materials will consider: those a
   person left to find. No such check is built yet; these give it what to look at.
+- :func:`planned_bom_lines` gives the same lines from the plan's own component list, each with
+  what the plan said of it: how many the design needs and the maker's part number. A list
+  recorded before a plan said either gives the lines without them, never a guessed one.
 - :func:`sourcing_lines` stands where sourcing will. A part a person has is skipped as owned, one
   a person makes as custom, and a part to find is left unchecked: the stub validates nothing, so
   no line it records is ever validated.
@@ -32,6 +35,7 @@ from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.plan import MAX_COMPONENTS
 
 if TYPE_CHECKING:
+    from physgate.orchestrator.plan import Component, PieceCount
     from physgate.orchestrator.replay import RunState
     from physgate.state.schema import Node
 
@@ -64,6 +68,22 @@ class SourcingLine:
     node: str
     status: SourcingStatus
     reason: SkipReason | None
+
+
+@dataclass(frozen=True)
+class BomLine:
+    """One part a person left to find, as the plan lists it.
+
+    ``quantity`` is how many the design needs and ``part_number`` the maker's part number, each
+    as the plan gave it: ``None`` where the plan gave none, which is every line of a plan
+    recorded before a plan said either, and the part number of a part the plan took as made.
+    """
+
+    node: str
+    domain: str
+    label: str
+    quantity: PieceCount | None
+    part_number: str | None
 
 
 def _choice(part: ReleasedPart) -> Choice:
@@ -132,3 +152,29 @@ def bom_lines_to_check(nodes: Iterable[Node], choices: Mapping[str, Choice]) -> 
     run that does not ask gives every line. No such check is built yet.
     """
     return tuple(line for line in bom_lines(nodes) if choice_of(choices, line) == "find")
+
+
+def planned_bom_lines(
+    components: Iterable[Component], choices: Mapping[str, Choice]
+) -> tuple[BomLine, ...]:
+    """The plan's components a person answered "find", in the plan's order, with what it said.
+
+    Each line carries the plan's count and maker's part number for the part, or ``None`` for
+    either the plan did not give. A part a person has or makes is no line, and neither is one
+    the choices do not name: a line is a recorded decision to find, never the lack of one.
+    """
+    lines: list[BomLine] = []
+    for component in components:
+        held = choices.get(component.node)
+        if held is None or held.choice != "find":
+            continue
+        lines.append(
+            BomLine(
+                node=component.node,
+                domain=component.domain,
+                label=component.label,
+                quantity=component.quantity,
+                part_number=component.part_number,
+            )
+        )
+    return tuple(lines)

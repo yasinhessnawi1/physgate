@@ -111,6 +111,7 @@ from physgate.orchestrator.plan import (
     CriterionWords,
     component_id_problems,
     component_name_problems,
+    component_quantity_problems,
     duplicate_id_problems,
     plan_bytes,
 )
@@ -292,13 +293,20 @@ def plan_schema(roles: Sequence[str], brief: str | None = None, *, parts: bool =
     role was planned for. Where the run has that role and ``brief`` numbers its acceptance
     criteria, a system requirement carries the pattern of those numbers
     (:func:`requirement_pattern`); with any other brief, or none, the schema is as before.
-    With ``parts`` it holds the component list as well, and without it not a byte of one.
+    With ``parts`` it holds the component list as well, each component required to say how
+    many the design needs, and without it not a byte of one.
     """
     model = plan_model(roles, parts=parts)
     schema = {k: v for k, v in model.model_json_schema().items() if k not in _ROOT_NAMING}
     pattern = requirement_pattern(brief) if issubclass(model, IntegratedPlan) else None
     if pattern is not None:
         schema["$defs"]["SystemRequirement"]["properties"]["requirement"]["pattern"] = pattern
+    if parts:
+        # The record's form leaves a component's count optional, so a list recorded before a
+        # plan gave one still reads; the answer asked for now is held to giving it.
+        component = schema["$defs"]["Component"]
+        component["properties"]["quantity"] = {"$ref": "#/$defs/PieceCount"}
+        component["required"] = [*component["required"], "quantity"]
     return json.dumps(schema, sort_keys=True, separators=(",", ":"))
 
 
@@ -437,6 +445,7 @@ def _component_problems(plan: Plan, roles: Sequence[str]) -> list[str]:
         elif entry.role not in module_roles:
             found.append(f"{said} is given a role no module has")
         found += component_name_problems(entry)
+        found += component_quantity_problems(entry)
         if not entry.shared:
             continue
         if owner is None:
@@ -922,9 +931,10 @@ PARTS_EXAMPLE_NAMES: tuple[str, ...] = tuple(
 def parts_sentence(roles: Sequence[str]) -> str:
     """The one sentence the prompt gains in a run that asks which parts a person has.
 
-    It asks for the component list and says what each entry holds. Shared quantities are asked
-    for only where a role of the run writes the quantities more than one domain depends on:
-    with none, there is no node that could hold them.
+    It asks for the component list and says what each entry holds, with how many of the part
+    the design needs and the maker's part number of a part that is bought. Shared quantities
+    are asked for only where a role of the run writes the quantities more than one domain
+    depends on: with none, there is no node that could hold them.
     """
     owners = _in_run("cross_nodes", roles)
     examples = ", ".join(f"`{name}`" for name in PARTS_EXAMPLE_NAMES)
@@ -947,8 +957,11 @@ def parts_sentence(roles: Sequence[str]) -> str:
         "make themselves, such as a motor, a battery, a sensor or a bracket; a design with "
         "none lists none. For each give a node id of its own, which no interface node has; "
         f"its domain, one of mechanical, electrical, control or firmware; {role}; a label a "
-        "person would know the part by; and the names of the quantities a part on hand must "
-        f"state, {named}: {lists}. Give names only, never values: the person states them."
+        "person would know the part by; how many the design needs, as `quantity` with a whole "
+        "`value` and the unit `1`; the maker's part number as `part_number`, left out for a "
+        "part that is made, not bought; and the names of the quantities a part on hand must "
+        f"state, {named}: {lists}. Of those quantities give names only, never values: the "
+        "person states them."
     )
 
 
