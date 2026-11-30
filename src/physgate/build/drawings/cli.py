@@ -69,8 +69,8 @@ EXAMPLE_LENGTH_MM = 110.0
 #: The commands that belong to another module of this package: the command's name, the module,
 #: and its one line of help. The module's ``main(argv)`` is given every argument after the name.
 EXTENSIONS: tuple[tuple[str, str, str], ...] = (
-    ("run", "run", "make and check the drawings of a finished run's parts"),
-    ("release", "release", "release a drawing: refused without its resolved sign-off item"),
+    ("run", "run", "the drawings of a finished run's parts; refuses while its module is not built"),
+    ("release", "release", "a drawing's release; refuses while its module is not built"),
 )
 
 DESCRIPTION = (
