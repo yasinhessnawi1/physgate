@@ -392,7 +392,7 @@ def test_the_kept_check_is_the_last_session_s_own_never_an_earlier_session_s(rig
     assert kept["session"] == 1
     walk.step("remove", what="trial")
     once = walk.step("once_more", out="once")
-    assert _why(once) == "left_survey_not_taken", (once.context, walk._ledger("raw"))
+    assert _why(once) == "left_survey_not_taken"
     assert "check after its trial's move" in str(once)
     assert len(walk.sessions) == 2
 
@@ -410,6 +410,27 @@ def test_a_machine_end_then_an_error_is_run_once_more_on_the_second_session_s_pr
 
 
 # ------------------------------------------------------------------ what is kept: one more each
+
+
+def test_a_stream_read_where_the_error_came_and_a_survey_taken_at_a_later_start_are_one_proof(
+    rig: Rig,
+) -> None:
+    # Found by the walk (seed 660), against its own account, which asked for both at one
+    # start. The stream is read whole where the arm raised, with a root that could not be
+    # listed then; a person removes the stream; the resume takes the survey around the trial,
+    # every root in place. Each is kept on the ledger, and together they free the once more.
+    walk = Walk(rig)
+    first = walk.step("start", plan=["error_after_root_closed"])
+    assert _why(first) == "error" and first.context["survey"] == "not_taken"
+    (stop,) = _of_kind(walk, "stopped")
+    assert (stop["read"], stop["survey"]) == ("stream", "not_taken")
+    walk.step("remove", what="stream")
+    assert _why(walk.step("start")) == "entry_stopped"
+    (kept,) = _of_kind(walk, "left_surveyed")
+    assert (kept["found"], kept["roots"]) == (0, "all_there")
+    walk.step("remove", what="trial")
+    assert isinstance(walk.step("once_more", out="once"), BaselineRecord)
+    assert len(walk.sessions) == 2
 
 
 @pytest.mark.parametrize(

@@ -9,12 +9,14 @@ removed; a held-out root moved away and put back), a once more as a new round, o
 round on the same run set.
 
 **What really happened is the walk's own account**, never read from the round: each call of the
-arm is a session the walk names, with what it showed and whether anything of it was ever there to
-be read at a start with every held-out root in place. The three rules are asked of that account
+arm is a session the walk names, with what it showed, whether what it left was ever there to be
+read at a start of its round, and whether any such start had its trial there with every held-out
+root in place. The three rules are asked of that account
 and of what the rounds wrote, after every step:
 
 - no session of the pair starts after another unless that one showed nothing and either never left
-  its hold or left what it left there to be read, whole, at some start with every root there;
+  its hold, or what it left was there to be read, whole, at a start of its round and its trial
+  was there at one with every root in place;
 - no session that showed a canary, halted or left a second name is ever counted;
 - a session that showed a canary and was settled with its stream still there stands stopped for
   the canary, and a start that says so has marked the version or said that it could not.
@@ -127,8 +129,12 @@ class Session:
     planted: bool = False
     #: The arm wrote its record (a session that ended); else what there is to read is its stream.
     recorded: bool = False
-    #: Some start had what it left there to read, whole, with every held-out root in place.
+    #: Some start of its round had what it left there to read, whole.
     read_chance: bool = False
+    #: Some start of its round had its trial there with every held-out root in place and to be
+    #: listed: one at which the withheld-file survey could be taken for it. Not always the
+    #: start that read it: a stream is read where the error came, the survey where it can be.
+    survey_chance: bool = False
     #: A person removed what it left before the walk ended.
     lost: bool = False
 
@@ -322,12 +328,21 @@ class Walk:
                 self.broken.append(
                     f"a session followed one nothing could have read ({last.kind}, {last.out})"
                 )
+            elif last.ran and not last.survey_chance:
+                self.broken.append(
+                    f"a session followed one no survey could be taken for ({last.kind}, {last.out})"
+                )
         self.sessions.append(made)
 
     def ended(self, made: Session) -> None:
         """The arm returned or raised: its start goes on, and may read what the session left."""
+        self._chances(made)
+
+    def _chances(self, made: Session) -> None:
         if self._there_to_read(made):
             made.read_chance = True
+        if not self.away and not self.closed and self._where(made) is not None:
+            made.survey_chance = True
 
     def close_a_root(self, which: int) -> None:
         """A held-out root cannot be listed until the start ends (a volume gone for a moment)."""
@@ -348,9 +363,7 @@ class Walk:
         return None
 
     def _there_to_read(self, made: Session) -> bool:
-        """Whether what the session left is there, readable whole, with every root in place."""
-        if self.away or self.closed:
-            return False
+        """Whether what the session left is there, readable whole."""
         trial = self._where(made)
         if trial is None:
             return False
@@ -411,8 +424,8 @@ class Walk:
         there = self.rounds.setdefault(out, {"rerun_of": rerun_of})
         for made in self.sessions:
             # Only a start of the session's own round reads what it left.
-            if made.out == out and made.ran and self._there_to_read(made):
-                made.read_chance = True
+            if made.out == out and made.ran:
+                self._chances(made)
         how: dict[str, Any] = {}
         runs = self.runs
         link = there["rerun_of"]
