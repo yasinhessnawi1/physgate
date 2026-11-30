@@ -1,14 +1,13 @@
-"""Electrical (ARCH-050): power, the bus, protection; registered for planning only.
+"""Electrical (ARCH-050): power, the bus, protection.
 
-A plan may give it a module and the design reviewer judges that plan, but no session of this
-role is dispatched until the role is built. A run whose plan names it halts at its first
-dispatch, with the cause named.
+First slice: automated. Its sessions are dispatched as every domain role's are, with the run's
+recorded tool environment: the circuit helper and KiCad's command-line program, where the run
+names the root that holds it, beside what every role session finds there. Its parts are the
+lines a bill of materials is checked from.
 """
 
 from __future__ import annotations
 
 from physgate.roles.role import Role
 
-ELECTRICAL = Role(
-    name="electrical", domain="electrical", architecture="ARCH-050", planning_only=True
-)
+ELECTRICAL = Role(name="electrical", domain="electrical", architecture="ARCH-050")
