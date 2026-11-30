@@ -431,14 +431,17 @@ def test_the_module_names_the_markers_it_writes() -> None:
 #: moves, by design, when a text of the design role's set is promoted again, and is then re-taken
 #: here with the texts' own record. The laws' added template text moved each by the same
 #: 2,635 bytes (twelve catalogue names, two kind labels, the peak-stall clause, the laws paragraph).
+#: The one of a run that asks which parts a person has moved by 281 bytes more, and no other did:
+#: its one sentence now asks how many of each component the design needs and, where it is
+#: certain, for the maker's part number, and says of which quantities names alone are given.
 PROMPT_PINS: dict[tuple[tuple[str, ...], bool], tuple[int, str]] = {
     (("control", "electrical", "firmware"), False): (
         48935,
         "c46ed299ebd41de85f3fe45664013c149fd4f6ff6019098bfa3d656e1c13fb02",
     ),
     (("control", "electrical", "firmware"), True): (
-        49649,
-        "4e476a81b89123e367e48598caa4978af0bae3c30a3e29a026cf94bf6ebe0c4b",
+        49930,
+        "2fd8e1c66ee7e96458f35e95a5c5b29590ce4f548778cdd0605a535f414de587",
     ),
     (("control", "firmware", "integration", "sizing"), False): (
         49791,
