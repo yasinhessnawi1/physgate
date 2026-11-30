@@ -18,7 +18,31 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -34,7 +58,28 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -50,7 +95,28 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -66,7 +132,28 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -82,7 +169,28 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -98,7 +206,28 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -114,7 +243,28 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -130,7 +280,28 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -146,7 +317,28 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -162,7 +354,28 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -179,7 +392,17 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -198,7 +421,31 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -215,7 +462,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -232,7 +492,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -249,7 +522,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -268,7 +554,31 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -285,7 +595,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -303,7 +626,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -323,7 +659,31 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+   "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+   "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+   "tests/unit/drawings/feature_parts/notched_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.features.json",
+   "tests/unit/drawings/feature_parts/offset_plate.result.json",
+   "tests/unit/drawings/feature_parts/plate.features.json",
+   "tests/unit/drawings/feature_parts/rounded_block.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/drawings/pmi_files/block.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -340,7 +700,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -357,7 +730,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -374,7 +760,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -392,7 +791,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -409,7 +821,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -426,7 +851,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -443,7 +881,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -460,7 +911,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -477,7 +941,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -492,7 +969,17 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -507,7 +994,17 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -522,7 +1019,17 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -537,7 +1044,17 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -555,7 +1072,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -570,7 +1100,17 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -587,7 +1127,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -604,7 +1157,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -621,7 +1187,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -638,7 +1217,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -655,7 +1247,20 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  },
  {
@@ -672,7 +1277,17 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
   ]
  },
  {
@@ -689,7 +1304,77 @@
    "tests/unit/drawings/plate_drawing/plate.result.json",
    "tests/unit/drawings/plate_drawing/plate.svg",
    "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+  ]
+ },
+ {
+  "name": "an_item_line_no_account_names_answers_released",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "    if found is not None and found.item_unaccounted is not None:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/orchestrator/test_a_drawing_is_released_only_by_an_approve_in_the_queue_bound_to_its_record_s_bytes.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
+  ]
+ },
+ {
+  "name": "listed_while_a_command_drives_the_run",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)\n        except BlockingIOError:\n            msg = f\"a command is driving",
+  "new": "            pass\n        except BlockingIOError:\n            msg = f\"a command is driving",
+  "tests": [
+   "tests/unit/orchestrator/test_a_drawing_s_release_item_is_listed_after_its_run_s_end_and_the_run_opened_again_is_as_it_was.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json"
   ]
  }
 ]

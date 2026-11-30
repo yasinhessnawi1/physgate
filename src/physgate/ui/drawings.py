@@ -57,6 +57,7 @@ at all.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 from collections.abc import Mapping
@@ -64,10 +65,15 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
 
+from pydantic import ValidationError
+
 from physgate.build.drawings.check import MAX_SVG_BYTES, Finding, check_drawing
 from physgate.build.drawings.record import (
     MAX_RECORD_BYTES,
+    SCHEMA_V2,
     TITLE_FIELDS,
+    DrawingRecord,
+    DrawingRecordV2,
     RecordError,
     load_drawing,
     load_part,
@@ -551,6 +557,38 @@ def _why_not_for_manufacture(
     return why
 
 
+def _record_of(data: bytes, name: str) -> DrawingRecord | DrawingRecordV2:
+    """The drawing's record that ``data`` is, read as the layout its ``schema`` names.
+
+    The rule the record's own reader holds a file to, held here to bytes already read: a record
+    whose ``schema`` is 2 is read as layout 2, any other as layout 1, and a ``schema`` that is
+    not an integer is refused, since a true or a 1.0 is not the number 1.
+
+    Raises:
+        RecordError: the bytes are not JSON, or not a drawing's record of either layout.
+    """
+    try:
+        text = data.decode("utf-8")
+        held = json.loads(text)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        msg = f"the drawing's record is not JSON: {name}"
+        raise RecordError(msg) from None
+    stated = held.get("schema") if isinstance(held, dict) else None
+    if isinstance(held, dict) and "schema" in held and type(stated) is not int:
+        msg = "the drawing's record is not one this version writes: schema: Input should be 1"
+        raise RecordError(msg)
+    layout: type[DrawingRecord | DrawingRecordV2] = (
+        DrawingRecordV2 if stated == SCHEMA_V2 else DrawingRecord
+    )
+    try:
+        return layout.model_validate_json(text)
+    except ValidationError as exc:
+        error = exc.errors()[0]
+        at = ".".join(str(part) for part in error["loc"]) or "the top level"
+        msg = f"the drawing's record is not one this version writes: {at}: {error['msg']}"
+        raise RecordError(msg) from None
+
+
 def _shown(context: Context, run_dir: Path, part: str, parts: RunParts | str) -> dict[str, Any]:
     """Everything the routes say about one part's drawing; ``parts`` is the run's parts now.
 
@@ -563,14 +601,17 @@ def _shown(context: Context, run_dir: Path, part: str, parts: RunParts | str) ->
     name = f"{part}.drawing.json"
     where = _relative(part, name)
     path = _held(context, run_dir, part, name)
+    # Read once: the record shown and the sha256 the release is asked about are of the same
+    # bytes, whatever is written to the folder meanwhile.
+    data = _read(path, MAX_RECORD_BYTES, where)
     try:
-        record = load_drawing(path)
+        record = _record_of(data, name)
     except RecordError as exc:
         raise DrawingRefusedError(str(exc), file=where) from None
     if str(record.part) != part:
         msg = f"the record in the folder of {part} is of part {record.part}"
         raise DrawingRefusedError(msg, file=where)
-    record_sha256 = hashlib.sha256(_read(path, MAX_RECORD_BYTES, where)).hexdigest()
+    record_sha256 = hashlib.sha256(data).hexdigest()
     dumped: dict[str, Any] = record.model_dump(mode="json", by_alias=True)
     fields = dict(record.title_block)
     ordered = [*(f for f in TITLE_FIELDS if f in fields), *sorted(set(fields) - set(TITLE_FIELDS))]

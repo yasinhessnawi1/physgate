@@ -18,7 +18,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -40,7 +47,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -62,7 +76,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -84,7 +105,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -106,7 +134,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -128,7 +163,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -150,7 +192,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -172,7 +221,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -194,7 +250,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -216,7 +279,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -238,7 +308,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -260,7 +337,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -282,7 +366,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -304,7 +395,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -326,7 +424,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -348,7 +453,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -370,7 +482,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -392,7 +511,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -414,7 +540,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -436,7 +569,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -458,7 +598,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -480,7 +627,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -502,7 +656,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -524,7 +685,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -546,7 +714,14 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  },
  {
@@ -568,7 +743,43 @@
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
-   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json"
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ]
+ },
+ {
+  "name": "the_sha256_is_of_a_second_read_of_the_record",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    record_sha256 = hashlib.sha256(data).hexdigest()\n",
+  "new": "    record_sha256 = hashlib.sha256(_read(path, MAX_RECORD_BYTES, where)).hexdigest()\n",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/drawings/bracket_drawing/bracket.features.json",
+   "tests/unit/drawings/bracket_drawing/bracket.fits.json",
+   "tests/unit/drawings/bracket_drawing/bracket.pmi.step",
+   "tests/unit/drawings/bracket_drawing/bracket.projection.json",
+   "tests/unit/drawings/bracket_drawing/bracket.result.json",
+   "tests/unit/drawings/bracket_drawing/bracket.svg"
   ]
  }
 ]

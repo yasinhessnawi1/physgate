@@ -8,8 +8,11 @@ the orchestrator's records, because the parts and the person's decision on each 
 event log and nowhere else; it imports no module that spawns a session. Whether a drawing is
 released is the approval queue's to say, and the command's module is the one place that asks
 it: no other module of the package names the queue's reader, and each takes the answer handed
-in. An assembly is also run with every way of starting a process or opening a connection made
-to fail, with no run named and with one: it still completes.
+in. What it imports of the orchestrator is listed here name by name for each module, and any
+other name is a failure: a parser, a replay, types, and the queue's reader, of which the
+command's module calls the one function that reads a drawing's standing and no other. An
+assembly is also run with every way of starting a process or opening a connection made to
+fail, with no run named and with one: it still completes.
 """
 
 from __future__ import annotations
@@ -64,6 +67,28 @@ SPAWNING = (
 #: The one module that asks the approval queue, and the reader it asks through.
 ASKS_THE_QUEUE = "cli.py"
 QUEUE_READER = "physgate.orchestrator.drawing_release"
+#: Every name each module imports of the orchestrator, exactly: a parser, a replay and types
+#: that read a run's records, and the reader of a drawing's release. A module not named here
+#: imports none.
+ORCHESTRATOR_NAMES: dict[str, frozenset[str]] = {
+    "cli.py": frozenset(
+        {
+            "physgate.orchestrator.drawing_release",
+            "physgate.orchestrator.events.parse_events",
+            "physgate.orchestrator.exceptions.OrchestratorError",
+        }
+    ),
+    "inputs.py": frozenset(
+        {
+            "physgate.orchestrator.events.parse_events",
+            "physgate.orchestrator.exceptions.OrchestratorError",
+            "physgate.orchestrator.parts.parts_choices",
+            "physgate.orchestrator.plan.Component",
+            "physgate.orchestrator.replay.replay",
+        }
+    ),
+}
+PACKAGE = "physgate.build.manual"
 OS_PROCESS = ("system", "popen", "fork", "forkpty", "posix_spawn", "posix_spawnp")
 OS_PROCESS_PREFIXES = ("exec", "spawn")
 
@@ -76,6 +101,52 @@ def _imports(path: Path) -> list[str]:
         elif isinstance(node, ast.ImportFrom):
             found.append(node.module or "")
     return found
+
+
+def _orchestrator_names(source: str) -> set[str]:
+    """Every name of the orchestrator the source imports, anywhere in it, written out in full.
+
+    An imported module is its own name; a name imported from a module is the module's and its
+    own, joined. A relative import is read from this package, and an import under a condition
+    or inside a function is an import.
+    """
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                above = PACKAGE.split(".")[: len(PACKAGE.split(".")) - (node.level - 1)]
+                base = ".".join([*above, *([base] if base else [])])
+            found |= {f"{base}.{alias.name}" for alias in node.names}
+    return {
+        name
+        for name in found
+        if name == "physgate.orchestrator" or name.startswith("physgate.orchestrator.")
+    }
+
+
+def _asked_of_the_queue_s_reader(source: str) -> set[str]:
+    """Every name the source takes from the queue's reader, under whatever name it imports it."""
+    tree = ast.parse(source)
+    known_as = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+        if alias.name == QUEUE_READER
+    }
+    return {
+        node.attr
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute) and ast.unparse(node.value) in known_as
+    }
+
+
+def _unlisted(file_name: str, source: str) -> set[str]:
+    """The orchestrator names ``source`` imports that the list does not give its module."""
+    return _orchestrator_names(source) - ORCHESTRATOR_NAMES.get(file_name, frozenset())
 
 
 def _os_process_uses(path: Path) -> list[str]:
@@ -121,6 +192,103 @@ def test_of_the_harness_only_the_readers_of_a_run_s_records_are_imported() -> No
             assert QUEUE_READER in harness
             harness.remove(QUEUE_READER)
         assert all(name.startswith(HARNESS_ALLOWED) for name in harness), (path.name, harness)
+
+
+def test_each_module_imports_of_the_orchestrator_exactly_the_names_listed_for_it() -> None:
+    assert set(ORCHESTRATOR_NAMES) <= {p.name for p in ROOT.glob("*.py")}
+    for path in sorted(ROOT.glob("*.py")):
+        names = _orchestrator_names(path.read_text(encoding="utf-8"))
+        assert names == ORCHESTRATOR_NAMES.get(path.name, frozenset()), path.name
+
+
+def test_no_listed_name_is_of_a_module_that_writes_a_run_s_records_or_drives_one() -> None:
+    listed = set().union(*ORCHESTRATOR_NAMES.values())
+    modules = {QUEUE_READER if n == QUEUE_READER else n.rpartition(".")[0] for n in listed}
+    assert modules == {
+        QUEUE_READER,
+        "physgate.orchestrator.events",
+        "physgate.orchestrator.exceptions",
+        "physgate.orchestrator.parts",
+        "physgate.orchestrator.plan",
+        "physgate.orchestrator.replay",
+    }
+    assert not modules & {*SPAWNING, "physgate.orchestrator.queue"}
+
+
+def test_the_command_s_module_asks_the_queue_s_reader_for_a_standing_and_nothing_else() -> None:
+    source = (ROOT / ASKS_THE_QUEUE).read_text(encoding="utf-8")
+    assert _asked_of_the_queue_s_reader(source) == {"standing_of"}
+    # The reader's module also lists an item and writes a release file: neither is the manual's.
+    for planted in ("queue_reader.list_item(run, record)\n", "queue_reader.release(run, record)\n"):
+        asked = _asked_of_the_queue_s_reader(source + "\n" + planted)
+        assert asked - {"standing_of"} == {planted.split(".")[1].split("(")[0]}
+
+
+@pytest.mark.parametrize(
+    ("file_name", "planted", "found"),
+    [
+        (
+            "inputs.py",
+            "from physgate.orchestrator.loop import Loop\n",
+            {"physgate.orchestrator.loop.Loop"},
+        ),
+        ("inputs.py", "import physgate.orchestrator.queue\n", {"physgate.orchestrator.queue"}),
+        (
+            "inputs.py",
+            "from physgate.orchestrator import queue as q\n",
+            {"physgate.orchestrator.queue"},
+        ),
+        (
+            "inputs.py",
+            "from physgate.orchestrator.events import parse_events, read_events\n",
+            {"physgate.orchestrator.events.read_events"},
+        ),
+        (
+            "inputs.py",
+            "def later() -> None:\n    from physgate.orchestrator.dispatch import Dispatcher\n",
+            {"physgate.orchestrator.dispatch.Dispatcher"},
+        ),
+        (
+            "inputs.py",
+            "from ...orchestrator.queue import record_decision\n",
+            {"physgate.orchestrator.queue.record_decision"},
+        ),
+        ("inputs.py", "from ... import orchestrator\n", {"physgate.orchestrator"}),
+        (
+            "inputs.py",
+            "import physgate.orchestrator.drawing_release\n",
+            {"physgate.orchestrator.drawing_release"},
+        ),
+        (
+            "compose.py",
+            "from physgate.orchestrator.events import parse_events\n",
+            {"physgate.orchestrator.events.parse_events"},
+        ),
+        (
+            "cli.py",
+            "from physgate.orchestrator.drawing_release import list_item\n",
+            {"physgate.orchestrator.drawing_release.list_item"},
+        ),
+    ],
+    ids=[
+        "the loop",
+        "the queue as a module",
+        "the queue from the package",
+        "another name of a listed module",
+        "inside a function",
+        "a relative import",
+        "the package itself",
+        "the queue's reader outside the command's module",
+        "a listed name in a module with none",
+        "a writing name of the queue's reader",
+    ],
+)
+def test_an_orchestrator_import_that_is_not_listed_for_its_module_is_found(
+    file_name: str, planted: str, found: set[str]
+) -> None:
+    source = (ROOT / file_name).read_text(encoding="utf-8")
+    assert _unlisted(file_name, source) == set()
+    assert _unlisted(file_name, source + "\n" + planted) == found
 
 
 def test_only_the_command_s_module_names_the_queue_s_reader() -> None:

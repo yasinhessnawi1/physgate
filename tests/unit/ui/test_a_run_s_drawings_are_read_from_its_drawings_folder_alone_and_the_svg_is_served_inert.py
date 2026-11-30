@@ -20,11 +20,14 @@ alone that refuses it; with that check taken out, the same file is served.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
 import shutil
+import threading
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -57,12 +60,12 @@ from physgate.build.drawings.record import (
 )
 from physgate.build.drawings.release import read_release
 from physgate.orchestrator import drawing_release
-from physgate.orchestrator.queue import DECISIONS_NAME, QUEUE_NAME, ReleaseClaim
+from physgate.orchestrator.queue import DECISIONS_NAME, QUEUE_NAME, ReleaseClaim, read_queue
 from physgate.orchestrator.queue import released as queue_s_own
 from physgate.ui import drawings
 from physgate.ui.exceptions import GuardRefusedError
 from physgate.ui.routes import PARAMETERS
-from physgate.ui.server import SECURITY_HEADERS
+from physgate.ui.server import ACT_TOKEN_HEADER, SECURITY_HEADERS
 from physgate.ui.table import ROUTES
 
 RUN = "run-drawn"
@@ -513,6 +516,64 @@ def test_a_record_of_another_part_in_a_part_s_folder_is_refused(run_dir: Path, l
         assert "is of part bracket" in json.loads(body)["error"]
 
 
+def test_the_record_shown_and_the_sha256_the_release_is_asked_about_are_of_one_read(
+    run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A record replaced in the folder after it was first read changes neither, never one alone."""
+    path = _folder(run_dir) / "plate.drawing.json"
+    first = path.read_bytes()
+    other = "sha256:" + "ab" * 32
+    assert json.loads(first)["geometry_hash"] != other
+    # Written beforehand and moved into place by a thread started before the request, as
+    # another writer's file is: the route itself changes nothing, and is refused if it does.
+    second = tmp_path / "second.drawing.json"
+    second.write_text(json.dumps(json.loads(first) | {"geometry_hash": other}, indent=1) + "\n")
+    swapped: list[bool] = []
+    go, done = threading.Event(), threading.Event()
+
+    def write_when_told() -> None:
+        if go.wait(30):
+            os.replace(second, path)
+            done.set()
+
+    other_writer = threading.Thread(target=write_when_told, daemon=True)
+    other_writer.start()
+
+    def swap() -> None:
+        if not swapped:
+            swapped.append(True)
+            go.set()
+            assert done.wait(30)
+
+    read = drawings._read
+
+    def read_then_swap(file: Path, most: int, where: str) -> bytes:
+        data = read(file, most, where)
+        if file.name == path.name:
+            swap()
+        return data
+
+    def load_then_swap(file: Path) -> Any:  # noqa: ANN401 - the record, of whichever layout
+        record = load_drawing(file)
+        swap()
+        return record
+
+    monkeypatch.setattr(drawings, "_read", read_then_swap)
+    monkeypatch.setattr(drawings, "load_drawing", load_then_swap)
+    asked: list[str] = []
+
+    def released(run: Path, part: str, sha256: str, **more: Any) -> Any:  # noqa: ANN401
+        asked.append(sha256)
+        return queue_s_own(run, part, sha256, **more)
+
+    monkeypatch.setattr(drawings, "released", released)
+    shown = _json(live, f"{BASE}/{PART}")
+    assert swapped and path.read_bytes() != first
+    assert shown["record"]["geometry_hash"] == json.loads(first)["geometry_hash"]
+    assert shown["record_sha256"] == hashlib.sha256(first).hexdigest()
+    assert asked == [hashlib.sha256(first).hexdigest()]
+
+
 def test_a_field_a_later_record_layout_adds_reaches_the_answer(
     run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -531,10 +592,12 @@ def test_a_field_a_later_record_layout_adds_reaches_the_answer(
         def model_dump(self, **how: Any) -> dict[str, Any]:  # noqa: ANN401 - pydantic's own
             return {**self._read.model_dump(**how), **added}
 
-    def later(path: Path) -> Later:
-        return Later(load_drawing(path))
+    read = drawings._record_of
 
-    monkeypatch.setattr(drawings, "load_drawing", later)
+    def later(data: bytes, name: str) -> Later:
+        return Later(read(data, name))
+
+    monkeypatch.setattr(drawings, "_record_of", later)
     shown = _json(live, f"{BASE}/{PART}")
     assert shown["record"]["schema"] == 2
     assert shown["record"]["datum"] == {"letter": "A", "face": "bottom"}
@@ -615,6 +678,43 @@ def test_a_person_s_approve_in_the_queue_shows_the_drawing_released(
         item.item_id,
         item.item_id,
     )
+
+
+def test_a_person_s_approve_through_the_server_s_own_decision_route_shows_the_drawing_released(
+    run_dir: Path, tmp_path: Path
+) -> None:
+    """The page's approve, under the acting route's guard, is the signature a release reads."""
+    item = raise_release(run_dir)
+    decision = {
+        "item_id": item.item_id,
+        "verb": "approve",
+        "note": "",
+        "shown": {"item_sha256": read_queue(run_dir).digests[item.item_id], "trajectories": []},
+    }
+    body = json.dumps(decision).encode()
+    context = context_over(run_dir.parent, ui_root=fake_ui(tmp_path / "checkout"))
+    with serving(replace(context, operator="operator"), ROUTES) as live:
+        assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "open"
+        connection = http.client.HTTPConnection("127.0.0.1", live.port, timeout=30)
+        connection.putrequest(
+            "POST", f"/api/runs/0/{RUN}/queue/decisions", skip_host=True, skip_accept_encoding=True
+        )
+        for name, value in {
+            "Host": f"127.0.0.1:{live.port}",
+            "Origin": f"http://127.0.0.1:{live.port}",
+            ACT_TOKEN_HEADER: live.token,
+            "Content-Type": "application/json",
+            "Content-Length": str(len(body)),
+        }.items():
+            connection.putheader(name, value)
+        connection.endheaders(body)
+        response = connection.getresponse()
+        answer = response.read()
+        connection.close()
+        assert response.status == 201, answer[:400]
+        shown = _json(live, f"{BASE}/{PART}")
+    assert shown["release"]["state"] == "released", shown["release"]
+    assert queue_s_own(run_dir, PART, shown["record_sha256"]).released
 
 
 def test_a_person_s_reject_in_the_queue_shows_the_drawing_not_released(

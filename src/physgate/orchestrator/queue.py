@@ -100,7 +100,13 @@ from physgate.reviewers.scan import ScanHit
 from physgate.state import operator_problem
 from physgate.state.exceptions import RecordMovedError
 from physgate.state.held_file import HeldFile
-from physgate.state.write_account import WriteAccount
+from physgate.state.write_account import (
+    ACCOUNT_NAME,
+    Entry,
+    WriteAccount,
+    account_of,
+    read_account,
+)
 
 #: The queue's sources (ARCH-130); a blocked review and one with no verdict are kept apart,
 #: and a subtask the escalation decision sent to a person while it had attempts left is its
@@ -760,6 +766,35 @@ def _unreadable(path: Path, exc: OSError) -> QueueError:
 _ITEM: TypeAdapter[QueueItem] = TypeAdapter(QueueItem)
 _DECISION: TypeAdapter[QueueResolution] = TypeAdapter(QueueResolution)
 
+#: The most bytes of an attempt's patch an item carries. An honest attempt's patch is a few kB
+#: to tens of kB (a circuit's three text exports are about 7 kB together), while a refused
+#: attempt can hold exports of megabytes, and every reader refuses the items file past
+#: ``QUEUE_READ_CAP``: 64 MiB / 256 KiB leaves room for 256 items before that cap, and still
+#: for about 40 where every byte is one JSON writes as six.
+MAX_ITEM_DIFF_BYTES = 256 << 10
+
+
+def bounded_diff(text: str) -> str:
+    """``text`` whole where its UTF-8 is within ``MAX_ITEM_DIFF_BYTES``, else cut at a line end.
+
+    A longer patch is carried as its longest run of whole lines from the start that is within
+    the bound, never cut through a line or a character, followed by one line that counts what
+    is left out and says where the whole patch is. That line carries counts alone, nothing of
+    the text it stands for. Called by the builders that carry an attempt's patch, before the
+    item is built, and never held against an item as read: a line listed earlier with a longer
+    patch reads back as it was written.
+    """
+    raw = text.encode()
+    if len(raw) <= MAX_ITEM_DIFF_BYTES:
+        return text
+    kept = raw[: raw.rfind(b"\n", 0, MAX_ITEM_DIFF_BYTES) + 1]
+    left = raw[len(kept) :]
+    lines = left.count(b"\n") + (0 if left.endswith(b"\n") else 1)
+    return (
+        f"{kept.decode()}[the patch is cut here: {len(left)} more bytes in {lines} more lines "
+        "are left out; the whole patch is the attempt's commit on the run's branch]\n"
+    )
+
 
 def escalation_item(
     *,
@@ -815,7 +850,7 @@ def escalation_item(
             "to accept the last attempt as it stands, rewrite the subtask's specification, or "
             "split the subtask."
         ),
-        artefact_diff=artefact_diff,
+        artefact_diff=bounded_diff(artefact_diff),
         triggering_finding=findings[-1].text,
         quantities=with_quantities[-1].quantities if with_quantities else (),
         trajectories=trajectories,
@@ -895,7 +930,7 @@ def decided_item(
             + "Decide whether to accept the last attempt as it stands, rewrite the subtask's "
             "specification, or split the subtask."
         ),
-        artefact_diff=artefact_diff,
+        artefact_diff=bounded_diff(artefact_diff),
         triggering_finding=findings[-1].text,
         quantities=with_quantities[-1].quantities if with_quantities else (),
         trajectories=trajectories,
@@ -946,7 +981,7 @@ def arbitration_item(
             f"to a person: {', and '.join(why)}. Decide which value stands; the reason each "
             "dispute gives is on the run's record."
         ),
-        artefact_diff=artefact_diff,
+        artefact_diff=bounded_diff(artefact_diff),
         triggering_finding="\n".join(
             f"{held_line(held, writer)} The disputing subtask holds it at "
             f"{measure(position.value, position.unit)}."
@@ -1045,7 +1080,7 @@ def unavailable_item(
         subtask_id=subtask_id,
         source=source,
         decision_required=decision if not notes else decision + " Notes: " + "; ".join(notes),
-        artefact_diff=artefact_diff,
+        artefact_diff=bounded_diff(artefact_diff),
         triggering_finding=detail,
         quantities=(),
         trajectories=(trajectory,),
@@ -2648,6 +2683,37 @@ def _decide(dir_fd: int, run_dir: Path, record: QueueResolution, shown: ShownIte
         os.close(append)
 
 
+@contextlib.contextmanager
+def _undriven(run_dir: Path, so: str) -> Iterator[None]:
+    """Inside, no command drives the run: its directory's lock is held here, exclusively.
+
+    A driving command holds the lock shared for as long as it drives, and holds the run's write
+    account open at the size it made it: a line another process appended there would refuse the
+    driver's own next write. So the lock is asked for without waiting, on a descriptor of this
+    call's own, and given back at the end. A directory that cannot be opened, or a filesystem
+    that refuses the lock, leaves the call unlocked, as it leaves a driving command.
+
+    Raises:
+        QueueError: a command is driving the run; ``so`` says what is therefore not done.
+    """
+    try:
+        fd = os.open(run_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except OSError:
+        yield
+        return
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            msg = f"a command is driving the run, so {so}: ask again once that command has ended"
+            raise QueueError(msg) from None
+        except OSError:
+            pass
+        yield
+    finally:
+        os.close(fd)
+
+
 def _lock(fd: int, path: Path) -> None:
     """Take the decisions file's lock, waiting at most ``LOCK_WAIT_S``; refuse after that.
 
@@ -2768,18 +2834,60 @@ class DrawingSignOff:
     record_sha256: str
     geometry_hash: str
     decision: DrawingDecision | None
+    #: Why the items file is not, line for line, what the run's write account names as listed
+    #: through the queue's writer; ``None`` when it is.
+    item_unaccounted: str | None = None
+
+
+def _items_unaccounted(
+    held: HeldFile | None, entries: Sequence[Entry], problem: str | None
+) -> str | None:
+    """Why the items file, as it was when ``held`` was taken, is not all the account names.
+
+    The check a run's opening makes of the same file (``held_records.unaccounted``), from the
+    file's first byte to its last: one line no account line names fails it for the whole file.
+    The file must also be, after the read, the one that was held and no longer.
+    """
+    # Imported here: that module reads the dispatcher's ports, which read this package.
+    from physgate.orchestrator.held_records import unaccounted
+
+    if held is None:
+        return "the items file was not there to hold to the write account"
+    why = unaccounted(held, entries, problem)
+    if why is not None:
+        return why
+    try:
+        held.require_current()
+    except RecordMovedError:
+        return "the items file changed while it was read"
+    return None
 
 
 def drawing_sign_offs(run_dir: Path) -> tuple[DrawingSignOff, ...]:
     """Every drawing's release item in the run's queue, oldest first, each with its decision.
 
-    Read without writing, through the reader every listing uses.
+    Read without writing, through the reader every listing uses. Where the queue holds a
+    drawing's item, the items file is also held to the run's write account, whole, by the check
+    a run's opening makes of it, and each item says what was found: a single line no account
+    line names fails it for every drawing of the run, and so does a torn final line until the
+    run's queue is next opened by its writer. A run directory copied elsewhere holds another
+    file than its account names, and fails it too. The decisions file is held to no account:
+    whoever decides writes it. A queue with no drawing's item is read exactly as every listing
+    reads it, and the account is not opened.
 
     Raises:
         QueueError: the queue holds a line the writer could not have written, or is not read.
     """
+    run_dir = Path(run_dir)
+    try:
+        held: HeldFile | None = HeldFile(run_dir / QUEUE_NAME)
+    except (OSError, RecordMovedError):
+        held = None
     view = read_queue(run_dir)
     decided = {decision.item_id: decision for _, decision in view.decisions}
+    items_why: str | None = None
+    if any(item.drawing is not None for item in view.items):
+        items_why = _items_unaccounted(held, *read_account(run_dir / ACCOUNT_NAME))
     found: list[DrawingSignOff] = []
     for item in view.items:
         bound = item.drawing
@@ -2803,6 +2911,7 @@ def drawing_sign_offs(run_dir: Path) -> tuple[DrawingSignOff, ...]:
                     ts=taken.ts,
                     note=taken.note,
                 ),
+                item_unaccounted=items_why,
             )
         )
     return tuple(found)
@@ -2813,7 +2922,8 @@ def drawing_sign_offs(run_dir: Path) -> tuple[DrawingSignOff, ...]:
 #: ``rejected``: it was rejected. ``not_bound``: its decision names no verb, or another line's
 #: digest than the item's. ``stale_item``: the part has items, none for these bytes (the drawing
 #: was made again since). ``no_item``: the part has none. ``mismatch``: a release file was read
-#: and names an item the queue does not hold for these bytes, or other bytes.
+#: and names an item the queue does not hold for these bytes, or other bytes; or the items
+#: file holds a line the run's write account does not name, so no release command listed it.
 ReleaseStanding = Literal[
     "released", "open", "rejected", "not_bound", "stale_item", "no_item", "mismatch"
 ]
@@ -2847,9 +2957,16 @@ def released(
 ) -> ReleaseState:
     """Whether the drawing of ``part`` whose record has ``record_sha256`` is released.
 
-    Answered from the run's queue and nothing else: its items file, which only an orchestrator
-    writes, and its decisions file. A drawing is released when the item that binds this part and
-    exactly these bytes has an approve bound to the item's own line. A file beside the drawing
+    Answered from the run's queue and nothing else: its items file, held to the run's write
+    account (:func:`drawing_sign_offs`), and its decisions file. A drawing is released when the
+    item that binds this part and exactly these bytes has an approve bound to the item's own
+    line, and the items file is line for line what the account names: an item line appended by
+    anything but the release command is a mismatch and never a release. The decisions file is
+    held to no account, so the signature is as strong as write access to the run directory's
+    decisions file: an approve line appended there by hand, in the writer's form and bound to a
+    properly listed item's line, reads as a person's. The OS layer keeps a session from writing
+    there; nothing here keeps another process of the operator's user from it. A file beside the
+    drawing
     that says so is a copy, never the authority: where one was read, ``claimed`` is what it
     says, and one that names another item than the queue's, or other bytes, is a mismatch and
     never a release, whatever the queue holds. Read without writing.
@@ -2865,6 +2982,12 @@ def released(
         why = (
             "the release file names an item the queue does not hold for this record, or "
             "another record than this one"
+        )
+        return ReleaseState("mismatch", why, found)
+    if found is not None and found.item_unaccounted is not None:
+        why = (
+            "not released: item not raised by the release command (the run's write account does "
+            f"not name every line of its items file: {found.item_unaccounted})"
         )
         return ReleaseState("mismatch", why, found)
     if found is None:
@@ -2907,14 +3030,23 @@ def raise_drawing_release(
     what a waiting run does next.
 
     Raises:
-        QueueError: the run has no log or is not over, is open in this process, keeps no write
+        QueueError: the run has no log or is not over, a command is driving it, it is open in
+            this process, keeps no write
             account or one that does not read, already lists an item of this id that binds
             something else, or its queue holds a line the writer could not have written.
         CorruptEventLogError: the run's log does not replay.
     """
-    from physgate.state.write_account import ACCOUNT_NAME, WriteAccount, account_of, read_account
-
     run_dir = Path(run_dir)
+    # Held to the end: a command that started driving the run during the raise would find a
+    # line in its queue, and one in its account, that it did not write.
+    with _undriven(run_dir, "no drawing's release item is listed in its queue"):
+        return _raise_drawing_release(run_dir, bound, trajectories, clock)
+
+
+def _raise_drawing_release(
+    run_dir: Path, bound: DrawingBound, trajectories: tuple[str, ...], clock: Callable[[], datetime]
+) -> QueueItem:
+    """:func:`raise_drawing_release`, inside the run directory's lock."""
     events = events_of_run(run_dir)
     if not events:
         msg = "a drawing's release item is listed in a run's queue, and this is no run"

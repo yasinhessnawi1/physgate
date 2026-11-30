@@ -1,0 +1,101 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/test_an_item_carries_at_most_a_bounded_patch_cut_at_a_line_end.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_bound_is_past_what_a_reader_reads",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "MAX_ITEM_DIFF_BYTES = 256 << 10\n",
+  "new": "MAX_ITEM_DIFF_BYTES = 32 << 20\n",
+  "tests": [
+   "tests/unit/orchestrator/test_an_item_carries_at_most_a_bounded_patch_cut_at_a_line_end.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_patch_of_exactly_the_bound_is_cut",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "    if len(raw) <= MAX_ITEM_DIFF_BYTES:\n",
+  "new": "    if len(raw) < MAX_ITEM_DIFF_BYTES:\n",
+  "tests": [
+   "tests/unit/orchestrator/test_an_item_carries_at_most_a_bounded_patch_cut_at_a_line_end.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_patch_is_cut_by_bytes_not_at_a_line_end",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "    kept = raw[: raw.rfind(b\"\\n\", 0, MAX_ITEM_DIFF_BYTES) + 1]\n",
+  "new": "    kept = raw[:MAX_ITEM_DIFF_BYTES].decode(errors=\"ignore\").encode()\n",
+  "tests": [
+   "tests/unit/orchestrator/test_an_item_carries_at_most_a_bounded_patch_cut_at_a_line_end.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_exhausted_budget_s_item_carries_the_patch_whole",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "            \"split the subtask.\"\n        ),\n        artefact_diff=bounded_diff(artefact_diff),\n        triggering_finding=findings[-1].text,\n",
+  "new": "            \"split the subtask.\"\n        ),\n        artefact_diff=artefact_diff,\n        triggering_finding=findings[-1].text,\n",
+  "tests": [
+   "tests/unit/orchestrator/test_an_item_carries_at_most_a_bounded_patch_cut_at_a_line_end.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_item_sent_early_carries_the_patch_whole",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "            \"specification, or split the subtask.\"\n        ),\n        artefact_diff=bounded_diff(artefact_diff),\n        triggering_finding=findings[-1].text,\n",
+  "new": "            \"specification, or split the subtask.\"\n        ),\n        artefact_diff=artefact_diff,\n        triggering_finding=findings[-1].text,\n",
+  "tests": [
+   "tests/unit/orchestrator/test_an_item_carries_at_most_a_bounded_patch_cut_at_a_line_end.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_arbitration_item_carries_the_patch_whole",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "        ),\n        artefact_diff=bounded_diff(artefact_diff),\n        triggering_finding=\"\\n\".join(\n",
+  "new": "        ),\n        artefact_diff=artefact_diff,\n        triggering_finding=\"\\n\".join(\n",
+  "tests": [
+   "tests/unit/orchestrator/test_an_item_carries_at_most_a_bounded_patch_cut_at_a_line_end.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_unavailable_review_s_item_carries_the_patch_whole",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "        decision_required=decision if not notes else decision + \" Notes: \" + \"; \".join(notes),\n        artefact_diff=bounded_diff(artefact_diff),\n        triggering_finding=detail,\n",
+  "new": "        decision_required=decision if not notes else decision + \" Notes: \" + \"; \".join(notes),\n        artefact_diff=artefact_diff,\n        triggering_finding=detail,\n",
+  "tests": [
+   "tests/unit/orchestrator/test_an_item_carries_at_most_a_bounded_patch_cut_at_a_line_end.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "baseline_last",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/test_an_item_carries_at_most_a_bounded_patch_cut_at_a_line_end.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": []
+ }
+]

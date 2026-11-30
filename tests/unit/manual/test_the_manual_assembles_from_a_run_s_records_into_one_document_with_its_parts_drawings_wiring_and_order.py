@@ -198,6 +198,42 @@ def test_a_record_s_text_is_shown_as_written_and_never_as_markup(
 
 
 @pytest.mark.parametrize(
+    ("written", "shown"),
+    [
+        ("see http://evil.example/a now", "see http:\\/\\/evil.example/a now"),
+        ("see HTTPS://evil.example", "see HTTPS:\\/\\/evil.example"),
+        ("at www.evil.example or WWW.evil.example", "at www\\.evil.example or WWW\\.evil.example"),
+        ("ftp://host and x://y", "ftp:\\/\\/host and x:\\/\\/y"),
+    ],
+    ids=["http", "https in capitals", "a bare host name", "any scheme"],
+)
+def test_a_bare_address_in_a_record_s_text_is_shown_as_written_and_is_no_link(
+    written: str, shown: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = copy_fixture(tmp_path / "in")
+    edit_json(folder / BATTERY, lambda d: d.update(notes=[written]))
+    notes = section(manual_of(folder, tmp_path / "out", capsys), "## Notes per component")
+    assert f"- {shown}\n" in notes + "\n"
+    assert "://" not in notes and "www." not in notes.lower()
+
+
+@pytest.mark.parametrize(
+    "mark",
+    ["\u202a", "\u202b", "\u202c", "\u202d", "\u202e", "\u2066", "\u2067", "\u2068", "\u2069",
+     "\u200e", "\u200f", "\u061c"],
+    ids=lambda mark: f"U+{ord(mark):04X}",
+)  # fmt: skip
+def test_a_mark_that_turns_the_direction_of_text_never_reaches_the_document(
+    mark: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = copy_fixture(tmp_path / "in")
+    edit_json(folder / BATTERY, lambda d: d.update(notes=[f"fit the {mark}dael der{mark} first"]))
+    manual = manual_of(folder, tmp_path / "out", capsys)
+    assert mark not in manual
+    assert "- fit the  dael der  first" in section(manual, "## Notes per component")
+
+
+@pytest.mark.parametrize(
     ("name", "change"),
     [
         ("price_sheet.json", lambda d: d["header"].update(statement=BREAKING)),

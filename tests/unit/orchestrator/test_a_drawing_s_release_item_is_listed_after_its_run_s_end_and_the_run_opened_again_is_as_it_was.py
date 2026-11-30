@@ -50,9 +50,11 @@ from physgate.orchestrator.queue import (
     raise_drawing_release,
     read_queue,
     record_decision,
+    released,
     statuses_now,
 )
 from physgate.orchestrator.queue_words import with_what_each_decision_does
+from physgate.orchestrator.stop_signals import driving
 from physgate.oslayer.probe import Present
 from physgate.state.write_account import ACCOUNT_NAME
 
@@ -345,10 +347,24 @@ def test_raising_and_deciding_write_the_queue_and_its_account_and_no_other_recor
     assert after["events.jsonl"] == before["events.jsonl"]
     assert after["ledger.jsonl"] == before["ledger.jsonl"]
     assert after[QUEUE_NAME] == before[QUEUE_NAME] + item.model_dump_json().encode() + b"\n"
-    # The account is only appended to: an intent and a completion naming the item's line.
+    # The account is only appended to: an intent and a completion naming the item's line. The
+    # decision is named in no account: whoever decides writes the decisions file.
     assert after[ACCOUNT_NAME].startswith(before[ACCOUNT_NAME])
     named = after[ACCOUNT_NAME][len(before[ACCOUNT_NAME]) :].splitlines()
     assert len(named) == 2 and all(QUEUE_NAME.encode() in line for line in named)
+
+
+def test_no_item_is_listed_while_a_command_drives_the_run(tmp_path: Path) -> None:
+    run = tmp_path / "run"
+    _over(run, act=False)
+    before = _bytes(run)
+    with driving(run), pytest.raises(QueueError, match="a command is driving the run"):
+        raise_drawing_release(run, BOUND)
+    assert _bytes(run) == before
+    # The lock is given back: the driver gone, the item is listed, and a driver starts after it.
+    item = raise_drawing_release(run, BOUND)
+    with driving(run):
+        assert [s.item_id for s in drawing_sign_offs(run)] == [item.item_id]
 
 
 # -- the run opened again ------------------------------------------------------------------------
@@ -385,6 +401,10 @@ def test_a_run_opened_again_ends_where_it_ended_with_no_incident_and_nothing_dis
     count = len(_events(run))
     assert _again(rig, act=act) == "done"
     assert not [e for e in _events(run)[count:] if isinstance(e, DecisionTaken | Incident | Halted)]
+    # The release is read the same after the run's own lines came after the item's and the
+    # decision's in its records and its account.
+    standing = {None: "open", "approve": "released", "reject": "rejected"}[decided]
+    assert released(run, "plate", SHA).standing == standing
 
 
 def test_a_run_s_own_decision_is_taken_as_before_beside_a_drawing_s(tmp_path: Path) -> None:
@@ -399,6 +419,8 @@ def test_a_run_s_own_decision_is_taken_as_before_beside_a_drawing_s(tmp_path: Pa
     count = len(_events(run))
     assert _again(rig, act=False) == "done"
     assert not [e for e in _events(run)[count:] if isinstance(e, DecisionTaken | Incident | Halted)]
+    # The run's own decision, which no account names, lies after the drawing's in one file.
+    assert released(run, "plate", SHA).released
 
 
 # -- only in a run that is over ------------------------------------------------------------------

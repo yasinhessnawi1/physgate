@@ -1,18 +1,23 @@
 """A drawing is released only by an approve in the run's queue, bound to its record's bytes.
 
-One function answers, from the queue alone: the items file, which only an orchestrator writes,
-and the decisions file. A file beside the drawing that says it is released is a copy a session
-could have written, so it is never the authority: what it says is held to the queue, and one
-that names an item the queue does not hold, or other bytes, is a mismatch and never a release.
+One function answers, from the queue alone: the items file, held to the run's write account so
+that an item line no release command listed releases nothing, and the decisions file, which is
+held to no account (the stated limit has its own row). A file beside the drawing that says it
+is released is a copy a session could have written, so it is never the authority: what it says
+is held to the queue, and one that names an item the queue does not hold, or other bytes, is a
+mismatch and never a release.
 """
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
 from loop_fakes import FakeDispatcher, Rig, plan
 
+from physgate.orchestrator.events import Incident, read_events
+from physgate.orchestrator.exceptions import RunStateError
 from physgate.orchestrator.queue import (
     DECISIONS_NAME,
     QUEUE_NAME,
@@ -22,6 +27,8 @@ from physgate.orchestrator.queue import (
     QueueResolution,
     ReleaseClaim,
     ShownItem,
+    drawing_release_item,
+    drawing_release_item_id,
     raise_drawing_release,
     read_queue,
     record_decision,
@@ -164,6 +171,92 @@ def test_a_decision_line_not_bound_to_the_item_s_own_line_releases_nothing(run: 
     assert released(run, "plate", AGAIN).standing == "not_bound"
     assert not released(run, "plate", SHA).released
     assert not released(run, "plate", AGAIN).released
+
+
+def _approve_by_hand(run: Path, item: QueueItem) -> None:
+    """An approve in the writer's form, bound to the item's own line, appended as a file is."""
+    _forge(
+        run,
+        item,
+        decision=PersonDecision(verb="approve", note=None).text(),
+        verb="approve",
+        shown_sha256=read_queue(run).digests[item.item_id],
+    )
+
+
+def _item_by_hand(run: Path) -> QueueItem:
+    """The release item exactly as the release command builds it, appended with no account line."""
+    run_id = next(iter(read_events(run / "events.jsonl"))).run_id
+    item = drawing_release_item(
+        item_id=drawing_release_item_id(run_id, BOUND),
+        run_id=run_id,
+        bound=BOUND,
+        ts="2026-11-30T12:00:00.000000Z",
+    )
+    with (run / QUEUE_NAME).open("ab") as handle:
+        handle.write(item.model_dump_json().encode() + b"\n")
+    return item
+
+
+def test_an_item_and_an_approve_appended_by_hand_release_nothing_before_or_after_a_reopening(
+    tmp_path: Path,
+) -> None:
+    run = tmp_path / "run"
+    run.mkdir()
+    rig = Rig(run, dispatcher=FakeDispatcher(trajectories=run / "sessions"))
+    loop = rig.open()
+    loop.start(plan("s1"))
+    assert loop.run().kind == "done"
+    loop.close()
+    item = _item_by_hand(run)
+    _approve_by_hand(run, item)
+    before = released(run, "plate", SHA)
+    assert (before.standing, before.released) == ("mismatch", False)
+    assert before.why.startswith("not released: item not raised by the release command")
+    # Opened again, the run finds the line no orchestrator wrote and halts on it; the question
+    # is answered as before, whatever the run wrote after the line.
+    loop = rig.open()
+    try:
+        with pytest.raises(RunStateError, match="halted for incident"):
+            loop.resume()
+    finally:
+        loop.close()
+    causes = [e.cause for e in read_events(run / "events.jsonl") if isinstance(e, Incident)]
+    assert "run_records_changed" in causes
+    after = released(run, "plate", SHA)
+    assert (after.standing, after.released) == ("mismatch", False)
+    assert after.why.startswith("not released: item not raised by the release command")
+    claim = ReleaseClaim(item_id=item.item_id, record_sha256=SHA)
+    assert not released(run, "plate", SHA, claimed=claim).released
+
+
+def test_the_stated_limit_an_approve_appended_by_hand_to_a_properly_listed_item_reads_released(
+    run: Path,
+) -> None:
+    """The limit as it is: the decisions file is held to no account, so this line is a person's.
+
+    Whoever can write the run directory's decisions file can sign. The day a decision's line is
+    held to something only the decision function writes, this row turns and is rewritten.
+    """
+    item = raise_drawing_release(run, BOUND)
+    _approve_by_hand(run, item)
+    state = released(run, "plate", SHA)
+    assert (state.standing, state.released) == ("released", True)
+    assert state.sign_off is not None and state.sign_off.decision is not None
+    assert state.sign_off.decision.resolved_by == "x"
+
+
+def test_a_run_directory_copied_elsewhere_releases_nothing_as_its_account_names_other_files(
+    run: Path, tmp_path: Path
+) -> None:
+    item = raise_drawing_release(run, BOUND)
+    _decide(run, item, "approve")
+    assert released(run, "plate", SHA).released
+    copy = tmp_path / "copy"
+    shutil.copytree(run, copy)
+    state = released(copy, "plate", SHA)
+    assert (state.standing, state.released) == ("mismatch", False)
+    assert "another file" in state.why
 
 
 def test_asking_writes_nothing(run: Path) -> None:

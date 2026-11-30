@@ -44,17 +44,27 @@ NO_CLOSEOUT = "the folder holds no close-out for it"
 #: Markdown's punctuation that a record's text must not use as markup.
 _MARKUP = re.compile(r"([\\`*_{}\[\]<>()#+!|~&])")
 #: A line break, a separator or another control character: none may reach the document from a
-#: record, or a text could end its line and start a heading or a row of its own.
-_BREAK = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+#: record, or a text could end its line and start a heading or a row of its own. The marks that
+#: turn the direction of the text after them are among them (U+061C, U+200E, U+200F, U+202A to
+#: U+202E, U+2066 to U+2069): one would show a record's text in another order than its bytes.
+_BREAK = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+#: What a viewer makes a link of with no markup around it: the separator after an address's
+#: scheme, and the prefix of a bare host name, in any case.
+_ADDRESS = re.compile(r"://|[wW]{3}\.")
+
+
+def _unlinked(found: re.Match[str]) -> str:
+    return found.group(0).replace("/", "\\/").replace(".", "\\.")
 
 
 def text(value: str) -> str:
     """``value`` as inline text on one line, shown as written and never as markup.
 
-    Each line break or other control character becomes a space, and every markup character is
-    escaped.
+    Each line break, other control character or direction mark becomes a space, every markup
+    character is escaped, and a bare address is escaped where a viewer would otherwise make a
+    link of it: it reads as written and leads nowhere.
     """
-    return _MARKUP.sub(r"\\\1", _BREAK.sub(" ", value))
+    return _ADDRESS.sub(_unlinked, _MARKUP.sub(r"\\\1", _BREAK.sub(" ", value)))
 
 
 def _row(*cells: str) -> str:
