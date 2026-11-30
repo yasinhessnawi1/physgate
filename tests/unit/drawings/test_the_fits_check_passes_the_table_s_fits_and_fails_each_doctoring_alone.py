@@ -288,6 +288,27 @@ def test_a_missing_declaration_fails_the_line_and_raises_nothing(drawing: Drawin
     assert "plate.fits.json" in message
 
 
+def test_a_role_that_declares_no_hole_passes_holes_with_no_tag_and_no_fit(
+    drawing: Drawing,
+) -> None:
+    drawing.declare(lambda d: d.update(holes=[]))
+
+    def untag(holes: list[dict[str, Any]]) -> None:
+        for held in holes:
+            held.update(tag=None, fit=None)
+
+    drawing.holes(untag)
+    drawing.record(lambda r: r.update(fit_table=None))
+    verdict, message = drawing.fits_line()
+    assert verdict == "passes", message
+    drawing.holes(lambda holes: holes[0].update(tag="sliding"))
+    verdict, message = drawing.fits_line()
+    assert verdict == "fails"
+    assert (
+        "hole h1 carries the tag sliding and the fit None, and the role declared nothing" in message
+    )
+
+
 def test_a_drawing_with_no_holes_and_no_table_passes_without_a_declaration(
     drawing: Drawing,
 ) -> None:
@@ -327,7 +348,7 @@ def test_the_role_s_declaration_is_read_with_each_hole_s_tag(drawing: Drawing) -
         (lambda d: d["holes"][0].update(diameter={"value": 0.0, "unit": "mm"}), "value"),
         (lambda d: d["holes"][0].update(hole="bolt-a"), "holes.0.hole"),
         (lambda d: d["holes"].append(d["holes"][0]), "declared more than once"),
-        (lambda d: d.update(holes=[]), "holes"),
+        (lambda d: d.update(holes={}), "holes"),
         (lambda d: d.update(kind="fits"), "kind"),
         (lambda d: d.update(note="x"), "note"),
     ],

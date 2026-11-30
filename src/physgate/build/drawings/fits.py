@@ -569,7 +569,9 @@ class PartFits(_Frozen):
     kind: Literal["part_fits"]
     schema_: Literal[1] = Field(alias="schema")
     part: PartName
-    holes: Annotated[tuple[HoleTag, ...], Field(min_length=1)]
+    #: Empty when the role declares no hole of the part to have a function a fit serves: its
+    #: holes then carry no tag and no fit, and the file says so rather than being left out.
+    holes: tuple[HoleTag, ...]
 
     @model_validator(mode="after")
     def _one_tag_per_hole(self) -> PartFits:
