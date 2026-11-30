@@ -341,6 +341,22 @@ def test_a_part_that_is_gone_or_cannot_be_read_is_never_said_to_be_current_and_t
     assert os.path.realpath(run_dir.parent.parent) not in shown["stale"]["reason"]
 
 
+def test_a_module_s_folder_that_cannot_be_listed_is_a_reason_and_never_an_error(
+    run_dir: Path, live: Live
+) -> None:
+    module = _part_now(run_dir).parent
+    module.chmod(0o000)
+    try:
+        status, _, body = _get(live, f"{BASE}/{PART}")
+        listed = _get(live, BASE)[0]
+    finally:
+        module.chmod(0o755)
+    assert (status, listed) == (200, 200), body[:300]
+    shown = json.loads(body)
+    assert (shown["stale"]["state"], shown["checks"]) == ("unknown", None)
+    assert shown["stale"]["reason"] == "the run's parts could not be read: Permission denied"
+
+
 def test_a_part_two_merged_modules_hold_is_not_known_and_the_reason_is_said(
     tmp_path: Path,
 ) -> None:

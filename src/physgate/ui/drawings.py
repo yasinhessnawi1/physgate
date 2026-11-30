@@ -369,6 +369,10 @@ def _parts_now(context: Context, run_dir: Path) -> RunParts | str:
         return read_run(run_dir)
     except (DrawingRefusedError, RunError) as exc:
         return f"the run's parts could not be read: {exc}"
+    except OSError as exc:
+        # A module's folder that cannot be listed: said by the system's own word for it, which
+        # names no path.
+        return f"the run's parts could not be read: {exc.strerror}"
 
 
 def _part_now(parts: RunParts | str, part: str) -> tuple[str | None, str]:
