@@ -22,6 +22,7 @@ with. This module holds the file to the digest it is given; it does not read a r
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from collections.abc import Sequence
@@ -85,13 +86,16 @@ def parse_setting(text: str) -> Requested:
         msg = f"a change is NAME=VALUE or NAME=VALUE[UNIT], and {text[:80]!r} is not"
         raise WhatIfRefusedError(NOT_A_CHANGE, msg)
     spelt = matched.group("value").strip()
-    value: float | int
+    value: float | int | None = None
     if _INTEGER.fullmatch(spelt):
         value = int(spelt)
-    elif _DECIMAL.fullmatch(spelt):
+    elif _DECIMAL.fullmatch(spelt) and math.isfinite(float(spelt)):
         value = float(spelt)
-    else:
-        msg = f"the value of {matched.group('name')} is a decimal number, and {spelt[:40]!r} is not"
+    if value is None:
+        msg = (
+            f"the value of {matched.group('name')} is a finite decimal number, "
+            f"and {spelt[:40]!r} is not"
+        )
         raise WhatIfRefusedError(NOT_A_CHANGE, msg, name=matched.group("name"))
     unit = matched.group("unit")
     return Requested(matched.group("name"), value, None if unit is None else unit.strip())

@@ -12,11 +12,15 @@ Each curve is a fixture's, labelled as such in its title: nothing here is a resu
 
 from __future__ import annotations
 
+import copy
 import hashlib
+import json
+import math
 import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import physgate.series.writer as writer_module
 
@@ -43,7 +47,7 @@ zeta = c / (2.0 * math.sqrt(k * m))
 wd = wn * math.sqrt(1.0 - zeta * zeta)
 times = [0.004 * i for i in range(1001)]
 xs = [
-    1000.0 * force / k * (1.0 - math.exp(-zeta * wn * t)
+    {curve_scale!r} * 1000.0 * force / k * (1.0 - math.exp(-zeta * wn * t)
         * (math.cos(wd * t) + zeta / math.sqrt(1.0 - zeta * zeta) * math.sin(wd * t)))
     for t in times
 ]
@@ -113,10 +117,20 @@ series_writer.record(
 )
 
 
-def spring_script(**changed: float) -> str:
-    """The spring fixture's script, with any of its four parameters changed."""
-    given = {"mass": MASS, "damping": DAMPING, "stiffness": STIFFNESS, "force": FORCE} | changed
-    return SPRING_SCRIPT.format(**given)
+def spring_script(*, curve_scale: float = 1.0, curve_mass: float | None = None) -> str:
+    """The spring fixture's script.
+
+    ``curve_scale`` multiplies the recorded curve and ``curve_mass`` computes it for another
+    mass, while the inputs recorded stay the fixture's: a record whose curve is not its inputs'.
+    """
+    script = SPRING_SCRIPT.format(
+        mass=MASS if curve_mass is None else curve_mass,
+        damping=DAMPING,
+        stiffness=STIFFNESS,
+        force=FORCE,
+        curve_scale=curve_scale,
+    )
+    return script.replace('"denominator_s2": (m, "kg")', f'"denominator_s2": ({MASS!r}, "kg")')
 
 
 def loop_script(gain: float = GAIN) -> str:
@@ -128,8 +142,6 @@ def spring_displacement_mm(
     t: float, *, mass: float = MASS, damping: float = DAMPING, stiffness: float = STIFFNESS
 ) -> float:
     """The closed form the spring fixture records, for the tests' own expectations."""
-    import math
-
     wn = math.sqrt(stiffness / mass)
     zeta = damping / (2.0 * math.sqrt(stiffness * mass))
     wd = wn * math.sqrt(1.0 - zeta * zeta)
@@ -162,7 +174,56 @@ def recorded(root: Path, script: str, record_id: str) -> tuple[Path, str]:
     )
     assert done.returncode == 0, done.stderr
     data = (base / ".physgate" / "series" / f"{record_id}.json").read_bytes()
+    return seal(root, f"{record_id}.json", data)
+
+
+def seal(root: Path, name: str, data: bytes) -> tuple[Path, str]:
+    """``data`` written where a sealed record would lie under ``root``; its path and sha256."""
     sealed = Path(os.path.realpath(root)) / "sealed"
     sealed.mkdir(exist_ok=True)
-    (sealed / f"{record_id}.json").write_bytes(data)
-    return sealed / f"{record_id}.json", hashlib.sha256(data).hexdigest()
+    (sealed / name).write_bytes(data)
+    return sealed / name, hashlib.sha256(data).hexdigest()
+
+
+#: The times of the first-order fixture, and its time constant, in seconds.
+LAG_TIMES = (0.0, 0.25, 0.5, 1.0, 2.0, 4.0)
+LAG = 0.5
+
+
+def lag_record(**overrides: Any) -> dict[str, Any]:  # noqa: ANN401 - a record as JSON
+    """A first-order lag's unit step as a record, its curve the closed form ``1 - exp(-t/T)``.
+
+    Made as JSON here, not through the writer: it serves the rows on what is refused and on a
+    record's shape. ``overrides`` replace top-level fields.
+    """
+    record: dict[str, Any] = {
+        "format": "series.v1",
+        "id": "lag_step",
+        "title": "Fixture first-order lag, unit step, closed form; not a design's result",
+        "group": "step",
+        "axis": "time",
+        "x": {"name": "time", "unit": "s", "values": list(LAG_TIMES)},
+        "traces": [
+            {
+                "name": "voltage",
+                "unit": "V",
+                "values": [1.0 - math.exp(-t / LAG) for t in LAG_TIMES],
+            }
+        ],
+        "inputs": {
+            "seed": {"value": 7, "unit": "dimensionless"},
+            "step": {"value": 1.0, "unit": "V"},
+            "numerator_s0": {"value": 1, "unit": "dimensionless"},
+            "denominator_s0": {"value": 1, "unit": "dimensionless"},
+            "denominator_s1": {"value": LAG, "unit": "s"},
+        },
+        "producer": {"script": {"path": "modules/control/sim.py", "sha256": "0" * 64}},
+    }
+    record.update(copy.deepcopy(overrides))
+    return record
+
+
+def sealed_lag(root: Path, **overrides: Any) -> tuple[Path, str]:  # noqa: ANN401 - a record as JSON
+    """The lag fixture, with ``overrides``, where a sealed record would lie; its sha256."""
+    record = lag_record(**overrides)
+    return seal(root, f"{record['id']}.json", json.dumps(record).encode())

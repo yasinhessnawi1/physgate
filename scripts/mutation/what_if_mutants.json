@@ -1,0 +1,325 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/whatif/models.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_run_only_where_the_model_reproduces_the_recorded_series.py",
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/test_the_same_what_if_twice_is_the_same_bytes_and_every_number_has_its_unit.py",
+   "tests/unit/whatif/test_a_what_if_is_always_labelled_and_is_never_read_as_a_record_of_the_run.py",
+   "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
+   "tests/unit/whatif/test_the_what_if_package_asks_no_model_starts_no_process_and_writes_in_one_place.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "base_case_never_refused",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "        if largest > TOLERANCE * scale:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_run_only_where_the_model_reproduces_the_recorded_series.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "tolerance_a_thousand_times_wider",
+  "file": "src/physgate/whatif/models.py",
+  "old": "TOLERANCE: Final = 1e-6\n",
+  "new": "TOLERANCE: Final = 1e-3\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_run_only_where_the_model_reproduces_the_recorded_series.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "what_if_run_on_the_recorded_inputs",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "    computed = model.run(record, inputs)\n",
+  "new": "    computed = model.run(record, record.inputs)\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_run_only_where_the_model_reproduces_the_recorded_series.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "solver_cut_to_one_stage",
+  "file": "src/physgate/whatif/models.py",
+  "old": "                x + h / 6 * (p + 2 * q + 2 * r + s)\n",
+  "new": "                x + h * p + 0 * (q + r + s)\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_run_only_where_the_model_reproduces_the_recorded_series.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "numerator_not_brought_to_the_trace_s_unit",
+  "file": "src/physgate/whatif/models.py",
+  "old": "            scaled = _quantity(name, inputs[name]) * per_step\n",
+  "new": "            scaled = _quantity(name, inputs[name])\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_run_only_where_the_model_reproduces_the_recorded_series.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "digest_not_held_to_its_form",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "    if not _SHA256.fullmatch(sha256):\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "no_change_admitted",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "    if not requested:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_change_made_twice_admitted",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "        if asked.name in found:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "an_input_the_model_does_not_read_changed",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "        if asked.name not in readable:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_change_that_changes_nothing_admitted",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "        if in_old_unit.magnitude == units.exact(old.value):\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_non_finite_value_admitted",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "    elif _DECIMAL.fullmatch(spelt) and math.isfinite(float(spelt)):\n",
+  "new": "    elif _DECIMAL.fullmatch(spelt):\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "leading_coefficient_of_zero_admitted",
+  "file": "src/physgate/whatif/models.py",
+  "old": "        if abs(a[n]) < MIN_LEADING:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "magnitude_unbounded",
+  "file": "src/physgate/whatif/models.py",
+  "old": "            if not math.isfinite(value) or abs(value) > MAX_MAGNITUDE:\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "step_bound_raised",
+  "file": "src/physgate/whatif/models.py",
+  "old": "MAX_SUBSTEPS: Final = 2_000_000\n",
+  "new": "MAX_SUBSTEPS: Final = 2_200_000\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "response_unbounded",
+  "file": "src/physgate/whatif/models.py",
+  "old": "        if not math.isfinite(value) or abs(value) > MAX_RESPONSE:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_frequency_axis_taken_for_time",
+  "file": "src/physgate/whatif/models.py",
+  "old": "        if record.axis != \"time\":\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_second_trace_passed_over",
+  "file": "src/physgate/whatif/models.py",
+  "old": "        if len(record.traces) != 1:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_gap_in_the_coefficients_passed_over",
+  "file": "src/physgate/whatif/models.py",
+  "old": "            if powers != set(range(max(powers) + 1)):\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "changes_listed_in_the_order_given",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "    return tuple(found[name] for name in sorted(found))\n",
+  "new": "    return tuple(found[name] for name in found)\n",
+  "tests": [
+   "tests/unit/whatif/test_the_same_what_if_twice_is_the_same_bytes_and_every_number_has_its_unit.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "any_spelling_of_a_what_if_admitted",
+  "file": "src/physgate/whatif/record.py",
+  "old": "    if render(found) != data:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_always_labelled_and_is_never_read_as_a_record_of_the_run.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_run_directory_written_into",
+  "file": "src/physgate/whatif/place.py",
+  "old": "    if (directory / RUN_LOG).exists():\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_run_s_worktree_written_into",
+  "file": "src/physgate/whatif/place.py",
+  "old": "    if (directory / SESSION_DIRECTORY).exists():\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_graph_s_store_written_into",
+  "file": "src/physgate/whatif/place.py",
+  "old": "    if (directory / STORE_NODES).is_dir() and (directory / GIT).exists():\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "only_out_itself_looked_at",
+  "file": "src/physgate/whatif/place.py",
+  "old": "    for directory in (real, *real.parents):\n",
+  "new": "    for directory in (real,):\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "out_that_is_a_link_followed",
+  "file": "src/physgate/whatif/place.py",
+  "old": "    if out.is_symlink():\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_link_at_the_file_s_name_replaced",
+  "file": "src/physgate/whatif/place.py",
+  "old": "    if target.is_symlink():\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_place_judged_after_the_read",
+  "file": "src/physgate/whatif/cli.py",
+  "old": "        require_place(out)\n",
+  "new": "        pass\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_process_library_imported",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "import math\nimport os\nimport re\n",
+  "new": "import math\nimport os\nimport re\nimport subprocess  # noqa: F401\n",
+  "tests": [
+   "tests/unit/whatif/test_the_what_if_package_asks_no_model_starts_no_process_and_writes_in_one_place.py"
+  ],
+  "data": []
+ }
+]

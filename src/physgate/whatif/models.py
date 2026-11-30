@@ -25,26 +25,30 @@ refused by name.
 **Its domain.** Every coefficient, counted in those units, and the step at most
 :data:`MAX_MAGNITUDE` in size; the leading denominator coefficient at least :data:`MIN_LEADING`
 in size (zero is another system, of a lower order); no more than :data:`MAX_SUBSTEPS` solver
-steps over the recorded axis; a response that stays within :data:`MAX_RESPONSE`. An unstable system is inside
-the domain while its response stays there.
+steps over the recorded axis; a response that stays within :data:`MAX_RESPONSE`. An unstable
+system is inside the domain while its response stays there.
 
 **Its solver, ``rk4_fixed_substeps.v1``.** The system in controllable canonical form, divided
 through by the leading coefficient, integrated by the classical fourth-order Runge-Kutta
 method. Each recorded interval is cut into equal substeps, the fewest for which the substep
 times ``1 + max |a_k / a_n|`` (Cauchy's bound on the size of every pole) is at most
 :data:`SUBSTEP_BOUND`. It uses addition, subtraction, multiplication and division of doubles
-only, in one fixed order, so the same inputs give the same bytes wherever IEEE doubles do; no
-function of a maths library takes part.
+only, in one fixed order, so the same inputs give the same bytes wherever IEEE doubles do: no
+exponential, root or trigonometric function of a maths library takes part. Its error grows
+with what is recorded: about ``SUBSTEP_BOUND**4 / 120`` (1.3e-9) for each unit of a pole's size
+times the time recorded, where the response does not decay. So a long record of a lightly
+damped or growing response can lie past the tolerance below, and is then refused at its base
+case rather than run.
 
 **The tolerance a base case is held to.** :data:`TOLERANCE`, 1e-6 of the trace's largest
 magnitude (the larger of the recorded and the recomputed), on every sample. It is relative to
 the trace's scale and not to each sample, since a ratio per sample fails wherever the trace
 crosses zero. Measured: against the closed form of an underdamped second-order system the
-solver's largest difference is 2.4e-11 of the scale, and against an independent fixed-step
-integration of a third-order loop 1.2e-11 (one run each, the fixtures of this package's rows,
-which hold both below 1e-9), so 1e-6 leaves the solver more than three orders of margin and is three orders below the three significant
-figures a reported value is held to its record with. A record made by a coarser integration
-than that is refused, not matched loosely.
+solver's largest difference is 9.2e-13 of the scale, and against an independent fixed-step
+integration of a third-order loop 1.2e-13 (one run each, the fixtures of this package's rows,
+which hold both below 1e-9), so 1e-6 leaves the solver more than three orders of margin and
+is three orders below the three significant figures a reported value is held to its record
+with. A record made by a coarser integration than that is refused, not matched loosely.
 """
 
 from __future__ import annotations
@@ -75,9 +79,9 @@ MAX_MAGNITUDE: Final = 1e12
 #: The smallest size of the leading denominator coefficient, in the model's units.
 MIN_LEADING: Final = 1e-12
 #: The largest substep, as a fraction of the reciprocal of the bound on the poles.
-SUBSTEP_BOUND: Final = 0.05
+SUBSTEP_BOUND: Final = 0.02
 #: The most solver steps one run may take over the whole recorded axis.
-MAX_SUBSTEPS: Final = 500_000
+MAX_SUBSTEPS: Final = 2_000_000
 #: The largest size a response may reach.
 MAX_RESPONSE: Final = 1e150
 
@@ -265,7 +269,7 @@ class TransferFunctionStep:
 
 def _step_response(system: _System) -> tuple[float, ...]:
     """The response at each time, by the solver the module describes."""
-    alpha, beta, u = system.alpha, system.beta, system.step
+    alpha, beta, u, times = system.alpha, system.beta, system.step, system.times
     n = len(alpha)
     pole_bound = 1.0 + max(abs(value) for value in alpha)
     read = tuple(beta[k] - alpha[k] * beta[n] for k in range(n))
@@ -286,19 +290,17 @@ def _step_response(system: _System) -> tuple[float, ...]:
             raise WhatIfRefusedError(OUTSIDE_THE_DOMAIN, msg)
         return value
 
+    intervals = [later - earlier for earlier, later in zip(times, times[1:], strict=False)]
+    cuts_of = [max(1, math.ceil(interval * pole_bound / SUBSTEP_BOUND)) for interval in intervals]
+    if sum(cuts_of) > MAX_SUBSTEPS:
+        msg = (
+            f"the run needs more than {MAX_SUBSTEPS} solver steps over the recorded axis "
+            f"({sum(cuts_of)}): its poles are too fast for the length recorded"
+        )
+        raise WhatIfRefusedError(OUTSIDE_THE_DOMAIN, msg)
     state = [0.0] * n
     found = [output(state)]
-    taken = 0
-    for earlier, later in zip(system.times, system.times[1:], strict=False):
-        interval = later - earlier
-        cuts = max(1, math.ceil(interval * pole_bound / SUBSTEP_BOUND))
-        taken += cuts
-        if taken > MAX_SUBSTEPS:
-            msg = (
-                f"the run needs more than {MAX_SUBSTEPS} solver steps over the recorded axis: "
-                "its poles are too fast for the length recorded"
-            )
-            raise WhatIfRefusedError(OUTSIDE_THE_DOMAIN, msg)
+    for interval, cuts in zip(intervals, cuts_of, strict=True):
         h = interval / cuts
         for _ in range(cuts):
             k1 = rate(state)

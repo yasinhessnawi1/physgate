@@ -131,7 +131,9 @@ class WhatIf(_Frozen):
             if change.old == change.new:
                 msg = f"the changed parameter {change.name!r} is as it was"
                 raise ValueError(msg)
-            if self.inputs.get(change.name) != change.new:
+            ran = self.inputs.get(change.name)
+            # As written, not as compared: 2 and 2.0 are equal numbers and two spellings.
+            if ran is None or ran.model_dump_json() != change.new.model_dump_json():
                 msg = f"the inputs do not hold the changed parameter {change.name!r} as changed"
                 raise ValueError(msg)
         values = self.x.values
