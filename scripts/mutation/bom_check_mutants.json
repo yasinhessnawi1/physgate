@@ -669,6 +669,45 @@
     ]
   },
   {
+    "name": "an_unknown_flag_printed_as_not_raised",
+    "file": "src/physgate/build/bom/cli.py",
+    "old": "    return \"-\" if flag == \"not flagged\" else flag.upper()",
+    "new": "    return \"-\" if flag != \"flagged\" else flag.upper()",
+    "tests": [
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "the_rule_left_out_under_the_table",
+    "file": "src/physgate/build/bom/cli.py",
+    "old": "        out.append(BORDER_RULE + \".\")\n",
+    "new": "",
+    "tests": [
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "no_customs_flag_read_as_no_duty",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "    \"no customs flag is not a statement that nothing happens at the border, nor that no duty is \"\n",
+    "new": "    \"no customs flag is not a statement that nothing happens at the border, and no duty is \"\n",
+    "tests": [
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
     "name": "baseline_last",
     "file": "src/physgate/build/bom/check.py",
     "old": "",

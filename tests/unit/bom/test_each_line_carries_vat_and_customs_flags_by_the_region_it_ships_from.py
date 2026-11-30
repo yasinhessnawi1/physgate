@@ -32,6 +32,7 @@ from pydantic import ValidationError
 
 from physgate.build.bom.check import (
     BORDER_FLAGS,
+    BORDER_RULE,
     UNKNOWN_REGION,
     Border,
     LineResult,
@@ -215,17 +216,26 @@ def test_the_table_shows_where_the_part_ships_from_and_its_flags(
         "  import VAT: flagged; customs: flagged "
         "(duty may apply; the rate depends on the goods and origin)"
     ) in out
-    assert "No customs flag is not a statement that nothing happens at the border" in out
+    assert BORDER_RULE + "." in out  # the rule itself is printed under the table
     status, out = _command(capsys, tmp_path, region("eea"))
     row = next(one for one in out.splitlines() if one.startswith(NODE + " "))
     assert status == 0
     assert "EEA*" in row and "non-EEA" not in row and row.count("FLAGGED") == 1
     assert "  import VAT: flagged; customs: not flagged" in out
+    # A line without a customs flag never reads as one that owes no duty.
+    assert "No customs flag is not a statement that nothing happens at the border, nor" in out
+    assert "whether duty applies is set by the goods and their origin" in " ".join(out.split())
     status, out = _command(capsys, tmp_path, region("norway"))
     row = next(one for one in out.splitlines() if one.startswith(NODE + " "))
     assert status == 0
     assert "Norway*" in row and "FLAGGED" not in row
     assert "  import VAT: not flagged; customs: not flagged" in out
+    status, out = _command(capsys, tmp_path, {})
+    row = next(one for one in out.splitlines() if one.startswith(NODE + " "))
+    assert status == 3
+    # Unknown is shown as unknown in every column, never as the "-" of a flag not raised.
+    assert row.split()[-4:] == ["UNKNOWN", "UNKNOWN", "UNKNOWN", "INCOMPLETE"]
+    assert "  import VAT: unknown; customs: unknown" in out
 
 
 def test_the_help_states_the_rule_its_source_and_what_no_flag_does_not_say(
@@ -239,10 +249,17 @@ def test_the_help_states_the_rule_its_source_and_what_no_flag_does_not_say(
         "Import VAT is flagged on every line shipped from outside Norway, the EEA included" in out
     )
     assert "free trade agreements do not apply to VAT" in out
-    assert "toll.no/en/corporate/import/import-guide-for-beginners, read 2026-11-30" in out
+    # The help wraps at a hyphen, so the address is looked for with the spaces taken out.
+    compact = "".join(out.split())
+    assert "toll.no/en/corporate/import/import-guide-for-beginners,read2026-11-30" in compact
     assert "Customs is flagged on every line shipped from outside the EEA" in out
     assert "duty may apply; the rate depends on the goods and origin" in out
     assert "ARCH-120" in out
     assert "A line from Norway gets neither" in out
+    assert "norway is mainland Norway (Svalbard, Jan Mayen and the Norwegian dependencies" in out
+    assert "eea is the 27 EU countries, Iceland and Liechtenstein" in out
+    assert "Switzerland and the United Kingdom included" in out
+    assert "nor that no duty is due" in out
+    assert "duty falls mainly on textiles and foodstuffs" in out
     assert "region not stated or unknown gets both as unknown and the line is not passed" in out
     assert "no rate or amount is applied" in out

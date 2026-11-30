@@ -123,10 +123,19 @@ class LeadTime(_Frozen):
         return Fraction(self.value) * DAYS_PER_UNIT[self.unit]
 
 
-#: Where a part is shipped from to the buyer in Norway: Norway itself, another country of the
-#: European Economic Area, a country outside it, or not known. It is the seller's dispatch, not the
-#: country the part was made in. Norway is kept apart from the rest of the EEA so a later rule can
-#: treat the two differently without a new schema.
+#: Where a part is shipped from to the buyer in Norway, or not known. It is the seller's dispatch,
+#: not the country the part was made in. The words:
+#:
+#: - ``norway``: mainland Norway, the Norwegian customs territory. Svalbard, Jan Mayen and the
+#:   Norwegian dependencies are not: Norwegian Customs treats them as overseas for customs purposes
+#:   (toll.no/en/corporate/import/import-guide-for-beginners, read 2026-11-30), so a part sent from
+#:   them is ``non_eea``;
+#: - ``eea``: another country of the European Economic Area, that is the 27 EU countries, Iceland
+#:   and Liechtenstein;
+#: - ``non_eea``: any other place, Switzerland and the United Kingdom included;
+#: - ``unknown``: not known.
+#:
+#: Norway is kept apart from the rest of the EEA because the two carry different flags.
 RegionName = Literal["norway", "eea", "non_eea", "unknown"]
 
 

@@ -35,8 +35,10 @@ part's dispatch. Two flags, each with its source:
 A line shipped from Norway gets neither. A line whose region is not stated, or stated as unknown,
 has both flags unknown, and its region rule is not judged, so the line is never passed. A flag is
 recorded, not priced: no rate, amount or threshold is applied, and a flag neither fails nor passes
-a line. No customs flag is not a statement that nothing happens at the border: Norwegian Customs
-states that, as a rule, all goods are declared to it on import (same guide).
+a line. No customs flag is not a statement that nothing happens at the border, nor that no duty
+is due: Norwegian Customs states that, as a rule, all goods are declared to it on import, that most
+goods are free of customs duty, and that duty falls mainly on textiles and foodstuffs (same guide).
+Whether duty applies is set by the goods and their origin, not by where the part ships from.
 
 **The verdict** of a line is ``fails`` if any rule judged fails; else ``incomplete`` if the line
 is not found, a fact is missing, or a rule is not judged; else ``passes``.
@@ -85,7 +87,10 @@ DUTY_MAY_APPLY = "duty may apply; the rate depends on the goods and origin"
 
 #: The rule and its sources, as the help and the output state it.
 BORDER_RULE = (
-    "Import VAT and customs flags, for a buyer in Norway, by the region the part ships from. "
+    "Import VAT and customs flags, for a buyer in Norway, by the region the part ships from: "
+    "norway is mainland Norway (Svalbard, Jan Mayen and the Norwegian dependencies count as "
+    "non_eea, being overseas for customs purposes); eea is the 27 EU countries, Iceland and "
+    "Liechtenstein; non_eea is any other place, Switzerland and the United Kingdom included. "
     "Import VAT is flagged on every line shipped from outside Norway, the EEA included: Norwegian "
     "Customs states that VAT is generally reported or paid on all goods imported into Norway and "
     "that free trade agreements do not apply to VAT "
@@ -99,8 +104,11 @@ BORDER_RULE = (
 
 #: What a line without a customs flag does not say, and the source that says why.
 NO_CUSTOMS_FLAG_MEANS = (
-    "no customs flag is not a statement that nothing happens at the border: Norwegian Customs "
-    "states that, as a rule, all goods are declared to it on import (same guide)"
+    "no customs flag is not a statement that nothing happens at the border, nor that no duty is "
+    "due: Norwegian Customs states that, as a rule, all goods are declared to it on import, that "
+    "most goods are free of customs duty and that duty falls mainly on textiles and foodstuffs "
+    "(same guide); whether duty applies is set by the goods and their origin, not by where the "
+    "part ships from"
 )
 
 NOT_FOUND = "not found in the sheet"
@@ -113,7 +121,7 @@ UNKNOWN_REGION = (
 
 #: What each region's flags are said as.
 _REGION_SAID: dict[RegionName, str] = {
-    "norway": "ships from Norway: not an import, neither import VAT nor customs flagged",
+    "norway": "ships from mainland Norway: not an import, neither import VAT nor customs flagged",
     "eea": "ships from the EEA outside Norway: import VAT flagged, customs not flagged",
     "non_eea": (
         f"ships from outside the EEA: import VAT flagged, customs flagged ({DUTY_MAY_APPLY})"
