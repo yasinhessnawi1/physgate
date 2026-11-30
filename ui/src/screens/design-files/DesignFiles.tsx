@@ -87,7 +87,7 @@ function Count({ n }: { readonly n: number }) {
 /** How a file stands against its record: only a match reads as the recorded file. */
 function Standing({ state }: { readonly state: string }) {
   if (state === "matches") return <State icon="circle-dot">{standingWords(state)}</State>;
-  if (state === "changed")
+  if (state === "changed" || state === "conflict")
     return (
       <State icon="git-compare" strong>
         {standingWords(state)}

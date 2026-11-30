@@ -49,7 +49,7 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -78,15 +78,20 @@ IMAGE_SUFFIX = ".svg"
 #: The time the circuit helper stamps on a report and a netlist, so a text export repeats. A test
 #: holds it to the helper's own constant.
 FIXED_DATE = "2000-01-01T00:00:00"
-#: The media type an image of a schematic is served as, and no other.
-SVG_TYPE = "image/svg+xml"
+#: The media type an image of a schematic is served as, and no other: its text is UTF-8, said so
+#: that a browser cannot choose another reading of the bytes.
+SVG_TYPE = "image/svg+xml; charset=utf-8"
 
 #: The most of each file that is read; a longer one is not read at all.
 MAX_RECORD_BYTES = 1 << 20
 MAX_REPORT_BYTES = 2_000_000
 MAX_NETLIST_BYTES = 4 << 20
 MAX_PARTS_BYTES = 1 << 20
-MAX_SVG_BYTES = 8 << 20
+#: An image is parsed whole to be judged, on every request that shows it, and a parsed tree costs
+#: many times its file in memory (8 MiB of nested or empty groups took about half a gigabyte).
+#: Half a mebibyte of either costs 21 to 28 MB and under a tenth of a second (measured), and is
+#: several times a schematic's real image (100 to 150 kB).
+MAX_SVG_BYTES = 512 << 10
 #: The most of a file that is hashed to say whether it is the one its record names.
 MAX_FILE_BYTES = 256 << 20
 #: The most entries of one folder that are looked at, and of each list that is sent.
@@ -96,6 +101,8 @@ MAX_NETS = 2000
 MAX_CONNECTIONS = 4000
 MAX_ROWS = 2000
 MAX_COLUMNS = 32
+#: The most claims of one file by the module's records that are sent.
+MAX_CLAIMS = 8
 #: The most of one text of a report, a netlist or a parts list that is sent.
 MAX_TEXT = 200
 #: How deep a result record's values and a netlist's lists may nest.
@@ -179,6 +186,9 @@ SVG_ATTRIBUTES = frozenset(
         "text-anchor",
     }
 )
+#: A markup declaration that is no comment: a document type, an entity, an attribute list, a
+#: marked section. A plain drawing holds none.
+_DECLARATION = re.compile(rb"<!(?!--)")
 _DATA_ATTRIBUTE = re.compile(r"^data-[a-z][a-z0-9-]{0,31}$")
 #: What a style sheet that only styles never holds: an at-rule, an escape, or a function.
 _STYLE_REFUSED = ("@", "\\", "(")
@@ -204,17 +214,26 @@ class _NotReadError(Exception):
 def _not_for_a_parser(data: bytes) -> str | None:
     """Why ``data`` is not handed to an XML parser at all, or ``None`` when it may be.
 
-    Held before any parse: a declaration that names another encoding makes a parser load a codec,
-    and a document type makes it expand entities.
+    Held before any parse. A parser finds a file's encoding by itself, from a byte-order mark or
+    from the pattern of its first bytes, so a file in a two- or four-byte encoding would be read
+    as something other than the text judged here: any NUL byte and any byte-order mark but
+    UTF-8's refuses the file. A declaration that names another encoding makes a parser load a
+    codec, and a document type makes it expand entities: no declaration (``<!``) but a comment
+    passes.
     """
+    if b"\x00" in data:
+        return "it holds a NUL byte, so it is not plain UTF-8 text"
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return "it opens with a byte-order mark that is not UTF-8's"
     try:
-        text = data.decode("utf-8")
+        data.decode("utf-8")
     except UnicodeDecodeError:
         return "it is not UTF-8 text"
-    body = data[len(_XML_DECLARATION) :] if data.startswith(_XML_DECLARATION) else data
+    body = data.removeprefix(b"\xef\xbb\xbf")
+    body = body[len(_XML_DECLARATION) :] if body.startswith(_XML_DECLARATION) else body
     if b"<?" in body:
         return "it holds a processing instruction or an XML declaration that is not plain"
-    if "<!DOCTYPE" in text or "<!ENTITY" in text:
+    if _DECLARATION.search(body) is not None:
         return "it declares a document type or an entity"
     return None
 
@@ -452,14 +471,14 @@ def _quantities(found: object, where: str, depth: int = 0) -> list[dict[str, Any
             msg = f"{where} is not a finite number, or lists of them"
             raise _NotReadError(msg)
         notes = {
-            str(key): _cut(note)
+            _cut(key): _cut(note)
             for key, note in found.items()
             if key not in ("value", "unit") and isinstance(note, str)
         }
         return [{"name": where, "value": value, "unit": _cut(unit), "notes": notes}]
     listed: list[dict[str, Any]] = []
     for name in sorted(found):
-        inner = f"{where}.{name}" if where else str(name)
+        inner = _cut(f"{where}.{name}" if where else name)
         listed += _quantities(found[name], inner, depth + 1)
     return listed
 
@@ -473,13 +492,18 @@ def _finite(value: object, depth: int) -> bool:
     return value == value and value not in (float("inf"), float("-inf"))  # noqa: PLR0124
 
 
-def _recorded(module: _Module) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
+def _recorded(
+    module: _Module,
+) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
     """What the module's result records name, by file; and each part's record as read.
 
     Every result record at the top of the module is read. A record's ``exports`` and a rules
     check's ``report`` name files by size and sha256; a record of kind ``geometry`` is a part.
+    A file is given every claim made of it, in the records' order: two records may name one
+    file, and whether they agree is the file's own line to say. A name is sent cut to
+    :data:`MAX_TEXT` and printable, as every text of a file a run produced is.
     """
-    named: dict[str, dict[str, Any]] = {}
+    named: dict[str, list[dict[str, Any]]] = {}
     parts: list[dict[str, Any]] = []
     for name in module.listing():
         matched = _RESULT_FILE.fullmatch(name)
@@ -505,10 +529,15 @@ def _recorded(module: _Module) -> tuple[dict[str, dict[str, Any]], list[dict[str
             entry = _entry(raw)
             if entry is None:
                 continue
-            mine.append(entry[0])
-            named.setdefault(entry[0], {**entry[1], "by": name})
+            mine.append(_cut(entry[0]))
+            named.setdefault(_cut(entry[0]), []).append({**entry[1], "by": name})
         if record.get("kind") == "geometry":
-            parts.append(_part(module, matched.group(1), name, record, data, mine))
+            stem = matched.group(1)
+            try:
+                parts.append(_part(module, stem, name, record, data, mine))
+            except _SHAPE_ERRORS as exc:
+                why = f"the record is not of the shape this view reads ({type(exc).__name__})"
+                parts.append({"part": stem, "state": "refused", "reason": why, "record_file": name})
     return named, parts
 
 
@@ -575,13 +604,19 @@ def _drawn(module: _Module, part: str) -> bool:
 # -- every file, and whether it is the one a record names ----------------------------------------
 
 
-def _file_row(module: _Module, name: str, recorded: Mapping[str, Any] | None) -> dict[str, Any]:
-    """One file of the module: what was found, what a record names, and how the two stand."""
+def _file_row(module: _Module, name: str, claims: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """One file of the module: what was found, what a record names, and how the two stand.
+
+    Where two records name other bytes for the one file, neither is believed: the file's state
+    is ``conflict``, with every claim, and it is never said to match.
+    """
+    recorded = claims[0] if claims else None
     told: dict[str, Any] = {
         "file": name,
         "size": None,
         "sha256": None,
         "recorded": None if recorded is None else dict(recorded),
+        "claims": [dict(claim) for claim in claims[:MAX_CLAIMS]],
         "reason": None,
     }
     if _RECORDED_FILE.fullmatch(name) is None:
@@ -600,16 +635,22 @@ def _file_row(module: _Module, name: str, recorded: Mapping[str, Any] | None) ->
     told |= {"size": _bytes(size), "sha256": digest}
     if recorded is None:
         return {**told, "state": "not_recorded"}
+    if len({(claim["sha256"], claim["size"]["value"]) for claim in claims}) > 1:
+        by = ", ".join(dict.fromkeys(str(claim["by"]) for claim in claims[:MAX_CLAIMS]))
+        why = f"records of the module name different bytes for it ({by}), so none is believed"
+        return {**told, "state": "conflict", "reason": why}
     same = recorded["sha256"] == digest and recorded["size"]["value"] == size
     return {**told, "state": "matches" if same else "changed"}
 
 
-def _files(module: _Module, named: Mapping[str, Mapping[str, Any]]) -> list[dict[str, Any]]:
+def _files(
+    module: _Module, named: Mapping[str, Sequence[Mapping[str, Any]]]
+) -> list[dict[str, Any]]:
     """Every design file of the module: its schematics, its exports, and what a record names."""
     found = [n for n in module.listing() if _SCHEMATIC_FILE.fullmatch(n) is not None]
     found += [f"{EXPORTS}/{n}" for n in module.listing(EXPORTS)]
     names = list(dict.fromkeys([*found, *sorted(named)]))
-    return [_file_row(module, name, named.get(name)) for name in names]
+    return [_file_row(module, name, named.get(name, ())) for name in names]
 
 
 # -- a schematic's exports ----------------------------------------------------------------------
@@ -639,6 +680,26 @@ def _export(
     return {**told, "state": "read"}, data
 
 
+#: What a reader raises when a file a run produced is not of the shape it reads.
+_SHAPE_ERRORS = (TypeError, ValueError, AttributeError, KeyError, IndexError, RecursionError)
+
+
+def _as_read[T](reader: Callable[[bytes], T], data: bytes) -> T:
+    """What ``reader`` makes of ``data``; any shape it does not read is that one file's refusal.
+
+    A file a session wrote may hold anything. Whatever a reader meets that it does not expect is
+    said of that file alone, and never fails the module's answer or the run's listing.
+
+    Raises:
+        _NotReadError: the reader refused the file, or met a shape it does not read.
+    """
+    try:
+        return reader(data)
+    except _SHAPE_ERRORS as exc:
+        msg = f"it is not of the shape this view reads ({type(exc).__name__})"
+        raise _NotReadError(msg) from None
+
+
 def _findings(sheet: Mapping[str, Any]) -> Iterator[Mapping[str, Any]]:
     """A sheet's findings, read by their shape: each object with a severity and a type."""
     for value in sheet.values():
@@ -666,7 +727,8 @@ def _rules_check(data: bytes) -> dict[str, Any]:
     listed: list[dict[str, Any]] = []
     exclusions: list[dict[str, Any]] = []
     total = sheets = 0
-    for sheet in report.get("sheets") or []:
+    found_sheets = report.get("sheets")
+    for sheet in found_sheets if isinstance(found_sheets, list) else []:
         if not isinstance(sheet, Mapping):
             continue
         sheets += 1
@@ -860,7 +922,7 @@ def _image(
     if data is None:
         return told, None
     row = rows[told["file"]]
-    if row["state"] == "changed":
+    if row["state"] in ("changed", "conflict"):
         why = "the image is not the file its record names, so it is not served"
         return {**told, "state": "refused", "reason": why}, None
     refusal = svg_refusal(data)
@@ -882,9 +944,10 @@ def _circuit(module: _Module, stem: str, rows: Mapping[str, Mapping[str, Any]]) 
         shown, data = _export(module, stem, suffix, most, rows)
         if data is not None:
             try:
-                shown |= reader(data)
+                shown |= _as_read(reader, data)
             except _NotReadError as exc:
-                shown = {"file": shown["file"], "state": "refused", "reason": str(exc)}
+                why = f"the file cannot be read: {exc}"
+                shown = {"file": shown["file"], "state": "refused", "reason": why}
         told[key] = shown
     return told
 

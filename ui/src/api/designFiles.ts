@@ -149,7 +149,10 @@ export interface FileRow {
     readonly size: Quantity;
     readonly by: string;
   } | null;
-  /** As written: ``matches``, ``changed``, ``not_recorded``, ``missing`` or ``refused`` today. */
+  /**
+   * As written: ``matches``, ``changed``, ``conflict`` (two records name other bytes for it),
+   * ``not_recorded``, ``missing`` or ``refused`` today.
+   */
   readonly state: string;
   readonly reason: string | null;
 }

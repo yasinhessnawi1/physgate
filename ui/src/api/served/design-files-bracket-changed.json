@@ -2,6 +2,16 @@
   "circuits": [],
   "files": [
     {
+      "claims": [
+        {
+          "by": "sensor_bracket.result.json",
+          "sha256": "3365faf179df593d3886d7f6c05c9b05573ecfbcea7afe7e82223289f2bbd14b",
+          "size": {
+            "unit": "byte",
+            "value": 30034
+          }
+        }
+      ],
       "file": "exports/sensor_bracket.step",
       "reason": null,
       "recorded": {
@@ -20,6 +30,16 @@
       "state": "changed"
     },
     {
+      "claims": [
+        {
+          "by": "sensor_bracket.result.json",
+          "sha256": "f78dd2b22448006c5f098ce68d4c5ad12f803b0c9510222de9e4242d4c15687c",
+          "size": {
+            "unit": "byte",
+            "value": 102284
+          }
+        }
+      ],
       "file": "exports/sensor_bracket.stl",
       "reason": null,
       "recorded": {
