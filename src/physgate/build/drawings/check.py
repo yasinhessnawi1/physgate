@@ -28,11 +28,26 @@ Every field of the drawing's record is read by one of these, except what
 them. The checker redraws nothing: what it does not catch is said in the command's help.
 
 The verdict of a check is ``passes``, ``fails``, or for the first only, ``stale``.
+
+Those five are every check of a record of layout 1, and they read the same fields of a record of
+layout 2. A record of layout 2 is then given to the check modules :data:`FEATURE_CHECKS` lists,
+each a module ``check_<feature>`` of this package that owns the lines listed for it: the datum
+and the holes, the fits, the PMI file. The list is fixed here and no directory is searched, so a
+file cannot become a check by its name. A check module is two names:
+
+- ``CHECKS``: the names of its lines, exactly the ones listed for it here, in that order;
+- ``check(context)``: given a :class:`Context`, one :class:`Finding` for each of those names in
+  that order, each ``passes`` or ``fails``.
+
+Every listed module is asked, whatever another found. One that is not in this version, or that
+answers with other lines than its own, fails each of its lines in words: a drawing of layout 2
+never passes on a check that did not run. A check module, and all it imports, starts no process.
 """
 
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import re
 from dataclasses import dataclass
@@ -45,6 +60,7 @@ from physgate.build.drawings.record import (
     TITLE_FIELDS,
     VIEW_DIRECTIONS,
     VIEWS,
+    DrawingRecordV2,
     RecordError,
     load_drawing,
     load_part,
@@ -59,11 +75,14 @@ from physgate.build.drawings.sheet import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
-    from physgate.build.drawings.record import DrawingRecord, FileEntry, PartRecord, Projection
+    from physgate.build.drawings.record import DrawingBase, FileEntry, PartRecord, Projection
 
 Verdict = Literal["passes", "fails", "stale"]
+#: The verdicts a check module gives: a drawing is stale by its part's hash alone.
+JUDGED = ("passes", "fails")
 
 EXIT_PASSES = 0
 EXIT_FAILS = 1
@@ -71,6 +90,17 @@ EXIT_REFUSED = 2
 EXIT_STALE = 3
 
 CHECKS: tuple[str, ...] = ("part", "file", "views", "title block", "dimensions")
+#: The check modules a record of layout 2 is also given to, each with the lines it owns, in the
+#: order they are answered. Fixed here: no module is found by looking for files.
+FEATURE_CHECKS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("check_features", ("datum", "holes")),
+    ("check_fits", ("fits",)),
+    ("check_pmi", ("pmi",)),
+)
+#: Every line of a record of layout 2, in the order it is answered.
+CHECKS_V2: tuple[str, ...] = CHECKS + tuple(
+    line for _module, lines in FEATURE_CHECKS for line in lines
+)
 #: The most an SVG may hold before it is read.
 MAX_SVG_BYTES = 8 << 20
 SVG = "{http://www.w3.org/2000/svg}"
@@ -102,7 +132,7 @@ class _Svg:
     problem: str | None
 
 
-def _read_svg(record: DrawingRecord, drawing: Path) -> _Svg:
+def _read_svg(record: DrawingBase, drawing: Path) -> _Svg:
     path = drawing.parent / record.files.svg.file
     name = record.files.svg.file
     try:
@@ -133,7 +163,7 @@ class _Projection:
     problem: str | None
 
 
-def _read_projection(record: DrawingRecord, drawing: Path) -> _Projection:
+def _read_projection(record: DrawingBase, drawing: Path) -> _Projection:
     name = record.files.projection.file
     path = drawing.parent / name
     try:
@@ -152,6 +182,45 @@ def _read_projection(record: DrawingRecord, drawing: Path) -> _Projection:
     return _Projection(data, told, None)
 
 
+#: The SVG and the projection as a check module is handed them.
+SvgRead = _Svg
+ProjectionRead = _Projection
+
+
+@dataclass(frozen=True)
+class FileRead:
+    """A file beside the record as read: its bytes, or why there are none."""
+
+    data: bytes | None
+    problem: str | None
+
+
+def read_beside(drawing: Path, name: str, limit: int = MAX_RECORD_BYTES) -> FileRead:
+    """The file ``name`` beside the record at ``drawing``, never through a link, up to ``limit``."""
+    path = drawing.parent / name
+    try:
+        if path.is_symlink() or not path.is_file():
+            return FileRead(None, f"the file {name} is not there beside the record")
+        if path.stat().st_size > limit:
+            return FileRead(None, f"the file {name} is over {limit} bytes")
+        return FileRead(path.read_bytes(), None)
+    except OSError as exc:
+        return FileRead(None, f"the file {name} cannot be read: {exc.strerror}")
+
+
+@dataclass(frozen=True)
+class Context:
+    """What a check module is handed: the two records as read, and the drawing's files."""
+
+    record: DrawingRecordV2
+    part: PartRecord
+    #: Where the drawing's record is; the files it names are beside it.
+    drawing: Path
+    part_record: Path
+    svg: SvgRead
+    projection: ProjectionRead
+
+
 def _by_id(root: ElementTree.Element, wanted: str) -> ElementTree.Element | None:
     return next((e for e in root.iter(f"{SVG}g") if e.get("id") == wanted), None)
 
@@ -164,7 +233,7 @@ def _text(root: ElementTree.Element, attribute: str, wanted: str) -> str | None:
 # --- the checks -------------------------------------------------------------------------------
 
 
-def check_part(record: DrawingRecord, part: PartRecord) -> Finding:
+def check_part(record: DrawingBase, part: PartRecord) -> Finding:
     """Whether the drawing was made from the part as its record now stands."""
     if record.part != part.part:
         return Finding(
@@ -211,7 +280,7 @@ def _digest(named: FileEntry, data: bytes) -> str | None:
     )
 
 
-def _sheet(record: DrawingRecord, root: ElementTree.Element) -> str | None:
+def _sheet(record: DrawingBase, root: ElementTree.Element) -> str | None:
     sheet = record.sheet
     wanted = (f"{sheet.width.value:g}mm", f"{sheet.height.value:g}mm")
     found = (root.get("width"), root.get("height"))
@@ -223,7 +292,7 @@ def _sheet(record: DrawingRecord, root: ElementTree.Element) -> str | None:
     )
 
 
-def _projection_agrees(record: DrawingRecord, told: Projection) -> list[str]:
+def _projection_agrees(record: DrawingBase, told: Projection) -> list[str]:
     name = record.files.projection.file
     problems: list[str] = []
     if told.geometry_hash != record.geometry_hash:
@@ -243,7 +312,7 @@ def _projection_agrees(record: DrawingRecord, told: Projection) -> list[str]:
     return problems
 
 
-def check_file(record: DrawingRecord, svg: _Svg, projection: _Projection) -> Finding:
+def check_file(record: DrawingBase, svg: _Svg, projection: _Projection) -> Finding:
     """Whether the SVG and the projection beside the record are the files the record names."""
     problems: list[str] = []
     if svg.data is None:
@@ -274,7 +343,7 @@ def _points(d: str) -> int:
     return len(_STEP.findall(d))
 
 
-def check_views(record: DrawingRecord, svg: _Svg) -> Finding:
+def check_views(record: DrawingBase, svg: _Svg) -> Finding:
     """Whether every view is in the SVG with drawn lines, as many as the record says."""
     if svg.root is None:
         return Finding("views", "fails", svg.problem or "the drawing file cannot be read")
@@ -319,7 +388,7 @@ def check_views(record: DrawingRecord, svg: _Svg) -> Finding:
     return Finding("views", "passes", f"{', '.join(VIEWS)}: each draws its lines")
 
 
-def check_title_block(record: DrawingRecord) -> list[str]:
+def check_title_block(record: DrawingBase) -> list[str]:
     """What in the record's own title block does not agree with the rest of the record."""
     fields = record.title_block
     own = {
@@ -345,7 +414,7 @@ def check_title_block(record: DrawingRecord) -> list[str]:
     return problems
 
 
-def check_title(record: DrawingRecord, svg: _Svg) -> Finding:
+def check_title(record: DrawingBase, svg: _Svg) -> Finding:
     """Whether every title block field is in the SVG, as the record gives it."""
     if svg.root is None:
         return Finding("title block", "fails", svg.problem or "the drawing file cannot be read")
@@ -368,7 +437,7 @@ def check_title(record: DrawingRecord, svg: _Svg) -> Finding:
     return Finding("title block", "passes", f"{', '.join(TITLE_FIELDS)}: each shown as recorded")
 
 
-def check_dimensions(record: DrawingRecord, part: PartRecord, svg: _Svg) -> Finding:
+def check_dimensions(record: DrawingBase, part: PartRecord, svg: _Svg) -> Finding:
     """Whether each overall dimension is the part's bounding box as the drawing's rule writes it."""
     if svg.root is None:
         return Finding("dimensions", "fails", svg.problem or "the drawing file cannot be read")
@@ -412,8 +481,74 @@ def check_dimensions(record: DrawingRecord, part: PartRecord, svg: _Svg) -> Find
     )
 
 
+def digest_problem(named: FileEntry, data: bytes) -> str | None:
+    """Why ``data`` is not the file the record names by size and sha256, or None when it is."""
+    return _digest(named, data)
+
+
+def _module_check(module: str) -> tuple[tuple[str, ...], Callable[[Context], object]] | None:
+    """The lines and the check of the listed module ``module``, or None when it is not there.
+
+    Only the module's own absence reads as not there: a module that is there and cannot be
+    imported for want of something else is a fault, and it is raised.
+    """
+    name = f"{__package__}.{module}"
+    try:
+        found = importlib.import_module(name)
+    except ModuleNotFoundError as exc:
+        if exc.name != name:
+            raise
+        return None
+    return tuple(found.CHECKS), found.check
+
+
+def _own_lines(
+    lines: tuple[str, ...], declared: tuple[str, ...], told: object
+) -> tuple[Finding, ...] | str:
+    """What a check module answered when it is its own lines, else why it is not, in words."""
+    if declared != lines:
+        return f"it names the lines {', '.join(declared) or 'none'}"
+    if not isinstance(told, tuple):
+        return "it did not answer with a verdict for each line"
+    findings = tuple(finding for finding in told if isinstance(finding, Finding))
+    if len(findings) != len(told):
+        return "it did not answer with a verdict for each line"
+    if tuple(finding.check for finding in findings) != lines:
+        return f"it answered {', '.join(finding.check for finding in findings) or 'nothing'}"
+    odd = [
+        f"{finding.check} {finding.verdict}"
+        for finding in findings
+        if finding.verdict not in JUDGED
+    ]
+    if odd:
+        return f"it answered {', '.join(odd)}, and only the part check reads stale"
+    return findings
+
+
+def check_listed(context: Context) -> tuple[Finding, ...]:
+    """Every listed check module's lines for a record of layout 2; each module is asked."""
+    findings: list[Finding] = []
+    for module, lines in FEATURE_CHECKS:
+        found = _module_check(module)
+        if found is None:
+            problem = f"the {module} module is not built in this version, so this is not checked"
+            findings += [Finding(line, "fails", problem) for line in lines]
+            continue
+        declared, check = found
+        own = _own_lines(lines, declared, check(context))
+        if isinstance(own, str):
+            problem = f"the {module} module's lines are {', '.join(lines)}, and {own}"
+            findings += [Finding(line, "fails", problem) for line in lines]
+        else:
+            findings += own
+    return tuple(findings)
+
+
 def check_drawing(drawing: Path, part_record: Path) -> tuple[Finding, ...]:
     """Every check of the drawing whose record is at ``drawing``, against the part's record.
+
+    A record of layout 1 is given the five checks; one of layout 2 those five and then every
+    line of :data:`FEATURE_CHECKS`.
 
     Raises:
         RecordError: either record cannot be read as a drawing's or a part's.
@@ -422,13 +557,17 @@ def check_drawing(drawing: Path, part_record: Path) -> tuple[Finding, ...]:
     part = load_part(part_record)
     svg = _read_svg(record, drawing)
     projection = _read_projection(record, drawing)
-    return (
+    findings = (
         check_part(record, part),
         check_file(record, svg, projection),
         check_views(record, svg),
         check_title(record, svg),
         check_dimensions(record, part, svg),
     )
+    if isinstance(record, DrawingRecordV2):
+        context = Context(record, part, drawing, part_record, svg, projection)
+        findings += check_listed(context)
+    return findings
 
 
 def exit_status(findings: tuple[Finding, ...]) -> int:

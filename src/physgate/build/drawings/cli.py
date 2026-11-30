@@ -12,6 +12,12 @@
 - ``drawing check DRAWING_RECORD PART_RECORD``: the rules, one verdict per line; reads four
   files, runs nothing and needs no kernel.
 
+- ``drawing run`` and ``drawing release``: each belongs to a module of this package that
+  :data:`EXTENSIONS` names. Until that module is in this version the command refuses, saying it
+  is not built. Once it is, every argument after the command's name is handed to the module's
+  ``main(argv)``, which owns its options, its help and its exit status. The list is fixed here,
+  so a command is never found by looking for files.
+
 The first two run the kernel, which lives in a provisioned tool environment
 (``toolenv/provision.py``): ``--tool-environment`` names it, or the variable of the same name.
 """
@@ -19,12 +25,13 @@ The first two run the kernel, which lives in a provisioned tool environment
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import secrets
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from physgate.build.drawings.check import (
     CHECKS,
@@ -52,10 +59,19 @@ from physgate.build.drawings.record import (
 )
 from physgate.build.drawings.sheet import LEFT_OUT, RULE, SHOWN, compose
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 #: The plate's lengths the example part may be given, in millimetres: room for its four holes,
 #: and one sheet at the scales tried.
 LENGTH_RANGE_MM = (20.0, 400.0)
 EXAMPLE_LENGTH_MM = 110.0
+#: The commands that belong to another module of this package: the command's name, the module,
+#: and its one line of help. The module's ``main(argv)`` is given every argument after the name.
+EXTENSIONS: tuple[tuple[str, str, str], ...] = (
+    ("run", "run", "make and check the drawings of a finished run's parts"),
+    ("release", "release", "release a drawing: refused without its resolved sign-off item"),
+)
 
 DESCRIPTION = (
     "One drawing from one part, checked, and stale when the part changes. make: the standard "
@@ -133,6 +149,12 @@ def add_parser(subparsers: Any) -> None:  # noqa: ANN401 - argparse's private su
     check.add_argument("--json", action="store_true", help="print the same as data")
     check.set_defaults(func=_check)
 
+    for command, module, said in EXTENSIONS:
+        # No help of its own and every argument kept: the module's own parser answers --help.
+        extension = actions.add_parser(command, help=said, add_help=False, prefix_chars="\0")
+        extension.add_argument("rest", nargs=argparse.REMAINDER)
+        extension.set_defaults(func=_extension(command, module))
+
 
 def _tree_option(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
@@ -149,6 +171,24 @@ def _tree_option(parser: argparse.ArgumentParser) -> None:
 def _refuse(message: str) -> int:
     print(json.dumps({"error": message}, sort_keys=True), file=sys.stderr)
     return EXIT_REFUSED
+
+
+def _extension(command: str, module: str) -> Callable[[argparse.Namespace], int]:
+    """The command ``command``: its module's ``main`` on what follows it, or a refusal."""
+
+    def run(args: argparse.Namespace) -> int:
+        name = f"{__package__}.{module}"
+        try:
+            found = importlib.import_module(name)
+        except ModuleNotFoundError as exc:
+            # Only the module's own absence is "not built"; another missing import is a fault.
+            if exc.name != name:
+                raise
+            return _refuse(f"physgate drawing {command} is not built in this version")
+        status: int = found.main(list(args.rest))
+        return status
+
+    return run
 
 
 def _tree(args: argparse.Namespace) -> Path | None:
@@ -287,7 +327,7 @@ SUMMARY = {
 
 
 def _table(drawing: Path, part: Path, findings: tuple[Finding, ...], status: int) -> str:
-    width = max(len(name) for name in CHECKS)
+    width = max(len(name) for name in (*CHECKS, *(f.check for f in findings)))
     out = [
         f"physgate drawing check: {SHOWN}.",
         f"drawing: {drawing}",
