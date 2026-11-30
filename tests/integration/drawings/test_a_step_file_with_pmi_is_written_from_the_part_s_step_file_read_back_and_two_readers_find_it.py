@@ -34,7 +34,7 @@ from typing import Any
 
 import pytest
 
-from physgate.build.drawings import features, kernel, pmi
+from physgate.build.drawings import features, fits, kernel, pmi
 from physgate.build.drawings.check import check_drawing
 from physgate.build.drawings.check_pmi import FILE_SCHEMA, expected_entities, scan
 from physgate.build.drawings.record import Datum, Hole, PmiEntity
@@ -85,6 +85,19 @@ with BuildPart() as built:
     with Locations((0, 0, 10)):
         Cylinder(5, 10)
 geometry.export(built.part, module, "pin")
+print("PART " + json.dumps({"geometry_hash": geometry.geometry_hash(built.part)}))
+"""
+UPRIGHT = """
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+module = sys.argv[2]
+import geometry
+from build123d import Box, BuildPart, Cylinder, Locations, Mode
+with BuildPart() as built:
+    Box(3, 60, 110)
+    with Locations((0, -18, -43), (0, 12, 30)):
+        Cylinder(2, 3, rotation=(0, 90, 0), mode=Mode.SUBTRACT)
+geometry.export(built.part, module, "upright")
 print("PART " + json.dumps({"geometry_hash": geometry.geometry_hash(built.part)}))
 """
 
@@ -558,6 +571,69 @@ def test_the_datum_and_hole_found_in_the_bracket_s_step_file_are_the_faces_the_f
     )
     assert _agrees(data, datum, holes) == ()
     assert pmi.read_back_problems(told["read"], part_hash, datum, holes) == ()
+
+
+def _with_fit(hole: Hole, tag: str, tolerance: float) -> Hole:
+    """The hole with the fit the shipped table gives ``tag`` at its diameter, and a tolerance."""
+    looked_up = fits.recorded_fit(fits.lookup(fits.shipped_table().table, tag, hole.diameter))
+    written = {
+        **json.loads(hole.model_dump_json()),
+        "tag": tag,
+        "fit": json.loads(looked_up.model_dump_json()),
+        "position_tolerance": _hole("h1", 1.0, 0.0, 0.0, tolerance, None)["position_tolerance"],
+    }
+    return Hole.model_validate_json(json.dumps(written))
+
+
+def test_a_fit_looked_up_from_a_hole_s_tag_is_the_class_the_file_gives_that_hole(
+    plate: Plate, tmp_path: Path
+) -> None:
+    datum, found = features.datum_and_holes(features.measure(plate.env, plate.step))
+    holes = (
+        _with_fit(found[0], "press_fit", 0.1),
+        *_toleranced(found[1:3], {}),
+        _with_fit(found[3], "locating_clearance", 0.3),
+    )
+    classes = [None if hole.fit is None else (hole.fit.letter, hole.fit.grade) for hole in holes]
+    assert classes == [("H", "IT7"), None, None, ("H", "IT7")]
+    plate.write(tmp_path / "out", holes, datum)
+    data = (tmp_path / "out" / "plate.pmi.step").read_bytes()
+    assert _agrees(data, datum, holes) == ()
+    assert data.decode("ascii").count("= LIMITS_AND_FITS('H','hole','7','');") == 2
+
+
+def test_a_part_whose_datum_looks_along_x_gets_each_entity_on_its_own_face(
+    env: Path, tmp_path: Path
+) -> None:
+    # A plate standing on its edge: its largest faces look along x and its holes run along x,
+    # so a hole's position is measured along y and z. Nothing here is written by hand.
+    module, part_hash = _part(env, tmp_path, UPRIGHT)
+    step = module / "exports" / "upright.step"
+    datum, found = features.datum_and_holes(features.measure(env, step))
+    assert datum.face.normal.value == (-1.0, 0.0, 0.0)
+    assert (datum.u.value, datum.v.value) == ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    placed = [(h.id, h.position.u.value, h.position.v.value, h.axis.value) for h in found]
+    assert placed == [("h1", 12.0, 12.0, (1.0, 0.0, 0.0)), ("h2", 42.0, 85.0, (1.0, 0.0, 0.0))]
+    holes = (
+        _with_fit(found[0], "locating_clearance", 0.1),
+        _with_fit(found[1], "screw_clearance", 0.4),
+    )
+    data, told = pmi.write_and_read_back(
+        env, step, part="upright", geometry_hash=part_hash, datum=datum, holes=holes
+    )
+    text = data.decode("ascii")
+    assert text.count("= LIMITS_AND_FITS('H','hole','7','');") == 1
+    assert text.count("= LIMITS_AND_FITS('H','hole','13','');") == 1
+    assert _agrees(data, datum, holes) == ()
+    assert pmi.read_back_problems(told["read"], part_hash, datum, holes) == ()
+    # Each tolerance is on its own hole: changed over, the record's values are not the file's.
+    changed = (
+        holes[0].model_copy(update={"position_tolerance": holes[1].position_tolerance}),
+        holes[1].model_copy(update={"position_tolerance": holes[0].position_tolerance}),
+    )
+    problems = _agrees(data, datum, changed)
+    assert any(p.startswith("h1: the file's position tolerance is 0.1 mm") for p in problems)
+    assert any(p.startswith("h2: the file's position tolerance is 0.4 mm") for p in problems)
 
 
 def test_two_holes_the_record_cannot_tell_apart_are_a_refusal_that_names_both(
