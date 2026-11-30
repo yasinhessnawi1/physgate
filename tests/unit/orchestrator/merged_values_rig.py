@@ -142,6 +142,8 @@ class Case:
     #: Firmware's reviews, in order, likewise; and sizing's, where its first does not block.
     firmware: Sequence[str] = ()
     sizing: Sequence[str] = ()
+    #: Whether the run acts on a person's decisions, or only records them.
+    acts: bool = True
     rig: Rig = field(init=False)
 
     def __post_init__(self) -> None:
@@ -180,7 +182,7 @@ class Case:
                 },
             ),
             config_overrides={
-                **ACTS,
+                **(ACTS if self.acts else {}),
                 "models": ModelStrings(
                     decomposition="claude-sonnet-5",
                     roles=dict.fromkeys(NAMES, "claude-sonnet-5"),

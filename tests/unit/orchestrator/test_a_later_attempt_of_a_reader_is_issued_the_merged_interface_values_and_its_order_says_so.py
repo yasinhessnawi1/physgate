@@ -144,6 +144,21 @@ def test_while_the_producer_has_not_merged_the_order_says_the_value_is_still_the
     assert [line for line in order(second).splitlines() if OUT in line] == [STILL]
 
 
+def test_a_run_that_only_records_decisions_says_the_same_of_a_producer_that_has_not_merged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No reader is held in such a run, and no decision merges the producer: its reader's retry
+    # stands beside the producer's open item whatever the two read of each other.
+    case = Case(tmp_path, acts=False)
+    case.first(monkeypatch)
+    assert "wait_cycle" not in case.rows()[0]
+    assert [r["subtask_id"] for r in case.rows() if r["kind"] == "merged"] == [CONTROL]
+    first, second = case.requests(CONTROL)
+    assert (order(first), merged(first)) == ("", [])
+    assert merged(second) == []
+    assert [line for line in order(second).splitlines() if OUT in line] == [STILL]
+
+
 # --- nothing differs ------------------------------------------------------------------------------
 
 
