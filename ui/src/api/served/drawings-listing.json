@@ -1,0 +1,19 @@
+{
+  "drawings": [
+    {
+      "checks": {
+        "fails": 0,
+        "passes": 5,
+        "stale": 0
+      },
+      "geometry_hash": "sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151",
+      "not_for_manufacture": true,
+      "part": "plate",
+      "release": "none",
+      "sheet": "served",
+      "stale": "current",
+      "state": "read"
+    }
+  ],
+  "folder": "drawings"
+}

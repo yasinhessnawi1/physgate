@@ -19,6 +19,8 @@ import shutil
 from pathlib import Path
 
 import pytest
+from ui_drawings_rig import PART as DRAWN_PART
+from ui_drawings_rig import plant_drawing
 from ui_rig import RECORDER, context_over, fake_ui, real_runs, sealed_session, serving, swept
 
 from physgate.state.store import journal_records_after
@@ -33,6 +35,10 @@ GAP_TREND = "gap-trend-control.json"
 TIER_STATUS = "tier-status-control.json"
 RUN = "run-observe"
 PRICES = "2026-09-27"
+#: The record and the drawing file of the drawing planted in the run's drawings folder.
+DRAWING = f"drawings/{DRAWN_PART}"
+DRAWING_RECORD = f"drawings/{DRAWN_PART}/{DRAWN_PART}.drawing.json"
+DRAWING_FILE = f"drawings/{DRAWN_PART}/{DRAWN_PART}.svg"
 
 
 @pytest.fixture(scope="module")
@@ -82,6 +88,9 @@ def _routes_reading(planted: str, session: str) -> list[str]:
             f"{run}/graph/diff/0/1",
         ],
         "stream": [f"{run}/trajectories/{session}"],
+        # A run's drawings: the record both routes over one part read, and the drawing file.
+        DRAWING_RECORD: [f"{run}/{DRAWING}", f"{run}/{DRAWING}/svg"],
+        DRAWING_FILE: [f"{run}/{DRAWING}/svg"],
     }[planted]
 
 
@@ -91,6 +100,8 @@ def _world(built: dict[str, Path], tmp_path: Path) -> dict[str, Path]:
     shutil.copytree(
         built["runs"] / RUN, root / RUN, symlinks=True, ignore=shutil.ignore_patterns("worktrees")
     )
+    # A real drawing in the run's drawings folder, for the drawings routes to read.
+    plant_drawing(root / RUN)
     held = tmp_path / "held"
     outside = tmp_path / "outside"
     for place in (held, outside):
@@ -127,6 +138,8 @@ PLANTED = (
     "stream",
     "queue.jsonl",
     "queue_decisions.jsonl",
+    DRAWING_RECORD,
+    DRAWING_FILE,
 )
 TOWARD = ("held-out tier", "outside every root", "a credential in the run")
 

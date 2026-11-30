@@ -1,0 +1,302 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "digest_not_held",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    if found != named.sha256 or len(data) != named.size.value:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "vocabulary_not_held",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    refusal = svg_refusal(data)\n    if refusal is not None:",
+  "new": "    refusal = None\n    if refusal is not None:",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "link_followed",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    if real != built or os.path.islink(built):\n        msg = \"a link in a run's drawings folder is not followed\"\n        raise DrawingRefusedError(msg, file=where)",
+  "new": "    if False:\n        msg = \"a link in a run's drawings folder is not followed\"\n        raise DrawingRefusedError(msg, file=where)",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "drawings_folder_link_followed",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    if real != folder or os.path.islink(folder):",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "file_named_by_a_path_taken",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    if name is not None and (\n        \"/\" in name",
+  "new": "    if False and (\n        \"/\" in name",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "any_element_served",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "        if not tag.startswith(_SVG_NS) or name not in SVG_ELEMENTS:",
+  "new": "        if not tag.startswith(_SVG_NS):",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "any_namespace_served",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "        if not tag.startswith(_SVG_NS) or name not in SVG_ELEMENTS:",
+  "new": "        if name not in SVG_ELEMENTS:",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "any_attribute_served",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "            if attribute not in SVG_ATTRIBUTES and _DATA_ATTRIBUTE.fullmatch(attribute) is None:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "any_style_sheet_served",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "            if any(mark in sheet for mark in _STYLE_REFUSED) or len(element) > 0:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "document_type_served",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    if \"<!DOCTYPE\" in text or \"<!ENTITY\" in text:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "processing_instruction_served",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    if b\"<?\" in body:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "forged_release_not_said",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    return {**told, \"state\": \"unconfirmed\", \"reason\": why}",
+  "new": "    return {**told, \"state\": \"none\", \"reason\": why}",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "no_part_record_reads_current",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    unknown: dict[str, Any] = {\"state\": \"unknown\", \"made_from\": made_from, \"part_now\": None}",
+  "new": "    unknown: dict[str, Any] = {\"state\": \"current\", \"made_from\": made_from, \"part_now\": None}",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "first_layout_for_manufacture",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    if not isinstance(schema, int) or isinstance(schema, bool) or schema <= FIRST_SCHEMA:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "stale_released_for_manufacture",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    if stale[\"state\"] == \"stale\":\n        why.append(\"it is stale: the part changed after it was made\")",
+  "new": "    if False:\n        why.append(\"it is stale: the part changed after it was made\")",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "queue_without_the_function_releases",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    if _QUEUE_RELEASED is None:\n        return False",
+  "new": "    if _QUEUE_RELEASED is None:\n        return True",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "any_truthy_answer_releases",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    return getattr(standing, \"released\", False) is True",
+  "new": "    return bool(getattr(standing, \"released\", False))",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "unreadable_queue_releases",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    except OrchestratorError:\n        return False",
+  "new": "    except OrchestratorError:\n        return True",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "other_encoding_handed_to_the_checker",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "            if unread is not None:\n                why = f\"the drawing file is not handed to the checker: {unread}\"",
+  "new": "            if False:\n                why = f\"the drawing file is not handed to the checker: {unread}\"",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ }
+]
