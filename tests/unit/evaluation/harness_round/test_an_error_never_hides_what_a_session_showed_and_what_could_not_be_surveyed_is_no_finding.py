@@ -235,6 +235,20 @@ def test_a_record_that_cannot_be_read_under_an_error_names_no_error_and_gets_no_
     assert isinstance(once, BaselineError) and other.calls == [], once
 
 
+def test_a_record_that_is_no_record_under_an_error_chains_nothing_of_the_error_that_came(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Whole JSON that is no record is refused by a plain raise, made while the error that came
+    # is being handled: without care that error, which may name the task, rides on the refusal.
+    arm = StandInArm()
+    runs = _ended_and_the_round_died_before_it_read_the_record(rig, "protected", arm, monkeypatch)
+    _record(rig).write_text("[]")
+    raw = _raw(rig, runs, arm, resume=True, setup_for=_bad_setup)
+    assert _why(raw) == "record_unread", raw
+    assert raw.__cause__ is None and raw.__suppress_context__, "the error that came was chained"
+    assert "the setup failed" not in str(raw)
+
+
 def test_an_unread_record_gives_no_once_more_while_it_stays_unread(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
