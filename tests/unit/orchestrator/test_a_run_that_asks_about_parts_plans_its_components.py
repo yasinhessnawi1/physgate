@@ -93,6 +93,7 @@ def component(node: str | None = "control.motor_left", **changes: Any) -> dict[s
         "label": "Left drive motor",
         "own": ["mass"],
         "shared": ["stall_current", "torque_constant"],
+        "quantity": {"value": 1, "unit": "1"},
     }
     entry.update(changes)
     return {key: value for key, value in entry.items() if value is not None}
@@ -486,8 +487,18 @@ def test_the_schema_holds_the_list_only_when_the_run_asks() -> None:
         assert "components" in on["properties"] and "components" in on["required"], run_roles
         assert "components" not in off["properties"] and "Component" not in off["$defs"]
         entry = on["$defs"]["Component"]
-        assert sorted(entry["properties"]) == ["domain", "label", "node", "own", "role", "shared"]
-        assert sorted(entry["required"]) == sorted(entry["properties"])
+        assert sorted(entry["properties"]) == [
+            "domain",
+            "label",
+            "node",
+            "own",
+            "part_number",
+            "quantity",
+            "role",
+            "shared",
+        ]
+        # Every field but the maker's part number, which a part that is made has none of.
+        assert sorted([*entry["required"], "part_number"]) == sorted(entry["properties"])
         assert entry["additionalProperties"] is False
         assert on["properties"]["components"]["maxItems"] == 20
         assert (
@@ -504,6 +515,7 @@ def test_the_schema_holds_the_list_only_when_the_run_asks() -> None:
         rest["properties"].pop("components")
         rest["required"].remove("components")
         rest["$defs"].pop("Component")
+        rest["$defs"].pop("PieceCount")
         assert rest == off
 
 
