@@ -46,9 +46,8 @@ from physgate.orchestrator.exceptions import OrchestratorError
 
 EXIT_WRITTEN = 0
 EXIT_REFUSED = 2
-#: The most the first line of a run's event log, or a file of its queue, may hold.
+#: The most the first line of a run's event log may hold.
 MAX_LINE_BYTES = 1 << 20
-MAX_QUEUE_BYTES = 256 << 20
 
 DESCRIPTION = (
     "Assemble the assembly manual (ARCH-112) from a run's records: one Markdown document with "
@@ -143,7 +142,7 @@ def _queue_files(run: Path) -> tuple[QueueFile, ...]:
     """The queue's files in ``run`` as they are now, each by its name, size and sha256.
 
     Raises:
-        ManualError: one is a link, no file, over the bound or unreadable.
+        ManualError: one is a link, no file or unreadable.
     """
     found: list[QueueFile] = []
     for name in QUEUE_FILES:
@@ -154,9 +153,6 @@ def _queue_files(run: Path) -> tuple[QueueFile, ...]:
                 raise ManualError(msg)
             if not path.exists():
                 continue
-            if path.stat().st_size > MAX_QUEUE_BYTES:
-                msg = f"the {name} of the run named is over {MAX_QUEUE_BYTES} bytes"
-                raise ManualError(msg)
             found.append(queue_file_of(path.read_bytes(), name))
         except OSError as exc:
             msg = f"the {name} of the run named cannot be read: {exc.strerror}"

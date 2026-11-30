@@ -75,9 +75,12 @@ MAX_INPUT_BYTES = 256 << 20
 MAX_DRAWING_BYTES = 8 << 20
 MAX_SHEET_BYTES = 8 << 20
 _NET = ".net"
-#: A part's and a netlist's name, as a close-out spells one: the names a folder's own entries
-#: are held to where no close-out names them.
+#: A part's name, as a close-out and a drawing's record spell one: what an entry among the
+#: drawings is held to where no close-out names it.
 _NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+#: A netlist's name where no close-out names it: any one file name the record of inputs can
+#: hold, since a module's export is named by its own tool and not by a close-out.
+_NET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
 @dataclass(frozen=True)
@@ -379,7 +382,7 @@ def _netlists(
     odd = [
         one
         for one in unnamed
-        if not one.endswith(_NET) or _NAME.fullmatch(one.removesuffix(_NET)) is None
+        if not one.endswith(_NET) or _NET_NAME.fullmatch(one.removesuffix(_NET)) is None
     ]
     if odd:
         msg = f"{WIRING} holds what is no netlist by its name: {', '.join(odd)}"

@@ -127,6 +127,14 @@ def test_where_a_component_has_no_close_out_a_netlist_none_names_is_shown_and_no
     assert "Component not recorded: no close-out names this netlist" in wiring
 
 
+def test_a_netlist_no_close_out_names_is_read_under_the_name_its_module_exported_it_by(
+    bare: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (bare / "wiring/board.net").rename(bare / "wiring/Motor.Board-v2.net")
+    wiring = section(manual_of(bare, tmp_path / "out", capsys), "## Wiring")
+    assert "### Netlist Motor.Board-v2\n" in wiring
+
+
 def test_where_every_component_has_a_close_out_what_none_names_is_still_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -168,6 +176,10 @@ def _not_a_netlist(folder: Path) -> None:
     (folder / "wiring/board.kicad_sch").write_text("(kicad_sch)\n", encoding="utf-8")
 
 
+def _a_hidden_netlist(folder: Path) -> None:
+    (folder / "wiring/.hidden.net").write_bytes((folder / "wiring/board.net").read_bytes())
+
+
 def _a_netlist_folder(folder: Path) -> None:
     (folder / "wiring/spare.net").mkdir()
 
@@ -200,6 +212,10 @@ STILL_REFUSED = {
     "a file among the wiring that is no netlist": (
         _not_a_netlist,
         "wiring holds what is no netlist by its name: board.kicad_sch",
+    ),
+    "a netlist under a name the record of inputs cannot hold": (
+        _a_hidden_netlist,
+        "wiring holds what is no netlist by its name: .hidden.net",
     ),
     "a folder where a netlist goes": (_a_netlist_folder, "wiring/spare.net (netlist) is missing"),
     "a close-out of no component of the plan": (

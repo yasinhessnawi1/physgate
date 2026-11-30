@@ -324,6 +324,49 @@ def test_a_run_directory_that_is_no_run_is_refused(
     assert not (tmp_path / "out").exists()
 
 
+def _first_line_cut(run: Path) -> None:
+    log = run / "events.jsonl"
+    log.write_bytes(log.read_bytes().split(b"\n")[0][:-5])
+
+
+def _first_line_of_no_run(run: Path) -> None:
+    (run / "events.jsonl").write_bytes(b'{"a line": "of no run"}\n')
+
+
+def _queue_linked(run: Path) -> None:
+    kept = run.parent / "queue-elsewhere.jsonl"
+    (run / QUEUE_NAME).rename(kept)
+    (run / QUEUE_NAME).symlink_to(kept)
+
+
+def _log_linked(run: Path) -> None:
+    kept = run.parent / "events-elsewhere.jsonl"
+    (run / "events.jsonl").rename(kept)
+    (run / "events.jsonl").symlink_to(kept)
+
+
+NOT_READ_AS_A_RUN = {
+    "an event log whose first line is cut": (_first_line_cut, "holds no whole first line"),
+    "an event log that opens as no run's": (_first_line_of_no_run, "does not open as a run's"),
+    "an event log that is a link": (_log_linked, "holds no events.jsonl"),
+    "a queue file that is a link": (_queue_linked, "the queue.jsonl of the run named is a link"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(NOT_READ_AS_A_RUN))
+def test_a_run_whose_log_or_queue_is_not_a_run_s_own_file_is_refused(
+    case: str, run: Path, folder: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _approved(run, folder)
+    change, named = NOT_READ_AS_A_RUN[case]
+    change(run)
+    status, refusal = assemble(folder, tmp_path / "out", capsys, run=run)
+    assert status == 2
+    assert refusal is not None
+    assert named in refusal["error"]
+    assert not (tmp_path / "out").exists()
+
+
 def test_a_queue_that_cannot_be_read_is_refused_and_named(
     run: Path, folder: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
