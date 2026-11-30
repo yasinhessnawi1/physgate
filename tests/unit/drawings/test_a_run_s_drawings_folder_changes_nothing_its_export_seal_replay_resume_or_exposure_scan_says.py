@@ -160,7 +160,13 @@ def _watch(patch: pytest.MonkeyPatch) -> list[str]:
 
 
 def _in(folder: Path, seen: list[str]) -> list[str]:
-    return [path for path in seen if Path(path).is_relative_to(folder)]
+    """What was opened or listed in ``folder``: by its path, or by a name relative to a run."""
+    return [
+        path
+        for path in seen
+        if Path(path).is_relative_to(folder)
+        or (not os.path.isabs(path) and FOLDER in Path(path).parts)
+    ]
 
 
 def test_the_folder_the_rows_add_is_plain_files_in_real_directories_and_holds_no_run_json(
