@@ -223,12 +223,19 @@ CanaryFinding = Literal["none_seen", "held_out", "review_material"]
 
 
 class Alternative(_Closed):
-    """One call of the set: what it was sent, what it cost, and its plan or why it has none."""
+    """One call of the set: what it was sent, what it cost, and its plan or why it has none.
+
+    A set that holds fewer alternatives than it was asked for and names no stop was not
+    finished: the command ended before its next call was recorded.
+    """
 
     #: Its place in the set, from 1, in the order the calls were made.
     index: Annotated[int, Field(ge=1, le=MOST_ALTERNATIVES)]
     session_id: Text
-    status: Literal["proposed", "failed"]
+    #: ``proposed``: the validator passed its plan. ``failed``: the call gave no plan the
+    #: validator passes. ``withheld``: its stream showed marked material, so nothing the call
+    #: answered is recorded here, a plan included.
+    status: Literal["proposed", "failed", "withheld"]
     #: The digest and length of the prompt as the call sent it: the prompt a run's first call
     #: is sent (the set's ``run_prompt_sha256``), then ``added_sentence``.
     prompt_sha256: Sha256
@@ -252,10 +259,17 @@ class Alternative(_Closed):
     @model_validator(mode="after")
     def _it_holds_a_plan_or_a_failure_never_both(self) -> Alternative:
         if (self.status == "proposed") != (self.proposed is not None):
-            msg = "a proposed alternative holds its plan, and a failed one holds none"
+            msg = "a proposed alternative holds its plan, and no other one holds any"
             raise ValueError(msg)
         if (self.status == "failed") != (self.failed is not None):
-            msg = "a failed alternative says why it failed, and a proposed one says nothing"
+            msg = "a failed alternative says why it failed, and no other one says anything"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _a_stream_that_showed_a_canary_is_withheld(self) -> Alternative:
+        if (self.status == "withheld") != (self.canary != "none_seen"):
+            msg = "an alternative is withheld exactly when its stream showed marked material"
             raise ValueError(msg)
         return self
 
@@ -275,7 +289,8 @@ class Alternative(_Closed):
 
 
 #: Why a set stopped before every call it was asked for was made; ``None`` for a set that made
-#: them all. A canary seen, or the account's usage limit: no further call is spent after either.
+#: them all. A canary seen (in a call's stream, or in the sentence the next call would have been
+#: sent), or the account's usage limit: no further call is spent after either.
 StoppedOn = Literal["canary_seen", "usage_limit"]
 
 
