@@ -71,7 +71,7 @@
  {
   "name": "any_folder_inside_the_run_is_written_into",
   "file": "src/physgate/build/schematics/run.py",
-  "old": "    if real != own and (real == run_dir or run_dir in real.parents):",
+  "old": "    if any(_same_place(place, run_dir) for place in (real, *real.parents)):",
   "new": "    if False:",
   "tests": [
    "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
@@ -117,7 +117,7 @@
  {
   "name": "another_run_s_directory_is_written_into",
   "file": "src/physgate/build/schematics/run.py",
-  "old": "    if real != own and any((real / name).exists() for name in (EVENTS, \"run.json\")):",
+  "old": "    if any((real / name).exists() for name in (EVENTS, \"run.json\")):",
   "new": "    if False:",
   "tests": [
    "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
@@ -901,6 +901,98 @@
   "file": "src/physgate/build/schematics/record.py",
   "old": "        if b\"<!\" in data or data.count(b\"<?\") != 1:",
   "new": "        if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_folder_inside_the_run_is_told_by_its_spelling",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "    if any(_same_place(place, run_dir) for place in (real, *real.parents)):",
+  "new": "    if real == run_dir or run_dir in real.parents:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "the_run_s_own_pictures_folder_is_told_by_its_spelling",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "    if _same_place(real, own):\n        return None",
+  "new": "    if real == own:\n        return None",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_version_the_root_s_record_does_not_name_is_used",
+  "file": "src/physgate/build/schematics/kicad.py",
+  "old": "    if lines[-1].strip() != provisioned:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_record_of_provisioning_with_no_version_is_a_root",
+  "file": "src/physgate/build/schematics/kicad.py",
+  "old": "    if not isinstance(version, str) or _VERSION.fullmatch(version) is None:\n        msg = f\"the root's",
+  "new": "    if False:\n        msg = f\"the root's",
   "tests": [
    "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
    "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",

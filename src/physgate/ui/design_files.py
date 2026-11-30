@@ -28,10 +28,13 @@ after the run makes the picture with KiCad from the schematic's committed bytes 
 with a small closed record, into the run's folder of schematic pictures (:data:`PICTURES`),
 outside every module. The record is read closed; it must be of this module and this schematic;
 the picture's bytes must be the ones the record names, and the schematic in the module the one
-the record names, else the answer says which changed and nothing is served; and the bytes must
-pass :func:`svg_refusal`. The bytes judged are the bytes sent, read once. A file named like a
-picture in a module's own ``exports`` is listed with the module's files and never served: no
-record says what made it. With no record the answer says that no picture was made.
+the record names, else the answer says which changed and nothing is served; the commit it
+names must be this module's merge commit in the run's own log; the bytes must hold no NUL (a
+picture is UTF-8 text, and text in another encoding would hide a document type from the check
+below); and the bytes must pass :func:`svg_refusal`. The bytes judged are the bytes sent, read
+once. A file named like a picture in a module's own ``exports`` is listed with the module's
+files and never served: no record says what made it. With no record the answer says that
+no picture was made.
 
 **What a picture may hold** (:func:`svg_refusal`): no document type, no entity, no processing
 instruction; only plain shapes and text; only attributes that place and name them; and, beyond
@@ -960,9 +963,15 @@ def _picture_record(data: bytes) -> PictureRecord:
 
 
 def _image(
-    module: _Module, stem: str, rows: Mapping[str, Mapping[str, Any]]
+    module: _Module, stem: str, rows: Mapping[str, Mapping[str, Any]], merge: str | None
 ) -> tuple[dict[str, Any], bytes | None]:
     """The picture of the schematic ``stem``, read through its record; its bytes when served.
+
+    ``merge`` is the module's merge commit as the run's own log names it: a record that names
+    another commit is not of this run's module. ``None`` where the log merges no attempt of the
+    module, which a run's own merged work then holds no file of; there is no commit to hold a
+    record to, and it is judged by everything else. The commit is in the run's log for anyone
+    to read, so this holds a record to its run and proves nothing about who wrote it.
 
     The bytes returned are the ones measured against the record and judged: read once.
     """
@@ -992,6 +1001,11 @@ def _image(
             or record.picture.file != picture
         ):
             return refused("the picture's record is of another module or another schematic")
+        if merge is not None and record.commit != merge:
+            return refused(
+                "the picture's record names a commit that is not this module's merge commit in "
+                "the run's log"
+            )
         told |= {"kicad_version": record.kicad_version, "commit": record.commit}
         at = module.held((*folder, picture), told["file"])
         if at is None or not at.is_file():
@@ -1001,6 +1015,10 @@ def _image(
         return refused(str(exc))
     digest = hashlib.sha256(data).hexdigest()
     told["sha256"] = digest
+    if b"\x00" in data:
+        # Text in another encoding reads here as bytes that hold no document type, and a parser
+        # would find one in it: a picture is UTF-8 text, which holds no NUL.
+        return refused("the picture holds a NUL byte, so it is not UTF-8 text and is not served")
     if digest != record.picture.sha256 or len(data) != record.picture.size.value:
         return refused(
             "the picture's bytes are not the ones its record names, so it is not shown", "changed"
@@ -1022,10 +1040,12 @@ def _image(
     return {**told, "state": "served"}, data
 
 
-def _circuit(module: _Module, stem: str, rows: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+def _circuit(
+    module: _Module, stem: str, rows: Mapping[str, Mapping[str, Any]], merge: str | None
+) -> dict[str, Any]:
     """One schematic: its file, its image if one may be served, and its three exports as read."""
     told: dict[str, Any] = {"name": stem, "schematic": f"{stem}{SCHEMATIC_SUFFIX}"}
-    told["image"] = _image(module, stem, rows)[0]
+    told["image"] = _image(module, stem, rows, merge)[0]
     for key, suffix, most, reader in (
         ("rules_check", REPORT_SUFFIX, MAX_REPORT_BYTES, _rules_check),
         ("netlist", NETLIST_SUFFIX, MAX_NETLIST_BYTES, _netlist),
@@ -1092,6 +1112,11 @@ def _head(planned: _Planned, module: _Module) -> dict[str, Any]:
     }
 
 
+def _merge_commit(planned: _Planned) -> str | None:
+    """The module's merge commit as the run's log names it; ``None`` where it never merged."""
+    return None if planned.merge is None else str(planned.merge["commit"])
+
+
 def _shown(context: Context, run_dir: Path, planned: _Planned) -> dict[str, Any] | None:
     """Everything the routes say about one module, or ``None`` when it holds no design file."""
     module = _Module(context, run_dir, planned.module_dir)
@@ -1109,7 +1134,7 @@ def _shown(context: Context, run_dir: Path, planned: _Planned) -> dict[str, Any]
         **_head(planned, module),
         "files": files,
         "parts": parts,
-        "circuits": [_circuit(module, stem, rows) for stem in stems],
+        "circuits": [_circuit(module, stem, rows, _merge_commit(planned)) for stem in stems],
     }
 
 
@@ -1200,7 +1225,9 @@ def schematic_image(context: Context, params: Mapping[str, str]) -> Response:
         raise DesignFileRefusedError(msg, file=held.shown())
     named, _ = _recorded(held)
     rows = {row["file"]: row for row in _files(held, named)}
-    told, data = _image(held, stems[0], rows) if stems else ({"state": "none"}, None)
+    told, data = (
+        _image(held, stems[0], rows, _merge_commit(planned)) if stems else ({"state": "none"}, None)
+    )
     if data is None:
         if told["state"] != "none":
             raise DesignFileRefusedError(str(told["reason"]), file=told["file"])

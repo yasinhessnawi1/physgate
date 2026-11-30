@@ -286,6 +286,44 @@ def test_a_folder_inside_the_run_that_is_not_its_pictures_folder_is_refused(
     assert runner.calls == [] and tree_of(made.run_dir) == before
 
 
+@pytest.mark.parametrize("inside", ["store", "worktrees", "", "schematics/deeper"])
+def test_the_run_named_in_another_letter_case_is_the_same_run_where_the_volume_folds_case(
+    made: Run, kicad: Kicad, inside: str
+) -> None:
+    """Judged by which directory it is: the spelling of a path is no part of the rule."""
+    (made.run_dir / "store").mkdir()
+    shouted = made.run_dir.parent.parent / "RUNS" / "RUN-1"
+    if not shouted.is_dir() or not os.path.samefile(shouted, made.run_dir):
+        pytest.skip("this volume tells letter case apart: another case is another folder")
+    runner = StandIn()
+    before = tree_of(made.run_dir)
+    with pytest.raises(RunError, match="inside the run's directory"):
+        _run(made, kicad, runner, shouted / inside if inside else shouted)
+    assert runner.calls == [] and tree_of(made.run_dir) == before
+
+
+def test_the_run_s_own_pictures_folder_is_written_however_the_run_is_spelt(
+    made: Run, kicad: Kicad
+) -> None:
+    shouted = made.run_dir.parent.parent / "RUNS" / "RUN-1"
+    if not shouted.is_dir() or not os.path.samefile(shouted, made.run_dir):
+        pytest.skip("this volume tells letter case apart: another case is another folder")
+    (made.run_dir / "schematics").mkdir()
+    outcome = _run(made, kicad, StandIn(), shouted / "SCHEMATICS")
+    assert [line.change for line in outcome.lines] == ["made"]
+    assert _picture(made).read_bytes() == PICTURE
+
+
+def test_a_folder_reached_through_a_link_into_the_run_is_refused(
+    made: Run, kicad: Kicad, tmp_path: Path
+) -> None:
+    (made.run_dir / "store").mkdir()
+    door = tmp_path / "door"
+    door.symlink_to(made.run_dir, target_is_directory=True)
+    with pytest.raises(RunError, match="inside the run's directory"):
+        _run(made, kicad, StandIn(), door / "store" / "pictures")
+
+
 def test_a_pictures_folder_that_is_a_link_or_another_run_is_refused(
     made: Run, kicad: Kicad, tmp_path: Path
 ) -> None:

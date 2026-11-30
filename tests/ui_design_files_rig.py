@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from physgate.orchestrator.events import SubtaskPlanned, read_events
+from physgate.orchestrator.events import Merged, SubtaskPlanned, read_events
 
 FIXTURE = Path(__file__).resolve().parent / "unit" / "ui" / "design_files_slice"
 #: The two modules of the slice, by the folder each is kept in here.
@@ -144,6 +144,16 @@ def run_of(planted: Planted) -> Path:
     return planted.folder.parents[len(MERGED_WORK) + planted.module_dir.count("/")]
 
 
+def merge_commit(planted: Planted) -> str:
+    """The module's merge commit, as the run's own log names it; a stand-in where it has none."""
+    events = read_events(run_of(planted) / "events.jsonl")
+    commits = [
+        e.merge_commit for e in events if isinstance(e, Merged) and e.subtask_id == planted.subtask
+    ]
+    # A run whose module never merged names no commit: a record of it is held to none.
+    return commits[-1] if commits else "c" * 40
+
+
 def picture_folder(planted: Planted) -> Path:
     """Where the run keeps the pictures of the module's schematics."""
     return run_of(planted).joinpath(PICTURES, *planted.module_dir.split("/"))
@@ -161,7 +171,7 @@ def picture_record(planted: Planted, picture: bytes) -> dict[str, Any]:
             "size": {"value": len(schematic), "unit": "byte"},
             "sha256": hashlib.sha256(schematic).hexdigest(),
         },
-        "commit": "c" * 40,
+        "commit": merge_commit(planted),
         "picture": {
             "file": f"{CIRCUIT}.svg",
             "size": {"value": len(picture), "unit": "byte"},

@@ -20,13 +20,16 @@ own, as the circuit helper gives it: no project file beside it sets a colour or 
 sub-sheet's file is not there. Exactly one file must come out, named for the schematic and
 within :data:`MAX_PICTURE_BYTES`; anything else is no picture.
 
-The version is the program's own answer to ``--version``, asked as the harness asks a native
-tool when it measures a tool environment.
+The version is the one the root's own record of provisioning names (``provisioned.json``), and
+the program's own answer to ``--version``, asked as the harness asks a native tool when it
+measures a tool environment, must be that same version: a root whose program answers another
+is not used.
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import re
 import shutil
@@ -56,6 +59,10 @@ from physgate.toolenv.session import (
 PROGRAM = "kicad-cli"
 #: The variable that names a provisioned KiCad root, when no option does.
 ROOT_VARIABLE = "PHYSGATE_KICAD_ROOT"
+#: The record provisioning writes at a KiCad root, which names the release it copied, and the
+#: most of it that is read.
+PROVISIONED_FILE = "provisioned.json"
+MAX_PROVISIONED_BYTES = 1 << 20
 #: How long one export may take, in seconds.
 TIMEOUT_S = 300.0
 #: The most a picture may hold.
@@ -108,7 +115,34 @@ def found(root: Path) -> Kicad:
     if not lines or _VERSION.fullmatch(lines[-1].strip()) is None:
         msg = f"{PROGRAM} did not answer its version"
         raise KicadError(msg)
-    return Kicad(Path(real), Path(program), wiring, lines[-1].strip())
+    provisioned = provisioned_version(Path(real))
+    if lines[-1].strip() != provisioned:
+        msg = (
+            f"{PROGRAM} answers a version that is not the one its root's own record of "
+            f"provisioning names ({provisioned}): the root is not as it was provisioned"
+        )
+        raise KicadError(msg)
+    return Kicad(Path(real), Path(program), wiring, provisioned)
+
+
+def provisioned_version(root: Path) -> str:
+    """The KiCad version the root's own record of provisioning names.
+
+    Raises:
+        KicadError: the root holds no such record, or it names no version.
+    """
+    path = root / PROVISIONED_FILE
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_PROVISIONED_BYTES:
+            raise ValueError
+        held = json.loads(path.read_bytes())
+        version = held.get("kicad") if isinstance(held, dict) else None
+    except (OSError, ValueError, RecursionError):
+        version = None
+    if not isinstance(version, str) or _VERSION.fullmatch(version) is None:
+        msg = f"the root's {PROVISIONED_FILE} names no KiCad version: it is no provisioned root"
+        raise KicadError(msg)
+    return version
 
 
 def _environment(kicad: Kicad, work: Path) -> dict[str, str]:

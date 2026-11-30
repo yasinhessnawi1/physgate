@@ -41,6 +41,7 @@ from ui_design_files_rig import (
     WIRING,
     Planted,
     edit_json,
+    merge_commit,
     picture_folder,
     planned,
     plant_modules,
@@ -796,7 +797,7 @@ def _served(planted: Planted, data: bytes) -> dict[str, Any]:
         **_no_picture(planted),
         "state": "served",
         "kicad_version": "10.0.8",
-        "commit": "c" * 40,
+        "commit": merge_commit(planted),
         "sha256": hashlib.sha256(data).hexdigest(),
     }
 
@@ -1090,6 +1091,10 @@ RECORDS_REFUSED: dict[str, tuple[Any, str]] = {
         "at kicad_version",
     ),
     "another module": (lambda r: r.update(module="modules/other"), "of another module"),
+    "another commit than the module's merge in the run's log": (
+        lambda r: r.update(commit="c" * 40),
+        "names a commit that is not this module's merge commit",
+    ),
     "another schematic": (
         lambda r: r["schematic"].update(file="other.kicad_sch"),
         "of another module or another schematic",
@@ -1112,6 +1117,33 @@ def test_a_record_that_is_not_a_closed_picture_s_record_of_this_schematic_serves
     assert circuit["image"]["state"] == "refused"
     assert said in circuit["image"]["reason"], circuit["image"]["reason"]
     assert _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")[0] == 422
+
+
+def test_the_rows_run_names_a_merge_commit_for_the_module_so_the_commit_row_holds_something(
+    modules: dict[str, Planted],
+) -> None:
+    assert re.fullmatch(r"[0-9a-f]{40}", merge_commit(modules[WIRING]))
+    assert merge_commit(modules[WIRING]) != "c" * 40
+
+
+_ENTITY = '<!DOCTYPE svg [<!ENTITY x "E">]><svg xmlns="http://www.w3.org/2000/svg"><title>&x;</title></svg>'
+
+
+@pytest.mark.parametrize("declared", ['<?xml version="1.0" encoding="UTF-16"?>', ""])
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_a_picture_in_another_encoding_hides_no_document_type_from_the_check(
+    modules: dict[str, Planted], live: Live, declared: str, encoding: str
+) -> None:
+    """As UTF-8 these bytes hold no ``<!DOCTYPE``; a parser would read one out of them."""
+    data = (declared + _ENTITY).encode(encoding)
+    assert b"<!DOCTYPE" not in data and b"\x00" in data
+    data.decode("utf-8")  # valid UTF-8 text, so that test alone lets it through
+    write_picture(modules[WIRING], data)
+    (circuit,) = _module(live, modules[WIRING])["circuits"]
+    assert circuit["image"]["state"] == "refused"
+    assert "holds a NUL byte" in circuit["image"]["reason"]
+    status, headers, _ = _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")
+    assert status == 422 and headers["content-type"].startswith("application/json")
 
 
 def test_a_record_that_is_not_json_or_whose_picture_is_gone_serves_nothing(

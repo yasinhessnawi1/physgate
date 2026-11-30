@@ -153,6 +153,7 @@ def _root(tmp_path: Path, answers: str = "10.0.8", **session: Any) -> Path:  # n
     program.chmod(0o755)
     told = {"programs": {"kicad-cli": "app/bin/kicad-cli"}, **session}
     (root / "session.json").write_text(json.dumps(told))
+    (root / "provisioned.json").write_text(json.dumps({"kicad": "10.0.8", "machine": "any"}))
     return root
 
 
@@ -194,6 +195,25 @@ def test_a_program_that_leads_out_of_the_root_is_not_run(tmp_path: Path) -> None
     with pytest.raises(KicadError, match="not an executable file inside it"):
         kicad.found(root)
     assert not ran.exists()
+
+
+def test_a_program_that_answers_another_version_than_its_root_s_record_names_is_not_used(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(KicadError, match="not the one its root's own record of provisioning"):
+        kicad.found(_root(tmp_path, "10.0.9"))
+
+
+@pytest.mark.parametrize("record", [None, "[]", "{}", '{"kicad": 10}', '{"kicad": "<b>"}', "{"])
+def test_a_root_whose_record_of_provisioning_names_no_version_is_no_root(
+    tmp_path: Path, record: str | None
+) -> None:
+    root = _root(tmp_path)
+    (root / "provisioned.json").unlink()
+    if record is not None:
+        (root / "provisioned.json").write_text(record)
+    with pytest.raises(KicadError, match=r"provisioned\.json names no KiCad version"):
+        kicad.found(root)
 
 
 @pytest.mark.parametrize("answers", ["", "<b>10</b>", "version ten", "10.0.8; rm -rf x"])

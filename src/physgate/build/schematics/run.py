@@ -21,7 +21,9 @@ it, or beneath ``--out``. The same convention as a run's drawings folder: a fold
 views inside the run's directory, which no reader of a run's records lists, digests or enters;
 a real directory at every step, never a link; every file written new under a name of its own
 and renamed into place, never linked; no file named as a run's own records are. An ``--out``
-inside the run's directory that is not that folder is refused: nothing is written into a module,
+inside the run's directory that is not that folder is refused, judged by which directory each
+of its parents is and not by its spelling (a run named in another letter case, on a volume that
+folds case, is the same run): nothing is written into a module,
 the design-state graph or any record of the run. The record is written after its picture, so a
 process stopped between the two leaves a record that names other bytes, which the screen says.
 
@@ -280,14 +282,26 @@ def out_refusal(run_dir: Path, out: Path) -> str | None:
     if out.exists() and not out.is_dir():
         return f"{out} is not a directory"
     real, own = out.resolve(), (run_dir / PICTURES).resolve()
-    if real != own and (real == run_dir or run_dir in real.parents):
+    if _same_place(real, own):
+        return None
+    # By what the folders are, never by how they are spelt: on a volume that folds letter case
+    # the run named in another case is the same run, and its text is no part of this path's.
+    if any(_same_place(place, run_dir) for place in (real, *real.parents)):
         return (
             f"{out} is inside the run's directory and is not its {PICTURES} folder: nothing is "
             "written into a module, the design-state graph or any other record of the run"
         )
-    if real != own and any((real / name).exists() for name in (EVENTS, "run.json")):
+    if any((real / name).exists() for name in (EVENTS, "run.json")):
         return f"{out} is a run's directory: name a folder for the pictures"
     return None
+
+
+def _same_place(one: Path, other: Path) -> bool:
+    """Whether two paths are one place: the same file where both exist, else the same text."""
+    try:
+        return os.path.samefile(one, other)
+    except OSError:
+        return one == other
 
 
 def _folder(out: Path, module: str) -> Path:
