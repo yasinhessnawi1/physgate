@@ -3248,10 +3248,10 @@ def _marked_in_the_register(
 #: fresh scan for as long as it lies there; a visible one, and one still in the work root, is
 #: read by none, and ``tiers scan-exposures`` reads it only where it is named.
 NOT_MARKED_WORDS = (
-    "nothing can be relied on to mark the version yet. Each later start of the round makes "
-    "the mark again; until one has, nothing of the trial is removed, and a person records it "
-    "with `tiers scan-exposures --roots` naming the trial's harness directory, or with "
-    "`tiers mark-exposed`"
+    "nothing can be relied on to mark the version yet. A later start of the round makes the "
+    "mark again where it comes as far as this entry; until the register holds the line, "
+    "nothing of the trial is removed, and a person records it with `tiers scan-exposures "
+    "--roots` naming the trial's harness directory, or with `tiers mark-exposed`"
 )
 
 #: The stop named beside a halt whose canary the register took no line of: a person must look,

@@ -163,7 +163,9 @@ class RealArm:
                 "found_at_start": found,
                 "exits": json.loads(exits.read_text()),
                 "logged": [x.get("decision") for x in lines],
-                "hooks": [x.get("hook") for x in lines],
+                "refusals": [
+                    (x.get("hook"), x.get("reason")) for x in lines if x.get("decision") == "refuse"
+                ],
                 HALT: record.get(HALT),
                 "sentinel_after_stop": record.get("sentinel_after_stop"),
             }

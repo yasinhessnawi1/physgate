@@ -225,6 +225,8 @@ def test_the_words_over_a_failed_mark_are_true_wherever_the_trial_lies(
     assert "is marked only while the trial lies where it is" not in words, words
     assert "nothing can be relied on to mark the version yet" in words, words
     assert "`tiers scan-exposures --roots`" in words and "`tiers mark-exposed`" in words, words
+    # No promise of a retry: a start is refused before the entry once the version reads exposed.
+    assert "Each later start" not in words, words
     # What the words name does record it, for a trial no other scan reads.
     (kept,) = _kept_trials(rig)
     report = exposure.scan_exposures(rig.made.store, "control", (kept / "harness",))

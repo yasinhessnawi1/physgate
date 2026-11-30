@@ -48,6 +48,12 @@ def test_a_halt_whose_log_line_was_lost_still_stops_the_round(
     # The session's own end check found the second name and halted; its line was never written.
     assert "withheld" not in said["logged"], said
     assert said["sentinel_after_stop"] is None, said
+    # What the arm's check after the stop wrote: the halted sentinel's own refusal, in the
+    # halt's own words, as the real hook runtime logs it.
+    head = sentinel.LINKED.split("{paths}", maxsplit=1)[0]
+    assert [hook for hook, reason in said["refusals"] if str(reason).startswith(head)] == [
+        "sentinel"
+    ], said
     assert said[HALT] is True, "a session whose sentinel halted on the check says it did not"
     assert isinstance(got, BaselineError), f"a halted session's trial was counted: {got!r}"
     assert got.context["refused_because"] == HALT, got
