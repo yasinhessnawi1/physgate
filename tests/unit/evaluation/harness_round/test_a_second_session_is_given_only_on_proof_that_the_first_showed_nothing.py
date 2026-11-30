@@ -314,6 +314,13 @@ def test_the_mark_a_clearing_left_is_read_where_the_entry_is_next_come_to(rig: R
     assert isinstance(once, BaselineError) and other.calls == [] and len(arm.calls) == 1
 
 
+def test_a_stream_that_shows_under_an_early_error_is_the_canary_s_stop(rig: Rig) -> None:
+    runs, arm = _killed(rig, "visible")
+    first = _raw(rig, runs, arm, resume=True, setup_for=_bad_setup)
+    assert _why(first) == SEEN, f"an error was named over a stream that shows a canary: {first!r}"
+    assert _stops(rig) == [SEEN] and len(_marks(rig)) == 1
+
+
 def test_the_mark_beside_a_session_is_read_under_an_error_whose_stream_is_gone(rig: Rig) -> None:
     runs, arm = _killed(rig, "visible")
     sdir = _sdir(rig)

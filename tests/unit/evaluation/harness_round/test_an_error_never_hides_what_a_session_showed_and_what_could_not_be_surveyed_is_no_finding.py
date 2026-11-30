@@ -355,7 +355,7 @@ def test_a_root_that_cannot_be_opened_where_the_entry_is_settled_is_no_halt_eith
     def survey(roots: Any, *a: Any, **k: Any) -> Any:  # noqa: ANN401
         import sys
 
-        if sys._getframe(1).f_code.co_name != "_left_halted":
+        if sys._getframe(2).f_code.co_name != "_left_halted":
             return real(roots, *a, **k)
         # The survey as it reads a root with no permission, taken where the entry is settled.
         with _closed(root):
@@ -551,7 +551,8 @@ def test_an_error_whose_survey_was_taken_and_clean_owes_nothing_as_before(rig: R
     arm = ErrsAfterItsSession(facts=True)
     first = _raw(rig, runs, arm)
     assert _why(first) == "error" and "survey" not in first.context, first
-    assert [x.get("survey") for x in _lines(rig, "stopped")] == [None]
+    # Taken and clean: the stop says so, which is what its once more is given on.
+    assert [x.get("survey") for x in _lines(rig, "stopped")] == ["clean"]
     assert "resumed first" not in str(first)
     again = _raw(rig, runs, arm, resume=True)
     assert _why(again) == "entry_stopped", again
@@ -573,7 +574,7 @@ def test_a_survey_that_fails_once_the_canary_s_stop_is_named_does_not_hold_up_it
     def survey(roots: Any, *a: Any, **k: Any) -> Any:  # noqa: ANN401
         import sys
 
-        if sys._getframe(1).f_code.co_name == "_left_halted":
+        if sys._getframe(2).f_code.co_name == "_left_halted":
             raise OSError("a root cannot be listed now")
         return real(roots, *a, **k)
 
@@ -790,7 +791,7 @@ def _scan_fails(*_a: Any, **_k: Any) -> None:  # noqa: ANN401
 def _one_thing_said(words: str) -> None:
     assert "nothing can be relied on to mark the version yet" in words, words
     # Nothing is removed before the mark is made: not the record of work either.
-    assert "Until the register holds the line, nothing is removed" in words, words
+    assert "Until the register holds the line, a person removes nothing" in words, words
     assert "then only the trial's record of work is removed" not in words, words
     assert "removed last" not in words, words
     # And once it is made: the record of work alone, the trial kept for the scan it names.

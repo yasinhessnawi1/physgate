@@ -1248,8 +1248,8 @@
  {
   "name": "the_kept_survey_s_line_is_a_step_of_the_entry",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "PASSING = frozenset({\"cleared\", \"signalled\", STOP_CLEARED, COPIED, SURVEYED, LEFT_CLEARED})",
-  "new": "PASSING = frozenset({\"cleared\", \"signalled\", STOP_CLEARED, COPIED, LEFT_CLEARED})",
+  "old": "PASSING = frozenset({\"cleared\", \"signalled\", STOP_CLEARED, COPIED, SURVEYED, LEFT_CLEARED, UNREAD})",
+  "new": "PASSING = frozenset({\"cleared\", \"signalled\", STOP_CLEARED, COPIED, LEFT_CLEARED, UNREAD})",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py"
@@ -1761,8 +1761,8 @@
  {
   "name": "an_arm_error_after_a_halt_is_named_for_the_error",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if not said and left is False:\n        return None, owed\n",
-  "new": "    if not said:\n        return None, owed\n",
+  "old": "    if not said and left is False:\n        return None, survey\n",
+  "new": "    if not said:\n        return None, survey\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
   ],
@@ -1793,7 +1793,7 @@
  {
   "name": "an_arm_error_s_session_is_not_surveyed",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    surveyed = ran and not recorded and not stops\n",
+  "old": "    surveyed = (ran or recorded) and not stops\n",
   "new": "    surveyed = False\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
@@ -1953,8 +1953,8 @@
  {
   "name": "an_arm_error_does_not_read_the_survey_kept",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "surveyed=surveyed, session=int(last[\"session\"]))\n    except BaselineError:",
-  "new": "surveyed=surveyed, session=None)\n    except BaselineError:",
+  "old": "            trial, held, work, surveyed=surveyed, session=int(last[\"session\"]), whole=True\n",
+  "new": "            trial, held, work, surveyed=surveyed, session=None, whole=True\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
   ],
