@@ -26,6 +26,7 @@ from physgate.build.drawings.check import EXIT_PASSES, check_drawing, exit_statu
 from physgate.build.drawings.record import (
     TITLE_FIELDS,
     DrawingRecordV2,
+    Positive,
     Projection,
     RecordError,
     load_drawing,
@@ -604,7 +605,7 @@ def _longest(made: Made) -> DrawingRecordV2:
         # 49.999 mm declared and measured, a transition fit (the longest words of a fit), a
         # position far along both directions, blind and deep from the far side.
         nominal = {"value": 49.999, "unit": "mm"}
-        found = fits.lookup(table.table, "locating_transition", fits.Positive(**nominal))
+        found = fits.lookup(table.table, "locating_transition", Positive(value=49.999, unit="mm"))
         hole.update(
             diameter=dict(nominal),
             nominal=dict(nominal),
