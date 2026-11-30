@@ -13,6 +13,7 @@ gives a path that cannot be opened at all, and the refusal is the same).
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from concepts_command_rig import params_of, run_command
@@ -72,7 +73,7 @@ def test_a_brief_under_a_root_the_parameters_name_is_refused(
 ) -> None:
     root = tmp_path / "set-apart"
     brief = _brief(root / "tasks" / "brief.md")
-    named = {key: [str(root)]}
+    named: dict[str, Any] = {key: [str(root)]}
     if key == "held_out":
         named["held_out_sha256"] = ["0" * 64]
     ran = run_command(

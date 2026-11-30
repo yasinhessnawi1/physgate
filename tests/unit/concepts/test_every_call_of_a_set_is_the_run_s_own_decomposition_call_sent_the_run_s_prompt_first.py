@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import uuid
 from pathlib import Path
 
 import pytest
@@ -24,13 +25,22 @@ from concepts_rig import (
     SECOND,
     SEED,
     made,
+    request_of,
+    stand_in_binary,
     stream,
+    the_run_s_call,
 )
 
 import physgate.concepts
-from physgate.concepts.propose import added_sentence, prompt_of, session_id_of
+from physgate.concepts.propose import (
+    ConceptsError,
+    added_sentence,
+    prompt_of,
+    propose,
+    session_id_of,
+)
 from physgate.orchestrator.credentials import REDACTED_TEXT
-from physgate.orchestrator.decompose import PLANNER_LIBRARY_BEGIN, prompt_a_run_sends
+from physgate.orchestrator.decompose import PLANNER_LIBRARY_BEGIN, Outcome, prompt_a_run_sends
 from physgate.orchestrator.trajectory import seal
 
 PACKAGE = Path(physgate.concepts.__file__).resolve().parent
@@ -146,3 +156,35 @@ def test_the_package_spawns_nothing_and_judges_no_plan_itself() -> None:
     for name in ("judge", "plan_problems", "plan_model", "prompt_for", "planner_prompt"):
         assert f"physgate.orchestrator.decompose.{name}" not in imported, name
     assert not any(module.startswith("physgate.evaluation") for module in imported)
+
+
+def test_the_session_ids_are_made_from_the_seed_the_set_and_the_place() -> None:
+    one = session_id_of(SEED, "set-1", 1)
+    assert uuid.UUID(one).version == 4 and one == session_id_of(SEED, "set-1", 1)
+    others = {
+        session_id_of(SEED + 1, "set-1", 1),
+        session_id_of(SEED, "set-2", 1),
+        session_id_of(SEED, "set-1", 2),
+    }
+    assert len(others) == 3 and one not in others
+
+
+@pytest.mark.parametrize("left_out", ["stream_seal", "prompt_sha256", "another stream"])
+def test_a_call_whose_stream_is_not_the_one_it_sealed_ends_the_set_with_nothing_recorded_of_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, left_out: str
+) -> None:
+    stand_in_binary(monkeypatch, stream(FIRST))
+    request = request_of(tmp_path, 1)
+    real = the_run_s_call(request.config)
+
+    def changed(brief: str, *, workdir: Path, prompt: str, session_id: str) -> Outcome:
+        outcome = real(brief, workdir=workdir, prompt=prompt, session_id=session_id)
+        if left_out == "another stream":
+            (workdir / "stdout.jsonl").write_text(stream(SECOND))
+            return outcome
+        return outcome.model_copy(update={left_out: None})
+
+    with pytest.raises(ConceptsError) as caught:
+        propose(request, changed)
+    assert caught.value.context == {"alternative": "1"}
+    assert not (request.folder / "concepts.json").exists()

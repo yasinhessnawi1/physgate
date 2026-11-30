@@ -1,0 +1,451 @@
+[
+  {
+    "name": "baseline_first",
+    "file": "src/physgate/concepts/propose.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/concepts/test_every_call_of_a_set_is_the_run_s_own_decomposition_call_sent_the_run_s_prompt_first.py",
+      "tests/unit/concepts/test_an_answer_the_validator_refuses_is_recorded_as_failed_and_never_made_again.py",
+      "tests/unit/concepts/test_each_call_s_stream_and_each_added_sentence_is_held_to_the_canaries.py",
+      "tests/unit/concepts/test_a_set_is_no_run_to_the_run_list_or_the_register.py",
+      "tests/unit/concepts/test_the_record_reads_back_as_written_and_refuses_what_it_does_not_know.py",
+      "tests/unit/concepts/test_a_brief_of_a_tier_store_or_a_held_out_set_is_refused_before_it_is_read.py",
+      "tests/unit/concepts/test_the_command_makes_one_set_from_a_run_s_parameters_and_writes_only_its_folder.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_first_call_is_sent_a_sentence",
+    "file": "src/physgate/concepts/propose.py",
+    "old": "    if not earlier:\n        return \"\"\n",
+    "new": "    if not earlier:\n        return f\"{DIFFER_HEAD}.\"\n",
+    "tests": [
+      "tests/unit/concepts/test_every_call_of_a_set_is_the_run_s_own_decomposition_call_sent_the_run_s_prompt_first.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "the_sentence_runs_on_from_the_brief",
+    "file": "src/physgate/concepts/propose.py",
+    "old": "f\"{base}\\n{sentence}\\n\"",
+    "new": "f\"{base}{sentence}\\n\"",
+    "tests": [
+      "tests/unit/concepts/test_every_call_of_a_set_is_the_run_s_own_decomposition_call_sent_the_run_s_prompt_first.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "a_session_id_made_without_the_seed",
+    "file": "src/physgate/concepts/propose.py",
+    "old": "f\"{seed}:{set_id}:{index}\"",
+    "new": "f\"{set_id}:{index}\"",
+    "tests": [
+      "tests/unit/concepts/test_every_call_of_a_set_is_the_run_s_own_decomposition_call_sent_the_run_s_prompt_first.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "a_stream_other_than_the_sealed_one_is_read",
+    "file": "src/physgate/concepts/propose.py",
+    "old": "    if seal(data) != outcome.stream_seal:\n",
+    "new": "    if seal(data) is None:\n",
+    "tests": [
+      "tests/unit/concepts/test_every_call_of_a_set_is_the_run_s_own_decomposition_call_sent_the_run_s_prompt_first.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "no_stream_is_scanned",
+    "file": "src/physgate/concepts/propose.py",
+    "old": "    finding = _finding(request.check, data)\n",
+    "new": "    finding: CanaryFinding = \"none_seen\"\n",
+    "tests": [
+      "tests/unit/concepts/test_each_call_s_stream_and_each_added_sentence_is_held_to_the_canaries.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "the_reviewers_material_is_not_looked_for",
+    "file": "src/physgate/concepts/propose.py",
+    "old": "canary_seen(data, check.review_material)",
+    "new": "canary_seen(data, frozenset())",
+    "tests": [
+      "tests/unit/concepts/test_each_call_s_stream_and_each_added_sentence_is_held_to_the_canaries.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "the_set_goes_on_after_a_canary",
+    "file": "src/physgate/concepts/propose.py",
+    "old": "        if one.status == \"withheld\":\n            stopped = \"canary_seen\"\n",
+    "new": "        if one.status == \"never\":\n            stopped = \"canary_seen\"\n",
+    "tests": [
+      "tests/unit/concepts/test_each_call_s_stream_and_each_added_sentence_is_held_to_the_canaries.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "the_sentence_is_sent_unchecked",
+    "file": "src/physgate/concepts/propose.py",
+    "old": "if request.check.seen(sentence) is not None:",
+    "new": "if request.check.seen(\"\") is not None:",
+    "tests": [
+      "tests/unit/concepts/test_each_call_s_stream_and_each_added_sentence_is_held_to_the_canaries.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "the_set_goes_on_after_the_usage_limit",
+    "file": "src/physgate/concepts/propose.py",
+    "old": "one.failed.cause == \"usage_limit\"",
+    "new": "one.failed.cause == \"never\"",
+    "tests": [
+      "tests/unit/concepts/test_the_command_makes_one_set_from_a_run_s_parameters_and_writes_only_its_folder.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_cost_not_stated_is_read_as_zero",
+    "file": "src/physgate/concepts/propose.py",
+    "old": "        return CostNotReported(state=\"not_reported\")\n",
+    "new": "        return CostReported(state=\"reported\", value=0.0, unit=\"USD\")\n",
+    "tests": [
+      "tests/unit/concepts/test_the_record_reads_back_as_written_and_refuses_what_it_does_not_know.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "a_tier_version_s_folder_is_not_known",
+    "file": "src/physgate/concepts/brief.py",
+    "old": "        if part in STORE_NAMES or VERSION_NAME.fullmatch(part) is not None:\n",
+    "new": "        if part in STORE_NAMES:\n",
+    "tests": [
+      "tests/unit/concepts/test_a_brief_of_a_tier_store_or_a_held_out_set_is_refused_before_it_is_read.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "only_the_path_as_spelt_is_judged",
+    "file": "src/physgate/concepts/brief.py",
+    "old": "    for path in (spelt, real):\n",
+    "new": "    for path in (spelt,):\n",
+    "tests": [
+      "tests/unit/concepts/test_a_brief_of_a_tier_store_or_a_held_out_set_is_refused_before_it_is_read.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_named_roots_are_asked_the_wrong_way_round",
+    "file": "src/physgate/concepts/brief.py",
+    "old": "            if reaches(path, root):\n",
+    "new": "            if reaches(root, path):\n",
+    "tests": [
+      "tests/unit/concepts/test_a_brief_of_a_tier_store_or_a_held_out_set_is_refused_before_it_is_read.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_hyphen_is_not_read_as_an_underscore",
+    "file": "src/physgate/concepts/brief.py",
+    "old": ".casefold().replace(\"-\", \"_\")",
+    "new": ".casefold()",
+    "tests": [
+      "tests/unit/concepts/test_a_brief_of_a_tier_store_or_a_held_out_set_is_refused_before_it_is_read.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "another_case_is_another_name",
+    "file": "src/physgate/concepts/brief.py",
+    "old": "part.casefold().replace(\"-\", \"_\")",
+    "new": "part.replace(\"-\", \"_\")",
+    "tests": [
+      "tests/unit/concepts/test_a_brief_of_a_tier_store_or_a_held_out_set_is_refused_before_it_is_read.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_parameters_roots_are_not_given_to_the_refusal",
+    "file": "src/physgate/concepts/cli.py",
+    "old": "brief_refusal(args.brief, _roots(params))",
+    "new": "brief_refusal(args.brief, [])",
+    "tests": [
+      "tests/unit/concepts/test_a_brief_of_a_tier_store_or_a_held_out_set_is_refused_before_it_is_read.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_left_credential_stays",
+    "file": "src/physgate/concepts/cli.py",
+    "old": "        remove_left_secrets(folder)\n        raw = args.params.read_bytes()\n",
+    "new": "        raw = args.params.read_bytes()\n",
+    "tests": [
+      "tests/unit/concepts/test_the_command_makes_one_set_from_a_run_s_parameters_and_writes_only_its_folder.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_set_of_no_alternatives_is_made",
+    "file": "src/physgate/concepts/cli.py",
+    "old": "    if not 1 <= args.count <= MOST_ALTERNATIVES:\n",
+    "new": "    if not 0 <= args.count <= MOST_ALTERNATIVES:\n",
+    "tests": [
+      "tests/unit/concepts/test_the_command_makes_one_set_from_a_run_s_parameters_and_writes_only_its_folder.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_canary_ends_the_command_with_zero",
+    "file": "src/physgate/concepts/cli.py",
+    "old": "        return EXIT_STOPPED_ON_A_CANARY\n",
+    "new": "        return 0\n",
+    "tests": [
+      "tests/unit/concepts/test_the_command_makes_one_set_from_a_run_s_parameters_and_writes_only_its_folder.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_credential_is_read_from_the_process",
+    "file": "src/physgate/concepts/cli.py",
+    "old": "credential_for(known, environ)",
+    "new": "credential_for(known, os.environ)",
+    "tests": [
+      "tests/unit/concepts/test_the_command_makes_one_set_from_a_run_s_parameters_and_writes_only_its_folder.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_parameters_name_the_run",
+    "file": "src/physgate/concepts/settings.py",
+    "old": "        \"run_id\": set_id,\n",
+    "new": "        \"run_id\": params.get(\"run_id\", set_id),\n",
+    "tests": [
+      "tests/unit/concepts/test_the_command_makes_one_set_from_a_run_s_parameters_and_writes_only_its_folder.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_parameters_name_a_target",
+    "file": "src/physgate/concepts/settings.py",
+    "old": "        \"target_head\": NO_TARGET,\n",
+    "new": "        \"target_head\": params.get(\"target_head\", NO_TARGET),\n",
+    "tests": [
+      "tests/unit/concepts/test_the_command_makes_one_set_from_a_run_s_parameters_and_writes_only_its_folder.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "an_unknown_field_is_passed_over",
+    "file": "src/physgate/concepts/record.py",
+    "old": "extra=\"forbid\"",
+    "new": "extra=\"ignore\"",
+    "tests": [
+      "tests/unit/concepts/test_the_record_reads_back_as_written_and_refuses_what_it_does_not_know.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "any_digest_is_taken_as_the_plan_s",
+    "file": "src/physgate/concepts/record.py",
+    "old": "        if self.plan_sha256 != plan_sha256(self.plan):\n",
+    "new": "        if not self.plan_sha256:\n",
+    "tests": [
+      "tests/unit/concepts/test_the_record_reads_back_as_written_and_refuses_what_it_does_not_know.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "coverage_is_not_held_to_the_plan_s_form",
+    "file": "src/physgate/concepts/record.py",
+    "old": "        integrated = isinstance(self.plan, IntegratedPlan)\n",
+    "new": "        integrated = isinstance(self.coverage, CoverageShown)\n",
+    "tests": [
+      "tests/unit/concepts/test_the_record_reads_back_as_written_and_refuses_what_it_does_not_know.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "a_stream_may_lie_in_another_alternative_s_folder",
+    "file": "src/physgate/concepts/record.py",
+    "old": "            if parts[:2] != (ALTERNATIVES_DIR, f\"{one.index:02d}\"):\n",
+    "new": "            if parts[:1] != (ALTERNATIVES_DIR,):\n",
+    "tests": [
+      "tests/unit/concepts/test_the_record_reads_back_as_written_and_refuses_what_it_does_not_know.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "a_withheld_alternative_may_show_no_canary",
+    "file": "src/physgate/concepts/record.py",
+    "old": "        if (self.status == \"withheld\") != (self.canary != \"none_seen\"):\n",
+    "new": "        if self.status == \"withheld\" and self.canary == \"none_seen\":\n",
+    "tests": [
+      "tests/unit/concepts/test_the_record_reads_back_as_written_and_refuses_what_it_does_not_know.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "baseline_last",
+    "file": "src/physgate/concepts/propose.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/concepts/test_every_call_of_a_set_is_the_run_s_own_decomposition_call_sent_the_run_s_prompt_first.py",
+      "tests/unit/concepts/test_an_answer_the_validator_refuses_is_recorded_as_failed_and_never_made_again.py",
+      "tests/unit/concepts/test_each_call_s_stream_and_each_added_sentence_is_held_to_the_canaries.py",
+      "tests/unit/concepts/test_a_set_is_no_run_to_the_run_list_or_the_register.py",
+      "tests/unit/concepts/test_the_record_reads_back_as_written_and_refuses_what_it_does_not_know.py",
+      "tests/unit/concepts/test_a_brief_of_a_tier_store_or_a_held_out_set_is_refused_before_it_is_read.py",
+      "tests/unit/concepts/test_the_command_makes_one_set_from_a_run_s_parameters_and_writes_only_its_folder.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  }
+]
