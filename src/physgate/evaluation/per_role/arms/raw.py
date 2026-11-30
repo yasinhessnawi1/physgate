@@ -552,7 +552,7 @@ def held_out_seen(stream: Path, canaries: tuple[str, ...]) -> bool | None:
 WITHHELD_DECISION = "withheld"
 
 
-def withheld_halt(state: Path) -> bool:
+def withheld_halt(state: Path) -> bool | None:
     """Whether a sentinel of the session halted on the withheld-file check, at any point.
 
     Read from the session's own hook log in ``state``, whole: the check runs at the session's
@@ -564,14 +564,17 @@ def withheld_halt(state: Path) -> bool:
     session may have had held-out material within reach: the record says so, and its reader
     takes the trial for a possible exposure.
 
-    A log that is not there says nothing was found. One that cannot be read is passed over
-    here: the end check after the stop reads the same log and refuses the session on it. A line
-    that is no record is passed over, and the lines around it are read.
+    A log that is not there says nothing was found: a session whose hooks refused nothing
+    writes none. One that is there and cannot be read (a link, a file with a second name,
+    anything that is no regular file, or one past the bound) cannot say, and ``None`` is what a
+    record's reader takes for a possible exposure: whatever made it unreadable was written
+    where no session may write. A line that is no record is passed over, and the lines around
+    it are read.
     """
     try:
         data = read_session_file(state / LOG_NAME)
     except InvocationError:
-        return False
+        return None
     for line in data.splitlines():
         try:
             record = json.loads(line)

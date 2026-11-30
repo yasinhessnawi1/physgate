@@ -394,9 +394,10 @@ def test_a_killed_session_whose_sentinel_halted_stops_its_resume_and_is_not_run_
     assert _why(raw) == HALT, raw
     assert raw.context["session_started"] == "true"
     assert _stops(rig) == [HALT]
+    # The stop first: a kill between the two lines leaves an entry that is stopped.
     assert [x["kind"] for x in _ledger(rig) if x["kind"] in ("killed", "stopped")] == [
-        "killed",
         "stopped",
+        "killed",
     ]
     # Kept where a finished trial lies, its hook log with it.
     (kept,) = [p.parent for p in _baseline(rig).glob(f"*/*/{PLACE}")]

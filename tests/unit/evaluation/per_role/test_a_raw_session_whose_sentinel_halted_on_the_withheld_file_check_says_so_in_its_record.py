@@ -267,8 +267,8 @@ def test_only_the_withheld_file_check_s_own_line_is_read_as_that_halt(tmp_path: 
     # A line that is no record is passed over, and the lines around it still read.
     assert read(_log(tmp_path / "torn", '{"decision": "withh', "[]", _line("refuse"))) is False
     assert read(_log(tmp_path / "torn-then", '{"decision": "withh', _line("withheld"))) is True
-    # A log that is a link is not read through, here or by the end check, which refuses on it.
+    # A log that is a link is not read through, and is no log that says nothing was found.
     real = _log(tmp_path / "elsewhere", _line("withheld")) / LOG_NAME
     (tmp_path / "linked").mkdir()
     (tmp_path / "linked" / LOG_NAME).symlink_to(real)
-    assert read(tmp_path / "linked") is False
+    assert read(tmp_path / "linked") is None
