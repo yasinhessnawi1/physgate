@@ -151,6 +151,10 @@ def _read_svg(record: DrawingBase, drawing: Path) -> _Svg:
         root = ElementTree.fromstring(data)  # noqa: S314 - bounded, no document type
     except ElementTree.ParseError as exc:
         return _Svg(data, None, f"the drawing file {name} is not well-formed XML: {exc}")
+    except (ValueError, LookupError) as exc:
+        # A declared encoding the parser does not read is raised as a plain ValueError or a
+        # LookupError, not as a parse error: the file is still only a file that cannot be read.
+        return _Svg(data, None, f"the drawing file {name} cannot be read as XML: {exc}")
     return _Svg(data, root, None)
 
 

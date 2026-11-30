@@ -126,6 +126,15 @@ def test_a_drawing_that_declares_a_document_type_is_not_read(copy: Copy) -> None
     assert "document type" in copy.message("title block")
 
 
+@pytest.mark.parametrize("encoding", ["UTF-7", "no-such-encoding"])
+def test_a_drawing_that_declares_an_encoding_the_reader_does_not_read_fails_and_is_not_raised(
+    copy: Copy, encoding: str
+) -> None:
+    copy.svg_text(lambda svg: svg.replace('encoding="UTF-8"', f'encoding="{encoding}"', 1))
+    assert copy.verdicts() == all_pass_but(views="fails", title_block="fails", dimensions="fails")
+    assert "cannot be read as XML" in copy.message("views")
+
+
 # --- views ------------------------------------------------------------------------------------
 
 
