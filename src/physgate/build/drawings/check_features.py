@@ -50,16 +50,17 @@ out; this version says nothing of it on the drawing.
   features file has it, chosen by the tie rule, with the corner and the two directions the corner
   rule gives. A record whose datum is null fails, naming the omission.
 - ``holes``: every hole of the part is in the record, and no other, each with its diameter,
-  position and axis within the tolerances below, named in the order rule's order; and each
-  carries a position tolerance that refers to the record's datum.
+  position, axis and depth within the tolerances below and through or blind as the part has it,
+  named in the order rule's order; and each carries the position tolerance the rule gives for
+  its declared tag (:mod:`.position`: computed for a screw's clearance hole, the designer's
+  stated value for a fitted hole, none for a hole the role declared nothing for), referring to
+  the record's datum alone. The declaration is the role's ``<part>.fits.json`` beside the
+  part's record; with none there, no hole has a tag and none may carry a tolerance.
 
-Both first hold the features file to the drawing: it is of the record's hash, read from the STEP
-file the record was drawn from, with the record's libraries, and its box is the part's own.
-What is **not** held here: the features file is not named by size and sha256 in the record (the
-record's ``files`` has no entry for it), so it is bound by the hash it states; and a position
-tolerance's value is the fit lookup's to give and the fits check's to judge, as are the tag and
-the fit. The depth of a hole, and whether it is blind, are in the features file alone: the
-record has no field for them.
+Both first hold the features file to the drawing: it is the file the record names, by size and
+sha256; it is of the record's hash, read from the STEP file the record was drawn from, with the
+record's libraries; and its box is the part's own. What is **not** held here: a hole's tag and
+its fit, which are the fits check's to judge.
 """
 
 from __future__ import annotations
@@ -71,7 +72,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from physgate.build.drawings.check import Context, Finding, read_beside
+from physgate.build.drawings import fits, position
+from physgate.build.drawings.check import Context, Finding, digest_problem, read_beside
 from physgate.build.drawings.record import (
     Area,
     Datum,
@@ -463,8 +465,8 @@ def derive(features: Features) -> Derived:
 def recorded_holes(holes: tuple[HoleFound, ...]) -> tuple[Hole, ...]:
     """The holes as a record lists them: geometry alone, with no tag, fit or tolerance yet.
 
-    The tag, the fit and the position tolerance are the fit lookup's to fill, from the hole's
-    name and diameter here; until it has, the ``holes`` line fails for want of the tolerance.
+    The tag, the fit and the position tolerance are filled from the role's declaration, by
+    the fit lookup and the position rule.
     """
     return tuple(
         Hole(
@@ -495,9 +497,15 @@ def _near(a: tuple[float, ...], b: tuple[float, ...], within: float) -> bool:
 def _bound(context: Context) -> tuple[Features | None, str | None]:
     """The features file beside the record, held to the drawing; or why it cannot be used."""
     record, name = context.record, features_file(context.record.part)
+    named = record.files.features
+    if named.file != name:
+        return None, f"the record names its features file {named.file}, and a part's is {name}"
     read = read_beside(context.drawing, name)
     if read.data is None:
         return None, read.problem or f"the file {name} cannot be read"
+    unlike = digest_problem(named, read.data)
+    if unlike is not None:
+        return None, unlike
     try:
         features = parse_features(json.loads(read.data))
     except (ValueError, FeaturesError) as exc:
@@ -623,19 +631,59 @@ def _holes_problems(recorded: tuple[Hole, ...], found: tuple[HoleFound, ...]) ->
     return problems
 
 
+def _declared(context: Context) -> tuple[fits.Matches, fits.FitTable] | str:
+    """Each hole's declaration and the fit table, or why the position tolerances cannot be held.
+
+    With no declaration beside the part's record no hole has a functional tag, so none has a
+    position tolerance; a declaration that is there and cannot be read or matched is a failure.
+    """
+    path = context.part_record.parent / f"{context.record.part}.fits.json"
+    try:
+        table = fits.shipped_table().table
+        if not path.is_symlink() and not path.exists():
+            return {}, table
+        declared = fits.load_part_fits(path)
+        return fits.match_holes(declared, context.record.holes, context.record.datum), table
+    except fits.FitError as exc:
+        return f"no hole's position tolerance can be held to its rule: {exc}"
+
+
 def _tolerance_problems(context: Context) -> list[str]:
+    """Each hole's position tolerance against the rule for its declared tag, and its datum."""
     datum = context.record.datum
+    if not context.record.holes:
+        return []
+    if datum is None:
+        # With no datum no declaration can be matched to a hole; each tolerance then refers
+        # to a datum the drawing does not have.
+        return [
+            f"{hole.id}'s position tolerance refers to datum "
+            f"{', '.join(hole.position_tolerance.datums)}, and the record has no datum"
+            for hole in context.record.holes
+            if hole.position_tolerance is not None
+        ]
+    found = _declared(context)
+    if isinstance(found, str):
+        return [found]
+    matches, table = found
     problems: list[str] = []
     for hole in context.record.holes:
+        said = matches.get(hole.id)
+        try:
+            fit = None if said is None else fits.lookup(table, said.tag, said.diameter)
+        except fits.FitError as exc:
+            problems.append(f"hole {hole.id}'s position tolerance: {exc}")
+            continue
+        problems += position.judge(
+            hole,
+            fit,
+            None if said is None else said.fastener,
+            None if said is None else said.position_tolerance,
+        )
         held = hole.position_tolerance
         if held is None:
-            problems.append(f"{hole.id} carries no position tolerance")
-        elif datum is None:
-            problems.append(
-                f"{hole.id}'s position tolerance refers to datum {', '.join(held.datums)}, and "
-                "the record has no datum"
-            )
-        elif held.datums != (datum.letter,):
+            continue
+        if held.datums != (datum.letter,):
             problems.append(
                 f"{hole.id}'s position tolerance refers to datum {', '.join(held.datums)}, not "
                 f"to the record's datum {datum.letter} alone"
@@ -660,8 +708,8 @@ def _check_holes(context: Context, derived: Derived | None, problem: str | None)
         "holes",
         "passes",
         f"the part's {len(found)} holes and no other, each within {LENGTH_AGREES_MM:g} mm in "
-        "diameter and position and with a position tolerance to the datum"
-        + (f": {kinds}" if kinds else ""),
+        "diameter, position and depth and with the position tolerance its declared tag's rule "
+        "gives, to the datum" + (f": {kinds}" if kinds else ""),
     )
 
 

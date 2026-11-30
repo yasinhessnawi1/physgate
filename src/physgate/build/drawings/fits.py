@@ -48,6 +48,7 @@ from pydantic import (
     model_validator,
 )
 
+from physgate.build.drawings.position import Fastener, Given, given_for
 from physgate.build.drawings.record import (
     MAX_RECORD_BYTES,
     Datum,
@@ -588,6 +589,22 @@ def fit_of_hole(table: FitTable, matches: Matches, hole: str) -> Fit | NoFitDecl
     return lookup(table, said.tag, said.diameter)
 
 
+def tolerance_of_hole(table: FitTable, matches: Matches, hole: str) -> Given:
+    """The position tolerance of the drawing's hole ``hole``, by the rule for its declared tag.
+
+    A hole no declaration matched has none. A screw's clearance hole's is computed from the
+    table's smallest size for it and the declared screw; a fitted hole's is the declared value.
+
+    Raises:
+        SizeOutsideTableError: the declared diameter is in none of the table's ranges.
+        PositionToleranceError: the declaration cannot give the value (:func:`.position.given_for`).
+    """
+    said = matches.get(hole)
+    if said is None:
+        return given_for(None)
+    return given_for(lookup(table, said.tag, said.diameter), said.fastener, said.position_tolerance)
+
+
 def recorded_fit(fit: Fit) -> RecordedFit:
     """The hole's part of ``fit`` as a drawing's record holds it: ``H7``, its letter, grade, limits.
 
@@ -638,6 +655,12 @@ class HoleTag(_Frozen):
     diameter: Positive
     #: A point on the hole's axis, in the part's own coordinates, in millimetres.
     centre: Position
+    #: The screw through a screw's clearance hole, from which its position tolerance is
+    #: computed; left out for any other hole.
+    fastener: Fastener | None = None
+    #: The designer's stated position tolerance of a located or fitted hole, as the zone's
+    #: diameter; left out for a screw's clearance hole, whose value is computed.
+    position_tolerance: Positive | None = None
 
 
 class PartFits(_Frozen):

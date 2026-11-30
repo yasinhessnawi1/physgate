@@ -10,14 +10,26 @@ a features file that is not of this drawing fails both.
 
 from __future__ import annotations
 
+import copy
+import dataclasses
+import json
 import os
 from pathlib import Path
 from typing import Any
 
 import pytest
 from drawing_helpers import Copy
-from feature_helpers import PARTS, lines, offset_plate, plate_drawing, told
-from layout_2_helpers import StandIns, as_layout_2
+from feature_helpers import (
+    PARTS,
+    TOLERANCE,
+    declaration,
+    declare,
+    lines,
+    offset_plate,
+    plate_drawing,
+    told,
+)
+from layout_2_helpers import ADDED, StandIns, as_layout_2
 
 from physgate.build.drawings.check import CHECKS_V2, EXIT_FAILS, EXIT_PASSES, exit_status
 from physgate.build.drawings.check_features import (
@@ -28,6 +40,7 @@ from physgate.build.drawings.check_features import (
     TIE_RULE,
     features_file,
 )
+from physgate.build.drawings.record import entry_of
 
 Edit = Any
 
@@ -154,44 +167,57 @@ def _area_off(record: dict[str, Any]) -> None:
     record["datum"]["face"]["area"]["value"] += 0.05
 
 
+#: A datum whose corner or directions are wrong also moves where the record says its holes are,
+#: so the role's declaration, which places each hole in the part's own axes, matches none.
+BOTH = ["datum", "holes"]
+
+
 @pytest.mark.parametrize(
-    ("edit", "says"),
+    ("edit", "says", "failing"),
     [
         (
             _upper_face,
             "the part's largest planar face is 6567.83 mm**2 with normal (0.0, 0.0, -1.0)",
+            ["datum"],
         ),
-        (_smaller_face, "the record's datum is a face of 330 mm**2"),
-        (_area_off, "the record's datum is a face of 6567.88 mm**2"),
-        (_sample_words, f"the record states another tie rule; this version's is: {TIE_RULE}"),
-        (_far_corner, f"and the corner is (-55.0, -30.0, -1.5) mm ({CORNER_RULE})"),
-        (_corner_on_the_other_face, "the record measures hole positions from (-55.0, -30.0, 1.5)"),
-        (_directions_swapped, "the record's u is (0.0, 1.0, 0.0), and it is (1.0, 0.0, 0.0)"),
-        (_u_reversed, "the record's u is (-1.0, 0.0, 0.0), and it is (1.0, 0.0, 0.0)"),
+        (_smaller_face, "the record's datum is a face of 330 mm**2", ["datum"]),
+        (_area_off, "the record's datum is a face of 6567.88 mm**2", ["datum"]),
+        (
+            _sample_words,
+            f"the record states another tie rule; this version's is: {TIE_RULE}",
+            ["datum"],
+        ),
+        (_far_corner, f"and the corner is (-55.0, -30.0, -1.5) mm ({CORNER_RULE})", BOTH),
+        (
+            _corner_on_the_other_face,
+            "the record measures hole positions from (-55.0, -30.0, 1.5)",
+            ["datum"],
+        ),
+        (_directions_swapped, "the record's u is (0.0, 1.0, 0.0), and it is (1.0, 0.0, 0.0)", BOTH),
+        (_u_reversed, "the record's u is (-1.0, 0.0, 0.0), and it is (1.0, 0.0, 0.0)", BOTH),
     ],
 )
-def test_a_datum_that_is_not_the_rule_s_fails_the_datum_line_alone(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: Edit, says: str
+def test_a_datum_that_is_not_the_rule_s_fails_the_datum_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: Edit, says: str, failing: list[str]
 ) -> None:
     _others(monkeypatch)
     held = plate_drawing(tmp_path / "d", edit)
     verdicts = held.verdicts()
-    assert [name for name, verdict in verdicts.items() if verdict != "passes"] == ["datum"]
+    assert [name for name, verdict in verdicts.items() if verdict != "passes"] == failing
     assert says in held.message("datum")
+    if failing == BOTH:
+        assert "matches no hole of the drawing" in held.message("holes")
 
 
-def test_the_layout_s_sample_drawing_fails_the_datum_line_for_its_words_on_a_tie_alone(
+def test_the_layout_s_sample_drawing_passes_both_lines_beside_the_plate_s_declaration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The sample was written before the rule had words; its face, corner and holes are right.
+    # The sample is the real plate's face, corner and holes, in the rule's own words.
     _others(monkeypatch)
-    held = plate_drawing(tmp_path / "d", _sample_words)
     as_written = as_layout_2(Copy(tmp_path / "e"))
-    (as_written.root / features_file("plate")).write_bytes(
-        (held.root / features_file("plate")).read_bytes()
-    )
-    assert as_written.message("datum") == held.message("datum")
-    assert as_written.verdicts()["holes"] == "passes"
+    declare(as_written.root, "plate", declaration(ADDED["datum"], ADDED["holes"]))
+    verdicts = as_written.verdicts()
+    assert (verdicts["datum"], verdicts["holes"]) == ("passes", "passes")
 
 
 def test_the_upper_face_of_the_offset_plate_is_its_datum_and_the_lower_one_fails(
@@ -263,11 +289,11 @@ def _order_exchanged(record: dict[str, Any]) -> None:
 
 
 def _no_tolerance(record: dict[str, Any]) -> None:
-    record["holes"][2]["position_tolerance"] = None
+    record["holes"][1]["position_tolerance"] = None
 
 
 def _tolerance_to_the_datum_twice(record: dict[str, Any]) -> None:
-    record["holes"][2]["position_tolerance"]["datums"] = ["A", "A"]
+    record["holes"][1]["position_tolerance"]["datums"] = ["A", "A"]
 
 
 @pytest.mark.parametrize(
@@ -295,10 +321,10 @@ def _tolerance_to_the_datum_twice(record: dict[str, Any]) -> None:
             _order_exchanged,
             f"h1, h3, h2, h4 in that order, and they are named in order {ORDER_RULE}",
         ),
-        (_no_tolerance, "h3 carries no position tolerance"),
+        (_no_tolerance, "hole h2 carries no position tolerance, and the rule gives 0.2 mm"),
         (
             _tolerance_to_the_datum_twice,
-            "h3's position tolerance refers to datum A, A, not to the record's datum A alone",
+            "h2's position tolerance refers to datum A, A, not to the record's datum A alone",
         ),
     ],
 )
@@ -365,12 +391,12 @@ def test_a_record_with_no_hole_passes_only_for_a_part_with_none(tmp_path: Path) 
     said = lines(offset_plate(tmp_path / "b", none, solid))
     assert said["holes"] == (
         "passes",
-        "the part's 0 holes and no other, each within 0.001 mm "
-        "in diameter and position and with a position tolerance to the datum",
+        "the part's 0 holes and no other, each within 0.001 mm in diameter, position and depth "
+        "and with the position tolerance its declared tag's rule gives, to the datum",
     )
 
 
-def test_the_holes_as_the_geometry_gives_them_fail_until_each_has_its_position_tolerance(
+def test_the_holes_as_the_geometry_gives_them_fail_until_each_declared_one_has_its_tolerance(
     tmp_path: Path,
 ) -> None:
     def as_derived(record: dict[str, Any]) -> None:
@@ -379,19 +405,94 @@ def test_the_holes_as_the_geometry_gives_them_fail_until_each_has_its_position_t
 
     said = lines(offset_plate(tmp_path, as_derived))
     assert said["datum"][0] == "passes"
+    # The 3 mm hole (h3) is declared nothing, so it rightly has none.
     assert said["holes"] == (
         "fails",
-        "h1 carries no position tolerance; h2 carries no position tolerance; h3 carries no "
-        "position tolerance; h4 carries no position tolerance",
+        "hole h1 carries no position tolerance, and the rule gives 0.2 mm; "
+        "hole h2 carries no position tolerance, and the rule gives 0.2 mm; "
+        "hole h4 carries no position tolerance, and the rule gives 0.2 mm",
     )
 
 
-def test_a_position_tolerance_s_value_is_not_this_check_s_to_judge(tmp_path: Path) -> None:
+def test_a_position_tolerance_of_another_value_than_the_rule_gives_fails(tmp_path: Path) -> None:
     def another(record: dict[str, Any]) -> None:
         record["holes"][0]["position_tolerance"]["tolerance"]["value"] = 7.5
-        record["holes"][0]["tag"] = "any_tag"
 
-    assert _verdicts(offset_plate(tmp_path, another)) == {"datum": "passes", "holes": "passes"}
+    said = lines(offset_plate(tmp_path, another))
+    assert said["datum"][0] == "passes"
+    assert said["holes"] == (
+        "fails",
+        "hole h1's position tolerance is 7.5 mm, cylindrical, to A, and the rule gives 0.2 mm, "
+        "cylindrical, to A",
+    )
+
+
+def test_a_hole_the_role_declared_nothing_for_may_carry_no_position_tolerance(
+    tmp_path: Path,
+) -> None:
+    def toleranced(record: dict[str, Any]) -> None:
+        record["holes"][2]["position_tolerance"] = copy.deepcopy(TOLERANCE)
+
+    said = lines(offset_plate(tmp_path, toleranced))
+    assert said["holes"] == (
+        "fails",
+        "hole h3 carries a position tolerance, and it has no functional tag",
+    )
+
+
+def test_with_no_declaration_beside_the_part_no_hole_may_carry_a_position_tolerance(
+    tmp_path: Path,
+) -> None:
+    context = offset_plate(tmp_path / "a")
+    declare(tmp_path / "a", "offset_plate", None)
+    said = lines(context)
+    assert said["holes"][0] == "fails"
+    assert said["holes"][1].count("carries a position tolerance, and it has no functional tag") == 3
+
+    def bare(record: dict[str, Any]) -> None:
+        for hole in record["holes"]:
+            hole["position_tolerance"] = None
+
+    context = offset_plate(tmp_path / "b", bare)
+    declare(tmp_path / "b", "offset_plate", None)
+    assert lines(context)["holes"][0] == "passes"
+
+
+def test_a_declaration_that_cannot_be_read_or_matched_fails_the_holes_line(
+    tmp_path: Path,
+) -> None:
+    context = offset_plate(tmp_path / "a")
+    (tmp_path / "a" / "offset_plate.fits.json").write_text("{", encoding="utf-8")
+    said = lines(context)
+    assert said["holes"][0] == "fails"
+    assert "no hole's position tolerance can be held to its rule" in said["holes"][1]
+
+    context = offset_plate(tmp_path / "b")
+    held = declaration(context.record.datum.model_dump(mode="json"), [])  # type: ignore[union-attr]
+    held["holes"] = [
+        {
+            "tag": "sliding",
+            "diameter": {"value": 9.0, "unit": "mm"},
+            "centre": {"value": [0.0, 0.0, 0.0], "unit": "mm"},
+            "position_tolerance": {"value": 0.05, "unit": "mm"},
+        }
+    ]
+    declare(tmp_path / "b", "offset_plate", held)
+    said = lines(context)
+    assert said["holes"][0] == "fails" and "matches no hole of the drawing" in said["holes"][1]
+
+
+def test_a_screw_held_in_a_tapped_hole_fails_the_holes_line_in_the_rule_s_words(
+    tmp_path: Path,
+) -> None:
+    context = offset_plate(tmp_path)
+    path = tmp_path / "offset_plate.fits.json"
+    held = json.loads(path.read_text(encoding="utf-8"))
+    held["holes"][0]["fastener"]["case"] = "fixed"
+    declare(tmp_path, "offset_plate", held)
+    said = lines(context)
+    assert said["holes"][0] == "fails"
+    assert "hole h1's position tolerance: a screw held in a tapped hole" in said["holes"][1]
 
 
 # --- the features file is this drawing's ------------------------------------------------------
@@ -458,9 +559,16 @@ def test_a_features_file_that_is_missing_a_link_or_not_json_fails_both_lines(
     os.symlink(PARTS / name, tmp_path / "b" / name)
     assert lines(linked)["datum"] == ("fails", f"the file {name} is not there beside the record")
 
+    # Not the bytes the record names: refused by its digest before it is read.
     broken = offset_plate(tmp_path / "c")
     (tmp_path / "c" / name).write_text("{not json", encoding="utf-8")
-    assert "is not one this reads" in lines(broken)["holes"][1]
+    assert "is not the file the record names" in lines(broken)["holes"][1]
+
+    # Named by the record and still not a features file.
+    data = (tmp_path / "c" / name).read_bytes()
+    files = broken.record.files.model_copy(update={"features": entry_of(data, name)})
+    named = dataclasses.replace(broken, record=broken.record.model_copy(update={"files": files}))
+    assert "is not one this reads" in lines(named)["holes"][1]
 
 
 def test_features_of_a_part_no_drawing_is_made_from_fail_both_lines_with_the_reason(
