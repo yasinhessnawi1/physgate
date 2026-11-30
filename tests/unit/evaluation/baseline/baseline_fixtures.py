@@ -549,6 +549,17 @@ def installed_held_out(setup: RawSetup, work: Path) -> tuple[str, ...]:
     return (*held, *setup.held_out_also)
 
 
+def leaves_its_hold(setup: RawSetup) -> None:
+    """What the raw arm does once its session is spawned, before it lets it run: tell the caller.
+
+    A stand-in that leaves anything of a session behind calls this first, as the real arm does
+    (``RawSetup.before_release``): a round keeps on its ledger that a session left its hold.
+    """
+    told = getattr(setup, "before_release", None)
+    if told is not None:
+        told()
+
+
 @dataclass
 class StandInArm:
     """The raw arm, leaving what it leaves; a row changes one thing it does.
@@ -604,6 +615,7 @@ class StandInArm:
         n = len(self.calls)
         if n in self.raises:
             raise self.raises[n]
+        leaves_its_hold(setup)
         work.mkdir(parents=True)
         self.surveyed.append(withheld.survey_found(installed_held_out(setup, work))[1])
         session = work / "session"
