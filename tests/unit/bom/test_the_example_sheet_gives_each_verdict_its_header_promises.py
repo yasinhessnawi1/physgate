@@ -4,8 +4,10 @@ Its header says its values were written to show each verdict of the check. Each 
 against a line carrying one of the node ids it answers: one passes when a quantity is stated, one
 fails on its lead time, one is incomplete for a missing fact, one is unverifiable for Norway, and
 one sits at the four-week edge with a minimum order that fails at two needed and passes at five.
-The default command, on a run built here whose part to find carries one of the sheet's ids,
-answers from the sheet, not "not found".
+Its entries ship from each region the VAT and customs rule names: the gearmotor from the EEA, the
+gear set from Norway, the wheels and the encoders from outside it, and the control board from a
+region not known. The default command, on a run built here whose part to find carries one of the
+sheet's ids, answers from the sheet, not "not found", with the exit status each entry promises.
 """
 
 from __future__ import annotations
@@ -14,10 +16,10 @@ import json
 from pathlib import Path
 
 import pytest
-from bom_helpers import FIXTURE_FIND, count, line, renamed, write_run
+from bom_helpers import FIXTURE_FIND, count, line, renamed, write_json, write_run
 from parts_bom_fixture import LINES
 
-from physgate.build.bom.check import NOT_FOUND, UNVERIFIABLE, LineResult, check_line
+from physgate.build.bom.check import NOT_FOUND, UNVERIFIABLE, Border, LineResult, check_line
 from physgate.build.bom.sheet import EXAMPLE_SHEET, load_sheet
 from physgate.cli import main
 
@@ -98,3 +100,47 @@ def test_the_default_command_answers_from_the_sheet_for_a_part_it_names(
     assert NOT_FOUND not in table
     assert "4 week (Norway)*" in table
     assert status == 3
+
+
+def test_each_entry_ships_from_the_region_its_flags_show() -> None:
+    flagged = Border(region="non_eea", vat="flagged", customs="flagged")
+    assert _judged("balboa.gearmotor", 2).border == Border("eea", "not flagged", "not flagged")
+    assert _judged("balboa.gear_stage", 1).border == Border("norway", "not flagged", "not flagged")
+    assert _judged("balboa.wheels", 1).border == flagged
+    assert _judged("balboa.encoders", 5).border == flagged
+    assert _judged("balboa.control_board", 1).border == Border("unknown", "unknown", "unknown")
+
+
+@pytest.mark.parametrize(
+    ("node", "needed", "status", "verdict", "vat"),
+    [
+        ("balboa.gearmotor", 2, 0, "passes", "not flagged"),
+        ("balboa.wheels", 1, 1, "fails", "flagged"),
+        ("balboa.gear_stage", 1, 3, "incomplete", "not flagged"),
+        ("balboa.control_board", 1, 3, "incomplete", "unknown"),
+        ("balboa.encoders", 2, 1, "fails", "flagged"),
+        ("balboa.encoders", 5, 0, "passes", "flagged"),
+    ],
+)
+def test_the_command_on_the_shipped_sheet_gives_each_entry_its_promised_exit_status(
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    node: str,
+    needed: int,
+    status: int,
+    verdict: str,
+    vat: str,
+) -> None:
+    run = write_run(tmp_path / "run", renamed(node))
+    quantities = write_json(
+        tmp_path / "q.json",
+        {"stated_by": "the rows", "quantities": {node: {"value": needed, "unit": "1"}}},
+    )
+    got = main(["bom", "check", str(run), "--quantities", str(quantities), "--json"])
+    data = json.loads(capsys.readouterr().out)
+    (only,) = data["lines"]
+    assert data["sheet"]["kind"] == "example fixture"
+    assert only["found_in_sheet"] is True
+    assert only["verdict"] == verdict
+    assert only["border"]["vat"] == vat
+    assert got == data["exit_status"] == status

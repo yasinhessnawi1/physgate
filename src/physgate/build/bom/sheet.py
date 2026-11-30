@@ -3,8 +3,9 @@
 A sheet is data, read and validated here, never fetched. Its header must say it is an example
 fixture: the only sheet this slice has is one written by hand for demonstration, and a reader of
 any output must be able to tell that from the sheet itself. Each entry names the plan node ids it
-answers, exactly; the part's maker and the maker's part number; and up to the five facts ARCH-120
-asks of a line, each with a note of where its figure came from, or that it is an example value.
+answers, exactly; the part's maker and the maker's part number; up to the five facts ARCH-120
+asks of a line, each with a note of where its figure came from, or that it is an example value;
+and the region the part ships from, which decides the line's VAT and customs flags.
 
 A bare number where a quantity goes is a schema error, as everywhere in the design-state graph:
 a price is ``{value, unit}`` with a currency code, a count is ``{value, unit: "1"}``, and a lead
@@ -122,6 +123,20 @@ class LeadTime(_Frozen):
         return Fraction(self.value) * DAYS_PER_UNIT[self.unit]
 
 
+#: Where a part is shipped from to the buyer in Norway: Norway itself, another country of the
+#: European Economic Area, a country outside it, or not known. It is the seller's dispatch, not the
+#: country the part was made in. Norway is kept apart from the rest of the EEA so a later rule can
+#: treat the two differently without a new schema.
+RegionName = Literal["norway", "eea", "non_eea", "unknown"]
+
+
+class Region(_Frozen):
+    """Where the part ships from, with where that came from."""
+
+    value: RegionName
+    source: Source
+
+
 class Facts(_Frozen):
     """The five facts of one part; any may be absent, and an absent one is named, never assumed."""
 
@@ -140,6 +155,8 @@ class Entry(_Frozen):
     maker: Named
     maker_part_number: Named | None
     facts: Facts
+    #: Absent means not stated, and is read exactly as ``unknown``: never as a source in Norway.
+    region: Region | None = None
 
 
 class Header(_Frozen):

@@ -5,12 +5,13 @@
     "old": "",
     "new": "",
     "tests": [
-      "tests/unit/bom/test_the_price_sheet_refuses_a_bare_number_and_says_it_is_an_example.py",
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
       "tests/unit/bom/test_each_line_is_given_a_verdict_on_the_five_facts_and_the_two_limits.py",
-      "tests/unit/bom/test_the_lines_are_the_plans_parts_a_person_answered_find.py",
       "tests/unit/bom/test_the_bom_check_command_prints_a_verdict_per_line_and_writes_nothing.py",
       "tests/unit/bom/test_the_check_can_only_read_and_never_order.py",
       "tests/unit/bom/test_the_example_sheet_gives_each_verdict_its_header_promises.py",
+      "tests/unit/bom/test_the_lines_are_the_plans_parts_a_person_answered_find.py",
+      "tests/unit/bom/test_the_price_sheet_refuses_a_bare_number_and_says_it_is_an_example.py",
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
@@ -139,8 +140,8 @@
   {
     "name": "a_part_not_in_the_sheet_passes",
     "file": "src/physgate/build/bom/check.py",
-    "old": "return LineResult(line, None, FACTS, (), quantity, \"incomplete\")",
-    "new": "return LineResult(line, None, FACTS, (), quantity, \"passes\")",
+    "old": "return LineResult(line, None, FACTS, (), quantity, \"incomplete\", border)",
+    "new": "return LineResult(line, None, FACTS, (), quantity, \"passes\", border)",
     "tests": [
       "tests/unit/bom/test_each_line_is_given_a_verdict_on_the_five_facts_and_the_two_limits.py",
       "tests/unit/bom/test_the_bom_check_command_prints_a_verdict_per_line_and_writes_nothing.py",
@@ -481,17 +482,191 @@
     ]
   },
   {
+    "name": "a_part_from_outside_the_eea_not_flagged",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "    \"non_eea\": (\"flagged\", \"flagged\"),",
+    "new": "    \"non_eea\": (\"not flagged\", \"not flagged\"),",
+    "tests": [
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
+      "tests/unit/bom/test_the_example_sheet_gives_each_verdict_its_header_promises.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "a_part_from_the_eea_flagged",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "    \"eea\": (\"not flagged\", \"not flagged\"),",
+    "new": "    \"eea\": (\"flagged\", \"flagged\"),",
+    "tests": [
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "an_unstated_region_read_as_the_eea",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "region: RegionName = \"unknown\" if entry is None",
+    "new": "region: RegionName = \"eea\" if entry is None",
+    "tests": [
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "an_unknown_region_lets_the_line_pass",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "        return Finding(\"region\", \"not judged\", UNKNOWN_REGION)",
+    "new": "        return Finding(\"region\", \"met\", UNKNOWN_REGION)",
+    "tests": [
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "a_region_in_any_word",
+    "file": "src/physgate/build/bom/sheet.py",
+    "old": "    value: RegionName\n",
+    "new": "    value: str\n",
+    "tests": [
+      "tests/unit/bom/test_the_price_sheet_refuses_a_bare_number_and_says_it_is_an_example.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "the_flags_left_out_of_the_data",
+    "file": "src/physgate/build/bom/cli.py",
+    "old": "            \"vat\": result.border.vat,\n",
+    "new": "            \"vat\": \"not flagged\",\n",
+    "tests": [
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
+      "tests/unit/bom/test_the_example_sheet_gives_each_verdict_its_header_promises.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "an_example_region_left_unmarked",
+    "file": "src/physgate/build/bom/cli.py",
+    "old": "    return shown if region is None else _marked(shown, region)",
+    "new": "    return shown",
+    "tests": [
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "the_rule_left_out_of_the_help",
+    "file": "src/physgate/build/bom/cli.py",
+    "old": "    f\"states. {BORDER_RULE}; {NOT_FLAGGED_IS_NOT_NOTHING_DUE}. \"",
+    "new": "    \"states. \"",
+    "tests": [
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "the_shipped_wheels_shipped_from_the_eea",
+    "file": "src/physgate/build/bom/example_sheet.fixture.json",
+    "old": "{\"value\": 6, \"unit\": \"week\", \"scope\": \"norway\", \"source\": {\"kind\": \"example\"}}\n   },\n   \"region\": {\"value\": \"non_eea\"",
+    "new": "{\"value\": 6, \"unit\": \"week\", \"scope\": \"norway\", \"source\": {\"kind\": \"example\"}}\n   },\n   \"region\": {\"value\": \"eea\"",
+    "tests": [
+      "tests/unit/bom/test_the_example_sheet_gives_each_verdict_its_header_promises.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "an_ordering_name_by_its_second_word",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "NOT_FOUND = \"not found in the sheet\"",
+    "new": "def finalize_order(node: str) -> str:\n    return node\n\n\nNOT_FOUND = \"not found in the sheet\"",
+    "tests": [
+      "tests/unit/bom/test_the_check_can_only_read_and_never_order.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "a_browser_library_imported",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "from dataclasses import dataclass\n",
+    "new": "import webbrowser\nfrom dataclasses import dataclass\n",
+    "tests": [
+      "tests/unit/bom/test_the_check_can_only_read_and_never_order.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "a_file_written_in_the_temporary_folder",
+    "file": "src/physgate/build/bom/cli.py",
+    "old": "    results = check_lines(lines, sheet, quantities)\n",
+    "new": "    results = check_lines(lines, sheet, quantities)\n    (Path(__import__(\"tempfile\").gettempdir()) / \"bom-cache.txt\").write_text(\"x\")\n",
+    "tests": [
+      "tests/unit/bom/test_the_check_can_only_read_and_never_order.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "an_exit_value_held_only_by_its_constant",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "EXIT_INCOMPLETE = 3\n",
+    "new": "EXIT_INCOMPLETE = 5\n",
+    "tests": [
+      "tests/unit/bom/test_the_bom_check_command_prints_a_verdict_per_line_and_writes_nothing.py",
+      "tests/unit/bom/test_the_example_sheet_gives_each_verdict_its_header_promises.py",
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
     "name": "baseline_last",
     "file": "src/physgate/build/bom/check.py",
     "old": "",
     "new": "",
     "tests": [
-      "tests/unit/bom/test_the_price_sheet_refuses_a_bare_number_and_says_it_is_an_example.py",
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
       "tests/unit/bom/test_each_line_is_given_a_verdict_on_the_five_facts_and_the_two_limits.py",
-      "tests/unit/bom/test_the_lines_are_the_plans_parts_a_person_answered_find.py",
       "tests/unit/bom/test_the_bom_check_command_prints_a_verdict_per_line_and_writes_nothing.py",
       "tests/unit/bom/test_the_check_can_only_read_and_never_order.py",
       "tests/unit/bom/test_the_example_sheet_gives_each_verdict_its_header_promises.py",
+      "tests/unit/bom/test_the_lines_are_the_plans_parts_a_person_answered_find.py",
+      "tests/unit/bom/test_the_price_sheet_refuses_a_bare_number_and_says_it_is_an_example.py",
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [

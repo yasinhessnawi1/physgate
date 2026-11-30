@@ -14,8 +14,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from physgate.build.bom.check import (
+    BORDER_RULE,
     EXIT_REFUSED,
+    NOT_FLAGGED_IS_NOT_NOTHING_DUE,
     NOT_FOUND,
+    Border,
     LineResult,
     check_lines,
     exit_status,
@@ -30,6 +33,7 @@ from physgate.build.bom.sheet import (
     Named,
     Price,
     Quantities,
+    Region,
     Sheet,
     SheetError,
     SourcedCount,
@@ -72,7 +76,8 @@ DESCRIPTION = (
     "that is only generic is marked unverifiable for Norway; a lead time above four weeks to "
     "Norway and a minimum order above five times the quantity needed fail. The run records no "
     "quantity needed, so the minimum-order rule is judged only for the quantities --quantities "
-    "states. Verdict per line: passes, incomplete or fails. Exit status: 0 every line passes, "
+    f"states. {BORDER_RULE}; {NOT_FLAGGED_IS_NOT_NOTHING_DUE}. "
+    "Verdict per line: passes, incomplete or fails. Exit status: 0 every line passes, "
     "1 a line fails, 3 none fails and a line is incomplete, 4 no lines, 2 refused. "
     f"The default sheet is an example fixture. This is {SHOWN}; {LEFT_OUT}."
 )
@@ -153,11 +158,13 @@ def _check(args: argparse.Namespace) -> int:
 # --- the data ---------------------------------------------------------------------------------
 
 
-def _is_example(fact: Named | Availability | Price | SourcedCount | LeadTime | None) -> bool:
+def _is_example(
+    fact: Named | Availability | Price | SourcedCount | LeadTime | Region | None,
+) -> bool:
     return fact is not None and fact.source.kind == "example"
 
 
-def _fact_data(fact: Availability | Price | SourcedCount | LeadTime | None) -> object:
+def _fact_data(fact: Availability | Price | SourcedCount | LeadTime | Region | None) -> object:
     if fact is None:
         return None
     return {**fact.model_dump(mode="json"), "example_value": _is_example(fact)}
@@ -181,6 +188,12 @@ def _result_data(result: LineResult) -> dict[str, object]:
             else entry.maker_part_number.model_dump(mode="json")
         ),
         "facts": facts,
+        "region": None if entry is None else _fact_data(entry.region),
+        "border": {
+            "region": result.border.region,
+            "vat": result.border.vat,
+            "customs": result.border.customs,
+        },
         "missing": list(result.missing),
         "findings": [
             {"rule": one.rule, "outcome": one.outcome, "message": one.message}
@@ -209,6 +222,8 @@ def _data(
         "shown": SHOWN,
         "lines_are": LINES_ARE,
         "left_out": LEFT_OUT,
+        "border_rule": BORDER_RULE,
+        "not_flagged_means": NOT_FLAGGED_IS_NOT_NOTHING_DUE,
         "run": str(run_dir),
         "torn_last_line": torn,
         "sheet": sheet.header.model_dump(mode="json"),
@@ -235,7 +250,9 @@ def _summary(results: tuple[LineResult, ...]) -> dict[str, int]:
 # --- the table --------------------------------------------------------------------------------
 
 
-def _marked(text: str, fact: Named | Availability | Price | SourcedCount | LeadTime) -> str:
+def _marked(
+    text: str, fact: Named | Availability | Price | SourcedCount | LeadTime | Region
+) -> str:
     return text + (EXAMPLE_MARK if _is_example(fact) else "")
 
 
@@ -264,13 +281,37 @@ HEADINGS = (
     "min order",
     "multiple",
     "lead time",
+    "ships from",
+    "VAT/customs",
     "verdict",
 )
+
+#: How each region is shown in the table.
+_REGION_SHOWN = {"norway": "Norway", "eea": "EEA", "non_eea": "non-EEA", "unknown": "UNKNOWN"}
+
+
+def _ships_from(result: LineResult) -> str:
+    region = None if result.entry is None else result.entry.region
+    shown = _REGION_SHOWN[result.border.region]
+    return shown if region is None else _marked(shown, region)
+
+
+def _flags(border: Border) -> str:
+    if border.vat == border.customs:
+        return border.vat.upper() if border.vat != "not flagged" else border.vat
+    return f"VAT {border.vat}, customs {border.customs}"
 
 
 def _rows(results: tuple[LineResult, ...]) -> list[tuple[str, ...]]:
     return [
-        (one.line.node, one.line.domain, *(_cell(name, one) for name in FACTS), one.verdict.upper())
+        (
+            one.line.node,
+            one.line.domain,
+            *(_cell(name, one) for name in FACTS),
+            _ships_from(one),
+            _flags(one.border),
+            one.verdict.upper(),
+        )
         for one in results
     ]
 
@@ -308,6 +349,8 @@ def _reasons(result: LineResult) -> list[str]:
     said.extend(
         f"  {one.rule.replace('_', ' ')}: {one.outcome}: {one.message}" for one in result.findings
     )
+    border = result.border
+    said.append(f"  VAT: {border.vat}; customs: {border.customs}")
     return said
 
 
@@ -350,5 +393,9 @@ def _table(
             f"incomplete, {summary['fails']} fail."
         )
         out.append(EXAMPLE_NOTE + ".")
+        out.append(BORDER_RULE + ".")
+        out.append(
+            NOT_FLAGGED_IS_NOT_NOTHING_DUE[0].upper() + NOT_FLAGGED_IS_NOT_NOTHING_DUE[1:] + "."
+        )
     out.append(LEFT_OUT[0].upper() + LEFT_OUT[1:] + ".")
     return "\n".join(out)
