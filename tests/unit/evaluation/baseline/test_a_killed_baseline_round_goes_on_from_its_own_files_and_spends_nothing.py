@@ -481,6 +481,10 @@ def test_an_arm_s_error_after_its_session_started_is_a_stop_never_a_kill(
         "session": 1,
         "because": "error",
         "error": "RuntimeError",
+        # What the round read before it named the stop: the arm raised before it made
+        # anything of a session, which was owed no survey.
+        "read": "no_session",
+        "survey": "never_ran",
     }
     arm = StandInArm()
     refused = _refused(store, runs, out, arm, resume=True)

@@ -748,7 +748,14 @@ def test_a_resume_past_the_error_that_then_finds_the_pair_differs_leaves_the_pai
     erring[0] = False
     again = _run(rig, runs, arm, resume=True)
     assert _why(again) == "pair_differs", getattr(again, "context", again)
-    assert _kinds(rig) == ["started", f"stopped:{SCORED_ERROR}", "stop_cleared", "stopped:pair"]
+    # And the check after the pair's move, kept clean: what its once more is given on.
+    assert _kinds(rig) == [
+        "started",
+        f"stopped:{SCORED_ERROR}",
+        "stop_cleared",
+        "stopped:pair",
+        "left_surveyed",
+    ]
     assert len(arm.calls) == 1
     # The entry stands as a pair that differs does: stopped in its round, once more as a new one.
     monkeypatch.setattr(runner, "differences", real)
