@@ -642,7 +642,11 @@ def test_a_check_after_a_pair_s_move_made_with_a_held_out_root_away_keeps_nothin
 ) -> None:
     runs = _runs_at(rig, "visible")
     root, aside = _a_root(rig), rig.root / "root-aside"
-    arm = StandInArm(left=lambda _work, _harness: root.rename(aside))
+
+    def away(_work: Path, _harness: Path) -> None:
+        root.rename(aside)
+
+    arm = StandInArm(left=away)
     try:
         with monkeypatch.context() as patch:
             patch.setattr(runner, "differences", _differs)
