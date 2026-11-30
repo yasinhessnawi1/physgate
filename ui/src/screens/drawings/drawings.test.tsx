@@ -114,16 +114,48 @@ const section = (host: Element, label: string): Element | null =>
 /** A later record layout's answer: the served one with fields this module has no name for. */
 function laterLayout(from: unknown = signed): Record<string, unknown> {
   const answer = copy(from) as Record<string, unknown> & { record: Record<string, unknown> };
+  // The second layout's four fields, shaped as that layout's record writes them.
   answer.record.schema = 2;
-  answer.record.datum = { letter: "A", face: "largest planar face" };
+  answer.record.datum = {
+    letter: "A",
+    chosen_by: "largest planar face",
+    tie_break: "the lower face",
+    face: {
+      normal: { value: [0, 0, -1], unit: "1" },
+      centre: { value: [55, 30, 0], unit: "mm" },
+      area: { value: 6567.8, unit: "mm**2" },
+    },
+    corner: { value: [0, 0, 0], unit: "mm" },
+    u: { value: [1, 0, 0], unit: "1" },
+    v: { value: [0, 1, 0], unit: "1" },
+  };
   answer.record.holes = [
     {
-      tag: "clearance",
+      id: "h1",
       diameter: { value: 3.2, unit: "mm" },
-      position: { value: [5, 5], unit: "mm" },
-      fit: "H7",
+      position: { u: { value: 5, unit: "mm" }, v: { value: 5, unit: "mm" } },
+      axis: { value: [0, 0, 1], unit: "1" },
+      tag: "clearance",
+      fit: {
+        designation: "H7",
+        letter: "H",
+        grade: "IT7",
+        upper: { value: 12, unit: "um" },
+        lower: { value: 0, unit: "um" },
+      },
+      position_tolerance: {
+        tolerance: { value: 0.1, unit: "mm" },
+        zone: "cylindrical",
+        datums: ["A"],
+      },
     },
   ];
+  answer.record.fit_table = {
+    file: "iso286.json",
+    source: "a cited table",
+    sha256: "c".repeat(64),
+  };
+  answer.record.pmi = null;
   // What the server sends once the queue holds the approval: only the server says so.
   (answer.release as Record<string, unknown>).state = "released";
   (answer.release as Record<string, unknown>).reason = null;
@@ -172,7 +204,12 @@ describe("the answers are read as the routes send them", () => {
   });
 
   it("a later layout's fields are kept by name, whatever they are", () => {
-    expect(drawingDetail(laterLayout()).later.map(([name]) => name)).toEqual(["datum", "holes"]);
+    expect(drawingDetail(laterLayout()).later.map(([name]) => name)).toEqual([
+      "datum",
+      "holes",
+      "fit_table",
+      "pmi",
+    ]);
   });
 
   it("an answer that does not say whether the drawing is for manufacture is refused whole", () => {
@@ -341,13 +378,27 @@ describe("the screen shows one drawing, read only", () => {
       [...(later?.querySelectorAll("[data-record-field]") ?? [])].map((el) =>
         el.getAttribute("data-record-field"),
       ),
-    ).toEqual(["datum", "holes"]);
+    ).toEqual(["datum", "holes", "fit_table", "pmi"]);
     expect(text(later)).toContain("Letter");
-    expect([...(later?.querySelectorAll(".pg-quantity") ?? [])].map((q) => text(q))).toEqual([
+    expect(text(later)).toContain("H7");
+    // Every figure of the added fields keeps its unit: the hole's diameter, its place from the
+    // datum, its fit's deviations and its position tolerance.
+    const hole = later?.querySelector('[data-record-field="holes"]');
+    expect([...(hole?.querySelectorAll(".pg-quantity") ?? [])].map((q) => text(q))).toEqual([
       "3.2mm",
       "5mm",
       "5mm",
+      "0dimensionless",
+      "0dimensionless",
+      "1dimensionless",
+      "12um",
+      "0um",
+      "0.1mm",
     ]);
+    // A field the record holds as nothing is said to be none, never left out.
+    expect(text(later?.querySelector('[data-record-field="pmi"]') ?? null)).toBe(
+      "Exchange file with manufacturing informationnone",
+    );
     // The first layout shows no such section.
     expect(section(await remount(plate), "More in this drawing's record")).toBeNull();
   });
@@ -397,6 +448,7 @@ describe("the screen shows one drawing, read only", () => {
       i === 0 ? { ...line, message: hostile } : line,
     );
     answer.record.datum = { letter: hostile };
+    answer.record.holes = [];
     serve(answer);
     const host = await mount();
     expect(host.querySelectorAll("img").length).toBe(1);

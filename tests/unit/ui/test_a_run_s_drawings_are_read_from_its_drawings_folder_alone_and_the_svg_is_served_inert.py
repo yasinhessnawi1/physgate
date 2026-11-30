@@ -20,10 +20,9 @@ import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import pytest
-from pydantic import Field
 from ui_drawings_rig import (
     FIXTURE,
     PART,
@@ -37,7 +36,9 @@ from ui_rig import RECORDER, Live, context_over, fake_ui, serving, write_run
 
 from physgate.build.drawings.check import check_drawing
 from physgate.build.drawings.record import TITLE_FIELDS, DrawingRecord, PartName, load_drawing
+from physgate.orchestrator.exceptions import QueueError
 from physgate.ui import drawings
+from physgate.ui.exceptions import GuardRefusedError
 from physgate.ui.routes import PARAMETERS
 from physgate.ui.server import SECURITY_HEADERS
 from physgate.ui.table import ROUTES
@@ -212,16 +213,22 @@ def test_a_field_a_later_record_layout_adds_reaches_the_answer(
     run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The whole record is sent as its reader returned it, whatever layout that reader read."""
+    added = {"schema": 2, "datum": {"letter": "A", "face": "bottom"}}
 
-    class Later(DrawingRecord):
-        schema_: Literal[2] = Field(alias="schema")  # type: ignore[assignment]
-        datum: dict[str, str]
+    class Later:
+        """The record as read, with what a later layout adds in what it dumps."""
 
-    def later(path: Path) -> DrawingRecord:
-        data = json.loads(path.read_text())
-        return Later.model_validate_json(
-            json.dumps({**data, "schema": 2, "datum": {"letter": "A", "face": "bottom"}})
-        )
+        def __init__(self, read: DrawingRecord) -> None:
+            self._read = read
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self._read, name)
+
+        def model_dump(self, **how: Any) -> dict[str, Any]:  # noqa: ANN401 - pydantic's own
+            return {**self._read.model_dump(**how), **added}
+
+    def later(path: Path) -> Later:
+        return Later(load_drawing(path))
 
     monkeypatch.setattr(drawings, "load_drawing", later)
     shown = _json(live, f"{BASE}/{PART}")
@@ -300,15 +307,97 @@ def test_only_the_queue_s_answer_releases_and_it_is_asked_about_the_record_as_it
     assert "no person has released it" in regenerated["why_not_for_manufacture"]
 
 
-def test_as_shipped_the_queue_question_answers_no_so_nothing_is_released(
+def test_a_run_whose_queue_holds_no_release_item_releases_nothing_whatever_a_file_says(
     run_dir: Path, live: Live
 ) -> None:
+    """With the queue's function or without it: this run's queue holds no item at all."""
     folder = _folder(run_dir)
     context = context_over(run_dir.parent, ui_root=fake_ui(run_dir.parent.parent / "other"))
     assert drawings._released_by_queue(context, run_dir, PART, record_sha256(folder)) is False
     for decision in ("approve", "reject", "choose"):
         write_release(folder, decision=decision)
         assert _json(live, f"{BASE}/{PART}")["release"]["state"] != "released"
+
+
+class _Standing:
+    def __init__(self, released: object) -> None:
+        self.released = released
+
+
+@pytest.mark.parametrize(
+    ("answer", "released"),
+    [
+        (_Standing(True), True),
+        (_Standing(False), False),
+        # Only exactly a release releases: not a truthy word, not an answer with no such field.
+        (_Standing("released"), False),
+        (_Standing(1), False),
+        (object(), False),
+        (None, False),
+        (QueueError("the queue holds a line the writer could not have written"), False),
+    ],
+    ids=[
+        "released",
+        "not",
+        "a-word",
+        "a-number",
+        "no-field",
+        "nothing",
+        "a-queue-that-does-not-read",
+    ],
+)
+def test_the_queue_s_own_function_is_asked_about_this_part_and_these_bytes_and_only_it_releases(
+    run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch, answer: object, released: bool
+) -> None:
+    folder = _folder(run_dir)
+    asked: list[tuple[Path, str, str]] = []
+
+    def queue_released(run: Path, part: str, sha256: str) -> object:
+        asked.append((run, part, sha256))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(drawings, "_QUEUE_RELEASED", queue_released)
+    # A release file that claims an approval is there in every case: it decides nothing.
+    write_release(folder)
+    shown = _json(live, f"{BASE}/{PART}")
+    assert asked == [(run_dir, PART, record_sha256(folder))]
+    assert shown["release"]["state"] == ("released" if released else "unconfirmed")
+    assert ("no person has released it" in shown["why_not_for_manufacture"]) is not released
+
+
+def test_a_queue_with_no_such_function_releases_nothing(
+    run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(drawings, "_QUEUE_RELEASED", None)
+    write_release(_folder(run_dir))
+    assert _json(live, f"{BASE}/{PART}")["release"]["state"] == "unconfirmed"
+
+
+def test_a_run_given_as_the_root_itself_through_a_linked_parent_is_read_as_any_other(
+    tmp_path: Path, run_dir: Path
+) -> None:
+    """The server's roots are real paths, so a link above the root is no link in the folder."""
+    (tmp_path / "linked").symlink_to(run_dir.parent, target_is_directory=True)
+    context = context_over(tmp_path / "linked" / RUN, ui_root=fake_ui(tmp_path / "checkout"))
+    with serving(context, ROUTES) as server:
+        shown = _json(server, f"{BASE}/{PART}")
+        status, _, body = _get(server, f"{BASE}/{PART}/svg")
+    assert shown["sheet"]["state"] == "served"
+    assert (status, body) == (200, SVG)
+
+
+def test_the_guard_s_refusal_of_a_read_is_never_turned_into_a_row(
+    run_dir: Path, live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuses(*asked: object) -> object:
+        raise GuardRefusedError("a request opened a file outside the roots it may read")
+
+    monkeypatch.setattr(drawings, "check_drawing", refuses)
+    for target in (BASE, f"{BASE}/{PART}"):
+        status, _, body = _get(live, target)
+        assert status == 500, (target, status, body[:200])
 
 
 @pytest.mark.parametrize(

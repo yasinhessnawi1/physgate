@@ -262,3 +262,56 @@ test("the sheet opened on its own in a tab comes with the server's policy and ru
   expect(await page.locator("script, foreignObject, a, image, use").count()).toBe(0);
   expect(seen.outbound).toEqual([]);
 });
+
+test("a hostile file a browser were handed as the sheet's image runs nothing and loads nothing", async ({
+  page,
+}) => {
+  // The server refuses such a file, so the browser is handed one here by the test, with the
+  // server's own headers: what the image element alone holds when the first guard is taken out.
+  const seen = await watch(page);
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.message());
+    void dialog.dismiss();
+  });
+  const route = `/api/runs/0/${AS_MADE}/drawings/plate/svg`;
+  const real = await page.request.get(route);
+  const hostile = (await real.text()).replace(
+    "</svg>",
+    `<script>alert("script"); fetch("https://example.invalid/s")</script>
+     <rect width="420" height="297" onload="alert('onload')" onclick="alert('click')"/>
+     <image href="https://example.invalid/i.png" width="9" height="9"/>
+     <a href="https://example.invalid/a"><rect width="420" height="297"/></a>
+     <foreignObject width="99" height="99"><body xmlns="http://www.w3.org/1999/xhtml">
+       <img src="https://example.invalid/f.png" onerror="alert('foreign')"/></body></foreignObject>
+     </svg>`,
+  );
+  expect(hostile).toContain("<script>");
+  await page.route(`**${route}`, (handled) =>
+    handled.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      headers: {
+        "content-security-policy": real.headers()["content-security-policy"] ?? "",
+        "x-content-type-options": "nosniff",
+      },
+      body: hostile,
+    }),
+  );
+  await open(page, AS_MADE);
+  await expect
+    .poll(() => image(page).evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  // Clicking the image follows no link and fires no handler.
+  await image(page).click();
+  await page.waitForTimeout(500);
+  await expect(page.locator(".pg-page-title")).toHaveText("Drawings");
+  expect(dialogs).toEqual([]);
+  expect(seen.outbound).toEqual([]);
+
+  // Opened on its own in a tab, under the server's policy: no script runs and nothing is loaded.
+  await page.goto(route);
+  await page.waitForTimeout(500);
+  expect(dialogs).toEqual([]);
+  expect(seen.outbound).toEqual([]);
+});

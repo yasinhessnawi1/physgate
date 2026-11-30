@@ -180,21 +180,6 @@
   ]
  },
  {
-  "name": "release_file_believed",
-  "file": "src/physgate/ui/drawings.py",
-  "old": "    del context, run_dir, part, record_sha256\n    return False",
-  "new": "    del context, run_dir, part, record_sha256\n    return True",
-  "tests": [
-   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
-  ],
-  "data": [
-   "tests/unit/drawings/plate_drawing/plate.result.json",
-   "tests/unit/drawings/plate_drawing/plate.svg",
-   "tests/unit/drawings/plate_drawing/plate.drawing.json",
-   "tests/unit/drawings/plate_drawing/plate.projection.json"
-  ]
- },
- {
   "name": "forged_release_not_said",
   "file": "src/physgate/ui/drawings.py",
   "old": "    return {**told, \"state\": \"unconfirmed\", \"reason\": why}",
@@ -244,6 +229,66 @@
   "file": "src/physgate/ui/drawings.py",
   "old": "    if stale[\"state\"] == \"stale\":\n        why.append(\"it is stale: the part changed after it was made\")",
   "new": "    if False:\n        why.append(\"it is stale: the part changed after it was made\")",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "queue_without_the_function_releases",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    if _QUEUE_RELEASED is None:\n        return False",
+  "new": "    if _QUEUE_RELEASED is None:\n        return True",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "any_truthy_answer_releases",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    return getattr(standing, \"released\", False) is True",
+  "new": "    return bool(getattr(standing, \"released\", False))",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "unreadable_queue_releases",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "    except OrchestratorError:\n        return False",
+  "new": "    except OrchestratorError:\n        return True",
+  "tests": [
+   "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "other_encoding_handed_to_the_checker",
+  "file": "src/physgate/ui/drawings.py",
+  "old": "            if unread is not None:\n                why = f\"the drawing file is not handed to the checker: {unread}\"",
+  "new": "            if False:\n                why = f\"the drawing file is not handed to the checker: {unread}\"",
   "tests": [
    "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py"
   ],

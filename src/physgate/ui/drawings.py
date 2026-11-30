@@ -34,9 +34,10 @@ are not run.
 **A release is the approval queue's word, never a file's.** A drawing is released only when
 the queue's own decisions record holds a person's approval of a drawing-release item bound to
 this part and to the sha256 of the drawing's record as it lies in the folder now
-(:func:`_released_by_queue`, the one place that is believed; it answers no until the queue's own
-function for it is in this version). ``<part>.release.json`` lies in the run's folder, where
-whoever writes the folder can write it: it is read only to say what it claims and which item it
+(:func:`_released_by_queue`, the one place that is believed; it asks the queue's own function,
+and answers no in a version whose queue has none). ``<part>.release.json`` lies in the run's
+folder, where whoever writes the folder can write it: it is read only to say what it claims and
+which item it
 names. A file that claims an approval the queue does not hold is shown as exactly that. A drawing
 is said to be not for manufacture unless it is released, current, passes every check, and is of
 a record layout later than the first, whose drawings carry no tolerance at all.
@@ -50,11 +51,12 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
 
+import physgate.orchestrator.queue as queue_module
 from physgate.build.drawings.check import MAX_SVG_BYTES, Finding, check_drawing
 from physgate.build.drawings.record import (
     MAX_RECORD_BYTES,
@@ -63,7 +65,8 @@ from physgate.build.drawings.record import (
     load_drawing,
     load_part,
 )
-from physgate.ui.exceptions import NotFoundError, PathRefusedError, UIError
+from physgate.orchestrator.exceptions import OrchestratorError
+from physgate.ui.exceptions import GuardRefusedError, NotFoundError, PathRefusedError, UIError
 from physgate.ui.readers import run_dir_of
 from physgate.ui.routes import PARAMETERS, Context, Response, json_response
 
@@ -133,6 +136,10 @@ _DATA_ATTRIBUTE = re.compile(r"^data-[a-z][a-z0-9-]{0,31}$")
 #: What a style sheet that only styles never holds: an at-rule (``@import``), an escape (which
 #: can spell any of these), or a function (``url()``).
 _STYLE_REFUSED = ("@", "\\", "(")
+#: The queue's own answer to whether a drawing's record is released, ``released(run_dir, part,
+#: record_sha256)``, read from the run's queue alone; ``None`` in a version whose queue has no
+#: such function yet, where nothing is released.
+_QUEUE_RELEASED: Callable[[Path, str, str], object] | None = getattr(queue_module, "released", None)
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 #: A queue item's id and a decision's word as a release file may claim them: short and plain.
 _ITEM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$")
@@ -143,11 +150,11 @@ class DrawingRefusedError(UIError):
     """A file of a run's drawings folder that is not served: why, and which, relative to the run."""
 
 
-def svg_refusal(data: bytes) -> str | None:
-    """Why ``data`` is not a drawing a browser may be handed, or ``None`` when it is one.
+def _not_for_a_parser(data: bytes) -> str | None:
+    """Why ``data`` is not handed to an XML parser at all, or ``None`` when it may be.
 
-    A drawing is XML in the writer's own vocabulary and nothing more. The whole file is judged
-    and nothing is removed from it: one thing outside the vocabulary refuses the file.
+    Held before any parse, here and before the checker's: a declaration that names another
+    encoding makes a parser load a codec, and a document type makes it expand entities.
     """
     try:
         text = data.decode("utf-8")
@@ -158,6 +165,18 @@ def svg_refusal(data: bytes) -> str | None:
         return "it holds a processing instruction or an XML declaration that is not the writer's"
     if "<!DOCTYPE" in text or "<!ENTITY" in text:
         return "it declares a document type or an entity"
+    return None
+
+
+def svg_refusal(data: bytes) -> str | None:
+    """Why ``data`` is not a drawing a browser may be handed, or ``None`` when it is one.
+
+    A drawing is XML in the writer's own vocabulary and nothing more. The whole file is judged
+    and nothing is removed from it: one thing outside the vocabulary refuses the file.
+    """
+    unread = _not_for_a_parser(data)
+    if unread is not None:
+        return unread
     try:
         root = ElementTree.fromstring(data)  # noqa: S314 - bounded, no document type, no entity
     except ElementTree.ParseError as exc:
@@ -294,6 +313,8 @@ def _sheet_state(
     }
     try:
         _sheet(context, run_dir, part, named)
+    except GuardRefusedError:
+        raise
     except UIError as exc:
         return {**told, "state": "refused", "reason": str(exc)}
     return {**told, "state": "served", "reason": None}
@@ -321,10 +342,18 @@ def _checked(
         # Every file the checker opens is held first: it reads beside the record, by name.
         for named in (record.files.svg, record.files.projection):
             _held(context, run_dir, part, str(named.file))
+        drawn = _held(context, run_dir, part, str(record.files.svg.file))
+        if drawn.is_file():
+            unread = _not_for_a_parser(_read(drawn, MAX_SVG_BYTES, str(record.files.svg.file)))
+            if unread is not None:
+                why = f"the drawing file is not handed to the checker: {unread}"
+                return None, {**unknown, "reason": why}
         now = load_part(path)
         findings: tuple[Finding, ...] = check_drawing(
             run_dir / DRAWINGS_DIR / part / f"{part}.drawing.json", path
         )
+    except GuardRefusedError:
+        raise
     except (UIError, ValueError) as exc:
         # A record the reader refuses is a ValueError, and so is what the XML parser raises for
         # a drawing file in an encoding it does not read: either way nothing was checked.
@@ -345,14 +374,21 @@ def _checked(
 def _released_by_queue(context: Context, run_dir: Path, part: str, record_sha256: str) -> bool:
     """Whether the run's approval queue holds a person's approval releasing exactly this record.
 
-    The one place a release is believed. The answer is the queue's own: an approving decision,
-    in the decisions record only the queue's decision function writes, on a drawing-release item
-    bound to this part and to the sha256 of the drawing's record as it lies now. Until the
-    queue's own function for that question is in this version, nothing is released: a file in
-    the run's folder is never taken at its word.
+    The one place a release is believed, and the answer is the queue's own function's
+    (:data:`_QUEUE_RELEASED`): an approve, in the decisions record only the queue's decision
+    function writes, bound to the item that binds this part and the sha256 of the drawing's
+    record as it lies now. A queue of a version without that function, a queue that does not
+    read, and any answer that is not exactly a release, release nothing: a file in the run's
+    folder is never taken at its word.
     """
-    del context, run_dir, part, record_sha256
-    return False
+    del context
+    if _QUEUE_RELEASED is None:
+        return False
+    try:
+        standing = _QUEUE_RELEASED(run_dir, part, record_sha256)
+    except OrchestratorError:
+        return False
+    return getattr(standing, "released", False) is True
 
 
 def _release(context: Context, run_dir: Path, part: str, record_sha256: str) -> dict[str, Any]:
@@ -377,6 +413,8 @@ def _release(context: Context, run_dir: Path, part: str, record_sha256: str) -> 
         if not path.exists():
             return told
         data = json.loads(_read(path, MAX_RELEASE_BYTES, where))
+    except GuardRefusedError:
+        raise
     except (UIError, ValueError) as exc:
         if released:
             return told
@@ -482,6 +520,8 @@ def _row(context: Context, run_dir: Path, part: str) -> dict[str, Any]:
     """One part's line of the listing, or the reason its drawing could not be read."""
     try:
         shown = _shown(context, run_dir, part)
+    except GuardRefusedError:
+        raise
     except UIError as exc:
         return {"part": part, "state": "refused", "reason": str(exc)}
     lines = shown["checks"]

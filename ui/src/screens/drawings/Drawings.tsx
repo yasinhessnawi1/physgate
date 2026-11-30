@@ -43,6 +43,7 @@ import {
   DIMENSION_NAMES,
   DRAWINGS_COPY,
   FIELD_NAMES,
+  LATER_NAMES,
   releaseWord,
   releaseWords,
   spaced,
@@ -429,7 +430,7 @@ function Detail({
           </header>
           {drawing.later.map(([name, value]) => (
             <div key={name} className="pg-drawing-later" data-record-field={name}>
-              <h4 className="pg-drawing-later-title">{spaced(name)}</h4>
+              <h4 className="pg-drawing-later-title">{LATER_NAMES[name] ?? spaced(name)}</h4>
               <Later value={value} />
             </div>
           ))}

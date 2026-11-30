@@ -70,6 +70,11 @@ export const CHECK_NAMES: Readonly<Record<string, string>> = {
   views: "Every view is drawn",
   "title block": "The title block is complete",
   dimensions: "The dimensions match the part",
+  // The lines a later record layout's checker adds.
+  datum: "The datum is the one the part gives",
+  holes: "Every hole is placed and toleranced",
+  fits: "Every fit is the table's",
+  pmi: "The exchange file carries what the record says",
 };
 
 /** A title block field's name as a person reads it; another field reads as written, spaced. */
@@ -81,6 +86,14 @@ export const FIELD_NAMES: Readonly<Record<string, string>> = {
   drawn_from: "Drawn from",
   projection: "Projection",
   generator: "Generator",
+};
+
+/** A later record layout's field as a person reads it; another reads as written, spaced. */
+export const LATER_NAMES: Readonly<Record<string, string>> = {
+  datum: "Datum",
+  holes: "Holes",
+  fit_table: "Fit table",
+  pmi: "Exchange file with manufacturing information",
 };
 
 /** An overall dimension's name as a person reads it. */
