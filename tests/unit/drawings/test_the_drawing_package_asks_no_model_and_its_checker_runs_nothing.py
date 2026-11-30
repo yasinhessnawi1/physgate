@@ -53,10 +53,13 @@ MAY_BE = (
     "features.py",
     "fits.py",
     "pmi.py",
+    "position.py",
     "release.py",
     "run.py",
     "stale.py",
 )
+#: The modules a check module may read its rule from: tables and arithmetic, no kernel.
+RULES = ("fits.py", "position.py")
 
 
 def _imports(path: Path) -> list[str]:
@@ -205,9 +208,11 @@ def test_no_check_module_reaches_the_kernel_or_starts_a_process_through_what_it_
             assert not _starts_a_process(ROOT / name), (module, name)
     reached = _reached("check.py")
     assert "kernel.py" not in reached
-    assert [name for name in reached if name not in ("check.py", "record.py", "sheet.py")] == [
-        f"{module}.py" for module, _lines in FEATURE_CHECKS if (ROOT / f"{module}.py").is_file()
-    ]
+    assert [
+        name for name in reached if name not in ("check.py", "record.py", "sheet.py", *RULES)
+    ] == [f"{module}.py" for module, _lines in FEATURE_CHECKS if (ROOT / f"{module}.py").is_file()]
+    for name in RULES:
+        assert not _starts_a_process(ROOT / name), name
 
 
 def test_no_module_imports_another_by_a_name_put_together_at_run_time() -> None:

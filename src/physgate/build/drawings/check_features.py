@@ -475,6 +475,8 @@ def recorded_holes(holes: tuple[HoleFound, ...]) -> tuple[Hole, ...]:
                 v=Millimetres(value=hole.v_mm, unit="mm"),
             ),
             axis=Direction(value=hole.axis, unit="1"),
+            depth=Positive(value=hole.depth_mm, unit="mm"),
+            kind=hole.kind,
             tag=None,
             fit=None,
             position_tolerance=None,
@@ -587,6 +589,8 @@ def _is(hole: Hole, found: HoleFound) -> bool:
         and abs(hole.position.u.value - found.u_mm) <= LENGTH_AGREES_MM
         and abs(hole.position.v.value - found.v_mm) <= LENGTH_AGREES_MM
         and _near(hole.axis.value, found.axis, DIRECTION_AGREES)
+        and abs(hole.depth.value - found.depth_mm) <= LENGTH_AGREES_MM
+        and hole.kind == found.kind
     )
 
 
