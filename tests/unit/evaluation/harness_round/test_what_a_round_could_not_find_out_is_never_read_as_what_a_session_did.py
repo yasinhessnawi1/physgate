@@ -189,7 +189,7 @@ def test_a_line_the_register_holds_for_another_record_is_not_this_record_s_mark(
     runs = _runs_at(rig, "protected")
     raw = _raw(rig, runs, HaltedAndShown(says={1: True}))
     assert _why(raw) == HALT and len(_marks(rig)) == 1, raw
-    held = SimpleNamespace(store=rig.made.store, role="control")
+    held: Any = SimpleNamespace(store=rig.made.store, role="control")
     # A record that names no version of the store, asked about alone.
     other = tmp_path / "another-trial" / "harness"
     other.mkdir(parents=True)

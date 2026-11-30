@@ -500,16 +500,16 @@ def test_a_kill_once_a_killed_session_s_streams_are_removed_does_not_lose_the_ca
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runs, arm = _killed(rig, "visible")
-    real_unlink = runner.os.unlink
+    real_unlink = os.unlink
 
     def unlink(path: Any, *a: Any, **k: Any) -> None:  # noqa: ANN401
         real_unlink(path, *a, **k)
         if str(path).endswith("stderr.txt") or str(path).endswith("stdout.jsonl"):
             raise Killed  # the resume dies once the stream that showed the canary is gone
 
-    monkeypatch.setattr(runner.os, "unlink", unlink)
+    monkeypatch.setattr(os, "unlink", unlink)
     assert _dies(rig, runs, arm, resume=True, setup_for=_another_credential)
-    monkeypatch.setattr(runner.os, "unlink", real_unlink)
+    monkeypatch.setattr(os, "unlink", real_unlink)
     (trial,) = _left(rig)
     assert not (trial / PLACE / "session" / "stdout.jsonl").exists()
     again = _raw(rig, runs, arm, resume=True, setup_for=_another_credential)
