@@ -571,6 +571,7 @@ def test_an_owed_survey_taken_while_a_held_out_root_is_not_there_keeps_no_count(
     # The root back: the survey is taken, and what it kept says the roots were all there.
     again = _raw(rig, runs, arm, resume=True)
     assert _why(again) == "entry_stopped", again
+    assert len(_lines(rig, "left_surveyed")) == 1, "no survey, or more than one, is kept"
     (kept,) = _lines(rig, "left_surveyed")
     assert kept["found"] == 0 and kept.get("roots") == "all_there", kept
     _removed_by_a_person(rig)
@@ -630,6 +631,7 @@ def test_a_pair_s_once_more_waits_for_the_check_after_its_move_to_read_clean(
     # The earlier round resumed, the store clean: the check is made where the entry is come to.
     again = _raw(rig, runs, arm, resume=True)
     assert _why(again) == "entry_stopped", again
+    assert len(_lines(rig, "left_surveyed")) == 1, "no survey, or more than one, is kept"
     (kept,) = _lines(rig, "left_surveyed")
     assert kept["found"] == 0 and kept.get("roots") == "all_there", kept
     once, other = _once_more(rig, runs)
@@ -640,24 +642,26 @@ def test_a_pair_s_once_more_waits_for_the_check_after_its_move_to_read_clean(
 def test_a_check_after_a_pair_s_move_made_with_a_held_out_root_away_keeps_nothing(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Every held-out root of this rig is the store's own, and the check itself refuses with
+    # one of those away (the register cannot be read). A root outside the store has no such
+    # second look, so the fact is given as it would read with one away.
     runs = _runs_at(rig, "visible")
-    root, aside = _a_root(rig), rig.root / "root-aside"
-
-    def away(_work: Path, _harness: Path) -> None:
-        root.rename(aside)
-
-    arm = StandInArm(left=away)
-    try:
-        with monkeypatch.context() as patch:
-            patch.setattr(runner, "differences", _differs)
-            first = _raw(rig, runs, arm)
-    finally:
-        aside.rename(root)
-    assert isinstance(first, BaselineError) and _stops(rig) == ["pair"], first
+    arm = StandInArm()
+    with monkeypatch.context() as patch:
+        patch.setattr(runner, "differences", _differs)
+        patch.setattr(runner, "_roots_all_there", lambda _roots: False, raising=False)
+        first = _raw(rig, runs, arm)
+    assert _why(first) == "pair_differs" and _stops(rig) == ["pair"], first
     assert _lines(rig, "left_surveyed") == [], "a check with a root away was kept as clean"
-    _cleared_away(rig)
     once, other = _once_more(rig, runs, name="once-0")
     _refused_with_no_session(once, other, NOT_SURVEYED)
+    # The roots all there again: the earlier round's resume makes the check and keeps it.
+    again = _raw(rig, runs, arm, resume=True)
+    assert _why(again) == "entry_stopped", again
+    assert len(_lines(rig, "left_surveyed")) == 1, "the check was not made again"
+    once, other = _once_more(rig, runs)
+    assert not isinstance(once, BaselineError), once
+    assert len(other.calls) == 1 and len(arm.calls) == 1
 
 
 # ------------------------------------------------ a session that ended is not cleared again
@@ -984,6 +988,7 @@ def test_a_stop_a_trial_is_run_once_more_for_says_what_was_read_of_its_session(
     (line,) = _lines(rig, "stopped")
     assert (line.get("read"), line.get("survey")) == (read, survey), line
     if how in ("pair", "pins"):
+        assert len(_lines(rig, "left_surveyed")) == 1, "the check after the move is not kept"
         (kept,) = _lines(rig, "left_surveyed")
         assert kept["found"] == 0 and kept.get("roots") == "all_there", kept
 
