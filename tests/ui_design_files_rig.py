@@ -52,16 +52,17 @@ def merged_folder(run_dir: Path, module_dir: str) -> Path:
     return run_dir.joinpath(*MERGED_WORK, *module_dir.split("/"))
 
 
-def plant_modules(run_dir: Path) -> dict[str, Planted]:
+def plant_modules(run_dir: Path, order: tuple[str, str] = (BRACKET, WIRING)) -> dict[str, Planted]:
     """The slice's two modules in the folders of the run's first two planned modules.
 
-    The bracket goes to the first and the wiring to the second, each into the run's merged work
-    under the directory the run's own plan line names. Returns each by the slice's module name.
+    In ``order``: by default the bracket goes to the first and the wiring to the second, each
+    into the run's merged work under the directory the run's own plan line names. Returns each
+    by the slice's module name.
     """
     modules = planned(run_dir)
     assert len(modules) >= 2, "the run plans fewer than two modules"
     held: dict[str, Planted] = {}
-    for name, (subtask, module_dir) in zip((BRACKET, WIRING), modules, strict=False):
+    for name, (subtask, module_dir) in zip(order, modules, strict=False):
         folder = merged_folder(run_dir, module_dir)
         folder.mkdir(parents=True, exist_ok=True)
         shutil.copytree(FIXTURE / name, folder, dirs_exist_ok=True)
@@ -130,6 +131,17 @@ def write_image(folder: Path, data: bytes = PLAIN_IMAGE) -> Path:
     path = folder / "exports" / f"{CIRCUIT}.svg"
     path.write_bytes(data)
     return path
+
+
+def plant_swept(run_dir: Path) -> dict[str, Planted]:
+    """The slice in a run a sweep over every route reads, so each design-files route answers.
+
+    A sweep asks every route for the run's first subtask: that module is given the wiring, with
+    a plain image of its schematic, so the listing, the module and the image are all served.
+    """
+    held = plant_modules(run_dir, order=(WIRING, BRACKET))
+    write_image(held[WIRING].folder)
+    return held
 
 
 def with_inserted(inserted: bytes) -> bytes:
