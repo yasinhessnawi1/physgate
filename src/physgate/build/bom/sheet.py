@@ -5,7 +5,7 @@ fixture: the only sheet this slice has is one written by hand for demonstration,
 any output must be able to tell that from the sheet itself. Each entry names the plan node ids it
 answers, exactly; the part's maker and the maker's part number; up to the five facts ARCH-120
 asks of a line, each with a note of where its figure came from, or that it is an example value;
-and the region the part ships from, which decides the line's VAT and customs flags.
+and the region the part ships from, which decides the line's import VAT and customs flags.
 
 A bare number where a quantity goes is a schema error, as everywhere in the design-state graph:
 a price is ``{value, unit}`` with a currency code, a count is ``{value, unit: "1"}``, and a lead

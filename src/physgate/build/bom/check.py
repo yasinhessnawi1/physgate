@@ -19,19 +19,24 @@ has no lines at all, which is never a pass.
   and exactly five times pass. The second is judged only where a quantity needed is known, and
   a run records none: only a person's stated quantity, given to the check, lets it be judged.
 
-**The VAT and customs flags**, for a buyer in Norway (ARCH-120: Norway sits outside the EU
-customs union, so VAT and customs handling apply to non-EEA imports and are recorded per line). By
-the region the sheet gives the part's dispatch: a part shipped from outside the EEA is flagged for
-VAT and for customs; one shipped from Norway or from another EEA country is not flagged; one whose
-region is not stated, or stated as unknown, has both flags unknown, and its region rule is not
-judged, so the line is never passed. A flag is recorded, not priced: no rate, amount or threshold
-is applied, and a flag neither fails nor passes a line.
+**The import VAT and customs flags**, for a buyer in Norway, by the region the sheet gives the
+part's dispatch. Two flags, each with its source:
 
-An unflagged line is not a statement that nothing is due at the border. Norwegian Customs states
-that, as a rule, all goods are declared to it upon import and that VAT is generally reported or paid
-on all goods imported into Norway, and that free trade agreements do not apply to VAT
-(toll.no/en/corporate/import/import-guide-for-beginners, read 2026-11-30). The flag records
-ARCH-120's category, a non-EEA import; it does not compute what a buyer owes.
+- ``import_vat`` is flagged on every line shipped from outside Norway, the EEA included. Norwegian
+  Customs states that VAT is generally reported or paid on all goods imported into Norway, and that
+  free trade agreements do not apply to VAT (toll.no/en/corporate/import/import-guide-for-beginners,
+  read 2026-11-30). This is wider than ARCH-120's sentence, which names non-EEA imports only:
+  Norway is outside the EU VAT area as well as its customs union, so a part from an EEA country
+  carries import VAT too;
+- ``customs`` is flagged on every line shipped from outside the EEA: duty may apply, and the rate
+  depends on the goods and their origin (ARCH-120: Norway sits outside the EU customs union, so VAT
+  and customs handling apply to non-EEA imports and are recorded per line).
+
+A line shipped from Norway gets neither. A line whose region is not stated, or stated as unknown,
+has both flags unknown, and its region rule is not judged, so the line is never passed. A flag is
+recorded, not priced: no rate, amount or threshold is applied, and a flag neither fails nor passes
+a line. No customs flag is not a statement that nothing happens at the border: Norwegian Customs
+states that, as a rule, all goods are declared to it on import (same guide).
 
 **The verdict** of a line is ``fails`` if any rule judged fails; else ``incomplete`` if the line
 is not found, a fact is missing, or a rule is not judged; else ``passes``.
@@ -60,47 +65,59 @@ LEAD_TIME_LIMIT_DAYS = Fraction(28)
 #: The frozen risk table's limit on a minimum order: five times the quantity needed. Above fails.
 MINIMUM_ORDER_FACTOR = 5
 
-#: A line's VAT or customs flag: flagged, not flagged, or unknown because its region is.
+#: A line's import VAT or customs flag: flagged, not flagged, or unknown because its region is.
 Flag = Literal["flagged", "not flagged", "unknown"]
 
-#: ARCH-120's rule, in one table: each region the part ships from and its (VAT, customs) flags.
+#: The rule, in one table: each region the part ships from and its (import VAT, customs) flags.
+#: Import VAT outside Norway, the EEA included: Norwegian Customs states that VAT is generally
+#: reported or paid on all goods imported into Norway and that free trade agreements do not apply
+#: to VAT (toll.no/en/corporate/import/import-guide-for-beginners, read 2026-11-30). Customs outside
+#: the EEA: ARCH-120's non-EEA case, where duty may apply by the goods and their origin.
 BORDER_FLAGS: dict[RegionName, tuple[Flag, Flag]] = {
     "norway": ("not flagged", "not flagged"),
-    "eea": ("not flagged", "not flagged"),
+    "eea": ("flagged", "not flagged"),
     "non_eea": ("flagged", "flagged"),
     "unknown": ("unknown", "unknown"),
 }
 
-#: The rule and its source, as the help and the output state it.
+#: What the customs flag says where it is raised. Never an amount.
+DUTY_MAY_APPLY = "duty may apply; the rate depends on the goods and origin"
+
+#: The rule and its sources, as the help and the output state it.
 BORDER_RULE = (
-    "VAT and customs flags, for a buyer in Norway, by the region the part ships from (ARCH-120: "
-    "Norway sits outside the EU customs union, so VAT and customs handling apply to non-EEA "
-    "imports and are recorded per line): shipped from outside the EEA, both flagged; from Norway "
-    "or another EEA country, not flagged; region not stated or unknown, both unknown and the line "
-    "not passed. A flag is recorded, not priced: no rate or amount is applied"
+    "Import VAT and customs flags, for a buyer in Norway, by the region the part ships from. "
+    "Import VAT is flagged on every line shipped from outside Norway, the EEA included: Norwegian "
+    "Customs states that VAT is generally reported or paid on all goods imported into Norway and "
+    "that free trade agreements do not apply to VAT "
+    "(toll.no/en/corporate/import/import-guide-for-beginners, read 2026-11-30). Customs is "
+    f"flagged on every line shipped from outside the EEA: {DUTY_MAY_APPLY} (ARCH-120: Norway "
+    "sits outside the EU customs union, so VAT and customs handling apply to non-EEA imports and "
+    "are recorded per line). A line from Norway gets neither; a region not stated or unknown gets "
+    "both as unknown and the line is not passed. A flag is recorded, not priced: no rate or "
+    "amount is applied"
 )
 
-#: What an unflagged line does not say, and the source that says why.
-NOT_FLAGGED_IS_NOT_NOTHING_DUE = (
-    "an unflagged line is not a statement that nothing is due at the border: Norwegian Customs "
-    "states that goods are as a rule declared to it on import and that VAT is generally reported "
-    "or paid on all goods imported into Norway, and that free trade agreements do not apply to "
-    "VAT (toll.no/en/corporate/import/import-guide-for-beginners, read 2026-11-30)"
+#: What a line without a customs flag does not say, and the source that says why.
+NO_CUSTOMS_FLAG_MEANS = (
+    "no customs flag is not a statement that nothing happens at the border: Norwegian Customs "
+    "states that, as a rule, all goods are declared to it on import (same guide)"
 )
 
 NOT_FOUND = "not found in the sheet"
 UNVERIFIABLE = "unverifiable for Norway: the sheet gives only a generic lead time"
 NO_QUANTITY = "quantity needed not recorded: the minimum-order rule is not judged"
 UNKNOWN_REGION = (
-    "the region the part ships from is not known: its VAT and customs flags are unknown, "
+    "the region the part ships from is not known: its import VAT and customs flags are unknown, "
     "not cleared"
 )
 
 #: What each region's flags are said as.
 _REGION_SAID: dict[RegionName, str] = {
-    "norway": "ships from Norway: not an import, VAT and customs not flagged",
-    "eea": "ships from the EEA outside Norway: VAT and customs not flagged under ARCH-120's rule",
-    "non_eea": "ships from outside the EEA: VAT and customs flagged (ARCH-120)",
+    "norway": "ships from Norway: not an import, neither import VAT nor customs flagged",
+    "eea": "ships from the EEA outside Norway: import VAT flagged, customs not flagged",
+    "non_eea": (
+        f"ships from outside the EEA: import VAT flagged, customs flagged ({DUTY_MAY_APPLY})"
+    ),
     "unknown": UNKNOWN_REGION,
 }
 
@@ -125,10 +142,10 @@ class Finding:
 
 @dataclass(frozen=True)
 class Border:
-    """One line's region and its VAT and customs flags under ARCH-120's rule."""
+    """One line's region and its import VAT and customs flags."""
 
     region: RegionName
-    vat: Flag
+    import_vat: Flag
     customs: Flag
 
 
@@ -201,8 +218,8 @@ def _minimum_order(entry: Entry, quantity: Count | None) -> Finding:
 def border_of(entry: Entry | None) -> Border:
     """The flags of a line whose sheet entry is ``entry``: unknown where no region is known."""
     region: RegionName = "unknown" if entry is None or entry.region is None else entry.region.value
-    vat, customs = BORDER_FLAGS[region]
-    return Border(region=region, vat=vat, customs=customs)
+    import_vat, customs = BORDER_FLAGS[region]
+    return Border(region=region, import_vat=import_vat, customs=customs)
 
 
 def _region(border: Border) -> Finding:

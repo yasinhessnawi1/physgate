@@ -496,9 +496,23 @@
     ]
   },
   {
-    "name": "a_part_from_the_eea_flagged",
+    "name": "a_part_from_the_eea_without_import_vat",
     "file": "src/physgate/build/bom/check.py",
-    "old": "    \"eea\": (\"not flagged\", \"not flagged\"),",
+    "old": "    \"eea\": (\"flagged\", \"not flagged\"),",
+    "new": "    \"eea\": (\"not flagged\", \"not flagged\"),",
+    "tests": [
+      "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
+      "tests/unit/bom/test_the_example_sheet_gives_each_verdict_its_header_promises.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py"
+    ]
+  },
+  {
+    "name": "a_part_from_the_eea_flagged_for_customs",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "    \"eea\": (\"flagged\", \"not flagged\"),",
     "new": "    \"eea\": (\"flagged\", \"flagged\"),",
     "tests": [
       "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
@@ -550,8 +564,8 @@
   {
     "name": "the_flags_left_out_of_the_data",
     "file": "src/physgate/build/bom/cli.py",
-    "old": "            \"vat\": result.border.vat,\n",
-    "new": "            \"vat\": \"not flagged\",\n",
+    "old": "            \"import_vat\": result.border.import_vat,\n",
+    "new": "            \"import_vat\": \"not flagged\",\n",
     "tests": [
       "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
       "tests/unit/bom/test_the_example_sheet_gives_each_verdict_its_header_promises.py",
@@ -577,7 +591,7 @@
   {
     "name": "the_rule_left_out_of_the_help",
     "file": "src/physgate/build/bom/cli.py",
-    "old": "    f\"states. {BORDER_RULE}; {NOT_FLAGGED_IS_NOT_NOTHING_DUE}. \"",
+    "old": "    f\"states. {BORDER_RULE}; {NO_CUSTOMS_FLAG_MEANS}. \"",
     "new": "    \"states. \"",
     "tests": [
       "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",

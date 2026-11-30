@@ -1,11 +1,12 @@
-"""Each line carries a VAT flag and a customs flag, by the region its part ships from (ARCH-120).
+"""Each line carries an import VAT flag and a customs flag, by the region its part ships from.
 
-For a buyer in Norway: a part shipped from outside the EEA is flagged for VAT and for customs; one
-shipped from Norway or from another EEA country is not flagged; one whose region the sheet does
-not state, or states as unknown, has both flags unknown and is never passed. A flag is recorded,
-not priced, and neither fails nor passes a line by itself. The command shows the region and the
-flags in its table and its data, and its help states the rule, its source, and that an unflagged
-line is not a statement that nothing is due at the border.
+For a buyer in Norway: import VAT is flagged on every part shipped from outside Norway, the EEA
+included (Norwegian Customs: VAT on all goods imported, and free trade agreements do not apply to
+VAT); customs is flagged on every part shipped from outside the EEA, where duty may apply
+(ARCH-120's non-EEA case). A part shipped from Norway carries neither. One whose region the sheet
+does not state, or states as unknown, has both flags unknown and is never passed. A flag is
+recorded, not priced, and neither fails nor passes a line by itself. The command shows the region
+and the flags in its table and its data, and its help states the rule and both sources.
 """
 
 from __future__ import annotations
@@ -52,22 +53,24 @@ def _outcome(result: LineResult, rule: str) -> str:
     return found.outcome
 
 
-def test_a_part_shipped_from_the_eea_outside_norway_carries_no_flag_and_passes() -> None:
+def test_a_part_shipped_from_the_eea_outside_norway_carries_import_vat_and_no_customs_flag() -> (
+    None
+):
     result = _judged(region("eea"))
-    assert result.border == Border(region="eea", vat="not flagged", customs="not flagged")
+    assert result.border == Border(region="eea", import_vat="flagged", customs="not flagged")
     assert _outcome(result, "region") == "met"
     assert result.verdict == "passes"
 
 
-def test_a_part_shipped_from_norway_carries_no_flag_and_passes() -> None:
+def test_a_part_shipped_from_norway_carries_neither_flag_and_passes() -> None:
     result = _judged(region("norway"))
-    assert result.border == Border(region="norway", vat="not flagged", customs="not flagged")
+    assert result.border == Border(region="norway", import_vat="not flagged", customs="not flagged")
     assert result.verdict == "passes"
 
 
-def test_a_part_shipped_from_outside_the_eea_is_flagged_for_vat_and_customs() -> None:
+def test_a_part_shipped_from_outside_the_eea_is_flagged_for_import_vat_and_customs() -> None:
     result = _judged(region("non_eea"))
-    assert result.border == Border(region="non_eea", vat="flagged", customs="flagged")
+    assert result.border == Border(region="non_eea", import_vat="flagged", customs="flagged")
     # A flag is recorded, not a failure: the line's verdict rests on its other rules.
     assert _outcome(result, "region") == "met"
     assert result.verdict == "passes"
@@ -76,13 +79,13 @@ def test_a_part_shipped_from_outside_the_eea_is_flagged_for_vat_and_customs() ->
 def test_a_flagged_line_still_fails_on_its_own_limits() -> None:
     lead = {"value": 29, "unit": "d", "scope": "norway", "source": EXAMPLE}
     result = _judged(region("non_eea"), lead_time_to_norway=lead)
-    assert result.border.vat == "flagged"
+    assert result.border.import_vat == "flagged"
     assert result.verdict == "fails"
 
 
 def test_a_region_the_sheet_does_not_state_is_unknown_and_never_passed() -> None:
     result = _judged({})
-    assert result.border == Border(region="unknown", vat="unknown", customs="unknown")
+    assert result.border == Border(region="unknown", import_vat="unknown", customs="unknown")
     assert _outcome(result, "region") == "not judged"
     assert any(one.message == UNKNOWN_REGION for one in result.findings)
     assert result.missing == ()  # every other fact is there and both limits are met
@@ -91,7 +94,7 @@ def test_a_region_the_sheet_does_not_state_is_unknown_and_never_passed() -> None
 
 def test_a_region_stated_as_unknown_is_unknown_and_never_passed() -> None:
     result = _judged(region("unknown"))
-    assert result.border == Border(region="unknown", vat="unknown", customs="unknown")
+    assert result.border == Border(region="unknown", import_vat="unknown", customs="unknown")
     assert result.verdict == "incomplete"
 
 
@@ -102,13 +105,14 @@ def test_an_unknown_region_does_not_hide_a_failure() -> None:
 
 def test_a_region_read_from_a_named_place_is_flagged_as_the_same_region() -> None:
     read = {"value": "non_eea", "source": READ}
-    assert _judged(read).border == Border(region="non_eea", vat="flagged", customs="flagged")
+    flagged = Border(region="non_eea", import_vat="flagged", customs="flagged")
+    assert _judged(read).border == flagged
 
 
 def test_a_line_the_sheet_does_not_name_has_both_flags_unknown() -> None:
     result = check_line(line("electrical.other"), sheet(entry([NODE])), count(1))
     assert result.entry is None
-    assert result.border == Border(region="unknown", vat="unknown", customs="unknown")
+    assert result.border == Border(region="unknown", import_vat="unknown", customs="unknown")
     assert border_of(None) == result.border
     assert result.verdict == "incomplete"
 
@@ -123,7 +127,7 @@ def test_a_region_that_carries_a_rate_or_any_other_field_is_refused() -> None:
 def test_the_rule_is_one_table_over_the_four_regions() -> None:
     assert BORDER_FLAGS == {
         "norway": ("not flagged", "not flagged"),
-        "eea": ("not flagged", "not flagged"),
+        "eea": ("flagged", "not flagged"),
         "non_eea": ("flagged", "flagged"),
         "unknown": ("unknown", "unknown"),
     }
@@ -155,10 +159,11 @@ def test_json_carries_each_line_s_region_and_flags_and_states_the_rule(
     (only,) = data["lines"]
     assert status == 0
     assert data["exit_status"] == 0
-    assert only["border"] == {"region": "non_eea", "vat": "flagged", "customs": "flagged"}
+    assert only["border"] == {"region": "non_eea", "import_vat": "flagged", "customs": "flagged"}
     assert only["region"] == {"value": "non_eea", "source": EXAMPLE, "example_value": True}
     assert "ARCH-120" in data["border_rule"]
-    assert "not a statement that nothing is due" in data["not_flagged_means"]
+    assert "toll.no" in data["border_rule"]
+    assert "all goods are declared" in data["no_customs_flag_means"]
 
 
 def _bare_numbers(held: object, where: str = "") -> list[str]:
@@ -194,7 +199,7 @@ def test_json_says_unknown_for_a_region_not_stated_and_the_command_exits_incompl
     (only,) = json.loads(out)["lines"]
     assert status == 3
     assert only["region"] is None
-    assert only["border"] == {"region": "unknown", "vat": "unknown", "customs": "unknown"}
+    assert only["border"] == {"region": "unknown", "import_vat": "unknown", "customs": "unknown"}
     assert only["verdict"] == "incomplete"
 
 
@@ -205,14 +210,22 @@ def test_the_table_shows_where_the_part_ships_from_and_its_flags(
     assert status == 0
     row = next(one for one in out.splitlines() if one.startswith(NODE + " "))
     assert "non-EEA*" in row  # an example region is marked as one
-    assert "FLAGGED" in row
-    assert "  VAT: flagged; customs: flagged" in out
-    assert "not a statement that nothing is due at the border" in out
+    assert row.count("FLAGGED") == 2
+    assert (
+        "  import VAT: flagged; customs: flagged "
+        "(duty may apply; the rate depends on the goods and origin)"
+    ) in out
+    assert "No customs flag is not a statement that nothing happens at the border" in out
     status, out = _command(capsys, tmp_path, region("eea"))
     row = next(one for one in out.splitlines() if one.startswith(NODE + " "))
     assert status == 0
-    assert "EEA*" in row and "non-EEA" not in row and "FLAGGED" not in row
-    assert "  VAT: not flagged; customs: not flagged" in out
+    assert "EEA*" in row and "non-EEA" not in row and row.count("FLAGGED") == 1
+    assert "  import VAT: flagged; customs: not flagged" in out
+    status, out = _command(capsys, tmp_path, region("norway"))
+    row = next(one for one in out.splitlines() if one.startswith(NODE + " "))
+    assert status == 0
+    assert "Norway*" in row and "FLAGGED" not in row
+    assert "  import VAT: not flagged; customs: not flagged" in out
 
 
 def test_the_help_states_the_rule_its_source_and_what_no_flag_does_not_say(
@@ -221,10 +234,15 @@ def test_the_help_states_the_rule_its_source_and_what_no_flag_does_not_say(
     with pytest.raises(SystemExit):
         main(["bom", "check", "--help"])
     out = " ".join(capsys.readouterr().out.split())
-    assert "VAT and customs flags, for a buyer in Norway" in out
+    assert "Import VAT and customs flags, for a buyer in Norway" in out
+    assert (
+        "Import VAT is flagged on every line shipped from outside Norway, the EEA included" in out
+    )
+    assert "free trade agreements do not apply to VAT" in out
+    assert "toll.no/en/corporate/import/import-guide-for-beginners, read 2026-11-30" in out
+    assert "Customs is flagged on every line shipped from outside the EEA" in out
+    assert "duty may apply; the rate depends on the goods and origin" in out
     assert "ARCH-120" in out
-    assert "shipped from outside the EEA, both flagged" in out
-    assert "region not stated or unknown, both unknown and the line not passed" in out
+    assert "A line from Norway gets neither" in out
+    assert "region not stated or unknown gets both as unknown and the line is not passed" in out
     assert "no rate or amount is applied" in out
-    assert "not a statement that nothing is due at the border" in out
-    assert "toll.no" in out

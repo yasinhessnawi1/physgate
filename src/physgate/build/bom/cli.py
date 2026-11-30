@@ -15,10 +15,10 @@ from typing import TYPE_CHECKING, Any
 
 from physgate.build.bom.check import (
     BORDER_RULE,
+    DUTY_MAY_APPLY,
     EXIT_REFUSED,
-    NOT_FLAGGED_IS_NOT_NOTHING_DUE,
+    NO_CUSTOMS_FLAG_MEANS,
     NOT_FOUND,
-    Border,
     LineResult,
     check_lines,
     exit_status,
@@ -76,7 +76,7 @@ DESCRIPTION = (
     "that is only generic is marked unverifiable for Norway; a lead time above four weeks to "
     "Norway and a minimum order above five times the quantity needed fail. The run records no "
     "quantity needed, so the minimum-order rule is judged only for the quantities --quantities "
-    f"states. {BORDER_RULE}; {NOT_FLAGGED_IS_NOT_NOTHING_DUE}. "
+    f"states. {BORDER_RULE}; {NO_CUSTOMS_FLAG_MEANS}. "
     "Verdict per line: passes, incomplete or fails. Exit status: 0 every line passes, "
     "1 a line fails, 3 none fails and a line is incomplete, 4 no lines, 2 refused. "
     f"The default sheet is an example fixture. This is {SHOWN}; {LEFT_OUT}."
@@ -191,7 +191,7 @@ def _result_data(result: LineResult) -> dict[str, object]:
         "region": None if entry is None else _fact_data(entry.region),
         "border": {
             "region": result.border.region,
-            "vat": result.border.vat,
+            "import_vat": result.border.import_vat,
             "customs": result.border.customs,
         },
         "missing": list(result.missing),
@@ -223,7 +223,7 @@ def _data(
         "lines_are": LINES_ARE,
         "left_out": LEFT_OUT,
         "border_rule": BORDER_RULE,
-        "not_flagged_means": NOT_FLAGGED_IS_NOT_NOTHING_DUE,
+        "no_customs_flag_means": NO_CUSTOMS_FLAG_MEANS,
         "run": str(run_dir),
         "torn_last_line": torn,
         "sheet": sheet.header.model_dump(mode="json"),
@@ -282,7 +282,8 @@ HEADINGS = (
     "multiple",
     "lead time",
     "ships from",
-    "VAT/customs",
+    "import VAT",
+    "customs",
     "verdict",
 )
 
@@ -296,10 +297,8 @@ def _ships_from(result: LineResult) -> str:
     return shown if region is None else _marked(shown, region)
 
 
-def _flags(border: Border) -> str:
-    if border.vat == border.customs:
-        return border.vat.upper() if border.vat != "not flagged" else border.vat
-    return f"VAT {border.vat}, customs {border.customs}"
+def _flag(flag: str) -> str:
+    return "-" if flag == "not flagged" else flag.upper()
 
 
 def _rows(results: tuple[LineResult, ...]) -> list[tuple[str, ...]]:
@@ -309,7 +308,8 @@ def _rows(results: tuple[LineResult, ...]) -> list[tuple[str, ...]]:
             one.line.domain,
             *(_cell(name, one) for name in FACTS),
             _ships_from(one),
-            _flags(one.border),
+            _flag(one.border.import_vat),
+            _flag(one.border.customs),
             one.verdict.upper(),
         )
         for one in results
@@ -350,7 +350,8 @@ def _reasons(result: LineResult) -> list[str]:
         f"  {one.rule.replace('_', ' ')}: {one.outcome}: {one.message}" for one in result.findings
     )
     border = result.border
-    said.append(f"  VAT: {border.vat}; customs: {border.customs}")
+    customs = border.customs + (f" ({DUTY_MAY_APPLY})" if border.customs == "flagged" else "")
+    said.append(f"  import VAT: {border.import_vat}; customs: {customs}")
     return said
 
 
@@ -394,8 +395,6 @@ def _table(
         )
         out.append(EXAMPLE_NOTE + ".")
         out.append(BORDER_RULE + ".")
-        out.append(
-            NOT_FLAGGED_IS_NOT_NOTHING_DUE[0].upper() + NOT_FLAGGED_IS_NOT_NOTHING_DUE[1:] + "."
-        )
+        out.append(NO_CUSTOMS_FLAG_MEANS[0].upper() + NO_CUSTOMS_FLAG_MEANS[1:] + ".")
     out.append(LEFT_OUT[0].upper() + LEFT_OUT[1:] + ".")
     return "\n".join(out)
