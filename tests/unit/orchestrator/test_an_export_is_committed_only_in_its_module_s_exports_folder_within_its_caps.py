@@ -4,7 +4,8 @@ A module keeps what a tool wrote for people and later tools (a part's STEP and S
 folder of its own, ``exports/``. The commit holds everything a session left in its worktree, so
 the write-scope check refuses, with each path named, before the gate and the review:
 
-- a file with an export suffix anywhere in the module but directly in its exports folder;
+- a file with an export suffix anywhere in the module but directly in its exports folder, save a
+  table (``.csv``) or a netlist (``.net``): outside the folder that is the role's own, by place;
 - anything in the exports folder that is no export (another suffix, a subfolder, a name that
   does not print);
 - an export over 2,000,000 bytes, or whose bytes are not what its suffix says (a STEP exchange
@@ -275,16 +276,86 @@ def test_a_few_thousand_small_exports_are_refused_by_their_number_before_any_is_
 CIRCUIT_OUTSIDE = getattr(merge, "CIRCUIT_SUFFIX_OUTSIDE", None)
 
 
-@pytest.mark.parametrize(
-    "name", ["torque_curve.csv", "data/TORQUE.CSV", "board.net", "checks/board.erc.json"]
-)
+@pytest.mark.parametrize("name", ["checks/board.erc.json", "BOARD.ERC.JSON", "board.erc.json"])
 def test_a_file_named_like_a_circuit_export_outside_the_folder_is_told_to_take_another_name(
     tmp_path: Path, name: str
 ) -> None:
-    """Refused, as before, but the words name the way out: not the folder, another name."""
+    """The rules-check report's suffix is kept: the words name the way out, another name."""
     assert CIRCUIT_OUTSIDE is not None, "the refusal of a circuit suffix outside has its words"
     path = f"{MODULE}/{name}"
-    found = _found(tmp_path, {path: b"speed,torque\n1,2\n"})
+    found = _found(tmp_path, {path: b'{"sheets": []}\n'})
     assert found == [f"{path} ({CIRCUIT_OUTSIDE})"]
     assert "kept for the exports the circuit helper writes" in CIRCUIT_OUTSIDE
     assert "takes another name" in CIRCUIT_OUTSIDE
+    assert ".csv" not in CIRCUIT_OUTSIDE and ".net" not in CIRCUIT_OUTSIDE, CIRCUIT_OUTSIDE
+
+
+#: A table and a netlist as a role writes them for itself: no circuit helper's header or shape.
+OWN_TABLE = b"speed,torque\n1,2\n"
+OWN_NETLIST = b"R1 1 2 10k\nJ1 1 2\n"
+
+
+@pytest.mark.parametrize(
+    ("name", "body"),
+    [
+        ("torque_curve.csv", OWN_TABLE),
+        ("data/TORQUE.CSV", OWN_TABLE),
+        ("sim/step_response.csv", OWN_TABLE),
+        ("board.net", OWN_NETLIST),
+        ("spice/divider.NET", OWN_NETLIST),
+        ("exports.d/table.csv", OWN_TABLE),
+    ],
+)
+def test_a_table_or_netlist_of_the_role_s_own_outside_the_exports_folder_is_in_scope(
+    tmp_path: Path, name: str, body: bytes
+) -> None:
+    """By place: outside the module's own exports folder such a file is the role's, any role's."""
+    assert _found(tmp_path, {f"{MODULE}/{name}": body}) == []
+
+
+LOOK_ALIKE = getattr(merge, "LOOK_ALIKE_FOLDER", "(the reason for a look-alike is not written)")
+
+
+@pytest.mark.parametrize(
+    ("name", "body"),
+    [
+        ("Exports/board.net", OWN_NETLIST),
+        ("EXPORTS/table.csv", OWN_TABLE),
+        ("sub/exports/board.net", OWN_NETLIST),
+        ("data/Exports/table.csv", OWN_TABLE),
+    ],
+)
+def test_a_table_or_netlist_in_a_folder_named_like_the_exports_folder_but_not_it_is_refused(
+    tmp_path: Path, name: str, body: bytes
+) -> None:
+    """Only the helper's folder, spelt exactly at the module's top, is the exports folder.
+
+    Any other folder whose name equals it ignoring case, at any depth, is a look-alike: on a
+    checkout that ignores case it is the exports folder to whatever writes there.
+    """
+    path = f"{MODULE}/{name}"
+    assert _found(tmp_path, {path: body}) == [f"{path} ({LOOK_ALIKE})"]
+    assert "spelt exactly" in LOOK_ALIKE and "another name" in LOOK_ALIKE
+
+
+@pytest.mark.parametrize(("name", "body"), [("table.csv", OWN_TABLE), ("board.net", OWN_NETLIST)])
+def test_a_table_or_netlist_directly_in_the_exports_folder_is_an_export_and_held_to_its_kind(
+    tmp_path: Path, name: str, body: bytes
+) -> None:
+    """In the folder it is never taken for the role's own: bytes that are not the kind refuse."""
+    assert _found(tmp_path, {f"{EXPORTS}/{name}": body}) == [f"{EXPORTS}/{name} ({INVALID})"]
+
+
+@pytest.mark.parametrize("name", ["sub/table.csv", "a/b/board.net"])
+def test_a_table_or_netlist_beneath_the_exports_folder_is_no_export_and_refused(
+    tmp_path: Path, name: str
+) -> None:
+    body = OWN_TABLE if name.endswith(".csv") else OWN_NETLIST
+    assert _found(tmp_path, {f"{EXPORTS}/{name}": body}) == [f"{EXPORTS}/{name} ({NOT_EXPORT})"]
+
+
+def test_a_table_beside_a_misplaced_step_file_leaves_the_step_file_refused(
+    tmp_path: Path,
+) -> None:
+    after = {f"{MODULE}/torque.csv": OWN_TABLE, f"{MODULE}/plate.step": _step()}
+    assert _found(tmp_path, after) == [f"{MODULE}/plate.step ({OUTSIDE})"]

@@ -19,6 +19,10 @@ containment and the real program are the integration test's. Read here:
 - no recorded environment, or one that does not hold its record, refuses, whatever file of the
   module the change touches: which files are sources is read from the held environment alone; a
   commit touching neither a schematic nor an export regenerates nothing;
+- a table or netlist of a role's own outside the exports folder is the role's, by place: a
+  control or firmware attempt holding one passes the whole check and nothing is made again, as
+  for their other files; one named like a set's parts list beside the schematic leaves the set
+  held, and a hand-edited parts list in the folder is still refused;
 - a failed regeneration is refused by its exit code, nothing it said quoted; time used up
   before a set starts refuses it unrun; an export kind no entry makes is refused; a product
   written as a link is no product; the check refuses and never raises;
@@ -546,6 +550,69 @@ def test_a_commit_touching_nothing_in_the_module_asks_for_nothing(tmp_path: Path
         raise AssertionError(f"the check refuses or passes, and never raises: {exc!r}") from None
     told = (getattr(held, "refusal", "no refusal field"), getattr(held, "regenerated", None))
     assert (told, asked) == ((None, 0), [])
+
+
+# ---- a table or netlist of a role's own: told apart from an export by place ----------------------
+
+#: What a control or a firmware session commits in its module, as their runs have: scripts, a
+#: parameter file, notes, firmware sources and a build file. Their verdict is the same before and
+#: after the rule by place: in scope, and nothing made again.
+CONTROL_AND_FIRMWARE_FILES = {
+    f"{MODULE}/controller.py": b"kp = 1.2\n",
+    f"{MODULE}/params.json": b'{"kp": {"value": 1.2, "unit": "1"}}\n',
+    f"{MODULE}/notes.md": b"# loop\n",
+    f"{MODULE}/src/main.cpp": b"int main() { return 0; }\n",
+    f"{MODULE}/platformio.ini": b"[env:a-star32U4]\nplatform = atmelavr\n",
+}
+#: A table and a netlist of the role's own, beside them: no circuit helper's header or shape.
+OWN_TABLE_AND_NETLIST = {
+    f"{MODULE}/step_response.csv": b"t,y\n0,0\n0.1,0.4\n",
+    f"{MODULE}/data/LOAD.CSV": b"speed,torque\n1,2\n",
+    f"{MODULE}/divider.net": b"R1 1 2 10k\nR2 2 0 10k\n",
+}
+
+
+def _checked_as(
+    tmp_path: Path, role: str, files: dict[str, bytes]
+) -> tuple[ports.ChangeCheck, Runs]:
+    """The whole change check of an attempt of ``role``, with the stand-in record held."""
+    assert derived is not None, "physgate.orchestrator.derived holds the exports to the schematic"
+    run, commit = attempt(tmp_path, files)
+    record, runs = recorded(stand_in_root(tmp_path)), Runs()
+    return checker(tmp_path, run, lambda: record, runs).check("s1", commit, role), runs
+
+
+@pytest.mark.parametrize("role", ["control", "firmware"])
+def test_a_role_s_own_files_pass_the_change_check_as_before_and_nothing_is_made_again(
+    tmp_path: Path, role: str
+) -> None:
+    found, runs = _checked_as(tmp_path, role, CONTROL_AND_FIRMWARE_FILES)
+    assert (found.refused_by, found.reason) == (None, None)
+    assert (getattr(found, "exports_regenerated", "absent"), runs.calls) == (0, [])
+
+
+@pytest.mark.parametrize("role", ["control", "firmware"])
+def test_a_role_s_own_table_and_netlist_outside_the_exports_folder_pass_and_are_made_from_nothing(
+    tmp_path: Path, role: str
+) -> None:
+    """Outside the module's exports folder a table or netlist is the role's, never an export."""
+    files = {**CONTROL_AND_FIRMWARE_FILES, **OWN_TABLE_AND_NETLIST}
+    found, runs = _checked_as(tmp_path, role, files)
+    assert (found.refused_by, found.reason) == (None, None)
+    assert (getattr(found, "exports_regenerated", "absent"), runs.calls) == (0, [])
+
+
+def test_a_table_of_the_role_s_own_named_as_a_set_s_parts_list_leaves_the_set_held(
+    tmp_path: Path,
+) -> None:
+    """A table named as an export, beside the schematic: the set is made again and compared."""
+    files = {**made(SOUND), f"{MODULE}/board.csv": b"speed,torque\n1,2\n"}
+    honest, runs = check(tmp_path / "honest", files)
+    assert (honest.refused_by, honest.reason, len(runs.calls)) == (None, None, 1)
+    parts = f"{MODULE}/exports/board.csv"
+    files[parts] = files[parts].replace(b'"1k"', b'"2k"')
+    edited, _ = check(tmp_path / "edited", files)
+    assert "regenerate" in refused(edited, parts)
 
 
 def test_which_files_are_sources_is_read_once_the_environment_holds(tmp_path: Path) -> None:
