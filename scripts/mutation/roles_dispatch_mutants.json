@@ -1,0 +1,313 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/roles/mechanical.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/roles/test_role_definitions.py",
+   "tests/unit/orchestrator/test_a_run_refuses_a_role_the_register_does_not_hold.py",
+   "tests/unit/orchestrator/test_mechanical_and_electrical_are_dispatched_and_a_role_for_planning_only_still_halts.py",
+   "tests/unit/hooks/test_every_domain_role_s_session_is_installed_as_a_control_session_is.py",
+   "tests/unit/orchestrator/test_every_domain_role_s_session_is_dispatched_with_the_run_s_tools_as_a_control_session_is.py",
+   "tests/unit/hooks/test_a_mechanical_or_electrical_session_writes_its_own_nodes_and_no_other_role_s.py"
+  ],
+  "data": [
+   "tests/integration/hooks/claude-code-2.1.322/package.json",
+   "tests/integration/hooks/claude-code/package.json",
+   "tests/unit/hooks/hook_helpers.py",
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/plan_hold_rig.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/orchestrator/test_a_run_s_tool_environment_is_measured_recorded_and_held_before_every_session.py",
+   "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
+   "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ]
+ },
+ {
+  "name": "mechanical_is_registered_for_planning_only_again",
+  "file": "src/physgate/roles/mechanical.py",
+  "old": "MECHANICAL = Role(name=\"mechanical\", domain=\"mechanical\", architecture=\"ARCH-050\")",
+  "new": "MECHANICAL = Role(\n    name=\"mechanical\", domain=\"mechanical\", architecture=\"ARCH-050\", planning_only=True\n)",
+  "tests": [
+   "tests/unit/roles/test_role_definitions.py",
+   "tests/unit/orchestrator/test_a_run_refuses_a_role_the_register_does_not_hold.py",
+   "tests/unit/orchestrator/test_mechanical_and_electrical_are_dispatched_and_a_role_for_planning_only_still_halts.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/plan_hold_rig.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
+   "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ]
+ },
+ {
+  "name": "electrical_is_registered_for_planning_only_again",
+  "file": "src/physgate/roles/electrical.py",
+  "old": "ELECTRICAL = Role(name=\"electrical\", domain=\"electrical\", architecture=\"ARCH-050\")",
+  "new": "ELECTRICAL = Role(\n    name=\"electrical\", domain=\"electrical\", architecture=\"ARCH-050\", planning_only=True\n)",
+  "tests": [
+   "tests/unit/roles/test_role_definitions.py",
+   "tests/unit/orchestrator/test_a_run_refuses_a_role_the_register_does_not_hold.py",
+   "tests/unit/orchestrator/test_mechanical_and_electrical_are_dispatched_and_a_role_for_planning_only_still_halts.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/plan_hold_rig.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
+   "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ]
+ },
+ {
+  "name": "a_role_for_planning_only_is_dispatched",
+  "file": "src/physgate/roles/__init__.py",
+  "old": "    return row is not None and not (isinstance(row, Role) and row.planning_only)\n",
+  "new": "    return row is not None\n",
+  "tests": [
+   "tests/unit/orchestrator/test_mechanical_and_electrical_are_dispatched_and_a_role_for_planning_only_still_halts.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/plan_hold_rig.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
+   "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ]
+ },
+ {
+  "name": "a_role_no_row_names_is_dispatched",
+  "file": "src/physgate/roles/__init__.py",
+  "old": "    return row is not None and not (isinstance(row, Role) and row.planning_only)\n",
+  "new": "    return not (isinstance(row, Role) and row.planning_only)\n",
+  "tests": [
+   "tests/unit/orchestrator/test_mechanical_and_electrical_are_dispatched_and_a_role_for_planning_only_still_halts.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/plan_hold_rig.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
+   "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ]
+ },
+ {
+  "name": "the_halt_for_a_role_not_built_lets_the_run_go_on",
+  "file": "src/physgate/orchestrator/loop.py",
+  "old": "        return not unbuilt\n",
+  "new": "        return True\n",
+  "tests": [
+   "tests/unit/orchestrator/test_mechanical_and_electrical_are_dispatched_and_a_role_for_planning_only_still_halts.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/plan_hold_rig.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
+   "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ]
+ },
+ {
+  "name": "the_halt_reads_no_subtask_s_role",
+  "file": "src/physgate/orchestrator/loop.py",
+  "old": "                if sub.status != \"removed\" and not dispatchable(sub.plan.assigned_role)\n",
+  "new": "                if sub.status != \"removed\" and not dispatchable(\"control\")\n",
+  "tests": [
+   "tests/unit/orchestrator/test_mechanical_and_electrical_are_dispatched_and_a_role_for_planning_only_still_halts.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/plan_hold_rig.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
+   "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ]
+ },
+ {
+  "name": "a_reviewer_on_another_string_than_the_pinned_one_is_accepted",
+  "file": "src/physgate/orchestrator/loop.py",
+  "old": "        if reviewer is None or pinned is None or reviewer.model != pinned:\n",
+  "new": "        if reviewer is None or pinned is None:\n",
+  "tests": [
+   "tests/unit/orchestrator/test_mechanical_and_electrical_are_dispatched_and_a_role_for_planning_only_still_halts.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/plan_hold_rig.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
+   "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ]
+ },
+ {
+  "name": "a_role_without_a_reviewer_is_accepted",
+  "file": "src/physgate/orchestrator/loop.py",
+  "old": "        if reviewer is None or pinned is None or reviewer.model != pinned:\n",
+  "new": "        if reviewer is not None and (pinned is None or reviewer.model != pinned):\n",
+  "tests": [
+   "tests/unit/orchestrator/test_mechanical_and_electrical_are_dispatched_and_a_role_for_planning_only_still_halts.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/plan_hold_rig.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
+   "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ]
+ },
+ {
+  "name": "a_reviewer_on_the_role_s_own_model_is_accepted_at_the_start",
+  "file": "src/physgate/orchestrator/loop.py",
+  "old": "            raise ReviewerNotRegisteredError(msg, role=role, pinned=str(pinned))\n        require_separate_models(implementer=implementer, reviewer=reviewer.model)\n",
+  "new": "            raise ReviewerNotRegisteredError(msg, role=role, pinned=str(pinned))\n",
+  "tests": [
+   "tests/unit/orchestrator/test_mechanical_and_electrical_are_dispatched_and_a_role_for_planning_only_still_halts.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/plan_hold_rig.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
+   "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ]
+ },
+ {
+  "name": "a_role_session_s_list_gains_a_web_tool",
+  "file": "src/physgate/hooks/settings.py",
+  "old": "    \"role\": (\"Bash\", \"Edit\", \"NotebookEdit\", \"Read\", \"Write\", *_TASK_LIST),\n",
+  "new": "    \"role\": (\"Bash\", \"Edit\", \"NotebookEdit\", \"Read\", \"Write\", \"WebFetch\", *_TASK_LIST),\n",
+  "tests": [
+   "tests/unit/hooks/test_every_domain_role_s_session_is_installed_as_a_control_session_is.py"
+  ],
+  "data": [
+   "tests/unit/hooks/hook_helpers.py"
+  ]
+ },
+ {
+  "name": "a_role_session_is_denied_no_web_tool",
+  "file": "src/physgate/hooks/settings.py",
+  "old": "    \"role\": _DENIED,\n",
+  "new": "    \"role\": (),\n",
+  "tests": [
+   "tests/unit/hooks/test_every_domain_role_s_session_is_installed_as_a_control_session_is.py"
+  ],
+  "data": [
+   "tests/unit/hooks/hook_helpers.py"
+  ]
+ },
+ {
+  "name": "a_server_s_tools_join_the_list_of_a_session_offered_none",
+  "file": "src/physgate/hooks/settings.py",
+  "old": "    return (*PROFILE_TOOLS[request.profile], *server_tools(load_register(), servers))\n",
+  "new": "    return (*PROFILE_TOOLS[request.profile], *server_tools(load_register(), PROFILE_SERVERS[request.profile]))\n",
+  "tests": [
+   "tests/unit/hooks/test_every_domain_role_s_session_is_installed_as_a_control_session_is.py"
+  ],
+  "data": [
+   "tests/unit/hooks/hook_helpers.py"
+  ]
+ },
+ {
+  "name": "a_session_writes_a_node_of_another_role",
+  "file": "src/physgate/hooks/graph.py",
+  "old": "    if owner == config.role:\n",
+  "new": "    if owner == config.role or config.role == \"mechanical\":\n",
+  "tests": [
+   "tests/unit/hooks/test_a_mechanical_or_electrical_session_writes_its_own_nodes_and_no_other_role_s.py"
+  ],
+  "data": [
+   "tests/unit/hooks/hook_helpers.py"
+  ]
+ },
+ {
+  "name": "the_installer_is_told_no_tool_environment_root",
+  "file": "src/physgate/orchestrator/dispatch.py",
+  "old": "                arg for root in recorded_tools.roots for arg in (\"--tool-environment-root\", root)\n",
+  "new": "                arg for root in () for arg in (\"--tool-environment-root\", root)\n",
+  "tests": [
+   "tests/unit/orchestrator/test_every_domain_role_s_session_is_dispatched_with_the_run_s_tools_as_a_control_session_is.py"
+  ],
+  "data": [
+   "tests/integration/hooks/claude-code-2.1.322/package.json",
+   "tests/integration/hooks/claude-code/package.json",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/orchestrator/test_a_run_s_tool_environment_is_measured_recorded_and_held_before_every_session.py",
+   "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ]
+ },
+ {
+  "name": "the_installer_is_told_no_tool_server",
+  "file": "src/physgate/orchestrator/dispatch.py",
+  "old": "            *(arg for name in self._offered_servers() for arg in (\"--tool-server\", name)),\n",
+  "new": "            *(arg for name in () for arg in (\"--tool-server\", name)),\n",
+  "tests": [
+   "tests/unit/orchestrator/test_every_domain_role_s_session_is_dispatched_with_the_run_s_tools_as_a_control_session_is.py"
+  ],
+  "data": [
+   "tests/integration/hooks/claude-code-2.1.322/package.json",
+   "tests/integration/hooks/claude-code/package.json",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/orchestrator/test_a_run_s_tool_environment_is_measured_recorded_and_held_before_every_session.py",
+   "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ]
+ }
+]

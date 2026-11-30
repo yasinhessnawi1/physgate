@@ -125,6 +125,8 @@ def run_session(
     switches: Mapping[str, str] | None = None,
     hooks: Hooks = "on",
     fields: Mapping[str, Any] | None = None,
+    programs: Path | None = None,
+    variables: Mapping[str, str] | None = None,
 ) -> dict[str, object]:
     """Install a role session for ``layout``, with or without the OS layer, and run it.
 
@@ -141,7 +143,10 @@ def run_session(
     one of them does.
     ``hooks`` installs the session with the design discipline on or off, an ablation run's arm;
     ``fields`` replaces or adds fields of the install request, for a row that needs a place the
-    layout does not name.
+    layout does not name. ``programs`` names the session's own directory of programs, wired to a
+    run's tool environment: it comes first on the session's search path and is opened to its
+    commands inside the OS layer, and ``variables`` are the ones that wiring gave, all as the
+    dispatcher gives a session them.
     """
     request_fields: dict[str, Any] = dict(
         profile="role",
@@ -166,6 +171,8 @@ def run_session(
         tool_environment_roots=tool_environment,
         hooks=hooks,
     )
+    if programs is not None and layer:
+        request_fields["os_layer_readable"] = (str(programs),)
     request = InstallRequest(**(request_fields | dict(fields or {})))
     installed = install(request, REGISTRY)
     binary = claude_binary()
@@ -184,6 +191,12 @@ def run_session(
             **dict(SESSION_PYTHON),
             **installed.spawn_env,
         }
+        if programs is not None:
+            env["PATH"] = f"{programs}:{env['PATH']}"
+        for name, value in (variables or {}).items():
+            # As the dispatcher joins them: never over a variable the session already holds.
+            assert name not in env, f"{name} is already in the session's environment"
+            env[name] = value
         if not reaper:
             env.pop("CLAUDE_CODE_SHELL_PREFIX", None)
         started = time.monotonic()

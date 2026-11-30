@@ -6,11 +6,11 @@ loop dispatch today." A run is held to it at its start
 (:func:`require_registered`): decomposition before its one model call, and the run,
 its resume and the loop before anything is dispatched. Curated content and a
 reviewer's rubric existing for a role do not make it ready: the mechanical role, for
-one, waits for the tools its sizing is done with. A role is
+one, waited for the tools its sizing is done with. A role is
 added here when everything its dispatch needs is in place, and never before its
 always-loaded reading and its reviewer's promoted rubric exist; or for planning only, so a plan
-may name it while nothing dispatches it (:func:`dispatchable`): mechanical and electrical are
-registered so until they are built.
+may name it while nothing dispatches it (:func:`dispatchable`). No role ships registered so
+today: mechanical and electrical did, until their tools were in the run's tool environment.
 
 The register holds both kinds of role: domain roles (ARCH-050) and the cross-cutting
 roles (ARCH-051), sizing and integration, which have no domain. Each cross-cutting
@@ -86,10 +86,11 @@ def register_of(roles: Iterable[RegisteredRole]) -> dict[str, RegisteredRole]:
     return register
 
 
-#: The roles the harness ships registered: those whose dispatch has everything it needs, and
-#: those a plan may name before they are built (:func:`dispatchable` tells them apart). Sizing
-#: ships once its always-loaded reading and its reviewer's rubric are promoted, and from then on
-#: owns the cross nodes in every run.
+#: The roles the harness ships registered: each one's dispatch has everything it needs. A role a
+#: plan may name before it is built would be listed here too, registered for planning only
+#: (:func:`dispatchable` tells the two apart); none is today. Sizing ships once its
+#: always-loaded reading and its reviewer's rubric are promoted, and from then on owns the cross
+#: nodes in every run.
 SHIPPED: tuple[RegisteredRole, ...] = (
     CONTROL,
     FIRMWARE,
