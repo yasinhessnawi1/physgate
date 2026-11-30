@@ -18,7 +18,9 @@ from pydantic import ValidationError
 from physgate.build.drawings import fits, position
 from physgate.build.drawings.position import (
     DECLARED,
+    NO_FASTENER,
     NO_TOLERANCE,
+    NOT_DECLARED,
     Fastener,
     Given,
     PositionToleranceError,
@@ -90,6 +92,7 @@ def test_a_screw_clearance_hole_gets_its_smallest_size_less_the_screw_s_largest_
         tolerance=_mm(0.4),
         hole_smallest=_mm(3.4),
         fastener_largest=_mm(3.0),
+        fastener_from="declared",
     )
     assert given.tolerance is not None
     assert given.tolerance.value == 0.4
@@ -120,19 +123,109 @@ def test_the_hole_s_smallest_size_is_its_nominal_plus_the_table_s_lower_deviatio
     assert given.tolerance == _mm(0.41)
 
 
-def test_the_show_part_s_three_m3_clearance_holes_and_its_locating_hole() -> None:
-    clearance = [given_for(_fit("screw_clearance", 3.4), _screw(3.0)) for _ in range(3)]
-    locating = given_for(_fit("locating_clearance", 4.0), declared=_mm(0.05))
+def test_the_show_part_s_three_m3_clearance_holes_get_0_4_mm_with_f_from_iso_273_medium() -> None:
+    clearance = [given_for(_fit("screw_clearance", 3.4)) for _ in range(3)]
     assert [recorded(g) for g in clearance] == [_to_a(0.4)] * 3
-    assert recorded(locating) == _to_a(0.05)
-    assert locating.basis == "declared"
-    assert _fit("locating_clearance", 4.0).designation == "H7/h6"
-    assert words(locating) == f"position 0.05 mm diameter to datum A: {DECLARED}"
-    assert words(clearance[0]) == (
+    first = clearance[0]
+    assert (first.fastener_from, first.thread, first.series) == ("iso273", "M3", "medium")
+    assert (first.hole_smallest, first.fastener_largest) == (_mm(3.4), _mm(3.0))
+    assert words(first) == (
         "position 0.4 mm diameter to datum A: T = H - F = 3.4 - 3 mm, H the hole's smallest size "
-        "and F the screw's largest diameter as declared (floating fastener case, ASME Y14.5-2009 "
-        "Appendix B, B.3)"
+        "and F the nominal diameter of the M3 thread, whose ISO 273 medium series clearance hole "
+        "this is (no fastener declared) (floating fastener case, ASME Y14.5-2009 Appendix B, B.3)"
     )
+
+
+def test_the_show_part_s_locating_hole_takes_a_declared_value_or_says_none_was_declared() -> None:
+    fit = _fit("locating_clearance", 4.0)
+    assert fit.designation == "H7/h6"
+    stated = given_for(fit, declared=_mm(0.05))
+    assert (stated.basis, recorded(stated)) == ("declared", _to_a(0.05))
+    assert words(stated) == f"position 0.05 mm diameter to datum A: {DECLARED}"
+    unstated = given_for(fit)
+    assert (unstated.basis, recorded(unstated)) == ("not_declared", None)
+    assert words(unstated).startswith(f"{NOT_DECLARED}: ")
+
+
+def test_a_declared_fastener_wins_over_the_iso_273_default() -> None:
+    given = given_for(_fit("screw_clearance", 3.4), _screw(2.98))
+    assert (given.tolerance, given.fastener_from, given.thread) == (_mm(0.42), "declared", None)
+    assert "F the screw's largest diameter as declared" in words(given)
+
+
+# --- ISO 273: the default screw diameter ---------------------------------------------------------
+
+#: The table as read from ISO 273:1979's page (IS 1821:1987): thread, fine, medium, coarse (mm).
+TRANSCRIBED = [
+    (2, 2.2, 2.4, 2.6),
+    (2.5, 2.7, 2.9, 3.1),
+    (3, 3.2, 3.4, 3.6),
+    (3.5, 3.7, 3.9, 4.2),
+    (4, 4.3, 4.5, 4.8),
+    (4.5, 4.8, 5, 5.3),
+    (5, 5.3, 5.5, 5.8),
+    (6, 6.4, 6.6, 7),
+    (7, 7.4, 7.6, 8),
+    (8, 8.4, 9, 10),
+    (10, 10.5, 11, 12),
+    (12, 13, 13.5, 14.5),
+]
+
+
+def test_the_iso_273_table_holds_the_threads_m2_to_m12_as_transcribed_in_millimetres() -> None:
+    held = [
+        (r.thread.value, r.fine.value, r.medium.value, r.coarse.value) for r in position.ISO_273
+    ]
+    assert held == TRANSCRIBED
+    for row in position.ISO_273:
+        assert {row.thread.unit, row.fine.unit, row.medium.unit, row.coarse.unit} == {"mm"}
+        assert row.thread.value < row.fine.value < row.medium.value < row.coarse.value
+
+
+def _unique_sizes() -> list[tuple[float, str, str]]:
+    sizes: dict[float, list[tuple[str, str]]] = {}
+    for thread, *holes in TRANSCRIBED:
+        for series, size in zip(("fine", "medium", "coarse"), holes, strict=True):
+            sizes.setdefault(size, []).append((f"M{thread:g}", series))
+    return [(size, *found[0]) for size, found in sizes.items() if len(found) == 1 and size > 3]
+
+
+@pytest.mark.parametrize(("size", "thread", "series"), _unique_sizes())
+def test_a_clearance_size_of_one_thread_takes_that_thread_s_nominal_as_f(
+    size: float, thread: str, series: str
+) -> None:
+    given = given_for(_fit("screw_clearance", size))
+    assert (given.basis, given.thread, given.series) == ("computed", thread, series)
+    nominal = float(thread.removeprefix("M"))
+    assert given.fastener_largest == _mm(nominal)
+    assert given.tolerance == _mm(round(size - nominal, 3))
+
+
+@pytest.mark.parametrize(
+    ("size", "named"),
+    [(4.8, "both M4 coarse and M4.5 fine"), (5.3, "both M4.5 coarse and M5 fine")],
+)
+def test_a_clearance_size_of_two_threads_gets_no_default_and_says_which(
+    size: float, named: str
+) -> None:
+    given = given_for(_fit("screw_clearance", size))
+    assert (given.basis, given.tolerance, recorded(given)) == ("not_declared", None, None)
+    assert words(given) == f"{NO_FASTENER}: {size:g} mm is the ISO 273 clearance hole of {named}"
+
+
+@pytest.mark.parametrize("size", [3.3, 4.0, 6.0, 15.0, 16.5])
+def test_a_size_that_is_no_clearance_hole_of_m2_to_m12_gets_no_default(size: float) -> None:
+    given = given_for(_fit("screw_clearance", size))
+    assert (given.basis, given.tolerance) == ("not_declared", None)
+    assert words(given) == (
+        f"{NO_FASTENER}: {size:g} mm is the clearance hole of no thread in the ISO 273 rows "
+        "M2 to M12 held here"
+    )
+
+
+def test_exactly_two_sizes_of_the_table_belong_to_two_threads() -> None:
+    sizes = [size for _, *holes in TRANSCRIBED for size in holes]
+    assert sorted({s for s in sizes if sizes.count(s) > 1}) == [4.8, 5.3]
 
 
 # --- a located or fitted hole: declared --------------------------------------------------------
@@ -143,6 +236,15 @@ def test_a_fitted_hole_gets_the_value_the_designer_declares_and_the_sheet_says_s
     given = given_for(_fit(tag, 8.0), declared=_mm(0.02))
     assert (given.basis, given.tolerance, given.hole_smallest) == ("declared", _mm(0.02), None)
     assert words(given).endswith("the designer's stated value")
+
+
+@pytest.mark.parametrize("tag", position.DECLARED_TAGS)
+def test_a_fitted_hole_with_no_declared_value_has_none_and_the_sheet_says_so(tag: str) -> None:
+    given = given_for(_fit(tag, 8.0))
+    assert (given.basis, given.tolerance, recorded(given)) == ("not_declared", None, None)
+    assert words(given) == (
+        f"{NOT_DECLARED}: no general rule gives a {tag} hole's position tolerance"
+    )
 
 
 @pytest.mark.parametrize("tag", position.DECLARED_TAGS)
@@ -173,14 +275,12 @@ def test_a_hole_with_no_tag_gets_no_position_tolerance_and_the_sheet_says_so() -
 # --- refusals ---------------------------------------------------------------------------------
 
 REFUSED: list[tuple[str, Any, Any, Any, str]] = [
-    ("no fastener", ("screw_clearance", 3.4), None, None, "declared no fastener"),
     ("fixed fastener", ("screw_clearance", 3.4), ("fixed", 3.0), None, "tapped part"),
     ("screw as large as the hole", ("screw_clearance", 3.4), ("floating", 3.4), None, "not under"),
     ("screw larger than the hole", ("screw_clearance", 3.4), ("floating", 3.5), None, "not under"),
     ("screw in fractions of a um", ("screw_clearance", 3.4), ("floating", 3.0004), None, "whole"),
     ("hole in fractions of a um", ("screw_clearance", 3.4004), ("floating", 3.0), None, "whole"),
     ("a value declared where computed", ("screw_clearance", 3.4), ("floating", 3.0), 0.1, "is"),
-    ("no value for a fitted hole", ("locating_clearance", 4.0), None, None, "designer states"),
     ("a fastener on a fitted hole", ("press_fit", 4.0), ("floating", 3.0), 0.05, "unread"),
     ("a value in fractions of a um", ("sliding", 4.0), None, 0.0505, "whole"),
     ("a value under one um", ("sliding", 4.0), None, 4e-10, "under one micrometre"),
@@ -248,6 +348,9 @@ def test_a_recorded_tolerance_equal_to_the_rule_s_has_no_problem() -> None:
     fit = _fit("screw_clearance", 3.4)
     assert judge(_hole(_to_a(0.4)), fit, _screw(3.0)) == []
     assert judge(_hole(None), None) == []
+    assert judge(_hole(None), _fit("locating_clearance", 4.0)) == []
+    assert judge(_hole(None), _fit("screw_clearance", 4.8)) == []
+    assert judge(_hole(_to_a(0.4)), fit) == []
 
 
 @pytest.mark.parametrize(
@@ -267,7 +370,7 @@ def test_a_recorded_tolerance_equal_to_the_rule_s_has_no_problem() -> None:
         (
             _to_a(0.4),
             None,
-            "hole h1 carries a position tolerance, and it has no functional tag",
+            f"hole h1 carries a position tolerance, and the rule gives none: {NO_TOLERANCE}",
         ),
     ],
     ids=["another value", "none where one is given", "one where none is given"],
@@ -279,11 +382,19 @@ def test_a_recorded_tolerance_other_than_the_rule_s_is_named(
     assert judge(_hole(held), None if fit is None else _fit(*fit), screw) == [said]
 
 
+def test_a_tolerance_where_nothing_was_declared_and_nothing_defaults_is_named() -> None:
+    problems = judge(_hole(_to_a(0.4)), _fit("screw_clearance", 4.8))
+    assert problems == [
+        f"hole h1 carries a position tolerance, and the rule gives none: {NO_FASTENER}: 4.8 mm "
+        "is the ISO 273 clearance hole of both M4 coarse and M4.5 fine"
+    ]
+
+
 def test_a_declaration_the_rule_refuses_is_a_problem_and_never_raises() -> None:
-    problems = judge(_hole(_to_a(0.4)), _fit("screw_clearance", 3.4))
+    problems = judge(_hole(_to_a(0.4)), _fit("screw_clearance", 3.4), _screw(3.0, "fixed"))
     assert len(problems) == 1
     assert problems[0].startswith("hole h1's position tolerance: ")
-    assert "declared no fastener" in problems[0]
+    assert "tapped part" in problems[0]
 
 
 def test_the_stated_limit_names_the_datum_the_modifier_the_source_and_what_is_declared() -> None:
@@ -301,5 +412,8 @@ def test_the_stated_limit_names_the_datum_the_modifier_the_source_and_what_is_de
         "no position tolerance",
         "no ISO statement of either was opened",
         "4.19",
+        "ISO 273",
+        "the rule's choice, not a sourced bound",
+        "the sheet says so",
     ):
         assert words_said in position.LIMIT
