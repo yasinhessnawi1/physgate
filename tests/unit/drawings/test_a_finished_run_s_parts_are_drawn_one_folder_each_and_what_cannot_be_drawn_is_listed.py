@@ -11,6 +11,7 @@ else inside the run.
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import importlib.util
 import json
@@ -291,6 +292,21 @@ def test_a_module_directory_that_leaves_the_merged_tree_is_listed_and_never_read
     ]
 
 
+def test_a_module_directory_the_plan_may_name_is_read_whatever_its_first_character(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run.part("arm", PLATE_HASH, module=run.integration / "_mods" / ".arm")
+    run.lines += [planned(3, "s2", "mechanical", "_mods/.arm"), merged(4, "s2")]
+    run.write_log()
+    assert main(run.argv()) == EXIT_PASSES
+    capsys.readouterr()
+    index = run.index()
+    assert [made["part"] for made in index["drawings"]] == ["arm", "plate"]
+    assert index["drawings"][0]["part_record"]["file"] == "_mods/.arm/arm.result.json"
+    assert main(["drawing", "run", "stale", str(run.run)]) == EXIT_PASSES
+    capsys.readouterr()
+
+
 def test_a_last_log_line_cut_mid_write_is_left_out_as_the_run_s_reader_leaves_it(
     run: FixtureRun, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -321,6 +337,23 @@ def test_a_run_a_command_is_driving_is_refused_and_nothing_is_written(
     assert driven(run.run) is False
     assert main(run.argv()) == EXIT_PASSES
     capsys.readouterr()
+
+
+def test_where_the_lock_cannot_be_asked_the_parts_are_drawn_and_the_output_says_so(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert main(run.argv()) == EXIT_PASSES
+    assert "lock:" not in capsys.readouterr().out
+
+    def refuses(descriptor: int, operation: int) -> None:
+        raise OSError(errno.ENOLCK, "no locks on this filesystem")
+
+    monkeypatch.setattr(fcntl, "flock", refuses)
+    assert driven(run.run) is None
+    assert main(run.argv()) == EXIT_PASSES
+    assert "whether a command is driving the run could not be asked" in capsys.readouterr().out
+    assert main(run.argv("--json")) == EXIT_PASSES
+    assert json.loads(capsys.readouterr().out)["lock_asked"] is False
 
 
 @pytest.mark.parametrize(

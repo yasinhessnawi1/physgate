@@ -366,6 +366,9 @@ class Outcome:
 
     changes: dict[str, Change]
     index: Index
+    #: Whether the run directory's lock could be asked. Where it could not, nothing says
+    #: whether a command was driving the run.
+    lock_asked: bool
 
 
 def draw_run(run_dir: Path, out: Path, tree: Path) -> Outcome:
@@ -375,7 +378,8 @@ def draw_run(run_dir: Path, out: Path, tree: Path) -> Outcome:
         RunError: the run cannot be read, a command is driving it, or ``out`` is refused.
     """
     held = read_run(run_dir)
-    if driven(run_dir) is True:
+    driving = driven(run_dir)
+    if driving is True:
         msg = (
             "a command is driving this run now (it holds the run directory's lock): its "
             "drawings are made after it is over"
@@ -404,7 +408,7 @@ def draw_run(run_dir: Path, out: Path, tree: Path) -> Outcome:
     except OSError as exc:
         msg = f"the drawings' index cannot be written: {exc.strerror or exc}"
         raise RunError(msg) from exc
-    return Outcome(changes, index)
+    return Outcome(changes, index, lock_asked=driving is not None)
 
 
 def exit_status(outcome: Outcome) -> int:
@@ -580,6 +584,12 @@ BUNDLE_DESCRIPTION = (
 )
 
 
+NOT_ASKED = (
+    "lock: this filesystem refuses the run directory's lock, so whether a command is driving "
+    "the run could not be asked; the parts were drawn as they lay"
+)
+
+
 def _refuse(message: str) -> int:
     print(json.dumps({"error": message}, sort_keys=True), file=sys.stderr)
     return EXIT_REFUSED
@@ -620,6 +630,7 @@ def _run_main(argv: list[str]) -> int:
     if args.json:
         data: dict[str, Any] = {
             "changes": outcome.changes,
+            "lock_asked": outcome.lock_asked,
             "index": outcome.index.model_dump(mode="json", by_alias=True),
             "out": str(out),
             "exit_status": status,
@@ -633,6 +644,8 @@ def _run_main(argv: list[str]) -> int:
 def _told(outcome: Outcome, out: Path) -> list[str]:
     index = outcome.index
     lines = [f"physgate drawing run: {SHOWN}.", f"run: {index.run_id}", f"written into: {out}", ""]
+    if not outcome.lock_asked:
+        lines.insert(3, NOT_ASKED)
     made = {one.part: one for one in index.drawings}
     for part, change in outcome.changes.items():
         one = made.get(part)

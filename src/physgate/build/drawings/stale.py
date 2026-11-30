@@ -61,6 +61,7 @@ from physgate.build.drawings.check import (
 )
 from physgate.build.drawings.record import (
     MAX_RECORD_BYTES,
+    Bytes,
     FileEntry,
     Hash,
     PartName,
@@ -109,8 +110,30 @@ class RunError(ValueError):
 # --- the index --------------------------------------------------------------------------------
 
 
+def sha256_of(data: bytes) -> str:
+    """The sha256 of ``data``, as a record names a file's."""
+    return hashlib.sha256(data).hexdigest()
+
+
 class _Frozen(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True, allow_inf_nan=False)
+
+
+class TreeFile(_Frozen):
+    """A file of the run's merged tree by its path there, its size and its sha256.
+
+    The path is as the run's plan names the module directory, which a drawing's own file names
+    are stricter than: so this is not a drawing's file entry.
+    """
+
+    file: Text
+    size: Bytes
+    sha256: Sha256
+
+
+def tree_file(data: bytes, path: str) -> TreeFile:
+    """The bytes of a file of the merged tree, as the index names the file."""
+    return TreeFile(file=path, size=Bytes(value=len(data), unit="byte"), sha256=sha256_of(data))
 
 
 class Feature(_Frozen):
@@ -144,9 +167,9 @@ class Made(_Frozen):
     record: FileEntry
     layout: int
     #: The part's record in the merged tree as it was when the index was written.
-    part_record: FileEntry
+    part_record: TreeFile
     #: The file in which the part's role says what each hole is for, or null: none was there.
-    fits_declared: FileEntry | None = Field(default=...)
+    fits_declared: TreeFile | None = Field(default=...)
     features: dict[FeatureName, Feature]
     checks: tuple[Verdict, ...]
 
@@ -228,8 +251,8 @@ class Part:
     record: Path
     geometry_hash: str
     #: The record by its path in the merged tree, its size and its sha256, as it was read.
-    entry: FileEntry
-    fits: FileEntry | None
+    entry: TreeFile
+    fits: TreeFile | None
 
 
 @dataclass(frozen=True)
@@ -326,14 +349,14 @@ def read_log(run_dir: Path) -> Log:
     return Log(run_id, modules, entry_of(whole, EVENTS), torn=len(whole) != len(raw))
 
 
-def _fits_of(folder: Path, module: str, part: str) -> FileEntry | None:
+def _fits_of(folder: Path, module: str, part: str) -> TreeFile | None:
     """The part's declared fits beside its record, by path, size and sha256; None with none."""
     name = f"{part}.fits.json"
     path = folder / name
     if path.is_symlink() or not path.is_file():
         return None
     try:
-        return entry_of(
+        return tree_file(
             _bytes_of(path, "the part's fits file", MAX_RECORD_BYTES), f"{module}/{name}"
         )
     except RunError:
@@ -386,7 +409,7 @@ def _module_parts(integration: Path, module: str) -> tuple[list[Part], list[NotD
                 module=module,
                 record=path,
                 geometry_hash=record.geometry_hash,
-                entry=entry_of(data, f"{module}/{name}"),
+                entry=tree_file(data, f"{module}/{name}"),
                 fits=_fits_of(folder, module, record.part),
             )
         )
@@ -764,8 +787,3 @@ def main(argv: list[str], prog: str = "physgate drawing stale") -> int:
     else:
         print("\n".join(_lines(found, status, marked)))
     return status
-
-
-def sha256_of(data: bytes) -> str:
-    """The sha256 of ``data``, as a record names a file's."""
-    return hashlib.sha256(data).hexdigest()

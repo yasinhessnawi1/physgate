@@ -243,7 +243,7 @@
  {
   "name": "a_driven_run_is_drawn",
   "file": "src/physgate/build/drawings/run.py",
-  "old": "    if driven(run_dir) is True:",
+  "old": "    if driving is True:",
   "new": "    if False:",
   "tests": [
    "tests/unit/drawings/test_a_finished_run_s_parts_are_drawn_one_folder_each_and_what_cannot_be_drawn_is_listed.py",
@@ -497,12 +497,29 @@
   ]
  },
  {
-  "name": "a_missing_close_out_folder_is_not_said",
+  "name": "a_missing_price_sheet_is_not_said",
   "file": "src/physgate/build/drawings/run.py",
-  "old": "    if closeouts is None:\n        missing.append(",
-  "new": "    if False:\n        missing.append(",
+  "old": "        elif why is not None:",
+  "new": "        elif False:",
   "tests": [
    "tests/unit/drawings/test_the_manual_s_folder_is_laid_out_from_a_run_and_what_it_lacks_is_named.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/run_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json"
+  ]
+ },
+ {
+  "name": "an_unasked_lock_is_not_said",
+  "file": "src/physgate/build/drawings/run.py",
+  "old": "    if not outcome.lock_asked:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/drawings/test_a_finished_run_s_parts_are_drawn_one_folder_each_and_what_cannot_be_drawn_is_listed.py",
    "tests/unit/drawings/drawing_helpers.py",
    "tests/unit/drawings/run_helpers.py"
   ],
