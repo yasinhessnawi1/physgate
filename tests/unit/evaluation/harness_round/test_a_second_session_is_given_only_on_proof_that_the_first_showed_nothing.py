@@ -239,8 +239,11 @@ class ErrsWithItsStreamGone(ErrsAfterItsSession):
                 (work / "session" / "stdout.jsonl").unlink()
 
 
-def test_a_session_that_ran_and_whose_stream_is_gone_is_never_run_once_more(rig: Rig) -> None:
-    runs = _first_place(rig)
+@pytest.mark.parametrize("place", PLACES)
+def test_a_session_that_ran_and_whose_stream_is_gone_is_never_run_once_more(
+    rig: Rig, place: str
+) -> None:
+    runs = _runs_at(rig, place)
     arm = ErrsWithItsStreamGone(facts=True)
     first = _raw(rig, runs, arm)
     assert _why(first) == "error" and _stops(rig) == ["error"], first
@@ -257,6 +260,14 @@ def test_a_session_that_ran_and_whose_stream_is_gone_is_never_run_once_more(rig:
 
 
 # ------------------------------------------------ what the clearing's own scan reads is acted on
+
+
+def _killed_clean(rig: Rig) -> tuple[Any, WiredThenKilled]:
+    runs = _first_place(rig)
+    arm = WiredThenKilled()
+    with pytest.raises(Killed):
+        _raw(rig, runs, arm)
+    return runs, arm
 
 
 def _killed_showing_under_a_bare_error(rig: Rig, place: str) -> tuple[Any, Any]:
@@ -277,6 +288,9 @@ def test_a_canary_the_clearing_s_own_scan_finds_stops_the_entry_for_the_canary_a
     assert read_shown(_sdir(rig)) == (True, False)
     assert len(_marks(rig)) == 1, "the canary the clearing read was not marked"
     assert _lines(rig, "left_cleared")[-1]["cleared"] is True
+    # Named before the stream that showed it was removed, never only where the entry is come to.
+    kinds = [(x["kind"], x.get("because", x.get("cleared"))) for x in _ledger(rig)]
+    assert kinds.index(("stopped", SEEN)) < kinds.index(("left_cleared", True)), kinds
     _removed_by_a_person(rig)
     once, other = _once_more(rig, runs)
     assert isinstance(once, BaselineError) and other.calls == [] and len(arm.calls) == 1
@@ -300,15 +314,29 @@ def test_the_mark_a_clearing_left_is_read_where_the_entry_is_next_come_to(rig: R
     assert isinstance(once, BaselineError) and other.calls == [] and len(arm.calls) == 1
 
 
+def test_the_mark_beside_a_session_is_read_under_an_error_whose_stream_is_gone(rig: Rig) -> None:
+    runs, arm = _killed(rig, "visible")
+    sdir = _sdir(rig)
+    mark_shown(sdir, held_out=True)
+    (sdir / "stdout.jsonl").unlink()
+    first = _raw(rig, runs, arm, resume=True, setup_for=_bad_setup)
+    assert _why(first) == SEEN, f"the mark was there and an error was named: {first!r}"
+    assert _stops(rig) == [SEEN] and len(_marks(rig)) == 1
+
+
+def test_an_error_over_a_place_a_person_removed_is_never_run_once_more(rig: Rig) -> None:
+    runs, arm = _killed_clean(rig)
+    _cleared_away(rig)
+    first = _raw(rig, runs, arm, resume=True, setup_for=_bad_setup)
+    assert _why(first) == "error", first
+    assert _stop_line(rig, "error").get("read") == "place_gone"
+    assert "no verdict" in _words(first), _words(first)
+    once, other = _once_more(rig, runs)
+    _refused_with_no_session(once, other, STREAM_UNREAD)
+    assert len(arm.calls) == 1
+
+
 # ------------------------------------------------ an error named before anything was read
-
-
-def _killed_clean(rig: Rig) -> tuple[Any, WiredThenKilled]:
-    runs = _first_place(rig)
-    arm = WiredThenKilled()
-    with pytest.raises(Killed):
-        _raw(rig, runs, arm)
-    return runs, arm
 
 
 def test_an_error_stop_that_does_not_say_what_was_read_gives_no_once_more(rig: Rig) -> None:
@@ -472,7 +500,7 @@ def test_an_owed_survey_is_not_taken_once_the_session_s_own_place_is_removed(rig
     again = _raw(rig, runs, arm, resume=True)
     assert _lines(rig, "left_surveyed") == [], "a count was kept with the session's place gone"
     assert _why(again) == NOT_SURVEYED, again
-    _removed_by_a_person(rig)
+    _cleared_away(rig)
     once, other = _once_more(rig, runs)
     _refused_with_no_session(once, other, NOT_SURVEYED)
     assert len(arm.calls) == 1
@@ -523,6 +551,25 @@ def test_a_pair_s_once_more_waits_for_the_check_after_its_move_to_read_clean(
     assert len(other.calls) == 1 and len(arm.calls) == 1
 
 
+def test_a_check_after_a_pair_s_move_made_with_a_held_out_root_away_keeps_nothing(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _runs_at(rig, "visible")
+    root, aside = _a_root(rig), rig.root / "root-aside"
+    arm = StandInArm(left=lambda _work, _harness: root.rename(aside))
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(runner, "differences", _differs)
+            first = _raw(rig, runs, arm)
+    finally:
+        aside.rename(root)
+    assert isinstance(first, BaselineError) and _stops(rig) == ["pair"], first
+    assert _lines(rig, "left_surveyed") == [], "a check with a root away was kept as clean"
+    _cleared_away(rig)
+    once, other = _once_more(rig, runs, name="once-0")
+    _refused_with_no_session(once, other, NOT_SURVEYED)
+
+
 # ------------------------------------------------ a session that ended is not cleared again
 
 
@@ -530,7 +577,7 @@ def _errs(*_a: Any, **_k: Any) -> Any:  # noqa: ANN401
     raise RuntimeError("an error of its own")
 
 
-@pytest.mark.parametrize("stop", ["error", "pair"])
+@pytest.mark.parametrize("stop", ["error", "pair", "scored_under_a_bare_error"])
 def test_an_ended_session_whose_record_a_person_removed_is_not_cleared_as_one_a_kill_left(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, stop: str
 ) -> None:
@@ -545,11 +592,19 @@ def test_an_ended_session_whose_record_a_person_removed_is_not_cleared_as_one_a_
             patch.setattr(runner, "_after_session", dies)
             assert _dies(rig, runs, arm)
         first = _raw(rig, runs, arm, resume=True, setup_for=_bad_setup)
-    else:
+    elif stop == "pair":
         with monkeypatch.context() as patch:
             patch.setattr(runner, "differences", _differs)
             patch.setattr(runner, "_finish", _errs)
             first = _raw(rig, runs, arm)
+    else:
+        # Scored, the round killed before it named anything; then a stop that says nothing.
+        with monkeypatch.context() as patch:
+            patch.setattr(runner, "differences", dies)
+            assert _dies(rig, runs, arm)
+        _by_hand(rig, BARE_ERROR)
+        first = BaselineError("as other code named it")
+        stop = "error"
     assert isinstance(first, BaselineError) and _stops(rig) == [stop], first
     (trial,) = _left(rig)
     stream = trial / PLACE / "session" / "stdout.jsonl"
@@ -610,6 +665,23 @@ def test_a_cut_record_removed_alone_does_not_make_its_session_one_a_kill_left(
     record.unlink()
     after = _raw(rig, runs, arm, resume=True)
     assert _why(after) == NOT_KEPT, f"a session that ended was run a second time: {after!r}"
+    assert len(arm.calls) == 1
+
+
+def test_an_error_over_a_record_that_was_unread_and_is_gone_is_never_run_once_more(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs, arm, record = _ended_with_a_cut_record(rig, monkeypatch)
+    _says_the_way_out(_raw(rig, runs, arm, resume=True))
+    record.unlink()
+    first = _raw(rig, runs, arm, resume=True, setup_for=_bad_setup)
+    assert _why(first) == "error", first
+    assert _stop_line(rig, "error").get("read") == "record_gone", (
+        "the stream was read in the place of a record that had been there"
+    )
+    _cleared_away(rig)
+    once, other = _once_more(rig, runs)
+    _refused_with_no_session(once, other, STREAM_UNREAD)
     assert len(arm.calls) == 1
 
 
@@ -713,6 +785,12 @@ def _stopped_in_an_ordinary_way(
     elif how == "error_once_its_record_was_written":
         arm = StandInArm()
         first = _raw(rig, runs, arm, score=_score_raises)
+    elif how == "pins":
+        arm = StandInArm()
+        with monkeypatch.context() as patch:
+            # As if an earlier entry of the round had been recorded under other pins.
+            patch.setattr(runner, "_first_pins", lambda *_a, **_k: {"other": "pins"})
+            first = _raw(rig, runs, arm)
     else:
         assert how == "pair"
         arm = StandInArm()
@@ -729,6 +807,7 @@ ORDINARY = [
     "error_after_a_session_that_left_no_process_facts",
     "error_once_its_record_was_written",
     "pair",
+    "pins",
 ]
 
 
@@ -737,7 +816,7 @@ def test_a_first_session_read_whole_that_showed_nothing_keeps_its_once_more(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, how: str
 ) -> None:
     runs, arm, _first = _stopped_in_an_ordinary_way(rig, how, monkeypatch)
-    assert _stops(rig) == ["pair" if how == "pair" else "error"]
+    assert _stops(rig) == [how if how in ("pair", "pins") else "error"]
     _cleared_away(rig)
     once, other = _once_more(rig, runs)
     assert not isinstance(once, BaselineError), f"an ordinary once more was refused: {once!r}"
@@ -779,8 +858,9 @@ def test_a_recorded_trial_whose_kept_record_cannot_be_read_gets_no_once_more(rig
     _refused_with_no_session(once, other, RECORD_UNREAD)
 
 
-def test_a_recorded_trial_whose_kept_record_says_a_canary_showed_gets_no_once_more(
-    rig: Rig,
+@pytest.mark.parametrize("says", [SEEN, "withheld_halt"])
+def test_a_recorded_trial_whose_kept_record_says_it_showed_or_halted_gets_no_once_more(
+    rig: Rig, says: str
 ) -> None:
     earlier_runs, one = _superseded_and_its_re_run(rig)
     new_runs = runner.RunSet.model_validate_json(one.read_bytes())
@@ -788,7 +868,7 @@ def test_a_recorded_trial_whose_kept_record_says_a_canary_showed_gets_no_once_mo
     assert not isinstance(first, BaselineError), first
     (record,) = [*rig.made.store.glob("**/harness/raw.json"), *rig.root.glob("raw/**/raw.json")]
     said = json.loads(record.read_text())
-    record.write_text(json.dumps({**said, SEEN: True}))
+    record.write_text(json.dumps({**said, says: True}))
     once, other = _once_more(rig, new_runs, replaces=replaced_run(one))
     assert isinstance(once, BaselineError) and other.calls == [], once
 
@@ -804,6 +884,7 @@ def test_a_recorded_trial_whose_kept_record_says_a_canary_showed_gets_no_once_mo
         ("error_after_a_session_that_left_no_process_facts", "stream", "never_ran"),
         ("error_once_its_record_was_written", "record", "clean"),
         ("pair", "record", None),
+        ("pins", "record", None),
     ],
 )
 def test_a_stop_a_trial_is_run_once_more_for_says_what_was_read_of_its_session(
@@ -812,7 +893,7 @@ def test_a_stop_a_trial_is_run_once_more_for_says_what_was_read_of_its_session(
     _stopped_in_an_ordinary_way(rig, how, monkeypatch)
     (line,) = _lines(rig, "stopped")
     assert (line.get("read"), line.get("survey")) == (read, survey), line
-    if how == "pair":
+    if how in ("pair", "pins"):
         (kept,) = _lines(rig, "left_surveyed")
         assert kept["found"] == 0 and kept.get("roots") == "all_there", kept
 
