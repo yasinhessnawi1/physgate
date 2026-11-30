@@ -2,8 +2,8 @@
 /**
  * The Concepts screen over the answers the server's two concept routes gave for sets made by the
  * command's own code (no model called): one set made with the integration role, holding two
- * plans, a refused answer and a withheld call; one made without it; and two folders the server
- * refused. The files in ``api/served`` are those answers as the routes wrote them.
+ * plans and a refused answer; one made without it; one recorded before the record said what its
+ * seed is; one that stopped on marked material; and two folders the server refused. The files in ``api/served`` are those answers as the routes wrote them.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -21,6 +21,7 @@ import {
 import listing from "../../api/served/concepts-listing.json";
 import integrated from "../../api/served/concepts-set-integrated.json";
 import plain from "../../api/served/concepts-set-plain.json";
+import stopped from "../../api/served/concepts-set-stopped.json";
 import { STATUS_KINDS } from "../../design/components/status/StatusTag";
 import { namesACommand } from "../../rules/commands";
 import { bannedIn } from "../../words/queue";
@@ -31,6 +32,7 @@ import { CONCEPTS_COPY, progressWords } from "./words";
 
 const INTEGRATED = "balancer-integrated";
 const PLAIN = "balancer-plain";
+const STOPPED = "balancer-stopped";
 
 /** A deep copy of a served answer, to change one field of it. */
 const copy = <T,>(value: T): T => structuredClone(value);
@@ -66,24 +68,32 @@ describe("the listing is read as the route sends it", () => {
   it("names each set with what its record says, and each refused folder with the server's reason", () => {
     expect(rows.map((row) => [row.name, row.kind])).toEqual([
       ["balancer-doctored", "refused"],
+      ["balancer-earlier", "read"],
       [INTEGRATED, "read"],
       [PLAIN, "read"],
+      [STOPPED, "read"],
       ["balancer-unreadable", "refused"],
     ]);
-    const [doctored, whole] = rows;
+    const [doctored, , whole, , halted] = rows;
     expect(doctored?.kind === "refused" && doctored.reason).toContain(
       "plan_sha256 is the digest of the plan recorded beside it",
     );
     if (whole?.kind !== "read") throw new Error("the integrated set was not read");
-    expect(whole.asked).toEqual({ value: 4, unit: "1" });
-    expect(whole.statuses).toEqual(["proposed", "proposed", "failed", "withheld"]);
-    expect(whole.stoppedOn).toBe("canary_seen");
+    expect(whole.asked).toEqual({ value: 3, unit: "1" });
+    expect(whole.calls).toEqual({ value: 3, unit: "1" });
+    expect(whole.statuses).toEqual(["proposed", "proposed", "failed"]);
+    expect(whole.stoppedOn).toBeNull();
+    // A set that stopped on marked material is listed with how many calls it holds, alone.
+    if (halted?.kind !== "read") throw new Error("the stopped set was not read");
+    expect(halted.stoppedOn).toBe("canary_seen");
+    expect(halted.calls).toEqual({ value: 2, unit: "1" });
+    expect(halted.statuses).toBeNull();
   });
 
   it("refuses the whole listing for a row of another shape", () => {
     const changed = (change: (row: Record<string, unknown>) => void) => {
       const answer = copy(listing) as unknown as { sets: Record<string, unknown>[] };
-      const row = answer.sets[1];
+      const row = answer.sets[2];
       if (row === undefined) throw new Error("the listing holds no second row");
       change(row);
       return answer;
@@ -94,6 +104,11 @@ describe("the listing is read as the route sends it", () => {
       (row: Record<string, unknown>) => (row.statuses = ["proposed", "chosen"]),
       (row: Record<string, unknown>) => (row.stopped_on = "bored"),
       (row: Record<string, unknown>) => delete row.model,
+      (row: Record<string, unknown>) => (row.calls = 3),
+      // How the calls ended, sent for a set that stopped on marked material, or not sent for
+      // one that did not.
+      (row: Record<string, unknown>) => (row.stopped_on = "canary_seen"),
+      (row: Record<string, unknown>) => delete row.statuses,
     ])
       expect(() => conceptListing(changed(change))).toThrow(ShapeError);
     expect(() => conceptListing({ sets: "none" })).toThrow(ShapeError);
@@ -107,13 +122,11 @@ describe("a set is read as the route sends it", () => {
     expect(JSON.stringify(integrated)).not.toContain('"plan":');
     expect(set.name).toBe(INTEGRATED);
     expect(set.setId).toBe(INTEGRATED);
-    expect(set.alternatives.map((a) => a.status)).toEqual([
-      "proposed",
-      "proposed",
-      "failed",
-      "withheld",
-    ]);
-    const [first, second, failed, withheld] = set.alternatives;
+    expect(set.shown).toBe(true);
+    expect(set.calls).toEqual({ value: 3, unit: "1" });
+    expect(set.seedMeaning).toBe("names sessions; not a reproducibility seed");
+    expect(set.alternatives.map((a) => a.status)).toEqual(["proposed", "proposed", "failed"]);
+    const [first, second, failed] = set.alternatives;
     expect(first?.tokens.total).toEqual({ value: 517, unit: "token" });
     expect(first?.cost).toEqual({ state: "reported", amount: { value: 0.25, unit: "USD" } });
     expect(second?.differsFrom).toEqual([1]);
@@ -131,8 +144,6 @@ describe("a set is read as the route sends it", () => {
     ]);
     expect(failed?.proposed).toBeNull();
     expect(failed?.failed?.cause).toBe("invalid_plan");
-    expect(withheld?.proposed).toBeNull();
-    expect(withheld?.failed).toBeNull();
   });
 
   it("reads a cost the call did not state as not reported, never as zero", () => {
@@ -174,6 +185,33 @@ describe("a set is read as the route sends it", () => {
       expect(() => conceptSet(changed(change))).toThrow(ShapeError);
   });
 
+  it("reads a set that stopped on marked material with none of its alternatives", () => {
+    const text = JSON.stringify(stopped);
+    for (const word of ['"alternatives"', "proposed", "tokens", "iface", "drive"])
+      expect(text, word).not.toContain(word);
+    const set = conceptSet(stopped);
+    expect(set.shown).toBe(false);
+    expect(set.stoppedOn).toBe("canary_seen");
+    expect(set.calls).toEqual({ value: 2, unit: "1" });
+    expect(set.alternatives).toEqual([]);
+  });
+
+  it("refuses alternatives sent for a set that stopped on marked material, or none for another", () => {
+    type Loose = Record<string, unknown>;
+    const leaked = copy(stopped) as unknown as { record: Loose };
+    leaked.record.alternatives = (integrated as unknown as { record: Loose }).record.alternatives;
+    expect(() => conceptSet(leaked)).toThrow(ShapeError);
+    const claimed = copy(stopped) as unknown as Loose;
+    claimed.shown = true;
+    expect(() => conceptSet(claimed)).toThrow(ShapeError);
+    const hidden = copy(integrated) as unknown as Loose;
+    hidden.shown = false;
+    expect(() => conceptSet(hidden)).toThrow(ShapeError);
+    const halted = copy(integrated) as unknown as { record: Loose };
+    halted.record.stopped_on = "canary_seen";
+    expect(() => conceptSet(halted)).toThrow(ShapeError);
+  });
+
   it("asks for a set only by a name a set can have", () => {
     expect(conceptSetRoute(INTEGRATED)).toBe(`${CONCEPTS_ROUTE}/${INTEGRATED}`);
     for (const name of ["../runs", "a/b", "a.b", "", "x".repeat(65), "a b"])
@@ -205,7 +243,10 @@ describe("what the screen says", () => {
       "3 alternatives asked for, 2 calls recorded. Not finished: the record names no stop, so the calls ended before the next one was recorded.",
     );
     expect(progressWords(3, 3, null)).toBe("3 alternatives asked for, 3 calls recorded.");
-    expect(progressWords(4, 4, "canary_seen")).toContain("Stopped early: marked material was seen");
+    expect(progressWords(3, 2, "canary_seen")).toBe(
+      "3 alternatives asked for, 2 calls recorded. Stopped: a person must mark the version.",
+    );
+    expect(CONCEPTS_COPY.stopped.toLowerCase()).toBe("stopped: a person must mark the version");
     expect(progressWords(3, 1, "usage_limit")).toContain("usage limit was reached");
   });
 
@@ -223,8 +264,10 @@ describe("the list of sets", () => {
   it("leads each row with the set's name, then how each call ended, in the calls' order", () => {
     expect(rows.map((row) => row[0]?.split(/(?<=[a-z])(?=[A-Z0-9])/)[0])).toEqual([
       "balancer-doctored",
+      "balancer-earlier",
       INTEGRATED,
       PLAIN,
+      STOPPED,
       "balancer-unreadable",
     ]);
     const tags = [...host.querySelectorAll("tbody tr")].map((row) =>
@@ -234,11 +277,20 @@ describe("the list of sets", () => {
     );
     expect(tags).toEqual([
       [],
-      ["concept-proposed", "concept-proposed", "concept-failed", "concept-withheld"],
+      ["concept-proposed", "concept-proposed"],
+      ["concept-proposed", "concept-proposed", "concept-failed"],
       ["concept-proposed", "concept-proposed"],
       [],
+      [],
     ]);
-    expect(rows[1]?.[0]).toContain("4 alternatives asked for, 4 calls recorded. Stopped early");
+    expect(rows[2]?.[0]).toContain("3 alternatives asked for, 3 calls recorded.");
+  });
+
+  it("says of a set that stopped on marked material that a person must mark the version, and how no call ended", () => {
+    expect(rows[4]?.[0]).toContain(
+      "3 alternatives asked for, 2 calls recorded. Stopped: a person must mark the version.",
+    );
+    expect(rows[4]?.[1]).toBe("Stopped: a person must mark the version");
   });
 
   it("keeps a refused set's row with the server's reason, and offers to open only a set it read", () => {
@@ -250,8 +302,10 @@ describe("the list of sets", () => {
       a.textContent.trim(),
     ]);
     expect(links).toEqual([
+      ["#/concept/alternatives?set=balancer-earlier", "Open balancer-earlier"],
       [`#/concept/alternatives?set=${INTEGRATED}`, `Open ${INTEGRATED}`],
       [`#/concept/alternatives?set=${PLAIN}`, `Open ${PLAIN}`],
+      [`#/concept/alternatives?set=${STOPPED}`, `Open ${STOPPED}`],
     ]);
     expect(host.querySelector('tr[aria-selected="true"]')?.textContent).toContain(INTEGRATED);
   });
@@ -282,14 +336,13 @@ describe("one set, its alternatives in columns", () => {
       "Alternative 1",
       "Alternative 2",
       "Alternative 3",
-      "Alternative 4",
     ]);
   });
 
   it("lists the modules by role and the interfaces of each plan, and says where there is no plan", () => {
-    expect(row("Modules, control")).toEqual(["drive", "balance", "No plan", "No plan"]);
-    expect(row("Modules, firmware")).toEqual(["fw", "loop", "No plan", "No plan"]);
-    expect(row("Modules, integration")).toEqual(["No module", "No module", "No plan", "No plan"]);
+    expect(row("Modules, control")).toEqual(["drive", "balance", "No plan"]);
+    expect(row("Modules, firmware")).toEqual(["fw", "loop", "No plan"]);
+    expect(row("Modules, integration")).toEqual(["No module", "No module", "No plan"]);
     const [first, second] = row("Interfaces");
     expect(first).toBe("iface.driveproduced by control, 1 quantity; read by fw");
     expect(second).toContain("iface.tiltproduced by firmware, 2 quantities; read by balance");
@@ -297,17 +350,41 @@ describe("one set, its alternatives in columns", () => {
     expect(row("Size of the plan")[0]).toBe("2 modules in 2 roles; 1 interface holding 1 quantity");
   });
 
-  it("shows a failed call and a withheld one as such, with the record's words and no plan", () => {
+  it("shows a failed call as such, with the record's words and no plan", () => {
     const ended = row("How the call ended");
     expect(ended[0]).toBe("Proposed");
     expect(ended[2]).toContain("Call failed");
     expect(ended[2]).toContain("Invalid plan invalid_plan");
     expect(ended[2]).toContain("module directories modules/drive and modules/drive overlap");
-    expect(ended[3]).toContain("Withheld");
-    expect(ended[3]).toContain("nothing it answered is recorded");
-    expect(row("Digest of the plan").slice(2)).toEqual(["No plan", "No plan"]);
-    // Neither is drawn as a verdict of the gate or a reviewer.
+    expect(row("Digest of the plan").slice(2)).toEqual(["No plan"]);
+    // Not drawn as a verdict of the gate or a reviewer.
     expect(host.innerHTML).not.toMatch(/pg-verdict|data-icon="(check|x)"/);
+  });
+
+  it("shows a call whose answer was withheld as such, with nothing of a plan", () => {
+    // No record of a set that is shown holds one today: marked material stops the set, and the
+    // server then sends none of its alternatives. The record's form still allows it.
+    const answer = copy(integrated) as unknown as {
+      record: { alternatives: Record<string, unknown>[] };
+    };
+    const last = answer.record.alternatives[2];
+    if (last === undefined) throw new Error("the set holds no third alternative");
+    Object.assign(last, { status: "withheld", failed: null, proposed: null });
+    const withheld = cells(
+      drawn(<Comparison set={conceptSet(answer)} />),
+      "Alternatives side by side",
+    );
+    const ended = withheld.find((r) => r[0] === "How the call ended")?.[3];
+    expect(ended).toContain("Withheld");
+    expect(ended).toContain("nothing it answered is recorded");
+    expect(withheld.find((r) => r[0] === "Modules, control")?.[3]).toBe("No plan");
+  });
+
+  it("says beside the seed what the seed is, in the record's own words", () => {
+    const facts = [...host.querySelectorAll('section[aria-label="Set balancer-integrated"] dd')];
+    expect(facts.map((dd) => dd.textContent)).toContain(
+      "11names sessions; not a reproducibility seed",
+    );
   });
 
   it("shows the tokens and the list-price cost as recorded, each with its unit and its source", () => {
@@ -319,7 +396,7 @@ describe("one set, its alternatives in columns", () => {
     expect(cost[1]).toContain("0.5USD");
     expect(cost[2]).toContain("0.125USD");
     const figures = [...host.querySelectorAll(".pg-quantity")];
-    expect(figures.length).toBe(4 * 5 + 4);
+    expect(figures.length).toBe(3 * 5 + 3);
     for (const figure of figures)
       expect(figure.closest("[data-source]")?.getAttribute("data-source")).toBe(
         `${INTEGRATED}@1111111`,
@@ -333,10 +410,9 @@ describe("one set, its alternatives in columns", () => {
         "drive, criterion 1fw, criterion 2",
         "balance, criterion 2loop, criterion 1",
         "No plan",
-        "No plan",
       ],
-      ["Requirement 3", "fw, criterion 3", "loop, criterion 3", "No plan", "No plan"],
-      ["Requirement 1", "Not listed in this plan", "balance, criterion 1", "No plan", "No plan"],
+      ["Requirement 3", "fw, criterion 3", "loop, criterion 3", "No plan"],
+      ["Requirement 1", "Not listed in this plan", "balance, criterion 1", "No plan"],
     ]);
   });
 
@@ -370,6 +446,7 @@ beforeEach(() => {
     [CONCEPTS_ROUTE]: [200, listing],
     [`${CONCEPTS_ROUTE}/${INTEGRATED}`]: [200, integrated],
     [`${CONCEPTS_ROUTE}/${PLAIN}`]: [200, plain],
+    [`${CONCEPTS_ROUTE}/${STOPPED}`]: [200, stopped],
   };
   vi.stubGlobal(
     "fetch",
@@ -431,6 +508,24 @@ describe("the screen", () => {
       title: "Concepts",
       source: { id: INTEGRATED, commit: "1".repeat(40) },
     });
+  });
+
+  it("shows a set that stopped on marked material as stopped, and none of its alternatives", async () => {
+    const { host } = await mount(`set=${STOPPED}`);
+    expect(host.textContent).toContain(CONCEPTS_COPY.label);
+    const head = host.querySelector(`section[aria-label="Set ${STOPPED}"]`);
+    expect(head?.textContent).toContain(
+      "3 alternatives asked for, 2 calls recorded. Stopped: a person must mark the version.",
+    );
+    expect(host.textContent).toContain(CONCEPTS_COPY.stoppedBody);
+    expect(host.querySelector('table[aria-label="Alternatives side by side"]')).toBeNull();
+    expect(host.querySelector('table[aria-label="Requirement coverage"]')).toBeNull();
+    // No state of any call, and no name out of any plan, anywhere on the page.
+    const row = [...host.querySelectorAll('table[aria-label="Sets"] tbody tr')][4];
+    expect(row?.querySelectorAll("[data-status-kind]").length).toBe(0);
+    expect(head?.parentElement?.querySelectorAll(".pg-quantity").length).toBe(0);
+    for (const word of ["iface", "drive", "Call failed", "Withheld"])
+      expect(head?.textContent, word).not.toContain(word);
   });
 
   it("says so, as an empty state and no error, when the server was started with no folder of sets", async () => {

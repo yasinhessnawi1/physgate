@@ -23,17 +23,20 @@ from typing import Any, get_args
 import pytest
 from ui_concepts_rig import (
     DOCTORED_SET,
+    EARLIER_SET,
     HELD_OUT,
     INTEGRATED_SET,
     NOT_A_SET,
     PLAIN_SET,
+    STOPPED_SET,
+    UNNAMEABLE,
     UNREADABLE_SET,
     build_sets,
 )
 from ui_rig import RECORDER, context_over, fake_ui, serving, write_run
 
 from physgate.cli import main
-from physgate.concepts.record import RECORD_NAME, SetId, read_set
+from physgate.concepts.record import RECORD_NAME, SEED_MEANING, SetId, read_set
 from physgate.ui import cli as ui_cli
 from physgate.ui import concepts
 from physgate.ui import server as ui_server
@@ -88,8 +91,17 @@ def test_the_listing_names_each_set_with_what_its_record_says_and_each_refused_o
     status, answer = _get(world, LISTING)
     assert status == 200
     rows = {row["name"]: row for row in answer["sets"]}
-    assert list(rows) == [DOCTORED_SET, INTEGRATED_SET, PLAIN_SET, UNREADABLE_SET]
+    assert list(rows) == [
+        DOCTORED_SET,
+        EARLIER_SET,
+        INTEGRATED_SET,
+        PLAIN_SET,
+        STOPPED_SET,
+        UNREADABLE_SET,
+    ]
     assert NOT_A_SET not in rows, "a folder with no record is no set"
+    assert (world["concepts"] / UNNAMEABLE / RECORD_NAME).is_file()
+    assert UNNAMEABLE not in rows, "a folder no request can name is not listed"
     record = read_set(world["concepts"] / INTEGRATED_SET)
     assert rows[INTEGRATED_SET] == {
         "name": INTEGRATED_SET,
@@ -97,9 +109,10 @@ def test_the_listing_names_each_set_with_what_its_record_says_and_each_refused_o
         "model": record.model,
         "roles": ["control", "firmware", "integration"],
         "parts": False,
-        "asked": {"value": 4, "unit": "1"},
-        "stopped_on": "canary_seen",
-        "statuses": ["proposed", "proposed", "failed", "withheld"],
+        "asked": {"value": 3, "unit": "1"},
+        "calls": {"value": 3, "unit": "1"},
+        "stopped_on": None,
+        "statuses": ["proposed", "proposed", "failed"],
     }
     assert rows[PLAIN_SET]["statuses"] == ["proposed", "proposed"]
     assert rows[PLAIN_SET]["stopped_on"] is None
@@ -121,7 +134,7 @@ def test_a_set_is_served_as_its_own_loader_reads_it_less_every_plan(
             assert "Do the work." in json.dumps(one["proposed"].pop("plan"))
             plans += 1
     assert plans == 2, "a row about leaving plans out needs plans to leave out"
-    assert answer == {"name": INTEGRATED_SET, "record": whole}
+    assert answer == {"name": INTEGRATED_SET, "shown": True, "record": whole}
     # The specifications a model wrote are in the plans alone, and so are not sent.
     assert "Do the work." not in json.dumps(answer)
     # Every quantity sent is the record's own pair, value and unit.
@@ -129,8 +142,82 @@ def test_a_set_is_served_as_its_own_loader_reads_it_less_every_plan(
     assert first["tokens"]["total"] == {"value": 517, "unit": "token"}
     assert first["cost"] == {"state": "reported", "value": 0.25, "unit": "USD"}
     assert first["proposed"]["coverage"]["state"] == "shown"
-    assert answer["record"]["alternatives"][3]["status"] == "withheld"
-    assert HELD_OUT not in json.dumps(answer)
+    assert answer["record"]["alternatives"][2]["status"] == "failed"
+    assert answer["record"]["seed_meaning"] == SEED_MEANING
+
+
+def test_a_set_that_stopped_on_marked_material_is_sent_with_none_of_its_alternatives(
+    world: dict[str, Path],
+) -> None:
+    record = read_set(world["concepts"] / STOPPED_SET)
+    assert [one.status for one in record.alternatives] == ["proposed", "withheld"]
+    assert record.stopped_on == "canary_seen"
+    with serving(_context(world), ROUTES) as live:
+        answer = live.json(f"{LISTING}/{STOPPED_SET}")
+        listed = live.json(LISTING)
+    assert isinstance(answer, dict) and isinstance(listed, dict)
+    whole = record.model_dump(mode="json")
+    del whole["alternatives"]
+    assert answer == {
+        "name": STOPPED_SET,
+        "shown": False,
+        "record": whole,
+        "calls": {"value": 2, "unit": "1"},
+    }
+    assert answer["record"]["stopped_on"] == "canary_seen"
+    (row,) = [row for row in listed["sets"] if row["name"] == STOPPED_SET]
+    assert row["stopped_on"] == "canary_seen"
+    assert row["calls"] == {"value": 2, "unit": "1"}
+    assert "statuses" not in row
+    # Nothing a call answered, and nothing read from a plan, in either answer: not the first
+    # call's modules or interface, though the validator passed its plan.
+    for sent in (json.dumps(answer), json.dumps(row)):
+        for word in ("drive", "iface", "proposed", "withheld", "tokens", HELD_OUT):
+            assert word not in sent, word
+
+
+def test_a_set_that_stopped_on_the_usage_limit_is_shown_with_the_calls_it_made(
+    world: dict[str, Path],
+) -> None:
+    path = world["concepts"] / PLAIN_SET / RECORD_NAME
+    record = json.loads(path.read_bytes())
+    record["stopped_on"] = "usage_limit"
+    record["asked"]["value"] = 3
+    path.write_text(json.dumps(record))
+    with serving(_context(world), ROUTES) as live:
+        answer = live.json(f"{LISTING}/{PLAIN_SET}")
+        listed = live.json(LISTING)
+    assert isinstance(answer, dict) and isinstance(listed, dict)
+    assert answer["shown"] is True
+    assert answer["record"]["stopped_on"] == "usage_limit"
+    assert [one["status"] for one in answer["record"]["alternatives"]] == ["proposed", "proposed"]
+    (row,) = [row for row in listed["sets"] if row["name"] == PLAIN_SET]
+    assert row["statuses"] == ["proposed", "proposed"]
+    assert row["calls"] == {"value": 2, "unit": "1"}
+
+
+def test_a_record_written_before_it_said_what_its_seed_is_is_read_and_sent_with_the_words(
+    world: dict[str, Path],
+) -> None:
+    written = json.loads((world["concepts"] / EARLIER_SET / RECORD_NAME).read_bytes())
+    assert "seed_meaning" not in written
+    assert "seed_meaning" in json.loads((world["concepts"] / PLAIN_SET / RECORD_NAME).read_bytes())
+    status, earlier = _get(world, f"{LISTING}/{EARLIER_SET}")
+    assert status == 200
+    _, now = _get(world, f"{LISTING}/{PLAIN_SET}")
+    assert earlier["record"]["seed_meaning"] == now["record"]["seed_meaning"] == SEED_MEANING
+    assert earlier["record"]["seed"] == now["record"]["seed"]
+
+
+def test_no_other_words_for_the_seed_are_taken(world: dict[str, Path]) -> None:
+    path = world["concepts"] / PLAIN_SET / RECORD_NAME
+    record = json.loads(path.read_bytes())
+    record["seed_meaning"] = "reproduces the set"
+    path.write_text(json.dumps(record))
+    status, answer = _get(world, f"{LISTING}/{PLAIN_SET}")
+    assert status == 422
+    assert "seed_meaning" in answer["error"]
+    assert "reproduces" not in answer["error"]
 
 
 def test_a_set_made_without_the_integration_role_says_its_coverage_is_not_shown(
@@ -154,7 +241,14 @@ def test_only_each_set_s_record_is_opened_and_nothing_beneath_its_alternatives(
     beneath = sorted({path for path in RECORDER.opened if path.startswith(root + os.sep)})
     assert beneath == sorted(
         str(world["concepts"] / name / RECORD_NAME)
-        for name in (DOCTORED_SET, INTEGRATED_SET, PLAIN_SET, UNREADABLE_SET)
+        for name in (
+            DOCTORED_SET,
+            EARLIER_SET,
+            INTEGRATED_SET,
+            PLAIN_SET,
+            STOPPED_SET,
+            UNREADABLE_SET,
+        )
     )
     listed = sorted({path for path in RECORDER.listed if path.startswith(root)})
     assert listed == [root], "only the folder of sets itself is listed"
@@ -188,8 +282,9 @@ def _less_the_planner_s(value: Any) -> Any:  # noqa: ANN401 - any JSON value
         (LISTING, "concepts-listing.json"),
         (f"{LISTING}/{INTEGRATED_SET}", "concepts-set-integrated.json"),
         (f"{LISTING}/{PLAIN_SET}", "concepts-set-plain.json"),
+        (f"{LISTING}/{STOPPED_SET}", "concepts-set-stopped.json"),
     ],
-    ids=["the listing", "a set with coverage", "a set without"],
+    ids=["the listing", "a set with coverage", "a set without", "a set that stopped"],
 )
 def test_the_answers_the_page_s_own_tests_read_are_what_the_routes_send(
     world: dict[str, Path], target: str, kept: str

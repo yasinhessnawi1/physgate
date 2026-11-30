@@ -27,17 +27,22 @@ from physgate.orchestrator.run_config import HarnessState
 
 CONCEPT_TESTS = Path(__file__).resolve().parent / "unit" / "concepts"
 
-#: A set made with the integration role: two plans, a refused answer, and a call whose stream
-#: showed a held-out canary, which stopped the set.
+#: A set made with the integration role: two plans and a refused answer.
 INTEGRATED_SET = "balancer-integrated"
 #: A set made without the integration role, so no coverage; its first call stated no cost.
 PLAIN_SET = "balancer-plain"
+#: A set whose second call's stream showed a held-out canary, which stopped it.
+STOPPED_SET = "balancer-stopped"
+#: A set recorded before the record said what its seed is: the same record less that field.
+EARLIER_SET = "balancer-earlier"
 #: A folder whose record's plan was changed after it was written.
 DOCTORED_SET = "balancer-doctored"
 #: A folder whose record is not a record at all.
 UNREADABLE_SET = "balancer-unreadable"
 #: A folder that holds no record: not a set, so never listed.
 NOT_A_SET = "notes"
+#: A folder holding a whole record under a name no request can carry: never listed.
+UNNAMEABLE = "balancer.copy"
 
 #: The checkout every set here records as the one it was made from: a clean one at a commit
 #: that exists nowhere, so a set is the same whatever checkout the tests run from.
@@ -105,7 +110,7 @@ def make_set(
 
 
 def build_sets(base: Path) -> Path:
-    """The demo root beneath ``base``: two sets, two folders refused, one that is no set."""
+    """The demo root beneath ``base``: four sets, two folders refused, two that are no set."""
     rig = concepts_rig()
     work, root = base / "concepts-work", base / "concepts"
     make_set(
@@ -115,13 +120,26 @@ def build_sets(base: Path) -> Path:
         rig.stream(rig.FIRST_INTEGRATED),
         rig.stream(_second_integrated(rig), cost=0.5, tokens=(200, 610, 90, 0)),
         rig.stream(_refused_answer(rig), cost=0.125),
-        rig.stream(rig.FIRST_INTEGRATED, said=f"read {HELD_OUT} there"),
+        integrated=True,
+    )
+    make_set(
+        work,
+        root,
+        STOPPED_SET,
+        rig.stream(rig.FIRST_INTEGRATED),
+        rig.stream(_second_integrated(rig), said=f"read {HELD_OUT} there"),
+        rig.stream(rig.FIRST_INTEGRATED),
         integrated=True,
         check=CanaryCheck(held_out=frozenset({HELD_OUT}), review_material=frozenset()),
     )
     plain = make_set(
         work, root, PLAIN_SET, rig.stream(rig.FIRST, cost=None), rig.stream(rig.SECOND)
     )
+    earlier = json.loads((plain / RECORD_NAME).read_bytes())
+    del earlier["seed_meaning"]
+    earlier["set_id"] = EARLIER_SET
+    (root / EARLIER_SET).mkdir()
+    (root / EARLIER_SET / RECORD_NAME).write_text(json.dumps(earlier, indent=1) + "\n")
     doctored = root / DOCTORED_SET
     shutil.copytree(plain, doctored)
     record = json.loads((doctored / RECORD_NAME).read_bytes())
@@ -131,6 +149,8 @@ def build_sets(base: Path) -> Path:
     (root / UNREADABLE_SET / RECORD_NAME).write_text("not a record\n")
     (root / NOT_A_SET).mkdir()
     (root / NOT_A_SET / "readme.txt").write_text("no record here\n")
+    (root / UNNAMEABLE).mkdir()
+    shutil.copy(plain / RECORD_NAME, root / UNNAMEABLE / RECORD_NAME)
     shutil.rmtree(work)
     return root
 

@@ -223,7 +223,9 @@
     "run_prompt_sha256": "876912eef72d237c56238a42cacf9a7c0869f1f74f633cafe0dd6710701b8925",
     "schema_version": 1,
     "seed": 11,
+    "seed_meaning": "names sessions; not a reproducibility seed",
     "set_id": "balancer-plain",
     "stopped_on": null
-  }
+  },
+  "shown": true
 }

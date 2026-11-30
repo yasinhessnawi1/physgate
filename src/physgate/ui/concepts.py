@@ -20,6 +20,12 @@ which is strict and closed: an unknown field, a missing one, another version, or
 digest is not the one recorded beside it refuses the whole set. A record that names another set
 than its folder is refused too. In the listing a refused set keeps its row, with the reason.
 
+**A set that stopped on marked material shows none of its calls.** When a call's stream showed
+a canary, the set's record says it stopped for that, and a person must mark the version
+exposed before anything of it is looked at. For such a set both routes send what the set was
+made from and how many calls it recorded, and nothing of any alternative: not how a call
+ended, not a module's name, not a count.
+
 **What is never sent.** The plans: each carries the specifications a model wrote, and the
 comparison is made of the facts read from them. Nothing beneath a set's ``alternatives`` folder
 is ever opened: each call's stream and working folders lie there.
@@ -151,12 +157,27 @@ def _record(context: Context, folder: Path) -> ConceptSet:
     return record
 
 
+def _calls(record: ConceptSet) -> dict[str, object]:
+    """How many calls the record holds: a count of its alternatives, with its unit."""
+    return {"value": len(record.alternatives), "unit": "1"}
+
+
+def _stopped_on_marked_material(record: ConceptSet) -> bool:
+    return record.stopped_on == "canary_seen"
+
+
 def _row(record: ConceptSet) -> dict[str, object]:
-    """What the listing says of one set: fields of its record, and how each call ended."""
+    """What the listing says of one set: fields of its record, and how each call ended.
+
+    How each call ended is left out of a set that stopped on marked material.
+    """
     head = record.model_dump(
         mode="json", include={"set_id", "model", "roles", "parts", "asked", "stopped_on"}
     )
-    return {**head, "statuses": [one.status for one in record.alternatives]}
+    row: dict[str, object] = {**head, "calls": _calls(record)}
+    if not _stopped_on_marked_material(record):
+        row["statuses"] = [one.status for one in record.alternatives]
+    return row
 
 
 def listing(context: Context, params: Mapping[str, str]) -> Response:
@@ -183,9 +204,17 @@ def listing(context: Context, params: Mapping[str, str]) -> Response:
 
 
 def one(context: Context, params: Mapping[str, str]) -> Response:
-    """One set's record as the loader validated it, less each plan."""
+    """One set's record as the loader validated it, less each plan.
+
+    Of a set that stopped on marked material, the record less every alternative, and how many
+    calls it holds: ``shown`` says which of the two the answer is.
+    """
     root = _root(context)
     record = _record(context, _folder(context, root, params["set"]))
-    return json_response(
-        {"name": params["set"], "record": record.model_dump(mode="json", exclude=WITHOUT_PLANS)}
-    )
+    if _stopped_on_marked_material(record):
+        head = record.model_dump(mode="json", exclude={"alternatives"})
+        return json_response(
+            {"name": params["set"], "shown": False, "record": head, "calls": _calls(record)}
+        )
+    whole = record.model_dump(mode="json", exclude=WITHOUT_PLANS)
+    return json_response({"name": params["set"], "shown": True, "record": whole})

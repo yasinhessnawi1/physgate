@@ -329,65 +329,11 @@
           "unit": "1",
           "value": 2
         }
-      },
-      {
-        "added_sentence": "This plan is one of several alternatives for the same brief: give an architecture, the division into modules and the interface nodes between them, that differs from each earlier alternative, named here by its modules with their roles and its interface nodes: alternative 1: modules drive (control), fw (firmware); interface nodes iface.drive; alternative 2: modules balance (control), loop (firmware); interface nodes iface.tilt, iface.torque.",
-        "answered_by": "claude-opus-5-5",
-        "canary": "held_out",
-        "cost": {
-          "state": "reported",
-          "unit": "USD",
-          "value": 0.25
-        },
-        "differs_from": [1, 2],
-        "failed": null,
-        "index": 4,
-        "prompt_bytes": {
-          "unit": "byte",
-          "value": 11670
-        },
-        "prompt_sha256": "5fcdfc475ecb1dc56495bf3e903ef26189f0cda6a53a5a045595db958fa74f70",
-        "proposed": null,
-        "session_id": "d5e64c45-74b5-453e-aa9e-6c56734ab2fb",
-        "status": "withheld",
-        "stream": {
-          "path": "alternatives/04/stdout.jsonl",
-          "seal": {
-            "length": 1440,
-            "sha256": "419aeb316e535d3a1008b3619c4bbd48d2243c3d15338134ae02679f5ae16cb8"
-          }
-        },
-        "tokens": {
-          "cache_creation": {
-            "unit": "token",
-            "value": 7
-          },
-          "cache_read": {
-            "unit": "token",
-            "value": 50
-          },
-          "input": {
-            "unit": "token",
-            "value": 120
-          },
-          "output": {
-            "unit": "token",
-            "value": 340
-          },
-          "total": {
-            "unit": "token",
-            "value": 517
-          }
-        },
-        "turns": {
-          "unit": "1",
-          "value": 2
-        }
       }
     ],
     "asked": {
       "unit": "1",
-      "value": 4
+      "value": 3
     },
     "brief_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "claude_version": "2.1.322",
@@ -408,7 +354,9 @@
     "run_prompt_sha256": "bbe96fdf7c395544252e8089ba44243104a90df878f7526ca1a17b6bd3811937",
     "schema_version": 1,
     "seed": 11,
+    "seed_meaning": "names sessions; not a reproducibility seed",
     "set_id": "balancer-integrated",
-    "stopped_on": "canary_seen"
-  }
+    "stopped_on": null
+  },
+  "shown": true
 }

@@ -14,6 +14,7 @@ import { type ReactNode, useEffect } from "react";
 
 import {
   type Alternative,
+  type AlternativeStatus,
   type ConceptSet,
   CONCEPTS_ROUTE,
   conceptListing,
@@ -68,10 +69,10 @@ export function ConceptsLabel() {
 }
 
 /** How each call of a set ended, in the order the calls were made. */
-function Calls({ row }: { readonly row: SetRow & { kind: "read" } }) {
+function Calls({ statuses }: { readonly statuses: readonly AlternativeStatus[] }) {
   return (
     <span className="pg-concepts-calls">
-      {row.statuses.map((status, at) => (
+      {statuses.map((status, at) => (
         <StatusTag key={at} status={STATUS_KIND[status]} />
       ))}
     </span>
@@ -107,7 +108,7 @@ export function SetsTable({
                   </span>
                 ) : (
                   <span className="pg-panel-note">
-                    {progressWords(Number(row.asked.value), row.statuses.length, row.stoppedOn)}
+                    {progressWords(Number(row.asked.value), Number(row.calls.value), row.stoppedOn)}
                   </span>
                 )}
               </span>
@@ -117,7 +118,12 @@ export function SetsTable({
             key: "calls",
             label: "How each call ended",
             wrap: true,
-            render: (row) => (row.kind === "read" ? <Calls row={row} /> : null),
+            render: (row) =>
+              row.kind !== "read" ? null : row.statuses === null ? (
+                <span className="pg-concepts-stopped">{CONCEPTS_COPY.stopped}</span>
+              ) : (
+                <Calls statuses={row.statuses} />
+              ),
           },
           {
             key: "model",
@@ -417,7 +423,7 @@ export function SetHead({ set }: { readonly set: ConceptSet }) {
     <section className="pg-card pg-panel" aria-label={`Set ${set.name}`}>
       <h2 className="pg-panel-title">{set.name}</h2>
       <p className="pg-concepts-progress">
-        {progressWords(Number(set.asked.value), set.alternatives.length, set.stoppedOn)}
+        {progressWords(Number(set.asked.value), Number(set.calls.value), set.stoppedOn)}
       </p>
       <dl className="pg-facts">
         <dt>Model asked for</dt>
@@ -447,9 +453,21 @@ export function SetHead({ set }: { readonly set: ConceptSet }) {
         <dt>Seed</dt>
         <dd>
           <Id value={String(set.seed)} copy={false} />
+          <span className="pg-panel-note pg-concepts-seed">{set.seedMeaning}</span>
         </dd>
       </dl>
     </section>
+  );
+}
+
+/** In place of the alternatives of a set that stopped on marked material: none is shown. */
+export function StoppedSet() {
+  return (
+    <p className="pg-banner pg-banner-queued pg-concepts-label" role="note">
+      <Icon name="lock" />
+      <span className="pg-banner-title">{CONCEPTS_COPY.stopped}</span>
+      <span className="pg-banner-body">{CONCEPTS_COPY.stoppedBody}</span>
+    </p>
   );
 }
 
@@ -486,8 +504,14 @@ function OneSet({
   return (
     <>
       <SetHead set={read.result.value} />
-      <Comparison set={read.result.value} />
-      <CoverageGrid set={read.result.value} />
+      {read.result.value.shown ? (
+        <>
+          <Comparison set={read.result.value} />
+          <CoverageGrid set={read.result.value} />
+        </>
+      ) : (
+        <StoppedSet />
+      )}
     </>
   );
 }

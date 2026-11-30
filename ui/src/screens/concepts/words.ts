@@ -38,6 +38,10 @@ export const CONCEPTS_COPY = {
   noInterfaces: "No interface",
   firstCall: "Nothing: no earlier plan to differ from",
   detailNote: "The validator's or the call's own words:",
+  /** Said of a set that stopped on marked material, wherever it is named. */
+  stopped: "Stopped: a person must mark the version",
+  stoppedBody:
+    "Marked material was seen in a call's stream. Until a person has marked the version exposed, none of this set's alternatives is shown: not how a call ended, and nothing read from a plan.",
   withheld:
     "Marked material was seen in this call's stream, so nothing it answered is recorded, a plan included.",
 } as const;
@@ -50,8 +54,7 @@ export const STATUS_KIND: Readonly<Record<AlternativeStatus, StatusKind>> = {
 };
 
 const STOP_WORDS: Readonly<Record<StoppedOn, string>> = {
-  canary_seen:
-    "Stopped early: marked material was seen, so no further call was made after that one.",
+  canary_seen: "Stopped: a person must mark the version.",
   usage_limit: "Stopped early: the account's usage limit was reached, so no further call was made.",
 };
 

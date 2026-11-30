@@ -47,7 +47,10 @@ export type SetRow =
       readonly parts: boolean;
       readonly asked: Quantity;
       readonly stoppedOn: StoppedOn | null;
-      readonly statuses: readonly AlternativeStatus[];
+      /** How many calls the set's record holds. */
+      readonly calls: Quantity;
+      /** How each call ended; ``null`` for a set that stopped on marked material. */
+      readonly statuses: readonly AlternativeStatus[] | null;
     }
   | { readonly kind: "refused"; readonly name: string; readonly reason: string };
 
@@ -124,12 +127,21 @@ export interface ConceptSet {
   readonly roles: readonly string[];
   readonly parts: boolean;
   readonly seed: number;
+  /** What the seed is, in the record's own words. */
+  readonly seedMeaning: string;
   readonly claudeVersion: string;
   /** The commit of the checkout the set was made from, or ``null`` where there was none. */
   readonly commit: string | null;
   readonly briefSha256: string;
   readonly asked: Quantity;
   readonly stoppedOn: StoppedOn | null;
+  /** How many calls the set's record holds. */
+  readonly calls: Quantity;
+  /**
+   * Whether the server sent the alternatives. It sends none of a set that stopped on marked
+   * material, and ``alternatives`` is then empty.
+   */
+  readonly shown: boolean;
   readonly alternatives: readonly Alternative[];
 }
 
@@ -164,11 +176,27 @@ function stoppedOn(raw: unknown): StoppedOn | null {
   return raw === null ? null : oneOf(raw, STOPS, "why the set stopped");
 }
 
+/** The stop after which the server sends nothing of a set's alternatives. */
+export const MARKED_MATERIAL: StoppedOn = "canary_seen";
+
+/** How each call ended, sent exactly for a set that did not stop on marked material. */
+function withheldWhenStopped(
+  row: Readonly<Record<string, unknown>>,
+  stopped: StoppedOn | null,
+): readonly AlternativeStatus[] | null {
+  const sent = Object.hasOwn(row, "statuses");
+  if (sent === (stopped === MARKED_MATERIAL))
+    throw new FieldError("how the calls ended is sent for a set that stopped on marked material");
+  if (!sent) return null;
+  return list(row.statuses, "the calls").map((s) => oneOf(s, STATUSES, "how a call ended"));
+}
+
 function setRow(raw: unknown): SetRow {
   const row = record(raw, "a set's row");
   const name = text(row.name, "a set's name");
   if (Object.hasOwn(row, "error"))
     return { kind: "refused", name, reason: text(row.error, "the reason") };
+  const stopped = stoppedOn(row.stopped_on);
   return {
     kind: "read",
     name,
@@ -176,8 +204,9 @@ function setRow(raw: unknown): SetRow {
     roles: texts(row.roles, "a role"),
     parts: flag(row.parts, "whether components are listed"),
     asked: pair(row.asked, "1", "how many were asked for"),
-    stoppedOn: stoppedOn(row.stopped_on),
-    statuses: list(row.statuses, "the calls").map((s) => oneOf(s, STATUSES, "how a call ended")),
+    calls: pair(row.calls, "1", "how many calls were recorded"),
+    stoppedOn: stopped,
+    statuses: withheldWhenStopped(row, stopped),
   };
 }
 
@@ -306,10 +335,19 @@ export function conceptSet(value: unknown): ConceptSet {
     const answer = record(value);
     const given = record(answer.record, "the record");
     const harness = record(given.harness, "the checkout");
-    const alternatives = list(given.alternatives, "the alternatives").map(alternative);
+    const shown = flag(answer.shown, "whether the alternatives are sent");
+    const stopped = stoppedOn(given.stopped_on);
+    // Nothing of an alternative is sent for a set that stopped on marked material, and the
+    // alternatives are sent for every other.
+    if (shown === (stopped === MARKED_MATERIAL) || shown !== Object.hasOwn(given, "alternatives"))
+      throw new FieldError("the alternatives are sent for a set that stopped on marked material");
+    const alternatives = shown ? list(given.alternatives, "the alternatives").map(alternative) : [];
     alternatives.forEach((one, at) => {
       if (one.index !== at + 1) throw new FieldError("the alternatives are not numbered in order");
     });
+    const calls = shown
+      ? requireQuantity({ value: alternatives.length, unit: "1" })
+      : pair(answer.calls, "1", "how many calls were recorded");
     return {
       name: text(answer.name, "the set's name"),
       setId: text(given.set_id, "the set's id"),
@@ -317,11 +355,14 @@ export function conceptSet(value: unknown): ConceptSet {
       roles: texts(given.roles, "a role"),
       parts: flag(given.parts, "whether components are listed"),
       seed: whole(given.seed, "the seed"),
+      seedMeaning: text(given.seed_meaning, "what the seed is"),
       claudeVersion: text(given.claude_version, "the binary's version"),
       commit: harness.commit === null ? null : text(harness.commit, "the commit"),
       briefSha256: digest(given.brief_sha256, "the brief's digest"),
       asked: count(given.asked, "how many were asked for"),
-      stoppedOn: stoppedOn(given.stopped_on),
+      stoppedOn: stopped,
+      calls,
+      shown,
       alternatives,
     };
   });
