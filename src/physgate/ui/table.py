@@ -57,8 +57,6 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", f"{RUN}/graph/at/{{revision:revision}}", "read", readers.graph_at_revision),
     Route("GET", f"{RUN}/graph/history/{{node:node}}", "read", readers.history),
     Route("GET", f"{RUN}/graph/diff/{{from:revision}}/{{to:revision}}", "read", readers.diff),
-    Route("GET", f"{RUN}/queue", "read", readers.queue),
-    Route("GET", f"{RUN}/queue/items/{{position:index}}", "read", readers.queue_item),
     # The design files a run's modules made, read from each module's folder in the run's merged
     # work alone: the modules that hold any, one module's files, and its schematic's image.
     Route("GET", f"{RUN}/design-files", "read", design_files.listing),
@@ -69,6 +67,8 @@ ROUTES: tuple[Route, ...] = (
         "read",
         design_files.schematic_image,
     ),
+    Route("GET", f"{RUN}/queue", "read", readers.queue),
+    Route("GET", f"{RUN}/queue/items/{{position:index}}", "read", readers.queue_item),
     # The run's simulation records: what each attempt sealed, read from the event log alone.
     Route("GET", f"{RUN}/series", "read", simulation.listing),
     Route(
