@@ -23,8 +23,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loop_fakes import FakeReviewer, Rig, ticking_clock
-from orch_helpers import SCRIPTED_BOUNDS, make_config
+from loop_fakes import FakeReviewer, Rig
+from orch_helpers import SCRIPTED_BOUNDS, make_config, ticking_clock
 from plan_hold_rig import outcome_of
 from test_decompose_reviews_the_plan_before_it_writes_anything import (
     BRIEF,
@@ -321,13 +321,23 @@ def test_each_role_s_reviewer_is_built_on_its_pin_with_its_own_promoted_rubric(
 # -- a role registered for planning only still halts the run that names it ------------------------
 
 
+#: Each of the two roles as a row registered for planning only, which neither ships as.
+FOR_PLANNING_ONLY = {
+    "mechanical": roles.Role(
+        name="mechanical", domain="mechanical", architecture="ARCH-050", planning_only=True
+    ),
+    "electrical": roles.Role(
+        name="electrical", domain="electrical", architecture="ARCH-050", planning_only=True
+    ),
+}
+
+
 @pytest.fixture
 def unbuilt(monkeypatch: pytest.MonkeyPatch, shipped: None, request: pytest.FixtureRequest) -> str:
     """One of the two roles registered for planning only again, as a role not yet built is."""
-    name = getattr(request, "param", "mechanical")
-    row = roles.Role(name=name, domain=name, architecture="ARCH-050", planning_only=True)
-    monkeypatch.setitem(roles.ROLES, name, row)
-    return str(name)
+    name = str(getattr(request, "param", "mechanical"))
+    monkeypatch.setitem(roles.ROLES, name, FOR_PLANNING_ONLY[name])
+    return name
 
 
 @pytest.mark.parametrize(
