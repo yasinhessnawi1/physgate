@@ -798,8 +798,8 @@
  {
   "name": "an_unread_stream_is_named_as_an_unread_record",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "            unread = STREAM_UNREAD if any(READ in line for line in errors) else NOTHING_READ\n",
-  "new": "            unread = \"record_unread\"\n",
+  "old": "            missing = STREAM_UNREAD if any(READ in line for line in errors) else NOTHING_READ\n",
+  "new": "            missing = \"record_unread\"\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],

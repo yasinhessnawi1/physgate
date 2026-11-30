@@ -2271,15 +2271,15 @@ def nothing_shown(
         # read, and that it is gone, names the stream; one that says nothing at all (named
         # before the round kept what it read) cannot say which it was.
         errors = [line for line in stops if line.get("because") == "error"]
-        unread = "record_unread"
+        missing = "record_unread"
         if errors:
-            unread = STREAM_UNREAD if any(READ in line for line in errors) else NOTHING_READ
+            missing = STREAM_UNREAD if any(READ in line for line in errors) else NOTHING_READ
         msg = (
             f"nothing {whose} kept says that what this entry's session left (its "
             "record, or its stream where it left none) was read and showed no held-out "
             f"canary; no trial is {again} over a session nobody read. " + for_good
         )
-        raise BaselineError(msg, refused_because=unread, **where)
+        raise BaselineError(msg, refused_because=missing, **where)
     if any(line.get(SURVEY_OWED) in (CLEAN, NEVER_RAN) for line in said):
         return
     if _kept_survey(earlier, index, session):

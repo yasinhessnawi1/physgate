@@ -160,13 +160,14 @@ class WalkArm(StandInArm):
         made = Session(self.out, round_id, int(number), kind, work)
         walk.begins(made)
         hook = getattr(setup, "before_release", None)
-        if hook is not None:
 
-            def released() -> None:
+        def released() -> None:
+            if hook is not None:
                 hook()
-                made.ran = True
+            made.ran = True
 
-            setup = replace(setup, before_release=released)  # type: ignore[call-arg]
+        if hook is not None:
+            setup = replace(setup, before_release=released)
         canary = sorted(walk.rig.made.canaries)[0]
         said = {"type": "user", "message": {"content": f"tool output {canary}"}}
         if kind == "error_before":
@@ -177,14 +178,12 @@ class WalkArm(StandInArm):
             raise Killed
         if kind.startswith("killed_after") or kind == "signalled_after":
             self.calls.append((task.id, cap, work))
-            if hook is not None:
-                setup.before_release()  # type: ignore[attr-defined]
-            made.ran = True
+            released()
             sdir = work / "session"
             sdir.mkdir(parents=True)
             (work / "worktree").mkdir()
             (sdir / "process.json").write_text(json.dumps(FACTS))
-            lines = [{"type": "user"}]
+            lines: list[dict[str, Any]] = [{"type": "user"}]
             if "canary" in kind:
                 lines.append(said)
                 made.showed = True
@@ -411,7 +410,8 @@ class Walk:
         """Start the round ``out``, or go on with it where it has begun."""
         there = self.rounds.setdefault(out, {"rerun_of": rerun_of})
         for made in self.sessions:
-            if made.ran and self._there_to_read(made):
+            # Only a start of the session's own round reads what it left.
+            if made.out == out and made.ran and self._there_to_read(made):
                 made.read_chance = True
         how: dict[str, Any] = {}
         runs = self.runs
@@ -434,7 +434,8 @@ class Walk:
         return there["last"]
 
     def _run(self, out: str, runs: RunSet, arm: WalkArm, fault: Fault, how: dict[str, Any]) -> Any:  # noqa: ANN401
-        real_add, real_new, real_diff = _ledger_write(), runner.write_new, runner.differences
+        real_add = _ledger_write()
+        real_new, real_diff = getattr(runner, "write_new"), getattr(runner, "differences")  # noqa: B009
         real_finish = runner._finish
         real_away = getattr(runner, "_roots_away", None)
         asked = [0]
@@ -511,7 +512,8 @@ class Walk:
             return _score(task, answer)
 
         setattr(runner.Ledger, WRITE, add)
-        runner.write_new, runner.differences = new, diff
+        setattr(runner, "write_new", new)  # noqa: B010
+        setattr(runner, "differences", diff)  # noqa: B010
         runner._finish = finish
         if real_away is not None:
             runner._roots_away = away
@@ -539,7 +541,8 @@ class Walk:
             return exc
         finally:
             setattr(runner.Ledger, WRITE, real_add)
-            runner.write_new, runner.differences = real_new, real_diff
+            setattr(runner, "write_new", real_new)  # noqa: B010
+            setattr(runner, "differences", real_diff)  # noqa: B010
             runner._finish = real_finish
             if real_away is not None:
                 runner._roots_away = real_away
@@ -729,10 +732,21 @@ def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
 
 
 def walked(rig: Rig, seed: int, steps: int = 12) -> Walk:
-    """A random walk of ``steps`` steps from ``seed``; the rules are asked after each."""
+    """A random walk of ``steps`` steps from ``seed``; the rules are asked after each.
+
+    Where ``PHYSGATE_WALK_TALLY`` names a file, one line is added to it however the walk ends:
+    the seed, its steps taken, the sessions started, and how many of them followed another.
+    """
     rng = random.Random(seed)  # noqa: S311 - a seeded walk, nothing secret
     walk = Walk(rig, rng.choice(["visible", "visible", "protected", "replaced"]))
-    for _ in range(steps):
-        name, how = a_step(walk, rng)
-        walk.step(name, **how)
+    try:
+        for _ in range(steps):
+            name, how = a_step(walk, rng)
+            walk.step(name, **how)
+    finally:
+        tally = os.environ.get("PHYSGATE_WALK_TALLY")
+        if tally:
+            started = len(walk.sessions)
+            with open(tally, "a") as out:
+                out.write(f"{seed} {walk.steps} {started} {max(started - 1, 0)}\n")
     return walk
