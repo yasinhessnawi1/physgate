@@ -60,14 +60,14 @@ from physgate.build.schematics.record import (
     render,
     repeatable,
 )
-from physgate.orchestrator.events import Merged, SubtaskPlanned, read_events
-from physgate.orchestrator.exceptions import GitError, OrchestratorError
+from physgate.orchestrator.exceptions import GitError
 from physgate.orchestrator.git import git, git_blob
 from physgate.oslayer.regeneration import Runner
 from physgate.ui.design_files import svg_refusal
 
-#: The run's event log, and where its merged modules lie.
+#: The run's event log, the most of it that is read, and where its merged modules lie.
 EVENTS = "events.jsonl"
+MAX_LOG_BYTES = 256 << 20
 INTEGRATION = ("worktrees", "_integration")
 #: The most of a schematic that is read.
 MAX_SCHEMATIC_BYTES = 10_000_000
@@ -154,25 +154,46 @@ def _real_folder(root: Path, relative: str) -> Path | None:
 def merged_modules(run_dir: Path) -> dict[str, str]:
     """Each merged module directory of the run, with its last merge commit, in the plan's order.
 
+    The log is read line by line as JSON, for two kinds of line alone: a subtask's plan line
+    gives its module directory, and its last ``merged`` line the commit. A last line cut
+    mid-write is left out, as the run's own reader leaves it out. A module directory that is
+    not plain names, or a commit that is no object name, is no module here.
+
     Raises:
-        RunError: the directory holds no event log, or the log cannot be read.
+        RunError: the directory holds no event log, the log cannot be read, or a whole line of
+            it is not a JSON object.
     """
     log = run_dir / EVENTS
-    if log.is_symlink() or not log.is_file():
-        msg = f"{run_dir} holds no {EVENTS}: it is not a run's directory"
-        raise RunError(msg)
     try:
-        events = read_events(log)
-    except (OrchestratorError, OSError) as exc:
-        msg = f"the run's event log cannot be read: {exc}"
+        if log.is_symlink() or not log.is_file():
+            msg = f"{run_dir} holds no {EVENTS}: it is not a run's directory"
+            raise RunError(msg)
+        if log.stat().st_size > MAX_LOG_BYTES:
+            msg = f"the run's event log is over {MAX_LOG_BYTES} bytes"
+            raise RunError(msg)
+        raw = log.read_bytes()
+    except OSError as exc:
+        msg = f"the run's event log cannot be read: {exc.strerror or exc}"
         raise RunError(msg) from exc
     planned: dict[str, str] = {}
     commits: dict[str, str] = {}
-    for event in events:
-        if isinstance(event, SubtaskPlanned):
-            planned.setdefault(event.subtask_id, event.module_dir)
-        elif isinstance(event, Merged):
-            commits[event.subtask_id] = event.merge_commit
+    for number, line in enumerate(raw[: raw.rfind(b"\n") + 1].splitlines(), start=1):
+        try:
+            held = json.loads(line)
+        except ValueError as exc:
+            msg = f"line {number} of the run's event log is not JSON"
+            raise RunError(msg) from exc
+        if not isinstance(held, dict):
+            msg = f"line {number} of the run's event log is no event"
+            raise RunError(msg)
+        subtask, kind = held.get("subtask_id"), held.get("kind")
+        if not isinstance(subtask, str):
+            continue
+        module, commit = held.get("module_dir"), held.get("merge_commit")
+        if kind == "subtask_planned" and isinstance(module, str):
+            planned.setdefault(subtask, module)
+        elif kind == "merged" and isinstance(commit, str):
+            commits[subtask] = commit
     return {
         module: commits[subtask]
         for subtask, module in planned.items()
@@ -357,14 +378,11 @@ def _pictured(
         raise PictureError(msg) from exc
 
 
-def picture_run(
-    run_dir: Path, out: Path, kicad_root: Path, runner: Runner | None = None
-) -> Outcome:
-    """Make the picture of every schematic of the run.
+def picture_run(run_dir: Path, out: Path, kicad: Kicad, runner: Runner | None = None) -> Outcome:
+    """Make the picture of every schematic of the run with ``kicad``.
 
     Raises:
-        RunError: the run cannot be read, a command is driving it, ``out`` is refused, or the
-            KiCad root cannot be used.
+        RunError: the run cannot be read, a command is driving it, or ``out`` is refused.
     """
     found_here = schematics(run_dir)
     driving = driven(run_dir)
@@ -377,10 +395,6 @@ def picture_run(
     refusal = out_refusal(run_dir, out)
     if refusal is not None:
         raise RunError(refusal)
-    try:
-        kicad = found(kicad_root)
-    except KicadError as exc:
-        raise RunError(str(exc)) from exc
     lines: list[Line] = []
     for one in found_here:
         where = f"{one.module}/{one.stem}{PICTURE_SUFFIX}"
@@ -456,8 +470,8 @@ def main(argv: list[str]) -> int:
     run_dir: Path = args.run.resolve()
     out: Path = run_dir / PICTURES if args.out is None else args.out.absolute()
     try:
-        outcome = picture_run(run_dir, out, named)
-    except RunError as exc:
+        outcome = picture_run(run_dir, out, found(named))
+    except (RunError, KicadError) as exc:
         return _refuse(str(exc))
     status = exit_status(outcome)
     if args.json:
