@@ -37,8 +37,8 @@
  {
   "name": "a_record_under_an_error_is_never_read_as_one_that_showed",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        if not _says_a_canary_showed(record):\n            return None\n        _name_the_canary(trial, held, session)\n",
-  "new": "        if True:\n            return None\n        _name_the_canary(trial, held, session)\n",
+  "old": "        if not _says_a_canary_showed(record):\n            return None, READ_RECORD\n        _name_the_canary(trial, held, session)\n",
+  "new": "        if True:\n            return None, READ_RECORD\n        _name_the_canary(trial, held, session)\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],
@@ -142,8 +142,8 @@
  {
   "name": "an_unread_record_s_refusal_names_no_entry",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "            unread.context.setdefault(\"entry\", str(index))\n",
-  "new": "",
+  "old": "            _note_unread(ledger, index, session)\n            unread.context.setdefault(\"entry\", str(index))\n",
+  "new": "            _note_unread(ledger, index, session)\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],
@@ -282,8 +282,8 @@
  {
   "name": "an_error_whose_survey_could_not_be_taken_owes_nothing",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        left, owed = False, True\n",
-  "new": "        left, owed = False, False\n",
+  "old": "        left, survey = False, NOT_TAKEN\n",
+  "new": "        left, survey = False, None\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],
@@ -317,8 +317,8 @@
  {
   "name": "the_error_s_stop_does_not_say_its_survey_is_owed",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        if survey_owed:\n            line[SURVEY_OWED] = NOT_TAKEN\n",
-  "new": "        if False:\n            line[SURVEY_OWED] = NOT_TAKEN\n",
+  "old": "        if survey is not None:\n            line[SURVEY_OWED] = survey\n",
+  "new": "        if False:\n            line[SURVEY_OWED] = survey\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],
@@ -352,8 +352,8 @@
  {
   "name": "the_once_more_is_given_while_the_survey_is_owed",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        if surveyed is None:\n            msg = (\n                \"the earlier round stopped on this entry for an error, and the withheld-file \"\n",
-  "new": "        if False:\n            msg = (\n                \"the earlier round stopped on this entry for an error, and the withheld-file \"\n",
+  "old": "    if not _checked_clean(earlier, index, session):\n        msg = (\n            \"no withheld-file survey taken",
+  "new": "    if False:\n        msg = (\n            \"no withheld-file survey taken",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],
@@ -387,8 +387,8 @@
  {
   "name": "the_once_more_is_given_over_a_finding_not_yet_named",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        if surveyed:\n            # Found, and the earlier round has yet to come to the entry and name it.\n",
-  "new": "        if False:\n            # Found, and the earlier round has yet to come to the entry and name it.\n",
+  "old": "    if _kept_survey(earlier, index, session):\n        # Found, and the earlier round has yet to come to the entry and name it.",
+  "new": "    if False:\n        # Found, and the earlier round has yet to come to the entry and name it.",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],
@@ -457,8 +457,8 @@
  {
   "name": "an_owed_survey_that_reads_clean_is_not_kept",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        if found or owed:\n",
-  "new": "        if found:\n",
+  "old": "        if owed:\n            kept = {\"kind\": SURVEYED",
+  "new": "        if owed and found:\n            kept = {\"kind\": SURVEYED",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],
@@ -597,7 +597,7 @@
  {
   "name": "a_finding_kept_is_said_as_the_error_under_a_later_error",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    except BaselineError as found:\n        return found, False\n",
+  "old": "    except BaselineError as found:\n        return found, None\n",
   "new": "    except BaselineError:\n        pass\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
@@ -842,8 +842,8 @@
  {
   "name": "a_scored_session_whose_record_has_gone_is_cleared_as_one_left",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if any(line.get(\"because\") == SCORED_ERROR for line in ledger.stops(index)):\n        # Its score",
-  "new": "    if False:\n        # Its score",
+  "old": "    if _ended_by_itself(ledger, index, session, place):\n",
+  "new": "    if False:\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],
@@ -912,8 +912,8 @@
  {
   "name": "a_finished_session_s_place_is_cleared_again",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if not os.path.lexists(work / \"session\") or _arm_recorded(place / HARNESS):\n",
-  "new": "    if not os.path.lexists(work / \"session\"):\n",
+  "old": "    if recorded is not False:\n        return\n",
+  "new": "    if recorded is None:\n        return\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],

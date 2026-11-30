@@ -259,6 +259,38 @@ class UnjudgedAttempt(_Frozen):
     sessions: Annotated[tuple[SessionTrajectory, ...], Field(min_length=1)]
 
 
+class MergedInterface(_Frozen):
+    """An interface as a merge revised it, for a session whose worktree holds an older copy.
+
+    ``contract`` is the interface's contract file as the merge commit wrote it on the run branch,
+    with its digest and length: the dispatcher writes it in the session's own directory and has
+    the session read it in place of its worktree's copy.
+    """
+
+    interface: NonEmptyStr
+    contract: IssuedState
+
+
+class InterfacesIssued(_Frozen):
+    """What an attempt's last session was issued of the interfaces it reads, beyond its worktree.
+
+    ``lines`` are the lines its order ended with, one interface value a line, built by code from
+    the run's record; ``merged`` is each interface it was handed as a merge revised it, to read
+    in place of its worktree's older copy. Carried to the attempt's reviewer, whose export of the
+    attempt's commit holds the older copy.
+    """
+
+    lines: tuple[NonEmptyStr, ...] = ()
+    merged: tuple[MergedInterface, ...] = ()
+
+    @model_validator(mode="after")
+    def _something_was_issued(self) -> InterfacesIssued:
+        if not self.lines and not self.merged:
+            msg = "an attempt issued nothing of its interfaces carries no such record"
+            raise ValueError(msg)
+        return self
+
+
 class Artefact(_Frozen):
     """What an attempt produced, as the gate and the reviewer receive it."""
 
@@ -318,12 +350,18 @@ class Artefact(_Frozen):
     #: order, for this attempt's reviewer to judge their hits. Left out of a dump when empty, so
     #: every other attempt is recorded as before.
     unjudged: tuple[UnjudgedAttempt, ...] = ()
+    #: What the attempt's last session was issued of the interfaces it reads: the lines its order
+    #: ended with, and each interface handed to it as merged. Left out of a dump when absent, so
+    #: every other attempt is recorded as before.
+    interfaces_issued: InterfacesIssued | None = None
 
     @model_serializer(mode="wrap")
     def _omit_absent_series(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
         if self.series is None:
             data.pop("series", None)
+        if self.interfaces_issued is None:
+            data.pop("interfaces_issued", None)
         if self.ordered_by_person is None:
             data.pop("ordered_by_person", None)
         if self.integration_state is None:
