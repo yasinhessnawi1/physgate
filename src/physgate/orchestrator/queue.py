@@ -105,6 +105,8 @@ from physgate.state.write_account import WriteAccount
 #: The queue's sources (ARCH-130); a blocked review and one with no verdict are kept apart,
 #: and a subtask the escalation decision sent to a person while it had attempts left is its
 #: own source: no rule forced it there, a backend's answer or its confidence did (ARCH-131).
+#: ``drawing_release`` is the one source no run raises: a command lists a drawing's item after
+#: its run has ended, for the signature a drawing is not released without (ARCH-110).
 QueueSource = Literal[
     "gate_escalation",
     "repair_budget_exhausted",
@@ -116,6 +118,7 @@ QueueSource = Literal[
     "plan_review",
     "parts",
     "sign_off",
+    "drawing_release",
 ]
 
 
@@ -251,6 +254,32 @@ class ItemConsequence(BaseModel):
         return self
 
 
+#: A sha256 in hex, and a geometry hash as a part's record writes it.
+_Sha256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+_GeometryHash = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
+#: A part's name and a file's name beside a drawing, as a drawing's record holds them: plain
+#: tokens, so neither can start a line of an item or read as a path out of its folder.
+_PartName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")]
+_RecordName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")]
+
+
+class DrawingBound(BaseModel):
+    """What a drawing's release item binds: the part, and the bytes of the drawing's record.
+
+    The record names every file of the drawing by its sha256 and the geometry hash it was drawn
+    from, so its own digest stands for the whole drawing. A drawing made again has another
+    record, and so another item: an approve never carries over to bytes it did not show.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    part: _PartName
+    #: The drawing's record by its file's name, and the sha256 of its bytes as they were read.
+    record: _RecordName
+    record_sha256: _Sha256Hex
+    geometry_hash: _GeometryHash
+
+
 class QueueItem(_Record):
     """One decision a person has to take."""
 
@@ -262,10 +291,31 @@ class QueueItem(_Record):
     artefact_diff: str
     triggering_finding: NonEmptyStr
     quantities: Annotated[tuple[QuantityRef, ...], Field(max_length=3)]
-    trajectories: Annotated[tuple[NonEmptyStr, ...], Field(min_length=1)]
+    #: At least one, but on a drawing's release item, which may link none: it binds a file's
+    #: bytes, and a transcript only where the command that raised it named one.
+    trajectories: tuple[NonEmptyStr, ...]
     #: What each verb will do. ``None`` on an item written before items said so, or by a run
     #: that only records decisions; either is taken as recording only.
     consequence: ItemConsequence | None = None
+    #: What a drawing's release item binds; left out of every other item's line, so each is
+    #: written exactly as before drawings had items.
+    drawing: DrawingBound | None = None
+
+    @model_validator(mode="after")
+    def _a_drawing_s_item_alone_binds_a_drawing(self) -> QueueItem:
+        if (self.source == "drawing_release") != (self.drawing is not None):
+            msg = "a drawing's release item binds its drawing, and no other item binds one"
+            raise ValueError(msg)
+        if not self.trajectories and self.source != "drawing_release":
+            msg = "an item links at least one trajectory"
+            raise ValueError(msg)
+        if self.drawing is not None and self.consequence not in (
+            None,
+            drawing_release_consequence(),
+        ):
+            msg = "a decision on a drawing's release item is recorded, and nothing in a run acts"
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _the_positions_are_its_kind_s(self) -> QueueItem:
@@ -286,6 +336,8 @@ class QueueItem(_Record):
         data: dict[str, Any] = handler(self)
         if self.consequence is None:
             data.pop("consequence", None)
+        if self.drawing is None:
+            data.pop("drawing", None)
         return data
 
 
@@ -1415,6 +1467,97 @@ def sign_off_item(
     )
 
 
+#: What a drawing's release item id is made of beside the run and the part: upper case, as a
+#: sign-off's marker is, then the first sixteen digits of the record's sha256.
+DRAWING = "DRAWING"
+_DRAWING_ID = re.compile(rf"^.+-{DRAWING}-[a-z0-9][a-z0-9_-]{{0,63}}-[0-9a-f]{{16}}$")
+
+
+def drawing_release_item_id(run_id: str, bound: DrawingBound) -> str:
+    """A drawing's release item id: the run, the marker, the part and the record's digest, cut.
+
+    The digest is in the id, so a drawing made again is a new item and the same drawing raised
+    twice is the same one.
+
+    Raises:
+        QueueError: the run's id is not a plain identifier.
+    """
+    if _ID_PART.fullmatch(run_id) is None:
+        msg = "an item id is made of plain identifiers"
+        raise QueueError(msg, part=run_id)
+    return f"{run_id}-{DRAWING}-{bound.part}-{bound.record_sha256[:16]}"
+
+
+def is_drawing_release_id(item_id: str) -> bool:
+    """Whether ``item_id`` has the form of a drawing's release item id."""
+    return _DRAWING_ID.fullmatch(item_id) is not None
+
+
+def drawing_release_consequence() -> ItemConsequence:
+    """What each verb does to a drawing's release item in its run: it is recorded, nothing acts.
+
+    The signature is the decision's own line. What reads it is the release of the drawing,
+    outside the run; the run it was drawn from is over, and neither verb changes it.
+    """
+    return ItemConsequence(
+        attempt=None,
+        attempt_commit=None,
+        on_approve="record_only",
+        on_reject="record_only",
+        why_record_only="source",
+        confirmed_indicators=(),
+        scan_hits=(),
+    )
+
+
+def drawing_release_item(
+    *,
+    item_id: str,
+    run_id: str,
+    bound: DrawingBound,
+    trajectories: tuple[str, ...] = (),
+    ts: str,
+) -> QueueItem:
+    """The item a drawing waits on for a person's signature before it is released (ARCH-110).
+
+    Raised by a command after the run has ended, never by the run. It binds the bytes of the
+    drawing's record, named here by their sha256 and carried as data in the line: the approve is
+    bound to the line's digest (ARCH-133), and so to those bytes and no others. Its subtask field
+    is the one that says no one subtask, which a run that is opened again reads as nothing of its
+    own to rebuild or merge. ``trajectories`` links the transcripts the command names, if any; an
+    approve is then held to their seals as every approve is.
+    """
+    part, sha = bound.part, bound.record_sha256
+    return QueueItem(
+        item_id=item_id,
+        ts=ts,
+        run_id=run_id,
+        subtask_id=INTEGRATION,
+        source="drawing_release",
+        decision_required=(
+            f"The drawing of part {part} was made after the run ended and is not released. "
+            f"Approve to sign it off as the bytes of its record are (sha256 {sha}): the release "
+            "command then releases this drawing and no other, and a drawing made again is a new "
+            "item. Reject, saying why in your note, to record that it is not released. Neither "
+            "changes anything in the run."
+        ),
+        artefact_diff=(
+            f"The drawing's record {bound.record}, sha256 {sha}, of part {part}, drawn from the "
+            f"geometry {bound.geometry_hash}. The record names the sheet and every other file "
+            "of the drawing by its sha256."
+        ),
+        triggering_finding=(
+            "A drawing is not released without a person's signature (ARCH-110). The drawing's "
+            "checker holds its form and its agreement with the part's record, and redraws "
+            "nothing: what it does not hold is a person's to look at before signing."
+        ),
+        quantities=(),
+        trajectories=trajectories,
+        consequence=drawing_release_consequence(),
+        drawing=bound,
+    )
+
+
 #: The subtask field of a failed contract's item: it is about a pair of modules, not one subtask.
 CONTRACT = "contract"
 
@@ -2475,6 +2618,12 @@ def _decide(dir_fd: int, run_dir: Path, record: QueueResolution, shown: ShownIte
             # item a module's completion waits on with no signature given.
             msg = "a sign-off item is decided by approve or reject, and by nothing else"
             raise QueueError(msg, item=record.item_id)
+        if record.verb not in ("approve", "reject") and (
+            records.items[record.item_id].source == "drawing_release"
+        ):
+            # Free text binds to no bytes, and a release reads a signature bound to the record's.
+            msg = "a drawing's release item is decided by approve or reject, and by nothing else"
+            raise QueueError(msg, item=record.item_id)
         if record.verb != "choose" and records.items[record.item_id].source == "parts":
             # Neither verb, and no free text, says whether the part is had, made or found, and
             # any of them would close the item the run is held on.
@@ -2531,7 +2680,8 @@ def _require_bindable(item: QueueItem, record: QueueResolution, shown: ShownItem
     A trajectory shown that did not hold its seal, or a blocked review approved without saying
     how the check it could not decide is decided. Choosing the domain's position carries a
     session's typed value forward, so it is held to the seals as an approve is; choosing sizing
-    keeps the graph's value, as a reject keeps the record, and binds to any view.
+    keeps the graph's value, as a reject keeps the record, and binds to any view. An approve of
+    a drawing's release item that links no trajectory binds on its line's digest alone.
     """
     if record.verb == "choose" and record.position == "domain":
         if not shown.trajectories or any(status != "holds" for status in shown.trajectories):
@@ -2543,7 +2693,12 @@ def _require_bindable(item: QueueItem, record: QueueResolution, shown: ShownItem
         return
     if record.verb != "approve":
         return
-    if not shown.trajectories or any(status != "holds" for status in shown.trajectories):
+    # A drawing's release item may link no trajectory: its approve binds the bytes its line
+    # names. Every other item's approve needs one, and each one linked, on any item, holds.
+    none_needed = item.source == "drawing_release" and not item.trajectories
+    if (not shown.trajectories and not none_needed) or any(
+        status != "holds" for status in shown.trajectories
+    ):
         msg = (
             "an approve binds to an item every trajectory of which held its seal when shown, "
             "and this one's did not, so the decision is refused"
@@ -2580,6 +2735,260 @@ def _require_as_shown(
         raise StaleViewError(
             msg, item=item_id, shown=",".join(shown.trajectories), now=",".join(statuses)
         )
+
+
+# -- a drawing's release item, raised after the run's end ----------------------------------
+
+
+@dataclass(frozen=True)
+class DrawingDecision:
+    """A person's decision on a drawing's release item, as its line in the decisions file says."""
+
+    verb: Verb | None
+    #: The digest of the item line the decision was taken on; ``None`` for one bound to nothing.
+    shown_sha256: str | None
+    resolved_by: str
+    ts: str
+    note: str | None
+
+
+@dataclass(frozen=True)
+class DrawingSignOff:
+    """A drawing's release item as the run's queue holds it, and its decision if it has one.
+
+    Plain data for whatever releases a drawing: what the item binds, the digest of its line as
+    recorded, and the decision's own fields. Nothing here says whether the drawing is released;
+    that is judged against the drawing's bytes, where it is released.
+    """
+
+    item_id: str
+    item_sha256: str
+    part: str
+    record: str
+    record_sha256: str
+    geometry_hash: str
+    decision: DrawingDecision | None
+
+
+def drawing_sign_offs(run_dir: Path) -> tuple[DrawingSignOff, ...]:
+    """Every drawing's release item in the run's queue, oldest first, each with its decision.
+
+    Read without writing, through the reader every listing uses.
+
+    Raises:
+        QueueError: the queue holds a line the writer could not have written, or is not read.
+    """
+    view = read_queue(run_dir)
+    decided = {decision.item_id: decision for _, decision in view.decisions}
+    found: list[DrawingSignOff] = []
+    for item in view.items:
+        bound = item.drawing
+        if bound is None:
+            continue
+        taken = decided.get(item.item_id)
+        found.append(
+            DrawingSignOff(
+                item_id=item.item_id,
+                item_sha256=view.digests[item.item_id],
+                part=bound.part,
+                record=bound.record,
+                record_sha256=bound.record_sha256,
+                geometry_hash=bound.geometry_hash,
+                decision=None
+                if taken is None
+                else DrawingDecision(
+                    verb=taken.verb,
+                    shown_sha256=taken.shown_sha256,
+                    resolved_by=taken.resolved_by,
+                    ts=taken.ts,
+                    note=taken.note,
+                ),
+            )
+        )
+    return tuple(found)
+
+
+#: What the queue says of a drawing's release. ``released``: an approve bound to the line of the
+#: item that binds this part and exactly these bytes. ``open``: that item has no decision.
+#: ``rejected``: it was rejected. ``not_bound``: its decision names no verb, or another line's
+#: digest than the item's. ``stale_item``: the part has items, none for these bytes (the drawing
+#: was made again since). ``no_item``: the part has none. ``mismatch``: a release file was read
+#: and names an item the queue does not hold for these bytes, or other bytes.
+ReleaseStanding = Literal[
+    "released", "open", "rejected", "not_bound", "stale_item", "no_item", "mismatch"
+]
+
+
+@dataclass(frozen=True)
+class ReleaseClaim:
+    """What a release file beside a drawing says: the item it names and the record's sha256."""
+
+    item_id: str
+    record_sha256: str
+
+
+@dataclass(frozen=True)
+class ReleaseState:
+    """Whether a drawing is released, as the run's queue alone says it, and why not if not."""
+
+    standing: ReleaseStanding
+    why: str
+    #: The item that binds this part and these bytes, where the queue holds one.
+    sign_off: DrawingSignOff | None = None
+
+    @property
+    def released(self) -> bool:
+        """Whether the drawing is released: only an approve bound to these bytes makes it so."""
+        return self.standing == "released"
+
+
+def released(
+    run_dir: Path, part: str, record_sha256: str, *, claimed: ReleaseClaim | None = None
+) -> ReleaseState:
+    """Whether the drawing of ``part`` whose record has ``record_sha256`` is released.
+
+    Answered from the run's queue and nothing else: its items file, which only an orchestrator
+    writes, and its decisions file. A drawing is released when the item that binds this part and
+    exactly these bytes has an approve bound to the item's own line. A file beside the drawing
+    that says so is a copy, never the authority: where one was read, ``claimed`` is what it
+    says, and one that names another item than the queue's, or other bytes, is a mismatch and
+    never a release, whatever the queue holds. Read without writing.
+
+    Raises:
+        QueueError: the queue holds a line the writer could not have written, or is not read.
+    """
+    of_part = [s for s in drawing_sign_offs(run_dir) if s.part == part]
+    found = next((s for s in of_part if s.record_sha256 == record_sha256), None)
+    if claimed is not None and (
+        found is None or claimed.item_id != found.item_id or claimed.record_sha256 != record_sha256
+    ):
+        why = (
+            "the release file names an item the queue does not hold for this record, or "
+            "another record than this one"
+        )
+        return ReleaseState("mismatch", why, found)
+    if found is None:
+        if of_part:
+            why = (
+                "the queue's items for this part bind other bytes: the drawing was made again, "
+                "and a drawing made again needs a new item"
+            )
+            return ReleaseState("stale_item", why)
+        return ReleaseState("no_item", "the queue holds no release item for this part")
+    decision = found.decision
+    if decision is None:
+        return ReleaseState("open", "the release item is open: no person has decided it", found)
+    if decision.verb == "reject":
+        return ReleaseState("rejected", "the release item was rejected", found)
+    if decision.verb != "approve" or decision.shown_sha256 != found.item_sha256:
+        why = "the decision on the release item is not an approve bound to the item's line"
+        return ReleaseState("not_bound", why, found)
+    return ReleaseState("released", "an approve is bound to the item that binds this record", found)
+
+
+def raise_drawing_release(
+    run_dir: Path,
+    bound: DrawingBound,
+    *,
+    trajectories: tuple[str, ...] = (),
+    clock: Callable[[], datetime] = utc_now,
+) -> QueueItem:
+    """List the release item of the drawing ``bound`` names in the queue of a run that has ended.
+
+    For a command, after the run; the run's loop never calls it. The item goes into the run's own
+    items file through the queue's one writer, and is named in the run's write account before it
+    is written, as every line of a held record is: a later opening of the run finds it an
+    orchestrator's write. The same drawing raised again is the item already listed, and nothing
+    is written; a drawing made again has another sha256 and is listed as a new item beside the
+    old one, whose decision does not carry over.
+
+    Refused unless the run is over (:func:`why_not_over`): while a run can still go on, its loop
+    holds the items file, a session's start is compared with it, and an open item would change
+    what a waiting run does next.
+
+    Raises:
+        QueueError: the run has no log or is not over, is open in this process, keeps no write
+            account or one that does not read, already lists an item of this id that binds
+            something else, or its queue holds a line the writer could not have written.
+        CorruptEventLogError: the run's log does not replay.
+    """
+    from physgate.state.write_account import ACCOUNT_NAME, WriteAccount, account_of, read_account
+
+    run_dir = Path(run_dir)
+    events = events_of_run(run_dir)
+    if not events:
+        msg = "a drawing's release item is listed in a run's queue, and this is no run"
+        raise QueueError(msg, run_dir=str(run_dir))
+    view = read_queue(run_dir)
+    going = why_not_over(events, view)
+    if going is not None:
+        msg = "a drawing's release item is listed once its run is over, and this run is not"
+        raise QueueError(msg, run_dir=str(run_dir), reason=going)
+    run_id = events[0].run_id
+    item = drawing_release_item(
+        item_id=drawing_release_item_id(run_id, bound),
+        run_id=run_id,
+        bound=bound,
+        trajectories=trajectories,
+        ts=utc_stamp(clock()),
+    )
+    listed = next((i for i in view.items if i.item_id == item.item_id), None)
+    if listed is not None:
+        if listed.drawing != bound:
+            msg = "the run already lists an item of this id that binds another drawing"
+            raise QueueError(msg, item=item.item_id)
+        return listed
+    if account_of(run_dir) is not None:
+        # Its record's writer holds the items file at the size it made it, and would refuse its
+        # own next line after a line of another writer's.
+        msg = "the run is open in this process, so nothing but its own record writes its queue"
+        raise QueueError(msg, run_dir=str(run_dir))
+    _, problem = read_account(run_dir / ACCOUNT_NAME)
+    if problem is not None:
+        # An item no account names would read, at the run's next opening, as a line no
+        # orchestrator wrote; so none is written where it could not be named.
+        msg = "the run's write account cannot name the item, so the item is not listed"
+        raise QueueError(msg, run_dir=str(run_dir), reason=problem)
+    account = WriteAccount(run_dir / ACCOUNT_NAME)
+    try:
+        ApprovalQueue(run_dir / QUEUE_NAME, clock=clock, account=account).add(item)
+    finally:
+        account.close()
+    return item
+
+
+def why_not_over(events: list[Event], view: QueueView) -> str | None:
+    """Why the run ``events`` replays as can still go on, or ``None`` when it is over.
+
+    Over: its next step is ``done``; and, in a run that acts on decisions, none of its own items
+    is open and it has taken every decision made on one, a held one confirmed. A run that only
+    records acts on no decision, so an item it left open moves nothing. A drawing's release item
+    is not the run's own, and neither holds a run open nor is held against it.
+
+    Raises:
+        CorruptEventLogError: the log does not replay.
+    """
+    # Imported here: the replay reads this module.
+    from physgate.orchestrator.replay import replay
+
+    state = replay(events)
+    step = state.next_step().kind
+    if step != "done":
+        return f"its next step is {step}"
+    if not state.acts:
+        return None
+    own = {item.item_id for item in view.items if item.source != "drawing_release"}
+    still_open = [item.item_id for item in view.open_items() if item.item_id in own]
+    if still_open:
+        return f"it acts on decisions, and {still_open[0]} is open"
+    for _, decision in view.decisions:
+        taken = state.taken.get(decision.item_id)
+        held = taken is not None and taken.why_not == "held_os_layer_off"
+        if decision.item_id in own and (
+            taken is None or (held and decision.item_id not in state.confirmed)
+        ):
+            return f"it acts on decisions, and has not taken the one on {decision.item_id}"
+    return None
 
 
 class ApprovalQueue:
