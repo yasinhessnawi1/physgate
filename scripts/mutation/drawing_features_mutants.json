@@ -1,0 +1,1127 @@
+[
+  {
+    "name": "baseline_first",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "the_upper_of_two_equal_faces_wins",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "key=lambda p: (p.centre_mm[2], p.centre_mm[1],",
+    "new": "key=lambda p: (-p.centre_mm[2], p.centre_mm[1],",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_tie_is_parted_along_x_before_y",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "key=lambda p: (p.centre_mm[2], p.centre_mm[1], p.centre_mm[0],",
+    "new": "key=lambda p: (p.centre_mm[2], p.centre_mm[0], p.centre_mm[1],",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "the_smallest_planar_face_is_the_datum",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    largest = max(round(plane.area_mm2",
+    "new": "    largest = min(round(plane.area_mm2",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "faces_within_a_square_millimetre_are_equal",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "if round(p.area_mm2, AREA_DECIMALS) == largest]",
+    "new": "if round(p.area_mm2, AREA_DECIMALS) >= largest - 1.0]",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "the_corner_is_the_box_s_high_one",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        corner[index] = features.box_mm[index]\n",
+    "new": "        corner[index] = features.box_mm[index + 3]\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "the_corner_is_not_taken_in_the_datum_s_plane",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    corner[normal] = plane.centre_mm[normal]\n",
+    "new": "    corner[normal] = features.box_mm[normal]\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "u_and_v_are_named_the_other_way_round",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        u=Direction(value=_unit(in_plane[0]), unit=\"1\"),\n        v=Direction(value=_unit(in_plane[1]), unit=\"1\"),\n",
+    "new": "        u=Direction(value=_unit(in_plane[1]), unit=\"1\"),\n        v=Direction(value=_unit(in_plane[0]), unit=\"1\"),\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_s_two_dimensions_are_swapped",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        u_mm=_clean(barrel.anchor[in_plane[0]] - corner[in_plane[0]]),\n        v_mm=_clean(barrel.anchor[in_plane[1]] - corner[in_plane[1]]),\n",
+    "new": "        u_mm=_clean(barrel.anchor[in_plane[1]] - corner[in_plane[1]]),\n        v_mm=_clean(barrel.anchor[in_plane[0]] - corner[in_plane[0]]),\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_is_placed_from_the_part_s_origin",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        u_mm=_clean(barrel.anchor[in_plane[0]] - corner[in_plane[0]]),\n",
+    "new": "        u_mm=_clean(barrel.anchor[in_plane[0]]),\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_pin_is_a_hole",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if not barrel.inward:\n        return None\n",
+    "new": "    if False:\n        return None\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_open_at_one_end_is_through",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if barrel.low_open and barrel.high_open:\n",
+    "new": "    if barrel.low_open or barrel.high_open:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_blind_hole_runs_out_of_its_open_end",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        sign = barrel.axis[normal] if barrel.low_open else -barrel.axis[normal]\n",
+    "new": "        sign = -barrel.axis[normal] if barrel.low_open else barrel.axis[normal]\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_through_hole_runs_along_the_datum_s_normal",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        sign = -outward\n",
+    "new": "        sign = outward\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hollow_closed_at_both_ends_is_a_hole",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if not (barrel.low_open or barrel.high_open):\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_not_square_to_the_datum_is_placed",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if _along(barrel.axis) != normal:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_s_depth_is_its_radius",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        depth_mm=_clean(barrel.high - barrel.low),\n",
+    "new": "        depth_mm=_clean(barrel.radius_mm),\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "faces_apart_on_one_axis_are_one_hole",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "            if span[0] <= reach + TOUCH_MM:\n",
+    "new": "            if True:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_part_of_a_cylinder_is_drawn",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        if abs(barrel.turn_rad - 2 * math.pi) > TURN_AGREES_RAD:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_face_of_another_kind_is_drawn",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if features.other_faces:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "more_than_one_solid_is_drawn",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if features.solids != 1:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_shape_with_no_hash_is_drawn",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if features.geometry_hash is None:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "holes_are_named_by_v_before_u",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "holes.sort(key=lambda h: (h.u_mm, h.v_mm,",
+    "new": "holes.sort(key=lambda h: (h.v_mm, h.u_mm,",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_missing_datum_passes",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "            \"datum\",\n            \"fails\",\n            \"the drawing has no datum",
+    "new": "            \"datum\",\n            \"passes\",\n            \"the drawing has no datum",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "another_face_passes_as_the_datum",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if not same_face:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_datum_s_area_is_not_compared",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        and abs(face.area.value - wanted.area.value) <= AREA_AGREES_MM2\n",
+    "new": "",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "another_tie_rule_passes",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if recorded.tie_break != TIE_RULE:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "another_corner_passes",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if not _near(recorded.corner.value, derived.corner.value, LENGTH_AGREES_MM):\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "other_directions_pass",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        if not _near(held.value, due.value, DIRECTION_AGREES):\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_agrees_within_a_hundredth",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        abs(hole.diameter.value - found.diameter_mm) <= LENGTH_AGREES_MM\n",
+    "new": "        abs(hole.diameter.value - found.diameter_mm) <= LENGTH_AGREES_MM * 10\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_s_u_is_not_compared",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        and abs(hole.position.u.value - found.u_mm) <= LENGTH_AGREES_MM\n",
+    "new": "",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_s_v_is_not_compared",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        and abs(hole.position.v.value - found.v_mm) <= LENGTH_AGREES_MM\n",
+    "new": "",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_s_axis_is_not_compared",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        and _near(hole.axis.value, found.axis, DIRECTION_AGREES)\n",
+    "new": "",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_of_the_part_may_be_left_out",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        if own is None:\n            problems.append(",
+    "new": "        if own is None:\n            continue\n            problems.append(",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_the_part_has_not_passes",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        for held in left\n    ]\n",
+    "new": "        for held in left[:0]\n    ]\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "holes_named_in_another_order_pass",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if not problems and matched != [hole.id for hole in recorded]:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_hole_with_no_position_tolerance_passes",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        if held is None:\n            problems.append(f\"{hole.id} carries no position tolerance\")\n",
+    "new": "        if held is None:\n            continue\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_tolerance_to_no_datum_passes",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        elif datum is None:\n            problems.append(",
+    "new": "        elif datum is None:\n            continue\n            problems.append(",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_tolerance_to_other_datums_passes",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "        elif held.datums != (datum.letter,):\n",
+    "new": "        elif False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "features_of_another_hash_pass",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if features.geometry_hash != record.geometry_hash:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "features_of_another_step_file_pass",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if features.step_sha256 != record.drawn_from.sha256:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "features_of_other_libraries_pass",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if features.libraries != record.libraries:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "features_of_another_box_pass",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    if not _near(features.box_mm, part_box, BOX_AGREES_MM):\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "a_refused_part_s_lines_pass_on_nothing",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "            problem = f\"no datum and no holes can be read from the part: {exc}\"\n",
+    "new": "            problem = None\n            derived = Derived(context.record.datum, ()) if context.record.datum else None\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  },
+  {
+    "name": "an_unknown_key_is_read",
+    "file": "src/physgate/build/drawings/check_features.py",
+    "old": "    model_config = ConfigDict(frozen=True, extra=\"forbid\", strict=True, allow_inf_nan=False)\n",
+    "new": "    model_config = ConfigDict(frozen=True, extra=\"ignore\", strict=True, allow_inf_nan=False)\n",
+    "tests": [
+      "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
+      "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
+      "tests/unit/drawings/drawing_helpers.py",
+      "tests/unit/drawings/layout_2_helpers.py",
+      "tests/unit/drawings/feature_helpers.py",
+      "tests/unit/drawings/feature_part_scripts.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json"
+    ]
+  }
+]
