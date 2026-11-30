@@ -516,8 +516,8 @@
   {
     "name": "an_error_after_the_score_is_named_as_any_error",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "                \"because\": SCORED_ERROR if scored else \"error\",\n",
-    "new": "                \"because\": \"error\",\n",
+    "old": "            \"because\": SCORED_ERROR if scored else \"error\",\n",
+    "new": "            \"because\": \"error\",\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py"
     ],
@@ -759,8 +759,8 @@
   {
     "name": "a_second_error_is_named_again",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "    if not ledger.stops(index):\n        ledger.add(\n",
-    "new": "    if True:\n        ledger.add(\n",
+    "old": "    if not ledger.stops(index):\n        line = {\n",
+    "new": "    if True:\n        line = {\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py"
     ],
