@@ -102,6 +102,7 @@ from physgate.state.exceptions import RecordMovedError
 from physgate.state.held_file import HeldFile
 from physgate.state.write_account import (
     ACCOUNT_NAME,
+    Completed,
     Entry,
     WriteAccount,
     account_of,
@@ -2837,6 +2838,10 @@ class DrawingSignOff:
     #: Why the items file is not, line for line, what the run's write account names as listed
     #: through the queue's writer; ``None`` when it is.
     item_unaccounted: str | None = None
+    #: Whether this item's own line is one the write account names as written in full. Read
+    #: only where ``item_unaccounted`` says the file fails: it tells the drawing whose line no
+    #: release command listed from one that is refused because of another's.
+    own_line_listed: bool = True
 
 
 def _items_unaccounted(
@@ -2886,8 +2891,23 @@ def drawing_sign_offs(run_dir: Path) -> tuple[DrawingSignOff, ...]:
     view = read_queue(run_dir)
     decided = {decision.item_id: decision for _, decision in view.decisions}
     items_why: str | None = None
+    listed: frozenset[str] = frozenset()
     if any(item.drawing is not None for item in view.items):
-        items_why = _items_unaccounted(held, *read_account(run_dir / ACCOUNT_NAME))
+        entries, problem = read_account(run_dir / ACCOUNT_NAME)
+        items_why = _items_unaccounted(held, entries, problem)
+        if items_why is not None:
+            # The account names a write made in full by the digest of its bytes, the line with
+            # its terminator; an item is known by the digest of its line without it. So each
+            # line of the file as it lies is asked for both.
+            written = frozenset(
+                e.sha256 for e in entries if isinstance(e, Completed) and e.record == QUEUE_NAME
+            )
+            raw = _read_path(run_dir / QUEUE_NAME, QUEUE_READ_CAP) or b""
+            listed = frozenset(
+                item_sha256(line)
+                for line in raw.split(b"\n")
+                if hashlib.sha256(line + b"\n").hexdigest() in written
+            )
     found: list[DrawingSignOff] = []
     for item in view.items:
         bound = item.drawing
@@ -2912,6 +2932,7 @@ def drawing_sign_offs(run_dir: Path) -> tuple[DrawingSignOff, ...]:
                     note=taken.note,
                 ),
                 item_unaccounted=items_why,
+                own_line_listed=items_why is None or view.digests[item.item_id] in listed,
             )
         )
     return tuple(found)
@@ -2952,6 +2973,39 @@ class ReleaseState:
         return self.standing == "released"
 
 
+def _unaccounted_words(run_dir: Path, found: DrawingSignOff) -> str:
+    """Why no drawing of a run reads released while its items file fails its write account.
+
+    Says whose line it is: this drawing's own, which no release command listed, or another's,
+    named by its part where it is a drawing's, with this drawing's own listing left standing.
+    And the way out, which is the same either way.
+    """
+    others = sorted(
+        {s.part for s in drawing_sign_offs(run_dir) if not s.own_line_listed} - {found.part}
+    )
+    way_out = (
+        "The way out: where a listing was cut short, `physgate resume` on the run lets the "
+        "queue's writer cut the torn line; any other line was written by something else and "
+        "the run's queue file must be looked at, since nothing here removes a line"
+    )
+    detail = (
+        "the run's write account does not name every line of its items file: "
+        f"{found.item_unaccounted}"
+    )
+    if not found.own_line_listed:
+        return f"not released: item not raised by the release command ({detail}). {way_out}"
+    whose = (
+        f"the release item of the drawing of part {', '.join(others)} is not one the release "
+        "command listed"
+        if others
+        else "a line of the items file that is no listed item's (a torn or foreign line)"
+    )
+    return (
+        f"not released: this drawing's own item was listed by the release command, but {whose}, "
+        f"and while that stands no drawing of the run reads released ({detail}). {way_out}"
+    )
+
+
 def released(
     run_dir: Path, part: str, record_sha256: str, *, claimed: ReleaseClaim | None = None
 ) -> ReleaseState:
@@ -2985,11 +3039,7 @@ def released(
         )
         return ReleaseState("mismatch", why, found)
     if found is not None and found.item_unaccounted is not None:
-        why = (
-            "not released: item not raised by the release command (the run's write account does "
-            f"not name every line of its items file: {found.item_unaccounted})"
-        )
-        return ReleaseState("mismatch", why, found)
+        return ReleaseState("mismatch", _unaccounted_words(run_dir, found), found)
     if found is None:
         if of_part:
             why = (

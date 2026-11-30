@@ -136,3 +136,17 @@ REFUSED: list[tuple[str, bytes, str]] = [
 def test_a_broken_file_is_refused_in_words(data: bytes, words: str) -> None:
     with pytest.raises(Part21Error, match=words):
         parse(data)
+
+
+def test_a_character_that_starts_nothing_is_refused_wherever_it_is_even_after_the_last_line() -> (
+    None
+):
+    # Every token starts where the one before it ended, to the last byte: a stray character
+    # after the file's final newline is refused by its place, and so is one between two tokens.
+    whole = _file("#1 = A(1);\n")
+    assert parse(whole) is not None
+    with pytest.raises(Part21Error, match=r"character \d+ starts nothing"):
+        parse(whole + b"~")
+    with pytest.raises(Part21Error, match=r"character \d+ starts nothing"):
+        parse(whole + b"\n~\n")
+    assert parse(whole + b"\n\n") is not None

@@ -210,15 +210,18 @@ _Token = tuple[str, str]
 def _tokens(text: str) -> list[_Token]:
     found: list[_Token] = []
     at = 0
-    while at < len(text):
-        match = _TOKEN.match(text, at)
-        if match is None:
-            msg = f"character {at} starts nothing an ISO 10303-21 file holds"
-            raise Part21Error(msg)
+    # Every token in turn, each starting where the one before it ended: a character between
+    # two tokens, or after the last, starts nothing the file may hold.
+    for match in _TOKEN.finditer(text):
+        if match.start() != at:
+            break
         kind = match.lastgroup or ""
         if kind not in ("space", "comment"):
             found.append((kind, match.group()))
         at = match.end()
+    if at != len(text):
+        msg = f"character {at} starts nothing an ISO 10303-21 file holds"
+        raise Part21Error(msg)
     return found
 
 

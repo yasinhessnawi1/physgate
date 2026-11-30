@@ -82,10 +82,9 @@ from physgate.build.drawings.release import claim_of, read_release, release_name
 from physgate.build.drawings.stale import EVENTS, INTEGRATION, RunError, RunParts, read_run
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.queue import (
-    DECISIONS_NAME,
-    QUEUE_NAME,
     ReleaseClaim,
     ReleaseState,
+    queue_files,
     released,
 )
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, PathRefusedError, UIError
@@ -477,8 +476,12 @@ def _standing(
         DrawingRefusedError: a file of the run's queue is a link.
         PathRefusedError: the allowlist refuses a file of the run's queue.
     """
-    for held in (QUEUE_NAME, DECISIONS_NAME):
-        _held_in_run(context, run_dir, held)
+    # The files the queue's readers read, as the queue itself lists them for a caller to vet:
+    # this module names none of the queue's own files, and opens none of them. The run's log
+    # is among them and is held where the drawing's standing is read, with words of its own.
+    for held in queue_files(run_dir):
+        if held.name != EVENTS:
+            _held_in_run(context, run_dir, held.name)
     name = release_name(part)
     claimed: ReleaseClaim | None = None
     try:

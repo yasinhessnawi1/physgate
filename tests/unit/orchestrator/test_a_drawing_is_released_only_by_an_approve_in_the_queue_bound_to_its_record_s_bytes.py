@@ -230,6 +230,58 @@ def test_an_item_and_an_approve_appended_by_hand_release_nothing_before_or_after
     assert not released(run, "plate", SHA, claimed=claim).released
 
 
+WAY_OUT = (
+    "The way out: where a listing was cut short, `physgate resume` on the run lets the queue's "
+    "writer cut the torn line; any other line was written by something else and the run's "
+    "queue file must be looked at"
+)
+
+
+def test_the_words_name_the_drawing_whose_item_no_release_command_listed_and_the_way_out(
+    run: Path,
+) -> None:
+    # The plate's item is listed and approved as a person does; then an item of another part
+    # is appended by hand. Neither reads released while that line stands.
+    item = raise_drawing_release(run, BOUND)
+    _decide(run, item, "approve")
+    assert released(run, "plate", SHA).released
+    other = BOUND.model_copy(update={"part": "bracket", "record": "bracket.drawing.json"})
+    run_id = next(iter(read_events(run / "events.jsonl"))).run_id
+    forged = drawing_release_item(
+        item_id=drawing_release_item_id(run_id, other),
+        run_id=run_id,
+        bound=other,
+        ts="2026-11-30T12:00:00.000000Z",
+    )
+    with (run / QUEUE_NAME).open("ab") as handle:
+        handle.write(forged.model_dump_json().encode() + b"\n")
+    innocent = released(run, "plate", SHA)
+    assert (innocent.standing, innocent.released) == ("mismatch", False)
+    # The plate's own item is not said to be the one at fault: the other drawing's is named.
+    assert "item not raised by the release command" not in innocent.why
+    assert innocent.why.startswith(
+        "not released: this drawing's own item was listed by the release command, but the "
+        "release item of the drawing of part bracket is not one the release command listed"
+    )
+    assert WAY_OUT in innocent.why
+    culprit = released(run, "bracket", SHA)
+    assert (culprit.standing, culprit.released) == ("mismatch", False)
+    assert culprit.why.startswith("not released: item not raised by the release command")
+    assert "bracket" not in culprit.why.split("(")[0] and WAY_OUT in culprit.why
+
+
+def test_a_torn_last_line_is_said_to_be_no_item_s_and_the_way_out_is_named(run: Path) -> None:
+    item = raise_drawing_release(run, BOUND)
+    _decide(run, item, "approve")
+    with (run / QUEUE_NAME).open("ab") as handle:
+        handle.write(b'{"item_id": "torn')
+    state = released(run, "plate", SHA)
+    assert (state.standing, state.released) == ("mismatch", False)
+    assert "this drawing's own item was listed by the release command" in state.why
+    assert "a line of the items file that is no listed item's (a torn or foreign line)" in state.why
+    assert WAY_OUT in state.why
+
+
 def test_the_stated_limit_an_approve_appended_by_hand_to_a_properly_listed_item_reads_released(
     run: Path,
 ) -> None:

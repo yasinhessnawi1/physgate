@@ -553,8 +553,8 @@
  {
   "name": "queue_files_not_held",
   "file": "src/physgate/ui/drawings.py",
-  "old": "    for held in (QUEUE_NAME, DECISIONS_NAME):",
-  "new": "    for held in ():",
+  "old": "        if held.name != EVENTS:\n            _held_in_run(context, run_dir, held.name)\n",
+  "new": "        pass\n",
   "tests": [
    "tests/unit/ui/test_a_run_s_drawings_are_read_from_its_drawings_folder_alone_and_the_svg_is_served_inert.py",
    "tests/unit/orchestrator/loop_fakes.py",
