@@ -771,8 +771,8 @@
  {
   "name": "a_halted_trial_s_record_of_work_is_not_kept",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        _move_or_stop(trial, held, session, trial_dir, working, keep=True)\n",
-  "new": "        _move_or_stop(trial, held, session, trial_dir, working)\n",
+  "old": "ledger beside the halt as :func:`_name_the_stop` names it, and the round names the halt.\n    \"\"\"\n    try:\n        _move_or_stop(trial, held, session, trial_dir, working, keep=True)\n",
+  "new": "ledger beside the halt as :func:`_name_the_stop` names it, and the round names the halt.\n    \"\"\"\n    try:\n        _move_or_stop(trial, held, session, trial_dir, working)\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py"
   ],
@@ -833,8 +833,8 @@
  {
   "name": "what_the_move_found_is_not_said",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if after_move is not None:\n        exc.context[\"after_move\"] = after_move\n",
-  "new": "    if False:\n        exc.context[\"after_move\"] = after_move\n",
+  "old": "    if after_move is not None:\n        exc.context[\"after_move\"] = after_move\n    if shown is not None:\n",
+  "new": "    if False:\n        exc.context[\"after_move\"] = after_move\n    if shown is not None:\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py"
   ],
@@ -1505,7 +1505,7 @@
  {
   "name": "the_canary_is_not_written_to_the_register",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    shown = _marked_in_the_register(held, harness)\n    if seen is None:\n",
+  "old": "    shown = _marked_in_the_register(held, harness, written_for)\n    if seen is None:\n",
   "new": "    shown = _Shown(None)\n    if seen is None:\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
@@ -1633,8 +1633,8 @@
  {
   "name": "a_session_no_canary_was_looked_for_is_said_to_have_shown_one",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    shown = _marked_in_the_register(held, harness)\n    if seen is None:\n        return None\n",
-  "new": "    shown = _marked_in_the_register(held, harness)\n    if False:\n        return None\n",
+  "old": "    shown = _marked_in_the_register(held, harness, written_for)\n    if seen is None:\n        return None\n",
+  "new": "    shown = _marked_in_the_register(held, harness, written_for)\n    if False:\n        return None\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
   ],
@@ -1761,8 +1761,8 @@
  {
   "name": "a_mark_that_failed_is_not_named_on_the_ledger",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if shown.refused is not None and NOT_MARKED not in stops:\n",
-  "new": "    if False:\n",
+  "old": "    if shown.refused is not None:\n        _name_not_marked(trial, held, session, shown.refused)\n",
+  "new": "    if False:\n        _name_not_marked(trial, held, session, shown.refused)\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
   ],
@@ -1793,8 +1793,8 @@
  {
   "name": "a_mark_that_failed_is_named_at_every_start",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if shown.refused is not None and NOT_MARKED not in stops:\n",
-  "new": "    if shown.refused is not None:\n",
+  "old": "    if NOT_MARKED not in stops:\n        held.ledger.add(\n",
+  "new": "    if True:\n        held.ledger.add(\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
   ],

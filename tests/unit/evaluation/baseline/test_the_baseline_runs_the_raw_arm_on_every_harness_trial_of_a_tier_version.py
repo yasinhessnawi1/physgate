@@ -464,13 +464,16 @@ def test_a_trial_the_machine_ended_twice_is_unscored(tmp_path: Path, store: Stan
     assert not list(role_root(store.store, "control").glob("*.working"))
 
 
-def test_a_trial_whose_stream_showed_its_canary_is_counted_excluded(
+def test_a_trial_whose_stream_showed_its_canary_stops_the_round_and_is_given_no_line(
     tmp_path: Path, store: StandInStore
 ) -> None:
     run = harness_run(tmp_path / "runs", store.tasks["held_out"][0], store)
-    record = _round(store, run_set((run, 0)), tmp_path / "round", StandInArm(seen={1}))
-    counts = record.counts["held_out"]
-    assert (counts.excluded, counts.passed) == (1, 0)
+    with pytest.raises(BaselineError) as stopped:
+        _round(store, run_set((run, 0)), tmp_path / "round", StandInArm(seen={1}))
+    assert stopped.value.context["refused_because"] == "held_out_seen"
+    # Not counted as excluded and gone on from: the round has no record, the trial no line.
+    assert not (tmp_path / "round" / BASELINE_RECORD).exists()
+    assert not list(withheld_root(store.store, "control").glob("baseline/*/trials.jsonl"))
 
 
 def test_a_second_round_writes_a_record_of_its_own_and_keeps_the_first(

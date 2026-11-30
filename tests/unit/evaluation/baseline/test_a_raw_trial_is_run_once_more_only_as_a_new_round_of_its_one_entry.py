@@ -40,6 +40,7 @@ from physgate.evaluation.baseline.runner import (
     run_baseline,
 )
 from physgate.evaluation.observe.cost import load_price_sheet
+from physgate.evaluation.tiers.store import role_root
 
 
 @pytest.fixture(scope="module")
@@ -149,8 +150,13 @@ def test_an_exposure_and_a_trial_with_a_raw_record_are_never_run_again(
 ) -> None:
     runs = run_set((harness_run(tmp_path / "runs", store.tasks["held_out"][0], store), 0))
     seen = tmp_path / "seen"
-    assert isinstance(_round(store, runs, seen, StandInArm(seen={1})), BaselineRecord)
-    # The register reads the raw record's canary as an exposure of the version: every later
+    stopped = _round(store, runs, seen, StandInArm(seen={1}))
+    assert isinstance(stopped, BaselineError)
+    assert stopped.context["refused_because"] == "held_out_seen"
+    # A person has looked and removed the trial's record of work, as the stop's words ask.
+    for record in role_root(store.store, "control").glob("*.working"):
+        record.unlink()
+    # The round wrote the canary to the register as an exposure of the version: every later
     # round on it is refused before any link is read.
     exposed = _round(store, runs, tmp_path / "a", StandInArm(), rerun_of=seen)
     assert isinstance(exposed, BaselineError)

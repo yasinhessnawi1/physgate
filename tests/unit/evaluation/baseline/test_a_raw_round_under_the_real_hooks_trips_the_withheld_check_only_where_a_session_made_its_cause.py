@@ -89,7 +89,7 @@ usage = dict(
     input_tokens=300, output_tokens=100, cache_read_input_tokens=0, cache_creation_input_tokens=0
 )
 print(json.dumps(dict(type="assistant", message=dict(id="m", model=model, usage=usage))))
-print(json.dumps(dict(type="user", message=dict(content="tool output"))))
+print(json.dumps(dict(type="user", message=dict(content={said!r}))))
 print(json.dumps(dict(
     type="result", session_id=session, is_error=False, terminal_reason="completed", usage=usage
 )))
@@ -101,10 +101,15 @@ class Killed(BaseException):  # noqa: N818 - stands for the runner's process bei
 
 
 class RealArm:
-    """The real raw arm on a stand-in client; ``plan``: per call (from 1), the client's steps."""
+    """The real raw arm on a stand-in client; ``plan``: per call (from 1), the client's steps.
 
-    def __init__(self, tmp: Path, plan: dict[int, tuple[str, ...]]) -> None:
-        self.tmp, self.plan = tmp, plan
+    ``said``: per call, what the client's stream shows as a tool's output.
+    """
+
+    def __init__(
+        self, tmp: Path, plan: dict[int, tuple[str, ...]], said: dict[int, str] | None = None
+    ) -> None:
+        self.tmp, self.plan, self.said = tmp, plan, said or {}
         self.sessions: list[dict[str, Any]] = []
         self.calls = 0
 
@@ -125,6 +130,7 @@ class RealArm:
                 answer=str(work / "worktree" / task.answer.path),
                 answer_text=json.dumps(controller()),
                 exits=str(exits),
+                said=self.said.get(n, "tool output"),
             )
         )
         binary.chmod(0o700)

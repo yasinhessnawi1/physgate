@@ -36,7 +36,13 @@ from physgate.evaluation.observe.cost import load_price_sheet
 from physgate.evaluation.per_role.arms.raw import RawSetup
 from physgate.evaluation.per_role.exceptions import PerRoleError
 from physgate.evaluation.tiers import exposure
-from physgate.evaluation.tiers.store import BASELINE_DIR, PLACE, withheld_root
+from physgate.evaluation.tiers.store import (
+    BASELINE_DIR,
+    PLACE,
+    WORKING,
+    role_root,
+    withheld_root,
+)
 from physgate.evaluation.tiers.task import Task
 
 #: A session id, shaped as a real client's, which names its records by it.
@@ -170,12 +176,20 @@ def test_a_canary_the_session_showed_while_it_wrote_deep_still_marks_its_version
         _client_tree(work, said=task.canary)
 
     arm.left = leave
-    _raw(rig, runs, arm)
+    stopped = _raw(rig, runs, arm)
+    assert isinstance(stopped, BaselineError), "the round went on past a canary"
+    assert stopped.context["refused_because"] == "held_out_seen", stopped.context
     (record,) = _baseline(rig).glob("*/*/harness/raw.json")
     assert json.loads(record.read_bytes())["held_out_seen"] is True
     read = _read(rig)
     assert not isinstance(read, PerRoleError), read.context
     assert read.get(rig.made.version) == frozenset({"raw_record"}), read
+    # Nothing starts until a person has looked; and then nothing on the exposed version.
+    after = _next_place(rig)
+    assert isinstance(after, RoundError), "a place was taken on before a person had looked"
+    assert after.context["refused_because"] == "work_left", after.context
+    for left in role_root(rig.made.store, "control").glob(f"*{WORKING}"):
+        left.unlink()
     after = _next_place(rig)
     assert isinstance(after, RoundError), "a place was taken on on an exposed version"
     assert after.context["refused_because"] == "version_exposed", after.context

@@ -339,7 +339,8 @@ def machine_end(
     """How the machine ended a raw session, read from its own record and stream; ``None`` if not.
 
     A session whose records exclude it is no machine end: it is assembled as excluded, whatever
-    else its stream says, so a canary in a stream the limit ended still excludes the trial. Of
+    else its stream says; one whose record says a canary showed never comes this far, since the
+    round stops on it first (:func:`_after_session`). Of
     the rest, a session the arm itself stopped (its cap, its wall clock) is the arm's own end.
     Every other session is read as the harness arm reads a role session's end
     (:func:`.orchestrator.usage_limit.session_end`, on the stream's bytes): an end the stream
@@ -1676,7 +1677,13 @@ def run_baseline(
             # Before the error is named: a session that halted on the withheld-file check, or
             # cannot be said not to have, is stopped for that, never for an error, which a trial
             # is run once more for.
+            # And before either: a session whose stream showed a held-out canary is stopped
+            # for that. Its stop is named first, then the halt's where it halted too, then
+            # the canary's mark is made.
+            showed = _showed_under_an_error(trial, held)
             halt = _halted_under_an_error(trial, held, exc)
+            if showed is not None:
+                raise _marked_under_an_error(trial, held, showed) from None
             if halt is not None:
                 raise halt from None
             started = _stopped_on_an_error(
@@ -2236,6 +2243,49 @@ def _stopped_on_an_error(ledger: Ledger, index: int, exc: Exception, *, scored: 
             }
         )
     return True
+
+
+def _showed_under_an_error(trial: Planned, held: _Round) -> int | None:
+    """Name the canary's stop where an error came after a session that showed one; its session.
+
+    An arm can raise once its session has run, and no record is written: the error alone would
+    name a stop a trial is run once more for. So the session's stream is read first, as a
+    killed session's is: the mark its clearing left of what the stream showed before its
+    redaction, and the stream itself. Only a stream that shows a canary is read so; one that
+    is gone or cannot be read leaves the error as it is. An entry already stopped for a canary,
+    the error having come after its stop was named, is refused for the canary too.
+
+    ``None`` where the error stands as it is.
+    """
+    index, ledger = trial.index, held.ledger
+    last = ledger.last(index, skipping=STANDING)
+    if last is None or last["kind"] != "started":
+        return None
+    session = int(last["session"])
+    if any(line.get("because") == "held_out_seen" for line in ledger.stops(index)):
+        return session
+    place = held.place(index, session)
+    if os.path.lexists(place / HARNESS / "raw.json"):
+        return None
+    stream = place / PLACE / "session" / "stdout.jsonl"
+    try:
+        seen = held_out_seen(stream, tuple(trial.config.held_out_canaries))
+    except Exception:  # noqa: BLE001 - a stream that cannot be read leaves the error as it is
+        return None
+    if seen is not True:
+        return None
+    _name_the_canary(trial, held, session)
+    return session
+
+
+def _marked_under_an_error(trial: Planned, held: _Round, session: int) -> BaselineError:
+    """Make the mark of a session an error left that showed a canary; the canary's refusal.
+
+    Made as each later start makes it (:func:`_marked_again`): over the record that lies with
+    the trial, or the round's own where the arm wrote none. The trial is left where it ran
+    with its record of work, as an error leaves it.
+    """
+    return _showed_a_canary(trial.index, _marked_again(trial, held))
 
 
 def _halted_under_an_error(trial: Planned, held: _Round, exc: Exception) -> BaselineError | None:
@@ -2960,6 +3010,12 @@ def _killed(
     the survey its own check after a stop would have taken (:func:`_left_halted`): neither
     session is run again.
 
+    A canary's stop is named as soon as the stream is read: before the streams are removed and
+    before the ``killed`` line. The round then writes the register's line of it itself, over a
+    record of its own, since the session left none (:func:`_write_what_showed`), and the trial
+    is moved with its record of work kept, whatever tier it is on: nothing starts on the store
+    until a person has looked.
+
     Raises:
         BaselineError: the place could not be cleared or moved (``left_session_not_cleared``,
             ``move``), its stream showed a held-out canary (``held_out_seen``), or its sentinel
@@ -2997,6 +3053,11 @@ def _killed(
             ) from None
         if left["stream"]:
             seen = held_out_seen(stream, tuple(trial.config.held_out_canaries))
+        if seen:
+            # Before its streams are removed and before the ``killed`` line: a kill of this
+            # resume after either must leave an entry that is stopped, never one that reads
+            # as a move a kill cut short, whose stream no longer shows what it showed.
+            _name_the_canary(trial, held, session)
         # Its hook log is kept by the clearing: what its sentinel's withheld-file check found.
         # And where it ran, the survey no check after a stop took for it, before its place is
         # moved: a second name made after its last hook is found by no line of its log.
@@ -3017,8 +3078,13 @@ def _killed(
         {"kind": "killed", "index": index, "session": session, "left": left, "held_out_seen": seen}
     )
     if seen:
-        ledger.add(
-            {"kind": "stopped", "index": index, "session": session, "because": "held_out_seen"}
+        # Its stop is named; now its mark. A session a kill left wrote no record, so the round
+        # writes what the register reads of one, and the register's own scan records it.
+        shown = _mark_what_showed(
+            trial, held, session, {"held_out_seen": True}, place / HARNESS, written_for=trial
+        )
+        raise _moved_under_its_canary(
+            trial, held, session, place, held.working(index, session), shown
         )
     halt: BaselineError | None = None
     if stands and left["place"]:
@@ -3027,14 +3093,6 @@ def _killed(
         _move_or_stop(trial, held, session, place, held.working(index, session))
     else:
         held.working(index, session).unlink(missing_ok=True)
-    if seen:
-        msg = (
-            "a session a kill left showed a held-out canary in its stream; the round stops, as "
-            "every exposure stops it"
-        )
-        raise BaselineError(
-            msg, entry=str(index), refused_because="held_out_seen", session_started="true"
-        )
     if stands:
         raise halt or _halted_on_the_withheld_check(index)
 
@@ -3096,7 +3154,9 @@ def _halted_on_the_withheld_check(
     return exc
 
 
-def _marked_in_the_register(held: _Round, harness: Path) -> _Shown:
+def _marked_in_the_register(
+    held: _Round, harness: Path, written_for: Planned | None = None
+) -> _Shown:
     """Record in the register what a halted session's record says of a canary; whether it did.
 
     The register marks a version from a raw record by scanning the record where it lies, afresh
@@ -3107,10 +3167,17 @@ def _marked_in_the_register(held: _Round, harness: Path) -> _Shown:
     ended). A register that refuses the line, or a scan that fails in any other way, never
     costs the halt: what went wrong is carried, and the trial's kept record marks the version
     for as long as it lies beneath the withheld root.
+
+    ``written_for``: the trial of a session that left no record of the arm's (a kill, an error)
+    and showed a canary. The round then writes the record the scan reads
+    (:func:`_write_what_showed`) where none lies, inside the same boundary: a record that cannot
+    be written is a mark that failed.
     """
     from physgate.evaluation.tiers import exposure
 
     try:
+        if written_for is not None and not os.path.lexists(harness / "raw.json"):
+            _write_what_showed(written_for, harness)
         report = exposure.scan_exposures(held.store, held.role, (harness,))
     except PerRoleError as exc:
         return _Shown(str(exc.context.get("refused_because", type(exc).__name__)))
@@ -3125,7 +3192,12 @@ NOT_MARKED = "version_not_marked"
 
 
 def _mark_what_showed(
-    trial: Planned, held: _Round, session: int, record: Mapping[str, Any], harness: Path
+    trial: Planned,
+    held: _Round,
+    session: int,
+    record: Mapping[str, Any],
+    harness: Path,
+    written_for: Planned | None = None,
 ) -> _Shown | None:
     """Write a halted session's canary to the register, once its stop is named; what came of it.
 
@@ -3137,34 +3209,191 @@ def _mark_what_showed(
     seen = record.get("held_out_seen", True)
     if seen is False:
         return None
-    shown = _marked_in_the_register(held, harness)
+    shown = _marked_in_the_register(held, harness, written_for)
     if seen is None:
         return None
+    if shown.refused is not None:
+        _name_not_marked(trial, held, session, shown.refused)
+    return shown
+
+
+def _name_not_marked(trial: Planned, held: _Round, session: int, why: str) -> None:
+    """Name on the ledger, once, that the register took no line of the entry's canary."""
     stops = [str(line.get("because")) for line in held.ledger.stops(trial.index)]
-    if shown.refused is not None and NOT_MARKED not in stops:
+    if NOT_MARKED not in stops:
         held.ledger.add(
             {
                 "kind": "stopped",
                 "index": trial.index,
                 "session": session,
                 "because": NOT_MARKED,
-                "why": shown.refused,
+                "why": why,
             }
         )
-    return shown
 
 
-def _marked_again(trial: Planned, held: _Round) -> None:
-    """Make a halted entry's mark again where its round is started again; nothing else.
+#: The round's own record of a session that left none of the arm's and showed a canary, as it
+#: is written while it is not whole.
+PART = ".raw.json.part"
+
+
+def _write_what_showed(trial: Planned, harness: Path) -> None:
+    """Write, for a session that left no record, what the register reads of one that showed.
+
+    That a held-out canary showed, and the harness run's held-out digests, which name the
+    versions it exposes, as the raw arm's own record holds them: nothing of the task, the
+    canary or a path. Beside the trial's other harness files, under the record's name, since
+    the register's scan reads a record by that name and nothing else; written apart and
+    renamed, so no start reads half of it. Only ever where no record lies: the stop is named
+    first, so no resume takes it for the record of a session that ended.
+
+    Raises:
+        OSError: it could not be written.
+    """
+    record = {
+        "held_out_seen": True,
+        "held_out_sha256": list(trial.config.held_out_sha256),
+        "end": "killed",
+        "written_by": "round",
+    }
+    if os.path.islink(harness):
+        raise NotADirectoryError(str(harness))
+    with contextlib.suppress(FileExistsError):
+        os.mkdir(harness, 0o700)
+    part = harness / PART
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(part)
+    write_new(part, canonical_json(record))
+    os.replace(part, harness / "raw.json")
+
+
+def _says_a_canary_showed(record: Mapping[str, Any]) -> bool:
+    """Whether a session's record says a held-out canary showed, or cannot say none did.
+
+    As the register reads a record: only one that says none showed (``False``), or that none
+    was looked for (``None``), is not one that showed. A record with no such field, or holding
+    anything else there, cannot say.
+    """
+    seen = record.get("held_out_seen", True)
+    return seen is not False and seen is not None
+
+
+def _name_the_canary(trial: Planned, held: _Round, session: int) -> None:
+    """Name on the ledger the stop of an entry whose session showed a held-out canary.
+
+    Once: an entry under it is refused before anything of its session is read again.
+    """
+    held.ledger.add(
+        {"kind": "stopped", "index": trial.index, "session": session, "because": "held_out_seen"}
+    )
+
+
+def _showed_a_canary(
+    index: int, shown: _Shown | None, after_move: str | None = None
+) -> BaselineError:
+    """The refusal of a round whose raw session showed a held-out canary in its stream.
+
+    Whatever tier its trial is on: the canary is held-out material of the version, and a
+    session that showed it has seen it. ``shown``: whether the round wrote that to the register;
+    ``after_move``: what the trial's move, or the check after it, refused for besides.
+    """
+    msg = (
+        "a raw session showed a held-out canary in its stream: it has seen held-out material, "
+        "whatever tier its trial is on; the round stops, as every exposure stops it, and the "
+        "trial is never run once more. Nothing starts on the store until a person has looked: "
+        "then only the trial's record of work is removed; the trial itself is kept where it "
+        "lies, and one still in the store's work root is removed last, once looked at"
+    )
+    exc = BaselineError(
+        msg, entry=str(index), refused_because="held_out_seen", session_started="true"
+    )
+    if after_move is not None:
+        exc.context["after_move"] = after_move
+    refused = "no_record" if shown is None else shown.refused
+    exc.context["version_marked"] = str(refused is None).lower()
+    if refused is None:
+        said = (
+            "; the round has recorded that in the register: the version is marked exposed "
+            "whatever is removed"
+        )
+    else:
+        exc.context["mark_refused"] = refused
+        said = (
+            f"; the round's line of it did not reach the register ({refused}): each later "
+            "start of the round makes it again, and until one has, `tiers mark-exposed` "
+            "records the version by hand before anything of the trial is removed"
+        )
+    exc.args = (msg + said,)
+    return exc
+
+
+def _moved_under_its_canary(
+    trial: Planned,
+    held: _Round,
+    session: int,
+    trial_dir: Path,
+    working: Path,
+    shown: _Shown | None,
+) -> BaselineError:
+    """Move the trial of a session that showed a canary, its record of work kept; the refusal.
+
+    As a halted session's (:func:`_moved_with_its_record`): the record of work stays however
+    the move and the check after it read, so nothing starts on the store until a person has
+    looked, and what the move refused for is carried beside the stop the round names.
+    """
+    try:
+        _move_or_stop(trial, held, session, trial_dir, working, keep=True)
+    except BaselineError as exc:
+        moved = str(exc.context.get("refused_because"))
+        return _showed_a_canary(trial.index, shown, after_move=moved)
+    return _showed_a_canary(trial.index, shown)
+
+
+def _register_holds_the_mark(trial: Planned, held: _Round) -> bool:
+    """Whether the register itself holds a line for every version the trial's run names.
+
+    Asked only where nothing of the trial is left to scan: by the run's held-out digests, as
+    the register names versions from a record (every version of the role where they name
+    none). A register that cannot be read holds nothing that can be relied on.
+    """
+    from physgate.evaluation.tiers import exposure
+
+    try:
+        known = exposure.versions(held.store, held.role)
+        marked = {
+            line.version
+            for line in exposure.register_lines(held.store, held.role)
+            if line.kind == "exposure"
+        }
+    except Exception:  # noqa: BLE001 - whatever fails, the mark is not known to be there
+        return False
+    digests = set(trial.config.held_out_sha256)
+    named = {
+        version
+        for version, manifest in known.items()
+        if manifest.held_out.sha256 in digests or manifest.validation.sha256 in digests
+    }
+    return (named or set(known)) <= marked
+
+
+def _marked_again(trial: Planned, held: _Round) -> _Shown | None:
+    """Make a stopped entry's mark again where its round is started again; what came of it.
 
     The stop is named before the mark is written, so a kill between the two leaves an entry
     that is stopped and a canary the register may hold no line of. Each later start of the
     round reads the session's record where it lies (in the work root, or where a moved trial
     is kept) and makes the same scan: the register holds one line for a record and a version,
     however often it is asked.
+
+    Where the ledger says a canary showed (``held_out_seen``), the mark is owed whatever lies
+    with the trial: a record that cannot be read is scanned as it lies, a session that left no
+    record is given the round's own, and a trial that is gone with no line in the register is
+    named as a mark that was not made. ``None`` where nothing was owed.
     """
     session = held.ledger.sessions(trial.index)
-    for directory in (held.place(trial.index, session), held.kept(trial, session)):
+    showed = any(line.get("because") == "held_out_seen" for line in held.ledger.stops(trial.index))
+    places = (held.place(trial.index, session), held.kept(trial, session))
+    for directory in places:
         harness = directory / HARNESS
         if not os.path.lexists(harness / "raw.json"):
             continue
@@ -3172,8 +3401,24 @@ def _marked_again(trial: Planned, held: _Round) -> None:
             record = read_record(harness)
         except (OSError, PerRoleError, ValueError):
             continue
-        _mark_what_showed(trial, held, session, record, harness)
-        return
+        return _mark_what_showed(trial, held, session, record, harness)
+    if not showed:
+        return None
+    # Stopped for a canary, and no record that reads lies with the trial. A session that left
+    # none of the arm's (a kill, an error), whose stop was named and whose record the round
+    # had yet to write: written now where the trial lies, and scanned. A record that is there
+    # and cannot be read is never written over: the scan is made over it as it lies, and a
+    # record the register cannot read either is a mark that failed, and is named.
+    for directory in places:
+        if os.path.isdir(directory) and not os.path.islink(directory):
+            return _mark_what_showed(
+                trial, held, session, {"held_out_seen": True}, directory / HARNESS, trial
+            )
+    # Nothing of the trial is left to scan: the mark is owed unless the register holds it.
+    if _register_holds_the_mark(trial, held):
+        return _Shown(None)
+    _name_not_marked(trial, held, session, "trial_gone")
+    return _Shown("trial_gone")
 
 
 def _moved_with_its_record(
@@ -3523,6 +3768,14 @@ def _after_session(
         )
         shown = _mark_what_showed(trial, held, session, record, harness)
         raise _moved_with_its_record(trial, held, session, trial_dir, working, shown)
+    if _says_a_canary_showed(record):
+        # Whatever tier the trial is on, and before anything else is read of the session: no
+        # wait, no once more, no score, no line. The stop first, then the register's line of
+        # it, written by the round: a visible trial lies where no scan reads, and a protected
+        # one's mark must not go with the trial a person is asked to look at.
+        _name_the_canary(trial, held, session)
+        shown = _mark_what_showed(trial, held, session, record, harness)
+        raise _moved_under_its_canary(trial, held, session, trial_dir, working, shown)
     end, limit = machine_end(record, stream, task)
     step = next_step(end, ledger.once_more_spent(index))
     spent = {"index": index, "session": session, "tokens": int(record.get("tokens", 0))}
