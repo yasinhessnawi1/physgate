@@ -1,0 +1,11 @@
+{
+  "component": "electrical.battery_pack",
+  "drawings": [],
+  "kind": "component close-out",
+  "netlists": [],
+  "notes": [
+    "The battery pack is made by the person; its order is not stated."
+  ],
+  "schema": 1,
+  "steps": null
+}
