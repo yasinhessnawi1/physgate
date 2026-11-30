@@ -1,0 +1,549 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/orchestrator/merged_values.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py",
+   "tests/unit/orchestrator/test_the_dispatcher_has_a_session_read_a_merged_interface_in_place_of_its_worktree_s_older_copy.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_order_says_nothing_of_what_merged",
+  "file": "src/physgate/orchestrator/loop.py",
+  "old": "            repair_instruction=merged_values.ordered(instruction, reads.lines),",
+  "new": "            repair_instruction=instruction,",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "no_merged_interface_is_handed_to_the_session",
+  "file": "src/physgate/orchestrator/loop.py",
+  "old": "            merged_interfaces=reads.merged,",
+  "new": "            merged_interfaces=(),",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "every_module_is_read_as_a_reader",
+  "file": "src/physgate/orchestrator/merged_values.py",
+  "old": "            if pair.consumer.subtask_id == subtask_id\n",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "an_interface_fixed_at_decomposition_is_read_as_one_that_follows",
+  "file": "src/physgate/orchestrator/merged_values.py",
+  "old": "            if interface in followable.payload_sha256\n",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_merged_revision_is_never_found",
+  "file": "src/physgate/orchestrator/merged_values.py",
+  "old": "            found = followed.get((event.subtask_id, event.attempt), found)",
+  "new": "            found = found",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_checked_revision_is_taken_before_its_merge",
+  "file": "src/physgate/orchestrator/merged_values.py",
+  "old": "                if entry.interface == interface:\n                    followed[(event.subtask_id, event.attempt)] = entry",
+  "new": "                if entry.interface == interface:\n                    followed[(event.subtask_id, event.attempt)] = found = entry",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "merged_before_a_line_reads_the_whole_record",
+  "file": "src/physgate/orchestrator/merged_values.py",
+  "old": "        if before is not None and event.seq >= before:",
+  "new": "        if False and before is not None and event.seq >= before:",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_producer_that_merged_the_estimate_is_still_called_unmerged",
+  "file": "src/physgate/orchestrator/merged_values.py",
+  "old": "            if not _has_merged(events, producer):",
+  "new": "            if True:",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_difference_is_told_whatever_the_module_started_from",
+  "file": "src/physgate/orchestrator/merged_values.py",
+  "old": "        if _merged_before(events, interface, started) is None:",
+  "new": "        if True:",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_merged_copy_is_handed_over_whatever_the_worktree_holds",
+  "file": "src/physgate/orchestrator/merged_values.py",
+  "old": "        if _merged_before(events, interface, cut) is None:",
+  "new": "        if True:",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_reopened_worktree_is_read_as_the_first_one",
+  "file": "src/physgate/orchestrator/merged_values.py",
+  "old": "    return max(reopened, default=1)",
+  "new": "    return 1",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_lines_replace_the_order_they_follow",
+  "file": "src/physgate/orchestrator/merged_values.py",
+  "old": "    return block if instruction is None else f\"{instruction}\\n\\n{block}\"",
+  "new": "    return block",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_estimate_and_the_merged_value_change_places",
+  "file": "src/physgate/orchestrator/merged_values.py",
+  "old": "        f\"plan's estimate {_measure(old)}; merged since as {_measure(new)}.\"",
+  "new": "        f\"plan's estimate {_measure(new)}; merged since as {_measure(old)}.\"",
+  "tests": [
+   "tests/unit/orchestrator/test_a_later_attempt_of_a_reader_is_issued_the_merged_interface_values_and_its_order_says_so.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/ui_rig.py",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/arbitration_runs.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/merged_values_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/sign_off_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+   "tests/unit/orchestrator/test_a_choice_on_a_failed_contract_reopens_the_other_module.py",
+   "tests/unit/orchestrator/test_a_failed_contract_is_ruled_by_clause_and_goes_to_a_person_as_one_item.py",
+   "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+   "tests/unit/orchestrator/test_a_person_chooses_a_position_only_on_an_arbitration_item.py",
+   "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_review_with_no_verdict_goes_to_a_person_without_spending_an_attempt.py",
+   "tests/unit/orchestrator/test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_the_gate.py",
+   "tests/unit/orchestrator/test_every_merge_path_git_call_is_pinned_or_in_the_store.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_worktree_s_older_copy_stays_required_reading",
+  "file": "src/physgate/orchestrator/dispatch.py",
+  "old": "            for arg in (\"--reading\", str(as_merged.get(path.as_posix(), worktree / path)))",
+  "new": "            for arg in (\"--reading\", str(worktree / path))",
+  "tests": [
+   "tests/unit/orchestrator/test_the_dispatcher_has_a_session_read_a_merged_interface_in_place_of_its_worktree_s_older_copy.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "an_interface_the_run_issued_no_contract_for_is_written",
+  "file": "src/physgate/orchestrator/dispatch.py",
+  "old": "            if relative not in contracts or relative in held:",
+  "new": "            if relative in held:",
+  "tests": [
+   "tests/unit/orchestrator/test_the_dispatcher_has_a_session_read_a_merged_interface_in_place_of_its_worktree_s_older_copy.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "an_interface_named_twice_is_written",
+  "file": "src/physgate/orchestrator/dispatch.py",
+  "old": "            if relative not in contracts or relative in held:",
+  "new": "            if relative not in contracts:",
+  "tests": [
+   "tests/unit/orchestrator/test_the_dispatcher_has_a_session_read_a_merged_interface_in_place_of_its_worktree_s_older_copy.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_contract_is_written_whatever_its_digest",
+  "file": "src/physgate/orchestrator/dispatch.py",
+  "old": "                msg = \"the merged interface handed to the session is not the one the run recorded\"\n                raise InvocationError(msg, subtask_id=request.subtask_id, path=relative)",
+  "new": "                pass",
+  "tests": [
+   "tests/unit/orchestrator/test_the_dispatcher_has_a_session_read_a_merged_interface_in_place_of_its_worktree_s_older_copy.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_merged_interface_is_written_over_a_file_that_is_there",
+  "file": "src/physgate/orchestrator/dispatch.py",
+  "old": "            path = merged_interfaces_dir(sdir) / PurePosixPath(relative).name\n            path.parent.mkdir(parents=True, exist_ok=True)\n            with path.open(\"xb\") as handle:",
+  "new": "            path = merged_interfaces_dir(sdir) / PurePosixPath(relative).name\n            path.parent.mkdir(parents=True, exist_ok=True)\n            with path.open(\"wb\") as handle:",
+  "tests": [
+   "tests/unit/orchestrator/test_the_dispatcher_has_a_session_read_a_merged_interface_in_place_of_its_worktree_s_older_copy.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_file_written_is_not_read_back",
+  "file": "src/physgate/orchestrator/dispatch.py",
+  "old": "                msg = \"the merged interface written for the session is not the one handed to it\"\n                raise InvocationError(msg, subtask_id=request.subtask_id, path=str(path))",
+  "new": "                pass",
+  "tests": [
+   "tests/unit/orchestrator/test_the_dispatcher_has_a_session_read_a_merged_interface_in_place_of_its_worktree_s_older_copy.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_prompt_says_nothing_of_the_merged_interface",
+  "file": "src/physgate/orchestrator/dispatch.py",
+  "old": "    if merged is not None and request.merged_interfaces:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/orchestrator/test_the_dispatcher_has_a_session_read_a_merged_interface_in_place_of_its_worktree_s_older_copy.py"
+  ],
+  "data": [
+   "tests/harness_pin.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ }
+]
