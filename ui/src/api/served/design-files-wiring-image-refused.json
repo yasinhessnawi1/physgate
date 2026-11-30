@@ -2,8 +2,12 @@
   "circuits": [
     {
       "image": {
-        "file": "exports/sensor_wiring.svg",
-        "reason": "the image is not a plain drawing, so it is not served: it holds the element script, which no plain drawing is made of",
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "file": "schematics/modules/sensor-wiring/sensor_wiring.svg",
+        "kicad_version": "10.0.8",
+        "reason": "the picture is more than a plain drawing, so it is not served: it holds the element script, which no plain drawing is made of",
+        "record": "schematics/modules/sensor-wiring/sensor_wiring.picture.json",
+        "sha256": "40f7c377a0fe97aac298426e59e8d149bd771de6398e80d0ce2877ec999a4a9c",
         "state": "refused"
       },
       "name": "sensor_wiring",

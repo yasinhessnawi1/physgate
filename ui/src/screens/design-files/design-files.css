@@ -172,9 +172,8 @@
   color: var(--color-text-2);
 }
 
-/* An exported image is one dark ink on no ground, so the frame gives it the surface, and the dark
-   theme inverts the image so the ink reads on the dark surface too. Nothing of the file is
-   changed; only how it is shown. */
+/* A schematic's picture is KiCad's own sheet: its paper and its colours are in the file, so it is
+   shown as it is in both themes, inside a frame. Nothing of the file is changed. */
 .pg-design-sheet {
   margin: 0;
   padding: var(--space-3);
@@ -191,6 +190,7 @@
   height: auto;
 }
 
-:root[data-theme="dark"] .pg-design-sheet-image {
-  filter: invert(1);
+.pg-design-sheet-caption {
+  margin-top: var(--space-2);
+  color: var(--color-text-2);
 }

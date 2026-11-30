@@ -56,8 +56,15 @@ export const DESIGN_FILES_COPY = {
   noDrawing: "No drawing of this part has been made.",
   schematicOf: (name: string) => `Schematic ${name}`,
   noImage: "The schematic is in the module as a KiCad file; no image was exported.",
-  imageRefused: "The exported image is not shown",
-  imageAlt: (name: string) => `The schematic ${name}, as the image the module exported`,
+  imageRefused: "The picture of the schematic is not shown",
+  imageChanged: "Changed since recorded: the picture is not shown",
+  imageAlt: (name: string) => `The schematic ${name}, as KiCad drew it after the run`,
+  pictureMade: (version: string) =>
+    `Picture made after the run from the committed schematic, by KiCad ${version}.`,
+  pictureNotOfTheRun:
+    "The run did not make this picture and nothing in the run was checked against it.",
+  pictureCommit: "Made from the schematic at commit",
+  pictureFile: "Picture",
   schematicFile: "Schematic file",
   rulesTitle: "Rules check",
   rulesNone: "The module holds no rules-check report for this schematic.",

@@ -1036,12 +1036,16 @@ def test_a_picture_whose_bytes_are_not_the_ones_its_record_names_is_said_to_be_c
     assert status == 422 and b"#840001" not in body
 
 
+@pytest.mark.parametrize("how", ["grown", "of the same size"])
 def test_a_picture_of_a_schematic_that_changed_since_is_said_to_be_changed_and_not_shown(
-    modules: dict[str, Planted], live: Live
+    modules: dict[str, Planted], live: Live, how: str
 ) -> None:
     write_picture(modules[WIRING])
     source = modules[WIRING].folder / f"{CIRCUIT}.kicad_sch"
-    source.write_bytes(source.read_bytes() + b"\n")
+    held = source.read_bytes()
+    changed = held + b"\n" if how == "grown" else held.replace(b"SENSOR_OUT", b"SENSOR_IN_")
+    assert changed != held and (len(changed) == len(held)) == (how != "grown")
+    source.write_bytes(changed)
     (circuit,) = _module(live, modules[WIRING])["circuits"]
     assert circuit["image"]["state"] == "changed"
     assert "not the one this picture was made from" in circuit["image"]["reason"]

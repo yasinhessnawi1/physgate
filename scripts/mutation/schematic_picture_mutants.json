@@ -1,0 +1,784 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "the_file_in_the_merged_work_is_not_compared_with_its_commit",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "    if _as_it_lies(one.path) != held:",
+  "new": "    if _as_it_lies(one.path) == b\"\":",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_run_being_driven_is_pictured",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "    if driving is True:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "any_folder_inside_the_run_is_written_into",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "    if real != own and (real == run_dir or run_dir in real.parents):",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_pictures_folder_that_is_a_link_is_written_through",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "    if out.is_symlink():",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "another_run_s_directory_is_written_into",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "    if real != own and any((real / name).exists() for name in (EVENTS, \"run.json\")):",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_link_at_a_picture_s_name_is_replaced",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "    if path.is_symlink() or (path.exists() and not path.is_file()):",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_linked_folder_on_the_way_is_entered",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "        if here.is_symlink() or (here.exists() and not here.is_dir()):",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_commit_that_is_no_object_name_is_asked_of_git",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "        and _COMMIT.fullmatch(commits[subtask]) is not None",
+  "new": "        and True",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_module_directory_that_climbs_is_a_module",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "        and _MODULE_DIR.fullmatch(module) is not None",
+  "new": "        and True",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_linked_module_folder_is_listed",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "        if here.is_symlink() or not here.is_dir():\n            return None",
+  "new": "        if not here.is_dir():\n            return None",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_linked_schematic_is_read",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "        if path.is_symlink() or not path.is_file():\n            msg = \"the schematic in the merged work is a link or no file\"",
+  "new": "        if not path.is_file():\n            msg = \"the schematic in the merged work is a link or no file\"",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "the_screen_s_rule_is_not_asked_before_writing",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "    refusal = svg_refusal(picture)\n    if refusal is not None:",
+  "new": "    refusal = None\n    if refusal is not None:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "an_unchanged_picture_is_written_again",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "    if before == (picture, record):",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_run_with_no_schematic_passes",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "    return EXIT_MADE if outcome.lines and made else EXIT_NOT_ALL",
+  "new": "    return EXIT_MADE if made else EXIT_NOT_ALL",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_schematic_not_pictured_still_passes",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "    made = all(line.change != \"not pictured\" for line in outcome.lines)",
+  "new": "    made = True",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_last_line_cut_mid_write_is_read",
+  "file": "src/physgate/build/schematics/run.py",
+  "old": "enumerate(raw[: raw.rfind(b\"\\n\") + 1].splitlines(), start=1)",
+  "new": "enumerate(raw.splitlines(), start=1)",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "the_time_of_export_is_left_in_the_title",
+  "file": "src/physgate/build/schematics/record.py",
+  "old": "    return body[:start] + FIXED_DATE.encode(\"ascii\") + body[end:]",
+  "new": "    return body",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "an_opening_that_is_not_kicad_s_is_replaced",
+  "file": "src/physgate/build/schematics/record.py",
+  "old": "    if not raw.startswith(KICAD_OPENING):",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_second_title_is_let_through",
+  "file": "src/physgate/build/schematics/record.py",
+  "old": "    if len(titles) != 1 or titles[0].group(1) != name.encode(\"utf-8\"):",
+  "new": "    if len(titles) < 1 or titles[0].group(1) != name.encode(\"utf-8\"):",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_title_of_another_file_is_let_through",
+  "file": "src/physgate/build/schematics/record.py",
+  "old": "    if len(titles) != 1 or titles[0].group(1) != name.encode(\"utf-8\"):",
+  "new": "    if len(titles) != 1:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "the_record_may_hold_more_than_it_names",
+  "file": "src/physgate/build/schematics/record.py",
+  "old": "    model_config = ConfigDict(frozen=True, extra=\"forbid\", strict=True, allow_inf_nan=False)",
+  "new": "    model_config = ConfigDict(frozen=True, extra=\"ignore\", strict=True, allow_inf_nan=False)",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "the_record_s_changes_are_whatever_is_written",
+  "file": "src/physgate/build/schematics/record.py",
+  "old": "        if changes != CHANGES:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_record_past_the_bound_is_parsed",
+  "file": "src/physgate/build/schematics/record.py",
+  "old": "    if len(data) > MAX_RECORD_BYTES:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_program_that_leads_out_of_the_root_is_run",
+  "file": "src/physgate/build/schematics/kicad.py",
+  "old": "    if not (_inside(program, real) and os.path.isfile(program) and os.access(program, os.X_OK)):",
+  "new": "    if not (os.path.isfile(program) and os.access(program, os.X_OK)):",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "an_answer_that_is_no_version_is_taken",
+  "file": "src/physgate/build/schematics/kicad.py",
+  "old": "    if not lines or _VERSION.fullmatch(lines[-1].strip()) is None:",
+  "new": "    if not lines:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "more_than_the_one_picture_is_a_picture",
+  "file": "src/physgate/build/schematics/kicad.py",
+  "old": "        if left != [expected]:",
+  "new": "        if expected not in left:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_picture_past_the_bound_is_kept",
+  "file": "src/physgate/build/schematics/kicad.py",
+  "old": "    if len(data) > MAX_PICTURE_BYTES:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_program_that_ended_with_an_error_made_a_picture",
+  "file": "src/physgate/build/schematics/kicad.py",
+  "old": "        if code != 0:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_program_out_of_time_made_a_picture",
+  "file": "src/physgate/build/schematics/kicad.py",
+  "old": "        if code is None:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "the_runner_is_given_no_places_to_withhold",
+  "file": "src/physgate/build/schematics/kicad.py",
+  "old": "withheld=tuple)",
+  "new": "withheld=None)",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_loader_s_variable_is_set_from_the_root_s_file",
+  "file": "src/physgate/build/schematics/kicad.py",
+  "old": "            or name.startswith(REFUSED_PREFIXES)",
+  "new": "            or False",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_link_whose_target_leaves_the_root_is_made",
+  "file": "src/physgate/build/schematics/kicad.py",
+  "old": "        if str(link.parent) not in made or not (_inside(target, root) and os.path.exists(target)):",
+  "new": "        if str(link.parent) not in made or not os.path.exists(target):",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ },
+ {
+  "name": "a_link_outside_the_folders_the_file_makes_is_made",
+  "file": "src/physgate/build/schematics/kicad.py",
+  "old": "        if str(link.parent) not in made or not (_inside(target, root) and os.path.exists(target)):",
+  "new": "        if not (_inside(target, root) and os.path.exists(target)):",
+  "tests": [
+   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
+   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
+   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
+   "tests/unit/schematics/schematic_helpers.py"
+  ],
+  "data": [
+   "tests/fixtures/queue_sentences.json",
+   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
+   "tests/unit/schematics/fixtures/drawn_items.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
+ }
+]

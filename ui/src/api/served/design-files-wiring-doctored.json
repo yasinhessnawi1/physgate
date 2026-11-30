@@ -2,8 +2,12 @@
   "circuits": [
     {
       "image": {
-        "file": "exports/sensor_wiring.svg",
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "file": "schematics/modules/sensor-wiring/sensor_wiring.svg",
+        "kicad_version": "10.0.8",
         "reason": null,
+        "record": "schematics/modules/sensor-wiring/sensor_wiring.picture.json",
+        "sha256": "df5dd134a1cdbbbb85b2edf9f85c0eea76ed22913d317a7269d0419243548a0f",
         "state": "served"
       },
       "name": "sensor_wiring",
