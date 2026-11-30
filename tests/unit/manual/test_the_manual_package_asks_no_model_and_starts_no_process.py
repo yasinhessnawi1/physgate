@@ -51,6 +51,13 @@ HARNESS_ALLOWED = (
     "physgate.orchestrator.plan",
     "physgate.orchestrator.replay",
 )
+#: The orchestrator's modules that spawn a session, make the run's model call or drive the loop.
+SPAWNING = (
+    "physgate.orchestrator.dispatch",
+    "physgate.orchestrator.decompose",
+    "physgate.orchestrator.loop",
+    "physgate.orchestrator.cli",
+)
 OS_PROCESS = ("system", "popen", "fork", "forkpty", "posix_spawn", "posix_spawnp")
 OS_PROCESS_PREFIXES = ("exec", "spawn")
 
@@ -107,11 +114,16 @@ def test_of_the_harness_only_the_readers_of_a_run_s_records_are_imported() -> No
         assert all(name.startswith(HARNESS_ALLOWED) for name in harness), (path.name, harness)
 
 
-def test_importing_the_package_loads_no_model_client() -> None:
+def test_importing_the_package_loads_no_module_that_spawns_a_session_or_calls_a_model() -> None:
+    # Neither model client is installed in the default environment, so the first half holds
+    # only where one is; the import rule above is what keeps the package from naming one. The
+    # second half holds everywhere: the orchestrator's readers come without the modules that
+    # dispatch a session, make the run's one model call or drive the loop.
     probe = (
         "import sys, physgate.build.manual.cli\n"
-        "print(sorted(m for m in sys.modules if m.split('.')[0] in ('anthropic', 'openai')))\n"
-    )
+        "print(sorted(m for m in sys.modules if m.split('.')[0] in ('anthropic', 'openai')\n"
+        "    or m in SPAWNING))\n"
+    ).replace("SPAWNING", repr(SPAWNING))
     done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "[]"
 

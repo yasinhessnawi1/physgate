@@ -40,7 +40,7 @@ def test_neither_file_names_a_path_a_machine_or_a_time_of_its_own(
     files = _assembled(copy, tmp_path / "out", capsys)
     for name, data in files.items():
         written = data.decode("utf-8")
-        for own in (str(tmp_path), str(Path.home()), str(FIXTURE), platform.node()):
+        for own in filter(None, (str(tmp_path), str(Path.home()), str(FIXTURE), platform.node())):
             assert own not in written, (name, own)
     record = json.loads(files["manual.inputs.json"])
     assert set(record) == {"generator", "inputs", "kind", "manual", "schema", "statement"}

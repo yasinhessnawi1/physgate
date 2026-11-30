@@ -35,11 +35,18 @@ DECISIONS = {
 NOT_CHECKED = "not checked: only a part to buy is checked against the price sheet"
 #: Markdown's punctuation that a record's text must not use as markup.
 _MARKUP = re.compile(r"([\\`*_{}\[\]<>()#+!|~&])")
+#: A line break, a separator or another control character: none may reach the document from a
+#: record, or a text could end its line and start a heading or a row of its own.
+_BREAK = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 
 def text(value: str) -> str:
-    """``value`` as inline text: every markup character escaped, so it is shown as written."""
-    return _MARKUP.sub(r"\\\1", value)
+    """``value`` as inline text on one line, shown as written and never as markup.
+
+    Each line break or other control character becomes a space, and every markup character is
+    escaped.
+    """
+    return _MARKUP.sub(r"\\\1", _BREAK.sub(" ", value))
 
 
 def _row(*cells: str) -> str:

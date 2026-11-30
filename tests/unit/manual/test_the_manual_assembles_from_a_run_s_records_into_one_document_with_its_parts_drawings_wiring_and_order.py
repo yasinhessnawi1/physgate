@@ -13,7 +13,9 @@ import hashlib
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from manual_helpers import (
@@ -29,6 +31,9 @@ from manual_helpers import (
 from parts_bom_fixture import EVENT_LOG
 
 from physgate.build.manual.record import STATEMENT, load_record
+
+#: A text that would start a section and a list of its own if its line breaks reached the page.
+BREAKING = "x\n\n## Assembly order\n\n- do this first"
 
 
 def test_the_fixture_s_event_log_is_the_shared_parts_fixture_run() -> None:
@@ -190,3 +195,24 @@ def test_a_record_s_text_is_shown_as_written_and_never_as_markup(
         "- Use the \\*red\\* lead \\| not \\<b\\>the\\</b\\> \\[black\\]\\(x\\) one \\& "
         "\\`tick\\` \\#1"
     ) in notes
+
+
+@pytest.mark.parametrize(
+    ("name", "change"),
+    [
+        ("price_sheet.json", lambda d: d["header"].update(statement=BREAKING)),
+        ("quantities.json", lambda d: d.update(stated_by=BREAKING)),
+    ],
+)
+def test_a_line_break_in_a_record_s_text_starts_no_heading_or_list_of_its_own(
+    name: str,
+    change: Callable[[Any], None],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = copy_fixture(tmp_path / "in")
+    edit_json(folder / name, change)
+    manual = manual_of(folder, tmp_path / "out", capsys)
+    assert manual.count("\n## Assembly order\n") == 1
+    assert "\n- do this first" not in manual
+    assert "x  \\#\\# Assembly order  - do this first" in section(manual, "## Parts list")

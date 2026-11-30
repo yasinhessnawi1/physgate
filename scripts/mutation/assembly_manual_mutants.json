@@ -417,6 +417,30 @@
   ]
  },
  {
+  "name": "a_line_break_in_a_record_reaches_the_page",
+  "file": "src/physgate/build/manual/compose.py",
+  "old": "    return _MARKUP.sub(r\"\\\\\\1\", _BREAK.sub(\" \", value))\n",
+  "new": "    return _MARKUP.sub(r\"\\\\\\1\", value)\n",
+  "tests": [
+   "tests/unit/manual/test_the_manual_assembles_from_a_run_s_records_into_one_document_with_its_parts_drawings_wiring_and_order.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
   "name": "an_output_folder_is_overwritten",
   "file": "src/physgate/build/manual/cli.py",
   "old": "    if out.exists() and (not out.is_dir() or any(out.iterdir())):\n",
