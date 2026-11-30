@@ -1,0 +1,10 @@
+(kicad_sch
+  (version 20250114)
+  (generator "hand_written")
+  (generator_version "1")
+  (uuid "00000000-0000-0000-0000-000000000002")
+  (paper "A4")
+  (lib_symbols)
+  (image (at 150 40) (scale 5) (uuid "00000000-0000-0000-0000-000000009014") (data "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR4nGP4z8DwHxkzkC4AADxAH+HggXe0AAAAAElFTkSuQmCC"))
+  (sheet_instances (path "/" (page "1")))
+)
