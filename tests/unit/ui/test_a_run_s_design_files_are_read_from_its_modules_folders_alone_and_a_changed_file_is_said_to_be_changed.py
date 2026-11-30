@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 from collections.abc import Iterator
@@ -621,6 +622,11 @@ def test_a_module_directory_that_climbs_out_of_the_run_is_never_a_module(
         assert MARKER not in body
         assert [p for p in RECORDER.opened if "/outside/" in p] == []
         assert [p for p in RECORDER.listed if p.endswith("/outside")] == []
+        # The module is dropped where the plan is read, before any folder is looked at.
+        context = context_over(run_dir.parent, ui_root=fake_ui(run_dir.parent.parent / "ui-plan"))
+        kept = [p.subtask for p in design_files._planned(context, run_dir)]  # noqa: SLF001
+        assert kept == [modules[WIRING].subtask], climbing
+        shutil.rmtree(run_dir.parent.parent / "ui-plan")
     assert not design_files._plain_directory("modules/../x")  # noqa: SLF001
     assert design_files._plain_directory("modules/bracket")  # noqa: SLF001
 
@@ -692,6 +698,44 @@ def test_a_link_out_of_the_roots_is_refused_by_the_allowlist_and_never_opened(
     assert listed[0] == 200 and MARKER not in listed[2]
     real = str(target.resolve())
     assert [p for p in RECORDER.opened if str(Path(p).resolve()) == real] == []
+
+
+def test_merged_work_that_is_a_link_out_of_the_roots_is_refused_before_anything_in_it_is_listed(
+    run_dir: Path, modules: dict[str, Planted], live: Live
+) -> None:
+    """The link is refused where the walk meets it: no folder beyond it is even listed."""
+    away = run_dir.parent.parent / "outside" / "merged"
+    away.parent.mkdir(exist_ok=True)
+    merged = run_dir / "worktrees" / "_integration"
+    shutil.move(merged, away)
+    merged.symlink_to(away)
+    with RECORDER.recording():
+        status, _, body = _get(live, f"{BASE}/{modules[BRACKET].subtask}")
+        listed = _json(live, BASE)
+    assert status == 403, body[:200]
+    assert [row["state"] for row in listed["modules"]] == ["refused", "refused"]
+    beyond = (str(merged), str(away), os.path.realpath(away))
+    assert [p for p in RECORDER.listed if p.startswith(beyond)] == []
+    assert [p for p in RECORDER.opened if p.startswith(beyond)] == []
+
+
+def test_a_file_with_a_second_name_outside_the_roots_is_refused_and_never_sent(
+    run_dir: Path, modules: dict[str, Planted], live: Live
+) -> None:
+    """A hard link is no link to look at: only the allowlist's own test tells it, on every file."""
+    target = _outside(run_dir)
+    parts_list = modules[WIRING].folder / "exports" / f"{CIRCUIT}.csv"
+    parts_list.unlink()
+    os.link(target, parts_list)
+    for route in (
+        f"{BASE}/{modules[WIRING].subtask}",
+        f"{BASE}/{modules[WIRING].subtask}/schematic",
+    ):
+        status, _, body = _get(live, route)
+        assert status == 403, (route, body[:200])
+        assert MARKER not in body
+    listed = _get(live, BASE)
+    assert listed[0] == 200 and MARKER not in listed[2]
 
 
 def test_no_answer_names_a_path_of_the_machine(

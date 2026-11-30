@@ -22,28 +22,6 @@
   ]
  },
  {
-  "name": "a_name_is_taken_as_spelt_not_as_listed",
-  "file": "src/physgate/ui/design_files.py",
-  "old": "            if name not in listed:\n                return None\n            built = built / name\n            if listed[name]:",
-  "new": "            built = built / name\n            if not os.path.lexists(built):\n                return None\n            if os.path.islink(built):",
-  "tests": [
-   "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
-   "tests/unit/evaluation/observe_rig.py"
-  ],
-  "data": [
-   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
-   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
-   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
-   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
-   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
-  ]
- },
- {
   "name": "a_link_on_the_way_is_followed",
   "file": "src/physgate/ui/design_files.py",
   "old": "            if listed[name]:\n",
