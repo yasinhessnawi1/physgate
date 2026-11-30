@@ -26,6 +26,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -57,7 +58,7 @@ def _root() -> Path:
     return Path(NAMED_ROOT)
 
 
-def _command(argv: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[str, object]]:
+def _command(argv: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[str, Any]]:
     status = run.main([*argv, "--json"])
     said = capsys.readouterr()
     assert status in (0, 1), said.err
@@ -95,7 +96,7 @@ def test_the_command_writes_the_committed_picture_twice_over_and_the_screen_serv
         assert (elsewhere / MODULE / name).read_bytes() == (made.pictures / name).read_bytes()
     # And in place: nothing changes.
     _, third = _command([str(made.run_dir), "--kicad-root", str(root)], capsys)
-    assert [line["change"] for line in third["schematics"]] == ["unchanged"]  # type: ignore[union-attr, index]
+    assert [line["change"] for line in third["schematics"]] == ["unchanged"]
     # Contained: the root as it was, and the run touched only in its pictures folder.
     assert scan([root]) == before
     assert tree_of(made.run_dir, without="schematics") == untouched
@@ -120,7 +121,7 @@ def test_a_schematic_with_an_embedded_bitmap_is_not_pictured_and_says_why(
     root = _root()
     made = finished_run(tmp_path, (FIXTURES / "with_bitmap.kicad_sch").read_bytes())
     status, told = _command([str(made.run_dir), "--kicad-root", str(root)], capsys)
-    (line,) = told["schematics"]  # type: ignore[misc]
+    (line,) = told["schematics"]
     assert status == 1
     assert line["change"] == "not pictured"
     assert "it holds the element image" in line["reason"]

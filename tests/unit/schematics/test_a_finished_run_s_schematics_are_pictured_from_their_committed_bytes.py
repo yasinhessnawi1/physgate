@@ -482,7 +482,12 @@ def test_the_root_is_taken_from_the_variable_when_no_option_names_it(
 ) -> None:
     asked: list[Path] = []
     monkeypatch.setenv(kicad_module.ROOT_VARIABLE, str(kicad.root))
-    monkeypatch.setattr(run, "found", lambda root: asked.append(root) or kicad)
+
+    def found(root: Path) -> Kicad:
+        asked.append(root)
+        return kicad
+
+    monkeypatch.setattr(run, "found", found)
     monkeypatch.setattr(kicad_module, "default_runner", lambda: StandIn())
     assert run.main([str(made.run_dir)]) == 0
     assert asked == [kicad.root]
