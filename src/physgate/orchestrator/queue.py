@@ -105,6 +105,8 @@ from physgate.state.write_account import WriteAccount
 #: The queue's sources (ARCH-130); a blocked review and one with no verdict are kept apart,
 #: and a subtask the escalation decision sent to a person while it had attempts left is its
 #: own source: no rule forced it there, a backend's answer or its confidence did (ARCH-131).
+#: ``drawing_release`` is the one source no run raises: a command lists a drawing's item after
+#: its run has ended, for the signature a drawing is not released without (ARCH-110).
 QueueSource = Literal[
     "gate_escalation",
     "repair_budget_exhausted",
@@ -116,6 +118,7 @@ QueueSource = Literal[
     "plan_review",
     "parts",
     "sign_off",
+    "drawing_release",
 ]
 
 
@@ -251,6 +254,32 @@ class ItemConsequence(BaseModel):
         return self
 
 
+#: A sha256 in hex, and a geometry hash as a part's record writes it.
+_Sha256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+_GeometryHash = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
+#: A part's name and a file's name beside a drawing, as a drawing's record holds them: plain
+#: tokens, so neither can start a line of an item or read as a path out of its folder.
+_PartName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")]
+_RecordName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")]
+
+
+class DrawingBound(BaseModel):
+    """What a drawing's release item binds: the part, and the bytes of the drawing's record.
+
+    The record names every file of the drawing by its sha256 and the geometry hash it was drawn
+    from, so its own digest stands for the whole drawing. A drawing made again has another
+    record, and so another item: an approve never carries over to bytes it did not show.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    part: _PartName
+    #: The drawing's record by its file's name, and the sha256 of its bytes as they were read.
+    record: _RecordName
+    record_sha256: _Sha256Hex
+    geometry_hash: _GeometryHash
+
+
 class QueueItem(_Record):
     """One decision a person has to take."""
 
@@ -262,10 +291,31 @@ class QueueItem(_Record):
     artefact_diff: str
     triggering_finding: NonEmptyStr
     quantities: Annotated[tuple[QuantityRef, ...], Field(max_length=3)]
-    trajectories: Annotated[tuple[NonEmptyStr, ...], Field(min_length=1)]
+    #: At least one, but on a drawing's release item, which may link none: it binds a file's
+    #: bytes, and a transcript only where the command that raised it named one.
+    trajectories: tuple[NonEmptyStr, ...]
     #: What each verb will do. ``None`` on an item written before items said so, or by a run
     #: that only records decisions; either is taken as recording only.
     consequence: ItemConsequence | None = None
+    #: What a drawing's release item binds; left out of every other item's line, so each is
+    #: written exactly as before drawings had items.
+    drawing: DrawingBound | None = None
+
+    @model_validator(mode="after")
+    def _a_drawing_s_item_alone_binds_a_drawing(self) -> QueueItem:
+        if (self.source == "drawing_release") != (self.drawing is not None):
+            msg = "a drawing's release item binds its drawing, and no other item binds one"
+            raise ValueError(msg)
+        if not self.trajectories and self.source != "drawing_release":
+            msg = "an item links at least one trajectory"
+            raise ValueError(msg)
+        if self.drawing is not None and self.consequence not in (
+            None,
+            drawing_release_consequence(),
+        ):
+            msg = "a decision on a drawing's release item is recorded, and nothing in a run acts"
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _the_positions_are_its_kind_s(self) -> QueueItem:
@@ -286,6 +336,8 @@ class QueueItem(_Record):
         data: dict[str, Any] = handler(self)
         if self.consequence is None:
             data.pop("consequence", None)
+        if self.drawing is None:
+            data.pop("drawing", None)
         return data
 
 
@@ -1412,6 +1464,97 @@ def sign_off_item(
         quantities=quantities,
         trajectories=trajectories,
         consequence=consequence,
+    )
+
+
+#: What a drawing's release item id is made of beside the run and the part: upper case, as a
+#: sign-off's marker is, then the first sixteen digits of the record's sha256.
+DRAWING = "DRAWING"
+_DRAWING_ID = re.compile(rf"^.+-{DRAWING}-[a-z0-9][a-z0-9_-]{{0,63}}-[0-9a-f]{{16}}$")
+
+
+def drawing_release_item_id(run_id: str, bound: DrawingBound) -> str:
+    """A drawing's release item id: the run, the marker, the part and the record's digest, cut.
+
+    The digest is in the id, so a drawing made again is a new item and the same drawing raised
+    twice is the same one.
+
+    Raises:
+        QueueError: the run's id is not a plain identifier.
+    """
+    if _ID_PART.fullmatch(run_id) is None:
+        msg = "an item id is made of plain identifiers"
+        raise QueueError(msg, part=run_id)
+    return f"{run_id}-{DRAWING}-{bound.part}-{bound.record_sha256[:16]}"
+
+
+def is_drawing_release_id(item_id: str) -> bool:
+    """Whether ``item_id`` has the form of a drawing's release item id."""
+    return _DRAWING_ID.fullmatch(item_id) is not None
+
+
+def drawing_release_consequence() -> ItemConsequence:
+    """What each verb does to a drawing's release item in its run: it is recorded, nothing acts.
+
+    The signature is the decision's own line. What reads it is the release of the drawing,
+    outside the run; the run it was drawn from is over, and neither verb changes it.
+    """
+    return ItemConsequence(
+        attempt=None,
+        attempt_commit=None,
+        on_approve="record_only",
+        on_reject="record_only",
+        why_record_only="source",
+        confirmed_indicators=(),
+        scan_hits=(),
+    )
+
+
+def drawing_release_item(
+    *,
+    item_id: str,
+    run_id: str,
+    bound: DrawingBound,
+    trajectories: tuple[str, ...] = (),
+    ts: str,
+) -> QueueItem:
+    """The item a drawing waits on for a person's signature before it is released (ARCH-110).
+
+    Raised by a command after the run has ended, never by the run. It binds the bytes of the
+    drawing's record, named here by their sha256 and carried as data in the line: the approve is
+    bound to the line's digest (ARCH-133), and so to those bytes and no others. Its subtask field
+    is the one that says no one subtask, which a run that is opened again reads as nothing of its
+    own to rebuild or merge. ``trajectories`` links the transcripts the command names, if any; an
+    approve is then held to their seals as every approve is.
+    """
+    part, sha = bound.part, bound.record_sha256
+    return QueueItem(
+        item_id=item_id,
+        ts=ts,
+        run_id=run_id,
+        subtask_id=INTEGRATION,
+        source="drawing_release",
+        decision_required=(
+            f"The drawing of part {part} was made after the run ended and is not released. "
+            f"Approve to sign it off as the bytes of its record are (sha256 {sha}): the release "
+            "command then releases this drawing and no other, and a drawing made again is a new "
+            "item. Reject, saying why in your note, to record that it is not released. Neither "
+            "changes anything in the run."
+        ),
+        artefact_diff=(
+            f"The drawing's record {bound.record}, sha256 {sha}, of part {part}, drawn from the "
+            f"geometry {bound.geometry_hash}. The record names the sheet and every other file "
+            "of the drawing by its sha256."
+        ),
+        triggering_finding=(
+            "A drawing is not released without a person's signature (ARCH-110). The drawing's "
+            "checker holds its form and its agreement with the part's record, and redraws "
+            "nothing: what it does not hold is a person's to look at before signing."
+        ),
+        quantities=(),
+        trajectories=trajectories,
+        consequence=drawing_release_consequence(),
+        drawing=bound,
     )
 
 
