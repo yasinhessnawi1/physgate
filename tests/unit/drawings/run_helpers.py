@@ -89,7 +89,9 @@ class FixtureRun:
         return self.run / "drawings"
 
     def write_log(self, *, torn: bytes = b"") -> None:
-        text = b"".join(json.dumps(one, separators=(",", ":")).encode() + b"\n" for one in self.lines)
+        text = b"".join(
+            json.dumps(one, separators=(",", ":")).encode() + b"\n" for one in self.lines
+        )
         (self.run / "events.jsonl").write_bytes(text + torn)
 
     def part(
