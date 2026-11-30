@@ -47,7 +47,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from physgate.build.schematics.kicad import ROOT_VARIABLE, Kicad, KicadError, exported, found
+from physgate.build.schematics.kicad import (
+    ROOT_VARIABLE,
+    Kicad,
+    KicadError,
+    Runner,
+    exported,
+    found,
+)
 from physgate.build.schematics.record import (
     PICTURE_SUFFIX,
     PICTURES,
@@ -62,7 +69,6 @@ from physgate.build.schematics.record import (
 )
 from physgate.orchestrator.exceptions import GitError
 from physgate.orchestrator.git import git, git_blob
-from physgate.oslayer.regeneration import Runner
 from physgate.ui.design_files import svg_refusal
 
 #: The run's event log, the most of it that is read, and where its merged modules lie.

@@ -39,10 +39,10 @@ from physgate.oslayer.containment import ContainmentError
 from physgate.oslayer.harness_temp import harness_temp_dir
 from physgate.oslayer.regeneration import (
     RegenerationBoundError,
-    Runner,
     contained_runner,
     wrapper_on,
 )
+from physgate.oslayer.regeneration import Runner as Runner  # noqa: PLC0414 - the run's module's
 from physgate.toolenv.exceptions import ToolEnvironmentError
 from physgate.toolenv.record import run_program
 from physgate.toolenv.session import (
