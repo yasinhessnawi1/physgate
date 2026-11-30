@@ -196,10 +196,13 @@ def test_the_session_s_stream_is_read_as_a_regular_file_or_refused_after_the_ses
     outcome = _within(
         lambda: _round(store, tmp_path, arm), stream if kind == "named pipe" else None
     )
-    # A visible trial's error stops the round naming its entry, the refusal chained to it.
+    # The arm's own read of it refuses, and the round's read after that refuses the same way:
+    # a stream that is no regular file with one name is never read, so no stop is named over
+    # it that a trial is run once more for. The start is refused for the stream itself.
     assert isinstance(outcome, BaselineError), outcome
-    assert isinstance(outcome.__cause__, InvocationError), outcome.__cause__
-    assert outcome.context["refused_because"] == "error"
+    assert outcome.context["refused_because"] == "stream_unread", outcome.context
+    assert outcome.context["error"] == "InvocationError", outcome.context
+    assert outcome.context["entry"] == "0" and outcome.context["session_started"] == "true"
 
 
 def _session_file(tmp_path: Path) -> Path:

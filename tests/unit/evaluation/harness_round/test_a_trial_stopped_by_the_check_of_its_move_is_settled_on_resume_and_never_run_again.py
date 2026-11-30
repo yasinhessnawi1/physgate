@@ -332,7 +332,14 @@ def test_a_stop_for_the_pair_after_a_settled_stop_is_still_one_a_trial_is_run_on
     raw = _raw(rig, runs, arm, resume=True, now=lambda: LATER)
     assert isinstance(raw, BaselineError), "another model's answer was recorded"
     assert raw.context["refused_because"] == "pair_differs", raw.context
-    assert _kinds(rig)[2:] == [f"stopped:{UNSURE}", "stop_cleared", "started", "stopped:pair"]
+    # After the pair's stop, the check after its move, kept clean for its once more.
+    assert _kinds(rig)[2:] == [
+        f"stopped:{UNSURE}",
+        "stop_cleared",
+        "started",
+        "stopped:pair",
+        "left_surveyed",
+    ]
     # In its own round it stays stopped; as a new round of its one entry it runs once more.
     again = _raw(rig, runs, arm, resume=True, now=lambda: LATER)
     assert isinstance(again, BaselineError)
