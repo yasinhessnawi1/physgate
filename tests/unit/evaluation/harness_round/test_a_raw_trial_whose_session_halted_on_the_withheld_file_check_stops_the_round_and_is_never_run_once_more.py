@@ -10,8 +10,10 @@ a file with a name outside the trial's place: named on the ledger before anythin
 of the session, the trial moved as any stopped trial is, nothing after it run, the entry refused
 on every resume and never run once more as a new round. Where what halted the check lies in the
 store, the round's own check after the move finds it too; the ledger still names this stop alone,
-so a person removing the cause does not let a resume settle it. A session a kill left whose hook
-log holds the check's line is stopped the same, instead of run again.
+so a person removing the cause does not let a resume settle it. The store's words over the record
+of work left then lead out as they say: resumed first, the entry refused, the trial and its record
+removed by hand, and the store and the round's later pair are free. A session a kill left whose
+hook log holds the check's line is stopped the same, instead of run again.
 
 A record that says no halt, or holds no such field, is read as before; so is a killed session
 whose hook log holds refusals of any other kind. The round's own check after a trial's move
@@ -31,6 +33,7 @@ import pytest
 from round_rig import PRICES, Rig, StandInArm, make_rig, setup_for
 from test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round import (  # noqa: E501
     _left,
+    _removed_by_a_person,
     _stops,
 )
 from test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place import (
@@ -49,6 +52,10 @@ from test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_
 )
 from test_no_raw_trial_is_given_a_second_session_once_its_score_is_written import (
     _superseded_and_its_re_run,
+    _two_places,
+)
+from test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop import (
+    _words,
 )
 
 from physgate.evaluation.baseline.cli import replaced_run
@@ -255,10 +262,8 @@ def test_nothing_after_the_halted_trial_runs(rig: Rig) -> None:
     assert len(arm.calls) == 1
 
 
-def test_where_the_cause_lies_in_the_store_the_first_trial_stops_the_round_under_this_stop_alone(
-    rig: Rig,
-) -> None:
-    runs = _first_place(rig)
+def _a_second_name_in_the_store(rig: Rig) -> tuple[Path, Callable[[Path, Path], None]]:
+    """What a session leaves, and the second name it makes, which a person removes."""
     root = Path(_held_out(rig)[0])
     elsewhere = rig.root / "elsewhere.json"
 
@@ -269,6 +274,14 @@ def test_where_the_cause_lies_in_the_store_the_first_trial_stops_the_round_under
         (root / "held.json").write_text("{}\n")
         os.link(root / "held.json", elsewhere)
 
+    return elsewhere, second_name
+
+
+def test_where_the_cause_lies_in_the_store_the_first_trial_stops_the_round_under_this_stop_alone(
+    rig: Rig,
+) -> None:
+    runs = _first_place(rig)
+    elsewhere, second_name = _a_second_name_in_the_store(rig)
     arm = SaysOfTheHalt(says={1: True, 2: True}, left=second_name)
     raw = _raw(rig, runs, arm)
     assert isinstance(raw, BaselineError), "the round went on over a store that halts sessions"
@@ -288,6 +301,34 @@ def test_where_the_cause_lies_in_the_store_the_first_trial_stops_the_round_under
     assert again.context["because"] == HALT
     assert _stops(rig) == [HALT]
     assert len(arm.calls) == 1 and _trial_lines(rig) == []
+
+
+def test_the_store_s_words_over_its_record_of_work_lead_out_of_this_stop_and_free_the_later_pair(
+    rig: Rig,
+) -> None:
+    whole, later = _two_places(rig)
+    elsewhere, second_name = _a_second_name_in_the_store(rig)
+    arm = SaysOfTheHalt(says={1: True, 2: True}, left=second_name)
+    assert isinstance(_raw(rig, whole, arm), BaselineError)
+    assert _stops(rig) == [HALT]
+    assert len(_records_of_work(rig)) == 1
+    # Another start on the later pair is told: the cause removed and the round resumed first; a
+    # person removes the trial and its record where that resume refuses the entry.
+    _words(rig, later)
+    # As told: the cause removed and the round resumed. The resume refuses the entry and leaves
+    # the record, so the removal by hand is the way out here.
+    elsewhere.unlink()
+    again = _raw(rig, whole, arm, resume=True)
+    assert _why(again) == "entry_stopped" and again.context["because"] == HALT, again
+    assert len(_records_of_work(rig)) == 1, "the refusal removed the record of work"
+    _removed_by_a_person(rig)
+    assert _records_of_work(rig) == []
+    # The store is free, and the round's later pair is taken by another round: run, not refused.
+    other = StandInArm()
+    taken = _raw(rig, later, other, out=rig.root / "other")
+    assert not isinstance(taken, BaseException), getattr(taken, "context", taken)
+    assert len(other.calls) == 1 and len(arm.calls) == 1
+    assert _stops(rig) == [HALT]
 
 
 def test_a_killed_session_whose_sentinel_halted_stops_its_resume_and_is_not_run_again(
