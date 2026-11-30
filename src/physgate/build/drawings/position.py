@@ -147,11 +147,14 @@ class Given(_Frozen):
 
 
 def _micrometres(length: float, what: str) -> int:
-    """``length`` in millimetres as whole micrometres, refused when it is not a whole number."""
+    """``length`` in millimetres as whole micrometres: a whole number, and at least one."""
     scaled = length * 1000
     whole = round(scaled)
     if abs(scaled - whole) > 1e-6:
         msg = f"{what} of {length!r} mm is not a whole number of micrometres"
+        raise PositionToleranceError(msg)
+    if whole < 1:
+        msg = f"{what} of {length!r} mm is under one micrometre"
         raise PositionToleranceError(msg)
     return whole
 
