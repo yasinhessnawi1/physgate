@@ -1,0 +1,539 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/build/manual/compose.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/manual/test_the_manual_assembles_from_a_run_s_records_into_one_document_with_its_parts_drawings_wiring_and_order.py",
+   "tests/unit/manual/test_the_same_records_give_the_same_bytes_wherever_and_whenever_they_are_assembled.py",
+   "tests/unit/manual/test_a_missing_or_unaccounted_input_is_named_and_refused_and_nothing_is_written.py",
+   "tests/unit/manual/test_a_drawing_is_marked_not_for_manufacture_unless_a_release_approves_its_own_record.py",
+   "tests/unit/manual/test_the_manual_s_input_record_is_strict.py",
+   "tests/unit/manual/test_the_assembly_order_is_derived_only_from_what_the_close_outs_state.py",
+   "tests/unit/manual/test_a_netlist_is_read_strictly_into_its_nets_or_refused_whole.py",
+   "tests/unit/manual/test_the_manual_package_asks_no_model_and_starts_no_process.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "a_rejected_drawing_is_released",
+  "file": "src/physgate/build/manual/release_state.py",
+  "old": "    if held.decision != \"approve\":\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/manual/test_a_drawing_is_marked_not_for_manufacture_unless_a_release_approves_its_own_record.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "a_release_of_another_record_releases_this_one",
+  "file": "src/physgate/build/manual/release_state.py",
+  "old": "    if held.drawing_sha256 != hashlib.sha256(record_bytes).hexdigest():\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/manual/test_a_drawing_is_marked_not_for_manufacture_unless_a_release_approves_its_own_record.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "no_release_reads_as_released",
+  "file": "src/physgate/build/manual/release_state.py",
+  "old": "        return Release(False, \"no release record is beside the drawing\", None)\n",
+  "new": "        return Release(True, \"no release record is beside the drawing\", None)\n",
+  "tests": [
+   "tests/unit/manual/test_a_drawing_is_marked_not_for_manufacture_unless_a_release_approves_its_own_record.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "the_mark_is_dropped",
+  "file": "src/physgate/build/manual/compose.py",
+  "old": "        else f\"**{NOT_RELEASED}** ({text(drawing.release.reason)})\"\n",
+  "new": "        else f\"({text(drawing.release.reason)})\"\n",
+  "tests": [
+   "tests/unit/manual/test_a_drawing_is_marked_not_for_manufacture_unless_a_release_approves_its_own_record.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "an_svg_is_not_held_to_its_record",
+  "file": "src/physgate/build/manual/inputs.py",
+  "old": "    if held.size.value != svg.size.value or held.sha256 != svg.sha256:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/manual/test_a_missing_or_unaccounted_input_is_named_and_refused_and_nothing_is_written.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "a_stray_drawing_passes",
+  "file": "src/physgate/build/manual/inputs.py",
+  "old": "    strays = sorted(set(reader.entries(DRAWINGS)) - set(owner))\n",
+  "new": "    strays: list[str] = []\n",
+  "tests": [
+   "tests/unit/manual/test_a_missing_or_unaccounted_input_is_named_and_refused_and_nothing_is_written.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "a_stray_close_out_passes",
+  "file": "src/physgate/build/manual/inputs.py",
+  "old": "    strays = sorted(set(held) - {f\"{node}.json\" for node in planned})\n",
+  "new": "    strays: list[str] = []\n",
+  "tests": [
+   "tests/unit/manual/test_a_missing_or_unaccounted_input_is_named_and_refused_and_nothing_is_written.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "an_electrical_design_needs_no_wiring",
+  "file": "src/physgate/build/manual/inputs.py",
+  "old": "    if electrical and not owner:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/manual/test_a_missing_or_unaccounted_input_is_named_and_refused_and_nothing_is_written.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "a_torn_log_is_read",
+  "file": "src/physgate/build/manual/inputs.py",
+  "old": "    if raw and not raw.endswith(b\"\\n\"):\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/manual/test_a_missing_or_unaccounted_input_is_named_and_refused_and_nothing_is_written.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "quantities_of_no_line_pass",
+  "file": "src/physgate/build/manual/inputs.py",
+  "old": "        if strays:\n            msg = f\"{QUANTITIES}",
+  "new": "        if False:\n            msg = f\"{QUANTITIES}",
+  "tests": [
+   "tests/unit/manual/test_a_missing_or_unaccounted_input_is_named_and_refused_and_nothing_is_written.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "a_step_after_an_unknown_step_is_taken_for_a_cycle",
+  "file": "src/physgate/build/manual/order.py",
+  "old": "            if earlier not in steps:\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/manual/test_a_missing_or_unaccounted_input_is_named_and_refused_and_nothing_is_written.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "a_step_after_itself_is_taken_for_a_cycle",
+  "file": "src/physgate/build/manual/order.py",
+  "old": "            if earlier == placed.step.id:\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/manual/test_a_missing_or_unaccounted_input_is_named_and_refused_and_nothing_is_written.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "every_step_is_in_the_first_stage",
+  "file": "src/physgate/build/manual/order.py",
+  "old": "            stage[key] = 1 + max((stage[e] for e in left[key].step.after), default=0)\n",
+  "new": "            stage[key] = 1\n",
+  "tests": [
+   "tests/unit/manual/test_the_manual_assembles_from_a_run_s_records_into_one_document_with_its_parts_drawings_wiring_and_order.py",
+   "tests/unit/manual/test_the_assembly_order_is_derived_only_from_what_the_close_outs_state.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "no_order_is_said_another_way",
+  "file": "src/physgate/build/manual/order.py",
+  "old": "NOT_STATED = \"order not stated by the design\"\n",
+  "new": "NOT_STATED = \"order as listed\"\n",
+  "tests": [
+   "tests/unit/manual/test_the_manual_assembles_from_a_run_s_records_into_one_document_with_its_parts_drawings_wiring_and_order.py",
+   "tests/unit/manual/test_the_assembly_order_is_derived_only_from_what_the_close_outs_state.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "a_part_not_to_buy_is_given_a_verdict",
+  "file": "src/physgate/build/manual/compose.py",
+  "old": "    if choice != \"find\":\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/manual/test_the_manual_assembles_from_a_run_s_records_into_one_document_with_its_parts_drawings_wiring_and_order.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "record_text_becomes_markup",
+  "file": "src/physgate/build/manual/compose.py",
+  "old": "_MARKUP = re.compile(r\"([\\\\`*_{}\\[\\]<>()#+!|~&])\")\n",
+  "new": "_MARKUP = re.compile(r\"(?!)\")\n",
+  "tests": [
+   "tests/unit/manual/test_the_manual_assembles_from_a_run_s_records_into_one_document_with_its_parts_drawings_wiring_and_order.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "an_output_folder_is_overwritten",
+  "file": "src/physgate/build/manual/cli.py",
+  "old": "    if out.exists() and (not out.is_dir() or any(out.iterdir())):\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/manual/test_a_missing_or_unaccounted_input_is_named_and_refused_and_nothing_is_written.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "the_record_takes_a_field_it_does_not_name",
+  "file": "src/physgate/build/manual/record.py",
+  "old": "    model_config = ConfigDict(frozen=True, extra=\"forbid\", strict=True)\n",
+  "new": "    model_config = ConfigDict(frozen=True, extra=\"ignore\", strict=True)\n",
+  "tests": [
+   "tests/unit/manual/test_the_manual_s_input_record_is_strict.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "a_note_may_break_its_line",
+  "file": "src/physgate/build/manual/closeout.py",
+  "old": "        min_length=1, max_length=MAX_TEXT_CHARS, pattern=r\"^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]+$\"\n",
+  "new": "        min_length=1, max_length=MAX_TEXT_CHARS\n",
+  "tests": [
+   "tests/unit/manual/test_a_missing_or_unaccounted_input_is_named_and_refused_and_nothing_is_written.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "two_nets_may_share_a_name",
+  "file": "src/physgate/build/manual/netlist.py",
+  "old": "    if len(set(names)) != len(names):\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/manual/test_a_netlist_is_read_strictly_into_its_nets_or_refused_whole.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "a_netlist_name_may_hold_a_control_character",
+  "file": "src/physgate/build/manual/netlist.py",
+  "old": "    if not value or _CONTROL.search(value):\n",
+  "new": "    if not value:\n",
+  "tests": [
+   "tests/unit/manual/test_a_netlist_is_read_strictly_into_its_nets_or_refused_whole.py",
+   "tests/unit/manual/manual_helpers.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.battery_pack.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.motor_driver.json",
+   "tests/unit/manual/assembly_fixture/closeouts/electrical.wheel_encoder.json",
+   "tests/unit/manual/assembly_fixture/closeouts/mechanical.chassis_plate.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/manual/assembly_fixture/price_sheet.json",
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/manual/assembly_fixture/wiring/board.net",
+   "tests/parts_bom_fixture.py",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json"
+  ]
+ }
+]

@@ -29,7 +29,7 @@ _TOKEN = re.compile(r'(\s+)|(\()|(\))|("(?:[^"\\]|\\.)*")|([!#-\'*-~]+)|(.)', re
 _SPACE, _OPEN, _CLOSE, _STRING, _WORD, _OTHER = range(1, 7)
 _ESCAPE = re.compile(r"\\(.)", re.DOTALL)
 #: A control character, which no name or pin in a wiring table may hold.
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f  ]")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 Expression = str | list["Expression"]
 
