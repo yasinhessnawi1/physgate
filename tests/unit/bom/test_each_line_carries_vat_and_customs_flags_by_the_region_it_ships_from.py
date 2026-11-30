@@ -27,6 +27,7 @@ from bom_helpers import (
     write_json,
     write_run,
 )
+from pydantic import ValidationError
 
 from physgate.build.bom.check import (
     BORDER_FLAGS,
@@ -112,6 +113,13 @@ def test_a_line_the_sheet_does_not_name_has_both_flags_unknown() -> None:
     assert result.verdict == "incomplete"
 
 
+def test_a_region_that_carries_a_rate_or_any_other_field_is_refused() -> None:
+    # Flags only: the sheet has no place for a VAT rate, a duty or an amount.
+    for extra in ({"rate": {"value": 25, "unit": "%"}}, {"vat": "flagged"}, {"duty": 0}):
+        with pytest.raises(ValidationError, match="region"):
+            sheet(entry([NODE], ships_from={**region("non_eea"), **extra}))
+
+
 def test_the_rule_is_one_table_over_the_four_regions() -> None:
     assert BORDER_FLAGS == {
         "norway": ("not flagged", "not flagged"),
@@ -151,6 +159,32 @@ def test_json_carries_each_line_s_region_and_flags_and_states_the_rule(
     assert only["region"] == {"value": "non_eea", "source": EXAMPLE, "example_value": True}
     assert "ARCH-120" in data["border_rule"]
     assert "not a statement that nothing is due" in data["not_flagged_means"]
+
+
+def _bare_numbers(held: object, where: str = "") -> list[str]:
+    """Every number in ``held`` that is not the value of an object carrying its unit."""
+    if isinstance(held, int | float) and not isinstance(held, bool):
+        return [where]
+    if isinstance(held, dict):
+        return [
+            bad
+            for key, one in held.items()
+            if not (key == "value" and "unit" in held)
+            for bad in _bare_numbers(one, f"{where}.{key}")
+        ]
+    if isinstance(held, list):
+        return [bad for i, one in enumerate(held) for bad in _bare_numbers(one, f"{where}[{i}]")]
+    return []
+
+
+def test_every_number_in_a_line_s_data_is_a_value_with_its_unit(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    _, out = _command(capsys, tmp_path, region("non_eea"), "--json")
+    (only,) = json.loads(out)["lines"]
+    assert only["facts"]["unit_price"]["value"] == 12.5  # the walk has numbers to look at
+    assert _bare_numbers(only) == []
+    assert _bare_numbers({"a": {"value": 1}, "b": [2]}) == [".a.value", ".b[0]"]
 
 
 def test_json_says_unknown_for_a_region_not_stated_and_the_command_exits_incomplete(

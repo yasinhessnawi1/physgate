@@ -19,6 +19,7 @@ import io
 import os
 import pkgutil
 import re
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -270,6 +271,10 @@ def test_the_command_run_every_way_asks_to_write_nothing_anywhere(
         ["--sheet", str(sheet), "--quantities", str(quantities), "--json"],
         ["--sheet", str(tmp_path / "absent.json")],
     ]
+    # The temporary folder and the working directory are the rows' own, so nothing the command
+    # might write, even before the watch begins, lands outside this row's folder.
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
     for way in ways:  # once before, so every module is imported and nothing is written by that
         main(["bom", "check", str(run), *way])
     capsys.readouterr()
