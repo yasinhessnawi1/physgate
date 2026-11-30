@@ -2258,8 +2258,6 @@ def _halted_under_an_error(trial: Planned, held: _Round, exc: Exception) -> Base
         return None
     place = held.place(index, int(last["session"]))
     work = place / PLACE
-    if not os.path.lexists(work / "session"):
-        return None
     ran = os.path.lexists(work / "session" / "process.json")
     recorded = os.path.lexists(place / HARNESS / "raw.json")
     if _left_halted(trial, held, work, surveyed=ran and not recorded) is False:
@@ -3085,8 +3083,6 @@ def _marked_in_the_register(held: _Round, harness: Path) -> _Shown:
         report = exposure.scan_exposures(held.store, held.role, (harness,))
     except PerRoleError as exc:
         return _Shown(str(exc.context.get("refused_because", type(exc).__name__)))
-    except OSError as exc:
-        return _Shown(type(exc).__name__)
     return _Shown(None if report.added + report.already else "names_no_version")
 
 

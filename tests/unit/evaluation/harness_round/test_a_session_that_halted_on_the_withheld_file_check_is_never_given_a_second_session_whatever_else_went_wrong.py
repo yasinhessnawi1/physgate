@@ -232,6 +232,64 @@ def test_a_register_that_refuses_the_mark_does_not_cost_the_halt(
     assert len(_records_of_work(rig)) == 1 and len(arm.calls) == 1
 
 
+def test_a_scan_that_names_no_version_is_not_said_to_have_marked_one(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _first_place(rig)
+    nothing = exposure.ScanReport(0, 0, (), ())
+    monkeypatch.setattr(exposure, "scan_exposures", lambda *_a, **_k: nothing)
+    raw = _raw(rig, runs, HaltedAndShown(says={1: True}))
+    assert _why(raw) == HALT, raw
+    assert raw.context["version_marked"] == "false", raw.context
+    assert raw.context["mark_refused"] == "names_no_version", raw.context
+
+
+@dataclass
+class HaltedAndNotLookedAt(SaysOfTheHalt):
+    """A session that halted, whose record says no canary was looked for (``null``)."""
+
+    def __call__(
+        self, task: Task, setup: RawSetup, work: Path, *, cap: int, harness: Path | None = None
+    ) -> dict[str, Any]:
+        record = super().__call__(task, setup, work, cap=cap, harness=harness)
+        record[SEEN] = None
+        kept = work if harness is None else harness
+        (kept / "raw.json").write_text(json.dumps(record))
+        return record
+
+
+def test_a_halted_session_no_canary_was_looked_for_is_scanned_and_named_for_the_halt_alone(
+    rig: Rig,
+) -> None:
+    runs = _first_place(rig)
+    raw = _raw(rig, runs, HaltedAndNotLookedAt(says={1: True}))
+    assert _why(raw) == HALT, raw
+    # Nobody looked, on a protected task: an exposure of unknown extent, as the register reads it.
+    assert _marks(rig) == [("raw_record_unchecked", rig.made.version)]
+    # Nothing is said to have showed: the ledger and the round name the halt alone.
+    assert _stops(rig) == [HALT]
+    assert SEEN not in raw.context
+
+
+def test_an_error_in_a_halted_trial_s_move_adds_no_second_stop(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _first_place(rig)
+
+    def fails(*_a: Any, **_k: Any) -> None:  # noqa: ANN401
+        raise OSError("the move failed in a way of its own")
+
+    monkeypatch.setattr(runner, "_finish", fails)
+    arm = SaysOfTheHalt(says={1: True})
+    raw = _raw(rig, runs, arm)
+    assert _why(raw) == "error", raw
+    assert _stops(rig) == [HALT], "an entry stopped for the halt was given a second stop"
+    monkeypatch.undo()
+    again = _raw(rig, runs, arm, resume=True)
+    assert _why(again) == "entry_stopped" and again.context["because"] == HALT, again
+    assert len(arm.calls) == 1
+
+
 @pytest.mark.parametrize("shown", [False, True])
 def test_the_halt_s_words_say_scan_first_and_remove_the_record_of_work_never_the_trial(
     rig: Rig, shown: bool
@@ -287,6 +345,43 @@ def test_a_survey_that_cannot_be_taken_is_no_clean_survey(
     raw = _raw(rig, runs, arm, resume=True)
     assert _why(raw) == HALT, raw
     assert _stops(rig) == [HALT] and len(arm.calls) == 1
+
+
+def test_a_survey_that_could_not_be_taken_at_the_first_resume_is_kept_as_one_that_cannot_say(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _first_place(rig)
+    arm = WiredThenKilled()
+    with pytest.raises(Killed):
+        _raw(rig, runs, arm)
+    real, calls = runner.held_out_but, []
+
+    def unlistable_once(*a: Any, **k: Any) -> tuple[str, ...]:  # noqa: ANN401
+        calls.append(a)
+        if len(calls) == 1:
+            raise RawArmError("a held-out root cannot be listed", place="somewhere")
+        return real(*a, **k)
+
+    monkeypatch.setattr(runner, "held_out_but", unlistable_once, raising=False)
+    raw = _raw(rig, runs, arm, resume=True)
+    # The survey of the entry's settling would read clean; the first one's is the one kept.
+    assert _why(raw) == HALT, raw
+    assert [x.get("found", "none") for x in _ledger(rig) if x["kind"] == "left_surveyed"] == [None]
+    assert _stops(rig) == [HALT] and len(arm.calls) == 1
+
+
+def test_an_arm_error_after_a_session_whose_survey_cannot_be_taken_is_named_for_the_halt(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _first_place(rig)
+
+    def unlistable(*_a: Any, **_k: Any) -> tuple[str, ...]:  # noqa: ANN401
+        raise RawArmError("a held-out root cannot be listed", place="somewhere")
+
+    monkeypatch.setattr(runner, "held_out_but", unlistable, raising=False)
+    first = _raw(rig, runs, ErrsAfterItsSession(facts=True))
+    assert _why(first) == HALT, first
+    assert _stops(rig) == [HALT]
 
 
 @dataclass
