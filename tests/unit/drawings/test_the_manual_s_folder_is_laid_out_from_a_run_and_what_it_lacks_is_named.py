@@ -2,9 +2,11 @@
 
 From a finished run, read only: its event log, each current drawing's record, SVG and release
 file, and every netlist among its merged modules' exports. From a person: the price sheet, the
-quantities and a folder of close-outs, copied as given. No step of a run writes a close-out,
-so a bundle with none named says the manual will lack them and is not a pass; nothing is made
-up to fill a gap. A stale drawing is left out and said.
+quantities and, where there is one, a folder of close-outs, copied as given. No step of a run
+writes a close-out and the manual is assembled without them, so a bundle with none named lacks
+nothing for that: it says what the manual will print in their place, and makes none up. The
+price sheet has no stand-in, so a bundle without it is not a pass. A stale drawing is left out
+and said.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import pytest
 from run_helpers import FixtureRun, tree_digests
 
 from physgate.build.drawings.check import EXIT_FAILS, EXIT_PASSES, EXIT_REFUSED
+from physgate.build.manual import inputs as manual_inputs
 from physgate.cli import main
 
 NET = b"(export (version D) (nets))\n"
@@ -72,9 +75,44 @@ def test_what_the_manual_needs_and_the_run_does_not_hold_is_named_and_never_made
     out = run.root / "manual-inputs"
     assert _bundle(run, out) == EXIT_FAILS
     said = capsys.readouterr().out
-    assert "missing: price_sheet.json: name the price sheet with --sheet" in said
-    assert "missing: closeouts/: no step of a run writes a component's close-out yet" in said
+    assert [one for one in said.splitlines() if one.startswith("missing:")] == [
+        "missing: price_sheet.json: name the price sheet with --sheet"
+    ]
     assert not (out / "closeouts").exists() and not (out / "price_sheet.json").exists()
+
+
+def test_with_the_sheet_given_and_no_close_outs_named_nothing_is_missing_and_none_is_made_up(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sheet, _, _ = _given(run.root)
+    out = run.root / "manual-inputs"
+    assert _bundle(run, out, "--sheet", str(sheet)) == EXIT_PASSES
+    said = capsys.readouterr().out
+    assert "missing:" not in said
+    assert (
+        "note: no close-outs were named: the manual prints each component with no notes recorded"
+        in said
+    )
+    assert sorted(tree_digests(out)) == [
+        "drawings/plate/plate.drawing.json",
+        "drawings/plate/plate.svg",
+        "events.jsonl",
+        "price_sheet.json",
+        "wiring/board.net",
+    ]
+
+
+def test_the_places_laid_out_are_the_places_the_manual_reads() -> None:
+    assert (manual_inputs.EVENTS, manual_inputs.SHEET, manual_inputs.QUANTITIES) == (
+        "events.jsonl",
+        "price_sheet.json",
+        "quantities.json",
+    )
+    assert (manual_inputs.DRAWINGS, manual_inputs.WIRING, manual_inputs.CLOSEOUTS) == (
+        "drawings",
+        "wiring",
+        "closeouts",
+    )
 
 
 def test_with_the_sheet_and_the_close_outs_given_nothing_is_missing(
@@ -84,7 +122,8 @@ def test_with_the_sheet_and_the_close_outs_given_nothing_is_missing(
     out = run.root / "manual-inputs"
     given = ("--sheet", str(sheet), "--quantities", str(quantities), "--closeouts", str(closeouts))
     assert _bundle(run, out, *given) == EXIT_PASSES
-    assert "missing:" not in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "missing:" not in said and "note:" not in said
     assert (out / "price_sheet.json").read_bytes() == sheet.read_bytes()
     assert (out / "quantities.json").read_bytes() == quantities.read_bytes()
     assert sorted(p.name for p in (out / "closeouts").iterdir()) == [

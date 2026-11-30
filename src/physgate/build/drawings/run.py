@@ -430,6 +430,8 @@ class Bundle:
 
     written: tuple[str, ...]
     missing: tuple[str, ...]
+    #: What is said of the bundle that is no lack: the manual is assembled from it as it is.
+    notes: tuple[str, ...] = ()
 
 
 def _copy(source: Path, target: Path, what: str, limit: int = MAX_INPUT_BYTES) -> None:
@@ -499,8 +501,10 @@ def bundle(  # noqa: PLR0913 - each is one named input of the folder
 
     From the run, read only: its event log, each current drawing's record, SVG and release
     file, and every netlist among its merged modules' exports. From the person: the price
-    sheet, the quantities and the folder of close-outs, each copied as given. What the manual
-    needs and nothing here provides is named, never made up.
+    sheet, the quantities and, where there is one, a folder of close-outs, each copied as
+    given. What the manual needs and nothing here provides is named, never made up. No step of
+    a run writes a close-out and the manual is assembled without them, so a bundle with none
+    named lacks nothing for that: it is noted, and no close-out is written.
 
     Raises:
         RunError: the run cannot be read, ``out`` is refused, or a file cannot be copied.
@@ -538,11 +542,9 @@ def bundle(  # noqa: PLR0913 - each is one named input of the folder
             written.append(name)
         elif why is not None:
             missing.append(f"{name}: {why}")
+    notes: list[str] = []
     if closeouts is None:
-        missing.append(
-            "closeouts/: no step of a run writes a component's close-out yet; name a folder of "
-            "them, one <node id>.json per component of the plan, with --closeouts"
-        )
+        notes.append(NO_CLOSEOUTS)
     elif closeouts.is_symlink() or not closeouts.is_dir():
         msg = f"{closeouts} is a link or no directory"
         raise RunError(msg)
@@ -550,7 +552,7 @@ def bundle(  # noqa: PLR0913 - each is one named input of the folder
         for name in sorted(e.name for e in os.scandir(closeouts) if e.name.endswith(".json")):
             _copy(closeouts / name, out / "closeouts" / name, "a close-out")
             written.append(f"closeouts/{name}")
-    return Bundle(tuple(written), tuple(missing))
+    return Bundle(tuple(written), tuple(missing), tuple(notes))
 
 
 # --- the commands -----------------------------------------------------------------------------
@@ -573,14 +575,21 @@ DESCRIPTION = (
     f"2 refused. Also here: 'physgate drawing run stale RUN' and 'physgate drawing run bundle "
     f"RUN --out DIR', each with its own --help. This is {SHOWN}."
 )
+NO_CLOSEOUTS = (
+    "no close-outs were named: the manual prints each component with no notes recorded and "
+    "says its place in the assembly order is not recorded; a drawing and a netlist are shown "
+    "with no component given (--closeouts names a folder of them, if a person wrote any)"
+)
 BUNDLE_DESCRIPTION = (
     "Lay out, in a new folder, what an assembly manual is assembled from: the run's event log, "
     "each current drawing's record, SVG and release file, and every netlist among the run's "
     "merged modules' exports; and, as a person gives them, the price sheet, the quantities and "
-    "the folder of close-outs. Only reads the run. A stale or unreadable drawing is left out "
-    "and said. No step of a run writes a close-out yet, so without --closeouts the folder is "
-    "not one the manual accepts, and the output says so. Exit status: 0 nothing the manual "
-    "needs is missing, 1 something is and is named, 2 refused."
+    "the folder of close-outs if there is one. Only reads the run. A stale or unreadable "
+    "drawing is left out and said. No step of a run writes a close-out, and the manual is "
+    "assembled without them: with no --closeouts the folder is still one the manual accepts, "
+    "and the output notes what the manual prints in their place. A release file is copied as "
+    "it is; it releases nothing, the manual asks the run's approval queue. Exit status: 0 "
+    "nothing the manual needs is missing, 1 something is and is named, 2 refused."
 )
 
 
@@ -698,6 +707,8 @@ def _bundle_main(argv: list[str]) -> int:
         print(f"  {name}")
     for name in made.missing:
         print(f"missing: {name}")
+    for note in made.notes:
+        print(f"note: {note}")
     return EXIT_FAILS if made.missing else EXIT_PASSES
 
 
