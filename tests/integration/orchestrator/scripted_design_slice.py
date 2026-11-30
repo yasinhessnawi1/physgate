@@ -28,11 +28,10 @@ through the circuit helper; and for each review, every file the packet requires 
 accepting verdict on the packet's own rubric. A script cannot judge: the reviews here show
 that the loop carries a review of these roles, never that the work is good.
 
-**The part and the circuit.** A flat bracket for an infrared distance sensor (a plate with
-four through holes: two for the sensor's screws, one for the screw that fixes the bracket and
-one for a locating pin), and the sensor's wiring on one sheet (its three-pin connector to the
-control board's supply, ground and one analog input, with a bypass capacitor across the
-supply at the sensor).
+**The part and the circuit.** A flat plate an infrared range sensor is screwed to (four
+drilled holes: two for the sensor's screws, one for the screw that holds the plate and one
+for a pin that locates it), and the sensor's wiring on one sheet (its three-pin connector to
+the board's 5 V rail, ground and one analog input, with a capacitor across the supply).
 
 Mechanical owes a person's sign-off on its sizing (ARCH-130) and electrical owes none
 (ARCH-050), so the first ``run`` ends waiting on one item, the item is approved as the queue's
@@ -108,52 +107,53 @@ SCREW_HOLE_MM, PIN_HOLE_MM = 3.4, 4.0
 DENSITY_KG_M3 = 2700.0
 MASS_LIMIT_KG = 0.004
 
-BRIEF = f"""# A distance sensor on a small balancing robot: its bracket and its wiring
+BRIEF = f"""# A range sensor for a small balancing robot: its bracket and its wiring
 
-A two-wheeled balancing robot is to carry an infrared distance sensor at its front. This
-work makes the bracket that holds the sensor and draws the sensor's wiring to the control
-board. Reading the sensor is not part of it.
+A small robot that balances on two wheels gets a forward-looking infrared range sensor. This
+work makes the plate the sensor is screwed to and draws how the sensor is wired to the
+robot's board. Nothing here reads the sensor.
 
 ## Acceptance criteria
 
-1. The bracket is a flat plate of aluminium alloy 6061-T6, {LENGTH_MM} mm by {WIDTH_MM} mm
-   and {THICK_MM} mm thick, with four straight through holes and no other feature.
-2. Two holes of {SCREW_HOLE_MM} mm, 37.0 mm apart and symmetric about the plate's mid-plane,
-   take the sensor's two M3 screws.
-3. One hole of {SCREW_HOLE_MM} mm takes the M3 screw that fixes the bracket, and one hole of
-   {PIN_HOLE_MM} mm takes a locating pin; their centres are 15.0 mm apart and each 7.5 mm from
-   the mid-plane.
-4. The bracket's mass is at most {MASS_LIMIT_KG} kg at a density of 2.70 g/cm**3.
-5. The bracket's solid model is delivered as a STEP file in millimetres.
-6. The sensor is supplied from the control board's 5 V output and draws at most 0.040 A.
-7. A bypass capacitor of at least 10 uF is connected between the sensor's supply and ground.
-8. The sensor's output connects to one analog input of the control board, and its wiring is
-   drawn as one schematic on one sheet that passes an electrical rules check with 0 errors.
-9. A netlist and a parts list are produced from that schematic.
+1. The bracket is cut from {THICK_MM} mm sheet of 6061-T6 aluminium, {LENGTH_MM} mm long and
+   {WIDTH_MM} mm wide. Four drilled holes are its only features.
+2. The sensor is held by two M3 screws through {SCREW_HOLE_MM} mm holes, one 18.5 mm to each
+   side of the plate's centre line (a pitch of 37.0 mm).
+3. The bracket is held by one M3 screw through a {SCREW_HOLE_MM} mm hole and located by a pin
+   in a {PIN_HOLE_MM} mm hole, one 7.5 mm to each side of the centre line (a pitch of 15.0 mm).
+4. The bracket weighs no more than {MASS_LIMIT_KG} kg, taking the alloy at 2.70 g/cm**3.
+5. A STEP file of the part, in millimetres, is handed over.
+6. The sensor runs from the board's 5 V rail and takes 0.040 A at most.
+7. A capacitor of 10 uF or more sits across the sensor's supply pins.
+8. The sensor's signal pin goes to one analog input of the board. The wiring is one schematic
+   on one sheet, and KiCad's electrical rules check finds no error in it.
+9. The schematic's netlist and parts list are exported from it.
 """
 
-BRACKET_SPEC = f"""Make the bracket that holds the distance sensor: one part, built with the
+BRACKET_SPEC = f"""Make the plate the range sensor is screwed to: one part, built with the
 geometry helper, exported, measured, and proposed as the node `{BRACKET_NODE}`.
 
 ## Acceptance criteria
 
-1. The part is a flat plate {LENGTH_MM} mm by {WIDTH_MM} mm and {THICK_MM} mm thick with four
-   straight through holes: two of {SCREW_HOLE_MM} mm, 37.0 mm apart about the mid-plane; one
-   of {SCREW_HOLE_MM} mm and one of {PIN_HOLE_MM} mm, 15.0 mm apart, each 7.5 mm from it.
-2. Its mass at 2.70 g/cm**3 is at most {MASS_LIMIT_KG} kg, read from the part's result record.
+1. The part is {LENGTH_MM} mm by {WIDTH_MM} mm, {THICK_MM} mm thick, with four drilled holes
+   and nothing else: two of {SCREW_HOLE_MM} mm at a pitch of 37.0 mm, and one of
+   {SCREW_HOLE_MM} mm with one of {PIN_HOLE_MM} mm at a pitch of 15.0 mm, each pair centred on
+   the plate's centre line.
+2. Its mass at 2.70 g/cm**3 is no more than {MASS_LIMIT_KG} kg, read from the part's result
+   record.
 3. Its STEP and STL exports and its result record are written by the helper and committed.
 """
 
-WIRING_SPEC = f"""Draw the distance sensor's wiring on one sheet, check it with KiCad's rules
-check and export its netlist and parts list through the circuit helper, and propose the node
+WIRING_SPEC = f"""Draw the range sensor's wiring on one sheet, run KiCad's rules check on it
+and export its netlist and parts list through the circuit helper, and propose the node
 `{WIRING_NODE}`.
 
 ## Acceptance criteria
 
-1. Pin 1 of the sensor's three-pin connector (its output) joins the control board's analog
-   input, pin 2 its ground and pin 3 its 5 V output.
-2. A 10 uF capacitor joins the sensor's supply and ground.
-3. The rules check reports 0 errors, and the schematic is committed with its report, its
+1. Of the sensor's three-pin connector, pin 1 (signal) goes to the board's analog input, pin 2
+   to ground and pin 3 to the 5 V rail.
+2. A 10 uF capacitor sits across the sensor's supply pins.
+3. The rules check finds no error, and the schematic is committed with its report, its
    netlist and its parts list as the helper wrote them.
 """
 
@@ -207,17 +207,17 @@ from build123d import Box, BuildPart, Cylinder, Locations, Mode
 LENGTH, WIDTH, THICK = {LENGTH_MM}, {WIDTH_MM}, {THICK_MM}  # mm
 SCREW, PIN = {SCREW_HOLE_MM}, {PIN_HOLE_MM}  # mm: an M3 clearance hole; the locating pin's hole
 ALUMINIUM = {{"value": {DENSITY_KG_M3}, "unit": "kg/m**3"}}
-SOURCE = "aluminium alloy 6061-T6 at 2.70 g/cm**3, as the specification states it"
+SOURCE = "6061-T6 aluminium taken at 2.70 g/cm**3, the figure the specification gives"
 
 with BuildPart() as built:
     Box(LENGTH, WIDTH, THICK)
-    # The sensor's two screws, 37 mm apart about the mid-plane.
+    # The sensor's two screws, one to each side of the centre line.
     with Locations((-18.5, 4.5, 0), (18.5, 4.5, 0)):
         Cylinder(SCREW / 2, THICK, mode=Mode.SUBTRACT)
-    # The screw that fixes the bracket to the chassis.
+    # The screw that holds the plate.
     with Locations((-7.5, -6.0, 0)):
         Cylinder(SCREW / 2, THICK, mode=Mode.SUBTRACT)
-    # The locating pin, 15 mm from that screw: the bracket cannot turn about its one screw.
+    # The pin beside that screw, which stops the plate swivelling on it.
     with Locations((7.5, -6.0, 0)):
         Cylinder(PIN / 2, THICK, mode=Mode.SUBTRACT)
 shape = built.part
@@ -275,13 +275,13 @@ WIRING_PROPOSAL: dict[str, Any] = {
         "supply_voltage": {
             "value": 5,
             "unit": "V",
-            "source": "the specification: the control board's 5 V output",
+            "source": "the specification: the board's 5 V rail",
             "written_by": "electrical",
         },
         "supply_current": {
             "value": 0.04,
             "unit": "A",
-            "source": "the specification: the sensor's largest average supply current",
+            "source": "the specification: the most the sensor takes",
             "written_by": "electrical",
         },
     },
@@ -390,7 +390,7 @@ def schematic(kicad: Path) -> str:
 
     ``J1`` is the sensor's connector (pin 1 its output, pin 2 ground, pin 3 its supply), ``J2``
     the control board's header (pin 1 the analog input, pin 2 ground, pin 3 the 5 V output) and
-    ``C1`` the bypass capacitor across the supply.
+    ``C1`` the capacitor across the supply.
     """
     header, header_pins = _symbol(kicad, "Connector_Generic", "Conn_01x03")
     capacitor, capacitor_pins = _symbol(kicad, "Device", "C")
