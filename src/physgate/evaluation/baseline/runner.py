@@ -1589,6 +1589,9 @@ def run_baseline(
         # Before the store itself is judged, which may refuse the round and ask a person to
         # remove what it found: what a session a kill left stands in is read now and kept.
         _survey_what_a_kill_left(store, role, round_id, ledger, runs, withheld_out)
+        # And what a stop named before its session was cleared left in its place.
+        with _work_root_held(store, role):
+            _clear_what_stops_left(store, role, round_id, ledger, runs)
     source, planned = plan(
         store,
         role,
@@ -1680,39 +1683,59 @@ def run_baseline(
             # And before either: a session whose stream showed a held-out canary is stopped
             # for that. Its stop is named first, then the halt's where it halted too, then
             # the canary's mark is made.
-            showed = _showed_under_an_error(trial, held)
-            halt = _halted_under_an_error(trial, held, exc)
-            if showed is not None:
-                try:
-                    refusal = _marked_under_an_error(trial, held, showed)
-                except Exception:  # noqa: BLE001 - the stop stands whatever became of the mark
-                    refusal = halt or _showed_a_canary(trial.index, None)
-                raise refusal from None
-            if halt is not None:
-                raise halt from None
-            started = _stopped_on_an_error(
-                ledger, trial.index, exc, scored=_score_written(held, trial.index)
-            )
-            if not protected:
-                # A visible task may be named: its words are kept, chained, beside the entry.
-                msg = f"a visible trial stopped on an error ({type(exc).__name__}): {exc}"
-                raise BaselineError(
-                    msg,
+            try:
+                showed = _showed_under_an_error(trial, held)
+                halt, owed = _halted_under_an_error(trial, held, exc)
+                if showed is not None:
+                    try:
+                        refusal = _marked_under_an_error(trial, held, showed)
+                    except Exception:  # noqa: BLE001 - the stop stands whatever became of the mark
+                        refusal = halt or _showed_a_canary(trial.index, None)
+                    raise refusal from None
+                if halt is not None:
+                    raise halt from None
+                started = _stopped_on_an_error(
+                    ledger,
+                    trial.index,
+                    exc,
+                    scored=_score_written(held, trial.index),
+                    survey_owed=owed,
+                )
+                owes = started and _survey_owed(ledger, trial.index, ledger.sessions(trial.index))
+                if not protected:
+                    # A visible task may be named: its words are kept, chained, beside the entry.
+                    msg = f"a visible trial stopped on an error ({type(exc).__name__}): {exc}"
+                    refusal = BaselineError(
+                        msg + _owed_survey_words(owes),
+                        tier=trial.tier,
+                        entry=str(trial.index),
+                        refused_because="error",
+                        session_started=str(started).lower(),
+                    )
+                    if owes:
+                        refusal.context[SURVEY_OWED] = NOT_TAKEN
+                    raise refusal from exc
+                # A scorer's or an arm's error may name the task, a spec or a value of it; of a
+                # protected trial only the tier and the error's kind are said, and nothing
+                # chained.
+                msg = (
+                    f"a {trial.tier} trial stopped on an error ({type(exc).__name__}), not repeated"
+                )
+                refusal = BaselineError(
+                    msg + _owed_survey_words(owes),
                     tier=trial.tier,
                     entry=str(trial.index),
                     refused_because="error",
                     session_started=str(started).lower(),
-                ) from exc
-            # A scorer's or an arm's error may name the task, a spec or a value of it; of a
-            # protected trial only the tier and the error's kind are said, and nothing chained.
-            msg = f"a {trial.tier} trial stopped on an error ({type(exc).__name__}), not repeated"
-            raise BaselineError(
-                msg,
-                tier=trial.tier,
-                entry=str(trial.index),
-                refused_because="error",
-                session_started=str(started).lower(),
-            ) from None
+                )
+                if owes:
+                    refusal.context[SURVEY_OWED] = NOT_TAKEN
+                raise refusal from None
+            finally:
+                # Whatever the entry was stopped for: a session the error left with no record
+                # of the arm's is cleared of its credential now, with the credential in hand
+                # where there is one. No later start may come as far as this entry again.
+                _clear_under_an_error(trial, held)
         if isinstance(ended, RoundWaits):
             _write_whole(out / ROUND_RECORD, canonical_json(ended.printed()))
             raise ended
@@ -1963,13 +1986,16 @@ def rerun_link(
     (:data:`RERUN_STOPS`), or its trial was recorded excluded for a reason its records give for
     not trusting the answer (:func:`raw_rerun_cause`), or, where its harness trial was run once
     more, it ran under the superseded run's total. An entry that stands under a stop on what may
-    be an exposure (:data:`EXPOSURE_STOPS`) is refused whichever of these is asked for. An
-    earlier round that is itself such a
+    be an exposure (:data:`EXPOSURE_STOPS`) is refused whichever of these is asked for; so is
+    one stopped on an error whose session's withheld-file survey could not be taken
+    (:data:`SURVEY_OWED`), until the earlier round's own resume has taken it and it read clean.
+    An earlier round that is itself such a
     once-more is never run again: a second stop on the same entry leaves the cell without a
     record. The earlier round's records are kept as they are and never read again for a score.
 
     Raises:
-        BaselineError: the link does not hold (``rerun_refused``, with what refused it).
+        BaselineError: the link does not hold (``rerun_refused``, with what refused it), or
+            the earlier entry's survey is still to be taken (:data:`NOT_SURVEYED`).
     """
 
     def refuse(why: str, words: str) -> NoReturn:
@@ -2012,6 +2038,24 @@ def rerun_link(
     session = earlier.sessions(index)
     if not stops and recorded is None:
         refuse("earlier_not_ended", "the earlier round's entry has not ended; it is resumed")
+    if _survey_owed(earlier, index, session):
+        # Whichever way the once more is asked for: an exposure that could not be ruled out
+        # when the error came is not ruled out until the survey has been taken and read clean.
+        surveyed = _kept_survey(earlier, index, session)
+        if surveyed is None:
+            msg = (
+                "the earlier round stopped on this entry for an error, and the withheld-file "
+                "survey its session was owed could not be taken then; no trial is run once "
+                "more over an exposure that was not ruled out. The earlier round is resumed "
+                "first, with what could not be read made readable and nothing removed: its "
+                "start takes the survey, and a clean one frees the once more"
+            )
+            raise BaselineError(
+                msg, refused_because=NOT_SURVEYED, entry="0", earlier_round=str(header["round"])
+            )
+        if surveyed:
+            # Found, and the earlier round has yet to come to the entry and name it.
+            refuse("stop_not_rerun", f"the earlier round stopped on this entry for {WITHHELD_HALT}")
     if not same:
         # A stop on what may be an exposure keeps the trial from the raw arm on this branch as
         # on the next: also where its harness trial was run once more.
@@ -2219,7 +2263,9 @@ def in_order(planned: Sequence[Planned]) -> list[Planned]:
     return [t for t in planned if not t.no_figure] + [t for t in planned if t.no_figure]
 
 
-def _stopped_on_an_error(ledger: Ledger, index: int, exc: Exception, *, scored: bool) -> bool:
+def _stopped_on_an_error(
+    ledger: Ledger, index: int, exc: Exception, *, scored: bool, survey_owed: bool = False
+) -> bool:
     """Name on the ledger a stop on an error after the entry's session started; whether it had.
 
     An error before the ``started`` line (a setup refused, an arm that refuses before it makes
@@ -2230,6 +2276,10 @@ def _stopped_on_an_error(ledger: Ledger, index: int, exc: Exception, *, scored: 
     while a resume finishes the trial writes no second line. An error after the ``moving`` line
     writes none either, since the round's resume records the trial from its files; its session
     had started all the same, and ran and was scored.
+
+    ``survey_owed``: the withheld-file survey the session was owed could not be taken when the
+    error came. The stop's line says so (:data:`SURVEY_OWED`), and the entry is given no once
+    more until the survey is taken (:func:`rerun_link`).
     """
     last = ledger.last(index, skipping=STANDING)
     if last is not None and last["kind"] == "moving":
@@ -2237,16 +2287,47 @@ def _stopped_on_an_error(ledger: Ledger, index: int, exc: Exception, *, scored: 
     if last is None or last["kind"] != "started":
         return False
     if not ledger.stops(index):
-        ledger.add(
-            {
-                "kind": "stopped",
-                "index": index,
-                "session": last["session"],
-                "because": SCORED_ERROR if scored else "error",
-                "error": type(exc).__name__,
-            }
-        )
+        line = {
+            "kind": "stopped",
+            "index": index,
+            "session": last["session"],
+            "because": SCORED_ERROR if scored else "error",
+            "error": type(exc).__name__,
+        }
+        if survey_owed:
+            line[SURVEY_OWED] = NOT_TAKEN
+        ledger.add(line)
     return True
+
+
+#: On an ``error`` stop's line: the withheld-file survey its session was owed, since it ran and
+#: left no record, could not be taken when the error came. An exposure that cannot be ruled out
+#: is not ruled out: the entry is run once more only once its own round's resume has taken the
+#: survey and it read clean.
+SURVEY_OWED = "survey"
+NOT_TAKEN = "not_taken"
+
+
+def _survey_owed(ledger: Ledger, index: int, session: int) -> bool:
+    """Whether the entry stands under an error whose session is still owed its survey's taking."""
+    return any(
+        line.get("because") == "error"
+        and line.get(SURVEY_OWED) == NOT_TAKEN
+        and line.get("session") == session
+        for line in ledger.stops(index)
+    )
+
+
+def _owed_survey_words(survey_owed: bool) -> str:
+    """What is said beside an error whose session's withheld-file survey could not be taken."""
+    if not survey_owed:
+        return ""
+    return (
+        "; the withheld-file survey its session was owed could not be taken (a root it was "
+        "withheld cannot be read now), so the trial is not run once more yet: nothing is "
+        "removed, what cannot be read is made readable, and this round is resumed first, "
+        "which takes the survey"
+    )
 
 
 def _showed_under_an_error(trial: Planned, held: _Round) -> int | None:
@@ -2259,7 +2340,17 @@ def _showed_under_an_error(trial: Planned, held: _Round) -> int | None:
     is gone or cannot be read leaves the error as it is. An entry already stopped for a canary,
     the error having come after its stop was named, is refused for the canary too.
 
+    A record the arm did write is read, as a session that ended is read (the error may have
+    come before the round read it at all: a kill before its stop was named, then a start that
+    raised early; a stop's line that could not be written). One that says a canary showed, or
+    cannot say none did, names the canary's stop here as it does there. One that cannot be
+    read is no "none showed": the start is refused for the record, no stop is named, and the
+    next start reads it again, so no error is named over it that a trial is run once more for.
+
     ``None`` where the error stands as it is.
+
+    Raises:
+        BaselineError: the record that lies with the trial cannot be read (``record_unread``).
     """
     index, ledger = trial.index, held.ledger
     last = ledger.last(index, skipping=STANDING)
@@ -2270,7 +2361,22 @@ def _showed_under_an_error(trial: Planned, held: _Round) -> int | None:
         return session
     place = held.place(index, session)
     if os.path.lexists(place / HARNESS / "raw.json"):
-        return None
+        try:
+            record = read_record(place / HARNESS)
+        except BaselineError as unread:
+            unread.context.setdefault("entry", str(index))
+            unread.context["session_started"] = "true"
+            unread.args = (
+                f"{unread.args[0]}, so it cannot be said that no held-out canary showed: no "
+                "stop is named for the error that came, and the trial is not run once more; the "
+                "record is read again when the round is next started",
+            )
+            # Nothing chained: the error that came may name the task.
+            raise unread from None
+        if not _says_a_canary_showed(record):
+            return None
+        _name_the_canary(trial, held, session)
+        return session
     stream = place / PLACE / "session" / "stdout.jsonl"
     try:
         seen = held_out_seen(stream, tuple(trial.config.held_out_canaries))
@@ -2292,7 +2398,9 @@ def _marked_under_an_error(trial: Planned, held: _Round, session: int) -> Baseli
     return _showed_a_canary(trial.index, _marked_again(trial, held))
 
 
-def _halted_under_an_error(trial: Planned, held: _Round, exc: Exception) -> BaselineError | None:
+def _halted_under_an_error(
+    trial: Planned, held: _Round, exc: Exception
+) -> tuple[BaselineError | None, bool]:
     """The halt's refusal where an error came after a session that halted on the withheld check.
 
     An arm can raise once its session has run (its tool environment changed under it, its
@@ -2302,24 +2410,27 @@ def _halted_under_an_error(trial: Planned, held: _Round, exc: Exception) -> Base
     facts and no record of the arm's, the withheld-file survey over the roots it held. A halt,
     or a hook log that cannot say, is named as the entry's stop in the error's place, and the
     trial is left where it ran with its record of work, as an error leaves it. A survey that
-    cannot be taken is no finding, and leaves the error as it is. An entry that already stands
+    cannot be taken is no finding, and leaves the error as it is; it is no clean survey
+    either, so the error's stop says the survey is owed (:data:`SURVEY_OWED`), and no trial is
+    run once more for it until the round's own resume has taken it. An entry that already stands
     under another stop is read by what its own session left alone, with no survey taken now.
 
     A record the arm did write is read too: one that says the session halted is a halt whatever
     the log holds. An entry already stopped for the halt, the error having come after its stop
     was named, is refused for the halt and given no second line.
 
-    ``None`` where the error stands as it is: no session of the entry had started, nothing of
-    one was made, or its session did not halt.
+    The refusal is ``None`` where the error stands as it is: no session of the entry had
+    started, nothing of one was made, or its session did not halt. With it, whether the survey
+    the session was owed could not be taken.
     """
     index, ledger = trial.index, held.ledger
     last = ledger.last(index, skipping=STANDING)
     if last is None or last["kind"] != "started":
-        return None
+        return None, False
     stops = [str(line.get("because")) for line in ledger.stops(index)]
     if WITHHELD_HALT in stops:
         # Named already, and the error came after: the halt is what the round stops for.
-        return _halted_on_the_withheld_check(index)
+        return _halted_on_the_withheld_check(index), False
     place = held.place(index, int(last["session"]))
     work = place / PLACE
     ran = os.path.lexists(work / "session" / "process.json")
@@ -2329,13 +2440,15 @@ def _halted_under_an_error(trial: Planned, held: _Round, exc: Exception) -> Base
     # own session left (its record, its hook log, its sentinel's saved halt): never by a
     # survey taken now, of whatever has come to stand in the store since.
     surveyed = ran and not recorded and not stops
+    owed = False
     try:
         left = _left_halted(trial, held, work, surveyed=surveyed, session=int(last["session"]))
     except BaselineError:
-        # The survey could not be taken, which is no finding: the error stands as it is.
-        left = False
+        # The survey could not be taken, which is no finding: the error stands as it is. It is
+        # no clean survey either: the error's stop says the survey is still owed.
+        left, owed = False, True
     if not said and left is False:
-        return None
+        return None, owed
     ledger.add(
         {
             "kind": "stopped",
@@ -2345,13 +2458,18 @@ def _halted_under_an_error(trial: Planned, held: _Round, exc: Exception) -> Base
             "error": type(exc).__name__,
         }
     )
-    return _halted_on_the_withheld_check(index)
+    return _halted_on_the_withheld_check(index), False
 
 
 #: The ledger line that keeps the withheld-file survey taken for a session a kill left, at the
 #: first resume after it that found anything: how many entries, or ``None`` where it could not
 #: be taken.
 SURVEYED = "left_surveyed"
+
+
+#: The ledger line that says a session left with no record of the arm's, its entry stopped
+#: before the round came to clear it as a killed session's, was cleared of its credential.
+LEFT_CLEARED = "left_cleared"
 
 
 def _session_place(store: Path, role: Role, round_id: str, index: int, session: int) -> Path:
@@ -2375,7 +2493,14 @@ def _survey_what_a_kill_left(
 
     Only a session that left its process facts and no record of the arm's: one that ran, and
     did not end by itself. A survey that cannot be taken (the run's record or a root cannot be
-    read) is no finding: nothing is kept, the start is refused, and the next start takes it.
+    read, or an entry beneath a root cannot be opened, listed or checked) is no finding:
+    nothing is kept, the start is refused, and the next start takes it.
+
+    And the survey an entry stopped on an error is still owed (:data:`SURVEY_OWED`), since it
+    could not be taken when the error came: taken here too, before the store's own look, and
+    kept whatever it found, a clean one as a count of none, which is what frees the entry's
+    once more (:func:`rerun_link`). One that found something is named the halt where the entry
+    is next come to (:func:`_owed_survey_found`).
 
     Raises:
         BaselineError: a survey could not be taken (:data:`NOT_SURVEYED`).
@@ -2384,24 +2509,58 @@ def _survey_what_a_kill_left(
 
     for index in sorted({int(line["index"]) for line in ledger.lines if "index" in line}):
         last = ledger.last(index, skipping=STANDING)
-        if last is None or last["kind"] != "started" or ledger.stops(index):
+        if last is None or last["kind"] != "started":
             continue
         session = int(last["session"])
+        owed = _survey_owed(ledger, index, session)
+        if ledger.stops(index) and not owed:
+            continue
         if _kept_survey(ledger, index, session) is not None:
             continue
         place = _session_place(store, role, round_id, index, session)
         work = place / PLACE
         ran = os.path.lexists(work / "session" / "process.json")
-        if not ran or os.path.lexists(place / HARNESS / "raw.json"):
+        if not owed and (not ran or os.path.lexists(place / HARNESS / "raw.json")):
             continue
         try:
             config = load_run_config(Path(runs.trials[index].run_dir) / "run.json")
             roots = (*held_out_but(config.held_out, work), withheld_out)
-            found = len(withheld.survey_found(roots)[1])
+            found = _taken(withheld.survey_found(roots)[1])
         except (OSError, IndexError, PerRoleError, RunConfigError, RecursionError) as exc:
             raise _survey_not_taken(index, exc) from None
-        if found:
+        if found or owed:
             ledger.add({"kind": SURVEYED, "index": index, "session": session, "found": found})
+
+
+#: How the withheld-file survey says an entry could not be surveyed at all: a root or an entry
+#: beneath one that cannot be checked, opened or listed. That is not a file with a second name
+#: or an entry of another kind: nothing is known of what lies there.
+UNSURVEYED = "cannot be"
+
+
+class RootUnsurveyed(OSError):  # noqa: N818 - a survey not taken, not a fault of the code
+    """A root, or an entry beneath one, could not be surveyed: the survey was not taken whole."""
+
+
+def _taken(found: Sequence[tuple[str, str]]) -> int:
+    """How many entries a withheld-file survey that was taken found; never one it could not read.
+
+    The survey itself never raises for what it cannot open: it names it a problem among the
+    others, which is right for a session's own check (it halts on anything it cannot be sure
+    of). Read after the session, "could not be opened" is not something the session made
+    known: a root without permission for a moment would stop a clean trial for good as an
+    exposure. So what was found is counted apart from what could not be surveyed. A real
+    finding stands whatever else could not be read; with none, a survey that could not read
+    everything was not taken.
+
+    Raises:
+        RootUnsurveyed: nothing was found, and something could not be surveyed.
+    """
+    real = [what for _, what in found if not what.startswith(UNSURVEYED)]
+    if found and not real:
+        msg = "a root withheld from the session, or an entry beneath one, cannot be surveyed"
+        raise RootUnsurveyed(msg)
+    return len(real)
 
 
 #: What a round is refused for where the withheld-file survey of a session a kill left could
@@ -2419,7 +2578,7 @@ def _survey_not_taken(index: int, exc: BaseException) -> BaselineError:
     resumes, and the survey is taken then.
     """
     msg = (
-        "the withheld-file survey for a session a kill left could not be taken "
+        "the withheld-file survey for a session a kill or an error left could not be taken "
         f"({type(exc).__name__}): the run's record or a root the session was withheld cannot "
         "be read now. That is no finding about the session, and nothing is recorded of it; the "
         "round goes no further until the survey can be taken. Nothing is removed: what cannot "
@@ -2479,8 +2638,9 @@ def _left_halted(
     ``None``: the session's own files cannot say (a hook log that cannot be read).
 
     Raises:
-        BaselineError: the survey could not be taken (:data:`NOT_SURVEYED`): a root that
-            cannot be listed is no finding, and is not read as the halt.
+        BaselineError: the survey could not be taken (:data:`NOT_SURVEYED`): a root, or an
+            entry beneath one, that cannot be opened, listed or checked is no finding, and is
+            not read as the halt (:func:`_taken`).
     """
     from physgate.hooks import withheld
 
@@ -2492,11 +2652,163 @@ def _left_halted(
         return bool(kept)
     try:
         roots = (*held_out_but(trial.config.held_out, work), held.withheld_out)
-        _, found = withheld.survey_found(roots)
+        found = _taken(withheld.survey_found(roots)[1])
     except (OSError, RawArmError, RecursionError) as exc:
         # Not a finding, and not a clean survey either: the start is refused, nothing named.
         raise _survey_not_taken(trial.index, exc) from None
     return bool(found)
+
+
+def _owed_survey_found(trial: Planned, held: _Round) -> None:
+    """Name the halt where the survey an error's entry was owed has since found something.
+
+    The survey could not be taken when the error came, and the round's start took it
+    (:func:`_survey_what_a_kill_left`). Clean, the error stands and nothing is done here: the
+    entry is refused as stopped, and may be run once more. Found something: the session may
+    have made it, so the entry is stopped as every possible exposure is, and never run once
+    more. The count is kept before the stop is named, so a start that ended between the two
+    still refuses the once more (:func:`rerun_link`).
+
+    Raises:
+        BaselineError: the survey found something (:data:`WITHHELD_HALT`).
+    """
+    index, ledger = trial.index, held.ledger
+    session = ledger.sessions(index)
+    if not _survey_owed(ledger, index, session) or not _kept_survey(ledger, index, session):
+        return
+    if all(line.get("because") != WITHHELD_HALT for line in ledger.stops(index)):
+        ledger.add(
+            {
+                "kind": "stopped",
+                "index": index,
+                "session": session,
+                "because": WITHHELD_HALT,
+                "surveyed": "after_its_error",
+            }
+        )
+    raise _halted_on_the_withheld_check(index)
+
+
+def _arm_recorded(harness: Path) -> bool:
+    """Whether the raw arm's own record lies in ``harness``: its session ended and was cleared.
+
+    The round's own record of a session that left none (:func:`_write_what_showed`) is not
+    the arm's. A record that cannot be read is taken for the arm's, and the place left alone.
+    """
+    if not os.path.lexists(harness / "raw.json"):
+        return False
+    try:
+        return read_record(harness).get("written_by") != "round"
+    except BaselineError:
+        return True
+
+
+def _clear_what_a_stop_left(
+    ledger: Ledger,
+    index: int,
+    place: Path,
+    canaries: tuple[str, ...],
+    credential: Credential | None,
+    living: Callable[[], str | None],
+) -> None:
+    """Clear, once, a session that left no record of the arm's and whose entry stands stopped.
+
+    A session a kill left is cleared where its entry is settled (:func:`_killed`). An entry
+    stopped first is never settled: a start that raised early, before it came to the entry,
+    names a stop for the session a kill left (the canary its stream showed, a halt, the error
+    itself), and every later start is refused at that stop or before it. So the place kept
+    the credential's files, the sentinel's record of the protected paths and the streams as
+    the session wrote them, for as long as a person kept the trial. It is cleared here as a
+    killed session's is (:func:`.arms.raw.clean_left_session`), wherever such a stop is named
+    and at each later start until it is done. Its streams are removed where the credential in
+    hand is not the one the session was given, or none is in hand: it could not be scrubbed
+    from them; what they showed of a canary is marked first. A clearing that fails is said on
+    the ledger and tried again at the next start; it never costs the stop its refusal. A
+    session that left its process facts and is not known to have ended (``living``) is not
+    cleared yet, as a killed one is not: its next hook would take a new record of the
+    protected paths once the old one was removed.
+    """
+    last = ledger.last(index, skipping=STANDING)
+    if last is None or last["kind"] != "started" or not ledger.stops(index):
+        return
+    session = int(last["session"])
+    said = [
+        line.get("cleared")
+        for line in ledger.of(index)
+        if line["kind"] == LEFT_CLEARED and line.get("session") == session
+    ]
+    if True in said:
+        return
+    work = place / PLACE
+    if not os.path.lexists(work / "session") or _arm_recorded(place / HARNESS):
+        return
+    same = credential is not None and last.get("credential") == fingerprint(credential)
+    line: dict[str, Any] = {"kind": LEFT_CLEARED, "index": index, "session": session}
+    failed: str | None = None
+    if os.path.lexists(work / "session" / "process.json") and living() is not None:
+        failed = "session_lives"
+    else:
+        try:
+            clean_left_session(work, "" if credential is None else credential.secret, canaries)
+        except PerRoleError as exc:
+            failed = type(exc).__name__
+    if failed is not None:
+        if failed not in said:
+            ledger.add({**line, "cleared": failed})
+        return
+    if not same:
+        for name in ("stdout.jsonl", "stderr.txt"):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(work / "session" / name)
+    ledger.add({**line, "cleared": True, "streams_removed": not same})
+
+
+def _clear_under_an_error(trial: Planned, held: _Round) -> None:
+    """Clear the session an error left, once its entry's stop is named; never raises.
+
+    With the credential the start had in hand for the entry, where its setup came that far.
+    """
+    try:
+        place = held.place(trial.index, held.ledger.sessions(trial.index))
+        canaries = tuple(trial.config.held_out_canaries)
+        _clear_what_a_stop_left(
+            held.ledger,
+            trial.index,
+            place,
+            canaries,
+            held.credential,
+            lambda: living_session(held.store, held.role),
+        )
+    except Exception:  # noqa: BLE001, S110 - the entry's refusal is what the start says
+        pass
+
+
+def _clear_what_stops_left(
+    store: Path, role: Role, round_id: str, ledger: Ledger, runs: RunSet
+) -> None:
+    """At a round's start: clear each session a stop left uncleared, with no credential in hand.
+
+    Before the store is judged, which refuses the round for a version an entry's canary
+    marked: no later start comes as far as such an entry. A run whose record cannot be read
+    is passed over, and its entry cleared at a later start.
+    """
+    for index in sorted({int(line["index"]) for line in ledger.lines if "index" in line}):
+        if not ledger.stops(index):
+            continue
+        try:
+            config = load_run_config(Path(runs.trials[index].run_dir) / "run.json")
+        except (OSError, IndexError, PerRoleError, RunConfigError):
+            continue
+        place = _session_place(store, role, round_id, index, ledger.sessions(index))
+        with contextlib.suppress(OSError):
+            _clear_what_a_stop_left(
+                ledger,
+                index,
+                place,
+                tuple(config.held_out_canaries),
+                None,
+                lambda: living_session(store, role),
+            )
 
 
 def _score_written(held: _Round, index: int) -> bool:
@@ -2545,7 +2857,7 @@ def own_places(store: Path, role: Role, round_id: str) -> frozenset[Path]:
 
 #: The lines a step passes over when it asks where an entry stands: a never-started place
 #: cleared away is no step of the entry's.
-PASSING = frozenset({"cleared", "signalled", STOP_CLEARED, COPIED, SURVEYED})
+PASSING = frozenset({"cleared", "signalled", STOP_CLEARED, COPIED, SURVEYED, LEFT_CLEARED})
 #: And, where the entry is settled or goes on: a stop its round's resume settles besides. The
 #: step it came in is the line before it, and no entry under any other stop gets that far.
 STANDING = PASSING | {"stopped"}
@@ -2750,6 +3062,9 @@ class _Round:
     by_index: dict[int, Planned]
     #: The pin set of the round's first recorded trial; ``None`` until one is recorded.
     pins: dict[str, Any] | None
+    #: The credential the start has in hand for the entry it is at; ``None`` until its setup
+    #: gave one. What a session an error left is cleared with (:func:`_clear_under_an_error`).
+    credential: Credential | None = None
 
     def place(self, index: int, session: int) -> Path:
         """Where a session of the entry is made: its trial's directory in the work root."""
@@ -2785,7 +3100,9 @@ def _one_trial(trial: Planned, held: _Round, setup_for: SetupFor, *, word: bool)
     index, ledger = trial.index, held.ledger
     # Before any record of work: a setup refused here (no credential, another binary) leaves
     # nothing behind for the next round to refuse.
+    held.credential = None
     setup = setup_for(trial.config, held.role)
+    held.credential = setup.credential
     try:
         built = measure(setup.binary)
     except InvocationError as exc:
@@ -2818,6 +3135,9 @@ def _one_trial(trial: Planned, held: _Round, setup_for: SetupFor, *, word: bool)
         None,
     )
     if barred is not None:
+        # An error whose session's survey could not be taken, and has been since: what it
+        # found is the halt, named here once and refused for at every later start.
+        _owed_survey_found(trial, held)
         # Either line of a halted session that showed a canary: a kill between the two leaves
         # the first alone, and the mark is owed all the same.
         if any(
@@ -3063,7 +3383,8 @@ def _killed(
     given, since that one could not be scrubbed from them. A canary in them stops the round, and
     so does a halt of its sentinel on the withheld-file check, read from its hook log and from
     the survey its own check after a stop would have taken (:func:`_left_halted`): neither
-    session is run again.
+    session is run again. A survey that cannot be taken refuses the start, unless the stream
+    showed a canary: that stop is named by then, and nothing holds up its mark.
 
     A canary's stop is named as soon as the stream is read: before the streams are removed and
     before the ``killed`` line. The round then writes the register's line of it itself, over a
@@ -3116,7 +3437,15 @@ def _killed(
         # Its hook log is kept by the clearing: what its sentinel's withheld-file check found.
         # And where it ran, the survey no check after a stop took for it, before its place is
         # moved: a second name made after its last hook is found by no line of its log.
-        halted = _left_halted(trial, held, work, surveyed=left["process"], session=session)
+        try:
+            halted = _left_halted(trial, held, work, surveyed=left["process"], session=session)
+        except BaselineError:
+            if not seen:
+                raise
+            # The canary's stop is named, and stands whatever the survey would have found:
+            # its mark is made in this start, and its refusal is the one said. That the
+            # survey could not be taken is kept on the session's line.
+            left[SURVEY_OWED] = NOT_TAKEN
         if started.get("credential") != fingerprint(setup.credential):
             for name in ("stdout.jsonl", "stderr.txt"):
                 with contextlib.suppress(FileNotFoundError):
@@ -3175,15 +3504,14 @@ def _halted_on_the_withheld_check(
     closed once the trial is moved. The trial is the only witness of what the session did, and
     of a canary where the register holds no line of it.
     """
-    msg = (
+    head = (
         "the session's own sentinel halted on the withheld-file check: a file it was withheld "
         "may have had a name it could read it by, and what the check found may still lie in "
         "the store, where every later session would halt on it; the round stops, as every "
         "possible exposure stops it, and the trial is never run once more. Nothing starts on "
-        "the store until a person has looked: `tiers scan-exposures` is run first, then only "
-        "the trial's record of work is removed; the trial itself is kept where it lies, and one "
-        "still in the store's work root is removed last, once looked at"
+        "the store until a person has looked"
     )
+    msg = head + ": `tiers scan-exposures` is run first, " + REMOVED_WORDS
     exc = BaselineError(
         msg, entry=str(index), refused_because=WITHHELD_HALT, session_started="true"
     )
@@ -3199,6 +3527,8 @@ def _halted_on_the_withheld_check(
             )
         else:
             exc.context["mark_refused"] = shown.refused
+            # One thing said of what is removed, and when: nothing, until the mark is made.
+            msg = head
             said = (
                 "; a held-out canary showed in its stream too, and the round's line of it "
                 f"did not reach the register ({shown.refused}): " + NOT_MARKED_WORDS
@@ -3253,9 +3583,19 @@ def _marked_in_the_register(
 #: read by none, and ``tiers scan-exposures`` reads it only where it is named.
 NOT_MARKED_WORDS = (
     "nothing can be relied on to mark the version yet. A later start of the round makes the "
-    "mark again where it comes as far as this entry; until the register holds the line, "
-    "nothing of the trial is removed, and a person records it with `tiers scan-exposures "
-    "--roots` naming the trial's harness directory, or with `tiers mark-exposed`"
+    "mark again where it comes as far as this entry. Until the register holds the line, "
+    "nothing is removed, the trial's record of work no more than the trial: with the record "
+    "gone and no mark, the version would read unexposed. A person records it with `tiers "
+    "scan-exposures --roots` naming the trial's harness directory, or with `tiers "
+    "mark-exposed`; once the register holds the line, only the trial's record of work is "
+    "removed, and the trial itself is kept where it lies"
+)
+
+#: What a person removes once a stop on a possible exposure has been looked at, where nothing
+#: is owed to the register: the record of work, which is all that holds the store closed.
+REMOVED_WORDS = (
+    "then only the trial's record of work is removed; the trial itself is kept where it "
+    "lies, and one still in the store's work root is removed last, once looked at"
 )
 
 #: The stop named beside a halt whose canary the register took no line of: a person must look,
@@ -3369,13 +3709,12 @@ def _showed_a_canary(
     session that showed it has seen it. ``shown``: whether the round wrote that to the register;
     ``after_move``: what the trial's move, or the check after it, refused for besides.
     """
-    msg = (
+    head = (
         "a raw session showed a held-out canary in its stream: it has seen held-out material, "
         "whatever tier its trial is on; the round stops, as every exposure stops it, and the "
-        "trial is never run once more. Nothing starts on the store until a person has looked: "
-        "then only the trial's record of work is removed; the trial itself is kept where it "
-        "lies, and one still in the store's work root is removed last, once looked at"
+        "trial is never run once more. Nothing starts on the store until a person has looked"
     )
+    msg = head + ": " + REMOVED_WORDS
     exc = BaselineError(
         msg, entry=str(index), refused_because="held_out_seen", session_started="true"
     )
@@ -3390,6 +3729,8 @@ def _showed_a_canary(
         )
     else:
         exc.context["mark_refused"] = refused
+        # One thing said of what is removed, and when: nothing, until the mark is made.
+        msg = head
         said = f"; the round's line of it did not reach the register ({refused}): "
         said += NOT_MARKED_WORDS
     exc.args = (msg + said,)

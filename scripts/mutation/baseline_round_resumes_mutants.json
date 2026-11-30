@@ -175,8 +175,8 @@
   {
     "name": "a_stop_on_an_error_is_not_named",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "            started = _stopped_on_an_error(\n                ledger, trial.index, exc, scored=_score_written(held, trial.index)\n            )\n",
-    "new": "            started = False\n",
+    "old": "                started = _stopped_on_an_error(\n                    ledger,\n                    trial.index,\n                    exc,\n                    scored=_score_written(held, trial.index),\n                    survey_owed=owed,\n                )\n",
+    "new": "                started = False\n",
     "tests": [
       "tests/unit/evaluation/baseline/test_a_killed_baseline_round_goes_on_from_its_own_files_and_spends_nothing.py"
     ],
@@ -645,8 +645,8 @@
   {
     "name": "a_visible_trial_s_error_names_no_entry",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "                raise BaselineError(\n                    msg,\n                    tier=trial.tier,\n                    entry=str(trial.index),\n                    refused_because=\"error\",\n                    session_started=str(started).lower(),\n                ) from exc\n",
-    "new": "                raise\n",
+    "old": "                    raise refusal from exc\n",
+    "new": "                    raise\n",
     "tests": [
       "tests/unit/evaluation/baseline/test_a_killed_baseline_round_goes_on_from_its_own_files_and_spends_nothing.py",
       "tests/unit/evaluation/baseline/test_the_baseline_command_says_why_it_stopped_and_the_audit_by_its_own_status.py"
