@@ -3,7 +3,13 @@
 The decomposition call takes a run's configuration, so a set builds one from its parameters
 file exactly as a new run's is built: the same measured facts (the checkout, the git and Claude
 Code binaries, the OS layer, the account's fingerprint), overruling whatever the parameters say
-of them, and the same validation, so a parameters file a run would refuse is refused here.
+of them, and the same validation of the whole configuration. A row holds the two equal, field
+by field, but for the target's head.
+
+Not everything a run is refused for refuses a set. Three checks a run makes after its
+configuration is built are not made here: whether the OS layer may be absent, the run's start
+requirements, and, for a run whose numbers may be reported, that the binary is the listed
+build. None of them changes the one call a set makes, which has no tools and no role session.
 
 Two fields have no truth for a set and are given a stated stand-in: there is no target
 repository, so its head is git's null object id, and the run's name is the set's. The
