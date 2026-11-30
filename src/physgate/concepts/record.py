@@ -21,7 +21,7 @@ A set is not a run. It is shown, never measured: no number in it is a result.
 from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -46,6 +46,9 @@ SCHEMA_VERSION = 1
 ALTERNATIVES_DIR = "alternatives"
 #: The most alternatives one set asks for.
 MOST_ALTERNATIVES = 9
+#: What a set's seed is, said in the record beside it: the calls' session ids are made from it,
+#: and nothing else is. The same seed makes no call answer the same way twice.
+SEED_MEANING: Final = "names sessions; not a reproducibility seed"
 
 Text = Annotated[str, StringConstraints(min_length=1)]
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
@@ -311,6 +314,9 @@ class ConceptSet(_Closed):
     parts: bool
     #: An explicit parameter of the command, recorded. The calls' session ids are made from it.
     seed: int
+    #: What the seed is, in words, for a reader of the record alone. A record written before
+    #: the field existed reads back with it; no other words are taken.
+    seed_meaning: Literal["names sessions; not a reproducibility seed"] = SEED_MEANING
     #: The version of the binary the calls ran, and the checkout this command ran from.
     claude_version: Text
     harness: HarnessState

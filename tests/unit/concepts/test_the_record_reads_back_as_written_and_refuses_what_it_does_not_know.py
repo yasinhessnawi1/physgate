@@ -86,6 +86,7 @@ def test_the_top_of_the_record_names_what_the_set_was_made_from(
         "roles",
         "parts",
         "seed",
+        "seed_meaning",
         "claude_version",
         "harness",
         "run_prompt_sha256",
@@ -203,6 +204,8 @@ def _set(changed: dict[str, Any], *path: str | int, to: object) -> dict[str, Any
         (("asked", "value"), 1),
         (("stopped_on",), "tired"),
         (("seed",), "11"),
+        (("seed_meaning",), "a reproducibility seed"),
+        (("seed_meaning",), None),
     ],
 )
 def test_a_record_the_schema_did_not_write_is_refused(
@@ -211,6 +214,19 @@ def test_a_record_the_schema_did_not_write_is_refused(
     _, folder = integrated
     steps = (path,) if isinstance(path, str) else path
     assert _refused(folder, _set(_written(folder), *steps, to=to))
+
+
+def test_the_record_says_beside_the_seed_that_it_names_sessions_and_reproduces_nothing(
+    integrated: tuple[ConceptSet, Path],
+) -> None:
+    record, folder = integrated
+    written = _written(folder)
+    assert written["seed_meaning"] == "names sessions; not a reproducibility seed"
+    assert record.seed_meaning == written["seed_meaning"]
+    # A record written before the field existed reads back, and says the same.
+    del written["seed_meaning"]
+    (folder / RECORD_NAME).write_text(json.dumps(written))
+    assert read_set(folder) == record
 
 
 @pytest.mark.parametrize(

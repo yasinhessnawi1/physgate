@@ -2,14 +2,16 @@
 
 ``python -m physgate.concepts propose`` takes a brief, a run's parameters file, how many
 alternatives, a seed and a fresh folder, all explicit. Its calls are configured as a new run's
-first call is: what can be measured is measured and overrules the parameters, and a parameters
-file a run would refuse is refused before anything is spent. The credential is read only from
-the environment the command is given. It ends 0 when every call was made, 1 on a canary, the
-waiting status on the account's usage limit, and 2 on a refusal.
+first call is: what can be measured is measured and overrules the parameters, the configuration
+is a run's field by field, and parameters that are no complete configuration are refused before
+anything is spent. The credential is read only from the environment the command is given. It
+ends 0 when every call was made, 1 on a canary, the waiting status on the account's usage limit,
+and 2 on a refusal. A set is never made in or beside a run's folder.
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -19,14 +21,17 @@ import pytest
 from concepts_command_rig import ENVIRON, measured_here, params_of, run_command
 from concepts_rig import FIRST, FIRST_INTEGRATED, INTEGRATED_ROLES, SECOND, SECRET, SEED, stream
 
+import physgate.orchestrator.cli as run_command_line
 import physgate.orchestrator.decompose as decompose
 from physgate.concepts.record import RECORD_NAME, read_set
 from physgate.concepts.settings import NO_TARGET, call_config
 from physgate.orchestrator.credentials import LOGIN_FILE, Credential, fingerprint
+from physgate.orchestrator.decompose import REGISTER_RECORDS
 from physgate.orchestrator.run_config import harness_root, harness_state
 from physgate.orchestrator.trajectory import seal
 from physgate.orchestrator.usage_limit import UsageLimit
 from physgate.orchestrator.waiting import EXIT_WAITING_FOR_LIMIT
+from physgate.oslayer.probe import Absent
 
 HELD_OUT = "0123456789abcdef0123456789abcdef"
 
@@ -115,6 +120,117 @@ def test_the_calls_are_configured_as_a_new_run_s_and_what_is_measured_overrules_
     assert config.os_layer is not None and config.endpoint == "default"
 
 
+#: Parameters that claim, wrongly and validly, each fact a run measures for itself.
+CLAIMED: dict[str, Any] = {
+    "claude_version": "0.0.1",
+    "harness": {"commit": "d" * 40, "clean": True, "uncommitted_sha256": None},
+    "target_head": "e" * 40,
+    "run_id": "another-name",
+    "seed": 999,
+    "brief_sha256": "f" * 64,
+    "endpoint": "https://claimed.example",
+    "git_binary": None,
+    "os_layer": None,
+    "network_enforced": True,
+    "tool_servers": None,
+    "binary": {"sha256": "1" * 64, "platform": "linux-x64"},
+    "tool_search": "offered",
+    "python_bytecode": "written",
+    "account": "seat-9",
+}
+
+
+@pytest.mark.parametrize("claimed", [{}, CLAIMED], ids=["plain", "claiming every measured fact"])
+def test_the_set_s_configuration_is_a_run_s_field_by_field_but_for_the_target_s_head(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claimed: dict[str, Any]
+) -> None:
+    # Both are built from one parameters file, with the same stand-ins for what only the pinned
+    # binary on this machine can be measured for. A field one of them measures, overrules or
+    # leaves to the parameters and the other does not shows here as a difference.
+    measured_here(monkeypatch, tmp_path)
+    binary = tmp_path / "claude"
+    monkeypatch.setattr(run_command_line, "claude_binary", lambda: str(binary))
+    monkeypatch.setattr(run_command_line, "binary_version", lambda found=None: "2.1.322")
+    monkeypatch.setattr(
+        run_command_line,
+        "judge_here",
+        lambda **_: Absent(reason="no layer is probed in a unit row"),
+    )
+    monkeypatch.setattr(run_command_line, "head_of", lambda repo, ref: "9" * 40)
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
+    credential = Credential(mode="api_key", secret=SECRET)
+    params = params_of(**claimed)
+    (tmp_path / "params.json").write_text(json.dumps(params))
+    (tmp_path / "brief.md").write_text("a brief\n")
+    a_run_s = run_command_line._config(
+        argparse.Namespace(
+            params=tmp_path / "params.json",
+            run_id="set-a",
+            seed=SEED,
+            brief=tmp_path / "brief.md",
+            target=tmp_path / "target",
+            run_dir=tmp_path / "run",
+        ),
+        credential,
+    ).model_dump(mode="json")
+    the_set_s = call_config(
+        params,
+        set_id="set-a",
+        seed=SEED,
+        brief_sha256=hashlib.sha256(b"a brief\n").hexdigest(),
+        credential=credential,
+        base_url=None,
+    ).model_dump(mode="json")
+    # A set has no target: git's null id stands where a run records its target's head.
+    assert (a_run_s.pop("target_head"), the_set_s.pop("target_head")) == ("9" * 40, NO_TARGET)
+    differing = {
+        name: (a_run_s.get(name), the_set_s.get(name))
+        for name in sorted({*a_run_s, *the_set_s})
+        if a_run_s.get(name) != the_set_s.get(name)
+    }
+    assert differing == {}
+    # And nothing claimed was taken: each fact is the one measured.
+    for name, value in claimed.items():
+        if name not in ("git_binary", "os_layer", "tool_servers"):
+            assert the_set_s.get(name, NO_TARGET) != value, name
+    assert the_set_s["git_binary"] is not None and the_set_s["os_layer"] is not None
+
+
+@pytest.mark.parametrize("record", sorted(REGISTER_RECORDS))
+def test_a_set_s_folder_in_or_beside_a_run_s_folder_is_refused_and_not_made(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    record: str,
+) -> None:
+    root = tmp_path / "runs"
+    run = root / "r1-0001-1"
+    run.mkdir(parents=True)
+    (run / record).write_text("{}\n")
+    for out in (root / "set-a", run / "set-a", run / "target" / "sets" / "set-a"):
+        ran = run_command(tmp_path, monkeypatch, capsys, stream(FIRST), out=out)
+        assert "the set's folder lies" in _refused(ran), out
+        assert "under no run root" in ran.error["error"] and not out.exists()
+    # Through a link too: the folder is judged as typed and as it resolves.
+    (tmp_path / "plain").mkdir()
+    (tmp_path / "plain" / "linked").symlink_to(root)
+    linked = run_command(
+        tmp_path, monkeypatch, capsys, stream(FIRST), out=tmp_path / "plain" / "linked" / "set-b"
+    )
+    assert "the set's folder lies" in _refused(linked) and not (root / "set-b").exists()
+
+
+def test_a_set_s_folder_beside_other_sets_and_plain_folders_is_taken(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first = run_command(tmp_path, monkeypatch, capsys, stream(FIRST))
+    (first.folder.parent / "notes").mkdir()
+    second = run_command(
+        tmp_path, monkeypatch, capsys, stream(SECOND), out=first.folder.parent / "set-b"
+    )
+    assert (first.code, second.code) == (0, 0), second.err
+
+
 def _refused(ran: Any) -> str:  # noqa: ANN401 - the rig's run
     assert ran.code == 2, (ran.code, ran.out, ran.err)
     assert ran.binary.spawns == [], "a call was spent on a refused command"
@@ -148,7 +264,7 @@ def test_nine_is_taken_and_spends_nine_calls(
         ({"account": None}, "account"),
     ],
 )
-def test_a_parameters_file_a_run_would_refuse_is_refused(
+def test_parameters_that_are_no_complete_configuration_of_a_new_run_are_refused(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
