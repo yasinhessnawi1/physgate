@@ -168,8 +168,8 @@ def svg_refusal(data: bytes) -> str | None:
         tag = element.tag if isinstance(element.tag, str) else ""
         name = tag.removeprefix(_SVG_NS)
         if not tag.startswith(_SVG_NS) or name not in SVG_ELEMENTS:
-            shown = tag.rpartition("}")[2] or "a node that is no element"
-            return f"it holds a {shown} element, which no drawing is made of"
+            shown = tag.rpartition("}")[2] or "(not an element)"
+            return f"it holds the element {shown}, which no drawing is made of"
         for attribute in element.attrib:
             if attribute not in SVG_ATTRIBUTES and _DATA_ATTRIBUTE.fullmatch(attribute) is None:
                 shown = attribute.rpartition("}")[2]

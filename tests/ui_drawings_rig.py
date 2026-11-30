@@ -76,3 +76,40 @@ def write_release(folder: Path, *, decision: str = "approve", record: str | None
     }
     path.write_text(json.dumps(told, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     return path
+
+
+#: The runs of the browser tests that get a drawing, and what each one's drawing is.
+E2E_AS_MADE = "drive-on"
+E2E_STALE = "drive-observe"
+E2E_FORGED_RELEASE = "drive-off"
+#: One run per file a browser must never be handed, each sealed again by its record so that
+#: only what the file holds can refuse it.
+E2E_HOSTILE: dict[str, bytes] = {
+    "run-on": b"<script>window.pwned = 1</script>",
+    "run-observe": b'<rect width="9" height="9" onclick="window.pwned = 1"/>',
+    "run-clean": b'<a href="https://example.invalid/out"><text x="9" y="9">out</text></a>',
+    "drive-cut": (
+        b'<foreignObject width="9" height="9"><body xmlns="http://www.w3.org/1999/xhtml">'
+        b'<img src="https://example.invalid/x.png"/></body></foreignObject>'
+    ),
+}
+
+
+def drawing_runs(runs: Path) -> None:
+    """Plant the plate's drawing in runs the browser tests already have, one case each.
+
+    As made; with the part's hash moved, so it reads stale; with a release file the queue holds
+    no approval for; and four whose SVG holds a script, an event handler, a link out and foreign
+    content. Only a ``drawings`` folder is added to each run, which no other screen reads.
+    """
+    plant_drawing(runs / E2E_AS_MADE)
+
+    def moved(part: dict[str, Any]) -> None:
+        part["geometry_hash"] = "sha256:" + "ab" * 32
+
+    edit_json(plant_drawing(runs / E2E_STALE) / "plate.result.json", moved)
+    write_release(plant_drawing(runs / E2E_FORGED_RELEASE))
+    svg = (FIXTURE / "plate.svg").read_bytes().rstrip()
+    assert svg.endswith(b"</svg>")
+    for run, inserted in E2E_HOSTILE.items():
+        reseal_svg(plant_drawing(runs / run), svg[: -len(b"</svg>")] + inserted + b"\n</svg>\n")

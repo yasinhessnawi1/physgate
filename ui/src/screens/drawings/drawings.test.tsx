@@ -303,7 +303,7 @@ describe("the screen shows one drawing, read only", () => {
     expect(host.querySelectorAll("img").length).toBe(0);
     const sheet = section(host, "Sheet");
     expect(text(sheet)).toContain("The drawing file is not shown");
-    expect(text(sheet)).toContain("it holds a script element");
+    expect(text(sheet)).toContain("it holds the element script");
     expect(host.querySelectorAll("script").length).toBe(0);
     expect(asked).not.toContain(sheetRoute(BASE, "plate"));
     expect(text(host.querySelector(".pg-drawing-why"))).toContain("its drawing file is not served");

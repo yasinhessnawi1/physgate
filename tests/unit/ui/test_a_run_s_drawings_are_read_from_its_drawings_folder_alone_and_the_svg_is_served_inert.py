@@ -546,6 +546,9 @@ HOSTILE: dict[str, bytes] = {
     "an element of another namespace": _with(
         f'<div xmlns="http://www.w3.org/1999/xhtml">{M}</div>'.encode()
     ),
+    "a drawing's element name in another namespace": _with(
+        f'<g xmlns="http://www.w3.org/1999/xhtml">{M}</g>'.encode()
+    ),
     "an animation": _with(f'<set attributeName="href" to="javascript:{M}"/>'.encode()),
     "a style attribute": _with(
         f'<rect width="1" height="1" style="fill:url(https://example.invalid/{M})"/>'.encode()

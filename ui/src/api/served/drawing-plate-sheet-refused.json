@@ -209,7 +209,7 @@
   },
   "sheet": {
     "file": "plate.svg",
-    "reason": "the drawing file is not a plain drawing, so it is not served: it holds a script element, which no drawing is made of",
+    "reason": "the drawing file is not a plain drawing, so it is not served: it holds the element script, which no drawing is made of",
     "sha256": "8d40daf28d8cd46a8d8acd47466f5f0b7582d89c1f3ac02063bae48013441ea9",
     "size": {
       "unit": "byte",
