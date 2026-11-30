@@ -307,7 +307,7 @@ def test_where_the_cause_lies_in_the_store_the_first_trial_stops_the_round_under
     # The round says the stop that stands, so the words a person reads lead the right way out;
     # what the check after the move found is said beside it.
     assert _why(raw) == HALT, raw
-    assert raw.context["after_move"] == "withheld_file_unsure", raw.context
+    assert raw.context.get("after_move") == "withheld_file_unsure", raw.context
     # The round's own check after the move finds the cause too; the ledger names the session's
     # halt, first and alone, and the record of work is kept: nothing starts on the store.
     assert _stops(rig) == [HALT]
@@ -426,7 +426,7 @@ def test_a_killed_session_whose_halt_s_cause_lies_in_the_store_is_named_by_the_h
     assert len(arm.calls) == 1, "a session that halted on the withheld check was run again"
     # The check after the move finds the cause too; the round names the stop that stands.
     assert _why(raw) == HALT, raw
-    assert raw.context["after_move"] == "withheld_file_unsure", raw.context
+    assert raw.context.get("after_move") == "withheld_file_unsure", raw.context
     assert _stops(rig) == [HALT]
     assert len(_records_of_work(rig)) == 1
 
@@ -462,17 +462,17 @@ def test_a_record_that_holds_no_such_field_is_excluded_as_a_possible_exposure(ri
     runs = _first_place(rig)
     arm = SaysOfTheHalt(says={1: NO_FIELD})
     raw = _raw(rig, runs, arm)
+    # The round goes on as over any excluded trial: no stop, the record of work gone.
+    assert not isinstance(raw, BaselineError | RoundWaits), getattr(raw, "context", raw)
+    assert _stops(rig) == [] and _records_of_work(rig) == []
     (trial,) = [p.parent for p in _baseline(rig).glob(f"*/*/{PLACE}")]
     assert HALT not in json.loads((trial / "harness" / "raw.json").read_bytes())
     # Not counted: excluded under the field's own name, as a record missing any other field the
     # raw arm always writes is excluded under that field's.
     lines = _trial_lines(rig)
     assert [line.get("outcome") for line in lines] != ["pass"], "a record that cannot say counted"
-    (line,) = lines
-    assert str(line.get("reason", "")).startswith(f"{HALT}: the record does not say"), line
-    # The round goes on as over any excluded trial: no stop, the record of work gone.
-    assert not isinstance(raw, BaselineError | RoundWaits), getattr(raw, "context", raw)
-    assert _stops(rig) == [] and _records_of_work(rig) == []
+    assert len(lines) == 1, lines
+    assert str(lines[0].get("reason", "")).startswith(f"{HALT}: the record does not say"), lines
     assert len(arm.calls) == 1
     # And it is never run once more: what it may have been is an exposure.
     once = _raw(rig, runs, StandInArm(), out=rig.root / "raw-once-more", rerun_of=rig.root / "raw")

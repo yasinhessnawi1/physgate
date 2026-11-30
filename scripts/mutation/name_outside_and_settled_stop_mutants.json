@@ -761,8 +761,8 @@
  {
   "name": "the_record_of_work_goes_before_the_stop_of_a_trial_moved_now_is_settled",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "            checked=lambda: _checked_then(trial, held, settled),\n        )\n",
-  "new": "            checked=lambda: _withheld_clean(trial, held),\n        )\n        if settled is not None:\n            settled()\n",
+  "old": "            checked=lambda: _checked_then(trial, held, settled),\n            keep=keep,\n        )\n",
+  "new": "            checked=lambda: _withheld_clean(trial, held),\n            keep=keep,\n        )\n        if settled is not None:\n            settled()\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_round_whose_stop_was_settled_keeps_the_pairs_it_has_not_started.py"
   ],

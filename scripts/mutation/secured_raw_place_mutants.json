@@ -367,8 +367,8 @@
   {
     "name": "the_record_of_work_goes_before_the_check",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "    if checked is not None:\n        checked()\n    working.unlink(missing_ok=True)\n",
-    "new": "    working.unlink(missing_ok=True)\n    if checked is not None:\n        checked()\n    working.unlink(missing_ok=True)\n",
+    "old": "    if checked is not None:\n        checked()\n    if not keep:\n        working.unlink(missing_ok=True)\n",
+    "new": "    working.unlink(missing_ok=True)\n    if checked is not None:\n        checked()\n    if not keep:\n        working.unlink(missing_ok=True)\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py"
     ],
