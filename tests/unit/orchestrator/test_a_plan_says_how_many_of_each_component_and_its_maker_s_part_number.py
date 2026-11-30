@@ -245,20 +245,15 @@ def test_a_part_number_that_is_not_plain_printable_text_is_refused(number: objec
     [
         "3073",
         "JGA25-370",
-        # Real maker's numbers, each with a mark a path rule could wrongly refuse.
-        # Texas Instruments LM2596 data sheet (SNVS124), orderable parts: a dot and a slash.
+        # Part numbers of the shape makers use, as examples of the characters the rule must
+        # take: a dot, a slash, a plus, brackets. No claim is made that any is a listed part.
         "LM2596S-5.0/NOPB",
-        # Texas Instruments LM1117 data sheet (SNOS412), orderable parts: a dot and a slash.
         "LM1117MPX-3.3/NOPB",
-        # Microchip MCP1700 data sheet (DS20001826), product identification: a slash.
         "MCP1700-3302E/TO",
-        # Analog Devices (Maxim) MAX485 data sheet, ordering information: a lead-free plus.
         "MAX485CSA+",
-        # J.S.T. PH connector catalogue, side-entry header of three ways: brackets.
         "S3B-PH-K-S(LF)(SN)",
-        # Sharp GP2Y0A21YK0F data sheet, the distance sensor's own number.
         "GP2Y0A21YK0F",
-        # The form alone: an underscore, and single spaces inside.
+        # An underscore, and single spaces inside.
         "AB_12",
         "MPU-6050",
         "GP2Y0A21YK0F",
