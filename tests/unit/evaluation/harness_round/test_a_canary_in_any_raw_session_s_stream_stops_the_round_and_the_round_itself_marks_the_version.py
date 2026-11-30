@@ -445,17 +445,8 @@ def test_a_stopped_entry_whose_trial_is_gone_and_unmarked_is_named_not_marked(
     assert _why(again) == "entry_stopped", again
     assert _marks(rig) == []
     assert _stops(rig) == [SEEN, NOT_MARKED], "a mark that can never be made was passed over"
-
-
-def test_a_stopped_entry_whose_trial_a_person_removed_once_marked_gets_no_second_stop(
-    rig: Rig,
-) -> None:
-    runs, arm, raw = _stopped(rig, "visible", "killed")
-    assert _why(raw) == SEEN, raw
-    _everything_removed_by_a_person(rig)
-    again = _raw(rig, runs, arm, resume=True)
-    assert _why(again) in ("entry_stopped", "version_exposed"), again
-    assert _stops(rig) == [SEEN]
+    (line,) = [x for x in _ledger(rig) if x.get("because") == NOT_MARKED]
+    assert line["why"] == "trial_gone", "the round tried to write where no trial lies"
 
 
 # ------------------------------------------------------------------- a session a kill left

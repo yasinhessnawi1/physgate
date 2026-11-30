@@ -3414,33 +3414,6 @@ def _moved_under_its_canary(
     return _showed_a_canary(trial.index, shown)
 
 
-def _register_holds_the_mark(trial: Planned, held: _Round) -> bool:
-    """Whether the register itself holds a line for every version the trial's run names.
-
-    Asked only where nothing of the trial is left to scan: by the run's held-out digests, as
-    the register names versions from a record (every version of the role where they name
-    none). A register that cannot be read holds nothing that can be relied on.
-    """
-    from physgate.evaluation.tiers import exposure
-
-    try:
-        known = exposure.versions(held.store, held.role)
-        marked = {
-            line.version
-            for line in exposure.register_lines(held.store, held.role)
-            if line.kind == "exposure"
-        }
-    except Exception:  # noqa: BLE001 - whatever fails, the mark is not known to be there
-        return False
-    digests = set(trial.config.held_out_sha256)
-    named = {
-        version
-        for version, manifest in known.items()
-        if manifest.held_out.sha256 in digests or manifest.validation.sha256 in digests
-    }
-    return (named or set(known)) <= marked
-
-
 def _marked_again(trial: Planned, held: _Round) -> _Shown | None:
     """Make a stopped entry's mark again where its round is started again; what came of it.
 
@@ -3452,8 +3425,9 @@ def _marked_again(trial: Planned, held: _Round) -> _Shown | None:
 
     Where the ledger says a canary showed (``held_out_seen``), the mark is owed whatever lies
     with the trial: a record that cannot be read is scanned as it lies, a session that left no
-    record is given the round's own, and a trial that is gone with no line in the register is
-    named as a mark that was not made. ``None`` where nothing was owed.
+    record is given the round's own, and a trial that is gone is named as a mark that was
+    not made (a start comes this far only while the version does not read exposed). ``None``
+    where nothing was owed.
     """
     session = held.ledger.sessions(trial.index)
     showed = any(line.get("because") == "held_out_seen" for line in held.ledger.stops(trial.index))
@@ -3479,9 +3453,8 @@ def _marked_again(trial: Planned, held: _Round) -> _Shown | None:
             return _mark_what_showed(
                 trial, held, session, {"held_out_seen": True}, directory / HARNESS, trial
             )
-    # Nothing of the trial is left to scan: the mark is owed unless the register holds it.
-    if _register_holds_the_mark(trial, held):
-        return _Shown(None)
+    # Nothing of the trial is left to scan, and the round came as far as this entry, so the
+    # version does not read exposed: the mark was never made, and now cannot be.
     _name_not_marked(trial, held, session, "trial_gone")
     return _Shown("trial_gone")
 
