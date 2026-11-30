@@ -111,8 +111,12 @@ def test_the_sentence_names_modules_roles_and_interface_nodes_and_no_specificati
     ]
     _, binary, _ = made(tmp_path, monkeypatch, stream(told), stream(SECOND))
     assert "UNIQUE-SPEC-WORDS" not in binary.prompts[1]
+
+
+def test_with_no_earlier_plan_there_is_no_sentence_and_the_prompt_is_the_run_s_own() -> None:
     assert added_sentence([]) == ""
     assert prompt_of("base\n", "") == "base\n"
+    assert prompt_of("base\n", "Differ.") == "base\n\nDiffer.\n"
 
 
 def test_each_call_ran_as_the_run_s_call_runs_and_left_what_it_leaves(

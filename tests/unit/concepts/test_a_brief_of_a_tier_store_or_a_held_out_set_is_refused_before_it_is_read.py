@@ -19,9 +19,15 @@ import pytest
 from concepts_command_rig import params_of, run_command
 from concepts_rig import BRIEF, FIRST, stream
 
-from physgate.concepts.brief import STORE_NAMES, VERSION_NAME, brief_refusal
+from physgate.concepts.brief import (
+    STORE_NAMES,
+    TEMPORARY_PREFIX,
+    VERSION_NAME,
+    WORKING_SUFFIX,
+    brief_refusal,
+)
 from physgate.evaluation.tiers.manifest import VERSION_NAME as STORE_VERSION_NAME
-from physgate.evaluation.tiers.store import PROTECTED, WITHHELD
+from physgate.evaluation.tiers.store import PROTECTED, TEMPORARY, WITHHELD, WORKING
 from physgate.ui.paths import CORPUS_DIR
 
 VERSION = "c" * 64
@@ -30,6 +36,8 @@ VERSION = "c" * 64
 def test_the_names_are_the_tier_store_s_own() -> None:
     assert VERSION_NAME.pattern == STORE_VERSION_NAME.pattern
     assert frozenset({*PROTECTED, WITHHELD}) == STORE_NAMES
+    # Parts are compared with a hyphen read as an underscore, so the prefix is held so too.
+    assert TEMPORARY.replace("-", "_") == TEMPORARY_PREFIX and WORKING == WORKING_SUFFIX
     assert CORPUS_DIR == "corpora"
 
 
@@ -46,6 +54,9 @@ def _brief(at: Path) -> Path:
         f"store/control/{VERSION}/validation/task-1/brief.md",
         f"store/control/{VERSION}/visible/task-1/brief.md",
         "store/control/withheld/pool/task-1/brief.md",
+        "store/control/.version-ab12/visible/task-1/brief.md",
+        "store/control/author.working/task-1/brief.md",
+        "store/control/Check.Working/brief.md",
         "anywhere/held-out/brief.md",
         "anywhere/Held_Out/brief.md",
         "checkout/corpora/injected/brief.md",
@@ -130,3 +141,10 @@ def test_a_brief_that_belongs_to_no_tier_is_taken(
     )
     assert ran.code == 0, ran.err
     assert len(ran.binary.spawns) == 1
+
+
+def test_a_store_s_work_root_is_known_only_where_the_parameters_name_it(tmp_path: Path) -> None:
+    # The stated limit: a folder called work is any folder's name, so the path alone says nothing.
+    brief = _brief(tmp_path / "store" / "control" / "work" / "task-1" / "brief.md")
+    assert brief_refusal(brief, []) is None
+    assert brief_refusal(brief, [str(tmp_path / "store" / "control" / "work")]) is not None
