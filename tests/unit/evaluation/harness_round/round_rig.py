@@ -43,8 +43,10 @@ from baseline_fixtures import (  # noqa: E402
     SCORED,
     StandInArm,
     StandInStore,
+    leaves_its_hold,
     setup_for,
     stand_in_store,
+    steps,
 )
 from knowledge_fixture import build_fixture_library  # noqa: E402
 from observe_rig import FakeSession, Gate, Reviewer, node  # noqa: E402
@@ -127,8 +129,10 @@ __all__ = [
     "Rig",
     "StandInArm",
     "StandInDriver",
+    "leaves_its_hold",
     "make_rig",
     "setup_for",
+    "steps",
 ]
 
 #: What the stand-in driver measures as the harness, the client, its version and the rest the

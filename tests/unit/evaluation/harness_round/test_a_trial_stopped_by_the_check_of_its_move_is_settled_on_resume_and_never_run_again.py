@@ -27,8 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from baseline_fixtures import steps
-from round_rig import PRICES, Rig, StandInArm, make_rig, setup_for
+from round_rig import PRICES, Rig, StandInArm, make_rig, setup_for, steps
 from test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place import (
     Killed,
     _baseline,

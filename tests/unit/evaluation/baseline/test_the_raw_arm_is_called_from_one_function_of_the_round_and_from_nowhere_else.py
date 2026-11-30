@@ -116,7 +116,7 @@ def test_the_door_asks_for_the_proof_before_it_writes_or_makes_anything() -> Non
     assert len(asked) == 1
     # Everything the door writes, makes or calls a session with comes after the question.
     later = {
-        "keep": "the session's line",
+        "add": "the session's line",
         "trial_place": "the trial's place",
         "write_new": "the cap",
         "arm": "the session",

@@ -23,8 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from baseline_fixtures import steps
-from round_rig import PRICES, SCORED, Rig, StandInArm, make_rig, setup_for
+from round_rig import PRICES, SCORED, Rig, StandInArm, make_rig, setup_for, steps
 
 from physgate.cli import main
 from physgate.evaluation import harness_round

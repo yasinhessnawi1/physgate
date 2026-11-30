@@ -27,8 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from baseline_fixtures import leaves_its_hold
-from round_rig import PRICES, SCORED, Rig, StandInArm, make_rig, setup_for
+from round_rig import PRICES, SCORED, Rig, StandInArm, leaves_its_hold, make_rig, setup_for
 from test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once import _installed
 
 from physgate.evaluation.baseline.runner import BaselineError, RunSet, run_baseline
