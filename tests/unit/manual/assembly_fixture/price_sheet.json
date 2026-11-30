@@ -1,0 +1,65 @@
+{
+  "entries": [
+    {
+      "answers": [
+        "electrical.wheel_encoder"
+      ],
+      "description": "a magnetic wheel encoder pair",
+      "facts": {
+        "availability": {
+          "source": {
+            "kind": "example"
+          },
+          "status": "in_stock"
+        },
+        "lead_time_to_norway": {
+          "scope": "norway",
+          "source": {
+            "kind": "example"
+          },
+          "unit": "d",
+          "value": 10
+        },
+        "minimum_order_quantity": {
+          "source": {
+            "kind": "example"
+          },
+          "unit": "1",
+          "value": 1
+        },
+        "order_multiple": {
+          "source": {
+            "kind": "example"
+          },
+          "unit": "1",
+          "value": 1
+        },
+        "unit_price": {
+          "source": {
+            "kind": "example"
+          },
+          "unit": "NOK",
+          "value": 89
+        }
+      },
+      "maker": {
+        "source": {
+          "kind": "example"
+        },
+        "value": "An example maker"
+      },
+      "maker_part_number": {
+        "source": {
+          "kind": "example"
+        },
+        "value": "ENC-12"
+      }
+    }
+  ],
+  "header": {
+    "kind": "example fixture",
+    "statement": "An example sheet for the manual's rows, not live distributor data.",
+    "written_for": "the parts fixture run's node ids",
+    "written_on": "2026-11-30"
+  }
+}

@@ -1,0 +1,26 @@
+(export
+	(version "E")
+	(design
+		(source "board.kicad_sch")
+		(date "2000-01-01T00:00:00")
+		(tool "Eeschema 10.0.8")
+	)
+	(components
+		(comp (ref "J1") (value "Conn_01x02") (footprint "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"))
+		(comp (ref "J2") (value "Conn_01x04") (footprint "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"))
+		(comp (ref "U1") (value "DRV8871") (footprint "Package_SO:SOIC-8"))
+	)
+	(nets
+		(net (code "1") (name "/VIN") (class "Default")
+			(node (ref "J1") (pin "1") (pintype "passive"))
+			(node (ref "U1") (pin "6") (pinfunction "VM") (pintype "power_in")))
+		(net (code "2") (name "GND") (class "Default")
+			(node (ref "J1") (pin "2") (pintype "passive"))
+			(node (ref "J2") (pin "4") (pintype "passive"))
+			(node (ref "U1") (pin "8") (pinfunction "GND") (pintype "power_in")))
+		(net (code "3") (name "/ENC_A") (class "Default")
+			(node (ref "J2") (pin "1") (pintype "passive")))
+		(net (code "4") (name "/ENC_B") (class "Default")
+			(node (ref "J2") (pin "2") (pintype "passive")))
+	)
+)

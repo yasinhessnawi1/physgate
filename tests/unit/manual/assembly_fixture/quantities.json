@@ -1,0 +1,9 @@
+{
+  "quantities": {
+    "electrical.wheel_encoder": {
+      "unit": "1",
+      "value": 2
+    }
+  },
+  "stated_by": "the fixture's operator"
+}

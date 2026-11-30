@@ -1,0 +1,19 @@
+{
+  "component": "mechanical.chassis_plate",
+  "drawings": [
+    "plate"
+  ],
+  "kind": "component close-out",
+  "netlists": [],
+  "notes": [
+    "The plate is the person's own; its drawing is for checking it, not for making it."
+  ],
+  "schema": 1,
+  "steps": [
+    {
+      "after": [],
+      "id": "mount-plate",
+      "text": "Lay the chassis plate flat, datum face down."
+    }
+  ]
+}

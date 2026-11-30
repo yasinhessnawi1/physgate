@@ -1,0 +1,17 @@
+{
+  "component": "electrical.wheel_encoder",
+  "drawings": [],
+  "kind": "component close-out",
+  "netlists": [],
+  "notes": [],
+  "schema": 1,
+  "steps": [
+    {
+      "after": [
+        "mount-plate"
+      ],
+      "id": "fit-encoder",
+      "text": "Press the encoder magnet onto the motor shaft."
+    }
+  ]
+}
