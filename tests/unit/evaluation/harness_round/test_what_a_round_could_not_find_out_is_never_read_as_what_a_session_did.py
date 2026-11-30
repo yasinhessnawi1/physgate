@@ -137,7 +137,8 @@ def test_a_survey_that_cannot_be_taken_where_the_entry_is_settled_refuses_and_na
     def survey(roots: Any, *a: Any, **k: Any) -> Any:  # noqa: ANN401
         import sys
 
-        caller = sys._getframe(1).f_code.co_name
+        # The survey is taken by one helper for every caller: the caller asked for is its own.
+        caller = sys._getframe(2).f_code.co_name
         asked.append(caller)
         if caller == "_left_halted":
             raise OSError("a held-out root cannot be listed now")

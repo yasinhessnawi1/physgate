@@ -2639,9 +2639,12 @@ def _halted_under_an_error(
     was named, is refused for the halt and given no second line.
 
     A session that ended and left its record was given its own check after its stop, and
-    its record says what that found. The survey is taken for it here all the same, over
+    its record says what that found. Where no score of it was written, so that the error may
+    be one a trial is run once more for, the survey is taken for it here all the same, over
     held-out roots that are all there: an error's once more waits for one the round itself
-    took (:func:`nothing_shown`), and what it finds is the halt as for any other session.
+    took (:func:`nothing_shown`), and what it finds is the halt as for any other session. A
+    session whose score was written is never surveyed here: its trial is settled from its
+    files, and nothing taken now changes how it is recorded.
 
     The refusal is ``None`` where the error stands as it is: no session of the entry had
     started, nothing of one was made, or its session did not halt. With it, what became of the
@@ -2670,9 +2673,12 @@ def _halted_under_an_error(
     # An entry that already stands under another stop is renamed the halt only by what its
     # own session left (its record, its hook log, its sentinel's saved halt): never by a
     # survey taken now, of whatever has come to stand in the store since.
-    surveyed = (ran or recorded) and not stops
+    # A session that left its record and its score is settled by the round's resume and never
+    # run once more for the error: no survey is taken for it here, and none is said.
+    scored = recorded and _score_written(held, index)
+    surveyed = (ran or recorded) and not scored and not stops
     survey: str | None = None
-    if not stops:
+    if not stops and not scored:
         survey = CLEAN if surveyed else NEVER_RAN
     try:
         left = _left_halted(

@@ -905,6 +905,27 @@ def test_a_stop_a_trial_is_run_once_more_for_says_what_was_read_of_its_session(
         assert kept["found"] == 0 and kept.get("roots") == "all_there", kept
 
 
+def test_a_scored_session_is_not_surveyed_under_an_error(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Its trial is settled from its files by the round's resume: nothing found in the store
+    # now may change how it is recorded, and its stop says nothing of a survey.
+    runs = _runs_at(rig, "visible")
+    found = _a_root(rig) / "left-beneath"
+
+    def errs_with_something_in_the_store(*_a: Any, **_k: Any) -> Any:  # noqa: ANN401
+        found.symlink_to(rig.root)
+        raise RuntimeError("an error of its own")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(runner, "differences", errs_with_something_in_the_store)
+        first = _raw(rig, runs, StandInArm())
+    found.unlink()
+    assert isinstance(first, BaselineError) and _stops(rig) == ["error_after_score"], first
+    line = _stop_line(rig, "error_after_score")
+    assert line.get("read") == "record" and "survey" not in line, line
+
+
 @pytest.mark.parametrize("field", ["read", "survey"])
 @pytest.mark.parametrize("how", ["error_after_a_session_that_ran", "error_before_any_session"])
 def test_a_stop_line_with_either_proof_taken_out_gives_no_once_more(

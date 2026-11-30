@@ -1793,7 +1793,7 @@
  {
   "name": "an_arm_error_s_session_is_not_surveyed",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    surveyed = (ran or recorded) and not stops\n",
+  "old": "    surveyed = (ran or recorded) and not scored and not stops\n",
   "new": "    surveyed = False\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
