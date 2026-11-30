@@ -56,6 +56,7 @@ from physgate.evaluation.per_role.exceptions import PerRoleError
 from physgate.evaluation.tiers.issued import issued_sha256, issued_text
 from physgate.evaluation.tiers.task import Task
 from physgate.hooks.config import SessionConfig
+from physgate.hooks.sentinel import LINKED as SENTINEL_LINKED
 from physgate.hooks.settings import session_tool_search
 from physgate.hooks.state import LOG_NAME
 from physgate.orchestrator.accounting import settle
@@ -564,6 +565,13 @@ def withheld_halt(state: Path) -> bool | None:
     session may have had held-out material within reach: the record says so, and its reader
     takes the trial for a possible exposure.
 
+    The line is not the only witness, since one append can be lost: the sentinel saves its
+    halt in its own record before it writes the line, and a halted sentinel refuses every later
+    check in the halt's own words and logs that refusal. So the saved halt is read too (kept
+    beside the session's state by its clearing, or still in the sentinel's record), and so is
+    that refusal's line. Another hook's refusal of a read of a held-out root is the defence
+    working, and is none of these.
+
     A log that is not there says nothing was found: a session whose hooks refused nothing
     writes none. One that is there and cannot be read (a link, a file with a second name,
     anything that is no regular file, or one past the bound) cannot say, and ``None`` is what a
@@ -571,6 +579,15 @@ def withheld_halt(state: Path) -> bool | None:
     where no session may write. A line that is no record is passed over, and the lines around
     it are read.
     """
+    # What does not rest on the one line: the sentinel saves its halt before it writes the
+    # line, so a line lost (the append failed, the hook died between the two) leaves the saved
+    # halt, kept beside the session's state by its clearing (:func:`keep_withheld_halt`) or
+    # still in the sentinel's own record where no clearing ran; and a sentinel already halted
+    # writes its refusal, in the halt's own words, at every check after.
+    kept = _kept_withheld_halt(state.parent)
+    saved = saved_withheld_halt(state)
+    if kept is True or saved is True:
+        return True
     try:
         data = read_session_file(state / LOG_NAME)
     except InvocationError:
@@ -580,9 +597,114 @@ def withheld_halt(state: Path) -> bool | None:
             record = json.loads(line)
         except ValueError:
             continue
-        if isinstance(record, dict) and record.get("decision") == WITHHELD_DECISION:
+        if not isinstance(record, dict):
+            continue
+        if record.get("decision") == WITHHELD_DECISION or _refused_as_halted_on_withheld(record):
             return True
-    return False
+    return None if kept is None or saved is None else False
+
+
+#: How the sentinel's refusal on the withheld-file check opens, whatever paths it names: the
+#: words it saves as its halt and gives at every call from then on.
+WITHHELD_REFUSAL = SENTINEL_LINKED.split("{paths}", maxsplit=1)[0]
+
+#: Beside a session's state, once its place is cleared: that its sentinel's own record said it
+#: had halted on the withheld-file check, kept before that record is removed.
+HALT_KEPT = "withheld_halt.json"
+
+
+def _refused_as_halted_on_withheld(record: Mapping[str, Any]) -> bool:
+    """Whether a hook log's line is the sentinel's own refusal for a halt on the withheld check.
+
+    A sentinel already halted refuses every call in the words it halted with, and logs the
+    refusal: the line of hook ``sentinel``, decision ``refuse``, whose reason opens as that
+    halt's does. Any other refusal (another hook's, of a read of a held-out root among them, or
+    the sentinel's for another halt) is not this one.
+    """
+    reason = record.get("reason")
+    return (
+        record.get("hook") == "sentinel"
+        and record.get("decision") == "refuse"
+        and isinstance(reason, str)
+        and reason.startswith(WITHHELD_REFUSAL)
+    )
+
+
+def saved_withheld_halt(state: Path) -> bool | None:
+    """Whether a sentinel's own record in ``state`` says it halted on the withheld-file check.
+
+    Each session's sentinel keeps one record (``sessions/<id>/sentinel/baseline.json``), and
+    saves its halt there, in the halt's own words, before it logs anything. Read without
+    following a link. No record says nothing: a session none of whose hooks ran has none, and
+    a cleared session's is gone (:func:`keep_withheld_halt` kept what it said first). ``None``:
+    a record is there and cannot be read, so it cannot say.
+    """
+    try:
+        top = open_in_session(state)
+    except InvocationError:
+        return None
+    if top is None:
+        return False
+    names: list[str] = []
+    try:
+        sessions = _beneath(top, "sessions")
+        if sessions is not None:
+            try:
+                names = sorted(os.listdir(sessions))
+            finally:
+                os.close(sessions)
+    except (InvocationError, OSError):
+        return None
+    finally:
+        os.close(top)
+    said: bool | None = False
+    for name in names:
+        try:
+            data = read_session_file(state / "sessions" / name / "sentinel" / SENTINEL_RECORDS[0])
+            if not data:
+                continue
+            halted = json.loads(data).get("halted")
+        except (InvocationError, ValueError, AttributeError):
+            said = None
+            continue
+        if isinstance(halted, str) and halted.startswith(WITHHELD_REFUSAL):
+            return True
+    return said
+
+
+def _kept_withheld_halt(sdir: Path) -> bool | None:
+    """What a session's clearing kept of its sentinel's halt; ``False`` where it kept nothing.
+
+    A file that is there and does not read as what the clearing writes cannot say (``None``).
+    """
+    try:
+        data = read_session_file(sdir / HALT_KEPT)
+    except InvocationError:
+        return None
+    if not data:
+        return None if os.path.lexists(sdir / HALT_KEPT) else False
+    try:
+        kept = json.loads(data)["withheld_halt"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return True if kept is True else None
+
+
+def keep_withheld_halt(sdir: Path) -> None:
+    """Keep, beside a session's state, that its sentinel's record says it halted on the check.
+
+    Called before the sentinel's records are removed (:func:`remove_sentinel_records`): the
+    record is the one place that holds the halt where its log line was lost. A record that
+    cannot be read is kept as one that cannot say. Nothing is written for a session whose
+    sentinel did not halt on the check.
+
+    Raises:
+        OSError: it could not be written; the caller then leaves the sentinel's records.
+    """
+    saved = saved_withheld_halt(sdir / "state")
+    if saved is False:
+        return
+    write_record(sdir.parent, sdir.name, {"withheld_halt": saved}, HALT_KEPT)
 
 
 def require_stopped(watch: BudgetWatch) -> None:
@@ -1150,6 +1272,9 @@ def _clean(
         except Exception as exc:  # noqa: BLE001 - every failure is recorded and refuses below
             errors.append(repr(exc))
     try:
+        # What the sentinel's record says of a halt on the withheld-file check, kept first:
+        # where that fails the record stays, and says it to whoever reads next.
+        keep_withheld_halt(sdir)
         remove_sentinel_records(sdir / "state")
     except Exception as exc:  # noqa: BLE001 - every failure is recorded and refuses below
         errors.append(repr(exc))

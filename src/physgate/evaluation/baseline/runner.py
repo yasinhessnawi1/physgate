@@ -2296,8 +2296,10 @@ def _halted_under_an_error(trial: Planned, held: _Round, exc: Exception) -> Base
     would name a stop a trial is run once more for. So the session's standing is read first, as
     a killed session's is (:func:`_left_halted`): its hook log, and, where it left its process
     facts and no record of the arm's, the withheld-file survey over the roots it held. A halt,
-    or a standing that cannot be read, is named as the entry's stop in the error's place, and
-    the trial is left where it ran with its record of work, as an error leaves it.
+    or a hook log that cannot say, is named as the entry's stop in the error's place, and the
+    trial is left where it ran with its record of work, as an error leaves it. A survey that
+    cannot be taken is no finding, and leaves the error as it is. An entry that already stands
+    under another stop is read by what its own session left alone, with no survey taken now.
 
     A record the arm did write is read too: one that says the session halted is a halt whatever
     the log holds. An entry already stopped for the halt, the error having come after its stop
@@ -2319,9 +2321,15 @@ def _halted_under_an_error(trial: Planned, held: _Round, exc: Exception) -> Base
     ran = os.path.lexists(work / "session" / "process.json")
     recorded = os.path.lexists(place / HARNESS / "raw.json")
     said = _record_says_halted(place / HARNESS) if recorded else False
-    left = _left_halted(
-        trial, held, work, surveyed=ran and not recorded, session=int(last["session"])
-    )
+    # An entry that already stands under another stop is renamed the halt only by what its
+    # own session left (its record, its hook log, its sentinel's saved halt): never by a
+    # survey taken now, of whatever has come to stand in the store since.
+    surveyed = ran and not recorded and not stops
+    try:
+        left = _left_halted(trial, held, work, surveyed=surveyed, session=int(last["session"]))
+    except BaselineError:
+        # The survey could not be taken, which is no finding: the error stands as it is.
+        left = False
     if not said and left is False:
         return None
     ledger.add(
@@ -2363,7 +2371,10 @@ def _survey_what_a_kill_left(
 
     Only a session that left its process facts and no record of the arm's: one that ran, and
     did not end by itself. A survey that cannot be taken (the run's record or a root cannot be
-    read) is kept as one that cannot say.
+    read) is no finding: nothing is kept, the start is refused, and the next start takes it.
+
+    Raises:
+        BaselineError: a survey could not be taken (:data:`NOT_SURVEYED`).
     """
     from physgate.hooks import withheld
 
@@ -2372,22 +2383,62 @@ def _survey_what_a_kill_left(
         if last is None or last["kind"] != "started" or ledger.stops(index):
             continue
         session = int(last["session"])
-        if any(x["kind"] == SURVEYED and x.get("session") == session for x in ledger.of(index)):
+        if _kept_survey(ledger, index, session) is not None:
             continue
         place = _session_place(store, role, round_id, index, session)
         work = place / PLACE
         ran = os.path.lexists(work / "session" / "process.json")
         if not ran or os.path.lexists(place / HARNESS / "raw.json"):
             continue
-        found: int | None
         try:
             config = load_run_config(Path(runs.trials[index].run_dir) / "run.json")
             roots = (*held_out_but(config.held_out, work), withheld_out)
             found = len(withheld.survey_found(roots)[1])
-        except (OSError, IndexError, PerRoleError, RunConfigError, RecursionError):
-            found = None
+        except (OSError, IndexError, PerRoleError, RunConfigError, RecursionError) as exc:
+            raise _survey_not_taken(index, exc) from None
         if found != 0:
             ledger.add({"kind": SURVEYED, "index": index, "session": session, "found": found})
+
+
+#: What a round is refused for where the withheld-file survey of a session a kill left could
+#: not be taken. Not a stop of the entry, and no exposure: no line is written, and the next
+#: start takes the survey again.
+NOT_SURVEYED = "left_survey_not_taken"
+
+
+def _survey_not_taken(index: int, exc: BaseException) -> BaselineError:
+    """The refusal of a start where a killed session's withheld-file survey cannot be taken.
+
+    "Could not be taken" is not "found something": nothing is known of the session by it, so
+    nothing is named on the ledger and nothing is kept. The round goes no further now, and
+    nothing is counted; a person makes what could not be read readable, removes nothing, and
+    resumes, and the survey is taken then.
+    """
+    msg = (
+        "the withheld-file survey for a session a kill left could not be taken "
+        f"({type(exc).__name__}): the run's record or a root the session was withheld cannot "
+        "be read now. That is no finding about the session, and nothing is recorded of it; the "
+        "round goes no further until the survey can be taken. Nothing is removed: what cannot "
+        "be read is made readable, the round is resumed, and the survey is taken then"
+    )
+    return BaselineError(
+        msg, entry=str(index), refused_because=NOT_SURVEYED, error=type(exc).__name__
+    )
+
+
+def _kept_survey(ledger: Ledger, index: int, session: int | None) -> int | None:
+    """How many entries the survey kept for the entry's killed session found; ``None``: none kept.
+
+    Only a survey that was taken is kept, as a count. A line that holds no count (written
+    where one that could not be taken was once kept) is passed over, and the survey taken again.
+    """
+    kept = [
+        line.get("found")
+        for line in ledger.of(index)
+        if line["kind"] == SURVEYED and line.get("session") == session
+    ]
+    counts = [found for found in kept if isinstance(found, int)]
+    return counts[-1] if counts else None
 
 
 def _record_says_halted(harness: Path) -> bool:
@@ -2421,26 +2472,26 @@ def _left_halted(
     took and kept is the one read (:func:`_survey_what_a_kill_left`): what a person removed
     since does not make it clean.
 
-    ``None``: it cannot be said (a hook log that cannot be read, a root that cannot be listed).
+    ``None``: the session's own files cannot say (a hook log that cannot be read).
+
+    Raises:
+        BaselineError: the survey could not be taken (:data:`NOT_SURVEYED`): a root that
+            cannot be listed is no finding, and is not read as the halt.
     """
     from physgate.hooks import withheld
 
     said = withheld_halt(work / "session" / "state")
     if said is not False or not surveyed:
         return said
-    kept = [
-        line
-        for line in held.ledger.of(trial.index)
-        if line["kind"] == SURVEYED and line.get("session") == session
-    ]
-    if kept:
-        found = kept[-1].get("found")
-        return None if not isinstance(found, int) else bool(found)
+    kept = _kept_survey(held.ledger, trial.index, session)
+    if kept is not None:
+        return bool(kept)
     try:
         roots = (*held_out_but(trial.config.held_out, work), held.withheld_out)
         _, found = withheld.survey_found(roots)
-    except (OSError, RawArmError, RecursionError):
-        return None
+    except (OSError, RawArmError, RecursionError) as exc:
+        # Not a finding, and not a clean survey either: the start is refused, nothing named.
+        raise _survey_not_taken(trial.index, exc) from None
     return bool(found)
 
 
@@ -3146,9 +3197,7 @@ def _halted_on_the_withheld_check(
             exc.context["mark_refused"] = shown.refused
             said = (
                 "; a held-out canary showed in its stream too, and the round's line of it "
-                f"did not reach the register ({shown.refused}): the version is marked only "
-                "while the trial lies where it is, so the trial is not removed before "
-                "`tiers scan-exposures` or `tiers mark-exposed` has recorded it"
+                f"did not reach the register ({shown.refused}): " + NOT_MARKED_WORDS
             )
         exc.args = (msg + said,)
     return exc
@@ -3178,13 +3227,32 @@ def _marked_in_the_register(
     try:
         if written_for is not None and not os.path.lexists(harness / "raw.json"):
             _write_what_showed(written_for, harness)
-        report = exposure.scan_exposures(held.store, held.role, (harness,))
+        exposure.scan_exposures(held.store, held.role, (harness,))
+        # The scan walks the withheld baseline records besides, and counts every finding: a
+        # line written or held for another record says nothing of this one. So this record's
+        # own line is looked for, by the key the register gives a raw record (its path's).
+        own = hashlib.sha256(f"raw\0{harness / 'raw.json'}".encode()).hexdigest()
+        marked = any(
+            line.kind == "exposure" and line.key == own
+            for line in exposure.register_lines(held.store, held.role)
+        )
     except PerRoleError as exc:
         return _Shown(str(exc.context.get("refused_because", type(exc).__name__)))
     except Exception as exc:  # noqa: BLE001 - no failure of the mark may cost the halt its stop
         return _Shown(type(exc).__name__)
-    return _Shown(None if report.added + report.already else "names_no_version")
+    return _Shown(None if marked else "names_no_version")
 
+
+#: What a person is told where the round's line of a canary did not reach the register,
+#: wherever the trial lies. A trial beneath the withheld root's baseline records is read by a
+#: fresh scan for as long as it lies there; a visible one, and one still in the work root, is
+#: read by none, and ``tiers scan-exposures`` reads it only where it is named.
+NOT_MARKED_WORDS = (
+    "nothing can be relied on to mark the version yet. Each later start of the round makes "
+    "the mark again; until one has, nothing of the trial is removed, and a person records it "
+    "with `tiers scan-exposures --roots` naming the trial's harness directory, or with "
+    "`tiers mark-exposed`"
+)
 
 #: The stop named beside a halt whose canary the register took no line of: a person must look,
 #: and the version is marked only by the trial's own record until one is written.
@@ -3318,11 +3386,8 @@ def _showed_a_canary(
         )
     else:
         exc.context["mark_refused"] = refused
-        said = (
-            f"; the round's line of it did not reach the register ({refused}): each later "
-            "start of the round makes it again, and until one has, `tiers mark-exposed` "
-            "records the version by hand before anything of the trial is removed"
-        )
+        said = f"; the round's line of it did not reach the register ({refused}): "
+        said += NOT_MARKED_WORDS
     exc.args = (msg + said,)
     return exc
 
