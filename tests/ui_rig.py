@@ -35,6 +35,7 @@ from physgate.orchestrator.run_config import (
     write_run_config,
 )
 from physgate.ui import assets
+from physgate.ui.concepts import demo_root
 from physgate.ui.guard import MUTATING_EVENTS, SPAWN_EVENTS, WRITE_FLAGS
 from physgate.ui.paths import Allowlist
 from physgate.ui.routes import Context, Route
@@ -268,16 +269,23 @@ def context_over(
     ui_root: Path,
     held_out: tuple[str, ...] = (),
     library: Path | None = None,
+    concepts: Path | None = None,
 ) -> Context:
-    """A context over ``roots`` with the fixture build loaded, and a library if one is named."""
+    """A context over ``roots`` with the fixture build loaded, and a library if one is named.
+
+    ``concepts`` names the folder of concept alternatives, taken as the command takes it: one
+    more root after the run roots, held to the command's own start check.
+    """
+    named = [] if concepts is None else [concepts]
     allowlist = Allowlist.build(
-        [str(r) for r in roots],
+        [str(r) for r in (*roots, *named)],
         held_out=held_out,
         answer_keys=(),
         harness=None,
         library=None if library is None else str(library),
     )
-    return Context(allowlist=allowlist, assets=assets.load(ui_root))
+    shown = demo_root(allowlist, len(roots)) if named else None
+    return Context(allowlist=allowlist, assets=assets.load(ui_root), concepts=shown)
 
 
 #: Where the observability tests keep their real-run rig: the real loop, real git and a real

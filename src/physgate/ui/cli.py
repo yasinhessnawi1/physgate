@@ -13,6 +13,10 @@ run from this checkout reads. ``--library`` names another; it is held to the sam
 and one that fails them refuses the start. Without a checkout holding that folder and
 without the flag, the server reads no library. Its reviewers' folder is never read.
 
+``--concepts`` names one more folder: sets of concept alternatives, shown side by side and
+never measured. It is read like a root, by its own two routes and no other, and one that
+overlaps a run root or the library refuses the start.
+
 ``--operator`` names the person decisions taken in the UI are recorded under, and the
 command then prints ``operator_url``: the app's address with this start's action token in
 its fragment. Only a page opened at that address can decide; the token is served by no
@@ -86,6 +90,11 @@ def add_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) 
         default=None,
         help="the curated library folder to read, named knowledge; default: this checkout's",
     )
+    p.add_argument(
+        "--concepts",
+        default=None,
+        help="one folder of concept alternatives sets to show; they are never measured",
+    )
     p.add_argument("--bind", default=DEFAULT_BIND, help="127.0.0.1 or ::1; nothing else")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument(
@@ -110,7 +119,7 @@ def _fail(message: str, **context: str) -> int:
 
 
 def _serve(args: argparse.Namespace) -> int:
-    from physgate.ui import assets, engines
+    from physgate.ui import assets, concepts, engines
     from physgate.ui.exceptions import StartupRefusedError
     from physgate.ui.paths import Allowlist
     from physgate.ui.routes import Context
@@ -119,13 +128,17 @@ def _serve(args: argparse.Namespace) -> int:
 
     try:
         require_loopback(args.bind)
+        # The folder of concept alternatives is one more root, after every run root, so no
+        # run's position moves; the concept routes alone address it.
+        named = [] if args.concepts is None else [args.concepts]
         allowlist = Allowlist.build(
-            args.roots,
+            [*args.roots, *named],
             held_out=args.held_out,
             answer_keys=args.answer_key,
             harness=harness_root(),
             library=_library_argument(args.library),
         )
+        shown = concepts.demo_root(allowlist, len(args.roots)) if named else None
         # Read once, here, before the server listens: no request reads the catalogue again.
         catalogue = engines.load(harness_root(), allowlist)
         ui_root = _ui_root()
@@ -134,7 +147,13 @@ def _serve(args: argparse.Namespace) -> int:
             raise StartupRefusedError(msg)
         built = assets.load(ui_root)
         server = make_server(
-            Context(allowlist=allowlist, assets=built, operator=args.operator, engines=catalogue),
+            Context(
+                allowlist=allowlist,
+                assets=built,
+                operator=args.operator,
+                engines=catalogue,
+                concepts=shown,
+            ),
             bind=args.bind,
             port=args.port,
             # The product's routes and the reads the command's composition root registered.
@@ -154,7 +173,8 @@ def _serve(args: argparse.Namespace) -> int:
             json.dumps(
                 {
                     "url": f"http://{literal}:{port}/",
-                    "roots": [str(root.path) for root in allowlist.roots],
+                    "roots": [str(root.path) for root in allowlist.roots[: len(args.roots)]],
+                    "concepts": None if shown is None else str(shown.path),
                     "operator": args.operator,
                     **(
                         {"operator_url": operator_url(server, host)}

@@ -115,8 +115,20 @@ describe("the Simulation screen's registry line", () => {
     expect(simulation?.inspector).toBeUndefined();
     expect(VIEWS.filter((v) => v.group === "analyse").map((v) => v.slug)).toEqual([
       "series",
+      "alternatives",
       "evidence",
     ]);
+  });
+});
+
+describe("the Concepts screen's registry line", () => {
+  it("lists it under Analyse, after Simulation, at the concept address, with no inspector", () => {
+    const concepts = VIEWS.find((v) => v.slug === "alternatives");
+    expect(concepts?.group).toBe("analyse");
+    expect(concepts?.area).toBe("concept");
+    expect(concepts?.title).toBe("Concepts");
+    expect(concepts?.icon).toBe("git-compare-arrows");
+    expect(concepts?.inspector).toBeUndefined();
   });
 });
 

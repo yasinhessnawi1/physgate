@@ -21,6 +21,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from ui_concepts_rig import INTEGRATED_SET, build_sets
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
 from ui_rig import (
     METHODS,
@@ -68,6 +69,8 @@ def _valid(world: dict[str, Path], run: str) -> dict[str, str]:
     return {
         "index": "0",
         "name": run,
+        # A set of concept alternatives the folder of sets holds, whichever run is swept.
+        "concept_set": INTEGRATED_SET,
         "asset": "app.js",
         "session": sealed_session(world["root"] / run),
         "date": PRICES,
@@ -129,7 +132,13 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     (held / "scenario.json").write_text("{}\n")
     ui = fake_ui(base / "checkout")
     library = build_library(base / "checkout").root
-    return {"root": root, "held": held, "ui": ui, "library": library}
+    return {
+        "root": root,
+        "held": held,
+        "ui": ui,
+        "library": library,
+        "concepts": build_sets(base),
+    }
 
 
 #: A run held on its second round's review: the one run with a later round's stream to serve.
@@ -155,6 +164,7 @@ def _context(world: dict[str, Path]) -> Context:
         ui_root=world["ui"],
         held_out=(str(world["held"]),),
         library=world["library"],
+        concepts=world["concepts"],
     )
     # The checkout's own engine catalogue, read as the command reads it at start, so its route
     # answers 200 in the sweep like every other read.
@@ -205,6 +215,7 @@ def test_no_route_with_any_method_changes_any_file(world: dict[str, Path]) -> No
         world["held"],
         world["ui"],
         world["library"],
+        world["concepts"],
         REPO / "src",
         REPO / "tests",
     )
@@ -228,7 +239,7 @@ def test_no_route_with_any_method_changes_any_file(world: dict[str, Path]) -> No
     # Every file any route opened lies where the request may read: the property the sweep holds
     # for every route in the table, present and future, by where each open really landed.
     assert RECORDER.opened, "a sweep that opened nothing proves nothing about what it opened"
-    readable = (world["root"], world["library"])
+    readable = (world["root"], world["library"], world["concepts"])
     assert opened_outside(RECORDER.opened, readable, (world["held"],)) == []
     assert opened_outside(RECORDER.listed, readable, (world["held"],)) == []
     reviewers = os.path.realpath(world["library"] / "reviewers")

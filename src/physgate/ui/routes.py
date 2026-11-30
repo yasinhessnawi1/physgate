@@ -44,7 +44,7 @@ from physgate.ui.assets import Assets
 from physgate.ui.engines import ABSENT, EngineCatalogue
 from physgate.ui.exceptions import PathRefusedError, UIError
 from physgate.ui.guard import RouteKind, require_registered
-from physgate.ui.paths import Allowlist
+from physgate.ui.paths import Allowlist, Root
 from physgate.ui.views import ViewRegister
 
 #: The patterns a path parameter may take. Each excludes a separator, a NUL and a
@@ -52,6 +52,9 @@ from physgate.ui.views import ViewRegister
 PARAMETERS: Mapping[str, re.Pattern[str]] = {
     "index": re.compile(r"^(0|[1-9][0-9]{0,3})$"),
     "name": re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"),
+    # A set of concept alternatives, by its folder's name: the form the set's record holds its
+    # own name to, so a folder a request can name is one a record can name.
+    "concept_set": re.compile(r"^[A-Za-z0-9_-]{1,64}$"),
     "asset": re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,255}$"),
     "session": re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$"),
     # A round of the decomposition after the first, up to the last a link is read for; round 1's
@@ -105,13 +108,16 @@ class Context:
     Without one, every action route is refused. ``engines`` is the checkout's engine catalogue
     as the command read it at start, before listening; no request reads it again. ``views`` is
     the register of the item views this server rendered, which a decision's review time starts
-    from.
+    from. ``concepts`` is the one folder of concept alternatives the command named at start: a
+    root of the allowlist that the concept routes read and no other route addresses; ``None``
+    when none was named.
     """
 
     allowlist: Allowlist
     assets: Assets
     operator: str | None = None
     engines: EngineCatalogue = ABSENT
+    concepts: Root | None = None
     views: ViewRegister = field(default_factory=ViewRegister)
 
 

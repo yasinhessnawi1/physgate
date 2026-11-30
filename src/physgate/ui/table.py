@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from physgate.ui import actions, library, readers, simulation
+from physgate.ui import actions, concepts, library, readers, simulation
 from physgate.ui.guard import require_registered
 from physgate.ui.routes import Route, asset, engine_catalogue, index, runs
 
@@ -33,6 +33,9 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/library/staged", "read", library.staged),
     Route("GET", "/api/library/staged/{candidate:candidate}", "read", library.candidate),
     Route("GET", "/api/library/ratings", "read", library.ratings),
+    # Sets of concept alternatives, shown side by side: two reads, and nothing that chooses one.
+    Route("GET", "/api/concepts", "read", concepts.listing),
+    Route("GET", "/api/concepts/{set:concept_set}", "read", concepts.one),
     Route("GET", f"{RUN}/config", "read", readers.config),
     Route("GET", f"{RUN}/events", "read", readers.events),
     # The same log from a line on, for a page that follows a running run's log as it grows.

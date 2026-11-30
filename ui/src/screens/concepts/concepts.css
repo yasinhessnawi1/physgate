@@ -1,0 +1,87 @@
+/* The Concepts screen: the list of sets and one set's alternatives in columns. Every colour,
+   size and duration is a token. */
+
+/* The label every state carries: a neutral dashed banner, never a verdict's colour. */
+.pg-concepts-label {
+  margin: 0;
+}
+
+.pg-concepts-label .pg-banner-title {
+  color: var(--color-text);
+}
+
+.pg-concepts-set,
+.pg-concepts-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pg-concepts-name,
+.pg-concepts-aspect {
+  font-weight: 600;
+}
+
+.pg-concepts-refused,
+.pg-concepts-detail {
+  overflow-wrap: anywhere;
+}
+
+.pg-concepts-calls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.pg-concepts-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-concepts-list > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pg-concepts-tokens {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: var(--space-0) var(--space-3);
+  margin: 0;
+}
+
+.pg-concepts-tokens dt {
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+}
+
+.pg-concepts-tokens dd {
+  margin: 0;
+  text-align: right;
+}
+
+.pg-concepts-progress,
+.pg-concepts-note,
+.pg-concepts-not-shown {
+  margin: 0;
+}
+
+/* A column per alternative needs room to be read: each keeps a least width, and the table
+   scrolls inside its own region when the window is narrower than the columns together. */
+.pg-concepts .pg-table th,
+.pg-concepts .pg-table td {
+  vertical-align: top;
+}
+
+.pg-concepts .pg-table td.pg-wrap {
+  min-width: 11rem;
+}
