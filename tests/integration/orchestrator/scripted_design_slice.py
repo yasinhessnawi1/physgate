@@ -36,6 +36,16 @@ the board's 5 V rail, ground and one analog input, with a capacitor across the s
 Mechanical owes a person's sign-off on its sizing (ARCH-130) and electrical owes none
 (ARCH-050), so the first ``run`` ends waiting on one item, the item is approved as the queue's
 listing shows it, and the second ``run`` takes the decision.
+
+**The larger run** (``--complete``, run id ``scripted-design-slice-complete``). The two-module
+run above ends with both modules merged and neither recorded complete: only the role that owns
+completion declares a module complete (ARCH-051), and that run plans none. The larger run adds
+the integration role. Its plan names the wiring's module as a reader of the interface the
+bracket's role owns, so the two are a pair whose contract is tested once both merged, and each
+module's node lists the interface in its ``constrains``. After the sign-off is signed, the
+harness issues integration its state, its session declares both modules complete, its own
+reviewer accepts, and each module is recorded complete. The integration session here writes
+the declaration and nothing else: it runs no check of its own.
 """
 
 from __future__ import annotations
@@ -75,8 +85,10 @@ from physgate.gate.runner import PhysicsGate  # noqa: E402
 from physgate.hooks.reading import content_lines  # noqa: E402
 from physgate.knowledge import loader  # noqa: E402
 from physgate.orchestrator.cli import Registrations  # noqa: E402
+from physgate.orchestrator.declaration import DECLARATION_PATH  # noqa: E402
 from physgate.orchestrator.decompose import binary_version, mint_id  # noqa: E402
 from physgate.orchestrator.install import prepare_install  # noqa: E402
+from physgate.orchestrator.integration_state import STATE_NAME  # noqa: E402
 from physgate.orchestrator.run_config import ModelStrings, RunBounds  # noqa: E402
 from physgate.oslayer.placement import machine_writable, placement_refusal  # noqa: E402
 from physgate.reviewers.claude import claude_reviewers  # noqa: E402
@@ -88,6 +100,8 @@ from physgate.reviewers.rubric import parse_rubric  # noqa: E402
 
 SEED = 7
 RUN_ID = "scripted-design-slice"
+#: The larger run's id: the same two modules, and integration declaring them complete.
+COMPLETE_RUN_ID = "scripted-design-slice-complete"
 ROLE_MODEL = "claude-opus-5-5"
 REVIEWER_MODEL = "claude-sonnet-5"
 BY = "the slice's operator"
@@ -193,6 +207,19 @@ PLAN: dict[str, Any] = {
     "interface_nodes": [INTERFACE],
 }
 
+#: The larger run's plan: what a run with the integration role must also fix before any module
+#: runs. The wiring's module reads the interface the bracket's role owns, so the two are a pair
+#: whose contract is tested once both merged, and two of the brief's criteria are shown only by the
+#: finished work, each resting on one criterion of one module.
+INTEGRATED_PLAN: dict[str, Any] = {
+    **PLAN,
+    "interface_consumers": [{"interface": INTERFACE["id"], "consumers": ["sensor-wiring"]}],
+    "system_requirements": [
+        {"requirement": "4", "contributing": [{"module": "bracket", "criterion": "2"}]},
+        {"requirement": "8", "contributing": [{"module": "sensor-wiring", "criterion": "3"}]},
+    ],
+}
+
 #: The part script, as a session writes it into its module. It names no path of the tool
 #: environment: it finds the helpers beside the interpreter it runs on. Its last printed line
 #: is the node it proposes, with the mass and the geometry hash the helper gave.
@@ -207,6 +234,7 @@ from build123d import Box, BuildPart, Cylinder, Locations, Mode
 LENGTH, WIDTH, THICK = {LENGTH_MM}, {WIDTH_MM}, {THICK_MM}  # mm
 SCREW, PIN = {SCREW_HOLE_MM}, {PIN_HOLE_MM}  # mm: an M3 clearance hole; the locating pin's hole
 ALUMINIUM = {{"value": {DENSITY_KG_M3}, "unit": "kg/m**3"}}
+JOINED = []  # the interfaces this module is joined to
 SOURCE = "6061-T6 aluminium taken at 2.70 g/cm**3, the figure the specification gives"
 
 with BuildPart() as built:
@@ -242,7 +270,7 @@ node = {{
         }}
     }},
     "requirements": [],
-    "constrains": [],
+    "constrains": JOINED,
     "model": None,
     "geometry_hash": result["geometry_hash"],
     "updated": "{_UPDATED}",
@@ -435,12 +463,23 @@ def _opening(role: str) -> list[dict[str, Any]]:
     ]
 
 
-def bracket_steps() -> list[dict[str, Any]]:
-    """The mechanical session: write the part script, run it, propose the node it printed."""
+#: The line of the part script that names the interfaces its node is joined to.
+_UNJOINED = "JOINED = []"
+
+
+def bracket_steps(*, joined: bool = False) -> list[dict[str, Any]]:
+    """The mechanical session: write the part script, run it, propose the node it printed.
+
+    With ``joined`` the node lists the interface in its ``constrains``, as a module that
+    shares an interface with another is told to.
+    """
     module = f"{{cwd}}/{BRACKET_DIR}"
+    script = BRACKET_SCRIPT
+    if joined:
+        script = script.replace(_UNJOINED, f"JOINED = [{json.dumps(INTERFACE['id'])}]")
     return [
         *_opening("mechanical"),
-        tool("Write", file_path=f"{module}/bracket.py", content=BRACKET_SCRIPT),
+        tool("Write", file_path=f"{module}/bracket.py", content=script),
         tool("Bash", command=f"cd {module} && python3 -B bracket.py", timeout=600000),
         tool(
             "Write",
@@ -451,7 +490,7 @@ def bracket_steps() -> list[dict[str, Any]]:
     ]
 
 
-def wiring_steps(kicad: Path) -> list[dict[str, Any]]:
+def wiring_steps(kicad: Path, *, joined: bool = False) -> list[dict[str, Any]]:
     """The electrical session: draw the sheet, check and export it, propose its node."""
     module = f"{{cwd}}/{WIRING_DIR}"
     return [
@@ -462,7 +501,9 @@ def wiring_steps(kicad: Path) -> list[dict[str, Any]]:
         tool(
             "Write",
             file_path=f"{{cwd}}/.physgate/proposals/{WIRING_NODE}.json",
-            content=json.dumps(WIRING_PROPOSAL),
+            content=json.dumps(
+                {**WIRING_PROPOSAL, "constrains": [INTERFACE["id"]] if joined else []}
+            ),
         ),
         text("done"),
     ]
@@ -524,18 +565,44 @@ def accepting_verdict(read: Path, packet: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def answering(kicad: Path) -> Callable[[str, str, int], dict[str, Any] | None]:
+def integration_steps(state: Path) -> list[dict[str, Any]]:
+    """The integration session: read what it was issued, then declare both modules complete."""
+    declared = json.dumps({"complete": [BRACKET_ID, WIRING_ID]})
+    return [
+        *_opening("integration"),
+        tool("Read", file_path=str(state)),
+        tool("Write", file_path=f"{{cwd}}/{DECLARATION_PATH}", content=declared + "\n"),
+        text("done"),
+    ]
+
+
+def _issued_state(run_dir: Path) -> Path:
+    """The state the newest session of the run was issued, where its prompt says it lies."""
+    found = sorted(
+        (run_dir / "sessions").glob(f"*/issued/{STATE_NAME}"), key=lambda p: p.stat().st_mtime
+    )
+    return found[-1]
+
+
+def answering(
+    kicad: Path, run_dir: Path, plan: dict[str, Any]
+) -> Callable[[str, str, int], dict[str, Any] | None]:
     """The endpoint's answer to each request: by whose working directory it comes from."""
-    bracket, wiring = bracket_steps(), wiring_steps(kicad)
+    joined = "interface_consumers" in plan
+    bracket, wiring = bracket_steps(joined=joined), wiring_steps(kicad, joined=joined)
 
     def on_request(thread: str, cwd: str, done: int) -> dict[str, Any] | None:
         if thread != "main":
             return None
         if cwd.endswith("/decomposition/cwd"):
-            return tool("StructuredOutput", **PLAN) if done == 0 else text("done")
+            return tool("StructuredOutput", **plan) if done == 0 else text("done")
         for subtask, steps in ((BRACKET_ID, bracket), (WIRING_ID, wiring)):
             if cwd.endswith(f"/worktrees/{subtask}"):
                 return steps[done] if done < len(steps) else text("done")
+        if Path(cwd).parent == run_dir / "worktrees":
+            # The one other subtask a run here has: integration's, which the harness planned.
+            steps = integration_steps(_issued_state(run_dir))
+            return steps[done] if done < len(steps) else text("done")
         # A review: every file its packet requires, then one verdict.
         read = Path(cwd).parent
         packet = json.loads((read.parent / RECORD_NAME).read_text())
@@ -549,16 +616,17 @@ def answering(kicad: Path) -> Callable[[str, str, int], dict[str, Any] | None]:
 # ---- the run -----------------------------------------------------------------------------------
 
 
-def params(environment: Path, kicad: Path) -> dict[str, Any]:
-    """The run's parameters: both roles and their reviewers, the two tool roots, no network."""
+def params(environment: Path, kicad: Path, *, complete: bool = False) -> dict[str, Any]:
+    """The run's parameters: its roles and their reviewers, the two tool roots, no network."""
+    roles = ("mechanical", "electrical", *(("integration",) if complete else ()))
     return {
         "auth": "api_key",
         "account": "a-test-account",
         "gate_mode": "on",
         "models": ModelStrings(
             decomposition=ROLE_MODEL,
-            roles={"mechanical": ROLE_MODEL, "electrical": ROLE_MODEL},
-            reviewers={"mechanical": REVIEWER_MODEL, "electrical": REVIEWER_MODEL},
+            roles=dict.fromkeys(roles, ROLE_MODEL),
+            reviewers=dict.fromkeys(roles, REVIEWER_MODEL),
         ).model_dump(),
         "bounds": RunBounds(
             binary_max_retries=0,
@@ -646,7 +714,7 @@ def refusal(root: Path) -> str | None:
     """Why ``root`` cannot hold the slice's record, before anything is made there."""
     if root.exists():
         return f"{root} exists already; the slice writes into a folder it makes"
-    placed = placement_refusal(root / RUN_ID / "worktrees" / "w", machine_writable())
+    placed = placement_refusal(root / COMPLETE_RUN_ID / "worktrees" / "w", machine_writable())
     if placed is not None:
         return placed
     try:
@@ -674,12 +742,21 @@ def _endpoint_named(url: str) -> Iterator[None]:
                 os.environ[name] = value
 
 
-def run_slice(root: Path, *, environment: Path, kicad: Path, install: Path | None = None) -> Slice:
+def run_slice(
+    root: Path,
+    *,
+    environment: Path,
+    kicad: Path,
+    install: Path | None = None,
+    complete: bool = False,
+) -> Slice:
     """Decompose, run to the sign-off, approve it as listed, and run again; the record is kept.
 
     Nothing is asserted here: each command's exit code and output are returned as they were,
     and whoever called reads the run's own records. ``install`` is the hooks' read-only
-    installation, built in the folder itself where none is given.
+    installation, built in the folder itself where none is given. With ``complete`` the run
+    also has the integration role, whose session declares both modules complete once the
+    sign-off is signed.
     """
     why = refusal(root)
     if why is not None:
@@ -690,9 +767,11 @@ def run_slice(root: Path, *, environment: Path, kicad: Path, install: Path | Non
         install = root / "install"
         prepare_install(install, REPO_ROOT)
     (root / "brief.md").write_text(BRIEF)
-    (root / "params.json").write_text(json.dumps(params(environment, kicad), indent=1))
+    chosen = params(environment, kicad, complete=complete)
+    (root / "params.json").write_text(json.dumps(chosen, indent=1))
+    run_id = COMPLETE_RUN_ID if complete else RUN_ID
     made = Slice(
-        root=root, run_dir=root / RUN_ID, repo=repo, review_root=root / "reviews"
+        root=root, run_dir=root / run_id, repo=repo, review_root=root / "reviews"
     )  # fmt: skip
     where = ["--target", str(repo), "--run-dir", str(made.run_dir)]
     drive = [*where, "--install", str(install), "--review-root", str(made.review_root)]
@@ -710,7 +789,8 @@ def run_slice(root: Path, *, environment: Path, kicad: Path, install: Path | Non
         return ran
 
     with serving(Script(main=[])) as (api, url), _endpoint_named(url):
-        api.on_request = answering(kicad)
+        plan = INTEGRATED_PLAN if complete else PLAN
+        api.on_request = answering(kicad, made.run_dir, plan)
         try:
             _drive(made, command, where, drive)
         finally:
@@ -727,7 +807,7 @@ def _drive(
         "--seed",
         str(SEED),
         "--run-id",
-        RUN_ID,
+        made.run_dir.name,
         "--params",
         str(made.root / "params.json"),
         *where,
@@ -778,6 +858,11 @@ def main() -> None:
         default=os.environ.get("PHYSGATE_KICAD_ROOT"),
         help="KiCad's provisioned root (default: PHYSGATE_KICAD_ROOT)",
     )
+    parser.add_argument(
+        "--complete",
+        action="store_true",
+        help="the larger run: integration declares both modules complete after the sign-off",
+    )
     args = parser.parse_args()
     if args.tool_environment is None or args.kicad_root is None:
         parser.error("name both provisioned roots: --tool-environment and --kicad-root")
@@ -787,6 +872,7 @@ def main() -> None:
         args.out.expanduser().resolve(),
         environment=args.tool_environment.expanduser().resolve(),
         kicad=args.kicad_root.expanduser().resolve(),
+        complete=args.complete,
     )
     ended = made.commands[-1]
     summary = {

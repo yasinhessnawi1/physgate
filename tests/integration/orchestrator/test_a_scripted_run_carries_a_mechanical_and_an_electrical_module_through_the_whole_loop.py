@@ -47,7 +47,9 @@ from scripted_design_slice import (
     BRACKET_ID,
     BRACKET_NODE,
     BY,
+    COMPLETE_RUN_ID,
     DENSITY_KG_M3,
+    INTERFACE,
     LENGTH_MM,
     MASS_LIMIT_KG,
     PART,
@@ -65,16 +67,22 @@ from scripted_design_slice import (
 )
 
 from physgate.knowledge.promote import KNOWLEDGE_ROOT
+from physgate.orchestrator.declaration import DECLARATION_PATH
 from physgate.orchestrator.events import (
+    CompletionDeclared,
+    ContractPairsPlanned,
+    ContractTested,
     DecisionTaken,
     Event,
     GateRan,
     IntegrationGateRan,
     Merged,
+    ModuleCompleted,
     ProposalsChecked,
     ReviewRan,
     SessionEnded,
     SignOffsRaised,
+    SubtaskPlanned,
     read_events,
 )
 from physgate.orchestrator.git import git, git_blob, verified_git_dir
@@ -348,6 +356,87 @@ def test_a_bracket_and_a_sensor_s_wiring_are_built_checked_reviewed_signed_and_m
     assert part_node["geometry_hash"] == result["geometry_hash"]
     assert circuit_node["quantities"]["supply_voltage"]["unit"] == "V"
     assert scan([environment, kicad]) == before
+
+
+def test_with_integration_planned_both_modules_are_recorded_complete_once_the_sign_off_is_signed(
+    tmp_path: Path, install: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The same bracket and wiring in a run that also has the integration role: the wiring's
+    # module reads the interface the bracket's role owns, so the two are a pair whose contract
+    # is tested; integration's session, issued the run's state after the sign-off was signed,
+    # declares both modules complete, and each is recorded complete at its merge.
+    environment, kicad = _roots()
+    monkeypatch.setattr("physgate.orchestrator.cli._library_root", harness_root)
+    made = run_slice(
+        tmp_path / "slice", environment=environment, kicad=kicad, install=install, complete=True
+    )
+    said = "\n".join(f"{' '.join(c.argv[:2])}: {c.code}\n{c.err[-3000:]}" for c in made.commands)
+    assert made.endpoint_failures == [], made.endpoint_failures
+    assert made.run_dir.name == COMPLETE_RUN_ID
+    first, second = (c for c in made.commands if c.argv[0] == "run")
+    item_id = f"{COMPLETE_RUN_ID}-SIGNOFF-{BRACKET_ID}"
+    waiting = first.printed()
+    assert (first.code, waiting["step"], waiting["open_queue_items"]) == (1, "wait", [item_id]), (
+        said
+    )
+    ended = second.printed()
+    assert (second.code, ended["step"], ended["open_queue_items"]) == (0, "done", []), said
+    assert set(ended["subtasks"].values()) == {"done"} and len(ended["subtasks"]) == 3, said
+
+    events = read_events(made.run_dir / "events.jsonl")
+    # The harness planned integration after the two modules, as the subtask that owns completion.
+    planned = [e for e in events if isinstance(e, SubtaskPlanned)]
+    assert [e.assigned_role for e in planned] == ["mechanical", "electrical", "integration"]
+    closing = planned[-1].subtask_id
+    assert planned[-1].owns_completion is True
+    # The pair the plan's consumers give, tested once both merged: joined on both sides.
+    (pairs,) = [e for e in events if isinstance(e, ContractPairsPlanned)]
+    (pair,) = pairs.pairs
+    assert (pair.producer.subtask_id, pair.consumer.subtask_id) == (BRACKET_ID, WIRING_ID)
+    (tested,) = [e for e in events if isinstance(e, ContractTested)]
+    (interface,) = tested.result.interfaces
+    assert (tested.result.outcome, interface.not_joined) == ("pass", ())
+    assert interface.producer_nodes == (BRACKET_NODE,)
+    assert interface.consumer_nodes == (WIRING_NODE,)
+    # While the sign-off waited, the first run dispatched no session of integration's.
+    order = [e.kind for e in events]
+    taken = order.index("decision_taken")
+    ended_sessions = [e for e in events if isinstance(e, SessionEnded) and e.subtask_id == closing]
+    (declaring,) = ended_sessions
+    assert events.index(declaring) > taken
+    assert declaring.outcome == "completed" and declaring.attempt_commit is not None
+    # The attempt holds the declaration alone, naming both modules.
+    changed = git(
+        made.repo, "diff", "--name-only", f"{declaring.attempt_commit}^", declaring.attempt_commit
+    ).splitlines()
+    assert changed == [DECLARATION_PATH], changed
+    written = git_blob(made.repo, f"{declaring.attempt_commit}:{DECLARATION_PATH}")
+    assert json.loads(written) == {"complete": [BRACKET_ID, WIRING_ID]}
+    (declared,) = [e for e in events if isinstance(e, CompletionDeclared)]
+    assert (declared.subtask_id, declared.modules) == (closing, (BRACKET_ID, WIRING_ID))
+    assert declared.declaration_sha256 == hashlib.sha256(written).hexdigest()
+    judged = _one(events, ReviewRan, closing).result
+    rubric = load_rubric(LIBRARY, "integration")
+    assert (judged.verdict, judged.rubric_sha256) == ("pass", rubric.sha256)
+    assert judged.reading_verified is True
+    # Each module is recorded complete, by integration's accepted attempt, after its merge.
+    completed = [e for e in events if isinstance(e, ModuleCompleted)]
+    assert [(e.subtask_id, e.declared_by) for e in completed] == [
+        (BRACKET_ID, closing),
+        (WIRING_ID, closing),
+    ]
+    merged = _one(events, Merged, closing)
+    assert events.index(merged) < events.index(completed[0])
+    assert order.index("sign_offs_raised") < taken < order.index("completion_declared")
+    # One sign-off still, for the bracket; both nodes are joined to the interface.
+    (raised,) = [e for e in events if isinstance(e, SignOffsRaised)]
+    assert [r.module for r in raised.raised] == [BRACKET_ID]
+    store = Store(made.run_dir / "store")
+    try:
+        joined = [store.read_node(node)["constrains"] for node in (BRACKET_NODE, WIRING_NODE)]
+    finally:
+        store.close()
+    assert joined == [[INTERFACE["id"]], [INTERFACE["id"]]]
 
 
 def test_the_slice_refuses_a_folder_it_cannot_keep_its_record_in(tmp_path: Path) -> None:
