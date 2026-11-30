@@ -55,6 +55,7 @@ from physgate.evaluation.per_role.arms.raw import RawSetup  # noqa: E402
 from physgate.evaluation.tiers.task import Task  # noqa: E402
 from physgate.hooks import withheld  # noqa: E402
 from physgate.hooks.state import LOG_NAME  # noqa: E402
+from physgate.orchestrator import dispatch  # noqa: E402
 
 HALT = "withheld_halt"
 
@@ -225,7 +226,6 @@ def _killed_before_its_check_after_the_stop(
 ) -> tuple[RealArm, Any, Any]:
     """A round whose runner is killed once its first session's process ended, then resumed."""
     arm = RealArm(tmp, {1: steps})
-    real = raw.check_after_stop
 
     def dies(*_a: Any, **_k: Any) -> dict[str, Any]:  # noqa: ANN401
         raise Killed
@@ -236,7 +236,7 @@ def _killed_before_its_check_after_the_stop(
     runs = run_set(*((harness_run(tmp / "runs", task, made), 0) for task in tasks))
     with pytest.raises(Killed):
         _round(tmp, monkeypatch, arm, made=made, runs=runs)
-    monkeypatch.setattr(raw, "check_after_stop", real)
+    monkeypatch.setattr(raw, "check_after_stop", dispatch.check_after_stop)
     assert _ledger(tmp) == [("started", None)]
     got, _, _ = _round(tmp, monkeypatch, arm, made=made, runs=runs, resume=True)
     return arm, got, (made, runs)
