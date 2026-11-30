@@ -63,8 +63,8 @@ def _decide(run: Path, item: QueueItem, verb: str, note: str | None = None) -> Q
 
 def _forge(run: Path, item: QueueItem, **fields: str) -> None:
     """A decision line no decision function wrote, in the writer's form, appended as a file is."""
-    line = QueueResolution(
-        item_id=item.item_id, ts="2026-11-30T12:00:00.000000Z", resolved_by="x", **fields
+    line = QueueResolution.model_validate(
+        {"item_id": item.item_id, "ts": "2026-11-30T12:00:00.000000Z", "resolved_by": "x"} | fields
     )
     with (run / DECISIONS_NAME).open("ab") as handle:
         handle.write(line.model_dump_json().encode() + b"\n")
