@@ -2290,9 +2290,9 @@ def _not_surveyed_words(stops: Sequence[Mapping[str, Any]], recorded: bool, *, o
     )
     if any(line.get("because") == "error" for line in stops):
         return head + (
-            "The round that stopped on the error is resumed first, with what could not be read "
-            "made readable, every held-out root in place and nothing removed: its start takes "
-            "the survey around the trial where it ran, and a clean one frees the once more. "
+            "The earlier round is resumed first, with what could not be read made readable, "
+            "every held-out root in place and nothing removed: its start takes the survey "
+            "around the trial where it ran, and a clean one frees the once more. "
             "Where the trial's place is gone the survey can no longer be taken, and the cell "
             "has no verdict for this trial"
         )
@@ -5022,7 +5022,12 @@ def _checked_then(trial: Planned, held: _Round, settled: Callable[[], None] | No
     """The check after a trial's move, and then ``settled``: both before its record of work goes."""
     there = not _roots_away(trial.config.held_out, held.roots)
     _withheld_clean(trial, held)
-    if there:
+    # Kept for what a later session waits on: never for an entry no session ever follows.
+    closed = any(
+        str(line.get("because")) in EXPOSURE_STOPS or line.get("because") == NOT_KEPT
+        for line in held.ledger.stops(trial.index)
+    )
+    if there and not closed:
         _keep_the_check(trial, held, held.ledger.sessions(trial.index))
     if settled is not None:
         settled()
@@ -5100,7 +5105,10 @@ def _moved_for_its_once_more(trial: Planned, held: _Round) -> None:
     if not standing or not standing <= {"pair", "pins"}:
         return
     session = ledger.sessions(index)
-    if os.path.lexists(held.place(index, session)):
+    place = held.place(index, session)
+    # Only a trial as the round left it: with the record its stop was named from. One whose
+    # record is gone is not moved by a start that cannot say what became of it.
+    if os.path.lexists(place / HARNESS / "raw.json"):
         with _work_root_held(held.store, held.role):
             _move_if_left(trial, held, session)
     _check_again(trial, held, session)

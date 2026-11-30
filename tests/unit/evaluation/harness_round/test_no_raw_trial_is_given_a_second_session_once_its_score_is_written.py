@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from baseline_fixtures import steps
 from round_rig import PRICES, SCORED, Rig, StandInArm, make_rig, setup_for
 from test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place import (
     Killed,
@@ -133,7 +134,7 @@ def _visible(rig: Rig) -> RunSet:
 
 
 def _lines(out: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in (out / "ledger.jsonl").read_text().splitlines()]
+    return steps(json.loads(line) for line in (out / "ledger.jsonl").read_text().splitlines())
 
 
 def _kinds(rig: Rig, out: Path | None = None) -> list[str]:

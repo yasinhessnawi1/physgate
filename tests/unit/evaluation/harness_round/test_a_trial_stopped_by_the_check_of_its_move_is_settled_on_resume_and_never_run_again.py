@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from baseline_fixtures import steps
 from round_rig import PRICES, Rig, StandInArm, make_rig, setup_for
 from test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place import (
     Killed,
@@ -64,7 +65,7 @@ def rig(tmp_path_factory: pytest.TempPathFactory) -> Rig:
 
 def _lines(rig: Rig) -> list[dict[str, Any]]:
     (ledger,) = (rig.root / "raw").glob("ledger.jsonl")
-    return [json.loads(line) for line in ledger.read_text().splitlines()]
+    return steps(json.loads(line) for line in ledger.read_text().splitlines())
 
 
 def _kinds(rig: Rig) -> list[str]:

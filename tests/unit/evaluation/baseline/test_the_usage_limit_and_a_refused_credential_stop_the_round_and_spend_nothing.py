@@ -35,6 +35,7 @@ from baseline_fixtures import (
     run_set,
     setup_for,
     stand_in_store,
+    steps,
 )
 
 from physgate.evaluation.baseline.record import BASELINE_RECORD, BaselineRecord
@@ -143,7 +144,7 @@ def _refused(
 
 
 def _ledger(out: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in (out / LEDGER).read_text().splitlines()]
+    return steps(json.loads(line) for line in (out / LEDGER).read_text().splitlines())
 
 
 def _kinds(out: Path) -> list[str]:

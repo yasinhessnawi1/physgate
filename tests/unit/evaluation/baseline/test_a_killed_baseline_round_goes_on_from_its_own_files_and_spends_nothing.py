@@ -37,9 +37,11 @@ from baseline_fixtures import (
     StandInStore,
     copied,
     harness_run,
+    leaves_its_hold,
     run_set,
     setup_for,
     stand_in_store,
+    steps,
 )
 
 from physgate.evaluation.baseline import runner
@@ -129,7 +131,7 @@ def _refused(made: StandInStore, runs: RunSet, out: Path, arm: Any, **how: Any) 
 
 
 def _ledger(out: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in (out / LEDGER).read_text().splitlines()]
+    return steps(json.loads(line) for line in (out / LEDGER).read_text().splitlines())
 
 
 def _kinds(out: Path) -> list[str]:
@@ -161,6 +163,7 @@ class KilledInTheSession(StandInArm):
         if len(self.calls) + 1 != self.kill_at:
             return super().__call__(task, setup, work, cap=cap, harness=harness)
         self.calls.append((task.id, cap, work))
+        leaves_its_hold(setup)
         session = work / "session"
         (work / "worktree").mkdir(parents=True)
         (session / "config").mkdir(parents=True)

@@ -24,6 +24,7 @@ import pytest
 from round_rig import Rig, make_rig
 from round_walk import Walk, walked
 
+from physgate.evaluation.baseline import runner
 from physgate.evaluation.baseline.record import BaselineRecord
 from physgate.evaluation.baseline.runner import BaselineError, RoundWaits
 from physgate.evaluation.tiers.store import WORKING, role_root, work_root
@@ -178,6 +179,119 @@ def test_an_error_between_a_session_s_line_and_the_arm_s_call_is_no_session_and_
     walk.step("remove", what="trial")
     assert isinstance(walk.step("once_more", out="once"), BaselineRecord)
     assert len(walk.sessions) == 1
+
+
+def test_the_survey_itself_takes_none_over_a_withheld_root_a_start_made_again_empty(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # With the round's own refusal at its start taken away, the survey still knows.
+    monkeypatch.setattr(runner, "_require_roots_there", lambda _runs, _roots: None)
+    walk = Walk(rig)
+    walk.step("start", plan=["error_after_planted_closed"])
+    walk.step("root_away", which=0)
+    away = walk.step("start")
+    assert _why(away) == "left_survey_not_taken"
+    assert walk.held_out[0] in str(away) and "put back" in str(away)
+    # And at the next start, when the empty root is one an earlier start made.
+    assert _why(walk.step("start")) == "left_survey_not_taken"
+    assert not _of_kind(walk, "left_surveyed")
+
+
+@pytest.mark.parametrize("which", [0, 2, 3])
+def test_a_round_is_refused_at_its_start_while_a_held_out_root_is_away_and_says_the_way_out(
+    rig: Rig, which: int
+) -> None:
+    walk = Walk(rig)
+    walk.step("root_away", which=which)
+    away = walk.step("start", plan=["clean"])
+    assert _why(away) == "held_out_root_away"
+    assert walk.held_out[which] in str(away) and "put back" in str(away)
+    assert "and the round is resumed" in str(away)
+    assert not walk.sessions and not (rig.root / "raw").exists()
+    walk.step("root_back")
+    assert isinstance(walk.step("start", plan=["clean"]), BaselineRecord)
+
+
+@pytest.mark.parametrize("first", ["machine", "killed_after"])
+def test_a_round_is_not_resumed_while_a_held_out_root_is_away_and_goes_on_once_it_is_back(
+    rig: Rig, first: str
+) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=[first], kill_kind="started" if first == "machine" else None, after=1)
+    walk.step("root_away", which=3)
+    away = walk.step("start")
+    assert _why(away) == "held_out_root_away" and len(walk.sessions) == 1
+    walk.step("root_back")
+    assert isinstance(walk.step("start", plan=["clean"]), BaselineRecord)
+
+
+def test_a_session_whose_process_facts_are_gone_is_surveyed_all_the_same_under_an_error(
+    rig: Rig,
+) -> None:
+    walk = Walk(rig)
+    walk.play([("start", {"plan": ["killed_after_planted"]}), ("remove", {"what": "facts"})])
+    # A start that raises before it comes to the entry: the session ran, by its stream and by
+    # the ledger, and what it left beneath a held-out root is found.
+    again = walk.step("start", error="setup")
+    assert _why(again) == "withheld_halt"
+    assert "the withheld-file survey the round took" in str(again)
+    assert "sentinel halted" not in str(again)
+    walk.step("remove", what="trial")
+    assert isinstance(walk.step("once_more", out="once"), BaselineError)
+    assert len(walk.sessions) == 1
+
+
+def test_a_stream_with_no_process_facts_beside_it_is_no_session_that_never_ran(rig: Rig) -> None:
+    walk = Walk(rig)
+    walk.play([("start", {"plan": ["killed_after"]}), ("remove", {"what": "facts"})])
+    walk.step("start", error="setup")
+    (stop,) = _of_kind(walk, "stopped")
+    assert (stop["because"], stop["read"], stop["survey"]) == ("error", "stream", "clean")
+
+
+def test_the_proof_is_the_last_session_s_own_never_an_earlier_session_s_of_the_entry(
+    rig: Rig,
+) -> None:
+    walk = Walk(rig)
+    # A first session a kill left, read and surveyed; a second whose stream was gone when the
+    # arm raised: what the ledger proves of the first proves nothing of the second.
+    walk.step("start", plan=["killed_after"])
+    second = walk.step("start", plan=["error_after_stream_gone"])
+    assert _why(second) == "error"
+    (killed,) = _of_kind(walk, "killed")
+    assert (killed["session"], killed["read"], killed["survey"]) == (1, "stream", "clean")
+    (stop,) = _of_kind(walk, "stopped")
+    assert (stop["session"], stop["read"]) == (2, "stream_gone")
+    walk.step("remove", what="trial")
+    once = walk.step("once_more", out="once")
+    assert _why(once) == "stream_unread"
+    assert len(walk.sessions) == 2
+
+
+def test_the_kept_check_is_the_last_session_s_own_never_an_earlier_session_s(rig: Rig) -> None:
+    walk = Walk(rig)
+    # The machine ends the first session: its trial is moved and its check kept. The second
+    # differs from its pair and its move fails: no check after its move is ever kept.
+    walk.step("start", plan=["machine", "clean"], pair=True, pair_at=2, move="fails", move_at=2)
+    (kept,) = _of_kind(walk, "left_surveyed")
+    assert kept["session"] == 1
+    walk.step("remove", what="trial")
+    once = walk.step("once_more", out="once")
+    assert _why(once) == "left_survey_not_taken"
+    assert "check after its trial's move" in str(once)
+    assert len(walk.sessions) == 2
+
+
+def test_a_machine_end_then_an_error_is_run_once_more_on_the_second_session_s_proof(
+    rig: Rig,
+) -> None:
+    walk = Walk(rig)
+    assert _why(walk.step("start", plan=["machine", "error_after"])) == "error"
+    (stop,) = _of_kind(walk, "stopped")
+    assert (stop["session"], stop["read"], stop["survey"]) == (2, "stream", "clean")
+    walk.step("remove", what="trial")
+    assert isinstance(walk.step("once_more", out="once"), BaselineRecord)
+    assert len(walk.sessions) == 3
 
 
 # ------------------------------------------------------------------ what is kept: one more each

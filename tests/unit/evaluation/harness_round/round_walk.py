@@ -80,12 +80,14 @@ ERRORS = (
     "error_after_planted",
     "error_after_planted_closed",
     "error_after_root_closed",
+    "error_after_stream_gone",
 )
 KILLS = (
     "killed_before",
     "killed_after",
     "killed_after_canary",
     "killed_after_second_name_canary",
+    "killed_after_planted",
     "signalled_after",
 )
 #: A session that ended and whose own check after its stop refused it: recorded excluded, for a
@@ -180,6 +182,9 @@ class WalkArm(StandInArm):
             (sdir / "stdout.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
             if "second_name" in kind:
                 os.link(sdir / "stdout.jsonl", walk.second_name(made))
+            if "planted" in kind:
+                made.planted = True
+                os.link(walk.rig.params, Path(walk.held_out[0]) / f"planted-{len(walk.sessions)}")
             if kind == "signalled_after":
                 raise runner.Stopped(signal.SIGTERM)
             raise Killed
@@ -229,6 +234,9 @@ class WalkArm(StandInArm):
             walk.close_a_root(0 if "planted" in kind else 2)
         if "second_name" in kind:
             os.link(stream, walk.second_name(made))
+        if kind == "error_after_stream_gone":
+            stream.unlink()
+            made.lost = True
         walk.ended(made)
         raise RawArmError("the tool environment changed while the session ran", work=str(work))
 
@@ -251,8 +259,12 @@ class Fault:
     error: str | None = None
     #: The pair is found to differ.
     pair: bool = False
-    #: The trial's move ``fails``, once, or the process is ``killed`` as it begins.
+    #: The trial's move ``fails``, once, or the process is ``killed`` as it begins: the
+    #: ``move_at``-th move of the start.
     move: str | None = None
+    move_at: int = 1
+    #: The session of the start whose pair differs (with ``pair``).
+    pair_at: int = 1
 
 
 @dataclass
@@ -381,6 +393,8 @@ class Walk:
         kill_kind: str | None = None,
         pair: bool = False,
         move: str | None = None,
+        move_at: int = 1,
+        pair_at: int = 1,
     ) -> Any:  # noqa: ANN401
         """Start the round ``out``, or go on with it where it has begun."""
         there = self.rounds.setdefault(out, {"rerun_of": rerun_of})
@@ -400,7 +414,8 @@ class Walk:
         if (self.rig.root / out / "ledger.jsonl").exists():
             how["resume"] = True
         arm = WalkArm(walk=self, out=out, plan=tuple(plan))
-        fault = Fault(kill_at, after, fail_at, fail_kind, kill_kind, error, pair, move)
+        fault = Fault(kill_at, after, fail_at, fail_kind, kill_kind, error, pair, move, move_at)
+        fault.pair_at = pair_at
         there["last"] = self._run(out, runs, arm, fault, how)
         there["faulted"] = fault != Fault()
         return there["last"]
@@ -432,8 +447,12 @@ class Walk:
                 raise Killed
             at_a_write(lambda: real_add(ledger, line))
 
+        moves = [0]
+        pairs = [0]
+
         def finish(*a: Any, **k: Any) -> Any:  # noqa: ANN401
-            if fault.move is not None and not raised[0]:
+            moves[0] += 1
+            if fault.move is not None and not raised[0] and moves[0] == fault.move_at:
                 raised[0] = True
                 if fault.move == "killed":
                     raise Killed
@@ -450,7 +469,8 @@ class Walk:
             if fault.error == "differences" and not raised[0]:
                 raised[0] = True
                 raise RuntimeError("an error of the round's own")
-            if fault.pair or fault.error == "pair":
+            pairs[0] += 1
+            if (fault.pair and pairs[0] == fault.pair_at) or fault.error == "pair":
                 return ["reportable: differs"]
             return real_diff(*a, **k)
 
