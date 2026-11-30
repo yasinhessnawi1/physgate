@@ -149,6 +149,13 @@
   gap: var(--space-1);
 }
 
+/* A row of a table of figures stays one row; the table's own frame scrolls when it is wider. */
+.pg-design-matrix-row {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: var(--space-3);
+}
+
 .pg-design-standing {
   display: inline-flex;
   flex-direction: column;

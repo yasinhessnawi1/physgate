@@ -634,8 +634,8 @@ def test_a_link_inside_the_run_is_refused_and_never_followed(
     kept.mkdir()
     if linked == "record":
         path = folder / f"{PART}.result.json"
-        shutil.move(path, kept / "record.json")
-        path.symlink_to(kept / "record.json")
+        shutil.move(path, kept / "moved-record")
+        path.symlink_to(kept / "moved-record")
     elif linked == "export":
         path = folder / "exports" / f"{PART}.step"
         shutil.move(path, kept / "part.step")

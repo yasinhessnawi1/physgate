@@ -79,6 +79,11 @@ function State({
   );
 }
 
+/** How many of something a report holds: a count, in the figures' face. */
+function Count({ n }: { readonly n: number }) {
+  return <span className="pg-design-number">{String(n)}</span>;
+}
+
 /** How a file stands against its record: only a match reads as the recorded file. */
 function Standing({ state }: { readonly state: string }) {
   if (state === "matches") return <State icon="circle-dot">{standingWords(state)}</State>;
@@ -192,7 +197,7 @@ function Recorded({ quantity }: { readonly quantity: RecordedQuantity }) {
   return (
     <span className="pg-design-matrix">
       {value.map((line, i) => (
-        <span key={i} className="pg-design-vector">
+        <span key={i} className="pg-design-matrix-row">
           {line.map((one, j) => (
             <Quantity key={j} value={one} unit={unit} />
           ))}
@@ -428,12 +433,12 @@ function RulesCheck({
     <Panel title={COPY.rulesTitle} aside={<State icon="minus">{COPY.asRecorded}</State>}>
       <Facts
         facts={[
-          [COPY.errors, <Quantity key="errors" value={read.errors} unit="1" />],
-          [COPY.warnings, <Quantity key="warnings" value={read.warnings} unit="1" />],
-          [COPY.exclusions, <Quantity key="excl" value={read.exclusions.length} unit="1" />],
+          [COPY.errors, <Count key="errors" n={read.errors} />],
+          [COPY.warnings, <Count key="warnings" n={read.warnings} />],
+          [COPY.exclusions, <Count key="excl" n={read.exclusions.length} />],
           ...DateFact({ date: read.date, fixed: read.dateIsFixed }),
           [COPY.tool, read.toolVersion],
-          [COPY.sheets, <Quantity key="sheets" value={read.sheets} unit="1" />],
+          [COPY.sheets, <Count key="sheets" n={read.sheets} />],
         ]}
       />
       <h4 className="pg-design-subtitle">{COPY.findingsTitle}</h4>

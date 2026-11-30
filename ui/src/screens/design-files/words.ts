@@ -92,7 +92,7 @@ export const DESIGN_FILES_COPY = {
   partsNone: "The module holds no parts list for this schematic.",
   noPartNumber: "The parts list records no part number.",
   partNumberIn: (column: string) => `Part numbers are recorded in the column ${column}.`,
-  bomTitle: "No purchasing verdict",
+  bomTitle: "No purchasing verdict:",
   moreRows: (shown: number, total: number) =>
     `The first ${String(shown)} of ${String(total)} lines are shown.`,
   exportRefused: "This file is not shown",

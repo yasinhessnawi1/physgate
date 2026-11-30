@@ -347,9 +347,9 @@ describe("the Design files screen", () => {
     const host = await mount(onWiring);
     const rules = section(host, "Rules check");
     const facts = [...(rules?.querySelectorAll(".pg-design-fact") ?? [])].map((f) => text(f));
-    expect(facts[0]).toBe("Errors0dimensionless");
-    expect(facts[1]).toBe("Warnings0dimensionless");
-    expect(facts[2]).toBe("Exclusions0dimensionless");
+    expect(facts[0]).toBe("Errors0");
+    expect(facts[1]).toBe("Warnings0");
+    expect(facts[2]).toBe("Exclusions0");
     expect(facts[3]).toContain("2000-01-01T00:00:00");
     expect(facts[3]).toContain("a fixed date the export helper writes");
     expect(facts[3]).toContain("not the time the check ran");
@@ -403,11 +403,7 @@ describe("the Design files screen", () => {
     const host = await mount(onWiring);
     const rules = section(host, "Rules check");
     const facts = [...(rules?.querySelectorAll(".pg-design-fact") ?? [])].map((f) => text(f));
-    expect(facts.slice(0, 3)).toEqual([
-      "Errors1dimensionless",
-      "Warnings1dimensionless",
-      "Exclusions2dimensionless",
-    ]);
+    expect(facts.slice(0, 3)).toEqual(["Errors1", "Warnings1", "Exclusions2"]);
     expect(facts[3]).toContain("2026-11-30T19:54:00");
     expect(facts[3]).not.toContain("fixed");
     const found = rowsOf(table(host, "Findings"));
