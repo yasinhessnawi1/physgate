@@ -426,6 +426,13 @@ def test_a_picture_past_the_bound_is_no_picture(
     assert "the picture is over" in _not_pictured(made, kicad, StandIn())
 
 
+def test_a_picture_larger_than_the_screen_reads_is_never_written(
+    made: Run, kicad: Kicad, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "MAX_SVG_BYTES", len(PICTURE) - 1)
+    assert "the screen reads at most" in _not_pictured(made, kicad, StandIn())
+
+
 def test_bytes_that_are_not_as_kicad_writes_them_are_no_picture(made: Run, kicad: Kicad) -> None:
     assert "does not open as KiCad opens an SVG" in _not_pictured(
         made, kicad, StandIn({f"{STEM}.svg": PICTURE})

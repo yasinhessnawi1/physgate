@@ -71,7 +71,7 @@ from physgate.build.schematics.record import (
 )
 from physgate.orchestrator.exceptions import GitError
 from physgate.orchestrator.git import git, git_blob
-from physgate.ui.design_files import svg_refusal
+from physgate.ui.design_files import MAX_SVG_BYTES, svg_refusal
 
 #: The run's event log, the most of it that is read, and where its merged modules lie.
 EVENTS = "events.jsonl"
@@ -379,6 +379,12 @@ def _pictured(
         )
         raise PictureError(msg)
     picture = repeatable(exported(kicad, held, one.name, runner), f"{one.stem}{PICTURE_SUFFIX}")
+    if len(picture) > MAX_SVG_BYTES:
+        msg = (
+            f"the picture holds {len(picture)} bytes and the screen reads at most "
+            f"{MAX_SVG_BYTES}, so it is not written"
+        )
+        raise PictureError(msg)
     refusal = svg_refusal(picture)
     if refusal is not None:
         msg = f"the screen would not show KiCad's picture, so it is not written: {refusal}"

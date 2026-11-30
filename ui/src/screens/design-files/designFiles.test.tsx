@@ -312,6 +312,26 @@ describe("the Design files screen", () => {
     expect(text(step)).toContain("3365faf179df");
   });
 
+  it("a file two records disagree about is said to be that, with the reason, never a match", async () => {
+    const torn = copy(bracket) as unknown as {
+      files: { state: string; reason: string | null }[];
+    };
+    const first = torn.files[0];
+    if (first === undefined) throw new Error("no file");
+    first.state = "conflict";
+    first.reason =
+      "records of the module name different bytes for it (another.result.json, sensor_bracket.result.json), so none is believed";
+    serve({ bracket: torn });
+    const host = await mount();
+    const step = rowsOf(table(host, "Exported files of sensor_bracket"))[0] ?? null;
+    expect(step?.getAttribute("data-standing")).toBe("conflict");
+    expect(text(step)).toContain("Its records disagree");
+    expect(text(step)).toContain("another.result.json");
+    expect(text(step)).toContain("so none is believed");
+    expect(text(step)).not.toContain("Matches its record");
+    expect(step?.querySelector(".pg-status-strong")).not.toBeNull();
+  });
+
   it("links a part's drawing by the Drawings view's route when the run holds one", async () => {
     const drawn = copy(bracket) as unknown as { parts: { drawing: { exists: boolean } }[] };
     const first = drawn.parts[0];

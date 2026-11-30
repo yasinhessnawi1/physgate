@@ -811,7 +811,8 @@ def test_the_picture_kicad_made_is_served_as_its_bytes_as_an_image_and_says_what
     status, headers, body = _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")
     assert status == 200
     assert body == REAL_PICTURE
-    assert headers["content-type"] == "image/svg+xml"
+    # The encoding is said, so a browser cannot choose another reading of the bytes.
+    assert headers["content-type"] == "image/svg+xml; charset=utf-8"
     assert headers["x-content-type-options"] == "nosniff"
     policy = headers["content-security-policy"]
     assert policy == SECURITY_HEADERS["Content-Security-Policy"]
@@ -851,6 +852,14 @@ def test_an_image_file_in_a_module_s_own_exports_is_listed_and_never_served(
 
 
 _BITMAP = b"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVQI"
+#: A document type and an entity in two-byte text: every other byte is NUL, which is valid UTF-8
+#: and holds none of the byte strings a one-byte search looks for, and a parser finds the
+#: encoding by itself.
+_UTF16 = (
+    '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE svg [<!ENTITY x "E">]>'
+    '<svg xmlns="http://www.w3.org/2000/svg"><title>&x;</title></svg>'
+)
+
 HOSTILE: dict[str, tuple[bytes, str]] = {
     "a script": (
         with_inserted(b"<script>" + MARKER + b"</script>"),
@@ -988,7 +997,29 @@ HOSTILE: dict[str, tuple[bytes, str]] = {
         b"<html><body><script>" + MARKER + b"</script></body></html>\n",
         "its root is not an SVG element",
     ),
-    "not text": (b"\xff\xfe" + MARKER, "it is not UTF-8 text"),
+    "not text": (b"\xc3\x28" + MARKER, "it is not UTF-8 text"),
+    "a byte-order mark of another encoding": (
+        b"\xff\xfe" + PLAIN_IMAGE.decode().encode("utf-16-le"),
+        "it holds a NUL byte",
+    ),
+    "two-byte text with a document type and an entity": (_UTF16.encode("utf-16-le"), "NUL byte"),
+    "two-byte text, the other byte order": (_UTF16.encode("utf-16-be"), "NUL byte"),
+    "two-byte text with no declaration": (
+        _UTF16.partition("?>")[2].encode("utf-16-le"),
+        "NUL byte",
+    ),
+    "a document type in small letters": (
+        PLAIN_IMAGE.replace(b"<svg ", b"<!doctype svg>\n<svg "),
+        "it declares a document type or an entity",
+    ),
+    "an attribute list that defaults a handler": (
+        PLAIN_IMAGE.replace(b"<svg ", b'<!ATTLIST svg onload CDATA "x">\n<svg '),
+        "it declares a document type or an entity",
+    ),
+    "a marked section": (
+        with_inserted(b"<text><![CDATA[" + MARKER + b"]]></text>"),
+        "it declares a document type or an entity",
+    ),
     "not well formed": (REAL_PICTURE.replace(b"</title>", b""), "it is not well-formed XML"),
 }
 
@@ -1286,6 +1317,213 @@ def test_a_module_with_two_schematics_has_no_one_image_and_each_is_read_by_its_o
     status, _, body = _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")
     assert status == 422
     assert "more than one schematic" in json.loads(body)["error"]
+
+
+def test_a_comment_and_a_utf8_byte_order_mark_do_not_refuse_a_plain_image(
+    modules: dict[str, Planted], live: Live
+) -> None:
+    data = b"\xef\xbb\xbf" + PLAIN_IMAGE.replace(b"<g ", b"<!-- drawn by hand -->\n<g ")
+    write_picture(modules[WIRING], data)
+    status, _, body = _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")
+    assert (status, body) == (200, data)
+
+
+def test_an_image_over_the_cap_is_never_parsed(
+    modules: dict[str, Planted], live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cap is what bounds the memory a judgement costs: past it, nothing is judged."""
+    assert design_files.MAX_SVG_BYTES == 512 << 10
+    judged: list[int] = []
+    monkeypatch.setattr(design_files, "svg_refusal", lambda data: judged.append(len(data)))
+    filler = b"<g/>" * ((design_files.MAX_SVG_BYTES - len(PLAIN_IMAGE)) // 4 + 2)
+    write_picture(modules[WIRING], with_inserted(filler))
+    (circuit,) = _module(live, modules[WIRING])["circuits"]
+    assert circuit["image"]["state"] == "refused"
+    assert f"over {design_files.MAX_SVG_BYTES} bytes" in circuit["image"]["reason"]
+    assert _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")[0] == 422
+    assert judged == []
+
+
+# -- a file a session wrote may hold anything: each is its own refusal, never the listing's -----
+
+MALFORMED: dict[str, tuple[str, bytes, str]] = {
+    "a report whose sheets are a number": ("erc.json", b'{"sheets": 5}', "read"),
+    "a report whose sheets are a text": ("erc.json", b'{"sheets": "all"}', "read"),
+    "a report that is a list": ("erc.json", b"[1, 2]", "refused"),
+    "a report that is not JSON": ("erc.json", b"{not json", "refused"),
+    "a report nested past any reader": ("erc.json", b"[" * 200_000, "refused"),
+    "a report whose findings are of other types": (
+        "erc.json",
+        b'{"sheets": [{"violations": [{"severity": 1, "type": [], "items": {"a": 1}}]}, 7],'
+        b' "ignored_checks": 5, "date": 3, "kicad_version": {}}',
+        "read",
+    ),
+    "a netlist whose lists hold nothing": ("net", b"(export (nets (net) 5 (net (node))))", "read"),
+    "a netlist that is empty": ("net", b"", "refused"),
+    "a netlist that is not text": ("net", b"\xff\xfe\x00(", "refused"),
+    "a parts list with a NUL": ("csv", b'"Reference"\n"C\x001"\n', "read"),
+    "a parts list that is not text": ("csv", b"\xff\xfe\xfd", "refused"),
+    "a parts list that is empty": ("csv", b"", "refused"),
+    "a parts list with an open quote": ("csv", b'"Reference","Value\n"C1', "refused"),
+}
+
+
+@pytest.mark.parametrize("holds", list(MALFORMED))
+def test_a_malformed_export_is_its_own_refusal_and_the_module_and_the_listing_still_answer(
+    modules: dict[str, Planted], live: Live, holds: str
+) -> None:
+    suffix, data, state = MALFORMED[holds]
+    key = {"erc.json": "rules_check", "net": "netlist", "csv": "parts_list"}[suffix]
+    (modules[WIRING].folder / "exports" / f"{CIRCUIT}.{suffix}").write_bytes(data)
+    (circuit,) = _module(live, modules[WIRING])["circuits"]
+    assert circuit[key]["state"] == state, circuit[key]
+    if state == "refused":
+        assert circuit[key]["reason"].startswith("the file cannot be read: ")
+    others = {"rules_check", "netlist", "parts_list"} - {key}
+    assert {circuit[other]["state"] for other in others} == {"read"}
+    assert [row["state"] for row in _json(live, BASE)["modules"]] == ["read", "read"]
+
+
+@pytest.mark.parametrize("reader", ["_rules_check", "_netlist", "_parts_list"])
+@pytest.mark.parametrize("raised", [TypeError, AttributeError, KeyError, IndexError, ValueError])
+def test_a_shape_a_reader_did_not_expect_is_that_file_s_refusal_never_a_failed_listing(
+    modules: dict[str, Planted],
+    live: Live,
+    monkeypatch: pytest.MonkeyPatch,
+    reader: str,
+    raised: type[Exception],
+) -> None:
+    def met(data: bytes) -> dict[str, Any]:
+        raise raised("a shape nobody expected")
+
+    monkeypatch.setattr(design_files, reader, met)
+    (circuit,) = _module(live, modules[WIRING])["circuits"]
+    refused = circuit[reader.removeprefix("_")]
+    assert refused["state"] == "refused"
+    assert refused["reason"] == (
+        f"the file cannot be read: it is not of the shape this view reads ({raised.__name__})"
+    )
+    assert [row["state"] for row in _json(live, BASE)["modules"]] == ["read", "read"]
+
+
+@pytest.mark.parametrize(
+    "spoil",
+    [
+        lambda r: r.__setitem__("libraries", 5),
+        lambda r: r.__setitem__("libraries", {"a": 1, "b": ["x"]}),
+        lambda r: r.__setitem__("exports", 5),
+        lambda r: r.__setitem__("exports", [5, "x", {"file": 3}, {"file": "a", "size": 1}]),
+        lambda r: r.__setitem__("inputs", {"density": {"value": [[[1]]], "unit": "kg"}}),
+        lambda r: r.__setitem__("values", []),
+        lambda r: r.__setitem__("report", {"file": ["x"], "sha256": 1, "size": {}}),
+    ],
+)
+def test_a_malformed_result_record_never_fails_the_module_or_the_listing(
+    modules: dict[str, Planted], live: Live, spoil: Any
+) -> None:
+    edit_json(modules[BRACKET].folder / f"{PART}.result.json", spoil)
+    shown = _module(live, modules[BRACKET])
+    (part,) = shown["parts"]
+    assert part["state"] in ("read", "refused")
+    assert [row["state"] for row in _json(live, BASE)["modules"]] == ["read", "read"]
+
+
+def test_a_record_s_shape_its_reader_did_not_expect_is_that_part_s_refusal(
+    modules: dict[str, Planted], live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def met(found: object, where: str, depth: int = 0) -> list[dict[str, Any]]:
+        raise TypeError("a shape nobody expected")
+
+    monkeypatch.setattr(design_files, "_quantities", met)
+    (part,) = _module(live, modules[BRACKET])["parts"]
+    assert part["state"] == "refused"
+    assert part["reason"] == "the record is not of the shape this view reads (TypeError)"
+    assert [row["state"] for row in _json(live, BASE)["modules"]] == ["read", "read"]
+
+
+# -- a name from a record is cut and made printable like every other text ------------------------
+
+
+def test_a_record_s_keys_and_export_names_are_sent_cut_and_without_direction_marks(
+    modules: dict[str, Planted], live: Live
+) -> None:
+    flipped = "‮gnp.exe‬⁦‏" + "a" * 5000
+
+    def long_names(record: dict[str, Any]) -> None:
+        record["values"][flipped] = {"value": 1.0, "unit": "kg", flipped: "a note"}
+        record["values"]["group"] = {flipped: {"value": 2.0, "unit": "m"}}
+        record["exports"].append({**record["exports"][0], "file": flipped})
+
+    edit_json(modules[BRACKET].folder / f"{PART}.result.json", long_names)
+    status, _, body = _get(live, f"{BASE}/{modules[BRACKET].subtask}")
+    assert status == 200
+    for mark in ("\\u202e", "\\u202c", "\\u2066", "\\u200f", "‮"):
+        assert mark.encode() not in body, mark
+    shown = json.loads(body)
+
+    def texts(found: object) -> Iterator[str]:
+        if isinstance(found, dict):
+            for key, value in found.items():
+                yield key
+                yield from texts(value)
+        elif isinstance(found, list):
+            for value in found:
+                yield from texts(value)
+        elif isinstance(found, str):
+            yield found
+
+    assert max(len(text) for text in texts(shown)) <= design_files.MAX_TEXT
+    (part,) = shown["parts"]
+    names = [q["name"] for q in part["values"]]
+    assert all(name.isprintable() for name in names)
+    assert sum(1 for name in names if "gnp.exe" in name) == 2
+    assert len(part["exports"]) == 3 and all(len(name) <= 200 for name in part["exports"])
+    (odd,) = [row for row in shown["files"] if "gnp.exe" in row["file"]]
+    assert (odd["state"], odd["sha256"]) == ("refused", None)
+
+
+# -- two records that name one file ---------------------------------------------------------------
+
+
+def test_two_records_that_name_other_bytes_for_one_file_are_a_conflict_and_neither_is_believed(
+    modules: dict[str, Planted], live: Live
+) -> None:
+    folder = modules[BRACKET].folder
+    step = f"exports/{PART}.step"
+    first = json.loads((folder / f"{PART}.result.json").read_text())
+
+    def second(sha256: str, size: int) -> None:
+        told = {
+            "schema": 1,
+            "kind": "ecad_exports",
+            "exports": [{"file": step, "sha256": sha256, "size": {"value": size, "unit": "byte"}}],
+        }
+        (folder / "another.result.json").write_text(json.dumps(told))
+
+    true = first["exports"][0]
+    # Two records that agree are one claim: the file matches.
+    second(true["sha256"], true["size"]["value"])
+    row = _rows(_module(live, modules[BRACKET]))[step]
+    assert (row["state"], len(row["claims"])) == ("matches", 2)
+    # The record that sorts first names other bytes; the true one sorts second.
+    for sha256, size in (("ab" * 32, true["size"]["value"]), (true["sha256"], 1)):
+        second(sha256, size)
+        shown = _module(live, modules[BRACKET])
+        row = _rows(shown)[step]
+        assert row["state"] == "conflict"
+        assert [claim["by"] for claim in row["claims"]] == [
+            "another.result.json",
+            f"{PART}.result.json",
+        ]
+        assert {claim["sha256"] for claim in row["claims"]} == {sha256, true["sha256"]}
+        assert "another.result.json" in row["reason"] and f"{PART}.result.json" in row["reason"]
+        assert "none is believed" in row["reason"]
+        assert _rows(shown)[f"exports/{PART}.stl"]["state"] == "matches"
+    # The other order: the true record first, the false one after it. Still a conflict.
+    (folder / "another.result.json").rename(folder / "zz_later.result.json")
+    row = _rows(_module(live, modules[BRACKET]))[step]
+    assert row["state"] == "conflict"
+    assert row["claims"][0]["by"] == f"{PART}.result.json"
 
 
 # -- the names this module writes for itself are the writers' own --------------------------------

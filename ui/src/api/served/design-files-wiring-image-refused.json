@@ -146,6 +146,7 @@
   ],
   "files": [
     {
+      "claims": [],
       "file": "sensor_wiring.kicad_sch",
       "reason": null,
       "recorded": null,
@@ -157,6 +158,7 @@
       "state": "not_recorded"
     },
     {
+      "claims": [],
       "file": "exports/sensor_wiring.csv",
       "reason": null,
       "recorded": null,
@@ -168,6 +170,7 @@
       "state": "not_recorded"
     },
     {
+      "claims": [],
       "file": "exports/sensor_wiring.erc.json",
       "reason": null,
       "recorded": null,
@@ -179,6 +182,7 @@
       "state": "not_recorded"
     },
     {
+      "claims": [],
       "file": "exports/sensor_wiring.net",
       "reason": null,
       "recorded": null,
@@ -190,6 +194,7 @@
       "state": "not_recorded"
     },
     {
+      "claims": [],
       "file": "exports/sensor_wiring.svg",
       "reason": null,
       "recorded": null,

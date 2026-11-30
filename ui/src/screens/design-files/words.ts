@@ -121,11 +121,15 @@ export function fileKind(file: string): string {
   return kinds.find(([end]) => file.endsWith(end))?.[1] ?? "Other file";
 }
 
-/** How a file stands against its record. Only ``matches`` reads as the recorded file. */
+/**
+ * How a file stands against its record. Only ``matches`` reads as the recorded file; where two
+ * records name other bytes for it, neither is believed.
+ */
 export function standingWords(state: string): string {
   const known: Readonly<Record<string, string>> = {
     matches: "Matches its record",
     changed: "Changed since recorded",
+    conflict: "Its records disagree",
     not_recorded: "No record names its bytes",
     missing: "Missing: its record names it",
     refused: "Not read",

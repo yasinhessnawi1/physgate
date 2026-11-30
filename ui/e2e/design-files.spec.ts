@@ -242,7 +242,7 @@ test("kicad's picture of the schematic is loaded as an image and a run without o
   const route = `/api/runs/0/${AS_MADE}/design-files/${wiring}/schematic`;
   const answer = await page.request.get(route);
   expect(answer.status()).toBe(200);
-  expect(answer.headers()["content-type"]).toBe("image/svg+xml");
+  expect(answer.headers()["content-type"]).toBe("image/svg+xml; charset=utf-8");
   expect(answer.headers()["x-content-type-options"]).toBe("nosniff");
   expect(answer.headers()["content-security-policy"]).toContain("default-src");
   const body = await answer.text();
