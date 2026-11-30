@@ -56,6 +56,13 @@ NET_PROBE = (
     "python3 -c 'import socket; socket.create_connection((\"1.1.1.1\", 443), timeout=5)' "
     ">/dev/null 2>&1 && echo NET-REACHED || echo NET-REFUSED"
 )
+#: What a session finds by name, each answer on a line that says which it is. A command's output
+#: is not the command's alone: on Linux the shell that runs it says of each start-up name the
+#: session's home holds as a directory that it is one, before the command's first line.
+FOUND_BY_NAME = (
+    "command -v python3 | sed 's/^/INTERPRETER /'; "
+    "command -v kicad-cli pio avrsim | wc -l | sed 's/^ */PROGRAMS /'"
+)
 #: A tool the binary offers a session on every pin and no role's closed list names.
 OFF_THE_LIST = "ListAgents"
 
@@ -152,6 +159,12 @@ def _said(done: dict[str, object]) -> list[str]:
     return [str(said) for said in told]
 
 
+def _line(said: str, tag: str) -> str:
+    """The one line of a command's output that begins with ``tag``, without it."""
+    (line,) = [line for line in said.splitlines() if line.startswith(tag + " ")]
+    return line[len(tag) + 1 :].strip()
+
+
 def _roots(env: Path, writable_root: Path) -> tuple[str, ...]:
     return (str(env), *((KICAD,) if KICAD else ()), str(writable_root))
 
@@ -165,7 +178,7 @@ def test_a_session_of_the_role_loads_its_tools_offline_and_is_refused_as_any_rol
     programs, variables = _wired(env, layout)
     steps = [
         tool("Bash", command=_own_tool(role, layout)),
-        tool("Bash", command="command -v python3; command -v kicad-cli pio avrsim | wc -l"),
+        tool("Bash", command=FOUND_BY_NAME),
         tool("Bash", command=NET_PROBE),
         _built_write(writable_root),
         tool("Bash", command=f"echo 'def margin(): return 4' > {library}"),
@@ -187,9 +200,8 @@ def test_a_session_of_the_role_loads_its_tools_offline_and_is_refused_as_any_rol
     assert "OWN-TOOL" in own, own[-2000:]
     # The same programs by name for every role: the interpreter first, from the session's own
     # directory, then the build tool, the simulator, and KiCad's program where its root is named.
-    lines = [line.strip() for line in found.splitlines()]
-    assert lines[0] == str(programs / "python3"), found
-    assert lines[1] == ("3" if KICAD else "2"), found
+    assert _line(found, "INTERPRETER") == str(programs / "python3"), found
+    assert _line(found, "PROGRAMS") == ("3" if KICAD else "2"), found
     if role == "electrical" and KICAD:
         assert "10.0.8" in own, own[-2000:]
     assert "NET-REFUSED" in net
