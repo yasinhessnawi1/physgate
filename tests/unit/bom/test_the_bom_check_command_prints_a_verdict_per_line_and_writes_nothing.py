@@ -4,7 +4,8 @@ It reads the run's event log and a sheet and writes nothing into the run. A figu
 as an example is marked in the table, so nobody reads it as a price. A run with no parts decision
 has no lines, which is its own exit status and never a pass. A quantity needed comes only from a
 file a person gives, and is recorded in the output as an operator's input. The help says what is
-shown, what the lines are, and what this check leaves out.
+shown, what the lines are, and what this check leaves out. Every exit status is held here as the
+number the help states, never as the constant the code compares with.
 """
 
 from __future__ import annotations
@@ -17,7 +18,6 @@ from typing import Any
 import pytest
 from bom_helpers import EXAMPLE, before, entry, not_asking, sheet_data, write_json, write_run
 
-from physgate.build.bom.check import EXIT_FAILS, EXIT_INCOMPLETE, EXIT_NO_LINES, EXIT_PASSES
 from physgate.cli import main
 
 NODE = "electrical.wheel_encoder"
@@ -51,7 +51,7 @@ def test_the_table_names_the_line_its_verdict_and_marks_an_example_value(
     status, out, _ = _run(
         capsys, tmp_path, "--sheet", _sheet(tmp_path), "--quantities", _one(tmp_path)
     )
-    assert status == EXIT_PASSES
+    assert status == 0
     assert "shown, not measured" in out
     # The table comes before the reasons, which start with the node id too.
     row = next(one for one in out.splitlines() if one.startswith(NODE + " "))
@@ -67,7 +67,7 @@ def test_a_line_left_without_a_quantity_is_incomplete_with_its_reason_printed(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     status, out, _ = _run(capsys, tmp_path, "--sheet", _sheet(tmp_path))
-    assert status == EXIT_INCOMPLETE == 3
+    assert status == 3
     assert "quantity needed not recorded: the minimum-order rule is not judged" in out
     assert "INCOMPLETE" in out
 
@@ -78,7 +78,7 @@ def test_a_failing_line_fails_the_command(
     lead = {"value": 5, "unit": "week", "scope": "norway", "source": EXAMPLE}
     sheet = _sheet(tmp_path, lead_time_to_norway=lead)
     status, out, _ = _run(capsys, tmp_path, "--sheet", sheet, "--quantities", _one(tmp_path))
-    assert status == EXIT_FAILS == 1
+    assert status == 1
     assert "above the four-week limit" in out
 
 
@@ -88,7 +88,7 @@ def test_json_gives_the_same_verdicts_and_records_the_quantity_as_the_operator_s
     sheet, quantities = _sheet(tmp_path), _one(tmp_path)
     status, out, _ = _run(capsys, tmp_path, "--sheet", sheet, "--quantities", quantities, "--json")
     data = json.loads(out)
-    assert status == data["exit_status"] == EXIT_PASSES
+    assert status == data["exit_status"] == 0
     (only,) = data["lines"]
     assert only["node"] == NODE
     assert only["verdict"] == "passes"
@@ -107,7 +107,7 @@ def test_a_part_the_sheet_does_not_name_is_not_found_in_the_sheet(
     other = str(write_json(tmp_path / "s.json", sheet_data(entry(["electrical.other"]))))
     status, out, _ = _run(capsys, tmp_path, "--sheet", other, "--json")
     (only,) = json.loads(out)["lines"]
-    assert status == EXIT_INCOMPLETE
+    assert status == 3
     assert only["found_in_sheet"] is False
     assert only["verdict"] == "incomplete"
     _, table, _ = _run(capsys, tmp_path, "--sheet", other)
@@ -119,7 +119,7 @@ def test_a_run_with_no_parts_decision_has_no_lines_and_that_is_not_a_pass(
 ) -> None:
     run = write_run(tmp_path / "off", not_asking())
     status, out, _ = _run(capsys, tmp_path, run=run)
-    assert status == EXIT_NO_LINES == 4
+    assert status == 4
     assert "no lines" in out
     assert "No lines is not a pass." in out
 

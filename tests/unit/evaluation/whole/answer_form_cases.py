@@ -205,6 +205,10 @@ def cases() -> dict[str, list[Case]]:
             _refused("no lines", _drop(("controller", "lines"))),
             _refused("no setting", _drop(("parameters", "pwm_frequency"))),
         ],
+        "key_twice": [
+            stated_and_refused()["key_twice"],
+            stated_and_refused()["key_twice_inside"],
+        ],
         "unlisted_key": [
             _refused("test vectors in the controller", _put(("controller", "vectors"), [])),
             _refused("a key in the answer", _put(("notes",), "x")),
@@ -339,6 +343,10 @@ def cases() -> dict[str, list[Case]]:
                 _put(("controller", "memory", 0, "applied"), True),
             )
         ],
+        "applied_twice": [
+            stated_and_refused()["applied_twice"],
+            stated_and_refused()["applied_thrice"],
+        ],
         "zero_divisor": [_refused("a divisor of 0", _a_zero_divisor)],
         "number_underflows": [_text("a coefficient of 1e-400", "0.8", "1e-400")],
         "number_overflows": [_text("a coefficient of 1e999", "0.8", "1e999")],
@@ -390,9 +398,10 @@ def stated_and_refused() -> dict[str, Case]:
     """Answers that break a rule the block states, each refused with words naming that rule.
 
     A sign written ``true`` breaks a rule the block lists as refused (a sign that is not 1 or
-    -1); two states marked ``applied`` and a key written twice break rules the block states as
-    how an answer is written ("only on the one state", "each key once") and does not list. Each is
-    a failed answer, and its refusal says which rule it broke (:attr:`Case.said`).
+    -1). Two or three states marked ``applied`` and a key written twice break rules the block
+    states as how an answer is written ("only on the one state", "each key once") and lists as
+    refused as well; they are also the cases of those two rules in :func:`cases`. Each is a failed
+    answer, and its refusal says which rule it broke (:attr:`Case.said`).
     """
     text = json.dumps(example())
     twice = '"version": 2, "version": 3'
@@ -453,10 +462,29 @@ def allowed() -> list[Case]:
 
 
 def precedence() -> list[Case]:
-    """A law with a term not judged and also a fault of the answer: the fault fails it."""
+    """A law with a term not judged and also a fault of the answer: the fault fails it.
+
+    The block says a fault it lists as refused fails an answer whatever else the answer holds; the
+    cases hold that for two states marked applied and for a key written twice as well.
+    """
 
     def edit(doc: dict[str, Any]) -> None:
         _a_term("accelerometer")(doc)
         doc["parameters"]["update_rate"]["value"] = 0
 
-    return [Case("an accelerometer and an update rate of 0", _edited(edit), "refused", "fail")]
+    def applied_twice(doc: dict[str, Any]) -> None:
+        _a_term("accelerometer")(doc)
+        _two_applied(doc)
+
+    text = _edited(_a_term("accelerometer")).decode()
+    return [
+        Case("an accelerometer and an update rate of 0", _edited(edit), "refused", "fail"),
+        Case("an accelerometer and two applied states", _edited(applied_twice), "refused", "fail"),
+        Case(
+            "an accelerometer and a key written twice",
+            text.replace('"version": 3', '"version": 2, "version": 3').encode(),
+            "refused",
+            "fail",
+            text.count('"version": 3') == 1,
+        ),
+    ]
