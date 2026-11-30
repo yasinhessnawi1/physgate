@@ -272,7 +272,11 @@ class Case:
     def approve_during(self, call: int) -> None:
         """A person approves sizing's item while the ``call``-th session runs."""
         run_dir = self.rig.run_dir
-        self.rig.dispatcher.during[call] = lambda: decide(run_dir, "approve", NOTE) and None
+
+        def approve() -> None:
+            decide(run_dir, "approve", NOTE)
+
+        self.rig.dispatcher.during[call] = approve
 
     def requests(self, subtask: str) -> list[SessionRequest]:
         return [r for r in self.rig.dispatcher.requests if r.subtask_id == subtask]

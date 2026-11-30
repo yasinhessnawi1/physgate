@@ -117,7 +117,8 @@ def test_the_merged_interface_handed_over_is_held_to_its_digest_and_length(
     import hashlib
 
     case = the_reproduction(tmp_path, monkeypatch)
-    (one,) = getattr(case.requests(CONTROL)[1], "merged_interfaces", ())
+    handed: tuple[Any, ...] = getattr(case.requests(CONTROL)[1], "merged_interfaces", ())
+    (one,) = handed
     data = one.contract.text.encode()
     assert (one.contract.sha256, one.contract.length) == (
         hashlib.sha256(data).hexdigest(),
@@ -267,8 +268,8 @@ def test_a_run_killed_between_the_merge_and_the_spawn_resumes_to_the_same_issue(
     def before_the_second_spawn(event: Event, written: list[Event]) -> bool:
         return (
             event.kind == "stage_entered"
-            and (event.subtask_id, event.attempt, event.stage) == (CONTROL, 2, "spawn")  # type: ignore[union-attr]
-            and any(e.kind == "merged" and e.subtask_id == SIZING for e in written)  # type: ignore[union-attr]
+            and (event.subtask_id, event.attempt, event.stage) == (CONTROL, 2, "spawn")
+            and any(e.kind == "merged" and e.subtask_id == SIZING for e in written)
         )
 
     case = Case(tmp_path / "killed")

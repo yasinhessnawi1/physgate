@@ -228,7 +228,7 @@ def test_the_prompt_says_where_the_merged_interface_is_and_that_it_stands_for_th
 ) -> None:
     where = tmp_path / "sdir" / "issued" / "interfaces"
     request = _request(PLANT)
-    told = role_prompt(request, None, where)  # type: ignore[call-arg]
+    told = role_prompt(request, None, where)
     plain = role_prompt(_request())
     (added,) = [p for p in told.split("\n\n") if p not in plain.split("\n\n")]
     assert f'interface "{PLANT}"' in added and f"{where}/" in added
@@ -239,7 +239,7 @@ def test_the_prompt_says_where_the_merged_interface_is_and_that_it_stands_for_th
 
 
 def test_a_prompt_names_each_of_several_merged_interfaces(tmp_path: Path) -> None:
-    told = role_prompt(_request(LOOP, PLANT), None, tmp_path)  # type: ignore[call-arg]
+    told = role_prompt(_request(LOOP, PLANT), None, tmp_path)
     assert f'interfaces "{LOOP}" and "{PLANT}" were revised' in told
     assert "in place of the worktree's copies" in told
 
@@ -249,4 +249,4 @@ def test_a_request_with_no_merged_interface_is_told_what_it_always_was(tmp_path:
     assert "revised at a merge" not in role_prompt(request)
     takes = role_prompt.__code__.co_argcount
     if takes > 2:  # whatever place is named, a request that carries none is told nothing of it
-        assert role_prompt(request, None, tmp_path) == role_prompt(request)  # type: ignore[call-arg]
+        assert role_prompt(request, None, tmp_path) == role_prompt(request)

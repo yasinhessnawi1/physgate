@@ -30,6 +30,7 @@ from physgate.contracts.graph import nodes_at
 from physgate.contracts.pairs import ContractError
 from physgate.gate.exceptions import GateError
 from physgate.orchestrator import integration_state as render
+from physgate.orchestrator import merged_values
 from physgate.orchestrator.apply import ProposalRefusedError
 from physgate.orchestrator.arbitration import (
     ContractConflict,
@@ -1990,6 +1991,9 @@ class Loop:
             return False
         instruction, order = self._instruction(subtask_id, attempt)
         inner = self._told(subtask_id, attempt)[1]
+        # What has merged of the interfaces this subtask reads, read as this session is spawned:
+        # a later attempt's worktree may hold a copy from before the merge.
+        reads = merged_values.issue(self.log.events, self.state, subtask_id, attempt)
         for screened in dict.fromkeys(o for o in (order, inner) if o is not None):
             if not self._material_clean(subtask_id, self._screened(subtask_id, screened)):
                 return False
@@ -2050,7 +2054,7 @@ class Loop:
             spec_path=sub.plan.spec_path,
             module_dir=sub.plan.module_dir,
             model=self.config.models.roles[sub.plan.assigned_role],
-            repair_instruction=instruction,
+            repair_instruction=merged_values.ordered(instruction, reads.lines),
             bounds=self.config.bounds,
             spec_commit=self._spec_commit(),
             kind="fix"
@@ -2069,6 +2073,7 @@ class Loop:
             ),
             reopened=sub.reopens,
             interfaces=self._shared_interfaces(sub.plan.assigned_role),
+            merged_interfaces=reads.merged,
         )
         try:
             report = self._dispatcher.run(request, on_spawn=self._spawned)

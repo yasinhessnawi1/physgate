@@ -45,6 +45,18 @@ class _Frozen(BaseModel):
 RequestKind = Literal["attempt", "fix"]
 
 
+class MergedInterface(_Frozen):
+    """An interface as a merge revised it, for a session whose worktree holds an older copy.
+
+    ``contract`` is the interface's contract file as the merge commit wrote it on the run branch,
+    with its digest and length: the dispatcher writes it in the session's own directory and has
+    the session read it in place of its worktree's copy.
+    """
+
+    interface: NonEmptyStr
+    contract: IssuedState
+
+
 class SessionRequest(_Frozen):
     """One attempt to hand to a fresh role session."""
 
@@ -76,6 +88,9 @@ class SessionRequest(_Frozen):
     #: The interface nodes the plan's contract pairs hold the subtask's role to, as producer or
     #: consumer, in id order: the session is told to join each.
     interfaces: tuple[NonEmptyStr, ...] = ()
+    #: For a later attempt of a subtask that reads an interface revised at a merge after its
+    #: worktree was cut: each such interface as merged, in id order. Empty for every other session.
+    merged_interfaces: tuple[MergedInterface, ...] = ()
 
     @model_validator(mode="after")
     def _a_fix_is_told_what_to_fix(self) -> SessionRequest:
