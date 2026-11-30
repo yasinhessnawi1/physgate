@@ -464,6 +464,9 @@ def _propose(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
             return _fail(str(exc), **getattr(exc, "context", {}), calls_not_cleared=str(uncleared))
         return _fail(str(exc), **getattr(exc, "context", {}))
     print(json.dumps(_said(made, folder), sort_keys=True))
+    if made.stopped_on == "canary_seen":
+        # Said first: a removal that failed as well never takes these words away.
+        print(json.dumps(_canary_words(made, folder), sort_keys=True), file=sys.stderr)
     if uncleared:
         return _fail(
             "the set was made, but a call's credential files could not all be removed: a "
@@ -471,7 +474,6 @@ def _propose(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
             calls_not_cleared=str(uncleared),
         )
     if made.stopped_on == "canary_seen":
-        print(json.dumps(_canary_words(made, folder), sort_keys=True), file=sys.stderr)
         return EXIT_STOPPED_ON_A_CANARY
     if made.stopped_on == "usage_limit":
         return EXIT_WAITING_FOR_LIMIT

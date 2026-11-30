@@ -160,7 +160,7 @@ def test_a_brief_that_belongs_to_no_tier_is_taken(
         "control/work/baseline-r1-x/place/session/brief.md",
         "firmware/work/brief.md",
         "whole_run/brief.md",
-        "Control/notes/brief.md",
+        "cased/Control/notes/brief.md",
     ],
     ids=[
         "the blind check's copy",
@@ -177,7 +177,7 @@ def test_a_brief_anywhere_in_a_role_s_root_is_refused_its_work_root_too_and_noth
     beneath: str,
 ) -> None:
     # A role's root as the store makes one: the withheld root and the work root, nothing else.
-    for role in ("control", "firmware", "whole_run"):
+    for role in ("control", "firmware", "whole_run", "cased/Control"):
         make_role_root(tmp_path / "store" / role)
     brief = _brief(tmp_path / "store" / beneath)
     assert brief_refusal(brief, []) is not None
