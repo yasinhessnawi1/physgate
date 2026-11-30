@@ -416,6 +416,16 @@ def _checked(
         # Every file the checker opens is held first: it reads beside the record, by name.
         for named in (record.files.svg, record.files.projection):
             _held(context, run_dir, part, str(named.file))
+        # A drawing with a datum and holes is also read against its features file and its STEP
+        # file beside the record, and against the role's declaration of the holes beside the
+        # part's record in the module.
+        model = getattr(record, "pmi", None)
+        for more in (getattr(record.files, "features", None), getattr(model, "file", None)):
+            if more is not None:
+                _held(context, run_dir, part, str(more.file))
+        declared = f"{where.rpartition('/')[0]}/{part}.fits.json"
+        if os.path.lexists(run_dir.joinpath(*declared.split("/"))):
+            _held_in_run(context, run_dir, declared)
         drawn = _held(context, run_dir, part, str(record.files.svg.file))
         if drawn.is_file():
             unread = _not_for_a_parser(_read(drawn, MAX_SVG_BYTES, str(record.files.svg.file)))

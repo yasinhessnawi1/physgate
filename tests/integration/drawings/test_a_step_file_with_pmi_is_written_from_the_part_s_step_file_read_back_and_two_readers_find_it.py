@@ -34,8 +34,9 @@ from typing import Any
 
 import pytest
 
-from physgate.build.drawings import features, fits, kernel, pmi
+from physgate.build.drawings import check_features, features, fits, kernel, pmi
 from physgate.build.drawings.check import check_drawing
+from physgate.build.drawings.check_features import FeaturesError, HoleFound, recorded_holes
 from physgate.build.drawings.check_pmi import FILE_SCHEMA, expected_entities, scan
 from physgate.build.drawings.record import Datum, Hole, PmiEntity
 from physgate.cli import main
@@ -636,17 +637,21 @@ def test_a_part_whose_datum_looks_along_x_gets_each_entity_on_its_own_face(
     assert any(p.startswith("h2: the file's position tolerance is 0.4 mm") for p in problems)
 
 
-def test_two_holes_the_record_cannot_tell_apart_are_a_refusal_that_names_both(
+def test_two_holes_the_record_cannot_tell_apart_are_refused_where_they_are_read_and_by_the_writer(
     env: Path, tmp_path: Path
 ) -> None:
-    # The features module reads the block's hole, cut in two by the slot, as two holes of one
-    # diameter at one position: a record says nothing that tells which face is which. Written
-    # by hand as one hole (the row above), the same part gets its file.
+    # The block's hole is cut in two by the slot: two holes of one diameter at one position,
+    # and a record says nothing that tells which face is which. The part is refused where its
+    # holes are read; written by hand as one hole (the row above), the same part gets its file.
     module, part_hash = _part(env, tmp_path, BLOCK)
     step = module / "exports" / "block.step"
-    datum, found = features.datum_and_holes(features.measure(env, step))
-    placed = [(h.id, h.position.u.value, h.position.v.value, h.diameter.value) for h in found]
-    assert placed == [("h1", 20.0, 20.0, 8.0), ("h2", 20.0, 20.0, 8.0)]
+    read = features.measure(env, step)
+    with pytest.raises(FeaturesError, match="two holes of diameter 8 mm lie on one axis at u 20"):
+        features.datum_and_holes(read)
+    # A record that names the two all the same is refused by the writer, naming both.
+    datum = check_features._datum(read)[0]  # noqa: SLF001 - the datum alone, the holes refused
+    one = HoleFound(8.0, 20.0, 20.0, (0.0, 0.0, 1.0), 10.0, "through")
+    found = recorded_holes((one, one))
     with pytest.raises(
         pmi.PmiError, match="one face of the part's STEP file is both hole h1 and hole h2"
     ):

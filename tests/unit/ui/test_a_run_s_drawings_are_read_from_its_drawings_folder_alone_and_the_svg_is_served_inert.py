@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -179,6 +180,73 @@ def test_one_drawing_is_its_record_as_read_and_the_checker_s_own_lines(
         "sha256": hashlib.sha256(SVG).hexdigest(),
         "size": {"value": len(SVG), "unit": "byte"},
     }
+
+
+BRACKET = FIXTURE.parent / "bracket_drawing"
+
+
+def _plant_bracket(run: Path) -> Path:
+    """The bracket's drawing as ``drawing make`` wrote it on a tool environment, in a run.
+
+    Its datum, holes, fits and STEP file beside the record; the part's record and the role's
+    declaration of its holes in the run's merged module. Returns the declaration's path.
+    """
+    folder, module = run / "drawings" / "bracket", run / "worktrees" / "_integration" / MODULE
+    folder.mkdir(parents=True)
+    module.mkdir(parents=True, exist_ok=True)
+    for path in sorted(BRACKET.iterdir()):
+        named = path.name in ("bracket.result.json", "bracket.fits.json")
+        shutil.copyfile(path, (module if named else folder) / path.name)
+    return module / "bracket.fits.json"
+
+
+def test_a_drawing_with_its_datum_holes_fits_and_step_file_is_shown_with_all_nine_lines_passing(
+    tmp_path: Path,
+) -> None:
+    run = finished_run(tmp_path / "root" / RUN)
+    _plant_bracket(run)
+    context = context_over(run.parent, ui_root=fake_ui(tmp_path / "checkout"))
+    with serving(context, ROUTES) as server:
+        shown = _json(server, f"{BASE}/bracket")
+        status, _headers, drawn = _get(server, f"{BASE}/bracket/svg")
+    assert [(line["check"], line["verdict"]) for line in shown["checks"]] == [
+        (name, "passes")
+        for name in (
+            "part",
+            "file",
+            "views",
+            "title block",
+            "dimensions",
+            "datum",
+            "holes",
+            "fits",
+            "pmi",
+        )
+    ]
+    assert shown["stale"]["state"] == "current"
+    assert shown["sheet"]["state"] == "served"
+    assert shown["record"]["schema"] == 2 and len(shown["record"]["holes"]) == 4
+    assert status == 200 and drawn == (BRACKET / "bracket.svg").read_bytes()
+
+
+def test_a_declaration_of_the_holes_that_is_a_link_is_not_read_and_nothing_is_checked(
+    tmp_path: Path,
+) -> None:
+    run = finished_run(tmp_path / "root" / RUN)
+    declared = _plant_bracket(run)
+    outside = tmp_path / "outside.json"
+    outside.write_bytes(declared.read_bytes())
+    declared.unlink()
+    declared.symlink_to(outside)
+    context = context_over(run.parent, ui_root=fake_ui(tmp_path / "checkout"))
+    with serving(context, ROUTES) as server:
+        status, _headers, body = _get(server, f"{BASE}/bracket")
+    assert status == 200
+    shown = json.loads(body)
+    assert shown["checks"] is None, shown["checks"]
+    assert shown["stale"]["state"] == "unknown"
+    assert "could not be checked" in shown["stale"]["reason"]
+    assert _opened(outside) == []
 
 
 # -- stale is read from the part as it lies now ------------------------------------------------
