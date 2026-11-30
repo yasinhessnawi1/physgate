@@ -66,8 +66,8 @@
   {
     "name": "the_raw_session_is_prompted_with_the_brief_alone",
     "file": "src/physgate/evaluation/per_role/arms/raw.py",
-    "old": "    record = run_session(issued_text(task), setup, work, cap=cap, identity=made)\n",
-    "new": "    record = run_session(task.brief, setup, work, cap=cap, identity=made)\n",
+    "old": "    prompt = issued_text(task)\n",
+    "new": "    prompt = task.brief\n",
     "tests": [
       "tests/unit/evaluation/baseline/test_a_protected_task_reaches_its_session_as_what_it_gives_alone_and_rests_inside_the_store.py"
     ],

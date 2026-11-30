@@ -667,6 +667,7 @@ class StandInArm:
             "held_out_seen": held_out_seen(stream, setup.held_out_canaries),
             "watch_failure": None,
             "sentinel_after_stop": "a protected path changed" if n in self.end_refused else None,
+            "withheld_halt": False,
             "task": task.id,
             "answer": "found" if answered else "no_answer",
             "pins": pins(task, setup),

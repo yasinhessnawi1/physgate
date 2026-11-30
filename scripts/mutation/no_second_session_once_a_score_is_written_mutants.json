@@ -246,8 +246,8 @@
   {
     "name": "only_a_name_outside_bars_a_once_more_after_a_harness_re_run",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "EXPOSURE_STOPS = frozenset({\"held_out_seen\", OUTSIDE})\n",
-    "new": "EXPOSURE_STOPS = frozenset({OUTSIDE})\n",
+    "old": "EXPOSURE_STOPS = frozenset({\"held_out_seen\", OUTSIDE, WITHHELD_HALT})\n",
+    "new": "EXPOSURE_STOPS = frozenset({OUTSIDE, WITHHELD_HALT})\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py"
     ],
@@ -273,8 +273,8 @@
   {
     "name": "only_a_canary_bars_a_once_more_after_a_harness_re_run",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "EXPOSURE_STOPS = frozenset({\"held_out_seen\", OUTSIDE})\n",
-    "new": "EXPOSURE_STOPS = frozenset({\"held_out_seen\"})\n",
+    "old": "EXPOSURE_STOPS = frozenset({\"held_out_seen\", OUTSIDE, WITHHELD_HALT})\n",
+    "new": "EXPOSURE_STOPS = frozenset({\"held_out_seen\", WITHHELD_HALT})\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py"
     ],

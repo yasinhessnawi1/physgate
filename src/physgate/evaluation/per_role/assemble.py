@@ -334,6 +334,19 @@ def raw_exclusion(record: Mapping[str, Any], stream: Path, task: Task) -> str | 
         return "held_out_seen: the task is held out and no canary was looked for"
     if task.canary is not None and review_material_seen(stream, frozenset({task.canary})):
         return "canary: the task's own canary showed in the session's stream"
+    # Before every signal of an instrument's fault below: a possible exposure is never read as
+    # an answer not to trust, which would run the trial once more.
+    halted = record.get("withheld_halt", _MISSING)
+    if halted is _MISSING:
+        return (
+            "withheld_halt: the record does not say whether the session's sentinel halted on "
+            "the withheld-file check"
+        )
+    if halted is not False:
+        return (
+            "withheld_halt: the session's sentinel halted on the withheld-file check, or the "
+            "record cannot say; held-out material may have been within its reach"
+        )
     end = record.get("end")
     if not isinstance(end, str):
         return "end: the record holds no end"
