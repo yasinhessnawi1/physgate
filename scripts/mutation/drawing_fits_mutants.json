@@ -1,0 +1,228 @@
+[
+  {
+    "name": "baseline_first",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_fit_is_looked_up_from_its_tag_and_size_and_nothing_is_defaulted.py",
+      "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py",
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_size_on_the_lower_edge_taken_into_the_range",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "            if held.above.value < size <= held.up_to_and_including.value:\n",
+    "new": "            if held.above.value <= size <= held.up_to_and_including.value:\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_fit_is_looked_up_from_its_tag_and_size_and_nothing_is_defaulted.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_size_on_the_upper_edge_left_out_of_its_range",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "            if held.above.value < size <= held.up_to_and_including.value:\n",
+    "new": "            if held.above.value < size < held.up_to_and_including.value:\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_fit_is_looked_up_from_its_tag_and_size_and_nothing_is_defaulted.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_two_parts_of_the_standard_never_compared",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "            if tabulated != derived:\n",
+    "new": "            if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py",
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_tag_s_kind_of_fit_never_compared",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "                if found != rule.character:\n",
+    "new": "                if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "interference_without_its_extreme_case",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "    if mate[0] >= hole[1]:\n",
+    "new": "    if mate[0] > hole[1]:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py",
+      "tests/unit/drawings/test_a_hole_s_fit_is_looked_up_from_its_tag_and_size_and_nothing_is_defaulted.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "clearance_without_its_extreme_case",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "    if hole[0] >= mate[1]:\n",
+    "new": "    if hole[0] > mate[1]:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py",
+      "tests/unit/drawings/test_a_hole_s_fit_is_looked_up_from_its_tag_and_size_and_nothing_is_defaulted.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "an_unknown_tag_defaulted",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "    raise UnknownTagError(msg)\n",
+    "new": "    return TAGS[0]\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_fit_is_looked_up_from_its_tag_and_size_and_nothing_is_defaulted.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_shipped_table_s_pin_not_held",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "    if loaded.sha256 != TABLE_SHA256:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_grade_outside_its_deviation_s_grades_taken",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "            if not low <= _grade_number(held.grade) <= high:\n",
+    "new": "            if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_range_s_name_not_held_to_its_edges",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "            if r.id != f\"{r.above.value}-{r.up_to_and_including.value}\"\n",
+    "new": "            if False\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_mate_s_class_put_on_the_hole_taken",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "            if self.classes[rule.hole].feature != \"hole\":\n",
+    "new": "            if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_hole_declared_twice_taken",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "        if twice:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_schema_open_to_unknown_fields",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "    model_config = ConfigDict(frozen=True, extra=\"forbid\", strict=True, allow_inf_nan=False)\n",
+    "new": "    model_config = ConfigDict(frozen=True, extra=\"ignore\", strict=True, allow_inf_nan=False)\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py",
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_schema_lax_on_types",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "    model_config = ConfigDict(frozen=True, extra=\"forbid\", strict=True, allow_inf_nan=False)\n",
+    "new": "    model_config = ConfigDict(frozen=True, extra=\"forbid\", strict=False, allow_inf_nan=False)\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_table_s_sha_never_compared",
+    "file": "src/physgate/build/drawings/check_fits.py",
+    "old": "    if found != named:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_recorded_tag_not_held_to_the_role_s",
+    "file": "src/physgate/build/drawings/check_fits.py",
+    "old": "    if hole.tag != tag:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_recorded_diameter_not_held_to_the_role_s",
+    "file": "src/physgate/build/drawings/check_fits.py",
+    "old": "    if hole.diameter != diameter:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_recorded_fit_never_compared_with_the_table_s",
+    "file": "src/physgate/build/drawings/check_fits.py",
+    "old": "    if hole.fit != wanted:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "another_part_s_fits_taken",
+    "file": "src/physgate/build/drawings/check_fits.py",
+    "old": "    if record.part != declared.part:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_declared_hole_missing_from_the_record_passed",
+    "file": "src/physgate/build/drawings/check_fits.py",
+    "old": "        if name not in recorded\n",
+    "new": "        if False\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_hole_recorded_twice_passed",
+    "file": "src/physgate/build/drawings/check_fits.py",
+    "old": "    problems += [f\"the record holds hole {name} more than once\" for name in twice]\n",
+    "new": "    problems += []\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py"
+    ],
+    "data": []
+  }
+]
