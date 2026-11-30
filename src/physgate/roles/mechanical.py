@@ -1,15 +1,15 @@
-"""Mechanical (ARCH-050): structure, mechanisms, loads; registered for planning only.
+"""Mechanical (ARCH-050): structure, mechanisms, loads.
 
-A plan may give it a module and the design reviewer judges that plan, but no session of this
-role is dispatched until the role is built with its tools. Its sizing owes a person's sign-off
-(ARCH-130), which the rule table in ``orchestrator/sign_off.py`` names and code raises once a
-module of it merges. A run whose plan names it halts at its first dispatch, with the cause named.
+First slice: generated, with a person's sign-off on its sizing (ARCH-130). Its sessions are
+dispatched as every domain role's are, with the run's recorded tool environment: the geometry
+and structure helpers over the CAD kernel, beside what every role session finds there. The
+sign-off is owed by this role, as the rule table in ``orchestrator/sign_off.py`` names it: code
+raises an approval-queue item once a module of it merges, and the module is not complete until
+a person's approve of the values it shows acts.
 """
 
 from __future__ import annotations
 
 from physgate.roles.role import Role
 
-MECHANICAL = Role(
-    name="mechanical", domain="mechanical", architecture="ARCH-050", planning_only=True
-)
+MECHANICAL = Role(name="mechanical", domain="mechanical", architecture="ARCH-050")

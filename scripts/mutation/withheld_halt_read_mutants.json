@@ -506,8 +506,8 @@
  {
   "name": "an_arm_error_s_survey_that_cannot_be_taken_is_the_halt",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        left, owed = False, True\n",
-  "new": "        left, owed = None, True\n",
+  "old": "        left, survey = False, NOT_TAKEN\n",
+  "new": "        left, survey = None, NOT_TAKEN\n",
   "tests": [
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_reads_a_halt_whose_log_line_was_lost.py",
    "tests/unit/evaluation/harness_round/test_what_a_round_could_not_find_out_is_never_read_as_what_a_session_did.py",
@@ -614,8 +614,8 @@
  {
   "name": "an_entry_under_another_stop_is_surveyed_at_a_later_start",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    surveyed = ran and not recorded and not stops\n",
-  "new": "    surveyed = ran and not recorded\n",
+  "old": "    surveyed = (ran or recorded) and not scored and not stops\n",
+  "new": "    surveyed = (ran or recorded) and not scored\n",
   "tests": [
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_reads_a_halt_whose_log_line_was_lost.py",
    "tests/unit/evaluation/harness_round/test_what_a_round_could_not_find_out_is_never_read_as_what_a_session_did.py",

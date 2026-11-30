@@ -37,7 +37,7 @@ import time
 import uuid
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import IO, Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -69,7 +69,9 @@ from physgate.orchestrator.credentials import (
 from physgate.orchestrator.declaration import DECLARATION_PATH
 from physgate.orchestrator.decompose import (
     DEBUG_LOG,
+    INTERFACES_DIR,
     binary_version,
+    interface_contract,
     interface_contracts,
     read_debug_log,
     read_stream,
@@ -739,6 +741,42 @@ def parts_record_dir(sdir: Path) -> Path:
     return sdir / "parts"
 
 
+def merged_interfaces_dir(sdir: Path) -> Path:
+    """Where a session's merged interface contracts are written.
+
+    Beside its issued state: outside its worktree, in a directory of the session's own.
+    """
+    return sdir / "issued" / "interfaces"
+
+
+def _holds(path: Path, data: bytes) -> bool:
+    """Whether ``path`` is a regular file of exactly ``data``.
+
+    The path is in a worktree, which an earlier session of its subtask could write: a link there
+    is never followed, nothing but a regular file is read, and no more of it than ``data`` is
+    long. Anything else is not the bytes, and the session is handed its own.
+    """
+    try:
+        copy = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except OSError:
+        return False
+    try:
+        info = os.fstat(copy)
+        if not stat.S_ISREG(info.st_mode) or info.st_size != len(data):
+            return False
+        found = b""
+        while len(found) <= len(data):
+            piece = os.read(copy, len(data) + 1 - len(found))
+            if not piece:
+                break
+            found += piece
+        return found == data
+    except OSError:
+        return False
+    finally:
+        os.close(copy)
+
+
 def write_issued_state(path: Path, data: bytes) -> None:
     """Write a session's issued state, new, where it will read it."""
     path.parent.mkdir(parents=True)
@@ -746,11 +784,15 @@ def write_issued_state(path: Path, data: bytes) -> None:
         handle.write(data)
 
 
-def role_prompt(request: SessionRequest, state: Path | None = None) -> str:
+def role_prompt(
+    request: SessionRequest, state: Path | None = None, merged: Path | None = None
+) -> str:
     """What a role session is told: a template, with the repair instruction if any.
 
     A session handed an issued state (integration's) is told where it is, and where and how it
-    declares modules complete; every other session's prompt is what it always was.
+    declares modules complete; a session handed merged interfaces is told where they are
+    (``merged``, their directory) and that each stands in place of its worktree's copy; every
+    other session's prompt is what it always was.
     """
     text = (
         f"You implement subtask {request.subtask_id} in the {request.assigned_role} role.\n\n"
@@ -789,6 +831,20 @@ def role_prompt(request: SessionRequest, state: Path | None = None) -> str:
             "carry there every one of the interface's quantities under the same name, as the "
             'interface holds it. A node whose "constrains" names an interface is held to all of '
             "that interface's quantities.\n"
+        )
+    if merged is not None and request.merged_interfaces:
+        from physgate.orchestrator.repair import interfaces_named
+
+        ids = [one.interface for one in request.merged_interfaces]
+        many = len(ids) > 1
+        text += (
+            f"\nThe {interfaces_named(ids)} {'were' if many else 'was'} revised at a merge "
+            "after your worktree was made, so your worktree's own "
+            f"{'copies' if many else 'copy'} under {INTERFACES_DIR}/ "
+            f"{'are' if many else 'is'} from before that merge. The harness wrote "
+            f"{'each' if many else 'it'} as merged in {merged}/, under the same file name; read "
+            f"{'each' if many else 'it'} there in full first too, in place of the worktree's "
+            f"{'copies' if many else 'copy'}.\n"
         )
     if state is not None:
         text += (
@@ -1971,11 +2027,16 @@ class ClaudeDispatcher:
             interfaces=tuple(Path(path) for path in contracts),
         )
         reading_paths, always_loaded_paths = given.required, given.always_loaded
-        reading_args = [
-            arg for path in reading_paths for arg in ("--reading", str(worktree / path))
-        ]
         # Integration's issued state, read through the same check as its specification.
         issued = self._issue_state(request, sdir)
+        # An interface revised at a merge after the worktree was cut is read as merged, from
+        # the session's own directory, in place of the worktree's older copy of the same file.
+        as_merged = self._issue_merged_interfaces(request, sdir, contracts, worktree)
+        reading_args = [
+            arg
+            for path in reading_paths
+            for arg in ("--reading", str(as_merged.get(path.as_posix(), worktree / path)))
+        ]
         if issued is not None:
             reading_args += ["--reading", str(issued)]
         # The parts record, where the run's decisions named parts: every file of it is required
@@ -2086,6 +2147,52 @@ class ClaudeDispatcher:
             msg = "the issued state written for the session is not the one the run recorded"
             raise InvocationError(msg, subtask_id=request.subtask_id, path=str(path))
         return path
+
+    @staticmethod
+    def _issue_merged_interfaces(
+        request: SessionRequest, sdir: Path, contracts: Sequence[str], worktree: Path
+    ) -> dict[str, Path]:
+        """Write each merged interface the request carries; where each was written, by contract.
+
+        The key is the contract's path relative to a worktree, which the required reading names:
+        the session reads the file written here in its place. Each is one of ``contracts``, the
+        contracts the specification commit issued, held to the digest and length the request
+        carries before anything is written, written new and read back whole. A request with
+        none writes nothing, and one whose bytes ``worktree`` already holds as its own copy is
+        not written: that worktree was cut after the merge, and its session reads its own.
+
+        Raises:
+            InvocationError: an interface the run issued no contract for, one named twice, a
+                contract that is not the bytes the request records, or a file that reads back
+                as another than was written.
+        """
+        held: dict[str, bytes] = {}
+        for one in request.merged_interfaces:
+            relative = interface_contract(one.interface)
+            if relative not in contracts or relative in held:
+                msg = "a merged interface handed to the session is no contract the run issued"
+                raise InvocationError(msg, subtask_id=request.subtask_id, path=relative)
+            data = one.contract.text.encode("utf-8")
+            if (hashlib.sha256(data).hexdigest(), len(data)) != (
+                one.contract.sha256,
+                one.contract.length,
+            ):
+                msg = "the merged interface handed to the session is not the one the run recorded"
+                raise InvocationError(msg, subtask_id=request.subtask_id, path=relative)
+            held[relative] = data
+        for relative in [r for r in held if _holds(worktree / r, held[r])]:
+            del held[relative]
+        written: dict[str, Path] = {}
+        for relative, data in held.items():
+            path = merged_interfaces_dir(sdir) / PurePosixPath(relative).name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as handle:
+                handle.write(data)
+            if path.read_bytes() != data:
+                msg = "the merged interface written for the session is not the one handed to it"
+                raise InvocationError(msg, subtask_id=request.subtask_id, path=str(path))
+            written[relative] = path
+        return written
 
     @staticmethod
     def _issue_parts_record(request: SessionRequest, sdir: Path) -> list[Path]:
@@ -2386,8 +2493,21 @@ class ClaudeDispatcher:
             if self._config.claude_version in TRAFFIC_ALLOWED_VERSIONS
             else None
         )
+        # Told of the merged interfaces written for it, and of no other.
+        handed = merged_interfaces_dir(sdir)
+        told = request.model_copy(
+            update={
+                "merged_interfaces": tuple(
+                    one
+                    for one in request.merged_interfaces
+                    if (handed / PurePosixPath(interface_contract(one.interface)).name).is_file()
+                )
+            }
+        )
         prompt = role_prompt(
-            request, issued_state_path(sdir) if request.issued_state is not None else None
+            told,
+            issued_state_path(sdir) if request.issued_state is not None else None,
+            handed if told.merged_interfaces else None,
         )
         argv = role_argv(
             self._binary,
