@@ -234,7 +234,7 @@ def project(tree: Path, step: Path) -> Any:  # noqa: ANN401 - the projection as 
         tree,
         PROJECTION,
         "PROJECTION",
-        str(step.resolve()),
+        str(step.absolute()),
         directions,
         str(DECIMALS),
         str(SEGMENTS),

@@ -9,6 +9,10 @@
   over its final name, so a file already there is replaced and never written through. A ``DIR``
   that is a symbolic link or not a directory, or a final name there that is a link or not a
   regular file, is refused before the kernel is asked. Nothing is written into the module.
+  No file of the part is read through a symbolic link, and none that is not a regular file:
+  the part's record and the role's declaration are read up to 8 MiB each
+  (``MAX_RECORD_BYTES``), the STEP file up to 64 MiB (``MAX_STEP_BYTES``), and a folder on the
+  STEP file's path that is a link is refused like the file itself.
 - ``drawing check DRAWING_RECORD PART_RECORD``: the rules, one verdict per line; reads four
   files, runs nothing and needs no kernel.
 
@@ -45,9 +49,10 @@ from physgate.build.drawings.check import (
     check_drawing,
     exit_status,
 )
-from physgate.build.drawings.check_features import FeaturesError
+from physgate.build.drawings.check_features import DIMENSIONED, STEPPED, FeaturesError
 from physgate.build.drawings.check_fits import fits_file
 from physgate.build.drawings.check_pmi import LIMIT as PMI_LIMIT
+from physgate.build.drawings.check_pmi import MAX_STEP_BYTES
 from physgate.build.drawings.kernel import (
     ENVIRONMENT_VARIABLE,
     KernelError,
@@ -66,6 +71,8 @@ from physgate.build.drawings.sheet import (
     COLUMNS,
     LEFT_OUT,
     LEFT_OUT_V2,
+    NOT_HELD,
+    RELEASE_WORDS,
     RULE,
     SHOWN,
     SHOWN_V2,
@@ -105,18 +112,25 @@ DESCRIPTION = (
     "for the function the part's role declared in <part>.fits.json beside the part's record "
     "(or the words no fit declared) and its position tolerance; a STEP AP242 file with that "
     "manufacturing information on the model's faces; a record beside them, every number a "
-    "value with its unit. A part with a face that is neither a plane nor a whole cylinder, or "
-    "a hole not square to the datum, is refused whole. check: the "
+    "value with its unit. A part with a face that is neither a plane nor a whole cylinder, "
+    "a hole not square to the datum, or two holes on one axis is refused whole, as is a part "
+    "whose STEP file is a symbolic link, lies behind one, is no regular file or is over 64 MiB: "
+    f"{STEPPED}. {DIMENSIONED[0].upper()}{DIMENSIONED[1:]}: a part with a step, a pocket, a "
+    "notch or a boss is drawn, and its sheet and record name what is given no dimension; the "
+    "origin of the hole positions is a corner of the part's box, marked on the sheet, which on "
+    "such a part need not be a point of it. A fit is looked up at the diameter the role "
+    "declared, and the sheet shows the measured diameter beside it. check: the "
     "drawing's hash against the part's current one (else STALE), every view present and drawn, "
     f"every title block field present and as recorded, and {RULE}; the datum and the holes "
     "against the part's faces as read back, each fit against the fit table, each position "
     "tolerance against its rule, and the STEP file against the record. A drawing is made again "
     f"from the part, never patched. The fit table's values are {fits.EDITION_LIMIT}; "
-    f"{fits.LIMIT}. {position.LIMIT} {PMI_LIMIT} This is {SHOWN_V2}; {LEFT_OUT_V2}. "
+    f"{fits.LIMIT}. {position.LIMIT} {PMI_LIMIT} {RELEASE_WORDS}. {NOT_HELD} "
+    f"This is {SHOWN_V2}; {LEFT_OUT_V2}. "
     "A drawing of the first layout, with the views and overall dimensions alone, is still "
     f"checked: {LEFT_OUT}."
 )
-#: What check holds a drawing to, and what it does not: it redraws nothing.
+#: What check holds a drawing to, and what it does not: it asks no kernel.
 CHECK_HOLDS = (
     "check reads the drawing's record, the SVG, the projection, the features file and the STEP "
     "file with manufacturing information beside it, the part's record and the role's "
@@ -125,10 +139,15 @@ CHECK_HOLDS = (
     "without its record, a missing view or title field, and a dimension that does not match the "
     "part; and it holds every field of the drawing's record to the SVG, the projection file or "
     "the part's record, except what is "
-    f"recorded and not checked: {RECORDED_NOT_CHECKED}. It does not redraw the views, so it "
-    "does not catch a drawing and its record edited together and their digests written again, "
-    "a view of another part with the same numbers of lines, or a label or a title that says "
-    "another projection than the lines are drawn in."
+    f"recorded and not checked: {RECORDED_NOT_CHECKED}. It draws the sheet again from the "
+    "record and the projection file and holds the SVG to it byte for byte, so a hole table, a "
+    "note or a mark that says anything the record does not fails the file line even where the "
+    "record's digest of the SVG was written again. It does not project the views again, so it "
+    "does not catch a projection file and its record edited together and their digests written "
+    "again, a view of another part with the same numbers of lines, or a label or a title that "
+    "says another projection than the lines are drawn in. No file is read through a symbolic "
+    "link, and each only up to a limit: 8 MiB for a record, a declaration, a projection or an "
+    "SVG, 64 MiB for a STEP file."
 )
 
 
@@ -341,8 +360,8 @@ def _make(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal after
         if unwritable is not None:
             return _refuse(unwritable)
         step = part.step()
-        step_path = part_path.parent / step.file
-        held = entry_of(step_path.read_bytes(), step.file)
+        step_path, read = _step_bytes(part_path.parent, step.file)
+        held = entry_of(read, step.file)
         if held != step:
             return _refuse(
                 f"{step.file} is not the file the part's record names: its sha256 is "
@@ -354,6 +373,7 @@ def _make(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal after
         found = features.measure(tree, step_path)
         told = features.text(found).encode("utf-8")
         datum, bare = features.datum_and_holes(found)
+        left = features.not_dimensioned(found)
         holes, table, declared = _declared(part_path, name, datum, bare)
         with tempfile.TemporaryDirectory(prefix="physgate-drawing-") as scratch:
             with_pmi = pmi.write_pmi(
@@ -375,6 +395,7 @@ def _make(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal after
             holes=holes,
             fit_table=table,
             pmi=with_pmi,
+            not_dimensioned=left,
         )
     except OSError as exc:
         return _refuse(f"the part's STEP file cannot be read: {exc.strerror}")
@@ -400,8 +421,10 @@ def _make(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal after
     print(f"views: {', '.join(v.name for v in record.views)}; scale {record.scale.shown_as}")
     print("overall: " + ", ".join(f"{q} {m.value:.1f} mm" for q, m in record.overall.items()))
     print(f"datum {datum.letter}: the {datum.chosen_by}; holes: {len(holes)}")
+    if left:
+        print(f"this part has features this version does not dimension: {'; '.join(left)}")
     for hole in holes:
-        row = hole_row(hole, table)
+        row = hole_row(hole, table, datum)
         print("  " + "; ".join(row[column] for column, _head, _at in COLUMNS))
     if holes and not declared:
         print(
@@ -412,6 +435,45 @@ def _make(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal after
     print(f"written: {out / (name + '.svg')}, {out / (name + '.drawing.json')}")
     print(LEFT_OUT_V2[0].upper() + LEFT_OUT_V2[1:] + ".")
     return EXIT_PASSES
+
+
+def _step_bytes(module: Path, named: str) -> tuple[Path, bytes]:
+    """The part's STEP file ``named`` under ``module``: where it is, and its bytes.
+
+    A part's files are written by a session, so the path is taken as written and never
+    followed: each folder on the way must be a real directory and the file itself a regular
+    file, neither a symbolic link (a link could name any file the operator can read, or a
+    device that never ends), nor a pipe or a device; and it is read only when it is at most
+    :data:`MAX_STEP_BYTES`. The path returned is the one that was checked, link for link, and
+    it is the one the kernel is handed.
+
+    Raises:
+        RecordError: a step of the path is a link or no directory, the file is a link or no
+            regular file, or it is over the limit.
+    """
+    here = module
+    steps = named.split("/")
+    for step in steps[:-1]:
+        here = here / step
+        if step in ("", ".", "..") or here.is_symlink() or not here.is_dir():
+            msg = (
+                f"the part's STEP file {named} is not read: {step or 'an empty step'} on its "
+                "path is a symbolic link or no directory, and a part's file is never read "
+                "through a link"
+            )
+            raise RecordError(msg)
+    path = here / steps[-1]
+    if path.is_symlink() or not path.is_file():
+        msg = (
+            f"the part's STEP file {named} is not read: it is a symbolic link or no regular "
+            "file (a pipe, a device, a directory, or not there), and a part's file is never "
+            "read through a link"
+        )
+        raise RecordError(msg)
+    if path.stat().st_size > MAX_STEP_BYTES:
+        msg = f"the part's STEP file {named} is over {MAX_STEP_BYTES} bytes and is not read"
+        raise RecordError(msg)
+    return path, path.read_bytes()
 
 
 def _unwritable(out: Path, names: tuple[str, ...]) -> str | None:

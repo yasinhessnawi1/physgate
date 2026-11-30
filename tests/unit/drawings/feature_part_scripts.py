@@ -14,6 +14,12 @@ are what the kernel then read back from each exported STEP file.
   but one, which is a quarter of a cylinder.
 - ``countersunk_block``: 40 by 30 by 6 mm with a 4 mm through hole countersunk from above: one
   face is a cone.
+- ``counterbored_plate``: 40 by 30 by 5 mm with a 3.4 mm through hole counterbored 6.5 mm wide
+  and 2 mm deep from above: a stepped hole, two cylinders on one axis.
+- ``notched_plate``: 40 by 30 by 3 mm with its low x, low y corner cut away 10 by 10 mm and a
+  4 mm through hole: the corner of its box is not a point of the part.
+- ``bossed_plate``: 40 by 30 by 3 mm with a boss 8 mm wide and 5 mm high on its upper face and
+  a 4 mm through hole beside it.
 """
 
 from __future__ import annotations
@@ -37,7 +43,14 @@ OFFSET_PLATE_HOLES = (
     Cut(3.0, 60.0, 40.0, "from above", 3.0),
     Cut(6.5, 70.0, 12.0, "through", 8.0),
 )
-PARTS = ("offset_plate", "rounded_block", "countersunk_block")
+PARTS = (
+    "offset_plate",
+    "rounded_block",
+    "countersunk_block",
+    "counterbored_plate",
+    "notched_plate",
+    "bossed_plate",
+)
 
 BUILD = """
 import json, os, sys
@@ -80,8 +93,38 @@ def countersunk_block():
     return built.part
 
 
+def counterbored_plate():
+    with BuildPart() as built:
+        Box(40.0, 30.0, 5.0)
+        Cylinder(1.7, 5.0, mode=Mode.SUBTRACT)
+        with Locations((0.0, 0.0, 1.5)):
+            Cylinder(3.25, 2.0, mode=Mode.SUBTRACT)
+    return built.part
+
+
+def notched_plate():
+    with BuildPart() as built:
+        Box(40.0, 30.0, 3.0)
+        with Locations((-15.0, -10.0, 0.0)):
+            Box(10.0, 10.0, 3.0, mode=Mode.SUBTRACT)
+        with Locations((8.0, 4.0, 0.0)):
+            Cylinder(2.0, 3.0, mode=Mode.SUBTRACT)
+    return built.part
+
+
+def bossed_plate():
+    with BuildPart() as built:
+        Box(40.0, 30.0, 3.0)
+        with Locations((-8.0, 0.0, 4.0)):
+            Cylinder(4.0, 5.0)
+        with Locations((10.0, 5.0, 0.0)):
+            Cylinder(2.0, 3.0, mode=Mode.SUBTRACT)
+    return built.part
+
+
 shape = {"offset_plate": offset_plate, "rounded_block": rounded_block,
-         "countersunk_block": countersunk_block}[name]()
+         "countersunk_block": countersunk_block, "counterbored_plate": counterbored_plate,
+         "notched_plate": notched_plate, "bossed_plate": bossed_plate}[name]()
 exports = geometry.export(shape, module, name)
 try:
     result = geometry.geometry_result(

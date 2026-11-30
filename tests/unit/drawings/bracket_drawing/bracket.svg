@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297">
 <title>bracket: drawing</title>
-<style>.border{fill:none;stroke:#000;stroke-width:0.7}.visible{fill:none;stroke:#000;stroke-width:0.5;stroke-linecap:round}.hidden{fill:none;stroke:#000;stroke-width:0.25;stroke-dasharray:2 1}.dimension-line{fill:none;stroke:#000;stroke-width:0.18}.arrow{fill:#000;stroke:none}text{font-family:monospace;fill:#000}.label{font-size:2.5px}.view-label{font-size:3px}.dimension{font-size:3.5px}.field{font-size:2.5px}.note{font-size:2.2px}.centre{fill:none;stroke:#000;stroke-width:0.18}.datum-frame{fill:none;stroke:#000;stroke-width:0.35}.datum-mark{fill:#000;stroke:none}.datum-letter{font-size:3.5px}.hole-label{font-size:3px}.axis-label{font-size:2.5px}.cell{font-size:2.5px}.basic{fill:none;stroke:#000;stroke-width:0.18}</style>
+<style>.border{fill:none;stroke:#000;stroke-width:0.7}.visible{fill:none;stroke:#000;stroke-width:0.5;stroke-linecap:round}.hidden{fill:none;stroke:#000;stroke-width:0.25;stroke-dasharray:2 1}.dimension-line{fill:none;stroke:#000;stroke-width:0.18}.arrow{fill:#000;stroke:none}text{font-family:monospace;fill:#000}.label{font-size:2.5px}.view-label{font-size:3px}.dimension{font-size:3.5px}.field{font-size:2.5px}.note{font-size:2.2px}.centre{fill:none;stroke:#000;stroke-width:0.18}.datum-frame{fill:none;stroke:#000;stroke-width:0.35}.datum-mark{fill:#000;stroke:none}.datum-letter{font-size:3.5px}.hole-label{font-size:3px}.axis-label{font-size:2.5px}.cell{font-size:2.5px}.basic{fill:none;stroke:#000;stroke-width:0.18}.stamp{font-size:3.5px;font-weight:bold}.origin{fill:none;stroke:#000;stroke-width:0.25}</style>
 <rect class="border" x="10.000" y="10.000" width="400.000" height="277.000"/>
 <g id="view-front" class="view">
 <text class="view-label" x="35.000" y="30.000">FRONT</text>
@@ -120,6 +120,9 @@
 <text class="datum-letter" data-datum-letter="A" x="103.946" y="45.700" text-anchor="middle">A</text>
 </g>
 <g id="holes">
+<path class="origin" d="M33.800 110.800 L36.200 113.200"/>
+<path class="origin" d="M33.800 113.200 L36.200 110.800"/>
+<text class="axis-label" data-origin="A" x="31.000" y="115.900" text-anchor="middle">origin</text>
 <path class="dimension-line" d="M35.000 112.000 L44.000 112.000"/>
 <path class="arrow" d="M44.000 112.000 L41.500 112.800 L41.500 111.200 Z"/>
 <text class="axis-label" data-axis="u" x="46.000" y="111.400" text-anchor="middle">u</text>
@@ -142,84 +145,87 @@
 <g id="hole-table">
 <rect class="border" x="15.000" y="219.000" width="395.000" height="22.000"/>
 <text class="label" x="17.000" y="223.000">hole</text>
-<text class="label" x="27.000" y="223.000">diameter</text>
-<text class="label" x="47.000" y="223.000">u from A's corner</text>
-<text class="label" x="75.000" y="223.000">v from A's corner</text>
-<text class="label" x="103.000" y="223.000">depth</text>
-<text class="label" x="129.000" y="223.000">fit (deviations in um)</text>
-<text class="label" x="227.000" y="223.000">position tolerance</text>
+<text class="label" x="27.000" y="223.000">diameter as declared</text>
+<text class="label" x="73.000" y="223.000">u</text>
+<text class="label" x="91.000" y="223.000">v</text>
+<text class="label" x="109.000" y="223.000">depth, entered from</text>
+<text class="label" x="177.000" y="223.000">fit at the declared size (um)</text>
+<text class="label" x="273.000" y="223.000">position tolerance</text>
 <text class="cell" data-hole="h1" data-column="hole" x="17.000" y="227.000">h1</text>
-<text class="cell" data-hole="h1" data-column="diameter" x="27.000" y="227.000">dia 3.4</text>
-<text class="cell" data-hole="h1" data-column="u" x="47.000" y="227.000">4.5</text>
-<text class="cell" data-hole="h1" data-column="v" x="75.000" y="227.000">16.5</text>
-<text class="cell" data-hole="h1" data-column="depth" x="103.000" y="227.000">through</text>
-<text class="cell" data-hole="h1" data-column="fit" x="129.000" y="227.000">H13 +180/0 um; no mating part</text>
-<text class="cell" data-hole="h1" data-column="position" x="227.000" y="227.000">dia 0.4 cylindrical zone to A; computed, T = H - F</text>
-<rect class="basic" data-control-frame="h1" x="226.000" y="224.200" width="183.000" height="3.600"/>
-<rect class="basic" data-basic="h1-u" x="46.000" y="224.200" width="6.500" height="3.600"/>
-<rect class="basic" data-basic="h1-v" x="74.000" y="224.200" width="8.000" height="3.600"/>
+<text class="cell" data-hole="h1" data-column="diameter" x="27.000" y="227.000">dia 3.4 (measured 3.4)</text>
+<text class="cell" data-hole="h1" data-column="u" x="73.000" y="227.000">4.5</text>
+<text class="cell" data-hole="h1" data-column="v" x="91.000" y="227.000">16.5</text>
+<text class="cell" data-hole="h1" data-column="depth" x="109.000" y="227.000">through</text>
+<text class="cell" data-hole="h1" data-column="fit" x="177.000" y="227.000">H13 +180/0 um; no mating part</text>
+<text class="cell" data-hole="h1" data-column="position" x="273.000" y="227.000">dia 0.4 cylindrical zone to A; computed, T = H - F</text>
+<rect class="basic" data-control-frame="h1" x="272.000" y="224.200" width="137.000" height="3.600"/>
+<rect class="basic" data-basic="h1-u" x="72.000" y="224.200" width="6.500" height="3.600"/>
+<rect class="basic" data-basic="h1-v" x="90.000" y="224.200" width="8.000" height="3.600"/>
 <text class="cell" data-hole="h2" data-column="hole" x="17.000" y="231.000">h2</text>
-<text class="cell" data-hole="h2" data-column="diameter" x="27.000" y="231.000">dia 3.4</text>
-<text class="cell" data-hole="h2" data-column="u" x="47.000" y="231.000">15.5</text>
-<text class="cell" data-hole="h2" data-column="v" x="75.000" y="231.000">5.5</text>
-<text class="cell" data-hole="h2" data-column="depth" x="103.000" y="231.000">through</text>
-<text class="cell" data-hole="h2" data-column="fit" x="129.000" y="231.000">H13 +180/0 um; no mating part</text>
-<text class="cell" data-hole="h2" data-column="position" x="227.000" y="231.000">dia 0.4 cylindrical zone to A; computed, T = H - F</text>
-<rect class="basic" data-control-frame="h2" x="226.000" y="228.200" width="183.000" height="3.600"/>
-<rect class="basic" data-basic="h2-u" x="46.000" y="228.200" width="8.000" height="3.600"/>
-<rect class="basic" data-basic="h2-v" x="74.000" y="228.200" width="6.500" height="3.600"/>
+<text class="cell" data-hole="h2" data-column="diameter" x="27.000" y="231.000">dia 3.4 (measured 3.4)</text>
+<text class="cell" data-hole="h2" data-column="u" x="73.000" y="231.000">15.5</text>
+<text class="cell" data-hole="h2" data-column="v" x="91.000" y="231.000">5.5</text>
+<text class="cell" data-hole="h2" data-column="depth" x="109.000" y="231.000">through</text>
+<text class="cell" data-hole="h2" data-column="fit" x="177.000" y="231.000">H13 +180/0 um; no mating part</text>
+<text class="cell" data-hole="h2" data-column="position" x="273.000" y="231.000">dia 0.4 cylindrical zone to A; computed, T = H - F</text>
+<rect class="basic" data-control-frame="h2" x="272.000" y="228.200" width="137.000" height="3.600"/>
+<rect class="basic" data-basic="h2-u" x="72.000" y="228.200" width="8.000" height="3.600"/>
+<rect class="basic" data-basic="h2-v" x="90.000" y="228.200" width="6.500" height="3.600"/>
 <text class="cell" data-hole="h3" data-column="hole" x="17.000" y="235.000">h3</text>
-<text class="cell" data-hole="h3" data-column="diameter" x="27.000" y="235.000">dia 4</text>
-<text class="cell" data-hole="h3" data-column="u" x="47.000" y="235.000">30.5</text>
-<text class="cell" data-hole="h3" data-column="v" x="75.000" y="235.000">5.5</text>
-<text class="cell" data-hole="h3" data-column="depth" x="103.000" y="235.000">through</text>
-<text class="cell" data-hole="h3" data-column="fit" x="129.000" y="235.000">H7 +12/0 um; mate h6, clearance 0 to 20 um</text>
-<text class="cell" data-hole="h3" data-column="position" x="227.000" y="235.000">dia 0.05 cylindrical zone to A; the designer's stated value</text>
-<rect class="basic" data-control-frame="h3" x="226.000" y="232.200" width="183.000" height="3.600"/>
-<rect class="basic" data-basic="h3-u" x="46.000" y="232.200" width="8.000" height="3.600"/>
-<rect class="basic" data-basic="h3-v" x="74.000" y="232.200" width="6.500" height="3.600"/>
+<text class="cell" data-hole="h3" data-column="diameter" x="27.000" y="235.000">dia 4 (measured 4)</text>
+<text class="cell" data-hole="h3" data-column="u" x="73.000" y="235.000">30.5</text>
+<text class="cell" data-hole="h3" data-column="v" x="91.000" y="235.000">5.5</text>
+<text class="cell" data-hole="h3" data-column="depth" x="109.000" y="235.000">through</text>
+<text class="cell" data-hole="h3" data-column="fit" x="177.000" y="235.000">H7 +12/0 um; mate h6, clearance 0 to 20 um</text>
+<text class="cell" data-hole="h3" data-column="position" x="273.000" y="235.000">dia 0.05 cylindrical zone to A; the designer's stated value</text>
+<rect class="basic" data-control-frame="h3" x="272.000" y="232.200" width="137.000" height="3.600"/>
+<rect class="basic" data-basic="h3-u" x="72.000" y="232.200" width="8.000" height="3.600"/>
+<rect class="basic" data-basic="h3-v" x="90.000" y="232.200" width="6.500" height="3.600"/>
 <text class="cell" data-hole="h4" data-column="hole" x="17.000" y="239.000">h4</text>
-<text class="cell" data-hole="h4" data-column="diameter" x="27.000" y="239.000">dia 3.4</text>
-<text class="cell" data-hole="h4" data-column="u" x="47.000" y="239.000">41.5</text>
-<text class="cell" data-hole="h4" data-column="v" x="75.000" y="239.000">16.5</text>
-<text class="cell" data-hole="h4" data-column="depth" x="103.000" y="239.000">through</text>
-<text class="cell" data-hole="h4" data-column="fit" x="129.000" y="239.000">H13 +180/0 um; no mating part</text>
-<text class="cell" data-hole="h4" data-column="position" x="227.000" y="239.000">dia 0.4 cylindrical zone to A; computed, T = H - F</text>
-<rect class="basic" data-control-frame="h4" x="226.000" y="236.200" width="183.000" height="3.600"/>
-<rect class="basic" data-basic="h4-u" x="46.000" y="236.200" width="8.000" height="3.600"/>
-<rect class="basic" data-basic="h4-v" x="74.000" y="236.200" width="8.000" height="3.600"/>
+<text class="cell" data-hole="h4" data-column="diameter" x="27.000" y="239.000">dia 3.4 (measured 3.4)</text>
+<text class="cell" data-hole="h4" data-column="u" x="73.000" y="239.000">41.5</text>
+<text class="cell" data-hole="h4" data-column="v" x="91.000" y="239.000">16.5</text>
+<text class="cell" data-hole="h4" data-column="depth" x="109.000" y="239.000">through</text>
+<text class="cell" data-hole="h4" data-column="fit" x="177.000" y="239.000">H13 +180/0 um; no mating part</text>
+<text class="cell" data-hole="h4" data-column="position" x="273.000" y="239.000">dia 0.4 cylindrical zone to A; computed, T = H - F</text>
+<rect class="basic" data-control-frame="h4" x="272.000" y="236.200" width="137.000" height="3.600"/>
+<rect class="basic" data-basic="h4-u" x="72.000" y="236.200" width="8.000" height="3.600"/>
+<rect class="basic" data-basic="h4-v" x="90.000" y="236.200" width="8.000" height="3.600"/>
 </g>
 <g id="notes">
-<text class="note" data-note="datum" x="12.000" y="247.000">Datum A: the largest planar face, 972.196 mm2, outward normal (0, 0, -1), centre (-0.027, 0.02, -0.75) mm; of faces whose areas are equal to 0.001</text>
-<text class="note" data-note="datum" x="12.000" y="250.100">mm**2, the one whose centre is lowest along z, then along y, then along x: of two equal faces the lower is the one the part rests on.</text>
-<text class="note" data-note="positions" x="12.000" y="253.200">Hole positions u, v: in mm from the corner (-23, -11, -0.75) mm of the part's box on datum A, along u (1, 0, 0) and v (0, 1, 0) in the part's own</text>
-<text class="note" data-note="positions" x="12.000" y="256.300">axes. Each hole's axis is square to datum A.</text>
-<text class="note" data-note="tolerances" x="12.000" y="259.400">Position tolerances: to datum A alone, a cylindrical zone, no material condition modifier; where a hole has one, its u and v, framed, are</text>
-<text class="note" data-note="tolerances" x="12.000" y="262.500">theoretically exact, and where it has none they are plain dimensions. A screw's clearance hole's value is computed by T = H - F (ASME Y14.5-2009,</text>
-<text class="note" data-note="tolerances" x="12.000" y="265.600">Nonmandatory Appendix B, B.3, floating fastener) from the hole's smallest size and the screw's largest diameter, as declared or as the thread whose</text>
-<text class="note" data-note="tolerances" x="12.000" y="268.700">ISO 273 clearance hole the size is; a fitted hole's is the designer's stated value, or not declared; a hole with no declared function has none.</text>
-<text class="note" data-note="fits" x="12.000" y="271.800">Fits: ISO 286-1 and ISO 286-2, the ISO system of limits and fits; the 1988 edition from a national adoption; not checked against ISO 286:2010;</text>
-<text class="note" data-note="fits" x="12.000" y="274.900">transcribed from a secondary source; to be checked against the standard's own pages (iso286.json, sha256</text>
-<text class="note" data-note="fits" x="12.000" y="278.000">b298f857fe354f151732bb2df12080f9d51a4a46a1281bc0dfa80e87b1ea6de0).</text>
-<text class="note" data-note="pmi" x="12.000" y="281.100">STEP AP242 file with manufacturing information: bracket.pmi.step (sha256 4af1b3986a8bf6046c638c0c93dd0cce8f42d292fbcb0211e1967038cc24d14f), 22</text>
-<text class="note" data-note="pmi" x="12.000" y="284.200">entities a reader must find for the datum and each hole's size, fit and position tolerance.</text>
+<text class="note" data-note="datum" x="12.000" y="246.000">Datum A: the largest planar face, 972.196 mm2, outward normal (0, 0, -1), centre (-0.027, 0.02, -0.75) mm; of faces whose areas are equal to 0.001 mm**2, the one</text>
+<text class="note" data-note="datum" x="12.000" y="248.450">whose centre is lowest along z, then along y, then along x: of two equal faces the lower is the one the part rests on.</text>
+<text class="note" data-note="positions" x="12.000" y="250.900">Hole positions u, v: in mm from the origin, the corner (-23, -11, -0.75) mm of the part's box on datum A, marked on the TOP view, along u (1, 0, 0) and v (0, 1,</text>
+<text class="note" data-note="positions" x="12.000" y="253.350">0) in the part's own axes; the origin is a corner of datum A's face. Each hole's axis is square to datum A.</text>
+<text class="note" data-note="tolerances" x="12.000" y="255.800">Position tolerances: to datum A alone, a cylindrical zone, no material condition modifier. They hold the holes to one another through datum A; the pattern's place</text>
+<text class="note" data-note="tolerances" x="12.000" y="258.250">from the part's edges is held by no tolerance. Framed u and v are theoretically exact; unframed ones are plain dimensions. A screw's clearance hole's value is</text>
+<text class="note" data-note="tolerances" x="12.000" y="260.700">computed, T = H - F (ASME Y14.5-2009, Nonmandatory Appendix B, B.3, floating fastener), from the hole's smallest size and the screw's largest diameter, as</text>
+<text class="note" data-note="tolerances" x="12.000" y="263.150">declared or as the thread whose ISO 273 clearance hole the size is; a fitted hole's is the designer's stated value, or not declared; a hole with no declared</text>
+<text class="note" data-note="tolerances" x="12.000" y="265.600">function has none.</text>
+<text class="note" data-note="fits" x="12.000" y="268.050">Fits: ISO 286-1 and ISO 286-2, the ISO system of limits and fits; the 1988 edition from a national adoption; not checked against ISO 286:2010; transcribed from a</text>
+<text class="note" data-note="fits" x="12.000" y="270.500">secondary source; to be checked against the standard's own pages (iso286.json, sha256 b298f857fe354f151732bb2df12080f9d51a4a46a1281bc0dfa80e87b1ea6de0); each at</text>
+<text class="note" data-note="fits" x="12.000" y="272.950">the hole's declared size. A screw's clearance hole is H13 whatever its ISO 273 series.</text>
+<text class="note" data-note="pmi" x="12.000" y="275.400">STEP AP242 file with manufacturing information: bracket.pmi.step (sha256 4af1b3986a8bf6046c638c0c93dd0cce8f42d292fbcb0211e1967038cc24d14f), 22 entities a reader</text>
+<text class="note" data-note="pmi" x="12.000" y="277.850">must find for the datum and each hole's size, fit and position tolerance.</text>
 </g>
 <g id="title-block">
 <rect class="border" x="230.000" y="243.000" width="180.000" height="44.000"/>
-<text class="label" x="232.000" y="248.000">part</text>
-<text class="field" data-field="part" x="260.000" y="248.000">bracket</text>
-<text class="label" x="232.000" y="253.000">units</text>
-<text class="field" data-field="units" x="260.000" y="253.000">mm</text>
-<text class="label" x="232.000" y="258.000">scale</text>
-<text class="field" data-field="scale" x="260.000" y="258.000">2:1</text>
-<text class="label" x="232.000" y="263.000">geometry hash</text>
-<text class="field" data-field="geometry_hash" x="260.000" y="263.000">sha256:2cf8c9aa0d06342f5169039541a4a922d5e9a4cfbb4c0c31fadb824feb8774db</text>
-<text class="label" x="232.000" y="268.000">drawn from</text>
-<text class="field" data-field="drawn_from" x="260.000" y="268.000">exports/bracket.step</text>
-<text class="label" x="232.000" y="273.000">projection</text>
-<text class="field" data-field="projection" x="260.000" y="273.000">first angle</text>
-<text class="label" x="232.000" y="278.000">generator</text>
-<text class="field" data-field="generator" x="260.000" y="278.000">physgate drawing 1</text>
-<text class="note" x="232.000" y="284.500">Shown, not measured. No part has been made from this drawing. Released only by the approval queue; the sheet does not say whether it is.</text>
+<text class="label" x="232.000" y="247.400">part</text>
+<text class="field" data-field="part" x="260.000" y="247.400">bracket</text>
+<text class="label" x="232.000" y="251.800">units</text>
+<text class="field" data-field="units" x="260.000" y="251.800">mm</text>
+<text class="label" x="232.000" y="256.200">scale</text>
+<text class="field" data-field="scale" x="260.000" y="256.200">2:1</text>
+<text class="label" x="232.000" y="260.600">geometry hash</text>
+<text class="field" data-field="geometry_hash" x="260.000" y="260.600">sha256:2cf8c9aa0d06342f5169039541a4a922d5e9a4cfbb4c0c31fadb824feb8774db</text>
+<text class="label" x="232.000" y="265.000">drawn from</text>
+<text class="field" data-field="drawn_from" x="260.000" y="265.000">exports/bracket.step</text>
+<text class="label" x="232.000" y="269.400">projection</text>
+<text class="field" data-field="projection" x="260.000" y="269.400">first angle</text>
+<text class="label" x="232.000" y="273.800">generator</text>
+<text class="field" data-field="generator" x="260.000" y="273.800">physgate drawing 1</text>
+<text class="stamp" data-stamp="release" x="232.000" y="278.400">NOT FOR MANUFACTURE</text>
+<text class="note" data-stamp-line="0" x="232.000" y="281.600">Every sheet says so: a sheet cannot know its own release. Released is an approve of this record's bytes in the run's approval</text>
+<text class="note" data-stamp-line="1" x="232.000" y="284.400">queue; the operator's page and the assembly manual show that state beside the sheet. Shown, not measured: no part was made from it.</text>
 </g>
 </svg>

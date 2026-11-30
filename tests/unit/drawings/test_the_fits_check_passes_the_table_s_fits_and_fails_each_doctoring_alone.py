@@ -65,6 +65,8 @@ def hole(number: int, size: float, tag: str | None, at: float | None = None) -> 
     return {
         "id": f"h{number}",
         "diameter": {"value": size, "unit": "mm"},
+        # The size the role declared, which the fit is looked up at; none for an undeclared hole.
+        "nominal": None if tag is None else {"value": size, "unit": "mm"},
         "position": {
             "u": {"value": 5.0 * number if at is None else at, "unit": "mm"},
             "v": {"value": 4.0, "unit": "mm"},
@@ -298,7 +300,7 @@ def test_a_role_that_declares_no_hole_passes_holes_with_no_tag_and_no_fit(
 
     def untag(holes: list[dict[str, Any]]) -> None:
         for held in holes:
-            held.update(tag=None, fit=None)
+            held.update(tag=None, fit=None, nominal=None)
 
     drawing.holes(untag)
     drawing.record(lambda r: r.update(fit_table=None))
@@ -341,10 +343,43 @@ def test_a_declared_hole_matches_within_the_stated_tolerances_and_not_beyond(
     drawing: Drawing,
 ) -> None:
     assert (DIAMETER_MATCH_MM, CENTRE_MATCH_MM) == (0.01, 0.05)
-    drawing.declare(lambda d: d["holes"][3]["diameter"].update(value=12.009))
-    drawing.declare(lambda d: d["holes"][3]["centre"].update(value=[20.03, 4.03, -7.0]))
-    # 12.009 mm is the declared nominal; the lookup takes it, in the same range as 12.0.
+
+    def near(said: dict[str, Any]) -> None:
+        # One edit: each call of declare starts from the declaration as first written.
+        said["holes"][3]["diameter"].update(value=12.009)
+        said["holes"][3]["centre"].update(value=[20.03, 4.03, -7.0])
+
+    drawing.declare(near)
+    # 12.009 mm is the declared nominal; the lookup takes it, in the same range as 12.0, and
+    # the record holds it beside the measured 12.0.
+    drawing.holes(lambda holes: holes[3]["nominal"].update(value=12.009))
     assert drawing.fits_line()[0] == "passes"
+
+
+def test_the_declared_size_is_recorded_beside_the_measured_one_and_held_to_the_declaration(
+    drawing: Drawing,
+) -> None:
+    # Measured 6.004 mm, declared 6.0 mm: the record keeps both, and the fit is the declared one's.
+    drawing.holes(lambda holes: holes[2]["diameter"].update(value=6.004))
+    assert drawing.fits_line()[0] == "passes"
+    drawing.holes(lambda holes: holes[2]["nominal"].update(value=6.004))
+    verdict, message = drawing.fits_line()
+    assert verdict == "fails"
+    assert (
+        "hole h3's declared nominal diameter is recorded as 6.004 mm, and the role declared 6 mm"
+    ) in message
+    drawing.holes(lambda holes: holes[2].update(nominal=None))
+    verdict, message = drawing.fits_line()
+    assert verdict == "fails"
+    assert "hole h3's declared nominal diameter is recorded as none" in message
+
+
+def test_a_hole_no_declaration_names_carries_no_declared_size(drawing: Drawing) -> None:
+    drawing.holes(lambda holes: holes.append(hole(6, 8.0, None)))
+    drawing.holes(lambda holes: holes[5].update(nominal={"value": 8.0, "unit": "mm"}))
+    verdict, message = drawing.fits_line()
+    assert verdict == "fails"
+    assert "hole h6 carries a declared nominal diameter of 8 mm, and no declaration" in message
 
 
 @pytest.mark.parametrize(

@@ -71,10 +71,13 @@ def test_the_check_help_says_what_check_defends_against_and_what_it_does_not(
         "a dimension that does not match the part",
     ):
         assert defended in said, defended
-    # What it does not: it redraws nothing.
-    assert "does not redraw the views" in said
+    # The sheet is drawn again from the record and held to the SVG; the views are not projected
+    # again, since that needs the kernel.
+    assert "It draws the sheet again from the record and the projection file" in said
+    assert "holds the SVG to it byte for byte" in said
+    assert "does not project the views again" in said
     for undefended in (
-        "a drawing and its record edited together and their digests written again",
+        "a projection file and its record edited together and their digests written again",
         "a view of another part with the same numbers of lines",
         "a label or a title that says another projection than the lines are drawn in",
     ):

@@ -109,9 +109,13 @@ def test_a_record_with_no_datum_fails_naming_the_omission(
     assert "h1's position tolerance refers to datum A, and the record has no datum" in (
         held.message("holes")
     )
-    # Nothing else of the drawing is touched by it.
-    assert {k: v for k, v in verdicts.items() if k not in CHECKS} == dict.fromkeys(
-        (c for c in CHECKS_V2 if c not in CHECKS), "passes"
+    # No sheet can be drawn from a record with no datum, so the SVG is held to none: the file
+    # line says so. Nothing else of the drawing is touched by it.
+    assert verdicts["file"] == "fails"
+    assert "no sheet can be drawn again from the record" in held.message("file")
+    assert "the record has no datum" in held.message("file")
+    assert {k: v for k, v in verdicts.items() if k not in (*CHECKS, "file")} == dict.fromkeys(
+        (c for c in CHECKS_V2 if c not in (*CHECKS, "file")), "passes"
     )
 
 
@@ -581,10 +585,22 @@ def test_features_of_a_part_no_drawing_is_made_from_fail_both_lines_with_the_rea
     def cone(data: dict[str, Any]) -> None:
         data["other_faces"] = [{"kind": "CONE", "count": 2}]
 
+    def counterbored(data: dict[str, Any]) -> None:
+        # A wider, shorter cylinder on the 4 mm through hole's axis, open at both its ends as
+        # the kernel reads a counterbore: a record that lists the two apart is held to nothing.
+        whole = next(c for c in data["cylinders"] if c["radius_mm"] == 2.0)
+        wider = json.loads(json.dumps(whole))
+        wider["radius_mm"], wider["start_mm"][2] = 3.25, 2.0
+        whole["end_mm"][2] = 2.0
+        data["cylinders"].append(wider)
+
     for number, (edit, says) in enumerate(
         (
             (rounded, "a part of a cylinder (radius 2 mm, 90.0 degrees round)"),
             (cone, "neither planar nor cylindrical (2 CONE)"),
+            (cone, "A countersink is a cone: a stepped hole (counterbore, countersink or"),
+            (counterbored, "two holes, of diameter 4 mm and 6.5 mm, lie on one axis"),
+            (counterbored, "a stepped hole (counterbore, countersink or spotface) is not drawn"),
         )
     ):
         said = lines(offset_plate(tmp_path / str(number), None, edit))
@@ -592,3 +608,57 @@ def test_features_of_a_part_no_drawing_is_made_from_fail_both_lines_with_the_rea
             assert said[line][0] == "fails"
             assert "no datum and no holes can be read from the part" in said[line][1]
             assert says in said[line][1]
+
+
+# --- what is given no dimension ----------------------------------------------------------------
+
+
+def _notched(data: dict[str, Any]) -> None:
+    """Take a square millimetre out of the box's low x side: no longer a whole face of the part."""
+    low = min(data["planes"], key=lambda p: p["centre_mm"][0])
+    low["area_mm2"] -= 1.0
+
+
+NOTCH = "1 side of the box is not a whole face of the part"
+
+
+def test_a_part_that_is_more_than_its_box_fails_the_datum_line_until_its_record_says_so(
+    tmp_path: Path,
+) -> None:
+    said = lines(offset_plate(tmp_path / "silent", None, _notched))
+    assert said["datum"][0] == "fails"
+    assert (
+        "the record says the drawing gives no dimension to: nothing, and by the part's faces "
+        f"it is: {NOTCH} (only the part's box and its holes are dimensioned)"
+    ) in said["datum"][1]
+    # The holes line judges the holes alone, and they are the part's.
+    assert said["holes"][0] == "passes"
+
+    def names_it(record: dict[str, Any]) -> None:
+        record["not_dimensioned"] = [NOTCH]
+
+    said = lines(offset_plate(tmp_path / "said", names_it, _notched))
+    assert (said["datum"][0], said["holes"][0]) == ("passes", "passes")
+    assert f"this part has features this version does not dimension: {NOTCH}" in said["datum"][1]
+    assert "the corner is the box's and need not be a point of the part" in said["datum"][1]
+
+
+def test_a_record_that_names_a_feature_the_part_does_not_have_fails_the_datum_line(
+    tmp_path: Path,
+) -> None:
+    def invents(record: dict[str, Any]) -> None:
+        record["not_dimensioned"] = [NOTCH]
+
+    said = lines(offset_plate(tmp_path, invents))
+    assert said["datum"][0] == "fails"
+    assert (
+        f"gives no dimension to: {NOTCH}, and by the part's faces it is: nothing"
+        in (said["datum"][1])
+    )
+    assert said["holes"][0] == "passes"
+
+
+def test_a_whole_box_with_holes_passes_saying_what_alone_is_dimensioned(tmp_path: Path) -> None:
+    said = lines(offset_plate(tmp_path))
+    assert said["datum"][0] == "passes"
+    assert "the part is its whole box with its holes" in said["datum"][1]

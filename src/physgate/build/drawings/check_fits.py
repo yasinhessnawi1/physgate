@@ -107,8 +107,19 @@ def _hole_problems(hole: Hole, matches: Matches, loaded: LoadedTable) -> list[st
                 f"hole {hole.id} carries the tag {hole.tag} and the fit {shown}, and no "
                 "declaration names it"
             ]
+        if hole.nominal is not None:
+            return [
+                f"hole {hole.id} carries a declared nominal diameter of {hole.nominal.value:g} "
+                "mm, and no declaration names it"
+            ]
         return []
     problems: list[str] = []
+    if hole.nominal is None or hole.nominal.value != said.diameter.value:
+        held = "none" if hole.nominal is None else f"{hole.nominal.value:g} mm"
+        problems.append(
+            f"hole {hole.id}'s declared nominal diameter is recorded as {held}, and the role "
+            f"declared {said.diameter.value:g} mm: the fit is looked up at the declared size"
+        )
     if hole.tag != said.tag:
         problems.append(
             f"hole {hole.id} is recorded as {hole.tag}, and the role declared {said.tag}"

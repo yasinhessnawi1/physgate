@@ -661,7 +661,7 @@ def write_and_read_back(
     with tempfile.TemporaryDirectory(prefix="physgate-pmi-") as scratch:
         target = Path(scratch) / file_name(part)
         told = run_script(
-            tree, PMI_SCRIPT, MARKER, str(step.resolve()), str(target), json.dumps(spec)
+            tree, PMI_SCRIPT, MARKER, str(step.absolute()), str(target), json.dumps(spec)
         )
         if not isinstance(told, dict) or told.get("written") is not True:
             refused = told.get("refused") if isinstance(told, dict) else None

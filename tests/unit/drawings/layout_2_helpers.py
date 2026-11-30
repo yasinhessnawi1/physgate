@@ -5,9 +5,12 @@ own fields, its ``schema`` set to 2, and the four fields layout 2 adds. The datu
 are the plate's own (its lower face, its four 3.2 mm holes 6 mm in from each edge), as the
 kernel reported them of the plate's STEP file on a provisioned tool environment: that report is
 ``feature_parts/plate.features.json``, and it is put beside the record and named in it, as a
-writer does. The fit, the position tolerance's value, the fit table and the PMI file are samples
-that fill the schema's fields: they are read from no table and no file, and no row here judges
-them.
+writer does. The one fitted hole's fit is the shipped table's for a sliding hole declared 3.2 mm
+and the fit table is the shipped one, so the sheet of layout 2 can be drawn from the record; the
+position tolerance's value and the PMI file are samples that fill the schema's fields, read
+from no rule and no file, and no row here judges them. The sheet beside the record is then
+drawn again from it (:func:`redraw`), as a writer's is: the ``file`` line holds the SVG to the
+sheet the record draws, so a record changed without its sheet fails there as well.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ import copy
 import hashlib
 import importlib.abc
 import importlib.machinery
+import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -25,7 +29,14 @@ from typing import Any
 import pytest
 from drawing_helpers import Copy
 
+from physgate.build.drawings import fits, sheet
 from physgate.build.drawings.check import FEATURE_CHECKS, Context, Finding
+from physgate.build.drawings.record import (
+    DrawingRecordV2,
+    RecordError,
+    load_drawing,
+    parse_projection,
+)
 
 PACKAGE = "physgate.build.drawings"
 #: What the kernel reported of the plate's STEP file, as a writer puts it beside the record.
@@ -46,16 +57,17 @@ def _hole(name: str, u: float, v: float, *, fitted: bool) -> dict[str, Any]:
     return {
         "id": name,
         "diameter": _mm(3.2),
+        "nominal": _mm(3.2) if fitted else None,
         "position": {"u": _mm(u), "v": _mm(v)},
         "axis": {"value": [0.0, 0.0, 1.0], "unit": "1"},
         "depth": _mm(3.0),
         "kind": "through",
-        "tag": "sample_tag" if fitted else None,
+        "tag": "sliding" if fitted else None,
         "fit": {
-            "designation": "H11",
+            "designation": "H7",
             "letter": "H",
-            "grade": "IT11",
-            "upper": {"value": 75.0, "unit": "um"},
+            "grade": "IT7",
+            "upper": {"value": 12.0, "unit": "um"},
             "lower": {"value": 0.0, "unit": "um"},
         }
         if fitted
@@ -84,11 +96,7 @@ ADDED: dict[str, Any] = {
         _hole("h3", 104.0, 6.0, fitted=False),
         _hole("h4", 104.0, 54.0, fitted=False),
     ],
-    "fit_table": {
-        "file": "sample_table.json",
-        "source": "a sample that fills the field; read from no table",
-        "sha256": "0" * 64,
-    },
+    "fit_table": fits.recorded_fit_table(fits.shipped_table()).model_dump(mode="json"),
     "pmi": {
         "file": {
             "file": "plate.pmi.step",
@@ -101,6 +109,8 @@ ADDED: dict[str, Any] = {
             {"entity": "POSITION_TOLERANCE", "about": "h1"},
         ],
     },
+    # The plate is its whole box with its holes: nothing is left without a dimension.
+    "not_dimensioned": [],
 }
 
 
@@ -121,7 +131,35 @@ def as_layout_2(held: Copy, edit: Callable[[dict[str, Any]], None] | None = None
             edit(record)
 
     held.record(rewrite)
+    redraw(held)
     return held
+
+
+def redraw(held: Copy) -> bool:
+    """Draw the copy's sheet again from its record and name it there, as a writer does.
+
+    False, and nothing written, when no sheet can be drawn from the record as it stands (it
+    is not a record of layout 2, it has no datum, a fit is not the table's): where the record
+    is read at all, the ``file`` line then says so.
+    """
+    try:
+        record = load_drawing(held.drawing)
+        if not isinstance(record, DrawingRecordV2):
+            return False
+        projection = parse_projection(
+            json.loads((held.root / record.files.projection.file).read_text(encoding="utf-8"))
+        )
+        svg = sheet.drawn(record, projection).encode("utf-8")
+    except (RecordError, OSError, ValueError):
+        return False
+    held.svg.write_bytes(svg)
+
+    def stamp(told: dict[str, Any]) -> None:
+        told["files"]["svg"]["sha256"] = hashlib.sha256(svg).hexdigest()
+        told["files"]["svg"]["size"]["value"] = len(svg)
+
+    held.record(stamp)
+    return True
 
 
 class StandIns:

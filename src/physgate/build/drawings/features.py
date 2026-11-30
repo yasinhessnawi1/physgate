@@ -66,6 +66,7 @@ __all__ = [
     "features_file",
     "found_holes",
     "measure",
+    "not_dimensioned",
     "text",
 ]
 
@@ -185,7 +186,7 @@ def measure(tree: Path, step: Path) -> Features:
         tree,
         FEATURES,
         MARKER,
-        str(step.resolve()),
+        str(step.absolute()),
         str(LENGTH_DECIMALS),
         str(AREA_DECIMALS),
         str(DIRECTION_DECIMALS),
@@ -207,6 +208,15 @@ def found_holes(features: Features) -> tuple[HoleFound, ...]:
         FeaturesError: as :func:`datum_and_holes`.
     """
     return derive(features).holes
+
+
+def not_dimensioned(features: Features) -> tuple[str, ...]:
+    """What the part has that a drawing of its box and its holes gives no dimension.
+
+    Raises:
+        FeaturesError: as :func:`datum_and_holes`.
+    """
+    return derive(features).not_dimensioned
 
 
 def datum_and_holes(features: Features) -> tuple[Datum, tuple[Hole, ...]]:

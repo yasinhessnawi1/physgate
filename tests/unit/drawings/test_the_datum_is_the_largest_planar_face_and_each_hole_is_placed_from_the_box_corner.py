@@ -26,6 +26,7 @@ from layout_2_helpers import ADDED
 from physgate.build.drawings.check_features import (
     CORNER_RULE,
     ORDER_RULE,
+    STEPPED,
     TIE_RULE,
     FeaturesError,
     derive,
@@ -40,6 +41,7 @@ from physgate.build.drawings.features import (
     datum_and_holes,
     found_holes,
     measure,
+    not_dimensioned,
     text,
 )
 from physgate.build.drawings.kernel import KernelError
@@ -93,7 +95,8 @@ def test_the_plate_s_datum_and_holes_are_the_ones_the_layout_s_sample_was_writte
     assert list(datum.u.value) == sample["u"]["value"]
     assert list(datum.v.value) == sample["v"]["value"]
     assert [h.model_dump(mode="json") for h in holes] == [
-        {**held, "tag": None, "fit": None, "position_tolerance": None} for held in ADDED["holes"]
+        {**held, "nominal": None, "tag": None, "fit": None, "position_tolerance": None}
+        for held in ADDED["holes"]
     ]
 
 
@@ -316,7 +319,9 @@ def test_two_holes_of_one_diameter_that_face_each_other_on_one_axis_are_refused(
         data["cylinders"].append(upper)
 
     # The two are told apart by nothing a drawing says of a hole: one diameter, one position.
-    with pytest.raises(FeaturesError, match="two holes of diameter 6.5 mm lie on one axis at u 70"):
+    with pytest.raises(
+        FeaturesError, match="two holes, of diameter 6.5 mm and 6.5 mm, lie on one axis at u 70"
+    ):
         found_holes(features("offset_plate", part))
 
 
@@ -442,7 +447,7 @@ def test_measure_refuses_an_answer_that_is_not_features_and_a_script_that_says_n
         measure(stand_in_tree(tmp_path / "b", "nothing"), tmp_path / "p")
 
 
-def test_two_holes_of_one_diameter_on_one_axis_are_refused_and_a_stepped_hole_is_not() -> None:
+def test_two_holes_on_one_axis_are_refused_whatever_their_diameters() -> None:
     def cut_in_two(data: dict[str, Any]) -> None:
         # The 4 mm through hole with the middle of its length taken out, as a slot would.
         whole = next(c for c in data["cylinders"] if c["radius_mm"] == 2.0)
@@ -451,13 +456,125 @@ def test_two_holes_of_one_diameter_on_one_axis_are_refused_and_a_stepped_hole_is
         low["end_open"] = high["start_open"] = True
         data["cylinders"] = [c for c in data["cylinders"] if c is not whole] + [low, high]
 
-    with pytest.raises(FeaturesError, match="two holes of diameter 4 mm lie on one axis at u 10"):
+    with pytest.raises(
+        FeaturesError, match="two holes, of diameter 4 mm and 4 mm, lie on one axis at u 10"
+    ):
         derive(features("offset_plate", cut_in_two))
 
     def stepped(data: dict[str, Any]) -> None:
-        # The same two lengths with the upper one wider: a counterbore, which is two holes
-        # a drawing can tell apart.
+        # The same two lengths with the upper one wider: a counterbore. Each cylinder reads
+        # as open at both ends, so listed apart they would be two through holes.
         cut_in_two(data)
         data["cylinders"][-1]["radius_mm"] = 3.0
 
-    assert len(derive(features("offset_plate", stepped)).holes) == 5
+    with pytest.raises(FeaturesError) as refused:
+        derive(features("offset_plate", stepped))
+    assert "two holes, of diameter 4 mm and 6 mm, lie on one axis at u 10 mm, v 8 mm" in str(
+        refused.value
+    )
+    assert STEPPED in str(refused.value)
+
+
+def test_a_counterbored_hole_as_the_kernel_reads_it_is_refused_as_a_stepped_hole() -> None:
+    # A 3.4 mm through hole with a 6.5 mm counterbore 2 mm deep, built and read back on a tool
+    # environment: two cylinders on one axis, each open at both of its ends by the probe on
+    # the axis, which is why the two were once listed as two through holes.
+    plate = features("counterbored_plate")
+    assert sorted((c.radius_mm, c.start_open, c.end_open) for c in plate.cylinders) == [
+        (1.7, True, True),
+        (3.25, True, True),
+    ]
+    assert refusal(plate) is None
+    with pytest.raises(FeaturesError) as refused:
+        datum_and_holes(plate)
+    said = str(refused.value)
+    assert "two holes, of diameter 3.4 mm and 6.5 mm, lie on one axis at u 20 mm, v 15 mm" in said
+    assert "a stepped hole (counterbore, countersink or spotface) is not drawn by this version" in (
+        said
+    )
+    assert "no drawing is made of the part" in said
+
+
+def test_a_countersunk_hole_is_refused_by_its_cone_in_the_stepped_hole_s_words() -> None:
+    said = refusal(features("countersunk_block"))
+    assert said is not None
+    assert "neither planar nor cylindrical (1 CONE)" in said
+    assert f"A countersink is a cone: {STEPPED}" in said
+    # A face of another kind is refused without those words: it is no countersink.
+    other = refusal(
+        features("countersunk_block", lambda d: d["other_faces"][0].update(kind="TORUS"))
+    )
+    assert other is not None and "TORUS" in other and "countersink" not in other
+
+
+def test_a_third_hole_sorted_between_two_on_one_axis_does_not_hide_them() -> None:
+    def part(data: dict[str, Any]) -> None:
+        # Two holes on one axis whose positions differ by less than the comparison allows,
+        # and a third hole whose position lies between the two in the order.
+        whole = next(c for c in data["cylinders"] if c["radius_mm"] == 2.0)
+        low, high, between = (copy.deepcopy(whole) for _ in range(3))
+        low["end_mm"][2], low["end_open"] = -1.0, True
+        high["start_mm"][2], high["start_open"] = 1.0, True
+        for end in ("start_mm", "end_mm"):
+            high[end][0] += 0.0008
+            between[end][0] += 0.0004
+            between[end][1] -= 5.0
+        between["radius_mm"] = 1.0
+        data["cylinders"] = [c for c in data["cylinders"] if c is not whole] + [low, high, between]
+
+    with pytest.raises(FeaturesError, match="lie on one axis"):
+        derive(features("offset_plate", part))
+
+
+# --- what is given no dimension -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["plate", "offset_plate"])
+def test_a_part_that_is_its_whole_box_with_holes_has_nothing_left_without_a_dimension(
+    name: str,
+) -> None:
+    # The offset plate's two blind holes have flat floors inside the box: a floor is a hole's.
+    assert derive(features(name)).not_dimensioned == ()
+    assert not_dimensioned(features(name)) == ()
+
+
+def test_a_notched_plate_is_drawn_and_names_its_notch_and_that_its_origin_is_the_box_s() -> None:
+    # 40 by 30 by 3 mm with the low x, low y corner cut away 10 by 10 mm, as the kernel read it.
+    derived = derive(features("notched_plate"))
+    assert [(h.diameter_mm, h.kind) for h in derived.holes] == [(4.0, "through")]
+    assert derived.not_dimensioned == (
+        "2 planar faces not on the part's box (a step, a pocket, a notch or a boss)",
+        "2 sides of the box are not whole faces of the part",
+        "datum A's face is not the box's whole rectangle",
+        "the face opposite datum A is not the box's whole rectangle",
+    )
+    # The corner positions are measured from is the box's, which the notch took away.
+    assert derived.datum.corner.value == (-20.0, -15.0, -1.5)
+    assert (derived.holes[0].u_mm, derived.holes[0].v_mm) == (28.0, 19.0)
+
+
+def test_a_plate_with_a_boss_is_drawn_and_names_the_boss() -> None:
+    # 40 by 30 by 3 mm with a boss 8 mm wide and 5 mm high on its upper face.
+    derived = derive(features("bossed_plate"))
+    assert [(h.diameter_mm, h.kind, h.depth_mm) for h in derived.holes] == [(4.0, "through", 3.0)]
+    assert derived.not_dimensioned == (
+        "1 planar face not on the part's box (a step, a pocket, a notch or a boss)",
+        "4 sides of the box are not whole faces of the part",
+        "the face opposite datum A is not the box's whole rectangle",
+        "a boss or a pin of diameter 8 mm",
+    )
+
+
+def test_a_cut_smaller_than_an_area_is_kept_to_is_not_told_from_none() -> None:
+    def hair(data: dict[str, Any]) -> None:
+        low = min(data["planes"], key=lambda p: p["centre_mm"][0])
+        low["area_mm2"] -= 0.005
+
+    def cut(data: dict[str, Any]) -> None:
+        low = min(data["planes"], key=lambda p: p["centre_mm"][0])
+        low["area_mm2"] -= 1.0
+
+    assert derive(features("offset_plate", hair)).not_dimensioned == ()
+    assert derive(features("offset_plate", cut)).not_dimensioned == (
+        "1 side of the box is not a whole face of the part",
+    )

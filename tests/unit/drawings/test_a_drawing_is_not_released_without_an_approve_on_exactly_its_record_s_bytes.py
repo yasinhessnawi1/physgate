@@ -45,6 +45,7 @@ from physgate.orchestrator.queue import (
     record_decision,
     released,
 )
+from physgate.state.write_account import ACCOUNT_NAME, WriteAccount
 
 TS = "2026-11-30T12:00:00.000000Z"
 
@@ -56,7 +57,6 @@ class Bench:
         self.copy = Copy(root / "drawings")
         self.record = self.copy.drawing
         self.run = root / "run"
-        self.queue = ApprovalQueue(self.run / QUEUE_NAME)
         self.target = self.record.parent / release_name("plate")
 
     def sha(self) -> str:
@@ -73,7 +73,14 @@ class Bench:
         item = drawing_release_item(
             item_id=drawing_release_item_id("run-1", bound), run_id="run-1", bound=bound, ts=TS
         )
-        self.queue.add(item)
+        # Listed as a run's orchestrator lists it: through the run's write account, so the
+        # item's line is one the account names. The account is closed again before anything
+        # is decided, as an orchestrator's is when its process has ended.
+        account = WriteAccount(self.run / ACCOUNT_NAME)
+        try:
+            ApprovalQueue(self.run / QUEUE_NAME, account=account).add(item)
+        finally:
+            account.close()
         return item
 
     def decide(self, item: QueueItem, verb: str, note: str | None = None) -> None:

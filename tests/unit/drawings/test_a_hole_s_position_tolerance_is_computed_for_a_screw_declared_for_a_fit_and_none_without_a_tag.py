@@ -174,11 +174,17 @@ TRANSCRIBED = [
 ]
 
 
-def test_the_iso_273_table_holds_the_threads_m2_to_m12_as_transcribed_in_millimetres() -> None:
+#: The rows held: a thread with a clearance hole of 3 mm or under is left out whole, since the
+#: fit table starts above 3 mm and such a hole has no tolerance class here.
+HELD = [row for row in TRANSCRIBED if min(row[1:]) > 3]
+
+
+def test_the_iso_273_table_holds_the_threads_m3_to_m12_as_transcribed_in_millimetres() -> None:
     held = [
         (r.thread.value, r.fine.value, r.medium.value, r.coarse.value) for r in position.ISO_273
     ]
-    assert held == TRANSCRIBED
+    assert held == HELD
+    assert [row[0] for row in TRANSCRIBED if row not in HELD] == [2, 2.5]
     for row in position.ISO_273:
         assert {row.thread.unit, row.fine.unit, row.medium.unit, row.coarse.unit} == {"mm"}
         assert row.thread.value < row.fine.value < row.medium.value < row.coarse.value
@@ -186,10 +192,10 @@ def test_the_iso_273_table_holds_the_threads_m2_to_m12_as_transcribed_in_millime
 
 def _unique_sizes() -> list[tuple[float, str, str]]:
     sizes: dict[float, list[tuple[str, str]]] = {}
-    for thread, *holes in TRANSCRIBED:
+    for thread, *holes in HELD:
         for series, size in zip(("fine", "medium", "coarse"), holes, strict=True):
             sizes.setdefault(size, []).append((f"M{thread:g}", series))
-    return [(size, *found[0]) for size, found in sizes.items() if len(found) == 1 and size > 3]
+    return [(size, *found[0]) for size, found in sizes.items() if len(found) == 1]
 
 
 @pytest.mark.parametrize(("size", "thread", "series"), _unique_sizes())
@@ -215,13 +221,14 @@ def test_a_clearance_size_of_two_threads_gets_no_default_and_says_which(
     assert words(given) == f"{NO_FASTENER}: {size:g} mm is the ISO 273 clearance hole of {named}"
 
 
-@pytest.mark.parametrize("size", [3.3, 4.0, 6.0, 15.0, 16.5])
-def test_a_size_that_is_no_clearance_hole_of_m2_to_m12_gets_no_default(size: float) -> None:
+# 3.1 mm is M2.5's coarse hole in the standard: its row is not held, so it has no default.
+@pytest.mark.parametrize("size", [3.1, 3.3, 4.0, 6.0, 15.0, 16.5])
+def test_a_size_that_is_no_clearance_hole_of_m3_to_m12_gets_no_default(size: float) -> None:
     given = given_for(_fit("screw_clearance", size))
     assert (given.basis, given.tolerance) == ("not_declared", None)
     assert words(given) == (
         f"{NO_FASTENER}: {size:g} mm is the clearance hole of no thread in the ISO 273 rows "
-        "M2 to M12 held here"
+        "M3 to M12 held here"
     )
 
 
@@ -419,3 +426,19 @@ def test_the_stated_limit_names_the_datum_the_modifier_the_source_and_what_is_de
         "the sheet says so",
     ):
         assert words_said in position.LIMIT
+
+
+def test_the_rule_says_which_threads_it_serves_and_that_every_series_is_drawn_h13() -> None:
+    assert "threads M3 to M12" in position.LIMIT and "M2 to M12" not in position.LIMIT
+    assert "The standard's rows for M2 and M2.5 are left out" in position.LIMIT
+    assert "a hole of 3 mm or under is outside this version's fit table" in position.LIMIT
+    # ISO 273 names H12 for the fine series and H14 for the coarse, for information only.
+    assert "Every screw's clearance hole is given the class H13" in position.LIMIT
+    assert "for its fine series it names H12 and for its coarse H14" in position.LIMIT
+    assert "the computed position tolerance is the same" in position.LIMIT
+    # A screw's hole of 3 mm or under is refused by the fit table, whatever its series.
+    with pytest.raises(fits.FitError, match="outside the fit table"):
+        fits.lookup(fits.shipped_table().table, "screw_clearance", _mm(2.9))
+    for series_hole in (3.2, 3.4, 3.6):
+        found = fits.lookup(fits.shipped_table().table, "screw_clearance", _mm(series_hole))
+        assert found.hole.tolerance_class == "H13"

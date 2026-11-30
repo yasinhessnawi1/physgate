@@ -19,7 +19,7 @@ gives it depends on the hole's functional tag, which the role declares in ``<par
   its class (H13's is zero, so ``H`` is the nominal). ``F`` is the role's declared fastener where
   it declares one; where it declares none, ``F`` is the nominal diameter of the thread whose
   clearance hole the hole's nominal size is in ISO 273 (fine, medium or coarse series, threads
-  M2 to M12 as transcribed in :data:`ISO_273`), and the case is taken as floating. A size that is
+  M3 to M12 as transcribed in :data:`ISO_273`), and the case is taken as floating. A size that is
   the clearance hole of no thread there, or of two, gets no default and no position tolerance,
   and the sheet says "fastener not declared, no position tolerance"; a default is never guessed.
   A thread's nominal diameter as the screw's largest is the rule's choice, not a sourced bound.
@@ -99,7 +99,7 @@ NOT_DECLARED = "position tolerance not declared"
 #: Where the default screw diameters come from.
 ISO_273_SOURCE = (
     "ISO 273:1979, Fasteners - Clearance holes for bolts and screws, clause 2, the table of "
-    "clearance holes d_h by thread diameter d and series (fine, medium, coarse), rows d = 2 to "
+    "clearance holes d_h by thread diameter d and series (fine, medium, coarse), rows d = 3 to "
     "12 mm; as adopted, identical, in IS 1821:1987, Bureau of Indian Standards, "
     "https://law.resource.org/pub/in/bis/S01/is.1821.1987.pdf, accessed 2026-11-30"
 )
@@ -113,8 +113,15 @@ LIMIT = (
     "by the floating fastener relation T = H - F of ASME Y14.5-2009, Nonmandatory Appendix B, "
     "B.3, from the hole's smallest size in the fit table and the screw's largest diameter: the "
     "role's declared fastener, or, where it declares none, the nominal diameter of the thread "
-    "whose ISO 273 clearance hole (fine, medium or coarse series, threads M2 to M12) the hole's "
-    "nominal size is, with the screw taken to pass through clearance holes in every part. A "
+    "whose ISO 273 clearance hole (fine, medium or coarse series, threads M3 to M12) the hole's "
+    "nominal size is, with the screw taken to pass through clearance holes in every part. The "
+    "standard's rows for M2 and M2.5 are left out: a hole of 3 mm or under is outside this "
+    "version's fit table, so no drawing is made of a part that declares one a screw's hole. "
+    "Every screw's clearance hole is given the class H13, which ISO 273 names for its medium "
+    "series; for its fine series it names H12 and for its coarse H14, for information only, "
+    "and this version's fit table holds neither, so a fine hole is drawn with a wider and a "
+    "coarse one with a narrower size zone than the standard suggests. The lower limit is the "
+    "nominal size in all three, so the computed position tolerance is the same. A "
     "thread's nominal diameter as the screw's largest is the rule's choice, not a sourced bound; "
     "a size that is the clearance hole of no thread in that table, or of two, gets no position "
     "tolerance and says so. The relation gives a no-interference, no-clearance fit "
@@ -182,12 +189,14 @@ def _row(thread: float, fine: float, medium: float, coarse: float) -> ClearanceR
     )
 
 
-#: ISO 273's clearance holes for the threads M2 to M12 (:data:`ISO_273_SOURCE`), transcribed
+#: ISO 273's clearance holes for the threads M3 to M12 (:data:`ISO_273_SOURCE`), transcribed
 #: from the table's page and read again by a second reader. Sizes of other threads are not here,
-#: so a hole of their size gets no default.
+#: so a hole of their size gets no default. The standard's rows for M2 (2.2, 2.4, 2.6 mm) and
+#: M2.5 (2.7, 2.9, 3.1 mm) are left out on purpose: the fit table starts above 3 mm, so a
+#: screw's hole of 3 mm or under has no tolerance class here and its part is refused whole.
+#: Five of those six sizes could never be reached, and a row kept for its one size above 3 mm
+#: would read as if the thread were served.
 ISO_273: tuple[ClearanceRow, ...] = (
-    _row(2, 2.2, 2.4, 2.6),
-    _row(2.5, 2.7, 2.9, 3.1),
     _row(3, 3.2, 3.4, 3.6),
     _row(3.5, 3.7, 3.9, 4.2),
     _row(4, 4.3, 4.5, 4.8),
@@ -276,7 +285,7 @@ def _computed(fit: Fit, fastener: Fastener | None, declared: Positive | None) ->
         if not found:
             return _not_declared(
                 fit,
-                f"{size} is the clearance hole of no thread in the ISO 273 rows M2 to M12 "
+                f"{size} is the clearance hole of no thread in the ISO 273 rows M3 to M12 "
                 "held here",
             )
         if len(found) > 1:

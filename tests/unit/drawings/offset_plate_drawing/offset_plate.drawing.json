@@ -81,10 +81,10 @@
     },
     "svg": {
       "file": "offset_plate.svg",
-      "sha256": "ebf9be5c6c6bbcb89ef976c3717e19a9c95416a14f038755f4fc7a0bd513688a",
+      "sha256": "459a1d0e7089457efe59fe1ff4a59292968820d65ccda27ea3c1a5f745218fbd",
       "size": {
         "unit": "byte",
-        "value": 47069
+        "value": 48102
       }
     }
   },
@@ -131,6 +131,10 @@
       },
       "id": "h1",
       "kind": "through",
+      "nominal": {
+        "unit": "mm",
+        "value": 4.0
+      },
       "position": {
         "u": {
           "unit": "mm",
@@ -185,6 +189,10 @@
       },
       "id": "h2",
       "kind": "blind",
+      "nominal": {
+        "unit": "mm",
+        "value": 5.0
+      },
       "position": {
         "u": {
           "unit": "mm",
@@ -227,6 +235,7 @@
       "fit": null,
       "id": "h3",
       "kind": "blind",
+      "nominal": null,
       "position": {
         "u": {
           "unit": "mm",
@@ -272,6 +281,10 @@
       },
       "id": "h4",
       "kind": "through",
+      "nominal": {
+        "unit": "mm",
+        "value": 6.5
+      },
       "position": {
         "u": {
           "unit": "mm",
@@ -296,11 +309,12 @@
     }
   ],
   "kind": "drawing",
-  "left_out": "not in this drawing: any tolerance but the holes' fits and position tolerances, any datum but A, a general tolerance, surface texture, the manufacturing information drawn on the model, a PDF; a person's sign-off is in neither the drawing nor its record, and whether the drawing is released is the approval queue's to say; nothing here claims the drawing is fit to manufacture from",
+  "left_out": "not in this drawing: any dimension but the part's overall box and its holes (a step, a pocket, a notch or a boss is drawn in the views and named in a note, with no dimension); a stepped hole (a counterbore, a countersink or a spotface: its part is refused whole); any tolerance but the holes' fits and position tolerances, so nothing that holds the holes' pattern to the part's edges; any datum but A, a general tolerance, surface texture, the manufacturing information drawn on the model, a PDF; a person's sign-off is in neither the drawing nor its record, and whether the drawing is released is the approval queue's to say: every sheet says NOT FOR MANUFACTURE, released or not; nothing here claims the drawing is fit to manufacture from",
   "libraries": {
     "build123d": "0.13.0",
     "cadquery-ocp-novtk": "8.0.1.1.0"
   },
+  "not_dimensioned": [],
   "overall": {
     "height_z": {
       "unit": "mm",

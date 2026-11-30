@@ -611,9 +611,11 @@ def fill_holes(
 ) -> tuple[tuple[Hole, ...], RecordedFitTable | None]:
     """The drawing's holes with what the role's declaration gives each, and the table to name.
 
-    A hole a declaration matches gets its tag, the table's fit for it (:func:`recorded_fit`) and
-    the position tolerance the rule gives (:func:`tolerance_of_hole`); a hole no declaration
-    matches is left with none of the three. The table is named only when a hole has a fit.
+    A hole a declaration matches gets its declared nominal diameter (the size its fit is looked
+    up at, kept beside the measured one), its tag, the table's fit for it
+    (:func:`recorded_fit`) and the position tolerance the rule gives
+    (:func:`tolerance_of_hole`); a hole no declaration matches is left with none of the
+    four. The table is named only when a hole has a fit.
 
     Raises:
         HoleMatchError: a declaration matches no hole or more than one, or two match one hole.
@@ -632,6 +634,7 @@ def fill_holes(
         filled.append(
             hole.model_copy(
                 update={
+                    "nominal": Positive(value=said.diameter.value, unit="mm"),
                     "tag": said.tag,
                     "fit": recorded_fit(found),
                     "position_tolerance": tolerance_recorded(given),

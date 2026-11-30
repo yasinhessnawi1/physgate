@@ -37,20 +37,34 @@ of faces of any other kind.
   cylinder, its position where its axis meets the datum's plane; a hole whose axis is not square
   to the datum has no such position and is refused. Its recorded axis points into the material:
   for a blind hole from its open end to its bottom, for a through hole against the datum's
-  outward normal. A stepped hole is listed as each of its cylinders.
+  outward normal.
+- *A stepped hole is not drawn* (:data:`STEPPED`). Two holes on one axis, whatever their
+  diameters, refuse the part whole: a counterbore or a spotface is a wider cylinder on a
+  narrower one's axis, and each of the two reads as open at both ends, so listed apart they
+  would be drawn as two through holes. Two holes of one diameter on one axis (a hole cut in two
+  by a slot or a pocket, or two that face each other) are refused by the same rule: a drawing
+  names a hole by its diameter and position, which cannot tell them apart. A countersink is a
+  cone, and is refused as a face that is neither a plane nor a cylinder.
+- *What is given no dimension* (:func:`not_dimensioned`). Only the part's box and its holes
+  are dimensioned. A part that is more than its box with holes is still drawn, and the record
+  and the sheet say what it has that no dimension describes: a planar face that is neither
+  the datum's, the face opposite it, a side of the box nor a blind hole's floor (a step, a
+  pocket, a notch, a boss's top); a side, the datum's face or the face opposite it that is not
+  the box's whole rectangle less the holes opening on it; a whole cylinder with its material
+  inside (a boss, a pin). The corner positions are measured from is then a corner of the box
+  that need not be a point of the part.
 - *The order* (:data:`ORDER_RULE`): holes are named ``h1``, ``h2`` and so on by position along
   ``u``, then along ``v``, then by diameter, then by axis.
 
-A whole turn of a cylinder with its material inside it (a pin, a boss) is no hole and is left
-out; this version says nothing of it on the drawing. Two holes of one diameter on one axis (a
-hole cut in two by a slot or a pocket, or two holes that face each other) are refused: a
-drawing names a hole by its diameter and position, which cannot tell them apart.
+A whole turn of a cylinder with its material inside it (a pin, a boss) is no hole: it is left
+out of the holes and named among what is given no dimension.
 
 **The two lines** (:func:`check`):
 
 - ``datum``: the record has a datum, and it is the largest planar face of the part as the
   features file has it, chosen by the tie rule, with the corner and the two directions the corner
-  rule gives. A record whose datum is null fails, naming the omission.
+  rule gives; and the record's list of what is given no dimension is the one the part's faces
+  give. A record whose datum is null fails, naming the omission.
 - ``holes``: every hole of the part is in the record, and no other, each with its diameter,
   position, axis and depth within the tolerances below and through or blind as the part has it,
   named in the order rule's order; and each carries the position tolerance the rule gives for
@@ -70,7 +84,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import combinations
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -114,6 +128,10 @@ CORNER_RULE = (
 )
 #: The order holes are named in.
 ORDER_RULE = "by position along u, then along v, then by diameter, then by axis"
+#: The limit a part with two holes on one axis, or with a cone, is refused by.
+STEPPED = "a stepped hole (counterbore, countersink or spotface) is not drawn by this version"
+#: What a drawing dimensions, written with every list of what it does not.
+DIMENSIONED = "only the part's box and its holes are dimensioned"
 
 #: How closely a record's lengths (a diameter, a position, a corner, a centre) agree with the
 #: geometry's, in millimetres; an area's, in square millimetres; a direction's components.
@@ -211,6 +229,9 @@ class Derived:
 
     datum: Datum
     holes: tuple[HoleFound, ...]
+    #: What the part has that the drawing gives no dimension, each a sentence; empty for a
+    #: part that is its whole box with holes.
+    not_dimensioned: tuple[str, ...] = ()
 
 
 def features_file(part: str) -> str:
@@ -385,9 +406,11 @@ def refusal(features: Features) -> str | None:
             f"{other.count} {other.kind}"
             for other in sorted(features.other_faces, key=lambda other: other.kind)
         )
+        cone = any(other.kind == "CONE" for other in features.other_faces)
         return (
             f"the part has faces that are neither planar nor cylindrical ({kinds}); this "
             "version draws planes and whole cylinders only, and makes no drawing from a blend"
+            + (f". A countersink is a cone: {STEPPED}" if cone else "")
         )
     if features.geometry_hash is None:
         why = features.unhashed or "no reason is given"
@@ -463,20 +486,142 @@ def derive(features: Features) -> Derived:
         if (hole := _hole(barrel, datum, normal, in_plane)) is not None
     ]
     holes.sort(key=lambda h: (h.u_mm, h.v_mm, h.diameter_mm, h.axis, h.depth_mm))
-    for one, other in pairwise(holes):
+    # Every pair, not only neighbours in the order: the order is exact and the comparison is
+    # not, so a third hole can sort between two that share an axis.
+    for one, other in combinations(holes, 2):
         if (
             abs(one.u_mm - other.u_mm) <= LENGTH_AGREES_MM
             and abs(one.v_mm - other.v_mm) <= LENGTH_AGREES_MM
-            and abs(one.diameter_mm - other.diameter_mm) <= LENGTH_AGREES_MM
         ):
             msg = (
-                f"two holes of diameter {one.diameter_mm:g} mm lie on one axis at u "
-                f"{one.u_mm:g} mm, v {one.v_mm:g} mm (a hole cut in two by a slot or a pocket, "
-                "or two holes that face each other): a drawing names a hole by its diameter and "
-                "its position, which cannot tell the two apart, so no drawing is made of the part"
+                f"two holes, of diameter {one.diameter_mm:g} mm and {other.diameter_mm:g} mm, "
+                f"lie on one axis at u {one.u_mm:g} mm, v {one.v_mm:g} mm: {STEPPED}, and two "
+                "holes on one axis that are not one stepped hole (a hole cut in two by a slot "
+                "or a pocket, or two holes that face each other) are not told apart by a "
+                "drawing that names a hole by its diameter and its position; so no drawing is "
+                "made of the part"
             )
             raise FeaturesError(msg)
-    return Derived(datum, tuple(holes))
+    return Derived(datum, tuple(holes), not_dimensioned(features, datum, normal, in_plane))
+
+
+def _count(number: int, one: str, many: str) -> str:
+    return f"{number} {one if number == 1 else many}"
+
+
+def not_dimensioned(
+    features: Features, datum: Datum, normal: int, in_plane: tuple[int, int]
+) -> tuple[str, ...]:
+    """What the part has that a drawing of its box and its holes gives no dimension.
+
+    Every planar face is taken as the datum's level, the level opposite it, one of the box's
+    four sides, a blind hole's floor, or none of these; the faces at each of the first three
+    must together be the box's whole rectangle there, less the holes that open on it. Each
+    entry is a sentence with counts and sizes; the list is empty for a part that is its whole
+    box with holes.
+    """
+    box = features.box_mm
+    low, high = box[:3], box[3:]
+    span = tuple(high[i] - low[i] for i in range(3))
+    outward = datum.face.normal.value[normal]
+    datum_at = datum.corner.value[normal]
+    opposite_at = low[normal] if outward > 0 else high[normal]
+    datum_on_box = abs(datum_at - (high[normal] if outward > 0 else low[normal])) <= TOUCH_MM
+
+    barrels = _barrels(features)
+    bores = [barrel for barrel in barrels if barrel.inward and _along(barrel.axis) == normal]
+
+    def opening(at: float) -> float:
+        """The area the holes take out of the face at ``at`` along the datum's normal."""
+        return sum(
+            math.pi * bore.radius_mm**2
+            for bore in bores
+            if (bore.low_open and abs(bore.low - at) <= TOUCH_MM)
+            or (bore.high_open and abs(bore.high - at) <= TOUCH_MM)
+        )
+
+    def floor(plane: Plane) -> bool:
+        """Whether ``plane`` is the flat bottom of one of the blind holes."""
+        for bore in bores:
+            if bore.low_open == bore.high_open:
+                continue
+            bottom = bore.high if bore.low_open else bore.low
+            if (
+                abs(plane.centre_mm[normal] - bottom) <= TOUCH_MM
+                and all(
+                    abs(plane.centre_mm[i] - bore.anchor[i]) <= 2 * LENGTH_AGREES_MM
+                    for i in in_plane
+                )
+                and abs(plane.area_mm2 - math.pi * bore.radius_mm**2) <= AREA_AGREES_MM2
+            ):
+                return True
+        return False
+
+    at_datum = at_opposite = 0.0
+    sides: dict[tuple[int, float], float] = {}
+    others = 0
+    for plane in features.planes:
+        along = _along(plane.normal)
+        way = 0.0 if along is None else plane.normal[along]
+        at = 0.0 if along is None else plane.centre_mm[along]
+        if along == normal and way * outward > 0 and abs(at - datum_at) <= TOUCH_MM:
+            at_datum += plane.area_mm2
+        elif (
+            along == normal
+            and datum_on_box
+            and way * outward < 0
+            and abs(at - opposite_at) <= TOUCH_MM
+        ):
+            at_opposite += plane.area_mm2
+        elif along == normal and floor(plane):
+            continue
+        elif (
+            along is not None
+            and along != normal
+            and abs(at - (high[along] if way > 0 else low[along])) <= TOUCH_MM
+        ):
+            sides[(along, way)] = sides.get((along, way), 0.0) + plane.area_mm2
+        else:
+            others += 1
+    wide, deep = span[in_plane[0]], span[in_plane[1]]
+
+    def whole(found: float, one: float, other: float, taken: float = 0.0) -> bool:
+        """Whether faces of area ``found`` are the box's rectangle ``one`` by ``other``.
+
+        Less what the holes take, and as closely as an area is kept and the box is held to
+        the part's record: a cut smaller than that is not told from none.
+        """
+        return abs(found - (one * other - taken)) <= AREA_AGREES_MM2 + BOX_AGREES_MM * (one + other)
+
+    said: list[str] = []
+    if others:
+        said.append(
+            _count(others, "planar face", "planar faces")
+            + " not on the part's box (a step, a pocket, a notch or a boss)"
+        )
+    short = sum(
+        1
+        for along, across in ((in_plane[0], deep), (in_plane[1], wide))
+        for way in (-1.0, 1.0)
+        if not whole(sides.get((along, way), 0.0), span[normal], across)
+    )
+    if short:
+        said.append(
+            _count(
+                short, "side of the box is not a whole face", "sides of the box are not whole faces"
+            )
+            + " of the part"
+        )
+    if not datum_on_box:
+        said.append(f"datum {datum.letter}'s face is not on the part's box")
+    elif not whole(at_datum, wide, deep, opening(datum_at)):
+        said.append(f"datum {datum.letter}'s face is not the box's whole rectangle")
+    if datum_on_box and not whole(at_opposite, wide, deep, opening(opposite_at)):
+        said.append(f"the face opposite datum {datum.letter} is not the box's whole rectangle")
+    bosses = sorted({_clean(2 * barrel.radius_mm) for barrel in barrels if not barrel.inward})
+    if bosses:
+        said.append("a boss or a pin of diameter " + ", ".join(f"{d:g}" for d in bosses) + " mm")
+    return tuple(said)
 
 
 def recorded_holes(holes: tuple[HoleFound, ...]) -> tuple[Hole, ...]:
@@ -593,14 +738,29 @@ def _check_datum(context: Context, derived: Derived | None, problem: str | None)
     if derived is None:
         return Finding("datum", "fails", problem or "the part's features cannot be read")
     problems = _datum_problems(recorded, derived.datum)
+    listed = context.record.not_dimensioned
+    if listed != derived.not_dimensioned:
+        problems.append(
+            "the record says the drawing gives no dimension to: "
+            f"{'; '.join(listed) or 'nothing'}, and by the part's faces it is: "
+            f"{'; '.join(derived.not_dimensioned) or 'nothing'} ({DIMENSIONED})"
+        )
     if problems:
         return Finding("datum", "fails", "; ".join(problems))
     face = derived.datum.face
+    left = (
+        f". {DIMENSIONED[0].upper()}{DIMENSIONED[1:]}; this part has features this version does "
+        f"not dimension: {'; '.join(listed)}; the corner is the box's and need not be a point "
+        "of the part"
+        if listed
+        else f"; the part is its whole box with its holes, and {DIMENSIONED}"
+    )
     return Finding(
         "datum",
         "passes",
         f"datum {recorded.letter} is the part's largest planar face ({face.area.value:g} mm**2, "
-        f"normal {face.normal.value}), with hole positions from {derived.datum.corner.value} mm",
+        f"normal {face.normal.value}), with hole positions from {derived.datum.corner.value} mm"
+        + left,
     )
 
 

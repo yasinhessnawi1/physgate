@@ -13,7 +13,9 @@ projection of the chassis plate (or what a row needs it to print), so no row nee
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -26,6 +28,8 @@ from drawing_helpers import (
 )
 
 from physgate.build.drawings.check import EXIT_PASSES, EXIT_REFUSED
+from physgate.build.drawings.check_pmi import MAX_STEP_BYTES
+from physgate.build.drawings.record import MAX_RECORD_BYTES
 from physgate.cli import main
 
 WRITTEN = LAYOUT_2_FILES
@@ -172,3 +176,115 @@ def test_example_part_refuses_a_module_directory_that_cannot_be_made(
     assert main(argv) == EXIT_REFUSED
     assert "cannot be made" in _refusal(capsys)
     assert a_file.read_bytes() == VICTIM
+
+
+# --- the part's own files are never read through a link, and only up to a limit ----------------
+
+SECRET = b"a file of the operator's, outside the module\n"
+
+
+def _made(root: Path, out: Path, part: Path) -> int:
+    tree = stand_in_tree(root, kernel_said())
+    return main(["drawing", "make", str(part), "--out", str(out), "--tool-environment", str(tree)])
+
+
+def test_make_refuses_a_step_file_that_is_a_link_and_says_nothing_of_what_it_points_at(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside.step"
+    outside.write_bytes(SECRET)
+    part = _part(tmp_path)
+    step = part.parent / "exports" / "plate.step"
+    step.unlink()
+    step.symlink_to(outside)
+    out = tmp_path / "drawings"
+    assert _made(tmp_path, out, part) == EXIT_REFUSED
+    error = _refusal(capsys)
+    assert "exports/plate.step is not read" in error and "symbolic link" in error
+    # Nothing of the file the link names: not its digest, which would tell one file from another.
+    assert hashlib.sha256(SECRET).hexdigest() not in error
+    assert not out.exists()
+
+
+def test_make_refuses_a_step_file_behind_a_folder_that_is_a_link(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "plate.step").write_bytes(SECRET)
+    part = _part(tmp_path)
+    exports = part.parent / "exports"
+    (exports / "plate.step").unlink()
+    exports.rmdir()
+    exports.symlink_to(elsewhere, target_is_directory=True)
+    out = tmp_path / "drawings"
+    assert _made(tmp_path, out, part) == EXIT_REFUSED
+    error = _refusal(capsys)
+    assert "exports on its path is a symbolic link or no directory" in error
+    assert hashlib.sha256(SECRET).hexdigest() not in error
+    assert not out.exists()
+
+
+def test_make_refuses_a_pipe_where_the_step_file_is_named_and_does_not_wait_on_it(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    part = _part(tmp_path)
+    step = part.parent / "exports" / "plate.step"
+    step.unlink()
+    os.mkfifo(step)
+    out = tmp_path / "drawings"
+    # A read of the pipe would never end: the row returning at all is the pipe not opened.
+    assert _made(tmp_path, out, part) == EXIT_REFUSED
+    error = _refusal(capsys)
+    assert "exports/plate.step is not read" in error and "no regular file" in error
+    assert not out.exists()
+
+
+def test_make_refuses_a_step_file_over_its_limit_before_reading_it(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    assert MAX_STEP_BYTES == 64 << 20
+    part = _part(tmp_path)
+    step = part.parent / "exports" / "plate.step"
+    with step.open("r+b") as held:
+        held.truncate(MAX_STEP_BYTES + 1)
+    out = tmp_path / "drawings"
+    assert _made(tmp_path, out, part) == EXIT_REFUSED
+    error = _refusal(capsys)
+    assert f"exports/plate.step is over {MAX_STEP_BYTES} bytes and is not read" in error
+    assert not out.exists()
+
+
+def test_the_same_module_with_nothing_planted_is_made(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    # The same module with nothing planted is made: the checks above refuse only what they name.
+    out = tmp_path / "drawings"
+    assert _made(tmp_path, out, _part(tmp_path)) == EXIT_PASSES
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize("planted", ["link", "pipe", "oversize"])
+def test_make_refuses_a_part_record_or_a_declaration_that_is_a_link_a_pipe_or_over_its_limit(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, planted: str
+) -> None:
+    for number, name in enumerate(("plate.result.json", "plate.fits.json")):
+        root = tmp_path / str(number)
+        root.mkdir()
+        part = _part(root)
+        target = part.parent / name
+        outside = root / "outside.json"
+        outside.write_bytes(part.read_bytes() if name == "plate.result.json" else b'{"schema": 1}')
+        target.unlink(missing_ok=True)
+        if planted == "link":
+            target.symlink_to(outside)
+        elif planted == "pipe":
+            os.mkfifo(target)
+        else:
+            with target.open("wb") as held:
+                held.truncate(MAX_RECORD_BYTES + 1)
+        out = root / "drawings"
+        assert _made(root, out, part) == EXIT_REFUSED, name
+        error = _refusal(capsys)
+        assert "is not a file" in error or f"is over {MAX_RECORD_BYTES} bytes" in error, error
+        assert not out.exists()

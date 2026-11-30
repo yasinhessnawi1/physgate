@@ -83,7 +83,9 @@ def test_a_record_that_states_schema_2_is_read_as_layout_2_with_layout_1_s_field
         "holes",
         "fit_table",
         "pmi",
+        "not_dimensioned",
     }
+    assert record.not_dimensioned == ()
     assert record.datum is not None
     assert (record.datum.letter, record.datum.chosen_by) == ("A", DATUM_RULE)
     assert [hole.id for hole in record.holes] == ["h1", "h2", "h3", "h4"]
@@ -175,10 +177,10 @@ def test_a_record_of_layout_2_names_the_features_file_beside_it_and_layout_1_nam
     beside = (held.root / named.file).read_bytes()
     assert named == entry_of(beside, "plate.features.json")
     assert beside == FEATURES.read_bytes()
-    assert (record.files.svg, record.files.projection) == (
-        load_drawing(FIXTURE / "plate.drawing.json").files.svg,
-        load_drawing(FIXTURE / "plate.drawing.json").files.projection,
-    )
+    # The projection is layout 1's own; the sheet is layout 2's, drawn from this record.
+    assert record.files.projection == load_drawing(FIXTURE / "plate.drawing.json").files.projection
+    assert record.files.svg == entry_of(held.svg.read_bytes(), "plate.svg")
+    assert record.files.svg != load_drawing(FIXTURE / "plate.drawing.json").files.svg
     said = _refusal(tmp_path, lambda r: r["files"].pop("features"))
     assert "files.features: Field required" in said
     first = Copy(tmp_path / "first")

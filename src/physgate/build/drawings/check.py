@@ -11,7 +11,11 @@ one way fails in that one line:
    from is the one the part's record names, by name, size and sha256.
 2. **file**: the SVG and the projection beside the record are the ones it names, by size and
    sha256; the SVG is on the record's sheet; the projection is of the record's hash, from the
-   record's libraries, with as many lines of each kind in each view as the record says.
+   record's libraries, with as many lines of each kind in each view as the record says. For a
+   record of layout 2 the SVG is also, byte for byte, the sheet this version draws from the
+   record and the projection alone (:func:`~physgate.build.drawings.sheet.drawn`), so a hole
+   table, a note, a mark or a stamp that says anything the record does not fails here even
+   where the record's digest of the SVG was written again.
 3. **views**: the SVG holds the front, top, side and isometric views, in that order in the
    record, each with at least one drawn line of two points or more and as many lines of each
    kind as the record says, and each seen from where this version draws it from.
@@ -70,6 +74,7 @@ from physgate.build.drawings.sheet import (
     ROUNDING,
     RULE,
     SHOWN_TO_MM,
+    drawn,
     shown_dimension,
 )
 
@@ -316,6 +321,31 @@ def _projection_agrees(record: DrawingBase, told: Projection) -> list[str]:
     return problems
 
 
+def _redrawn(record: DrawingRecordV2, svg: bytes, told: Projection) -> str | None:
+    """Why ``svg`` is not the sheet drawn from ``record`` and its projection, or None when it is.
+
+    The sheet of layout 2 is a function of the record and the projection alone, so it is drawn
+    again here, with no kernel, and compared whole. A record no sheet can be drawn from (no
+    datum, a fit the table does not give, another scale) fails in the sheet's own words.
+    """
+    name = record.files.svg.file
+    try:
+        wanted = drawn(record, told).encode("utf-8")
+    except (RecordError, KeyError, ValueError, ArithmeticError) as exc:
+        return f"no sheet can be drawn again from the record to hold {name} to: {exc}"
+    if wanted == svg:
+        return None
+    ours, theirs = wanted.split(b"\n"), svg.split(b"\n")
+    line = next(
+        (i for i, (a, b) in enumerate(zip(ours, theirs, strict=False), start=1) if a != b),
+        min(len(ours), len(theirs)) + 1,
+    )
+    return (
+        f"{name} is not the sheet this version draws from the record and the projection: it "
+        f"differs first at line {line}, so the sheet says something the record does not"
+    )
+
+
 def check_file(record: DrawingBase, svg: _Svg, projection: _Projection) -> Finding:
     """Whether the SVG and the projection beside the record are the files the record names."""
     problems: list[str] = []
@@ -333,13 +363,18 @@ def check_file(record: DrawingBase, svg: _Svg, projection: _Projection) -> Findi
             problems.append(projection.problem or "the projection file cannot be read")
         else:
             problems += _projection_agrees(record, projection.told)
+    redrawn = ""
+    if isinstance(record, DrawingRecordV2):
+        if svg.data is not None and projection.told is not None:
+            problems += [p for p in (_redrawn(record, svg.data, projection.told),) if p]
+        redrawn = "; the SVG is the sheet drawn again from the record and the projection"
     if problems:
         return Finding("file", "fails", "; ".join(problems))
     return Finding(
         "file",
         "passes",
         f"{record.files.svg.file} and {record.files.projection.file} are the files the record "
-        "names, by sha256; the projection is of the record's hash, libraries and lines",
+        "names, by sha256; the projection is of the record's hash, libraries and lines" + redrawn,
     )
 
 

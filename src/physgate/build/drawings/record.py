@@ -402,7 +402,11 @@ class Hole(_Frozen):
     """One hole: its size, where it is, what it is for, its fit and its position tolerance."""
 
     id: HoleId
+    #: The diameter as the kernel measured it on the part's own geometry.
     diameter: Positive
+    #: The nominal diameter the part's role declared for the hole, which is the size its fit is
+    #: looked up at; null when no declaration names the hole.
+    nominal: Positive | None = None
     position: HolePosition
     axis: Direction
     #: How far the hole's cylinder runs along its axis: a through hole's is the material's
@@ -466,6 +470,9 @@ class DrawingRecordV2(DrawingBase):
     holes: tuple[Hole, ...]
     fit_table: FitTable | None = Field(default=...)
     pmi: Pmi | None = Field(default=...)
+    #: What the part has that this drawing gives no dimension: each entry a sentence. Empty when
+    #: the part is its whole box with holes; the datum check holds the list to the part's faces.
+    not_dimensioned: tuple[Text, ...] = ()
 
     @model_validator(mode="after")
     def _holes_are_named_in_order(self) -> DrawingRecordV2:

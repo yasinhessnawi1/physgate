@@ -377,7 +377,11 @@ def test_a_doctored_file_fails_naming_what_it_says(
         assert words in finding.message
     # The file is the one the record names: only what was changed is at fault.
     assert "sha256" not in finding.message
-    assert held.verdicts()["file"] == "passes"
+    # The file line is not the STEP file's: here it says only that this rig's sample fits (H11,
+    # F8: the classes the real STEP files were written with) are in no fit table, so no sheet
+    # is drawn from the record to hold the SVG to.
+    assert NAME not in held.message("file")
+    assert "no sheet can be drawn again from the record" in held.message("file")
 
 
 def test_a_file_that_is_not_the_one_the_record_names_fails_on_its_digest(tmp_path: Path) -> None:
