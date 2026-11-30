@@ -34,6 +34,8 @@ FOLLOWING: tuple[list[str], ...] = (
 
 def _not_built(monkeypatch: pytest.MonkeyPatch, module: str) -> None:
     monkeypatch.setitem(sys.modules, f"{PACKAGE}.{module}", None)
+    # The package's own attribute is the real module once anything has imported it.
+    monkeypatch.delattr(sys.modules[PACKAGE], module, raising=False)
 
 
 def _stand_in(monkeypatch: pytest.MonkeyPatch, module: str, status: int) -> list[list[str]]:
@@ -46,6 +48,8 @@ def _stand_in(monkeypatch: pytest.MonkeyPatch, module: str, status: int) -> list
 
     stand_in.main = run  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, stand_in.__name__, stand_in)
+    # ``import package.module as name`` binds the package's attribute where there is one.
+    monkeypatch.setattr(sys.modules[PACKAGE], module, stand_in, raising=False)
     return handed
 
 

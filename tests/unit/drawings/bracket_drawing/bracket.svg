@@ -196,8 +196,8 @@
 <text class="note" data-note="positions" x="12.000" y="256.300">axes. Each hole's axis is square to datum A.</text>
 <text class="note" data-note="tolerances" x="12.000" y="259.400">Position tolerances: to datum A alone, a cylindrical zone, no material condition modifier; where a hole has one, its u and v, framed, are</text>
 <text class="note" data-note="tolerances" x="12.000" y="262.500">theoretically exact, and where it has none they are plain dimensions. A screw's clearance hole's value is computed by T = H - F (ASME Y14.5-2009,</text>
-<text class="note" data-note="tolerances" x="12.000" y="265.600">Nonmandatory Appendix B, B.3, floating fastener) from the hole's smallest size and the declared screw's largest diameter; a fitted hole's is the</text>
-<text class="note" data-note="tolerances" x="12.000" y="268.700">designer's stated value, or not declared; a hole with no declared function has none.</text>
+<text class="note" data-note="tolerances" x="12.000" y="265.600">Nonmandatory Appendix B, B.3, floating fastener) from the hole's smallest size and the screw's largest diameter, as declared or as the thread whose</text>
+<text class="note" data-note="tolerances" x="12.000" y="268.700">ISO 273 clearance hole the size is; a fitted hole's is the designer's stated value, or not declared; a hole with no declared function has none.</text>
 <text class="note" data-note="fits" x="12.000" y="271.800">Fits: ISO 286-1 and ISO 286-2, the ISO system of limits and fits; the 1988 edition from a national adoption; not checked against ISO 286:2010;</text>
 <text class="note" data-note="fits" x="12.000" y="274.900">transcribed from a secondary source; to be checked against the standard's own pages (iso286.json, sha256</text>
 <text class="note" data-note="fits" x="12.000" y="278.000">b298f857fe354f151732bb2df12080f9d51a4a46a1281bc0dfa80e87b1ea6de0).</text>

@@ -81,10 +81,10 @@
     },
     "svg": {
       "file": "bracket.svg",
-      "sha256": "8863824261e85d2abbfcf4cd5bcf851a8904fd489ccce4c80ae79e72323b8246",
+      "sha256": "efe81988af400a54501b5963b0637712ab9106e3d42f340e4c39c30e9d4f5ade",
       "size": {
         "unit": "byte",
-        "value": 45177
+        "value": 45239
       }
     }
   },

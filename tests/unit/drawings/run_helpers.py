@@ -16,7 +16,7 @@ import stat
 from pathlib import Path
 from typing import Any
 
-from drawing_helpers import FIXTURE, PLATE_HASH
+from drawing_helpers import FIXTURE, LAYOUT_2, PLATE_HASH
 
 MODULE = "modules/chassis"
 #: The hash the rows give the plate once it is made longer.
@@ -56,6 +56,11 @@ def tree_digests(root: Path) -> dict[str, str]:
     }
 
 
+def _step(length_mm: float) -> bytes:
+    """What stands for a part's STEP file: the same bytes for every part of one length."""
+    return f"ISO-10303-21; a part at {length_mm:g} mm\n".encode()
+
+
 class FixtureRun:
     """A run that planned and merged the chassis module, and a stand-in for the kernel."""
 
@@ -80,7 +85,15 @@ class FixtureRun:
         (self.tree / "helpers" / "geometry.py").write_text("", encoding="utf-8")
         self.said = self.tree / "said.txt"
         interpreter = self.tree / "venv" / "bin" / "python"
-        interpreter.write_text(f"#!/bin/sh\nexec /bin/cat '{self.said}'\n", encoding="utf-8")
+        # ``-I -c SCRIPT HELPERS`` and then the script's own arguments: with the three the
+        # script that writes the STEP file with manufacturing information takes, the plate's
+        # committed file is put where that script would write it.
+        interpreter.write_text(
+            "#!/bin/sh\n"
+            f"[ $# -eq 7 ] && /bin/cp '{LAYOUT_2 / 'plate.pmi.step'}' \"$6\"\n"
+            f"exec /bin/cat '{self.said}'\n",
+            encoding="utf-8",
+        )
         interpreter.chmod(interpreter.stat().st_mode | stat.S_IXUSR)
         self.plate()
 
@@ -100,7 +113,7 @@ class FixtureRun:
         """Write a part's record and a STEP file it names into the module; the record's path."""
         folder = self.module if module is None else module
         (folder / "exports").mkdir(parents=True, exist_ok=True)
-        step = f"ISO-10303-21; {name} at {length_mm:g} mm\n".encode()
+        step = _step(length_mm)
         (folder / "exports" / f"{name}.step").write_bytes(step)
         record = json.loads((FIXTURE / "plate.result.json").read_text(encoding="utf-8"))
         record["part"] = name
@@ -117,14 +130,37 @@ class FixtureRun:
         ]
         path = folder / f"{name}.result.json"
         path.write_text(json.dumps(record, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        # The role's declaration of the part's holes: none has a function a fit serves.
+        (folder / f"{name}.fits.json").write_text('{"holes": [], "schema": 1}\n', encoding="utf-8")
         return path
 
     def says(self, geometry_hash: str, length_mm: float) -> None:
-        """What the stand-in kernel prints next: the plate's lines, told as of this shape."""
-        told = json.loads((FIXTURE / "plate.projection.json").read_text(encoding="utf-8"))
+        """What the stand-in kernel prints next: the plate's answers, told as of this shape.
+
+        Its projection, its faces as read back and what the script that writes its STEP file
+        with manufacturing information said, each with this shape's hash and length; the faces
+        as read from the STEP file :meth:`part` writes at this length, under whatever name.
+        """
+        low, high = -length_mm / 2.0, length_mm / 2.0
+        told = json.loads((LAYOUT_2 / "plate.projection.json").read_text(encoding="utf-8"))
         told["geometry_hash"] = geometry_hash
-        told["box_mm"][0], told["box_mm"][3] = -length_mm / 2.0, length_mm / 2.0
-        self.said.write_text("PROJECTION " + json.dumps(told) + "\n", encoding="utf-8")
+        told["box_mm"][0], told["box_mm"][3] = low, high
+        faces = json.loads((LAYOUT_2 / "plate.features.json").read_text(encoding="utf-8"))
+        faces["geometry_hash"] = geometry_hash
+        faces["box_mm"][0], faces["box_mm"][3] = low, high
+        faces["step_sha256"] = hashlib.sha256(_step(length_mm)).hexdigest()
+        model = json.loads((LAYOUT_2 / "plate.pmi.said.json").read_text(encoding="utf-8"))
+        model["read"]["geometry_hash"] = geometry_hash
+        self.said.write_text(
+            "PROJECTION "
+            + json.dumps(told)
+            + "\nFEATURES "
+            + json.dumps(faces)
+            + "\nPMI "
+            + json.dumps(model)
+            + "\n",
+            encoding="utf-8",
+        )
 
     def plate(self) -> Path:
         """The plate as the chassis fixture has it, 110 mm long."""

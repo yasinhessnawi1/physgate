@@ -81,10 +81,10 @@
     },
     "svg": {
       "file": "plate.svg",
-      "sha256": "dce0835f8670e89821895cd418089bf135e5dced0af13163ed6c4688815a1f1b",
+      "sha256": "2114ed3239f8bce6c2a3257110b0c44e957a47a4b5bebf781526397a99f2bdc2",
       "size": {
         "unit": "byte",
-        "value": 36963
+        "value": 37025
       }
     }
   },

@@ -81,10 +81,10 @@
     },
     "svg": {
       "file": "offset_plate.svg",
-      "sha256": "0f94f6f392b77ecf0c6f641f2b2a8ffce3cc161f09a4656f182b899a2e118e15",
+      "sha256": "ebf9be5c6c6bbcb89ef976c3717e19a9c95416a14f038755f4fc7a0bd513688a",
       "size": {
         "unit": "byte",
-        "value": 47007
+        "value": 47069
       }
     }
   },

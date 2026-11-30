@@ -70,6 +70,7 @@ from physgate.build.drawings.sheet import (
     SHOWN_V2,
     compose_v2,
     hole_row,
+    require_the_part_s_shape,
 )
 
 if TYPE_CHECKING:
@@ -346,6 +347,8 @@ def _make(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal after
                 f"{held.sha256}, and the record names {step.sha256}"
             )
         projection = parse_projection(project(tree, step_path))
+        # Before anything more is asked of the kernel about a shape that is not the part's.
+        require_the_part_s_shape(projection, part)
         found = features.measure(tree, step_path)
         told = features.text(found).encode("utf-8")
         datum, bare = features.datum_and_holes(found)

@@ -61,6 +61,8 @@ def _hole(tolerance: PositionTolerance | None, hole_id: str = "h1") -> Hole:
             u=Millimetres(value=4.5, unit="mm"), v=Millimetres(value=3.5, unit="mm")
         ),
         axis=Direction(value=(0.0, 0.0, 1.0), unit="1"),
+        depth=_mm(1.5),
+        kind="through",
         tag=None,
         fit=None,
         position_tolerance=tolerance,

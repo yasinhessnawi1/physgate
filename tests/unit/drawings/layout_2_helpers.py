@@ -157,6 +157,9 @@ class StandIns:
         stand_in.CHECKS = lines if names is None else names  # type: ignore[attr-defined]
         stand_in.check = check  # type: ignore[attr-defined]
         self._monkeypatch.setitem(sys.modules, stand_in.__name__, stand_in)
+        # ``import package.module as name`` binds the package's attribute where there is one,
+        # which is the real module once anything has imported it.
+        self._monkeypatch.setattr(sys.modules[PACKAGE], module, stand_in, raising=False)
 
     def put_all(self, **fails: tuple[str, ...]) -> None:
         for module, _lines in FEATURE_CHECKS:

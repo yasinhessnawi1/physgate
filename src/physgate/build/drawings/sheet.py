@@ -313,6 +313,20 @@ def _title_block(fields: dict[str, str], note: str = NOTE) -> list[str]:
     return out
 
 
+def require_the_part_s_shape(projection: Projection, part: PartRecord) -> None:
+    """Refuse a projection of another shape than the part's record holds.
+
+    Raises:
+        RecordError: the STEP file the kernel read back is not of the part's geometry hash.
+    """
+    if projection.geometry_hash != part.geometry_hash:
+        msg = (
+            f"the STEP file read back hashes to {projection.geometry_hash}, not to the "
+            f"{part.geometry_hash} the part's record holds: it is not the part's shape"
+        )
+        raise RecordError(msg)
+
+
 @dataclass(frozen=True)
 class Composed:
     """A drawing as it is written: its SVG, its projection's text and its record."""
@@ -329,12 +343,7 @@ def compose(projection: Projection, part: PartRecord, drawn_from: FileEntry) -> 
         RecordError: the projection is not of the part's recorded shape, a view holds no line,
             or the part does not fit one sheet.
     """
-    if projection.geometry_hash != part.geometry_hash:
-        msg = (
-            f"the STEP file read back hashes to {projection.geometry_hash}, not to the "
-            f"{part.geometry_hash} the part's record holds: it is not the part's shape"
-        )
-        raise RecordError(msg)
+    require_the_part_s_shape(projection, part)
     views: dict[str, _Extent] = {name: _extent(projection.views[name]) for name in VIEWS}
     layout = _layout(views)
     extents = part.values.bounding_box.extents_mm()
@@ -433,8 +442,6 @@ NOTE_V2 = (
 )
 #: What the sheet writes for a hole the part's role declared no fit for.
 NO_FIT = "no fit declared"
-#: What it writes for a hole with a declared function whose position tolerance nobody stated.
-NOT_DECLARED = "position tolerance not declared"
 
 STYLE_V2 = (
     STYLE + ".centre{fill:none;stroke:#000;stroke-width:0.18}"
@@ -634,13 +641,15 @@ def position_text(hole: Hole) -> str:
     """What a hole's row says of its position tolerance: the zone, the datum, and whose value it is.
 
     The value is computed for a screw's clearance hole and the designer's stated one for a
-    fitted hole (:mod:`.position`); which it is follows from the hole's tag, as recorded. A hole
-    with a declared function and no stated tolerance says so; a hole with no declared function
-    has none.
+    fitted hole (:mod:`.position`); which it is follows from the hole's tag, as recorded. A
+    fitted hole with no stated tolerance, and a screw's hole whose screw is neither declared nor
+    found among the standard clearance holes, say so; a hole with no declared function has none.
     """
     held = hole.position_tolerance
     if held is None:
-        return position.NO_TOLERANCE if hole.tag is None else NOT_DECLARED
+        if hole.tag is None:
+            return position.NO_TOLERANCE
+        return position.NO_FASTENER if hole.tag in position.COMPUTED_TAGS else position.NOT_DECLARED
     said = f"dia {length(held.tolerance.value)} {held.zone} zone to {' '.join(held.datums)}"
     if hole.tag in position.COMPUTED_TAGS:
         return f"{said}; computed, {position.RELATION}"
@@ -819,7 +828,8 @@ def notes(
                 "theoretically exact, and where it has none they are plain dimensions. A "
                 f"screw's clearance hole's value is computed by {position.RELATION} "
                 "(ASME Y14.5-2009, Nonmandatory Appendix B, B.3, floating fastener) from the "
-                "hole's smallest size and the declared screw's largest diameter; a fitted hole's "
+                "hole's smallest size and the screw's largest diameter, as declared or as the "
+                "thread whose ISO 273 clearance hole the size is; a fitted hole's "
                 f"is {position.DECLARED}, or not declared; a hole with no declared function "
                 "has none.",
             )
@@ -940,12 +950,7 @@ def compose_v2(  # noqa: PLR0913 - each is one thing the record holds
         RecordError: as :func:`compose`; or the datum's face is along none of the part's axes,
             a hole's fit is not the fit table's, or the notes do not fit the sheet.
     """
-    if projection.geometry_hash != part.geometry_hash:
-        msg = (
-            f"the STEP file read back hashes to {projection.geometry_hash}, not to the "
-            f"{part.geometry_hash} the part's record holds: it is not the part's shape"
-        )
-        raise RecordError(msg)
+    require_the_part_s_shape(projection, part)
     projection = without_covered_hidden(projection)
     extents = part.values.bounding_box.extents_mm()
     shown: dict[str, str] = {name: shown_dimension(extents[name]) for name in OVERALL}

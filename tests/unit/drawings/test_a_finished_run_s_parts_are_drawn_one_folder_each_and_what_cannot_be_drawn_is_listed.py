@@ -19,14 +19,21 @@ import os
 from pathlib import Path
 
 import pytest
-from drawing_helpers import FIXTURE, PLATE_HASH
+from drawing_helpers import LAYOUT_2, PLATE_HASH
 from run_helpers import MODULE, FixtureRun, merged, planned, tree_digests
 
 from physgate.build.drawings.check import EXIT_FAILS, EXIT_PASSES, EXIT_REFUSED
 from physgate.build.drawings.run import driven
 from physgate.cli import main
 
-FILES = ["plate.drawing.json", "plate.projection.json", "plate.result.json", "plate.svg"]
+FILES = [
+    "plate.drawing.json",
+    "plate.features.json",
+    "plate.pmi.step",
+    "plate.projection.json",
+    "plate.result.json",
+    "plate.svg",
+]
 OTHER_HASH = "sha256:" + "2" * 64
 
 
@@ -60,7 +67,7 @@ def test_the_part_s_drawing_is_made_whole_in_a_folder_named_for_the_part(
     assert sorted(p.name for p in folder.iterdir()) == FILES
     assert sorted(p.name for p in run.drawings.iterdir()) == ["drawings.json", "plate"]
     # The drawing is the one ``drawing make`` composes from that projection.
-    assert (folder / "plate.svg").read_bytes() == (FIXTURE / "plate.svg").read_bytes()
+    assert (folder / "plate.svg").read_bytes() == (LAYOUT_2 / "plate.svg").read_bytes()
     # The part's record beside it is the module's, byte for byte.
     assert (folder / "plate.result.json").read_bytes() == (
         run.module / "plate.result.json"
@@ -83,13 +90,17 @@ def test_the_index_names_the_record_s_bytes_the_part_s_record_and_every_check(
     assert made["geometry_hash"] == PLATE_HASH
     assert made["record"]["sha256"] == run.record_sha256()
     assert made["part_record"]["file"] == f"{MODULE}/plate.result.json"
-    assert made["fits_declared"] is None
+    assert made["fits_declared"]["file"] == f"{MODULE}/plate.fits.json"
     assert [(c["check"], c["verdict"]) for c in made["checks"]] == [
         ("part", "passes"),
         ("file", "passes"),
         ("views", "passes"),
         ("title block", "passes"),
         ("dimensions", "passes"),
+        ("datum", "passes"),
+        ("holes", "passes"),
+        ("fits", "passes"),
+        ("pmi", "passes"),
     ]
     assert index["not_drawn"] == [] and index["superseded"] == []
     # No path of the machine and no time: made twice, the index's bytes are the same.
@@ -117,12 +128,33 @@ def test_the_index_says_plainly_what_this_version_could_not_put_on_the_drawing(
 def test_a_part_s_declared_fits_file_is_named_in_the_index_by_its_bytes(
     run: FixtureRun, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (run.module / "plate.fits.json").write_text('{"holes": []}\n', encoding="utf-8")
     assert main(run.argv()) == EXIT_PASSES
     capsys.readouterr()
     declared = run.index()["drawings"][0]["fits_declared"]
     assert declared["file"] == f"{MODULE}/plate.fits.json"
-    assert declared["size"] == {"value": 14, "unit": "byte"}
+    assert declared["size"] == {"value": 27, "unit": "byte"}
+
+
+def test_a_part_whose_role_declared_nothing_of_its_holes_is_still_drawn_and_its_fits_line_fails(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (run.module / "plate.fits.json").unlink()
+    assert main(run.argv()) == EXIT_FAILS
+    capsys.readouterr()
+    [made] = run.index()["drawings"]
+    assert made["fits_declared"] is None
+    assert {c["check"]: c["verdict"] for c in made["checks"]} == {
+        "part": "passes",
+        "file": "passes",
+        "views": "passes",
+        "title block": "passes",
+        "dimensions": "passes",
+        "datum": "passes",
+        "holes": "passes",
+        "fits": "fails",
+        "pmi": "passes",
+    }
+    assert (run.drawings / "plate" / "plate.svg").is_file()
 
 
 def test_making_the_drawings_writes_nothing_of_the_run_but_its_drawings_folder(

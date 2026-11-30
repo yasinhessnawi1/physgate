@@ -70,6 +70,8 @@ def hole(number: int, size: float, tag: str | None, at: float | None = None) -> 
             "v": {"value": 4.0, "unit": "mm"},
         },
         "axis": {"value": [0.0, 0.0, 1.0], "unit": "1"},
+        "depth": {"value": 3.0, "unit": "mm"},
+        "kind": "through",
         "tag": tag,
         "fit": None if tag is None else fit_of(size, tag),
         "position_tolerance": None,
@@ -78,6 +80,12 @@ def hole(number: int, size: float, tag: str | None, at: float | None = None) -> 
 
 def as_layout_2(record: dict[str, Any]) -> None:
     record["schema"] = 2
+    # The fits line reads no features file: the entry is filled as a record's must be.
+    record["files"]["features"] = {
+        "file": "plate.features.json",
+        "size": {"value": 1, "unit": "byte"},
+        "sha256": "0" * 64,
+    }
     record["datum"] = DATUM
     record["pmi"] = None
     record["holes"] = [hole(i, size, tag) for i, (size, tag) in enumerate(HOLES, start=1)]

@@ -161,7 +161,8 @@ def kernel_said() -> str:
     """
     return "\n".join(
         (
-            projection_said(),
+            "PROJECTION "
+            + (LAYOUT_2 / "plate.projection.json").read_text(encoding="utf-8").strip(),
             "FEATURES " + (LAYOUT_2 / "plate.features.json").read_text(encoding="utf-8").strip(),
             "PMI " + (LAYOUT_2 / "plate.pmi.said.json").read_text(encoding="utf-8").strip(),
         )
