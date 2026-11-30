@@ -211,7 +211,7 @@ def test_a_set_s_folder_in_or_beside_a_run_s_folder_is_refused_and_not_made(
         ran = run_command(tmp_path, monkeypatch, capsys, stream(FIRST), out=out)
         assert "the set's folder lies" in _refused(ran), out
         assert "under no run root" in ran.error["error"] and not out.exists()
-    # Through a link too: the folder is judged as typed and as it resolves.
+    # Through a link above it too: the disk follows it when the folder's ancestors are asked.
     (tmp_path / "plain").mkdir()
     (tmp_path / "plain" / "linked").symlink_to(root)
     linked = run_command(

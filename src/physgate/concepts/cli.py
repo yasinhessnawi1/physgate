@@ -368,10 +368,11 @@ def _propose(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
     folder = Path(os.path.abspath(args.out))
     if _SET_ID.fullmatch(folder.name) is None:
         return _fail("the set's folder is named as a run is: letters, digits, _ and -, 64 at most")
-    for place in dict.fromkeys((str(folder), os.path.realpath(folder))):
-        beside = run_refusal(place, "the set's folder")
-        if beside is not None:
-            return _fail(beside + "; a set is made in a folder of its own, under no run root")
+    # A link above the folder is followed by the disk itself when its ancestors are asked, and
+    # a link at the folder's own name is refused when the folder is opened.
+    beside = run_refusal(str(folder), "the set's folder")
+    if beside is not None:
+        return _fail(beside + "; a set is made in a folder of its own, under no run root")
     try:
         left = sweep(folder.parent)
     except OSError as exc:
