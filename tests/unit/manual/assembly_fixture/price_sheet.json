@@ -53,6 +53,12 @@
           "kind": "example"
         },
         "value": "ENC-12"
+      },
+      "region": {
+        "source": {
+          "kind": "example"
+        },
+        "value": "norway"
       }
     }
   ],
