@@ -11,7 +11,8 @@ The order is fixed, and each step refuses before the next begins:
    and a unit of the recorded unit's kind, and changes it;
 5. **the base case:** the model, run on the record's unchanged inputs, reproduces every
    recorded sample within the tolerance. This is what makes the model the record's own, so it
-   is checked on every run and never taken on trust;
+   is checked on every run and never taken on trust. A recorded trace with no non-zero sample
+   is refused here too: every model reproduces no response, so it identifies none;
 6. the model is run on the changed inputs, and the what-if record is made.
 
 Nothing is written here: the caller writes the record's bytes where a what-if may go.
@@ -22,12 +23,14 @@ with. This module holds the file to the digest it is given; it does not read a r
 
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 from pydantic import ValidationError
 
@@ -46,7 +49,7 @@ from physgate.whatif.exceptions import (
     NOT_THE_UNIT,
     WhatIfRefusedError,
 )
-from physgate.whatif.models import TOLERANCE, Model, code_digest, model_of, refusal_text
+from physgate.whatif.models import TOLERANCE, Model, model_of, refusal_text
 from physgate.whatif.record import (
     FORMAT,
     LABEL,
@@ -64,6 +67,28 @@ _SETTING = re.compile(
 )
 _INTEGER = re.compile(r"^[+-]?[0-9]{1,18}$")
 _DECIMAL = re.compile(r"^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]{1,3})?$")
+
+
+#: The source files of this package that can change a what-if's numbers or its bytes: the
+#: models and their solver, the record's shape and rendering, and this module's rules (the
+#: base case, the changes). Not among them: the command and the place rule, which change
+#: where a what-if goes and never what it holds, and the unit registry, which the project's
+#: lock file pins.
+CODE_FILES: Final = ("models.py", "record.py", "runner.py")
+
+
+def code_digest() -> str:
+    """One sha256 over :data:`CODE_FILES`: each file's name, then its bytes, in that order.
+
+    A line ending of carriage return and line feed is hashed as a line feed, so a checkout
+    that rewrites line endings gives the same digest and the same what-if bytes.
+    """
+    digest = hashlib.sha256()
+    for name in CODE_FILES:
+        data = (Path(__file__).parent / name).read_bytes().replace(b"\r\n", b"\n")
+        digest.update(f"{name}\0{len(data)}\0".encode())
+        digest.update(data)
+    return digest.hexdigest()
 
 
 @dataclass(frozen=True)
@@ -113,12 +138,14 @@ def read_source(path: Path, sha256: str) -> tuple[Source, Record]:
         raise WhatIfRefusedError(NOT_THE_SEALED_BYTES, msg)
     # The directory may be spelt through a link (a temporary directory is on macOS); the
     # file's own name may not be, and the checked read refuses it when it is.
-    spelt = Path(os.path.realpath(Path(path).parent)) / Path(path).name
     try:
+        spelt = Path(os.path.realpath(Path(path).parent)) / Path(path).name
         length = os.lstat(spelt).st_size
-    except OSError as exc:
-        msg = f"the record cannot be read: {exc.strerror}"
-        raise WhatIfRefusedError(NOT_THE_SEALED_BYTES, msg, name=spelt.name) from None
+    except (OSError, ValueError) as exc:
+        # A ValueError is a path no file can have: a NUL in it, or text that is not encodable.
+        why = exc.strerror if isinstance(exc, OSError) else "its path is not one a file can have"
+        msg = f"the record cannot be read: {why}"
+        raise WhatIfRefusedError(NOT_THE_SEALED_BYTES, msg) from None
     try:
         data = read_sealed_bytes(spelt, Seal(sha256=sha256, length=length))
     except RecordTamperedError as exc:
@@ -129,13 +156,20 @@ def read_source(path: Path, sha256: str) -> tuple[Source, Record]:
         record = parse_record(data)
     except RecordRefusedError as exc:
         raise WhatIfRefusedError(NOT_A_RECORD, str(exc), name=spelt.name) from None
-    source = Source(
-        name=spelt.name,
-        record=record.id,
-        title=record.title,
-        size=Size(value=len(data), unit="byte"),
-        sha256=sha256,
-    )
+    try:
+        source = Source(
+            name=spelt.name,
+            record=record.id,
+            title=record.title,
+            size=Size(value=len(data), unit="byte"),
+            sha256=sha256,
+        )
+    except ValidationError:
+        msg = (
+            "the record's file name is not one a what-if can name it by: it holds a backslash "
+            "or a control character, or is longer than 255 characters"
+        )
+        raise WhatIfRefusedError(NOT_THE_SEALED_BYTES, msg) from None
     return source, record
 
 
@@ -185,6 +219,16 @@ def _base_case(
     """How far the model lies from each recorded trace; refused where it is past the tolerance."""
     cases = []
     for trace, values in zip(record.traces, computed, strict=True):
+        if not any(trace.values):
+            # A model of any coefficients gives no response to no excitation, so a trace of
+            # zeros is reproduced by all of them and shows none of them to be the record's.
+            msg = (
+                f"the recorded trace {trace.name!r} shows no response (every sample is zero), "
+                "so nothing shows that the model is this record's, and nothing is run"
+            )
+            raise WhatIfRefusedError(
+                BASE_CASE_NOT_REPRODUCED, msg, record=record.id, trace=trace.name
+            )
         scale = max(max(abs(v) for v in trace.values), max(abs(v) for v in values))
         largest = max(abs(a - b) for a, b in zip(trace.values, values, strict=True))
         if largest > TOLERANCE * scale:
@@ -227,6 +271,7 @@ def run_what_if(path: Path, sha256: str, requested: Sequence[Requested]) -> What
         model=ModelIdentity(
             name=model.name,
             solver=model.solver,
+            code_files=CODE_FILES,
             code_sha256=code_digest(),
             settings=model.settings(),
         ),

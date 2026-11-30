@@ -19,9 +19,13 @@ from typing import Any
 import pytest
 import what_if_rig as rig
 
-import physgate.whatif.models as models_module
+import physgate.whatif
+import physgate.whatif.runner as runner_module
 from physgate.whatif import cli
 from physgate.whatif.record import FORMAT, SUFFIX, parse_what_if
+from physgate.whatif.runner import CODE_FILES, Requested, code_digest, run_what_if
+
+PACKAGE = Path(physgate.whatif.__file__).parent
 
 SETTINGS = ["--set", "denominator_s2=1.0", "--set", "step=2500[mN]"]
 
@@ -177,7 +181,8 @@ def test_the_record_names_its_source_its_changes_and_the_code_that_ran(tmp_path:
     assert told["model"] == {
         "name": "transfer_function_step.v1",
         "solver": "rk4_fixed_substeps.v1",
-        "code_sha256": hashlib.sha256(Path(models_module.__file__).read_bytes()).hexdigest(),
+        "code_files": ["models.py", "record.py", "runner.py"],
+        "code_sha256": _digest_of(["models.py", "record.py", "runner.py"]),
         "settings": {"substep_bound": {"value": 0.02, "unit": "dimensionless"}},
     }
     assert told["axis"] == "time"
@@ -186,3 +191,56 @@ def test_the_record_names_its_source_its_changes_and_the_code_that_ran(tmp_path:
     expected = [1.25 * rig.spring_displacement_mm(t, mass=1.0) for t in made.x.values]
     for found, wanted in zip(made.traces[0].values, expected, strict=True):
         assert found == pytest.approx(wanted, abs=1e-6)
+
+
+def _digest_of(names: list[str]) -> str:
+    """The digest the record states, made here from the files: name, length, bytes, in order."""
+    digest = hashlib.sha256()
+    for name in names:
+        data = (PACKAGE / name).read_bytes()
+        assert b"\r\n" not in data
+        digest.update(f"{name}\0{len(data)}\0".encode())
+        digest.update(data)
+    return digest.hexdigest()
+
+
+def test_the_code_digest_covers_every_file_that_can_change_a_result_and_names_them() -> None:
+    assert CODE_FILES == ("models.py", "record.py", "runner.py")
+    assert code_digest() == _digest_of(list(CODE_FILES))
+    # Each file takes part, and so does the order: one file fewer is another digest.
+    for name in CODE_FILES:
+        assert code_digest() != _digest_of([n for n in CODE_FILES if n != name])
+    assert code_digest() != _digest_of(list(reversed(CODE_FILES)))
+    # Every file of the package is either hashed or one that cannot change what a what-if holds.
+    others = sorted(p.name for p in PACKAGE.glob("*.py") if p.name not in CODE_FILES)
+    assert others == ["__init__.py", "__main__.py", "cli.py", "exceptions.py", "place.py"]
+
+
+def test_a_checkout_with_other_line_endings_gives_the_same_code_digest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in CODE_FILES:
+        data = (PACKAGE / name).read_bytes()
+        (tmp_path / name).write_bytes(data.replace(b"\n", b"\r\n"))
+    plain = code_digest()
+    monkeypatch.setattr(runner_module, "__file__", str(tmp_path / "runner.py"))
+    assert code_digest() == plain
+    (tmp_path / "models.py").write_bytes((PACKAGE / "models.py").read_bytes() + b"# changed\n")
+    assert code_digest() != plain
+
+
+def test_changes_given_in_any_order_are_recorded_in_the_order_of_their_names(
+    tmp_path: Path,
+) -> None:
+    path, digest = rig.recorded(tmp_path, rig.spring_script(), "spring_step")
+    asked = [
+        Requested("step", 3.0),
+        Requested("denominator_s2", 1.0),
+        Requested("denominator_s0", 25.0),
+    ]
+    try:
+        made = run_what_if(path, digest, asked)
+    except Exception as exc:  # noqa: BLE001 - any error here is the row's failure, by assertion
+        raise AssertionError(f"changes given out of order made no what-if: {exc!r}") from None
+    assert [change.name for change in made.changed] == ["denominator_s0", "denominator_s2", "step"]
+    assert made == run_what_if(path, digest, list(reversed(asked)))

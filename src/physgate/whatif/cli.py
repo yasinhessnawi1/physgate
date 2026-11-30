@@ -1,7 +1,8 @@
-"""``python -m physgate.whatif run``: one what-if from one sealed simulation record.
+"""``python -m physgate.whatif run``: one what-if from one simulation record.
 
 ``run RECORD --sha256 HEX --set NAME=VALUE[UNIT] ... --out DIR`` reads the series record
-``RECORD``, held to the digest the run's log seals it with, changes the named parameters, runs
+``RECORD``, held to the digest given (the file's bytes against that digest and nothing more:
+the run's log is not read), changes the named parameters, runs
 the record's own model again by code and writes one file into ``DIR``:
 ``<record id>.<16 hex of the content's digest>.whatif.json``. The unit of a change is the
 recorded one when none is given; a unit in brackets is of the recorded unit's kind. The same
@@ -45,13 +46,18 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m physgate.whatif", description=DESCRIPTION)
     actions = parser.add_subparsers(dest="action", required=True)
     run = actions.add_parser(
-        "run", help="one what-if from one sealed record", description=DESCRIPTION
+        "run", help="one what-if from one series record", description=DESCRIPTION
     )
-    run.add_argument("record", type=Path, help="the sealed series record, <record id>.json")
+    run.add_argument("record", type=Path, help="the series record's file, <record id>.json")
     run.add_argument(
         "--sha256",
         required=True,
-        help="the digest the record's session sealed it with; the file is held to it",
+        help=(
+            "a sha256 for the record file, 64 lower-case hexadecimal digits. What is checked: "
+            "that the file's bytes have this digest. Nothing else is: the run's log is not "
+            "read, so whether this is the digest a session sealed the record with is for the "
+            "caller to know"
+        ),
     )
     run.add_argument(
         "--set",

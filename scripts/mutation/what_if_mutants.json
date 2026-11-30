@@ -332,5 +332,82 @@
    "tests/unit/whatif/what_if_rig.py"
   ],
   "data": []
+ },
+ {
+  "name": "a_record_that_shows_no_response_run",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "        if not any(trace.values):\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_is_run_only_where_the_model_reproduces_the_recorded_series.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_time_past_the_bound_admitted",
+  "file": "src/physgate/whatif/models.py",
+  "old": "        if any(not math.isfinite(t) or abs(t) > MAX_TIME for t in times):\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "steps_that_cannot_be_counted_admitted",
+  "file": "src/physgate/whatif/models.py",
+  "old": "    if any(not math.isfinite(steps) or steps <= 0 for steps in wanted):\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_file_name_a_what_if_cannot_carry_left_as_an_error",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "    except ValidationError:\n        msg = (\n            \"the record's file name",
+  "new": "    except ZeroDivisionError:\n        msg = (\n            \"the record's file name",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_path_no_file_has_left_as_an_error",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "    except (OSError, ValueError) as exc:\n",
+  "new": "    except OSError as exc:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "an_out_no_directory_has_left_as_an_error",
+  "file": "src/physgate/whatif/place.py",
+  "old": "    if not nameable:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_refuses_what_it_cannot_run_again_exactly.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_code_digest_over_the_models_alone",
+  "file": "src/physgate/whatif/runner.py",
+  "old": "CODE_FILES: Final = (\"models.py\", \"record.py\", \"runner.py\")\n",
+  "new": "CODE_FILES: Final = (\"models.py\",)\n",
+  "tests": [
+   "tests/unit/whatif/test_the_same_what_if_twice_is_the_same_bytes_and_every_number_has_its_unit.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": []
  }
 ]

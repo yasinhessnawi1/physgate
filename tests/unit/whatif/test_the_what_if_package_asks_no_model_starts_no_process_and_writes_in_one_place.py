@@ -8,8 +8,16 @@ where a what-if may go creates, replaces or removes a file.
 **What the import rows hold and what they do not.** They hold what the package's own files
 import. Importing the seal's shape and the series reader loads the orchestrator package as a
 whole, and with it the standard library's process and network modules, which this package never
-calls. So one more row holds the whole process: with the command loaded in a fresh interpreter,
-no model client's module is loaded at all.
+calls. So two more rows hold everything behind those imports. One reads the import graph off
+the source, from this package's files through every module of the harness that loading them
+loads, and fails when that graph holds a model client's library or one of the harness's own
+modules that start a model's session or call one. The other loads the command in a fresh
+interpreter and holds what was really loaded to the same, and to lying within that graph.
+
+**Not held.** A module of the harness beyond this package that imports a launcher inside one of
+its functions (the orchestrator's repair module does) is not followed, since nothing is loaded
+until that function is called; this package calls of the harness only the series reader's
+checked read, the series parser and the unit registry.
 """
 
 from __future__ import annotations
@@ -152,22 +160,153 @@ def test_no_module_imports_or_runs_code_named_at_run_time() -> None:
         assert not [name for name in _imports(path) if name.split(".")[0] == "importlib"]
 
 
-def test_a_process_that_loads_the_command_loads_no_model_client() -> None:
+SOURCE = ROOT.parent.parent
+#: A model client's library, should the harness ever take one.
+CLIENTS = ("anthropic", "openai", "claude_agent_sdk", "litellm", "google", "mistralai", "cohere")
+#: The harness's own modules that start a model's session or call one.
+LAUNCHERS = (
+    "physgate.orchestrator.dispatch",
+    "physgate.orchestrator.decompose",
+    "physgate.orchestrator.processes",
+    "physgate.reviewers.claude",
+)
+
+
+def _file_of(module: str) -> Path | None:
+    """The source file of a module of the harness, or None when it names none."""
+    base = SOURCE.joinpath(*module.split("."))
+    for candidate in (base.with_suffix(".py"), base / "__init__.py"):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _at_load(node: ast.AST) -> list[ast.stmt]:
+    """The import statements under ``node`` that run when its module is loaded.
+
+    A function's body runs when it is called, and a block under ``if TYPE_CHECKING:`` never
+    runs, so neither is entered. Everything else is: a class body, a ``try``, a plain ``if``.
+    """
+    found: list[ast.stmt] = []
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.Import | ast.ImportFrom):
+            found.append(child)
+        elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+            continue
+        elif isinstance(child, ast.If) and "TYPE_CHECKING" in ast.unparse(child.test):
+            found += _at_load(ast.Module(body=child.orelse, type_ignores=[]))
+        else:
+            found += _at_load(child)
+    return found
+
+
+def _named_by(path: Path, module: str) -> list[str]:
+    """Every module ``path`` imports as it is loaded, relative imports resolved."""
+    package = module if path.name == "__init__.py" else module.rpartition(".")[0]
+    found: list[str] = []
+    for node in _at_load(_tree(path)):
+        if isinstance(node, ast.Import):
+            found += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                above = package.split(".")
+                up = above[: len(above) - (node.level - 1)]
+                base = ".".join([*up, base] if base else up)
+            found.append(base)
+            found += [f"{base}.{alias.name}" for alias in node.names]
+    return found
+
+
+def _import_graph(start: list[str]) -> tuple[set[str], set[str]]:
+    """What importing ``start`` loads, read off the source: harness modules, other names.
+
+    Every import that runs when a module is loaded counts, and importing a module loads each
+    package above it. An import inside a function is not followed: it runs only if that
+    function is called. This package's own files are held more tightly, by every import
+    anywhere in them (the rows above), so no function here can bring a model in later.
+    """
+    harness: set[str] = set()
+    other: set[str] = set()
+    waiting = list(start)
+    while waiting:
+        module = waiting.pop()
+        parts = module.split(".")
+        if parts[0] != "physgate":
+            other.add(parts[0])
+            continue
+        for length in range(1, len(parts) + 1):
+            name = ".".join(parts[:length])
+            path = _file_of(name)
+            if path is None or name in harness:
+                continue
+            harness.add(name)
+            waiting += _named_by(path, name)
+    return harness, other
+
+
+def _own_modules() -> list[str]:
+    return sorted(
+        "physgate.whatif" if p.stem == "__init__" else f"physgate.whatif.{p.stem}"
+        for p in ROOT.glob("*.py")
+    )
+
+
+def test_nothing_the_package_imports_however_far_reaches_a_model() -> None:
+    harness, other = _import_graph(_own_modules())
+    assert set(_own_modules()) <= harness
+    assert "physgate.series.reader" in harness
+    assert "physgate.orchestrator.trajectory" in harness
+    assert sorted(harness & set(LAUNCHERS)) == []
+    assert sorted(other & set(CLIENTS)) == []
+    assert sorted(name for name in harness if name.startswith("physgate.evaluation")) == []
+
+
+def test_the_graph_finds_a_client_and_a_launcher_where_one_is_imported(tmp_path: Path) -> None:
+    # From the module that starts a session, the walk does reach the launchers.
+    harness, _ = _import_graph(["physgate.orchestrator.dispatch"])
+    assert "physgate.orchestrator.dispatch" in harness
+    assert "physgate.orchestrator.processes" in harness
+    for launcher in LAUNCHERS:
+        assert _file_of(launcher) is not None, launcher
+    # An import of a client that runs at load is seen, guarded or not, in a class or a branch.
+    sample = tmp_path / "sample.py"
+    sample.write_text(
+        "from typing import TYPE_CHECKING\ntry:\n    import anthropic\nexcept ImportError:\n"
+        "    anthropic = None\nif TYPE_CHECKING:\n    import openai\nelse:\n"
+        "    from ..reviewers import claude\nclass Holder:\n    from . import dispatch\n"
+        "def later():\n    import cohere\n",
+        encoding="utf-8",
+    )
+    named = _named_by(sample, "physgate.orchestrator.sample")
+    assert "anthropic" in named
+    assert "physgate.orchestrator.dispatch" in named
+    assert "physgate.reviewers.claude" in named
+    # What never runs at load is not followed; in this package's own files it is still held.
+    assert "openai" not in named
+    assert "cohere" not in named
+    assert "cohere" in _imports(sample)
+
+
+def test_a_process_that_loads_the_command_has_loaded_nothing_that_reaches_a_model() -> None:
     probe = (
         "import json, sys\n"
         "import physgate.whatif.cli, physgate.whatif.__main__\n"
-        "print(json.dumps(sorted({name.split('.')[0] for name in sys.modules})))\n"
+        "print(json.dumps(sorted(sys.modules)))\n"
     )
     done = subprocess.run(  # noqa: S603 - the test interpreter, on a probe written here
         [sys.executable, "-c", probe], capture_output=True, text=True, timeout=120, check=False
     )
     assert done.returncode == 0, done.stderr
     loaded = set(json.loads(done.stdout))
-    assert "physgate" in loaded
-    assert (
-        loaded & {"anthropic", "openai", "httpx", "requests", "aiohttp", "claude_agent_sdk"}
-        == set()
-    )
+    assert "physgate.whatif.runner" in loaded
+    assert sorted(loaded & set(LAUNCHERS)) == []
+    assert sorted(name for name in loaded if name.startswith("physgate.evaluation")) == []
+    assert sorted({name.split(".")[0] for name in loaded} & set(CLIENTS)) == []
+    # What a process loads lies within what the source's import graph says it can.
+    harness, _ = _import_graph(_own_modules())
+    outside = sorted(n for n in loaded if n.startswith("physgate.") and n not in harness)
+    assert outside == []
 
 
 def test_only_the_module_that_holds_the_place_rule_writes() -> None:

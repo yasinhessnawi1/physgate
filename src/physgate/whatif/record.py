@@ -5,8 +5,8 @@ series parser refuses it, and it carries a fixed :data:`LABEL` that this parser 
 for word. It names:
 
 - the source record, by the file's name, the record's id and title, its size and its sha256;
-- the model and the solver, by name, with the digest of the model's source and the solver's
-  settings;
+- the model and the solver, by name, with the solver's settings, and the source files of this
+  package that can change a result, by name, with one digest over them;
 - every changed parameter, with the value it had in the record and the value it was run with;
 - every input as the what-if ran it;
 - the base case: how far the model, run on the record's unchanged inputs, lay from the
@@ -83,6 +83,9 @@ class ModelIdentity(_Frozen):
 
     name: Versioned
     solver: Versioned
+    #: The package's source files that can change a result, by name, in the order hashed,
+    #: and the one digest over them (:func:`physgate.whatif.runner.code_digest`).
+    code_files: Annotated[tuple[FileName, ...], Field(min_length=1, max_length=16)]
     code_sha256: Sha256
     settings: Annotated[dict[Name, Input], Field(max_length=MAX_INPUTS)]
 

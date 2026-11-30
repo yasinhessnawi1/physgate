@@ -12,7 +12,9 @@ three orders of margin; a curve 3e-6 away is refused and one 3e-7 away is run.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 import what_if_rig as rig
@@ -119,9 +121,46 @@ def test_a_curve_is_held_to_the_tolerance_on_the_trace_s_scale(
 def test_one_sample_off_is_enough_to_refuse(tmp_path: Path) -> None:
     record = rig.lag_record()
     record["traces"][0]["values"][3] += 1e-4
-    import json
-
     path, digest = rig.seal(tmp_path, "lag_step.json", json.dumps(record).encode())
     with pytest.raises(WhatIfRefusedError) as refused:
         run_what_if(path, digest, [Requested("step", 2.0)])
     assert refused.value.kind == BASE_CASE_NOT_REPRODUCED
+
+
+@pytest.mark.parametrize(
+    ("silent", "changes"),
+    [
+        # No step, and a numerator of zero: the model gives zeros whatever its denominator is.
+        ({"step": {"value": 0.0, "unit": "V"}}, [Requested("step", 1.0)]),
+        (
+            {"step": {"value": 0.0, "unit": "V"}},
+            [Requested("step", 1.0), Requested("denominator_s1", 50.0)],
+        ),
+        ({"numerator_s0": {"value": 0, "unit": "dimensionless"}}, [Requested("numerator_s0", 1)]),
+    ],
+)
+@pytest.mark.parametrize("zero", [0.0, -0.0])
+def test_a_record_that_shows_no_response_is_refused_since_every_model_reproduces_it(
+    tmp_path: Path, silent: dict[str, Any], changes: list[Requested], zero: float
+) -> None:
+    record = rig.lag_record()
+    record["inputs"].update(silent)
+    record["traces"][0]["values"] = [zero] * len(rig.LAG_TIMES)
+    path, digest = rig.seal(tmp_path, "lag_step.json", json.dumps(record).encode())
+    refused = None
+    try:
+        run_what_if(path, digest, changes)
+    except WhatIfRefusedError as exc:
+        refused = exc
+    assert refused is not None, "a what-if was made of a record that shows no response"
+    assert refused.kind == BASE_CASE_NOT_REPRODUCED
+    assert "the recorded trace 'voltage' shows no response" in str(refused)
+
+
+def test_one_sample_that_is_not_zero_is_a_response_to_be_reproduced(tmp_path: Path) -> None:
+    record = rig.lag_record()
+    record["inputs"]["step"] = {"value": 1e-9, "unit": "V"}
+    record["traces"][0]["values"] = [1e-9 * v for v in rig.lag_record()["traces"][0]["values"]]
+    path, digest = rig.seal(tmp_path, "lag_step.json", json.dumps(record).encode())
+    made = run_what_if(path, digest, [Requested("step", 1.0)])
+    assert made.base_case[0].scale.value == pytest.approx(1e-9, rel=1e-3)

@@ -23,6 +23,7 @@ from physgate.whatif.exceptions import (
     NO_CODE_MODEL,
     NOT_A_CHANGE,
     NOT_A_PARAMETER,
+    NOT_A_PLACE_TO_WRITE,
     NOT_A_RECORD,
     NOT_THE_SEALED_BYTES,
     NOT_THE_UNIT,
@@ -309,6 +310,75 @@ def test_the_edges_of_the_domain_are_inside_it(tmp_path: Path) -> None:
     run_what_if(path, digest, [Requested("denominator_s1", 1, "ms")])
 
 
+def _axis(unit: str, *times: float) -> dict[str, Any]:
+    return {
+        "x": {"name": "time", "unit": unit, "values": list(times)},
+        "traces": [{"name": "voltage", "unit": "V", "values": [0.0, *([1.0] * (len(times) - 1))]}],
+    }
+
+
+@pytest.mark.parametrize(
+    ("axis", "said"),
+    [
+        (_axis("s", 0.0, 1e307), "every time on the axis is at most 1e+12 s"),
+        (_axis("h", 0.0, 1e305), "every time on the axis is at most 1e+12 s"),
+        (_axis("s", -1e308, 1e308), "every time on the axis is at most 1e+12 s"),
+        (_axis("h", 1e305, 2e305), "every time on the axis is at most 1e+12 s"),
+        (_axis("s", 0.0, 1.0000001e12), "every time on the axis is at most 1e+12 s"),
+        (_axis("ks", 0.0, 1.0000001e9), "every time on the axis is at most 1e+12 s"),
+        # Two times a double holds apart in yoctoseconds and not once in seconds.
+        (_axis("ys", 1e-300, 2e-300), "the steps between two recorded times cannot be counted"),
+        (_axis("s", 0.0, 1e12), "more than 2000000 solver steps"),
+    ],
+)
+def test_a_time_axis_the_solver_cannot_count_its_steps_over_is_refused_never_a_crash(
+    tmp_path: Path, axis: dict[str, Any], said: str
+) -> None:
+    path, digest = rig.sealed_lag(tmp_path, **axis)
+    refused = _refusal(path, digest, DOUBLED)
+    assert refused.kind == OUTSIDE_THE_DOMAIN
+    assert said in str(refused)
+
+
+def test_a_long_axis_with_a_slow_pole_is_run(tmp_path: Path) -> None:
+    # A lag of 1e12 s over a thousand seconds: 50 001 solver steps.
+    slow = _inputs(denominator_s1={"value": 1e12, "unit": "s"})
+    axis = _axis("s", 0.0, 1e3)
+    axis["traces"][0]["values"] = [0.0, 1e-9]
+    path, digest = rig.sealed_lag(tmp_path, **axis, inputs=slow)
+    made = run_what_if(path, digest, [DOUBLED])
+    assert made.traces[0].values[-1] == pytest.approx(2e-9, rel=1e-6)
+
+
+@pytest.mark.parametrize("name", ["lag\\step.json", "lag\tstep.json", "lag\nstep.json"])
+def test_a_record_file_whose_name_a_what_if_cannot_carry_is_refused_never_a_crash(
+    tmp_path: Path, name: str
+) -> None:
+    path, digest = rig.sealed_lag(tmp_path)
+    odd = path.with_name(name)
+    try:
+        odd.write_bytes(path.read_bytes())
+    except OSError:
+        pytest.skip("this file system does not take the name")
+    refused = _refusal(odd, digest, DOUBLED)
+    assert refused.kind == NOT_THE_SEALED_BYTES
+    assert "file name is not one a what-if can name it by" in str(refused)
+
+
+def test_a_record_file_with_a_space_or_a_dash_in_its_name_is_run(tmp_path: Path) -> None:
+    path, digest = rig.sealed_lag(tmp_path)
+    for name in ("lag step.json", "-lag.json"):
+        other = path.with_name(name)
+        other.write_bytes(path.read_bytes())
+        assert run_what_if(other, digest, [DOUBLED]).source.name == name
+
+
+@pytest.mark.parametrize("path", ["", ".", "record\0.json", "\ud800.json", "/dev/null"])
+def test_a_path_that_names_no_record_file_is_refused_never_a_crash(path: str) -> None:
+    refused = _refusal(Path(path), "0" * 64, DOUBLED)
+    assert refused.kind in (NOT_THE_SEALED_BYTES, NOT_A_RECORD)
+
+
 # --- the command -----------------------------------------------------------------------
 
 
@@ -350,3 +420,32 @@ def test_the_command_refuses_a_record_that_is_not_its_digest_s_and_writes_nothin
     assert code == cli.EXIT_REFUSED
     assert json.loads(capsys.readouterr().err)["kind"] == NOT_THE_SEALED_BYTES
     assert not out.exists() or list(out.iterdir()) == []
+
+
+@pytest.mark.parametrize("out", ["\0", "out\0side", "\ud800"])
+def test_the_command_refuses_an_out_that_no_directory_can_be_named_by(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], out: str
+) -> None:
+    path, digest = rig.sealed_lag(tmp_path)
+    try:
+        code = cli.main(["run", str(path), "--sha256", digest, "--set", "step=2", "--out", out])
+    except Exception as exc:  # noqa: BLE001 - an error out of the command is the row's failure
+        raise AssertionError(f"the command ended in an error, not a refusal: {exc!r}") from None
+    assert code == cli.EXIT_REFUSED
+    told = json.loads(capsys.readouterr().err)
+    assert told["kind"] == NOT_A_PLACE_TO_WRITE
+    assert "not a path a directory can have" in told["error"]
+
+
+def test_the_help_says_what_is_checked_of_the_digest_and_nothing_more(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["run", "--help"])
+    assert stopped.value.code == 0
+    said = " ".join(capsys.readouterr().out.split())
+    assert "What is checked: that the file's bytes have this digest." in said
+    assert "the run's log is not read" in said
+    assert "for the caller to know" in said
+    for claimed in ("sealed it with; the file", "held to the digest the run's log"):
+        assert claimed not in said

@@ -51,6 +51,15 @@ def require_place(out: Path, name: str | None = None) -> Path:
         WhatIfRefusedError: ``out`` is a link or not a directory, lies in a run, a run's
             worktree or a design-state store, or ``name`` there is a link or not a regular file.
     """
+    try:
+        nameable = b"\0" not in os.fsencode(out)
+    except ValueError:
+        nameable = False
+    if not nameable:
+        msg = (
+            "--out is not a path a directory can have: it holds a NUL or text that is not encodable"
+        )
+        raise WhatIfRefusedError(NOT_A_PLACE_TO_WRITE, msg)
     if out.is_symlink():
         raise _refused(f"--out {out} is a symbolic link: name the directory itself", out)
     if out.exists() and not out.is_dir():

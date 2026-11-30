@@ -24,9 +24,10 @@ refused by name.
 
 **Its domain.** Every coefficient, counted in those units, and the step at most
 :data:`MAX_MAGNITUDE` in size; the leading denominator coefficient at least :data:`MIN_LEADING`
-in size (zero is another system, of a lower order); no more than :data:`MAX_SUBSTEPS` solver
-steps over the recorded axis; a response that stays within :data:`MAX_RESPONSE`. An unstable
-system is inside the domain while its response stays there.
+in size (zero is another system, of a lower order); every time on the axis at most
+:data:`MAX_TIME` seconds in size, and strictly increasing once in seconds; no more than
+:data:`MAX_SUBSTEPS` solver steps over the recorded axis; a response that stays within
+:data:`MAX_RESPONSE`. An unstable system is inside the domain while its response stays there.
 
 **Its solver, ``rk4_fixed_substeps.v1``.** The system in controllable canonical form, divided
 through by the leading coefficient, integrated by the classical fourth-order Runge-Kutta
@@ -53,12 +54,10 @@ with. A record made by a coarser integration than that is refused, not matched l
 
 from __future__ import annotations
 
-import hashlib
 import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Final, Protocol
 
 from physgate.gate import units
@@ -82,6 +81,11 @@ MIN_LEADING: Final = 1e-12
 SUBSTEP_BOUND: Final = 0.02
 #: The most solver steps one run may take over the whole recorded axis.
 MAX_SUBSTEPS: Final = 2_000_000
+#: The largest size of a time on the axis, in seconds (some 31 700 years). The bound is on
+#: the axis because every later number is made from it: with the sizes above, a time within
+#: it times the bound on the poles stays a finite double, so the count of solver steps is a
+#: number and the run is then refused by :data:`MAX_SUBSTEPS`, never by an overflow.
+MAX_TIME: Final = 1e12
 #: The largest size a response may reach.
 MAX_RESPONSE: Final = 1e150
 
@@ -108,11 +112,6 @@ class Model(Protocol):
 
     def run(self, record: Record, inputs: Mapping[str, Input]) -> tuple[tuple[float, ...], ...]:
         """The traces of ``record``, in its units, computed from ``inputs`` on its x axis."""
-
-
-def code_digest() -> str:
-    """The sha256 of this module's source: the code every model and solver here is."""
-    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
 def refusal_text(exc: Exception) -> str:
@@ -265,6 +264,12 @@ class TransferFunctionStep:
         axis = record.x
         second = _brought(axis.name, 1, axis.unit, "a time", "s")
         times = tuple(t * second for t in axis.values)
+        if any(not math.isfinite(t) or abs(t) > MAX_TIME for t in times):
+            msg = (
+                f"every time on the axis is at most {MAX_TIME:g} s in size: past it the steps "
+                "between two times are no longer numbers the solver can count"
+            )
+            raise WhatIfRefusedError(OUTSIDE_THE_DOMAIN, msg, name=axis.name)
         alpha = tuple(a[k] / a[n] for k in range(n))
         beta = tuple((b[k] if k <= m else 0.0) / a[n] for k in range(n + 1))
         return _System(alpha=alpha, beta=beta, step=size, times=times)
@@ -304,7 +309,15 @@ def _step_response(system: _System) -> tuple[float, ...]:
         return value
 
     intervals = [later - earlier for earlier, later in zip(times, times[1:], strict=False)]
-    cuts_of = [max(1, math.ceil(interval * pole_bound / SUBSTEP_BOUND)) for interval in intervals]
+    wanted = [interval * pole_bound / SUBSTEP_BOUND for interval in intervals]
+    if any(not math.isfinite(steps) or steps <= 0 for steps in wanted):
+        # Two times a double cannot tell apart once in seconds, or a product past a double.
+        msg = (
+            "the steps between two recorded times cannot be counted: the times are not "
+            "strictly increasing in seconds, or the poles are too fast for the axis"
+        )
+        raise WhatIfRefusedError(OUTSIDE_THE_DOMAIN, msg)
+    cuts_of = [max(1, math.ceil(steps)) for steps in wanted]
     if sum(cuts_of) > MAX_SUBSTEPS:
         msg = (
             f"the run needs more than {MAX_SUBSTEPS} solver steps over the recorded axis "
