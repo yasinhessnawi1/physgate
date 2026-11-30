@@ -561,7 +561,7 @@ def read_back_problems(  # noqa: C901 - one rule after another, each a sentence
     ``read`` is what the script said it read back: each datum, tolerance and dimension with what
     its faces are (the datum, a hole by name, or nothing the drawing names). The kernel reads
     the one datum once for each tolerance that refers to it, so any number of datums is taken,
-    each of them the drawing's.
+    each of them the drawing's; where no hole has a position tolerance it reads none.
 
     Raises:
         PmiError: the script did not say what it read.
@@ -574,7 +574,10 @@ def read_back_problems(  # noqa: C901 - one rule after another, each a sentence
             f"part's {geometry_hash}"
         )
     datums = _listed(read, "datums")
-    if not datums or any(
+    # With no tolerance that refers to it, the kernel's reader reads the datum back not at
+    # all; the text scan still holds the file's one datum to the datum's face.
+    referred = any(hole.position_tolerance is not None for hole in holes)
+    if (referred and not datums) or any(
         d.get("letter") != datum.letter or d.get("about") != "datum" for d in datums
     ):
         problems.append(

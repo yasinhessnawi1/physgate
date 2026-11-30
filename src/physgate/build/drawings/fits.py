@@ -49,6 +49,7 @@ from pydantic import (
 )
 
 from physgate.build.drawings.position import Fastener, Given, given_for
+from physgate.build.drawings.position import recorded as tolerance_recorded
 from physgate.build.drawings.record import (
     MAX_RECORD_BYTES,
     Datum,
@@ -603,6 +604,42 @@ def tolerance_of_hole(table: FitTable, matches: Matches, hole: str) -> Given:
     if said is None:
         return given_for(None)
     return given_for(lookup(table, said.tag, said.diameter), said.fastener, said.position_tolerance)
+
+
+def fill_holes(
+    holes: tuple[Hole, ...], datum: Datum, declared: PartFits, loaded: LoadedTable
+) -> tuple[tuple[Hole, ...], RecordedFitTable | None]:
+    """The drawing's holes with what the role's declaration gives each, and the table to name.
+
+    A hole a declaration matches gets its tag, the table's fit for it (:func:`recorded_fit`) and
+    the position tolerance the rule gives (:func:`tolerance_of_hole`); a hole no declaration
+    matches is left with none of the three. The table is named only when a hole has a fit.
+
+    Raises:
+        HoleMatchError: a declaration matches no hole or more than one, or two match one hole.
+        SizeOutsideTableError: a declared diameter is in none of the table's ranges.
+        PositionToleranceError: a declaration cannot give its hole's position tolerance.
+    """
+    matches = match_holes(declared, holes, datum)
+    filled: list[Hole] = []
+    for hole in holes:
+        said = matches.get(hole.id)
+        if said is None:
+            filled.append(hole)
+            continue
+        found = lookup(loaded.table, said.tag, said.diameter)
+        given = given_for(found, said.fastener, said.position_tolerance)
+        filled.append(
+            hole.model_copy(
+                update={
+                    "tag": said.tag,
+                    "fit": recorded_fit(found),
+                    "position_tolerance": tolerance_recorded(given),
+                }
+            )
+        )
+    named = recorded_fit_table(loaded) if any(h.fit is not None for h in filled) else None
+    return tuple(filled), named
 
 
 def recorded_fit(fit: Fit) -> RecordedFit:

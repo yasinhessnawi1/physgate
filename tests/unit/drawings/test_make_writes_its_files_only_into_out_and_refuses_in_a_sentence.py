@@ -17,12 +17,18 @@ import json
 from pathlib import Path
 
 import pytest
-from drawing_helpers import FIXTURE, module_with_step, projection_said, stand_in_tree
+from drawing_helpers import (
+    LAYOUT_2,
+    LAYOUT_2_FILES,
+    kernel_said,
+    module_with_step,
+    stand_in_tree,
+)
 
 from physgate.build.drawings.check import EXIT_PASSES, EXIT_REFUSED
 from physgate.cli import main
 
-WRITTEN = ("plate.svg", "plate.drawing.json", "plate.projection.json")
+WRITTEN = LAYOUT_2_FILES
 VICTIM = b"a file outside --out, which make must never write\n"
 
 
@@ -31,7 +37,7 @@ def _part(root: Path) -> Path:
 
 
 def _make(root: Path, out: Path, said: str | None = None) -> int:
-    tree = stand_in_tree(root, projection_said() if said is None else said)
+    tree = stand_in_tree(root, kernel_said() if said is None else said)
     part = _part(root)
     return main(["drawing", "make", str(part), "--out", str(out), "--tool-environment", str(tree)])
 
@@ -52,13 +58,17 @@ def _names(folder: Path) -> list[str]:
 # --- what make writes -------------------------------------------------------------------------
 
 
-def test_make_writes_the_three_files_and_nothing_else_into_out(
+def test_make_writes_its_five_files_and_nothing_else_into_out(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     out = tmp_path / "drawings"
     assert _make(tmp_path, out) == EXIT_PASSES
     assert _names(out) == sorted(WRITTEN)
-    assert (out / "plate.svg").read_bytes() == (FIXTURE / "plate.svg").read_bytes()
+    # The sheet, the projection, the features and the STEP file are the bytes the real kernel's
+    # answers gave on a tool environment; the record differs only in the STEP file it names.
+    for name in WRITTEN:
+        if name != "plate.drawing.json":
+            assert (out / name).read_bytes() == (LAYOUT_2 / name).read_bytes(), name
     capsys.readouterr()
 
 
@@ -71,9 +81,9 @@ def test_make_replaces_the_files_a_drawing_made_before_left_and_leaves_nothing_e
         (out / name).write_text("an older drawing\n", encoding="utf-8")
     assert _make(tmp_path, out) == EXIT_PASSES
     assert _names(out) == sorted(WRITTEN)
-    assert (out / "plate.svg").read_bytes() == (FIXTURE / "plate.svg").read_bytes()
+    assert (out / "plate.svg").read_bytes() == (LAYOUT_2 / "plate.svg").read_bytes()
     assert (out / "plate.projection.json").read_bytes() == (
-        FIXTURE / "plate.projection.json"
+        LAYOUT_2 / "plate.projection.json"
     ).read_bytes()
     capsys.readouterr()
 

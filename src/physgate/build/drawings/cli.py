@@ -29,9 +29,11 @@ import json
 import os
 import secrets
 import sys
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from physgate.build.drawings import features, fits, pmi, position
 from physgate.build.drawings.check import (
     CHECKS,
     EXIT_FAILS,
@@ -43,12 +45,15 @@ from physgate.build.drawings.check import (
     check_drawing,
     exit_status,
 )
+from physgate.build.drawings.check_features import FeaturesError
+from physgate.build.drawings.check_fits import fits_file
 from physgate.build.drawings.kernel import (
     ENVIRONMENT_VARIABLE,
     KernelError,
     example_part,
     project,
 )
+from physgate.build.drawings.position import PositionToleranceError
 from physgate.build.drawings.record import (
     RecordError,
     entry_of,
@@ -56,11 +61,22 @@ from physgate.build.drawings.record import (
     parse_projection,
     render,
 )
-from physgate.build.drawings.sheet import LEFT_OUT, RULE, SHOWN, compose
+from physgate.build.drawings.sheet import (
+    COLUMNS,
+    LEFT_OUT,
+    LEFT_OUT_V2,
+    RULE,
+    SHOWN,
+    SHOWN_V2,
+    compose_v2,
+    hole_row,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from types import ModuleType
+
+    from physgate.build.drawings.record import Datum, FitTable, Hole
 
 #: The plate's lengths the example part may be given, in millimetres: room for its four holes,
 #: and one sheet at the scales tried.
@@ -74,20 +90,35 @@ EXTENSIONS: tuple[tuple[str, str, str], ...] = (
     ("release", "release", "a drawing's release; refuses while its module is not built"),
 )
 
+#: The example plate's declaration of its holes: none has a function a fit serves.
+NO_FUNCTION = '{"holes": [], "schema": 1}\n'
+
 DESCRIPTION = (
     "One drawing from one part, checked, and stale when the part changes. make: the standard "
     "views (front, top, side from the left, isometric) projected by the CAD kernel's own "
     "hidden-line projection, placed first-angle on one A3 sheet as SVG, with the overall "
     "dimensions and a title block that carries the part's name, the units, the scale and the "
-    "part's geometry hash; a record beside it, every number a value with its unit. check: the "
+    "part's geometry hash; datum A, the part's largest planar face, marked; each hole in a "
+    "table with its diameter, its position from the datum's corner, its depth, its ISO 286 fit "
+    "for the function the part's role declared in <part>.fits.json beside the part's record "
+    "(or the words no fit declared) and its position tolerance; a STEP AP242 file with that "
+    "manufacturing information on the model's faces; a record beside them, every number a "
+    "value with its unit. A part with a face that is neither a plane nor a whole cylinder, or "
+    "a hole not square to the datum, is refused whole. check: the "
     "drawing's hash against the part's current one (else STALE), every view present and drawn, "
-    f"every title block field present and as recorded, and {RULE}. A drawing is made again "
-    f"from the part, never patched. This is {SHOWN}; {LEFT_OUT}."
+    f"every title block field present and as recorded, and {RULE}; the datum and the holes "
+    "against the part's faces as read back, each fit against the fit table, each position "
+    "tolerance against its rule, and the STEP file against the record. A drawing is made again "
+    f"from the part, never patched. The fit table's values are {fits.EDITION_LIMIT}; "
+    f"{fits.LIMIT}. {position.LIMIT} This is {SHOWN_V2}; {LEFT_OUT_V2}. A drawing of the "
+    f"first layout, with the views and overall dimensions alone, is still checked: {LEFT_OUT}."
 )
 #: What check holds a drawing to, and what it does not: it redraws nothing.
 CHECK_HOLDS = (
-    "check reads four files (the drawing's record, the SVG and the projection beside it, and the "
-    "part's record) and runs nothing. It catches a part that changed (STALE), an SVG edited "
+    "check reads the drawing's record, the SVG, the projection, the features file and the STEP "
+    "file with manufacturing information beside it, the part's record and the role's "
+    "declaration of the holes beside that, and runs nothing. "
+    "It catches a part that changed (STALE), an SVG edited "
     "without its record, a missing view or title field, and a dimension that does not match the "
     "part; and it holds every field of the drawing's record to the SVG, the projection file or "
     "the part's record, except what is "
@@ -111,7 +142,8 @@ def add_parser(subparsers: Any) -> None:  # noqa: ANN401 - argparse's private su
         description=(
             "Write the chassis fixture's plate (60 by 3 mm, four 3.2 mm holes, its length as "
             "given) into MODULE: plate.result.json and exports/plate.step and .stl, by the tool "
-            "environment's geometry helper. Run it again with another length to change the "
+            "environment's geometry helper, and plate.fits.json, which declares no function "
+            "for its holes. Run it again with another length to change the "
             f"part. A fixture for showing the drawing, not a design. This is {SHOWN}."
         ),
     )
@@ -257,13 +289,36 @@ def _example(args: argparse.Namespace) -> int:
         return _refuse(str(exc))
     except OSError as exc:
         return _refuse(f"the part cannot be written into {args.module}: {exc.strerror or exc}")
+    try:
+        # The fixture's holes are given no function: its role's declaration says so, as a
+        # part's must, so the plate's drawing is whole.
+        fits_file(args.module / "plate.result.json", "plate").write_text(
+            NO_FUNCTION, encoding="utf-8", newline="\n"
+        )
+    except OSError as exc:
+        return _refuse(f"the part cannot be written into {args.module}: {exc.strerror or exc}")
     print(f"physgate drawing example-part: {SHOWN}.")
     print(f"part: plate, {args.length:g} by 60 by 3 mm, written into {args.module}")
     print(f"geometry hash: {geometry_hash}")
     return EXIT_PASSES
 
 
-def _make(args: argparse.Namespace) -> int:
+def _declared(
+    part_path: Path, name: str, datum: Datum, holes: tuple[Hole, ...]
+) -> tuple[tuple[Hole, ...], FitTable | None, bool]:
+    """The holes as the role declared them, the fit table to name, and whether it declared any.
+
+    With no ``<part>.fits.json`` beside the part's record the holes are left as the geometry
+    gives them: the drawing is still made, and its ``fits`` line fails, naming the absence.
+    """
+    path = fits_file(part_path, name)
+    if not path.is_symlink() and not path.exists():
+        return holes, None, False
+    filled, table = fits.fill_holes(holes, datum, fits.load_part_fits(path), fits.shipped_table())
+    return filled, table, True
+
+
+def _make(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal after another
     tree = _tree(args)
     if tree is None:
         return _refuse(f"name the tool environment: --tool-environment or {ENVIRONMENT_VARIABLE}")
@@ -272,7 +327,13 @@ def _make(args: argparse.Namespace) -> int:
     try:
         part = load_part(part_path)
         name = part.part
-        written = (f"{name}.projection.json", f"{name}.svg", f"{name}.drawing.json")
+        written = (
+            f"{name}.projection.json",
+            features.features_file(name),
+            pmi.file_name(name),
+            f"{name}.svg",
+            f"{name}.drawing.json",
+        )
         unwritable = _unwritable(out, written)
         if unwritable is not None:
             return _refuse(unwritable)
@@ -285,25 +346,66 @@ def _make(args: argparse.Namespace) -> int:
                 f"{held.sha256}, and the record names {step.sha256}"
             )
         projection = parse_projection(project(tree, step_path))
-        made = compose(projection, part, step)
+        found = features.measure(tree, step_path)
+        told = features.text(found).encode("utf-8")
+        datum, bare = features.datum_and_holes(found)
+        holes, table, declared = _declared(part_path, name, datum, bare)
+        with tempfile.TemporaryDirectory(prefix="physgate-drawing-") as scratch:
+            with_pmi = pmi.write_pmi(
+                tree,
+                step_path,
+                Path(scratch),
+                part=name,
+                geometry_hash=part.geometry_hash,
+                datum=datum,
+                holes=holes,
+            )
+            model = (Path(scratch) / with_pmi.file.file).read_bytes()
+        made = compose_v2(
+            projection,
+            part,
+            step,
+            features=entry_of(told, features.features_file(name)),
+            datum=datum,
+            holes=holes,
+            fit_table=table,
+            pmi=with_pmi,
+        )
     except OSError as exc:
         return _refuse(f"the part's STEP file cannot be read: {exc.strerror}")
-    except (RecordError, KernelError) as exc:
+    except (RecordError, KernelError, FeaturesError, fits.FitError, PositionToleranceError) as exc:
         return _refuse(str(exc))
+    except pmi.PmiError as exc:
+        return _refuse(f"no STEP file with manufacturing information can be written: {exc}")
+    files = (
+        made.projection.encode("utf-8"),
+        told,
+        model,
+        made.svg.encode("utf-8"),
+        render(made.record).encode("utf-8"),
+    )
     try:
-        _write(
-            out, dict(zip(written, (made.projection, made.svg, render(made.record)), strict=True))
-        )
+        _write(out, dict(zip(written, files, strict=True)))
     except OSError as exc:
         return _refuse(f"the drawing cannot be written into {out}: {exc.strerror or exc}")
     record = made.record
-    print(f"physgate drawing make: {SHOWN}.")
+    print(f"physgate drawing make: {SHOWN_V2}.")
     print(f"part: {name}, drawn from {step.file}")
     print(f"geometry hash: {record.geometry_hash}")
     print(f"views: {', '.join(v.name for v in record.views)}; scale {record.scale.shown_as}")
     print("overall: " + ", ".join(f"{q} {m.value:.1f} mm" for q, m in record.overall.items()))
+    print(f"datum {datum.letter}: the {datum.chosen_by}; holes: {len(holes)}")
+    for hole in holes:
+        row = hole_row(hole, table)
+        print("  " + "; ".join(row[column] for column, _head, _at in COLUMNS))
+    if holes and not declared:
+        print(
+            f"no {fits_file(part_path, name).name} is beside the part's record: no hole has a "
+            "declared function, a fit or a position tolerance, and the fits line of check fails"
+        )
+    print(f"STEP AP242 with manufacturing information: {out / with_pmi.file.file}")
     print(f"written: {out / (name + '.svg')}, {out / (name + '.drawing.json')}")
-    print(LEFT_OUT[0].upper() + LEFT_OUT[1:] + ".")
+    print(LEFT_OUT_V2[0].upper() + LEFT_OUT_V2[1:] + ".")
     return EXIT_PASSES
 
 
@@ -322,7 +424,7 @@ def _unwritable(out: Path, names: tuple[str, ...]) -> str | None:
     return None
 
 
-def _write(out: Path, files: dict[str, str]) -> None:
+def _write(out: Path, files: dict[str, bytes]) -> None:
     """Write each file under a temporary name of its own in ``out``, then rename it over its name.
 
     The temporary name is new (opened exclusively, never through a link), and a rename replaces
@@ -330,12 +432,12 @@ def _write(out: Path, files: dict[str, str]) -> None:
     """
     out.mkdir(parents=True, exist_ok=True)
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    for name, text in files.items():
+    for name, data in files.items():
         temporary = out / f".{name}.{secrets.token_hex(8)}.tmp"
         descriptor = os.open(temporary, flags, 0o666)
         try:
             with os.fdopen(descriptor, "wb") as handle:
-                handle.write(text.encode("utf-8"))
+                handle.write(data)
             os.replace(temporary, out / name)
         finally:
             temporary.unlink(missing_ok=True)
@@ -347,10 +449,11 @@ def _check(args: argparse.Namespace) -> int:
     except RecordError as exc:
         return _refuse(str(exc))
     status = exit_status(findings)
+    shown, left_out = _words(findings)
     if args.json:
         data = {
-            "shown": SHOWN,
-            "left_out": LEFT_OUT,
+            "shown": shown,
+            "left_out": left_out,
             "drawing": str(args.drawing),
             "part": str(args.part),
             "checks": [
@@ -371,15 +474,27 @@ SUMMARY = {
 }
 
 
+def _words(findings: tuple[Finding, ...]) -> tuple[str, str]:
+    """What is shown and what is left out, for the layout the findings are of.
+
+    A drawing with a datum line is of the layout that holds the datum, the holes, the fits and
+    the STEP file; the first layout's words would deny what such a drawing carries.
+    """
+    if any(finding.check == "datum" for finding in findings):
+        return SHOWN_V2, LEFT_OUT_V2
+    return SHOWN, LEFT_OUT
+
+
 def _table(drawing: Path, part: Path, findings: tuple[Finding, ...], status: int) -> str:
     width = max(len(name) for name in (*CHECKS, *(f.check for f in findings)))
+    shown, left_out = _words(findings)
     out = [
-        f"physgate drawing check: {SHOWN}.",
+        f"physgate drawing check: {shown}.",
         f"drawing: {drawing}",
         f"part's record (the part's current state): {part}",
         "",
     ]
     out += [f"{f.check.ljust(width)}  {f.verdict.upper().ljust(6)}  {f.message}" for f in findings]
     out += ["", f"{len(findings)} checks: {SUMMARY[status]}."]
-    out.append(LEFT_OUT[0].upper() + LEFT_OUT[1:] + ".")
+    out.append(left_out[0].upper() + left_out[1:] + ".")
     return "\n".join(out)

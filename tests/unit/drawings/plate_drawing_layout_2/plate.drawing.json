@@ -1,0 +1,433 @@
+{
+  "agreement_within": {
+    "unit": "mm",
+    "value": 0.05
+  },
+  "datum": {
+    "chosen_by": "largest planar face",
+    "corner": {
+      "unit": "mm",
+      "value": [
+        -55.0,
+        -30.0,
+        -1.5
+      ]
+    },
+    "face": {
+      "area": {
+        "unit": "mm**2",
+        "value": 6567.83
+      },
+      "centre": {
+        "unit": "mm",
+        "value": [
+          0.0,
+          0.0,
+          -1.5
+        ]
+      },
+      "normal": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          -1.0
+        ]
+      }
+    },
+    "letter": "A",
+    "tie_break": "of faces whose areas are equal to 0.001 mm**2, the one whose centre is lowest along z, then along y, then along x: of two equal faces the lower is the one the part rests on",
+    "u": {
+      "unit": "1",
+      "value": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    "v": {
+      "unit": "1",
+      "value": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    }
+  },
+  "drawn_from": {
+    "file": "exports/plate.step",
+    "sha256": "a1efdb7eb5c8baf9be70156d4e08c8bba5e10420e2539bcd682eeedbd24f5ac0",
+    "size": {
+      "unit": "byte",
+      "value": 29987
+    }
+  },
+  "files": {
+    "features": {
+      "file": "plate.features.json",
+      "sha256": "0f629394669fce33b87f5911ae69d2bb11dfeceee12a543385d8a00f0e027a83",
+      "size": {
+        "unit": "byte",
+        "value": 1440
+      }
+    },
+    "projection": {
+      "file": "plate.projection.json",
+      "sha256": "d83d9a724c06ba2ffd834cfb53b63023dc058889d8e544f53b11784ce2e7dc0f",
+      "size": {
+        "unit": "byte",
+        "value": 24489
+      }
+    },
+    "svg": {
+      "file": "plate.svg",
+      "sha256": "dce0835f8670e89821895cd418089bf135e5dced0af13163ed6c4688815a1f1b",
+      "size": {
+        "unit": "byte",
+        "value": 36963
+      }
+    }
+  },
+  "fit_table": null,
+  "generator": {
+    "name": "physgate drawing",
+    "version": "1"
+  },
+  "geometry_hash": "sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151",
+  "holes": [
+    {
+      "axis": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "depth": {
+        "unit": "mm",
+        "value": 3.0
+      },
+      "diameter": {
+        "unit": "mm",
+        "value": 3.2
+      },
+      "fit": null,
+      "id": "h1",
+      "kind": "through",
+      "position": {
+        "u": {
+          "unit": "mm",
+          "value": 6.0
+        },
+        "v": {
+          "unit": "mm",
+          "value": 6.0
+        }
+      },
+      "position_tolerance": null,
+      "tag": null
+    },
+    {
+      "axis": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "depth": {
+        "unit": "mm",
+        "value": 3.0
+      },
+      "diameter": {
+        "unit": "mm",
+        "value": 3.2
+      },
+      "fit": null,
+      "id": "h2",
+      "kind": "through",
+      "position": {
+        "u": {
+          "unit": "mm",
+          "value": 6.0
+        },
+        "v": {
+          "unit": "mm",
+          "value": 54.0
+        }
+      },
+      "position_tolerance": null,
+      "tag": null
+    },
+    {
+      "axis": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "depth": {
+        "unit": "mm",
+        "value": 3.0
+      },
+      "diameter": {
+        "unit": "mm",
+        "value": 3.2
+      },
+      "fit": null,
+      "id": "h3",
+      "kind": "through",
+      "position": {
+        "u": {
+          "unit": "mm",
+          "value": 104.0
+        },
+        "v": {
+          "unit": "mm",
+          "value": 6.0
+        }
+      },
+      "position_tolerance": null,
+      "tag": null
+    },
+    {
+      "axis": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "depth": {
+        "unit": "mm",
+        "value": 3.0
+      },
+      "diameter": {
+        "unit": "mm",
+        "value": 3.2
+      },
+      "fit": null,
+      "id": "h4",
+      "kind": "through",
+      "position": {
+        "u": {
+          "unit": "mm",
+          "value": 104.0
+        },
+        "v": {
+          "unit": "mm",
+          "value": 54.0
+        }
+      },
+      "position_tolerance": null,
+      "tag": null
+    }
+  ],
+  "kind": "drawing",
+  "left_out": "not in this drawing: any tolerance but the holes' fits and position tolerances, any datum but A, a general tolerance, surface texture, the manufacturing information drawn on the model, a PDF; a person's sign-off is in neither the drawing nor its record, and whether the drawing is released is the approval queue's to say; nothing here claims the drawing is fit to manufacture from",
+  "libraries": {
+    "build123d": "0.13.0",
+    "cadquery-ocp-novtk": "8.0.1.1.0"
+  },
+  "overall": {
+    "height_z": {
+      "unit": "mm",
+      "value": 3.0
+    },
+    "length_x": {
+      "unit": "mm",
+      "value": 110.0
+    },
+    "width_y": {
+      "unit": "mm",
+      "value": 60.0
+    }
+  },
+  "part": "plate",
+  "pmi": {
+    "entities": [
+      {
+        "about": "datum",
+        "entity": "DATUM"
+      },
+      {
+        "about": "datum",
+        "entity": "DATUM_FEATURE"
+      },
+      {
+        "about": "h1",
+        "entity": "DIMENSIONAL_SIZE"
+      },
+      {
+        "about": "h2",
+        "entity": "DIMENSIONAL_SIZE"
+      },
+      {
+        "about": "h3",
+        "entity": "DIMENSIONAL_SIZE"
+      },
+      {
+        "about": "h4",
+        "entity": "DIMENSIONAL_SIZE"
+      }
+    ],
+    "file": {
+      "file": "plate.pmi.step",
+      "sha256": "8fe36a2cb00e2f9fa2763816276586707a3b4f75f23c8222bd92de4832c14abd",
+      "size": {
+        "unit": "byte",
+        "value": 31828
+      }
+    },
+    "file_schema": "AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF {1 0 10303 442 1 1 4 }"
+  },
+  "projection_method": "first angle",
+  "rounding": "half up",
+  "scale": {
+    "shown_as": "1:1",
+    "unit": "1",
+    "value": 1.0
+  },
+  "schema": 2,
+  "sheet": {
+    "height": {
+      "unit": "mm",
+      "value": 297.0
+    },
+    "size": "A3 landscape",
+    "width": {
+      "unit": "mm",
+      "value": 420.0
+    }
+  },
+  "shown": "shown, not measured: one drawing composed by rule from the CAD kernel's own projection of one part and from the part's datum, holes, fits and position tolerances as its record holds them, checked by rules; not a drawing anyone has made a part from",
+  "shown_to": {
+    "unit": "mm",
+    "value": 0.1
+  },
+  "title_block": {
+    "drawn_from": "exports/plate.step",
+    "generator": "physgate drawing 1",
+    "geometry_hash": "sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151",
+    "part": "plate",
+    "projection": "first angle",
+    "scale": "1:1",
+    "units": "mm"
+  },
+  "units": "mm",
+  "views": [
+    {
+      "hidden_paths": {
+        "unit": "1",
+        "value": 8
+      },
+      "name": "front",
+      "up": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "viewed_from": {
+        "unit": "1",
+        "value": [
+          0.0,
+          -1.0,
+          0.0
+        ]
+      },
+      "visible_paths": {
+        "unit": "1",
+        "value": 4
+      }
+    },
+    {
+      "hidden_paths": {
+        "unit": "1",
+        "value": 0
+      },
+      "name": "top",
+      "up": {
+        "unit": "1",
+        "value": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      "viewed_from": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "visible_paths": {
+        "unit": "1",
+        "value": 8
+      }
+    },
+    {
+      "hidden_paths": {
+        "unit": "1",
+        "value": 8
+      },
+      "name": "side",
+      "up": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "viewed_from": {
+        "unit": "1",
+        "value": [
+          -1.0,
+          0.0,
+          0.0
+        ]
+      },
+      "visible_paths": {
+        "unit": "1",
+        "value": 4
+      }
+    },
+    {
+      "hidden_paths": {
+        "unit": "1",
+        "value": 23
+      },
+      "name": "isometric",
+      "up": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "viewed_from": {
+        "unit": "1",
+        "value": [
+          1.0,
+          -1.0,
+          1.0
+        ]
+      },
+      "visible_paths": {
+        "unit": "1",
+        "value": 21
+      }
+    }
+  ]
+}
