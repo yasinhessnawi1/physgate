@@ -17,6 +17,16 @@ a value with its unit:
   are rounded by, the scale, the files by name, size and sha256, and the generator's version.
   Every number in it is a value with its unit. No time, no absolute path, no machine: made twice
   from one part on one machine, its bytes are the same.
+
+The drawing's record has two layouts, told apart by its ``schema``, and :func:`load_drawing`
+reads either. Layout 1 (:class:`DrawingRecord`) is the views, the title block and the overall
+dimensions. Layout 2 (:class:`DrawingRecordV2`) holds every field of layout 1 and adds what
+ARCH-110 asks beside them: the ``datum`` (its letter, the face it is taken from and how that face
+was chosen), the ``holes`` (each one's diameter, its position from the datum's corner, its
+functional tag, its fit with the deviations, and its position tolerance), the ``fit_table`` the
+fits were read from (its source and sha256) and the ``pmi`` (the STEP file beside the record by
+name, size and sha256, and the entities a reader must find in it). Whether a person has signed a
+drawing off is not in either layout: signing would change the bytes the signature is of.
 """
 
 from __future__ import annotations
@@ -26,10 +36,21 @@ import json
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    model_validator,
+)
 
 #: The version of the drawing record's layout. A reader that meets another number does not guess.
 SCHEMA = 1
+#: The layout that adds the datum, the holes, the fit table and the PMI file.
+SCHEMA_V2 = 2
+#: How a drawing's one datum is chosen (ARCH-110).
+DATUM_RULE = "largest planar face"
 #: The generator's name and version, written into every record and every title block.
 GENERATOR = "physgate drawing"
 GENERATOR_VERSION = "1"
@@ -71,6 +92,19 @@ FileName = Annotated[
     StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$"),
 ]
 Text = Annotated[str, StringConstraints(min_length=1)]
+#: A hole's name on a drawing: ``h1``, ``h2`` and so on, in the order the holes are listed.
+HoleId = Annotated[str, StringConstraints(pattern=r"^h[1-9][0-9]{0,2}$")]
+#: What a hole is for, as the part's role declared it. The vocabulary is the fit lookup's, and
+#: the fits check holds a tag to it: here it is only held to be a name.
+FunctionalTag = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
+#: A fit's fundamental deviation by its letters: ``H``, ``js``.
+FitLetter = Annotated[str, StringConstraints(pattern=r"^[A-Za-z]{1,2}$")]
+#: A standard tolerance grade by its name, never as a bare number: ``IT7``.
+Grade = Annotated[str, StringConstraints(pattern=r"^IT(01|0|[1-9]|1[0-8])$")]
+#: An entity of a STEP file by its keyword: ``POSITION_TOLERANCE``.
+EntityName = Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]*$")]
+#: What a PMI entity is about: the drawing's datum, or one of its holes by its name.
+PmiSubject = Annotated[str, StringConstraints(pattern=r"^(datum|h[1-9][0-9]{0,2})$")]
 Finite = Annotated[float, Field(allow_inf_nan=False)]
 
 
@@ -243,10 +277,10 @@ class DrawingFiles(_Frozen):
     projection: FileEntry
 
 
-class DrawingRecord(_Frozen):
-    """The record written beside a drawing."""
+class DrawingBase(_Frozen):
+    """What every layout of a drawing's record holds: the views, the title block, the dimensions."""
 
-    schema_: Literal[1] = Field(alias="schema")
+    schema_: int = Field(alias="schema")
     kind: Literal["drawing"]
     shown: Text
     left_out: Text
@@ -267,6 +301,162 @@ class DrawingRecord(_Frozen):
     title_block: dict[str, Text]
     generator: Generator
     libraries: dict[Text, Text]
+
+
+class DrawingRecord(DrawingBase):
+    """The record written beside a drawing, layout 1."""
+
+    schema_: Literal[1] = Field(alias="schema")
+
+
+# --- layout 2: the datum, the holes, the fit table and the PMI file ----------------------------
+
+
+class Positive(_Frozen):
+    """A length that is more than nothing, in millimetres: a diameter, a tolerance."""
+
+    value: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    unit: Literal["mm"]
+
+
+class Micrometres(_Frozen):
+    """A deviation from a nominal size, signed, in micrometres, as a fit table gives it."""
+
+    value: Finite
+    unit: Literal["um"]
+
+
+class Area(_Frozen):
+    """A face's area."""
+
+    value: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    unit: Literal["mm**2"]
+
+
+class Position(_Frozen):
+    """A point in the part's axes, as it was built, in millimetres."""
+
+    value: tuple[Finite, Finite, Finite]
+    unit: Literal["mm"]
+
+
+class Face(_Frozen):
+    """A planar face of the part: its outward normal, its centre and its area."""
+
+    normal: Direction
+    centre: Position
+    area: Area
+
+
+class Datum(_Frozen):
+    """The drawing's datum: its letter, the face it is taken from and how that face was chosen."""
+
+    letter: Literal["A"]
+    chosen_by: Literal["largest planar face"]
+    #: How one face was taken among faces of equal area.
+    tie_break: Text
+    face: Face
+    #: The corner of the part's box on the datum's face that hole positions are measured from,
+    #: and the two directions in the face they are measured along.
+    corner: Position
+    u: Direction
+    v: Direction
+
+
+class HolePosition(_Frozen):
+    """Where a hole's axis meets the datum's face, from the datum's corner along ``u`` and ``v``."""
+
+    u: Millimetres
+    v: Millimetres
+
+
+class Fit(_Frozen):
+    """A hole's fit: its class by letter and grade, and the deviations a fit table gives for it."""
+
+    #: As a drawing writes it: ``H7``.
+    designation: Text
+    letter: FitLetter
+    grade: Grade
+    upper: Micrometres
+    lower: Micrometres
+
+    @model_validator(mode="after")
+    def _upper_is_not_under_lower(self) -> Fit:
+        if self.upper.value < self.lower.value:
+            msg = "the upper deviation is under the lower one"
+            raise ValueError(msg)
+        return self
+
+
+class PositionTolerance(_Frozen):
+    """A hole's position tolerance: the zone's diameter and the datums it refers to."""
+
+    tolerance: Positive
+    zone: Literal["cylindrical"]
+    datums: Annotated[tuple[Literal["A"], ...], Field(min_length=1)]
+
+
+class Hole(_Frozen):
+    """One hole: its size, where it is, what it is for, its fit and its position tolerance."""
+
+    id: HoleId
+    diameter: Positive
+    position: HolePosition
+    axis: Direction
+    #: What the hole is for, or null when the part's role declared nothing for it.
+    tag: FunctionalTag | None
+    fit: Fit | None
+    position_tolerance: PositionTolerance | None
+
+
+class FitTable(_Frozen):
+    """The table the fits were read from: its file, where its values come from, its sha256."""
+
+    file: FileName
+    source: Text
+    sha256: Sha256
+
+
+class PmiEntity(_Frozen):
+    """An entity a reader must find in the STEP file, and what of the drawing it is about."""
+
+    entity: EntityName
+    about: PmiSubject
+
+
+class Pmi(_Frozen):
+    """The STEP file beside the record, and the entities a reader must find in it.
+
+    With no entity listed, the file is geometry alone and carries no manufacturing information.
+    """
+
+    file: FileEntry
+    #: What the file's header must name as its schema.
+    file_schema: Text
+    entities: tuple[PmiEntity, ...]
+
+
+class DrawingRecordV2(DrawingBase):
+    """The record written beside a drawing, layout 2: layout 1 with the datum, holes, fits, PMI.
+
+    Each of the four is always written. A drawing with no datum, no fit table or no PMI file
+    says so with a null, so a reader is told the omission and never guesses it from an absence.
+    """
+
+    schema_: Literal[2] = Field(alias="schema")
+    datum: Datum | None = Field(default=...)
+    holes: tuple[Hole, ...]
+    fit_table: FitTable | None = Field(default=...)
+    pmi: Pmi | None = Field(default=...)
+
+    @model_validator(mode="after")
+    def _holes_are_named_in_order(self) -> DrawingRecordV2:
+        named = [hole.id for hole in self.holes]
+        wanted = [f"h{i}" for i in range(1, len(named) + 1)]
+        if named != wanted:
+            msg = f"the holes are named {', '.join(named)}, not {', '.join(wanted)}"
+            raise ValueError(msg)
+        return self
 
 
 # --- reading and writing ----------------------------------------------------------------------
@@ -313,15 +503,23 @@ def load_part(path: Path) -> PartRecord:
         raise RecordError(msg) from exc
 
 
-def load_drawing(path: Path) -> DrawingRecord:
-    """The drawing's record at ``path``.
+def load_drawing(path: Path) -> DrawingRecord | DrawingRecordV2:
+    """The drawing's record at ``path``, read as the layout its ``schema`` names.
+
+    A record whose ``schema`` is 2 is read as layout 2; any other is held to layout 1, so a
+    number neither layout has is refused in layout 1's words.
 
     Raises:
-        RecordError: it is no file, not JSON, or not a drawing's record of this layout.
+        RecordError: it is no file, not JSON, or not a drawing's record of either layout.
     """
     text = _json_of(path, "the drawing's record")
+    held = json.loads(text)
+    stated = held.get("schema") if isinstance(held, dict) else None
+    # A true is not a 2, though Python holds the two equal.
+    second = isinstance(stated, int) and not isinstance(stated, bool) and stated == SCHEMA_V2
+    layout: type[DrawingRecord | DrawingRecordV2] = DrawingRecordV2 if second else DrawingRecord
     try:
-        return DrawingRecord.model_validate_json(text)
+        return layout.model_validate_json(text)
     except ValidationError as exc:
         msg = f"the drawing's record is not one this version writes: {_first_problem(exc)}"
         raise RecordError(msg) from exc
