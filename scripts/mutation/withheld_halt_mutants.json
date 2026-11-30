@@ -1022,8 +1022,8 @@
  {
   "name": "the_halt_s_words_do_not_ask_for_the_scan",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    msg = head + \": `tiers scan-exposures` is run first, \" + REMOVED_WORDS\n",
-  "new": "    msg = head + \": \" + REMOVED_WORDS\n",
+  "old": "        \"the store until a person has looked: `tiers scan-exposures` is run first\"\n",
+  "new": "        \"the store until a person has looked\"\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
   ],

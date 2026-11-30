@@ -1701,7 +1701,7 @@ def run_baseline(
                     scored=_score_written(held, trial.index),
                     survey_owed=owed,
                 )
-                owes = started and _survey_owed(ledger, trial.index, ledger.sessions(trial.index))
+                owes = started and _survey_still_owed(ledger, trial.index)
                 if not protected:
                     # A visible task may be named: its words are kept, chained, beside the entry.
                     msg = f"a visible trial stopped on an error ({type(exc).__name__}): {exc}"
@@ -2318,6 +2318,12 @@ def _survey_owed(ledger: Ledger, index: int, session: int) -> bool:
     )
 
 
+def _survey_still_owed(ledger: Ledger, index: int) -> bool:
+    """Whether the entry's error still waits for its session's survey: owed, and none kept."""
+    session = ledger.sessions(index)
+    return _survey_owed(ledger, index, session) and _kept_survey(ledger, index, session) is None
+
+
 def _owed_survey_words(survey_owed: bool) -> str:
     """What is said beside an error whose session's withheld-file survey could not be taken."""
     if not survey_owed:
@@ -2431,6 +2437,12 @@ def _halted_under_an_error(
     if WITHHELD_HALT in stops:
         # Named already, and the error came after: the halt is what the round stops for.
         return _halted_on_the_withheld_check(index), False
+    try:
+        # The survey an earlier error of the entry was owed, taken since by a start that
+        # ended before it came to the entry: what it found is the halt under this error too.
+        _owed_survey_found(trial, held)
+    except BaselineError as found:
+        return found, False
     place = held.place(index, int(last["session"]))
     work = place / PLACE
     ran = os.path.lexists(work / "session" / "process.json")
@@ -3509,9 +3521,9 @@ def _halted_on_the_withheld_check(
         "may have had a name it could read it by, and what the check found may still lie in "
         "the store, where every later session would halt on it; the round stops, as every "
         "possible exposure stops it, and the trial is never run once more. Nothing starts on "
-        "the store until a person has looked"
+        "the store until a person has looked: `tiers scan-exposures` is run first"
     )
-    msg = head + ": `tiers scan-exposures` is run first, " + REMOVED_WORDS
+    msg = head + ", " + REMOVED_WORDS
     exc = BaselineError(
         msg, entry=str(index), refused_because=WITHHELD_HALT, session_started="true"
     )

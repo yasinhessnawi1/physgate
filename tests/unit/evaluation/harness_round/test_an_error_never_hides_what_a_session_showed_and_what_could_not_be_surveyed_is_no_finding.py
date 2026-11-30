@@ -514,6 +514,38 @@ def test_a_finding_kept_before_the_round_came_to_name_it_still_refuses_the_once_
     assert other.calls == []
 
 
+def test_a_finding_kept_is_the_halt_where_a_later_start_raises_before_it_comes_to_the_entry(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs, arm, first = _an_error_whose_survey_could_not_be_taken(rig)
+    assert _why(first) == "error", first
+    planted = _a_root(rig) / "left-beneath-a-held-out-root"
+    planted.symlink_to(rig.root)
+
+    def dies(*_a: Any, **_k: Any) -> Any:  # noqa: ANN401
+        raise Killed
+
+    with monkeypatch.context() as patch:
+        patch.setattr(runner, "plan", dies)
+        assert _dies(rig, runs, arm, resume=True)
+    planted.unlink()
+    again = _raw(rig, runs, arm, resume=True, setup_for=_bad_setup)
+    assert _why(again) == HALT, f"a finding the round kept was said as the error: {again!r}"
+    assert _stops(rig) == ["error", HALT]
+
+
+def test_the_error_s_words_ask_for_the_resume_only_while_the_survey_is_still_to_be_taken(
+    rig: Rig,
+) -> None:
+    runs, arm, first = _an_error_whose_survey_could_not_be_taken(rig)
+    assert "this round is resumed first" in " ".join(str(first).split()), first
+    # Taken at this start, and clean; the setup then raises before the round comes to the entry.
+    again = _raw(rig, runs, arm, resume=True, setup_for=_bad_setup)
+    assert _why(again) == "error", again
+    assert [x["found"] for x in _lines(rig, "left_surveyed")] == [0]
+    assert "resumed first" not in str(again) and "survey" not in again.context, again
+
+
 def test_an_error_whose_survey_was_taken_and_clean_owes_nothing_as_before(rig: Rig) -> None:
     runs = _first_place(rig)
     arm = ErrsAfterItsSession(facts=True)
@@ -764,7 +796,9 @@ def test_the_halt_s_words_over_a_failed_mark_say_one_thing_about_what_is_removed
     raw = _raw(rig, _runs_at(rig, "visible"), HaltedAndShown(says={1: True}))
     monkeypatch.undo()
     assert _why(raw) == HALT and raw.context.get("version_marked") == "false", raw
-    _one_thing_said(" ".join(str(raw).split()))
+    words = " ".join(str(raw).split())
+    _one_thing_said(words)
+    assert "`tiers scan-exposures` is run first" in words, words
 
 
 def test_the_words_over_a_mark_that_was_made_say_what_is_removed_as_before(rig: Rig) -> None:
