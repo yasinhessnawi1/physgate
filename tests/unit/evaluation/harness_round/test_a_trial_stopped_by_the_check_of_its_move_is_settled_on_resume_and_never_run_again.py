@@ -286,6 +286,11 @@ def test_a_killed_session_whose_place_stopped_the_round_is_settled_and_the_entry
     arm = WiredThenKilled()
     with pytest.raises(Killed):
         _raw(rig, runs, arm)
+    # Killed before its session left the hold it is spawned in: it ran nothing, so what the
+    # store holds is not its doing. One that ran is stopped for good where the store does not
+    # read clean (the withheld-file halt's rows).
+    (left,) = _left(rig)
+    (left / PLACE / "session" / "process.json").unlink()
     _planted(rig).mkdir()
     (_planted(rig) / "x").symlink_to(rig.root)
     raw = _raw(rig, runs, arm, resume=True)

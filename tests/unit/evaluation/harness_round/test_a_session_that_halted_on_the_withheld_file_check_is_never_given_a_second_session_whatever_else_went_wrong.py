@@ -221,6 +221,30 @@ def test_a_kill_between_the_halt_s_stop_and_its_mark_is_made_good_by_the_next_st
     assert rig.made.version in _marked_now(rig)
 
 
+def test_a_kill_between_the_canary_s_stop_and_the_halt_s_still_owes_the_mark(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _first_place(rig)
+    arm = HaltedAndShown(says={1: True})
+    real_add = runner.Ledger.add
+
+    def add(self: Any, line: dict[str, Any]) -> None:  # noqa: ANN401
+        real_add(self, line)
+        if line.get("because") == SEEN:
+            raise Killed  # the runner dies between the two stop lines
+
+    monkeypatch.setattr(runner.Ledger, "add", add)
+    with pytest.raises(Killed):
+        _raw(rig, runs, arm)
+    monkeypatch.setattr(runner.Ledger, "add", real_add)
+    assert _stops(rig) == [SEEN] and len(_left(rig)) == 1
+    again = _raw(rig, runs, arm, resume=True)
+    assert isinstance(again, BaselineError) and len(arm.calls) == 1, again
+    assert _marks(rig) == [("raw_record", rig.made.version)], "the next start wrote no mark"
+    _removed_by_a_person(rig)
+    assert rig.made.version in _marked_now(rig)
+
+
 def test_a_mark_that_fails_at_every_start_is_named_on_the_ledger_once(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -465,6 +489,41 @@ def test_an_arm_error_after_a_session_whose_survey_cannot_be_taken_is_named_for_
     first = _raw(rig, runs, ErrsAfterItsSession(facts=True))
     assert _why(first) == HALT, first
     assert _stops(rig) == [HALT]
+
+
+def test_the_survey_kept_at_the_first_resume_holds_through_an_error_once_the_cause_is_removed(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _first_place(rig)
+    arm = WiredThenKilled()
+    with pytest.raises(Killed):
+        _raw(rig, runs, arm)
+    (trial,) = _left(rig)
+    elsewhere, second_name = _a_second_name_in_the_store(rig)
+    second_name(trial / PLACE, trial)
+
+    def dies(*_a: Any, **_k: Any) -> None:  # noqa: ANN401
+        raise Killed
+
+    # The first resume is killed before it settles the entry: only its survey is kept.
+    monkeypatch.setattr(runner, "_settled", dies)
+    with pytest.raises(Killed):
+        _raw(rig, runs, arm, resume=True)
+    assert [x.get("found") for x in _ledger(rig) if x["kind"] == "left_surveyed"] == [1]
+    assert _stops(rig) == []
+    elsewhere.unlink()  # a person removes the cause
+
+    def errs(*_a: Any, **_k: Any) -> None:  # noqa: ANN401
+        raise RuntimeError("something else went wrong as the entry was settled")
+
+    monkeypatch.setattr(runner, "_settled", errs)
+    raw = _raw(rig, runs, arm, resume=True)
+    assert _why(raw) == HALT, raw
+    assert _stops(rig) == [HALT], "the stop was named for the error, which is run once more"
+    monkeypatch.undo()
+    again = _raw(rig, runs, arm, resume=True)
+    assert _why(again) == "entry_stopped" and again.context["because"] == HALT, again
+    assert len(arm.calls) == 1
 
 
 @dataclass

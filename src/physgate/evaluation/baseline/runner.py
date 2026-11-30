@@ -2269,7 +2269,10 @@ def _halted_under_an_error(trial: Planned, held: _Round, exc: Exception) -> Base
     ran = os.path.lexists(work / "session" / "process.json")
     recorded = os.path.lexists(place / HARNESS / "raw.json")
     said = _record_says_halted(place / HARNESS) if recorded else False
-    if not said and _left_halted(trial, held, work, surveyed=ran and not recorded) is False:
+    left = _left_halted(
+        trial, held, work, surveyed=ran and not recorded, session=int(last["session"])
+    )
+    if not said and left is False:
         return None
     ledger.add(
         {
@@ -2710,7 +2713,11 @@ def _one_trial(trial: Planned, held: _Round, setup_for: SetupFor, *, word: bool)
         None,
     )
     if barred is not None:
-        if any(line.get("because") == WITHHELD_HALT for line in ledger.stops(index)):
+        # Either line of a halted session that showed a canary: a kill between the two leaves
+        # the first alone, and the mark is owed all the same.
+        if any(
+            line.get("because") in (WITHHELD_HALT, "held_out_seen") for line in ledger.stops(index)
+        ):
             _marked_again(trial, held)
         stopped_entry_refusal(index, barred)
     _require_before_started(trial, setup, held)
