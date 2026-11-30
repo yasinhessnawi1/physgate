@@ -303,17 +303,39 @@ OWN_NETLIST = b"R1 1 2 10k\nJ1 1 2\n"
         ("sim/step_response.csv", OWN_TABLE),
         ("board.net", OWN_NETLIST),
         ("spice/divider.NET", OWN_NETLIST),
-        ("data/exports/table.csv", OWN_TABLE),
+        ("exports.d/table.csv", OWN_TABLE),
     ],
 )
 def test_a_table_or_netlist_of_the_role_s_own_outside_the_exports_folder_is_in_scope(
     tmp_path: Path, name: str, body: bytes
 ) -> None:
-    """By place: outside the module's own exports folder such a file is the role's, any role's.
-
-    A folder of the module that is only named ``exports`` deeper down is not that folder.
-    """
+    """By place: outside the module's own exports folder such a file is the role's, any role's."""
     assert _found(tmp_path, {f"{MODULE}/{name}": body}) == []
+
+
+LOOK_ALIKE = getattr(merge, "LOOK_ALIKE_FOLDER", "(the reason for a look-alike is not written)")
+
+
+@pytest.mark.parametrize(
+    ("name", "body"),
+    [
+        ("Exports/board.net", OWN_NETLIST),
+        ("EXPORTS/table.csv", OWN_TABLE),
+        ("sub/exports/board.net", OWN_NETLIST),
+        ("data/Exports/table.csv", OWN_TABLE),
+    ],
+)
+def test_a_table_or_netlist_in_a_folder_named_like_the_exports_folder_but_not_it_is_refused(
+    tmp_path: Path, name: str, body: bytes
+) -> None:
+    """Only the helper's folder, spelt exactly at the module's top, is the exports folder.
+
+    Any other folder whose name equals it ignoring case, at any depth, is a look-alike: on a
+    checkout that ignores case it is the exports folder to whatever writes there.
+    """
+    path = f"{MODULE}/{name}"
+    assert _found(tmp_path, {path: body}) == [f"{path} ({LOOK_ALIKE})"]
+    assert "spelt exactly" in LOOK_ALIKE and "another name" in LOOK_ALIKE
 
 
 @pytest.mark.parametrize(("name", "body"), [("table.csv", OWN_TABLE), ("board.net", OWN_NETLIST)])
