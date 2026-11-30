@@ -337,7 +337,8 @@ def raw_exclusion(record: Mapping[str, Any], stream: Path, task: Task) -> str | 
     # Before every signal of an instrument's fault below: a possible exposure is never read as
     # an answer not to trust, which would run the trial once more.
     halted = record.get("withheld_halt", _MISSING)
-    if halted is _MISSING:
+    if halted is _MISSING or halted is None:
+        # No such field, or a hook log that was there and could not be read: it cannot say.
         return (
             "withheld_halt: the record does not say whether the session's sentinel halted on "
             "the withheld-file check"

@@ -156,8 +156,9 @@ def test_the_canary_is_named_on_the_ledger_beside_the_halt(rig: Rig) -> None:
     assert _why(raw) == HALT, raw
     assert _stops(rig) == [SEEN, HALT]
     assert len(_records_of_work(rig)) == 1
+    # The version reads exposed from here on: no round is held to it, this one's resume included.
     again = _raw(rig, runs, arm, resume=True)
-    assert _why(again) == "entry_stopped" and len(arm.calls) == 1, again
+    assert _why(again) == "version_exposed" and len(arm.calls) == 1, again
     assert _trial_lines(rig) == []
 
 
@@ -208,8 +209,9 @@ def test_a_kill_right_after_the_halt_is_named_finds_the_mark_already_written(
         _raw(rig, runs, arm)
     monkeypatch.setattr(runner.Ledger, "add", real_add)
     assert _marks(rig) == [("raw_record", rig.made.version)], "a stop was named before the mark"
+    # The version reads exposed from here on: no round is held to it, this one's resume included.
     again = _raw(rig, runs, arm, resume=True)
-    assert _why(again) == "entry_stopped" and len(arm.calls) == 1, again
+    assert _why(again) == "version_exposed" and len(arm.calls) == 1, again
 
 
 def test_a_register_that_refuses_the_mark_does_not_cost_the_halt(
@@ -238,7 +240,7 @@ def test_the_halt_s_words_say_scan_first_and_remove_the_record_of_work_never_the
     arm = HaltedAndShown(says={1: True}) if shown else SaysOfTheHalt(says={1: True})
     words = " ".join(str(_raw(rig, runs, arm)).split())
     assert "removed the trial" not in words, words
-    assert "`tiers scan` is run first" in words, words
+    assert "`tiers scan-exposures` is run first" in words, words
     assert "only the trial's record of work is removed" in words, words
     assert "the trial itself is kept where it lies" in words, words
     assert ("a held-out canary showed in its stream" in words) is shown, words
