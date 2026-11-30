@@ -15,7 +15,9 @@ command or the function a person or the harness would use:
 4. The item is listed through the queue's own function, and release is still refused while it
    is open.
 5. A person's approve, recorded by the queue's own function, releases exactly that record.
-6. The assembly manual is assembled from the run's records, with the drawing marked released.
+6. The assembly manual is assembled with the run's drawing, its release asked of the run's
+   queue: the drawing is marked released. (The manual's other inputs are its committed
+   fixture's: no run has yet both asked about its parts and merged a mechanical module.)
 7. The bracket is made 2 mm longer by the same script: the next scan reads the drawing stale and
    names both hashes.
 8. ``physgate drawing run`` makes it again: another hash, another record, every line passing,
@@ -36,6 +38,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -62,6 +65,8 @@ from physgate.build.drawings.check_pmi import parse  # noqa: E402
 from physgate.build.drawings.kernel import run_script  # noqa: E402
 from physgate.build.drawings.record import DrawingRecordV2, load_drawing  # noqa: E402
 from physgate.build.drawings.release import read_release, release_name  # noqa: E402
+from physgate.build.manual.cli import main as manual_main  # noqa: E402
+from physgate.build.manual.release_state import NOT_RELEASED  # noqa: E402
 from physgate.cli import main  # noqa: E402
 from physgate.orchestrator import drawing_release  # noqa: E402
 from physgate.orchestrator.queue import (  # noqa: E402
@@ -80,6 +85,7 @@ pytestmark = [
 ]
 
 MODULE = "modules/s1"
+MANUAL_FIXTURE = REPO / "tests" / "unit" / "manual" / "assembly_fixture"
 PART = show_bracket.PART
 LONGER_MM = 48.0
 
@@ -217,13 +223,28 @@ class Story:
         return status, err or out
 
     def manual(self, root: Path) -> str:
-        """Lay the manual's folder out from the run and assemble it; the document's text."""
+        """The manual assembled with the run's bracket drawing, asking the run's queue.
+
+        No run has yet both asked about its parts and merged a mechanical module, so the
+        manual's other inputs (the parts, the price sheet, the netlists, the close-outs) are
+        its own committed fixture's, whose run id is the rig's; the drawing is the run's, as
+        it lies in the run's drawings folder now, named by the chassis plate's close-out.
+        """
         folder, out = root / "folder", root / "out"
+        shutil.copytree(MANUAL_FIXTURE, folder)
+        shutil.rmtree(folder / "drawings" / "plate")
+        shutil.copytree(self.folder, folder / "drawings" / PART)
+        closeout = folder / "closeouts" / "mechanical.chassis_plate.json"
+        held = json.loads(closeout.read_text(encoding="utf-8"))
+        held["drawings"] = [PART]
+        closeout.write_text(json.dumps(held, indent=2), encoding="utf-8")
         status, _out, err = _said(
-            lambda: main(["drawing", "run", "bundle", str(self.run), "--out", str(folder)])
+            lambda: manual_main(
+                ["assemble", str(folder), "--out", str(out), "--run", str(self.run)]
+            )
         )
-        assert status in (0, 1), err
-        return _assemble(self.run, folder, out)
+        assert status == 0, err
+        return (out / "manual.md").read_text(encoding="utf-8")
 
 
 def _said(command: Callable[[], int]) -> tuple[int, str, str]:
@@ -232,15 +253,6 @@ def _said(command: Callable[[], int]) -> tuple[int, str, str]:
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         status = command()
     return status, out.getvalue(), err.getvalue()
-
-
-def _assemble(run: Path, folder: Path, out: Path) -> str:
-    from physgate.build.manual.cli import main as manual  # noqa: PLC0415
-
-    status = manual([str(folder), "--out", str(out), "--run", str(run)])
-    assert status == 0, status
-    [document] = sorted(out.glob("*.md"))
-    return document.read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="module")
@@ -253,7 +265,7 @@ def story(tmp_path_factory: pytest.TempPathFactory) -> Story:
 
 def test_the_bracket_is_drawn_whole_and_every_line_of_the_checker_passes(story: Story) -> None:
     status, said = story.drawn
-    assert status == EXIT_PASSES and f"{PART}: drawn" in said
+    assert status == EXIT_PASSES and f"{PART}: made, from {story.first_hash}" in said
     assert [f.check for f in story.first_findings] == list(CHECKS_V2)
     assert exit_status(story.first_findings) == EXIT_PASSES, story.first_findings
     assert sorted(story.first_files) == sorted(
@@ -321,7 +333,7 @@ def test_the_step_file_is_ap242_and_holds_the_datum_each_size_each_fit_and_each_
     assert hashlib.sha256(story.first_step).hexdigest() == pmi.file.sha256
     assert "AP242" in pmi.file_schema
     held = parse(story.first_step)
-    kinds = [instance.keyword for instance in held.instances.values() if instance.keyword]
+    kinds = [word for instance in held.instances.values() for word in instance.keywords]
     assert kinds.count("DATUM") == 1
     assert kinds.count("LIMITS_AND_FITS") == 4
     assert kinds.count("DIMENSIONAL_SIZE") == 4
@@ -409,10 +421,12 @@ def test_the_approve_of_the_older_record_releases_nothing_of_the_drawing_made_ag
 def test_the_manual_is_assembled_with_the_drawing_marked_released_and_then_not(
     story: Story,
 ) -> None:
+    for heading in ("## Parts list", "## Drawings", "## Wiring", "## Assembly order"):
+        assert heading in story.manual_released, heading
     assert f"{PART}.svg" in story.manual_released
-    assert "release: released" in story.manual_released
-    assert "not released, not for manufacture" not in story.manual_released
-    assert "not released, not for manufacture" in story.manual_not_released
+    assert "- release: released (" in story.manual_released
+    assert f"- release: **{NOT_RELEASED}**" not in story.manual_released
+    assert f"- release: **{NOT_RELEASED}**" in story.manual_not_released
 
 
 def test_none_of_it_changed_the_tool_environment(story: Story) -> None:
