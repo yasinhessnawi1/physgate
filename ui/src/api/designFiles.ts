@@ -1,0 +1,507 @@
+/**
+ * The design files a run's modules made, as the server sends them, with a guard for each answer.
+ *
+ * **Everything is as the module recorded it.** A part's quantities are the record's own, each a
+ * value with its unit; a value that arrives without a unit refuses the answer. A report's, a
+ * netlist's and a parts list's texts are shown as written.
+ *
+ * **Open words stay open.** A file's standing against its record, an export's state and an
+ * image's state are shown as written when the screen has no words for them: never refused, and
+ * never drawn as a file that matches its record or as an image that may be shown.
+ *
+ * **A malformed row is refused alone.** A line of the listing that is not the shape the screen
+ * draws becomes a row that says it could not be read; the other modules are still listed.
+ */
+import { requireQuantity, type Quantity } from "../design/quantity";
+import { count, flag, list, object, optionalText, text } from "./check";
+import { ShapeError } from "./client";
+
+/** A module's id as a run's plan names it; a test holds it to the server's own rule. */
+export const MODULE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+
+/** The run's modules that hold design files. */
+export function designFilesRoute(base: string): string {
+  return `${base}/design-files`;
+}
+
+/** One module's design files. */
+export function moduleRoute(base: string, subtask: string): string {
+  return `${designFilesRoute(base)}/${encodeURIComponent(subtask)}`;
+}
+
+/** The image of the module's schematic, when it holds one. Only ever an image's source. */
+export function schematicImageRoute(base: string, subtask: string): string {
+  return `${moduleRoute(base, subtask)}/schematic`;
+}
+
+function nonEmpty(value: unknown, what: string): string {
+  const found = text(value, what);
+  if (found.trim() === "") throw new ShapeError(what);
+  return found;
+}
+
+function moduleId(value: unknown): string {
+  const found = text(value, "a module's id");
+  if (!MODULE_PATTERN.test(found)) throw new ShapeError("a module's id");
+  return found;
+}
+
+// -- the listing ---------------------------------------------------------------------------------
+
+/** What every line and every module says of itself. */
+export interface ModuleHead {
+  readonly subtask: string;
+  readonly role: string;
+  /** The last name of the module's directory. */
+  readonly name: string;
+  readonly moduleDir: string;
+  /** The module's folder, relative to the run. */
+  readonly folder: string;
+  /** The merge that put its files in the run; ``null`` when the log records none. */
+  readonly merge: { readonly attempt: number; readonly commit: string } | null;
+}
+
+export interface ListedModule extends ModuleHead {
+  readonly kind: "read";
+  readonly parts: readonly string[];
+  readonly circuits: readonly string[];
+  /** How many of its files are not the bytes a record names. */
+  readonly changed: number;
+}
+
+export interface RefusedModule extends ModuleHead {
+  readonly kind: "refused";
+  readonly reason: string;
+}
+
+/** A line the page could not read: shown as such, in its place. */
+export interface UnreadModule {
+  readonly kind: "unread";
+  readonly error: string;
+}
+
+export type ModuleRow = ListedModule | RefusedModule | UnreadModule;
+
+function head(row: Record<string, unknown>): ModuleHead {
+  const merge = row.merge === null ? null : object(row.merge, "a module's merge");
+  return {
+    subtask: moduleId(row.subtask),
+    role: nonEmpty(row.role, "a module's role"),
+    name: nonEmpty(row.name, "a module's name"),
+    moduleDir: nonEmpty(row.module_dir, "a module's directory"),
+    folder: nonEmpty(row.folder, "a module's folder"),
+    merge:
+      merge === null
+        ? null
+        : {
+            attempt: count(merge.attempt, "the attempt that merged"),
+            commit: nonEmpty(merge.commit, "the merge's commit"),
+          },
+  };
+}
+
+function names(value: unknown, what: string): readonly string[] {
+  return list(value, what).map((name) => nonEmpty(name, what));
+}
+
+function listedRow(raw: unknown): ListedModule | RefusedModule {
+  const row = object(raw, "a line of the modules");
+  if (row.state === "refused")
+    return {
+      kind: "refused",
+      ...head(row),
+      reason: nonEmpty(row.reason, "why a module was refused"),
+    };
+  if (row.state !== "read") throw new ShapeError("a line of the modules, read or refused");
+  return {
+    kind: "read",
+    ...head(row),
+    parts: names(row.parts, "a module's parts"),
+    circuits: names(row.circuits, "a module's schematics"),
+    changed: count(row.changed, "how many files changed"),
+  };
+}
+
+/** The listing's lines; only an answer with no list at all is refused whole. */
+export function modulesListing(value: unknown): readonly ModuleRow[] {
+  const answer = object(value, "a run's design files");
+  return list(answer.modules, "a list of modules").map((raw): ModuleRow => {
+    try {
+      return listedRow(raw);
+    } catch (error) {
+      if (error instanceof Error) return { kind: "unread", error: error.message };
+      throw error;
+    }
+  });
+}
+
+// -- one module ----------------------------------------------------------------------------------
+
+/** One file of a module: what was found, what a record names, and how the two stand. */
+export interface FileRow {
+  readonly file: string;
+  /** ``null``: the file is not there, or was not read. */
+  readonly size: Quantity | null;
+  readonly sha256: string | null;
+  /** What a record of the module names for this file; ``null`` when none names it. */
+  readonly recorded: {
+    readonly sha256: string;
+    readonly size: Quantity;
+    readonly by: string;
+  } | null;
+  /** As written: ``matches``, ``changed``, ``not_recorded``, ``missing`` or ``refused`` today. */
+  readonly state: string;
+  readonly reason: string | null;
+}
+
+/** A recorded value: one number, a list of them, or rows of them, always with its unit. */
+export type RecordedValue = number | readonly number[] | readonly (readonly number[])[];
+
+export interface RecordedQuantity {
+  /** The quantity's place in the record: ``mass``, ``bounding_box.low_corner``. */
+  readonly name: string;
+  readonly value: RecordedValue;
+  readonly unit: string;
+  /** What else the record says of it, by name. */
+  readonly notes: readonly (readonly [string, string])[];
+}
+
+export interface ReadPart {
+  readonly kind: "read";
+  readonly part: string;
+  readonly recordFile: string;
+  readonly recordSha256: string;
+  readonly recordSize: Quantity;
+  readonly geometryHash: string;
+  readonly values: readonly RecordedQuantity[];
+  readonly inputs: readonly RecordedQuantity[];
+  readonly libraries: readonly { readonly name: string; readonly version: string }[];
+  /** The files the record names as this part's exports. */
+  readonly exports: readonly string[];
+  /** The run's drawings folder holds a drawing record of this part. */
+  readonly drawn: boolean;
+}
+
+export interface RefusedPart {
+  readonly kind: "refused";
+  readonly part: string;
+  readonly recordFile: string;
+  readonly reason: string;
+}
+
+export type Part = ReadPart | RefusedPart;
+
+/** What every export of a schematic says first. */
+export interface ExportState {
+  readonly file: string;
+  /** As written: ``read``, ``none`` or ``refused`` today; an image's ``served`` too. */
+  readonly state: string;
+  readonly reason: string | null;
+}
+
+export interface Finding {
+  readonly sheet: string;
+  readonly type: string;
+  readonly severity: string;
+  readonly description: string;
+  readonly items: readonly string[];
+}
+
+export interface Exclusion extends Finding {
+  /** The reason the report holds for it; ``null`` when it holds none. */
+  readonly reason: string | null;
+}
+
+export interface RulesCheck extends ExportState {
+  /** ``null`` unless the report was read. */
+  readonly read: {
+    readonly toolVersion: string;
+    readonly source: string;
+    readonly date: string | null;
+    /** The date is the fixed time the export helper stamps, not when the check ran. */
+    readonly dateIsFixed: boolean;
+    readonly sheets: number;
+    readonly total: number;
+    readonly errors: number;
+    readonly warnings: number;
+    readonly bySeverity: readonly { readonly severity: string; readonly count: number }[];
+    readonly findings: readonly Finding[];
+    readonly exclusions: readonly Exclusion[];
+    readonly ignoredChecks: readonly { readonly key: string; readonly description: string }[];
+  } | null;
+}
+
+export interface Connection {
+  readonly reference: string;
+  readonly pin: string;
+  readonly function: string;
+  readonly type: string;
+}
+
+export interface Netlist extends ExportState {
+  readonly read: {
+    readonly source: string;
+    readonly tool: string;
+    readonly date: string | null;
+    readonly dateIsFixed: boolean;
+    readonly components: number;
+    readonly netsTotal: number;
+    readonly nets: readonly {
+      readonly name: string;
+      readonly code: string;
+      readonly connections: readonly Connection[];
+    }[];
+  } | null;
+}
+
+export interface PartsList extends ExportState {
+  readonly read: {
+    readonly columns: readonly string[];
+    readonly rows: readonly (readonly string[])[];
+    readonly rowsTotal: number;
+    /** The column that holds a part number; ``null`` when the list records none. */
+    readonly partNumberColumn: string | null;
+    /** Why no line carries the bill-of-materials check's verdict, as the server says it. */
+    readonly billOfMaterials: { readonly state: string; readonly reason: string };
+  } | null;
+}
+
+export interface Circuit {
+  readonly name: string;
+  /** The schematic's file: a KiCad source, named and never drawn. */
+  readonly schematic: string;
+  readonly image: ExportState;
+  readonly rulesCheck: RulesCheck;
+  readonly netlist: Netlist;
+  readonly partsList: PartsList;
+}
+
+export interface ModuleDetail extends ModuleHead {
+  readonly files: readonly FileRow[];
+  readonly parts: readonly Part[];
+  readonly circuits: readonly Circuit[];
+}
+
+function finite(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function recordedValue(value: unknown): RecordedValue {
+  if (finite(value)) return value;
+  if (Array.isArray(value) && value.length > 0) {
+    if (value.every(finite)) return value;
+    if (value.every((row) => Array.isArray(row) && row.length > 0 && row.every(finite)))
+      return value as readonly (readonly number[])[];
+  }
+  throw new ShapeError("a recorded value: a number, a list of them, or rows of them");
+}
+
+function quantities(value: unknown, what: string): readonly RecordedQuantity[] {
+  return list(value, what).map((raw) => {
+    const found = object(raw, "a recorded quantity");
+    const unit = text(found.unit, "a quantity's unit");
+    // A value with no unit is never shown: the same rule as every other figure of the app.
+    requireQuantity({ value: 0, unit });
+    return {
+      name: nonEmpty(found.name, "a quantity's name"),
+      value: recordedValue(found.value),
+      unit,
+      notes: Object.entries(object(found.notes, "a quantity's notes")).map(
+        ([name, note]) => [name, text(note, "a quantity's note")] as const,
+      ),
+    };
+  });
+}
+
+function fileRow(raw: unknown): FileRow {
+  const row = object(raw, "a module's file");
+  const recorded = row.recorded === null ? null : object(row.recorded, "what a record names");
+  return {
+    file: text(row.file, "a file's name"),
+    size: row.size === null ? null : requireQuantity(row.size),
+    sha256: optionalText(row.sha256, "a file's sha256"),
+    recorded:
+      recorded === null
+        ? null
+        : {
+            sha256: nonEmpty(recorded.sha256, "the sha256 a record names"),
+            size: requireQuantity(recorded.size),
+            by: nonEmpty(recorded.by, "the record that names a file"),
+          },
+    state: nonEmpty(row.state, "how a file stands against its record"),
+    reason: optionalText(row.reason, "why a file is not read"),
+  };
+}
+
+function part(raw: unknown): Part {
+  const found = object(raw, "a part");
+  const name = nonEmpty(found.part, "a part's name");
+  const recordFile = nonEmpty(found.record_file, "a part's record");
+  if (found.state !== "read")
+    return {
+      kind: "refused",
+      part: name,
+      recordFile,
+      reason: nonEmpty(found.reason, "why a part's record is not shown"),
+    };
+  return {
+    kind: "read",
+    part: name,
+    recordFile,
+    recordSha256: nonEmpty(found.record_sha256, "the record's sha256"),
+    recordSize: requireQuantity(found.record_size),
+    geometryHash: nonEmpty(found.geometry_hash, "a part's geometry hash"),
+    values: quantities(found.values, "a part's values"),
+    inputs: quantities(found.inputs, "a part's inputs"),
+    libraries: list(found.libraries, "the libraries a part was made with").map((one) => {
+      const library = object(one, "a library");
+      return {
+        name: nonEmpty(library.name, "a library's name"),
+        version: text(library.version, "a library's version"),
+      };
+    }),
+    exports: names(found.exports, "a part's exports"),
+    drawn: flag(object(found.drawing, "a part's drawing").exists, "whether a part is drawn"),
+  };
+}
+
+function exportState(raw: unknown, what: string): [ExportState, Record<string, unknown>] {
+  const found = object(raw, what);
+  return [
+    {
+      file: nonEmpty(found.file, `${what}: its file`),
+      state: nonEmpty(found.state, `${what}: its state`),
+      reason: optionalText(found.reason, `${what}: why it is not shown`),
+    },
+    found,
+  ];
+}
+
+function finding(raw: unknown): Finding {
+  const found = object(raw, "a finding of the rules check");
+  return {
+    sheet: text(found.sheet, "a finding's sheet"),
+    type: text(found.type, "a finding's type"),
+    severity: text(found.severity, "a finding's severity"),
+    description: text(found.description, "a finding's description"),
+    items: list(found.items, "a finding's items").map((item) => text(item, "a finding's item")),
+  };
+}
+
+function rulesCheck(raw: unknown): RulesCheck {
+  const [state, found] = exportState(raw, "the rules check");
+  if (state.state !== "read") return { ...state, read: null };
+  return {
+    ...state,
+    read: {
+      toolVersion: text(found.tool_version, "the report's tool version"),
+      source: text(found.source, "the report's source"),
+      date: optionalText(found.date, "the report's date"),
+      dateIsFixed: flag(found.date_is_fixed, "whether the report's date is the fixed one"),
+      sheets: count(found.sheets, "how many sheets the report covers"),
+      total: count(found.total, "how many findings the report holds"),
+      errors: count(found.errors, "how many errors the report holds"),
+      warnings: count(found.warnings, "how many warnings the report holds"),
+      bySeverity: list(found.by_severity, "the findings by severity").map((one) => {
+        const line = object(one, "a severity's count");
+        return {
+          severity: text(line.severity, "a severity"),
+          count: count(line.count, "a severity's count"),
+        };
+      }),
+      findings: list(found.findings, "the report's findings").map(finding),
+      exclusions: list(found.exclusions, "the report's exclusions").map((one) => ({
+        ...finding(one),
+        reason: optionalText(object(one, "an exclusion").reason, "an exclusion's reason"),
+      })),
+      ignoredChecks: list(found.ignored_checks, "the checks the report left out").map((one) => {
+        const check = object(one, "a check the report left out");
+        return {
+          key: text(check.key, "a left-out check's key"),
+          description: text(check.description, "a left-out check's description"),
+        };
+      }),
+    },
+  };
+}
+
+function netlist(raw: unknown): Netlist {
+  const [state, found] = exportState(raw, "the netlist");
+  if (state.state !== "read") return { ...state, read: null };
+  return {
+    ...state,
+    read: {
+      source: text(found.source, "the netlist's source"),
+      tool: text(found.tool, "the netlist's tool"),
+      date: optionalText(found.date, "the netlist's date"),
+      dateIsFixed: flag(found.date_is_fixed, "whether the netlist's date is the fixed one"),
+      components: count(found.components, "how many components the netlist holds"),
+      netsTotal: count(found.nets_total, "how many nets the netlist holds"),
+      nets: list(found.nets, "the netlist's nets").map((one) => {
+        const net = object(one, "a net");
+        return {
+          name: text(net.name, "a net's name"),
+          code: text(net.code, "a net's code"),
+          connections: list(net.connections, "a net's connections").map((joined) => {
+            const pin = object(joined, "a connection");
+            return {
+              reference: text(pin.reference, "a connection's reference"),
+              pin: text(pin.pin, "a connection's pin"),
+              function: text(pin.function, "a connection's pin function"),
+              type: text(pin.type, "a connection's pin type"),
+            };
+          }),
+        };
+      }),
+    },
+  };
+}
+
+function partsList(raw: unknown): PartsList {
+  const [state, found] = exportState(raw, "the parts list");
+  if (state.state !== "read") return { ...state, read: null };
+  const columns = list(found.columns, "the parts list's columns").map((c) =>
+    text(c, "a parts list column"),
+  );
+  const bom = object(found.bill_of_materials, "the bill-of-materials note");
+  return {
+    ...state,
+    read: {
+      columns,
+      rows: list(found.rows, "the parts list's lines").map((row) => {
+        const cells = list(row, "a parts list line").map((c) => text(c, "a parts list cell"));
+        if (cells.length !== columns.length) throw new ShapeError("a parts list line, as wide");
+        return cells;
+      }),
+      rowsTotal: count(found.rows_total, "how many lines the parts list holds"),
+      partNumberColumn: optionalText(found.part_number_column, "the part number's column"),
+      billOfMaterials: {
+        state: nonEmpty(bom.state, "the bill-of-materials note's state"),
+        reason: nonEmpty(bom.reason, "why no bill-of-materials verdict is shown"),
+      },
+    },
+  };
+}
+
+function circuit(raw: unknown): Circuit {
+  const found = object(raw, "a schematic");
+  return {
+    name: nonEmpty(found.name, "a schematic's name"),
+    schematic: nonEmpty(found.schematic, "a schematic's file"),
+    image: exportState(found.image, "the schematic's image")[0],
+    rulesCheck: rulesCheck(found.rules_check),
+    netlist: netlist(found.netlist),
+    partsList: partsList(found.parts_list),
+  };
+}
+
+/** One module's answer, or a refusal of the whole: nothing of a module is shown in part. */
+export function moduleDetail(value: unknown): ModuleDetail {
+  const answer = object(value, "a module's design files");
+  return {
+    ...head(answer),
+    files: list(answer.files, "a module's files").map(fileRow),
+    parts: list(answer.parts, "a module's parts").map(part),
+    circuits: list(answer.circuits, "a module's schematics").map(circuit),
+  };
+}

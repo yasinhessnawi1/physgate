@@ -1,0 +1,189 @@
+/* The Design files screen: the run's modules as a list, and one module's parts, schematics and
+   files. Every colour and size is a token. */
+
+.pg-designs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.pg-design-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-design-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pg-design-row-name {
+  font-weight: 600;
+}
+
+.pg-design-row-states {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pg-design {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.pg-design-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pg-design-line {
+  margin: 0;
+}
+
+.pg-design-subtitle {
+  margin: 0;
+  font-size: var(--type-label-size);
+  font-weight: 600;
+  color: var(--color-text-2);
+}
+
+.pg-design-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+}
+
+.pg-design-fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pg-design-fact > dt {
+  flex: 0 0 auto;
+  min-width: 160px;
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+}
+
+.pg-design-fact > dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pg-design-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.pg-design-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pg-design-table th,
+.pg-design-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.pg-design-table thead th {
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+  font-weight: 600;
+}
+
+.pg-design-table tbody th {
+  font-weight: 600;
+}
+
+.pg-design-number {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  white-space: nowrap;
+}
+
+.pg-design-cell {
+  overflow-wrap: anywhere;
+}
+
+.pg-design-found {
+  color: var(--color-text-2);
+  overflow-wrap: anywhere;
+}
+
+.pg-design-note {
+  display: block;
+}
+
+.pg-design-vector {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.pg-design-matrix {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.pg-design-standing {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.pg-design-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--color-text-2);
+}
+
+/* An exported image is one dark ink on no ground, so the frame gives it the surface, and the dark
+   theme inverts the image so the ink reads on the dark surface too. Nothing of the file is
+   changed; only how it is shown. */
+.pg-design-sheet {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  overflow-x: auto;
+}
+
+.pg-design-sheet-image {
+  display: block;
+  width: 100%;
+  min-width: 640px;
+  height: auto;
+}
+
+:root[data-theme="dark"] .pg-design-sheet-image {
+  filter: invert(1);
+}

@@ -1,0 +1,144 @@
+/**
+ * The Design files screen's words: its labels and the sentence for each state. A state the
+ * screen has no words for is shown as written, never guessed at, and never as a file that
+ * matches its record. Every figure shown is a value the server sent.
+ */
+export const DESIGN_FILES_COPY = {
+  title: "Design files",
+  lede: "What this run's modules made: a part with its mass properties and its exported files, a schematic with its rules-check report, its netlist and its parts list. Everything is shown as the module recorded it. Nothing here decides or changes anything.",
+  noRunTitle: "No run to show yet",
+  noRunBody: "A run's design files appear here once a run is recorded on this machine.",
+  readingRun: "the run's design files",
+  readingModule: "the module's design files",
+  listTitle: "Modules with design files",
+  noneTitle: "No design files in this run",
+  noneBody:
+    "A module's part or schematic appears here once the module has merged. No merged module of this run holds one.",
+  listError:
+    "The run's design files could not be read. Nothing is shown rather than a partial list.",
+  moduleError: "This module's design files could not be read. Nothing of them is shown.",
+  rowRefused: "could not be read",
+  rowUnread: "A module the page could not read",
+  moduleOf: (name: string) => `Module ${name}`,
+  role: "Role",
+  folder: "Folder in the run",
+  merged: "Merged",
+  notMerged: "The run's log records no merge of this module",
+  mergedAt: (attempt: number) => `Attempt ${String(attempt)}, merge`,
+  asRecorded: "As the module recorded it",
+  notCheckedTitle: "Not checked by the harness",
+  notCheckedBody:
+    "Every value and file below is as the module recorded it. The harness checked none of it here: for these modules the gate leaves the magnitudes unchecked, and nothing makes a part's files again to compare them.",
+  openGateChecks: "Open Gate checks",
+  changedTitle: "Changed since recorded",
+  changedBody: (n: number) =>
+    n === 1
+      ? "One file of this module is not the bytes its record names. It is shown as it lies now, and marked."
+      : `${String(n)} files of this module are not the bytes their record names. Each is shown as it lies now, and marked.`,
+  partOf: (part: string) => `Part ${part}`,
+  partRefused: "The part's record is not shown",
+  geometryHash: "Geometry hash",
+  record: "Result record",
+  valuesTitle: "Mass properties",
+  inputsTitle: "What the record took as given",
+  quantity: "Quantity",
+  value: "Value",
+  note: "As the record says",
+  libraries: "Made with",
+  filesTitle: "Exported files",
+  file: "File",
+  kind: "What it is",
+  size: "Size",
+  sha256: "sha256",
+  standing: "Against its record",
+  recordedAs: "Its record names",
+  drawingLink: "Open this part's drawing",
+  noDrawing: "No drawing of this part has been made.",
+  schematicOf: (name: string) => `Schematic ${name}`,
+  noImage: "The schematic is in the module as a KiCad file; no image was exported.",
+  imageRefused: "The exported image is not shown",
+  imageAlt: (name: string) => `The schematic ${name}, as the image the module exported`,
+  schematicFile: "Schematic file",
+  rulesTitle: "Rules check",
+  rulesNone: "The module holds no rules-check report for this schematic.",
+  errors: "Errors",
+  warnings: "Warnings",
+  exclusions: "Exclusions",
+  findingsTitle: "Findings",
+  noFindings: "The report lists no error and no warning.",
+  exclusionsTitle: "Exclusions, each with its reason",
+  noExclusions: "The report lists no exclusion.",
+  noReason: "No reason is recorded in the report",
+  severity: "Severity",
+  finding: "Finding",
+  where: "Where",
+  reason: "Reason",
+  reportDate: "Report date",
+  fixedDate:
+    "a fixed date the export helper writes so the file repeats, not the time the check ran",
+  tool: "Tool",
+  sheets: "Sheets",
+  ignoredTitle: "Checks the report says it left out",
+  netlistTitle: "Netlist",
+  netlistNone: "The module holds no netlist for this schematic.",
+  net: "Net",
+  reference: "Reference",
+  pin: "Pin",
+  pinFunction: "Pin function",
+  pinType: "Pin type",
+  netlistCounts: (nets: number, components: number) =>
+    `${String(nets)} ${nets === 1 ? "net" : "nets"} joining ${String(components)} ${components === 1 ? "component" : "components"}`,
+  partsTitle: "Parts list",
+  partsNone: "The module holds no parts list for this schematic.",
+  noPartNumber: "The parts list records no part number.",
+  partNumberIn: (column: string) => `Part numbers are recorded in the column ${column}.`,
+  bomTitle: "No purchasing verdict",
+  moreRows: (shown: number, total: number) =>
+    `The first ${String(shown)} of ${String(total)} lines are shown.`,
+  exportRefused: "This file is not shown",
+  otherFilesTitle: "Every file of this module's design",
+} as const;
+
+/** What a file is, by the end of its name; another file reads "Other file". */
+export function fileKind(file: string): string {
+  const kinds: readonly (readonly [string, string])[] = [
+    [".step", "STEP model"],
+    [".stl", "STL mesh"],
+    [".kicad_sch", "Schematic, a KiCad file"],
+    [".erc.json", "Rules-check report"],
+    [".net", "Netlist"],
+    [".csv", "Parts list"],
+    [".svg", "Image of the schematic"],
+    [".pdf", "PDF"],
+  ];
+  return kinds.find(([end]) => file.endsWith(end))?.[1] ?? "Other file";
+}
+
+/** How a file stands against its record. Only ``matches`` reads as the recorded file. */
+export function standingWords(state: string): string {
+  const known: Readonly<Record<string, string>> = {
+    matches: "Matches its record",
+    changed: "Changed since recorded",
+    not_recorded: "No record names its bytes",
+    missing: "Missing: its record names it",
+    refused: "Not read",
+  };
+  return known[state] ?? spaced(state);
+}
+
+/** A quantity's name as a person reads it; another reads as written, spaced. */
+export const QUANTITY_NAMES: Readonly<Record<string, string>> = {
+  mass: "Mass",
+  volume: "Volume",
+  centre_of_mass: "Centre of mass",
+  inertia: "Inertia",
+  "bounding_box.low_corner": "Bounding box, low corner",
+  "bounding_box.high_corner": "Bounding box, high corner",
+  density: "Density",
+};
+
+/** A name the screen has no words for, with its underscores and dots as spaces. */
+export function spaced(name: string): string {
+  const words = name.replaceAll("_", " ").replaceAll(".", ", ").trim();
+  return words === "" ? name : words.charAt(0).toUpperCase() + words.slice(1);
+}

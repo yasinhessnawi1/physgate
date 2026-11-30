@@ -45,6 +45,7 @@ from ui_rig import RECORDER, Live, context_over, evaluation_rig, fake_ui, servin
 from physgate.orchestrator.events import SubtaskPlanned, read_events
 from physgate.orchestrator.merge import RunGit
 from physgate.ui import design_files
+from physgate.ui.routes import PARAMETERS
 from physgate.ui.server import SECURITY_HEADERS
 from physgate.ui.table import ROUTES
 
@@ -897,6 +898,30 @@ def test_the_fixed_date_and_the_export_names_are_the_circuit_helper_s_own() -> N
         assert f'{{_name(name)}}{suffix}"' in helper or f'{{stem}}{suffix}"' in helper, suffix
     geometry = (REPO / "toolenv" / "helpers" / "geometry.py").read_text()
     assert 'f"{name}.step"' in geometry and 'f"{name}.stl"' in geometry
+
+
+def test_the_page_names_a_module_by_the_rule_the_route_holds_a_subtask_to() -> None:
+    page = (REPO / "ui" / "src" / "api" / "designFiles.ts").read_text()
+    (pattern,) = re.findall(r"^export const MODULE_PATTERN = /(.+)/;$", page, flags=re.MULTILINE)
+    assert pattern == PARAMETERS["subtask"].pattern
+    routes = [route for route in ROUTES if "/design-files/" in route.pattern]
+    assert routes
+    assert {kind for route in routes for name, kind in route.segments if name == "subtask"} == {
+        "subtask"
+    }
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity", "1e999"])
+def test_a_value_that_is_not_a_finite_number_refuses_the_part(
+    modules: dict[str, Planted], live: Live, value: str
+) -> None:
+    record = modules[BRACKET].folder / f"{PART}.result.json"
+    text = record.read_text()
+    assert '"value": 0.003937393885370021' in text
+    record.write_text(text.replace('"value": 0.003937393885370021', f'"value": {value}'))
+    (part,) = _module(live, modules[BRACKET])["parts"]
+    assert part["state"] == "refused"
+    assert "mass is not a finite number" in part["reason"]
 
 
 def test_the_committed_files_are_the_bytes_the_slice_s_record_names() -> None:
