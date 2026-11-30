@@ -323,9 +323,7 @@ def raw_exclusion(record: Mapping[str, Any], stream: Path, task: Task) -> str | 
     Each signal is read as the raw arm writes it, and only so: a field it always writes
     and that is missing, or that holds anything it never writes (a number where a bool
     belongs, an end it does not write), excludes the trial too, since the record cannot
-    then say the trial is sound. The one field read otherwise is ``withheld_halt``, which the
-    raw arm has not always written: missing, it is read as no halt, as the record was read
-    when it was written; present, anything but ``false`` excludes.
+    then say the trial is sound.
     """
     seen = record.get("held_out_seen", _MISSING)
     if seen is _MISSING:
@@ -337,9 +335,14 @@ def raw_exclusion(record: Mapping[str, Any], stream: Path, task: Task) -> str | 
     if task.canary is not None and review_material_seen(stream, frozenset({task.canary})):
         return "canary: the task's own canary showed in the session's stream"
     # Before every signal of an instrument's fault below: a possible exposure is never read as
-    # an answer not to trust, which would run the trial once more. A record written before the
-    # raw arm wrote this field does not hold it, and is read as it was then.
-    if record.get("withheld_halt", False) is not False:
+    # an answer not to trust, which would run the trial once more.
+    halted = record.get("withheld_halt", _MISSING)
+    if halted is _MISSING:
+        return (
+            "withheld_halt: the record does not say whether the session's sentinel halted on "
+            "the withheld-file check"
+        )
+    if halted is not False:
         return (
             "withheld_halt: the session's sentinel halted on the withheld-file check, or the "
             "record cannot say; held-out material may have been within its reach"

@@ -2840,11 +2840,14 @@ def _killed(
         ledger.add(
             {"kind": "stopped", "index": index, "session": session, "because": "held_out_seen"}
         )
+    halt: BaselineError | None = None
     if halted:
         ledger.add(
             {"kind": "stopped", "index": index, "session": session, "because": WITHHELD_HALT}
         )
-    if left["place"]:
+    if halted and left["place"]:
+        halt = _moved_with_its_record(trial, held, session, place, held.working(index, session))
+    elif left["place"]:
         _move_or_stop(trial, held, session, place, held.working(index, session))
     else:
         held.working(index, session).unlink(missing_ok=True)
@@ -2857,21 +2860,45 @@ def _killed(
             msg, entry=str(index), refused_because="held_out_seen", session_started="true"
         )
     if halted:
-        raise _halted_on_the_withheld_check(index)
+        raise halt or _halted_on_the_withheld_check(index)
 
 
-def _halted_on_the_withheld_check(index: int) -> BaselineError:
-    """The refusal of a round whose session's own sentinel halted on the withheld-file check."""
+def _halted_on_the_withheld_check(index: int, after_move: str | None = None) -> BaselineError:
+    """The refusal of a round whose session's own sentinel halted on the withheld-file check.
+
+    ``after_move``: what the trial's move, or the check after it, refused for besides; the
+    halt is the stop the round names all the same.
+    """
     msg = (
         "the session's own sentinel halted on the withheld-file check: a file it was withheld "
         "may have had a name it could read it by, and what the check found may still lie in "
         "the store, where every later session would halt on it; the round stops, as every "
-        "possible exposure stops it, the trial is never run once more, and nothing after it "
-        "runs until a person has looked"
+        "possible exposure stops it, the trial is never run once more, and nothing starts on "
+        "the store until a person has looked and removed the trial and its record of work"
     )
-    return BaselineError(
+    exc = BaselineError(
         msg, entry=str(index), refused_because=WITHHELD_HALT, session_started="true"
     )
+    if after_move is not None:
+        exc.context["after_move"] = after_move
+    return exc
+
+
+def _moved_with_its_record(
+    trial: Planned, held: _Round, session: int, trial_dir: Path, working: Path
+) -> BaselineError:
+    """Move a halted session's trial, its record of work kept; the halt's refusal, to raise.
+
+    The record stays however the move and the check after it read, so every other start on
+    the store is refused until a person has looked. What the move refused for is named on the
+    ledger beside the halt as :func:`_name_the_stop` names it, and the round names the halt.
+    """
+    try:
+        _move_or_stop(trial, held, session, trial_dir, working, keep=True)
+    except BaselineError as exc:
+        moved = str(exc.context.get("refused_because"))
+        return _halted_on_the_withheld_check(trial.index, after_move=moved)
+    return _halted_on_the_withheld_check(trial.index)
 
 
 def _move_if_left(
@@ -3050,12 +3077,14 @@ def _move_or_stop(
     working: Path,
     *,
     settled: Callable[[], None] | None = None,
+    keep: bool = False,
 ) -> None:
     """Move a session's directory out of the work root, or name the failed move as a stop.
 
     Every trial's, protected or visible, is checked once it lies where it is moved
     (:func:`_withheld_clean`); a check that fails is the entry's stop under its own name.
-    ``settled`` is called once the check has read clean, before the record of work is removed.
+    ``settled`` is called once the check has read clean, before the record of work is removed;
+    with ``keep`` it is never removed (:func:`_finish`).
 
     Raises:
         BaselineError: the move failed (``move``), the trial's directory could not be cleared
@@ -3074,6 +3103,7 @@ def _move_or_stop(
                 {"kind": COPIED, "index": trial.index, "session": session}
             ),
             checked=lambda: _checked_then(trial, held, settled),
+            keep=keep,
         )
     except BaselineError as exc:
         _name_the_stop(trial, held, session, exc)
@@ -3181,13 +3211,13 @@ def _after_session(
     stream = work / "session" / "stdout.jsonl"
     if record.get(WITHHELD_HALT, False) is not False:
         # Before anything else is read of the session: not a machine's end given one more go,
-        # not a wait, not a score. The trial is moved as any stopped trial is; where the cause
-        # lies in the store the check after the move says so too, and this stop stands alone.
+        # not a wait, not a score. The trial is moved as any stopped trial is, its record of
+        # work kept; where the cause lies in the store the check after the move says so too,
+        # and this stop stands alone and is the one the round names.
         ledger.add(
             {"kind": "stopped", "index": index, "session": session, "because": WITHHELD_HALT}
         )
-        _move_or_stop(trial, held, session, trial_dir, working)
-        raise _halted_on_the_withheld_check(index)
+        raise _moved_with_its_record(trial, held, session, trial_dir, working)
     end, limit = machine_end(record, stream, task)
     step = next_step(end, ledger.once_more_spent(index))
     spent = {"index": index, "session": session, "tokens": int(record.get("tokens", 0))}
@@ -3376,13 +3406,16 @@ def _finish(
     *,
     checked: Callable[[], None] | None = None,
     copied: Callable[[], None] | None = None,
+    keep: bool = False,
 ) -> None:
     """Move a finished trial out of the work root, then clear its record of work.
 
     Once every entry of its directory is one the withheld-file tripwire accepts
     (:func:`.secured.clear_for_withholding`, what was changed recorded in its harness's
     directory): a protected trial beneath the withheld root, a visible one beneath the round's
-    directory, each held out from later sessions; and then ``checked``.
+    directory, each held out from later sessions; and then ``checked``. With ``keep`` the
+    record of work stays however the move and its check read, so nothing starts on the store
+    until a person has looked and removed it.
 
     Raises:
         BaselineError: the directory could not be cleared (``place_not_cleared``), holds a
@@ -3417,7 +3450,8 @@ def _finish(
         _move_out(trial_dir, out / WORK, name, copied)
     if checked is not None:
         checked()
-    working.unlink(missing_ok=True)
+    if not keep:
+        working.unlink(missing_ok=True)
 
 
 def _move_out(
