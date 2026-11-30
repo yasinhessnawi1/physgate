@@ -1,0 +1,877 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_finished_session_that_showed_a_canary_is_counted_excluded_and_the_round_goes_on",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    if _says_a_canary_showed(record):\n        # Whatever tier",
+  "new": "    if False:\n        # Whatever tier",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_record_that_cannot_say_is_read_as_one_that_showed_none",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    return seen is not False and seen is not None\n",
+  "new": "    return seen is True\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_record_that_says_none_was_looked_for_stops_the_round",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    return seen is not False and seen is not None\n",
+  "new": "    return seen is not False\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_finished_session_s_mark_is_tried_before_its_stop_is_named",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "        _name_the_canary(trial, held, session)\n        shown = _mark_what_showed(trial, held, session, record, harness)\n        raise _moved_under_its_canary(",
+  "new": "        shown = _mark_what_showed(trial, held, session, record, harness)\n        _name_the_canary(trial, held, session)\n        raise _moved_under_its_canary(",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_finished_session_s_canary_is_not_written_to_the_register",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "        _name_the_canary(trial, held, session)\n        shown = _mark_what_showed(trial, held, session, record, harness)\n",
+  "new": "        _name_the_canary(trial, held, session)\n        shown = _Shown(None)\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_record_of_work_is_not_kept_under_a_canary_s_stop",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "looked, and what the move refused for is carried beside the stop the round names.\n    \"\"\"\n    try:\n        _move_or_stop(trial, held, session, trial_dir, working, keep=True)\n",
+  "new": "looked, and what the move refused for is carried beside the stop the round names.\n    \"\"\"\n    try:\n        _move_or_stop(trial, held, session, trial_dir, working)\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "what_the_move_refused_for_is_not_said_beside_the_canary",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    if after_move is not None:\n        exc.context[\"after_move\"] = after_move\n    refused = ",
+  "new": "    if False:\n        exc.context[\"after_move\"] = after_move\n    refused = ",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_killed_session_s_stop_is_not_named_before_its_killed_line",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "        if seen:\n            # Before its streams are removed",
+  "new": "        if False:\n            # Before its streams are removed",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_killed_session_that_showed_a_canary_is_moved_and_run_again",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    if seen:\n        # Its stop is named; now its mark.",
+  "new": "    if False:\n        # Its stop is named; now its mark.",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_killed_session_s_canary_is_not_written_to_the_register",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "        shown = _mark_what_showed(\n            trial, held, session, {\"held_out_seen\": True}, place / HARNESS, written_for=trial\n        )\n",
+  "new": "        shown = _Shown(None)\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_round_writes_no_record_for_a_killed_session",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "place / HARNESS, written_for=trial\n",
+  "new": "place / HARNESS, written_for=None\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_round_s_record_is_written_over_one_that_lies_there",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "        if written_for is not None and not os.path.lexists(harness / \"raw.json\"):\n",
+  "new": "        if written_for is not None:\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_round_s_record_says_no_canary_showed",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "        \"held_out_seen\": True,\n        \"held_out_sha256\": list(",
+  "new": "        \"held_out_seen\": False,\n        \"held_out_sha256\": list(",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_round_s_record_names_no_version",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "        \"held_out_sha256\": list(trial.config.held_out_sha256),\n",
+  "new": "        \"held_out_sha256\": [],\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "the_round_s_record_is_written_through_a_link",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    if os.path.islink(harness):\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_later_start_owes_no_mark_to_a_session_that_left_no_record",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    if not showed:\n        return None\n",
+  "new": "    if True:\n        return None\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_later_start_writes_a_record_for_an_entry_no_canary_stopped",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    if not showed:\n        return None\n",
+  "new": "    if False:\n        return None\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_later_start_writes_its_record_where_no_trial_lies",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "        if os.path.isdir(directory) and not os.path.islink(directory):\n",
+  "new": "        if True:\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "an_arm_error_after_a_canary_is_an_error",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "            if showed is not None:\n                try:\n",
+  "new": "            if False:\n                try:\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "an_arm_error_after_a_session_that_showed_none_is_a_canary_s_stop",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    if seen is not True:\n        return None\n",
+  "new": "    if False:\n        return None\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "an_arm_error_after_a_stream_that_cannot_be_read_is_a_canary_s_stop",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    except Exception:  # noqa: BLE001 - a stream that cannot be read leaves the error as it is\n        return None\n",
+  "new": "    except Exception:  # noqa: BLE001 - a stream that cannot be read leaves the error as it is\n        seen = True\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "an_error_after_the_canary_s_stop_was_named_is_an_error",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    if any(line.get(\"because\") == \"held_out_seen\" for line in ledger.stops(index)):\n        return session\n",
+  "new": "    if False:\n        return session\n",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "an_error_after_a_record_is_read_from_the_stream",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "    if os.path.lexists(place / HARNESS / \"raw.json\"):\n        return None\n    stream = ",
+  "new": "    if False:\n        return None\n    stream = ",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "baseline_last",
+  "file": "src/physgate/evaluation/baseline/runner.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+   "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+   "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+   "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+   "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+   "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+   "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ }
+]

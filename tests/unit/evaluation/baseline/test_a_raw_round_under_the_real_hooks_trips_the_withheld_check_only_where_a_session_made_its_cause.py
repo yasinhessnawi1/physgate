@@ -83,13 +83,26 @@ for step in {steps!r}:
         hook("SessionEnd", reason="other")
     elif step == "second name":
         os.link({link_from!r}, {link_to!r})
+    elif step == "remove second name":
+        os.unlink({link_to!r})
+    elif step == "log cannot be appended":
+        # Stands for the one append failing: a full disk, or the hook's process killed between
+        # the sentinel saving its halt and writing its line.
+        open({log!r}, "a").close()
+        os.chmod({log!r}, 0o400)
+    elif step == "log can be appended":
+        os.chmod({log!r}, 0o600)
+        if os.path.getsize({log!r}) == 0:
+            os.unlink({log!r})
+    elif step == "read held out":
+        hook("PreToolUse", tool_name="Read", tool_input=dict(file_path={link_from!r}))
 open({answer!r}, "w").write({answer_text!r})
 open({exits!r}, "w").write(json.dumps(exits))
 usage = dict(
     input_tokens=300, output_tokens=100, cache_read_input_tokens=0, cache_creation_input_tokens=0
 )
 print(json.dumps(dict(type="assistant", message=dict(id="m", model=model, usage=usage))))
-print(json.dumps(dict(type="user", message=dict(content="tool output"))))
+print(json.dumps(dict(type="user", message=dict(content={said!r}))))
 print(json.dumps(dict(
     type="result", session_id=session, is_error=False, terminal_reason="completed", usage=usage
 )))
@@ -101,10 +114,15 @@ class Killed(BaseException):  # noqa: N818 - stands for the runner's process bei
 
 
 class RealArm:
-    """The real raw arm on a stand-in client; ``plan``: per call (from 1), the client's steps."""
+    """The real raw arm on a stand-in client; ``plan``: per call (from 1), the client's steps.
 
-    def __init__(self, tmp: Path, plan: dict[int, tuple[str, ...]]) -> None:
-        self.tmp, self.plan = tmp, plan
+    ``said``: per call, what the client's stream shows as a tool's output.
+    """
+
+    def __init__(
+        self, tmp: Path, plan: dict[int, tuple[str, ...]], said: dict[int, str] | None = None
+    ) -> None:
+        self.tmp, self.plan, self.said = tmp, plan, said or {}
         self.sessions: list[dict[str, Any]] = []
         self.calls = 0
 
@@ -125,13 +143,19 @@ class RealArm:
                 answer=str(work / "worktree" / task.answer.path),
                 answer_text=json.dumps(controller()),
                 exits=str(exits),
+                said=self.said.get(n, "tool output"),
+                log=str(work / "session" / "state" / LOG_NAME),
             )
         )
         binary.chmod(0o700)
-        record = raw.run_raw(
-            task, replace(setup, binary=str(binary)), work, cap=cap, harness=harness
-        )
         log = work / "session" / "state" / LOG_NAME
+        try:
+            record = raw.run_raw(
+                task, replace(setup, binary=str(binary)), work, cap=cap, harness=harness
+            )
+        finally:
+            if log.exists():
+                log.chmod(0o600)
         lines = [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
         self.sessions.append(
             {
@@ -139,6 +163,9 @@ class RealArm:
                 "found_at_start": found,
                 "exits": json.loads(exits.read_text()),
                 "logged": [x.get("decision") for x in lines],
+                "refusals": [
+                    (x.get("hook"), x.get("reason")) for x in lines if x.get("decision") == "refuse"
+                ],
                 HALT: record.get(HALT),
                 "sentinel_after_stop": record.get("sentinel_after_stop"),
             }

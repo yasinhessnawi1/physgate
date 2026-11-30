@@ -278,10 +278,14 @@ def test_a_killed_session_whose_stream_shows_a_held_out_canary_stops_the_round(
     refused = _refused(store, runs, out, arm, resume=True)
     assert refused.context["refused_because"] == "held_out_seen"
     assert arm.calls == []
-    assert _kinds(out)[-2:] == ["killed", "stopped"]
-    assert _ledger(out)[-2]["held_out_seen"] is True
+    # The stop is on the ledger before the ``killed`` line: no kill between the two leaves an
+    # entry that reads as one to run again.
+    assert _kinds(out)[-2:] == ["stopped", "killed"]
+    assert _ledger(out)[-1]["held_out_seen"] is True
+    # The round wrote the canary to the register: its version reads exposed to every start,
+    # this round's own resume included.
     again = _refused(store, runs, out, arm, resume=True)
-    assert again.context["refused_because"] == "entry_stopped" and arm.calls == []
+    assert again.context["refused_because"] == "version_exposed" and arm.calls == []
 
 
 # -- a kill after the session ended ----------------------------------------------------------------

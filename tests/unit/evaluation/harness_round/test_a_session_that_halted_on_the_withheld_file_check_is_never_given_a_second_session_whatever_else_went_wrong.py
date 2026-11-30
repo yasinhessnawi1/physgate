@@ -437,7 +437,7 @@ def test_a_killed_session_with_the_cause_standing_and_no_line_in_its_log_is_not_
     assert _trial_lines(rig) == []
 
 
-def test_a_survey_that_cannot_be_taken_is_no_clean_survey(
+def test_a_survey_that_cannot_be_taken_is_no_clean_survey_and_no_finding(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runs = _first_place(rig)
@@ -449,12 +449,14 @@ def test_a_survey_that_cannot_be_taken_is_no_clean_survey(
         raise RawArmError("a held-out root cannot be listed", place="somewhere")
 
     monkeypatch.setattr(runner, "held_out_but", unlistable, raising=False)
-    raw = _raw(rig, runs, arm, resume=True)
-    assert _why(raw) == HALT, raw
-    assert _stops(rig) == [HALT] and len(arm.calls) == 1
+    for _ in range(2):
+        raw = _raw(rig, runs, arm, resume=True)
+        # No clean survey: the session is not run again. No finding: nothing is named.
+        assert _why(raw) == "left_survey_not_taken", raw
+        assert _stops(rig) == [] and len(arm.calls) == 1
 
 
-def test_a_survey_that_could_not_be_taken_at_the_first_resume_is_kept_as_one_that_cannot_say(
+def test_a_survey_that_could_not_be_taken_at_the_first_resume_is_taken_again_at_the_next(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runs = _first_place(rig)
@@ -471,13 +473,17 @@ def test_a_survey_that_could_not_be_taken_at_the_first_resume_is_kept_as_one_tha
 
     monkeypatch.setattr(runner, "held_out_but", unlistable_once, raising=False)
     raw = _raw(rig, runs, arm, resume=True)
-    # The survey of the entry's settling would read clean; the first one's is the one kept.
-    assert _why(raw) == HALT, raw
-    assert [x.get("found", "none") for x in _ledger(rig) if x["kind"] == "left_surveyed"] == [None]
-    assert _stops(rig) == [HALT] and len(arm.calls) == 1
+    # "Could not be taken" is kept as nothing: no line, no stop, and no second session yet.
+    assert _why(raw) == "left_survey_not_taken", raw
+    assert [x for x in _ledger(rig) if x["kind"] == "left_surveyed"] == []
+    assert _stops(rig) == [] and len(arm.calls) == 1
+    # The next start takes it again; it reads clean, and the killed session's entry runs.
+    again = _raw(rig, runs, arm, resume=True)
+    assert not isinstance(again, BaselineError), again.context
+    assert _stops(rig) == [] and len(arm.calls) == 2
 
 
-def test_an_arm_error_after_a_session_whose_survey_cannot_be_taken_is_named_for_the_halt(
+def test_an_arm_error_after_a_session_whose_survey_cannot_be_taken_is_an_error_as_it_is(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runs = _first_place(rig)
@@ -487,8 +493,9 @@ def test_an_arm_error_after_a_session_whose_survey_cannot_be_taken_is_named_for_
 
     monkeypatch.setattr(runner, "held_out_but", unlistable, raising=False)
     first = _raw(rig, runs, ErrsAfterItsSession(facts=True))
-    assert _why(first) == HALT, first
-    assert _stops(rig) == [HALT]
+    # A survey that could not be taken is no finding about the session: the error stands.
+    assert _why(first) == "error", first
+    assert _stops(rig) == ["error"]
 
 
 def test_the_survey_kept_at_the_first_resume_holds_through_an_error_once_the_cause_is_removed(
