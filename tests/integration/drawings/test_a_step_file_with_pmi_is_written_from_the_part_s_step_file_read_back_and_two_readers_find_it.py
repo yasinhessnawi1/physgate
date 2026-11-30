@@ -34,7 +34,7 @@ from typing import Any
 
 import pytest
 
-from physgate.build.drawings import kernel, pmi
+from physgate.build.drawings import features, kernel, pmi
 from physgate.build.drawings.check import check_drawing
 from physgate.build.drawings.check_pmi import FILE_SCHEMA, expected_entities, scan
 from physgate.build.drawings.record import Datum, Hole, PmiEntity
@@ -150,7 +150,11 @@ def _hole(
 ) -> dict[str, Any]:
     """A hole along z as a record holds it; ``fit`` as ``"H IT7"``, its deviations a filler."""
     letter, _, grade = (fit or " ").partition(" ")
+    # A record whose layout states a hole's depth and kind is given them (the depth is a
+    # filler: nothing here reads it); one that does not know the two fields is not.
+    stated = {"depth": _mm(1.0), "kind": "through"} if "depth" in Hole.model_fields else {}
     return {
+        **stated,
         "id": name,
         "diameter": _mm(diameter),
         "position": {"u": _mm(u), "v": _mm(v)},
@@ -506,6 +510,73 @@ def test_a_pin_of_the_hole_s_size_where_the_hole_would_be_is_not_a_hole(
         pmi.write_pmi(
             env, module / "exports" / "pin.step", tmp_path / "out", part="pin",
             geometry_hash=found, datum=datum, holes=holes,
+        )  # fmt: skip
+    assert not (tmp_path / "out").exists()
+
+
+def _toleranced(holes: tuple[Hole, ...], fits: dict[str, str]) -> tuple[Hole, ...]:
+    """The holes as the features module found them, each given a tolerance and some a fit."""
+    given = []
+    for k, hole in enumerate(holes):
+        written = _hole(hole.id, 1.0, 0.0, 0.0, 0.1 + 0.05 * k, fits.get(hole.id))
+        filled = Hole.model_validate_json(
+            json.dumps({**json.loads(hole.model_dump_json()), "fit": written["fit"],
+                        "position_tolerance": written["position_tolerance"]})
+        )  # fmt: skip
+        given.append(filled)
+    return tuple(given)
+
+
+def test_the_datum_and_holes_found_in_the_plate_s_step_file_are_the_faces_the_file_is_written_on(
+    plate: Plate, tmp_path: Path
+) -> None:
+    # Nothing written by hand: the datum and the holes are the ones the features module reads
+    # from the same STEP file, as a drawing's record will hold them.
+    datum, found = features.datum_and_holes(features.measure(plate.env, plate.step))
+    assert [hole.id for hole in found] == ["h1", "h2", "h3", "h4"]
+    holes = _toleranced(found, {"h1": "H IT7", "h4": "F IT8"})
+    entry = plate.write(tmp_path / "out", holes, datum)
+    data = (tmp_path / "out" / "plate.pmi.step").read_bytes()
+    assert _agrees(data, datum, holes) == ()
+    assert [(e.entity, e.about) for e in entry.entities].count(("POSITION_TOLERANCE", "h3")) == 1
+    text = data.decode("ascii")
+    assert text.count("= LIMITS_AND_FITS(") == 2
+    for value in ("0.1", "0.15", "0.2", "0.25"):
+        assert text.count(f"LENGTH_MEASURE({value}),") == 1
+
+
+def test_the_datum_and_hole_found_in_the_bracket_s_step_file_are_the_faces_the_file_is_written_on(
+    env: Path, tmp_path: Path
+) -> None:
+    module, part_hash = _part(env, tmp_path, BRACKET)
+    step = module / "exports" / "bracket.step"
+    datum, found = features.datum_and_holes(features.measure(env, step))
+    holes = _toleranced(found, {"h1": "H IT8"})
+    assert [(hole.id, hole.diameter.value) for hole in holes] == [("h1", 10.0)]
+    data, told = pmi.write_and_read_back(
+        env, step, part="bracket", geometry_hash=part_hash, datum=datum, holes=holes
+    )
+    assert _agrees(data, datum, holes) == ()
+    assert pmi.read_back_problems(told["read"], part_hash, datum, holes) == ()
+
+
+def test_two_holes_the_record_cannot_tell_apart_are_a_refusal_that_names_both(
+    env: Path, tmp_path: Path
+) -> None:
+    # The features module reads the block's hole, cut in two by the slot, as two holes of one
+    # diameter at one position: a record says nothing that tells which face is which. Written
+    # by hand as one hole (the row above), the same part gets its file.
+    module, part_hash = _part(env, tmp_path, BLOCK)
+    step = module / "exports" / "block.step"
+    datum, found = features.datum_and_holes(features.measure(env, step))
+    placed = [(h.id, h.position.u.value, h.position.v.value, h.diameter.value) for h in found]
+    assert placed == [("h1", 20.0, 20.0, 8.0), ("h2", 20.0, 20.0, 8.0)]
+    with pytest.raises(
+        pmi.PmiError, match="one face of the part's STEP file is both hole h1 and hole h2"
+    ):
+        pmi.write_pmi(
+            env, step, tmp_path / "out", part="block", geometry_hash=part_hash,
+            datum=datum, holes=_toleranced(found, {}),
         )  # fmt: skip
     assert not (tmp_path / "out").exists()
 
