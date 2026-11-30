@@ -667,8 +667,8 @@
  {
   "name": "an_arm_error_after_a_canary_is_an_error",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "            if showed is not None:\n                raise _marked_under_an_error(",
-  "new": "            if False:\n                raise _marked_under_an_error(",
+  "old": "            if showed is not None:\n                try:\n",
+  "new": "            if False:\n                try:\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"

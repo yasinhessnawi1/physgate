@@ -1683,7 +1683,11 @@ def run_baseline(
             showed = _showed_under_an_error(trial, held)
             halt = _halted_under_an_error(trial, held, exc)
             if showed is not None:
-                raise _marked_under_an_error(trial, held, showed) from None
+                try:
+                    refusal = _marked_under_an_error(trial, held, showed)
+                except Exception:  # noqa: BLE001 - the stop stands whatever became of the mark
+                    refusal = halt or _showed_a_canary(trial.index, None)
+                raise refusal from None
             if halt is not None:
                 raise halt from None
             started = _stopped_on_an_error(
@@ -2396,7 +2400,7 @@ def _survey_what_a_kill_left(
             found = len(withheld.survey_found(roots)[1])
         except (OSError, IndexError, PerRoleError, RunConfigError, RecursionError) as exc:
             raise _survey_not_taken(index, exc) from None
-        if found != 0:
+        if found:
             ledger.add({"kind": SURVEYED, "index": index, "session": session, "found": found})
 
 
