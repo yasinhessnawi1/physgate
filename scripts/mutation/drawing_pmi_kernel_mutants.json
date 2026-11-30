@@ -1,0 +1,296 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "grade_left_as_the_kernel_wrote_it",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "    fit.SetGrade(TCollection_HAsciiString(wanted))\n",
+  "new": "",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "step_file_s_shape_not_held_to_the_part_s_hash",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "if found != spec[\"geometry_hash\"]:",
+  "new": "if False:",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "datum_area_not_compared",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "return on_datum_plane(told) and abs(told[\"area\"] - spec[\"datum\"][\"area\"]) <= AREA",
+  "new": "return on_datum_plane(told)",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "datum_plane_offset_not_compared",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "            and abs(dot(minus(datum[\"centre\"], told[\"on\"]), unit(datum[\"normal\"]))) <= LENGTH)",
+  "new": "            and True)",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "boss_taken_for_a_hole",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "    if told[\"kind\"] != \"cylinder\" or not told[\"inside\"]:",
+  "new": "    if told[\"kind\"] != \"cylinder\":",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "hole_diameter_not_compared",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "    return (abs(2 * told[\"radius\"] - hole[\"diameter\"]) <= LENGTH",
+  "new": "    return (True",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "hole_position_not_compared",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "            and length(cross(offset, told[\"axis\"])) <= LENGTH)",
+  "new": "            and True)",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "hole_axis_not_compared",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "            and length(cross(told[\"axis\"], unit(hole[\"axis\"]))) <= TURN",
+  "new": "            and True",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "face_two_holes_claim_taken",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "        if k in taken:",
+  "new": "        if False:",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "header_time_left_to_the_clock",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "header.SetTimeStamp(TCollection_HAsciiString(spec[\"timestamp\"]))\n",
+  "new": "",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "answer_not_started_on_its_own_line",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "    sys.stdout.write(\"\\n\" + spec[\"marker\"]",
+  "new": "    sys.stdout.write(spec[\"marker\"]",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "position_tolerance_not_tied_to_the_datum",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "    gdt.SetDatumToGeomTol(datum_label, tolerance_label)\n",
+  "new": "",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ },
+ {
+  "name": "only_a_hole_s_first_face_tied",
+  "file": "src/physgate/build/drawings/pmi.py",
+  "old": "    labels = [label_of(face) for face in hole_faces[hole[\"id\"]]]",
+  "new": "    labels = [label_of(face) for face in hole_faces[hole[\"id\"]][:1]]",
+  "tests": [
+   "tests/integration/drawings/test_a_step_file_with_pmi_is_written_from_the_part_s_step_file_read_back_and_two_readers_find_it.py",
+   "tests/unit/drawings/drawing_helpers.py",
+   "tests/unit/drawings/layout_2_helpers.py",
+   "tests/unit/drawings/pmi_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.result.json",
+   "tests/unit/drawings/plate_drawing/plate.svg",
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing/plate.projection.json",
+   "tests/unit/drawings/pmi_files/plate.pmi.step",
+   "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+   "tests/unit/drawings/pmi_files/block.pmi.step"
+  ]
+ }
+]

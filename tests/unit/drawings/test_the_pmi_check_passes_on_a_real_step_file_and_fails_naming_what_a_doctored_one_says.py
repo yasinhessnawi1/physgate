@@ -319,7 +319,11 @@ FAILS: list[tuple[str, Callable[[str], str], tuple[str, ...]]] = [
     (
         "lengths in another unit",
         _swap("SI_UNIT(.MILLI.,.METRE.)", "SI_UNIT(.CENTI.,.METRE.)"),
-        ("the file's length unit #682 is not the millimetre",),
+        (
+            "the file's length unit #682 is not the millimetre",
+            "the unit of the position tolerance of h1 (#682) is not the millimetre",
+            "the unit of the nominal value of #696 (#682) is not the millimetre",
+        ),
     ),
     (
         "a hole's face seen from outside",
@@ -437,6 +441,11 @@ RECORDS: list[tuple[str, Edit, tuple[str, ...]]] = [
         "a hole somewhere else",
         lambda r: r["holes"][0]["position"]["u"].update(value=7.0),
         ("the file's solid has no cylindrical face that is hole h1",),
+    ),
+    (
+        "a hole along another axis",
+        lambda r: r["holes"][2]["axis"].update(value=[1.0, 0.0, 0.0]),
+        ("the file's solid has no cylindrical face that is hole h3",),
     ),
     (
         "the datum on the upper face",

@@ -46,6 +46,14 @@ tolerance zone (``RUNOUT_ZONE_DEFINITION`` and ``RUNOUT_ZONE_ORIENTATION`` with 
 which say nothing of a position tolerance; and it reads the one datum back as one datum for each
 tolerance that refers to it. The file has been read by the kernel that wrote it and by the text
 scan, and by no other program; it is not validated against AP242's schema.
+
+The names in the file (a size named ``diameter``, a nominal value named ``nominal value``, a fit
+of a ``hole``, a zone of the form ``cylindrical or circular``) and the way a fit hangs on a size
+are those of the CAx-IF recommended practices for PMI in AP242 (version 4.1, its section on the
+tolerance class and its tables of size names and of tolerance zone forms). That document says a
+grade is a symbol of ISO 286 and shows no text for one. The grade is written here as a bare
+number, ``7`` for IT7, which is what the kernel's reader takes; whether another reader wants
+``IT7`` is not established.
 """
 
 from __future__ import annotations
