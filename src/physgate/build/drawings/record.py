@@ -515,9 +515,13 @@ def load_drawing(path: Path) -> DrawingRecord | DrawingRecordV2:
     text = _json_of(path, "the drawing's record")
     held = json.loads(text)
     stated = held.get("schema") if isinstance(held, dict) else None
-    # A true is not a 2, though Python holds the two equal.
-    second = isinstance(stated, int) and not isinstance(stated, bool) and stated == SCHEMA_V2
-    layout: type[DrawingRecord | DrawingRecordV2] = DrawingRecordV2 if second else DrawingRecord
+    if isinstance(held, dict) and "schema" in held and type(stated) is not int:
+        # A true or a 1.0 is not the number 1, though a comparison holds them equal.
+        msg = "the drawing's record is not one this version writes: schema: Input should be 1"
+        raise RecordError(msg)
+    layout: type[DrawingRecord | DrawingRecordV2] = (
+        DrawingRecordV2 if stated == SCHEMA_V2 else DrawingRecord
+    )
     try:
         return layout.model_validate_json(text)
     except ValidationError as exc:

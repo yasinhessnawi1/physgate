@@ -557,7 +557,7 @@ def check_drawing(drawing: Path, part_record: Path) -> tuple[Finding, ...]:
     part = load_part(part_record)
     svg = _read_svg(record, drawing)
     projection = _read_projection(record, drawing)
-    findings = (
+    findings: tuple[Finding, ...] = (
         check_part(record, part),
         check_file(record, svg, projection),
         check_views(record, svg),
