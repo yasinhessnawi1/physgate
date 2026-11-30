@@ -10,8 +10,9 @@ said nothing, and the trial was assembled as any other.
 The raw arm now reads the session's own hook log for that check's line and writes what it found
 as the record's ``withheld_halt``; a record that says so, or that cannot say, is excluded as a
 possible exposure, before any signal of an instrument's fault is read, and so is never run once
-more. A session halted or refused for any other cause, and a record written before the field
-was, are read as before.
+more. A record that holds no such field cannot say, and is excluded so too, as a record missing
+any other field the raw arm always writes is. A session halted or refused for any other cause is
+read as before.
 
 The session here is a stand-in binary under the raw arm's own ``run_raw``, installed by the real
 installer. The stand-in runs its settings' hook commands itself, each a process of its own as
@@ -198,9 +199,12 @@ def test_a_clean_session_s_record_says_no_halt_and_other_records_are_read_as_wri
     assert s.exits == [["SessionStart", 0], ["SessionEnd", 0]]
     assert s.record.get(FIELD, "not said") is False
     assert raw_exclusion(s.record, s.stream, TASK) is None
-    # A record written before the raw arm wrote the field holds none: read as it was then.
+    # A record that holds no such field cannot say: excluded as a possible exposure, as a record
+    # missing any other field the raw arm always writes is excluded.
     earlier = {k: v for k, v in s.record.items() if k != FIELD}
-    assert raw_exclusion(earlier, s.stream, TASK) is None, "an earlier record is now excluded"
+    excluded = raw_exclusion(earlier, s.stream, TASK)
+    assert excluded is not None, "a record that cannot say whether its session halted is counted"
+    assert excluded.startswith(f"{FIELD}: the record does not say"), excluded
     # A record that holds the field and does not say "no halt" cannot say the trial is sound.
     for said in (True, None, 1, 0, "false", "no"):
         excluded = raw_exclusion(s.record | {FIELD: said}, s.stream, TASK)

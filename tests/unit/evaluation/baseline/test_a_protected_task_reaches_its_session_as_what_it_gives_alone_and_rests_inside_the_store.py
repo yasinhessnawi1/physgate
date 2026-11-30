@@ -178,6 +178,7 @@ class RecordingSession:
             "held_out_seen": held_out_seen(stream, setup.held_out_canaries),
             "watch_failure": None,
             "sentinel_after_stop": None,
+            "withheld_halt": False,
         }
 
 

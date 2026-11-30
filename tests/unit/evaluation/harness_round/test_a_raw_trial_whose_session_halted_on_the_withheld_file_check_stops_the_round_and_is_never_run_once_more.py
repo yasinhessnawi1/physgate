@@ -8,15 +8,19 @@ and counted as any other; and where the machine ended the session it was given o
 It is now the round's stop, of the same standing as a held-out canary a killed session showed or
 a file with a name outside the trial's place: named on the ledger before anything else is read
 of the session, the trial moved as any stopped trial is, nothing after it run, the entry refused
-on every resume and never run once more as a new round. Where what halted the check lies in the
-store, the round's own check after the move finds it too; the ledger still names this stop alone,
-so a person removing the cause does not let a resume settle it. The store's words over the record
-of work left then lead out as they say: resumed first, the entry refused, the trial and its record
-removed by hand, and the store and the round's later pair are free. A session a kill left whose
-hook log holds the check's line is stopped the same, instead of run again.
+on every resume and never run once more as a new round. A person looks before anything else
+runs: the trial's record of work is kept however its move and the check after it read, so every
+other start on the store is refused until a person has removed the trial and its record. Where
+what halted the check lies in the store, the round's own check after the move finds it too; the
+ledger still names this stop alone, and so does the round, so a person removing the cause does
+not let a resume settle it. The store's words over the record of work lead out as they say:
+resumed first, the entry refused, the trial and its record removed by hand, and the store and the
+round's later pair are free. A session a kill left whose hook log holds the check's line is
+stopped the same, instead of run again.
 
-A record that says no halt, or holds no such field, is read as before; so is a killed session
-whose hook log holds refusals of any other kind. The round's own check after a trial's move
+A record that says no halt is read as before; one that holds no such field cannot say, and is
+excluded as a possible exposure, never run once more. A killed session whose hook log holds
+refusals of any other kind is read as before. The round's own check after a trial's move
 (``withheld_file_unsure``) is another thing and has rows of its own.
 """
 
@@ -70,6 +74,8 @@ from physgate.hooks.state import LOG_NAME
 
 #: The record's field, the stop's name and the exclusion's: one word.
 HALT = "withheld_halt"
+#: What ``SaysOfTheHalt`` is told for a record written without the field.
+NO_FIELD = "no such field"
 API_ERROR = {"is_error": True, "terminal_reason": "api_error", "api_error_status": 529}
 #: What the sentinel's withheld-file check logs when it finds something, and what the hook
 #: runtime logs for the refusal that follows.
@@ -93,9 +99,9 @@ def _hook_log(work: Path, *lines: dict[str, Any]) -> None:
 class SaysOfTheHalt(StandInArm):
     """The stand-in arm, its record holding ``withheld_halt`` as the raw arm writes it.
 
-    ``says``: per call (from 1), what the record says; a call not named writes no such field,
-    as a record written before the field holds none. A record that says ``True`` comes with the
-    hook log a halted session leaves.
+    ``says``: per call (from 1), what the record says, or :data:`NO_FIELD` for a record that holds
+    no such field; a call not named writes what the stand-in writes (no halt). A record that says
+    ``True`` comes with the hook log a halted session leaves.
     """
 
     says: dict[int, Any] = field(default_factory=dict)
@@ -106,7 +112,10 @@ class SaysOfTheHalt(StandInArm):
         record = super().__call__(task, setup, work, cap=cap, harness=harness)
         n = len(self.calls)
         if n in self.says:
-            record[HALT] = self.says[n]
+            if self.says[n] == NO_FIELD:
+                record.pop(HALT, None)
+            else:
+                record[HALT] = self.says[n]
             kept = work if harness is None else harness
             (kept / "raw.json").write_text(json.dumps(record))
             if self.says[n] is True:
@@ -170,19 +179,27 @@ def test_a_trial_whose_session_halted_stops_the_round_and_is_never_run_once_more
     assert not any(x["kind"] in ("moving", "recorded") for x in _ledger(rig))
     assert not list(_baseline(rig).glob("*/*/harness/score.json"))
     assert not (rig.root / "raw" / "baseline.json").exists()
-    # Moved as any stopped trial is, its record kept as the session left it; the store reads
-    # clean, so the next place can start.
+    # Moved as any stopped trial is, its record kept as the session left it. The store reads
+    # clean (the cause lay in the session's own reach), and still a person looks first: the
+    # record of work is kept, so another round's start is refused.
     (trial,) = [p.parent for p in _baseline(rig).glob(f"*/*/{PLACE}")]
     assert json.loads((trial / "harness" / "raw.json").read_bytes())[HALT] is True
-    assert _left(rig) == [] and _records_of_work(rig) == []
-    assert not isinstance(_next_place(rig), RoundError)
+    assert withheld.survey_found(_held_out(rig))[1] == [], "the row planted something"
+    assert _left(rig) == []
+    assert len(_records_of_work(rig)) == 1, "a halted trial's record of work was removed"
+    after = _next_place(rig)
+    assert isinstance(after, RoundError) and after.context["refused_because"] == "work_left"
     # A resume refuses the entry, and gives it no second session.
     for _ in range(2):
         again = _raw(rig, runs, arm, resume=True)
         assert _why(again) == "entry_stopped", again
         assert again.context["because"] == HALT
     assert len(arm.calls) == 1
-    # And it is never run once more as a new round: it may be an exposure.
+    # And it is never run once more as a new round: refused while its record of work is there,
+    # and refused once a person has removed it, since it may be an exposure.
+    once = _raw(rig, runs, StandInArm(), out=rig.root / "raw-once-more", rerun_of=rig.root / "raw")
+    assert _why(once) == "work_left", once
+    _removed_by_a_person(rig)
     once = _raw(rig, runs, StandInArm(), out=rig.root / "raw-once-more", rerun_of=rig.root / "raw")
     assert isinstance(once, BaselineError), "a trial that may have read a withheld file ran again"
     assert (once.context["refused_because"], once.context["why"]) == (
@@ -197,6 +214,7 @@ def test_it_is_not_run_once_more_after_its_harness_trial_was_run_once_more_eithe
     earlier_runs, one = _superseded_and_its_re_run(rig)
     first = _raw(rig, earlier_runs, SaysOfTheHalt(says={1: True}))
     assert _why(first) == HALT, first
+    _removed_by_a_person(rig)
     arm = StandInArm()
     again = _raw(
         rig,
@@ -286,6 +304,10 @@ def test_where_the_cause_lies_in_the_store_the_first_trial_stops_the_round_under
     raw = _raw(rig, runs, arm)
     assert isinstance(raw, BaselineError), "the round went on over a store that halts sessions"
     assert withheld.survey_found(_held_out(rig))[1] != [], "the row planted nothing"
+    # The round says the stop that stands, so the words a person reads lead the right way out;
+    # what the check after the move found is said beside it.
+    assert _why(raw) == HALT, raw
+    assert raw.context["after_move"] == "withheld_file_unsure", raw.context
     # The round's own check after the move finds the cause too; the ledger names the session's
     # halt, first and alone, and the record of work is kept: nothing starts on the store.
     assert _stops(rig) == [HALT]
@@ -309,7 +331,7 @@ def test_the_store_s_words_over_its_record_of_work_lead_out_of_this_stop_and_fre
     whole, later = _two_places(rig)
     elsewhere, second_name = _a_second_name_in_the_store(rig)
     arm = SaysOfTheHalt(says={1: True, 2: True}, left=second_name)
-    assert isinstance(_raw(rig, whole, arm), BaselineError)
+    assert _why(_raw(rig, whole, arm)) == HALT
     assert _stops(rig) == [HALT]
     assert len(_records_of_work(rig)) == 1
     # Another start on the later pair is told: the cause removed and the round resumed first; a
@@ -326,6 +348,33 @@ def test_the_store_s_words_over_its_record_of_work_lead_out_of_this_stop_and_fre
     # The store is free, and the round's later pair is taken by another round: run, not refused.
     other = StandInArm()
     taken = _raw(rig, later, other, out=rig.root / "other")
+    assert not isinstance(taken, BaseException), getattr(taken, "context", taken)
+    assert len(other.calls) == 1 and len(arm.calls) == 1
+    assert _stops(rig) == [HALT]
+
+
+def test_where_the_store_reads_clean_a_person_still_looks_before_the_later_pair_runs(
+    rig: Rig,
+) -> None:
+    whole, later = _two_places(rig)
+    # The cause lay in the session's own reach: its hook log says it halted, and the store
+    # reads clean once the trial is moved.
+    arm = SaysOfTheHalt(says={1: True})
+    assert _why(_raw(rig, whole, arm)) == HALT
+    assert withheld.survey_found(_held_out(rig))[1] == [], "the row planted something"
+    assert _left(rig) == [] and len(_records_of_work(rig)) == 1
+    # Another round's start on the later pair is refused: the record of work is there.
+    other = StandInArm()
+    refused = _raw(rig, later, other, out=rig.root / "other")
+    assert _why(refused) == "work_left", getattr(refused, "context", refused)
+    assert other.calls == []
+    # The same round's resume is refused the entry, and takes no later pair either.
+    again = _raw(rig, whole, arm, resume=True)
+    assert _why(again) == "entry_stopped" and again.context["because"] == HALT, again
+    assert len(arm.calls) == 1 and len(_records_of_work(rig)) == 1
+    # Once a person has removed the record, the later pair is free for another round.
+    _removed_by_a_person(rig)
+    taken = _raw(rig, later, other, out=rig.root / "other-after")
     assert not isinstance(taken, BaseException), getattr(taken, "context", taken)
     assert len(other.calls) == 1 and len(arm.calls) == 1
     assert _stops(rig) == [HALT]
@@ -353,9 +402,33 @@ def test_a_killed_session_whose_sentinel_halted_stops_its_resume_and_is_not_run_
     (kept,) = [p.parent for p in _baseline(rig).glob(f"*/*/{PLACE}")]
     assert (kept / PLACE / "session" / "state" / LOG_NAME).is_file()
     assert _left(rig) == []
+    # Its record of work is kept: nothing starts on the store until a person has looked.
+    assert len(_records_of_work(rig)) == 1, "a halted trial's record of work was removed"
+    after = _next_place(rig)
+    assert isinstance(after, RoundError) and after.context["refused_because"] == "work_left"
     again = _raw(rig, runs, arm, resume=True)
     assert _why(again) == "entry_stopped" and again.context["because"] == HALT
     assert len(arm.calls) == 1
+
+
+def test_a_killed_session_whose_halt_s_cause_lies_in_the_store_is_named_by_the_halt(
+    rig: Rig,
+) -> None:
+    runs = _first_place(rig)
+    arm = WiredThenKilled()
+    with pytest.raises(Killed):
+        _raw(rig, runs, arm)
+    (trial,) = _left(rig)
+    _hook_log(trial / PLACE, FOUND, REFUSED)
+    _elsewhere, second_name = _a_second_name_in_the_store(rig)
+    second_name(trial / PLACE, trial)
+    raw = _raw(rig, runs, arm, resume=True)
+    assert len(arm.calls) == 1, "a session that halted on the withheld check was run again"
+    # The check after the move finds the cause too; the round names the stop that stands.
+    assert _why(raw) == HALT, raw
+    assert raw.context["after_move"] == "withheld_file_unsure", raw.context
+    assert _stops(rig) == [HALT]
+    assert len(_records_of_work(rig)) == 1
 
 
 def test_a_killed_session_refused_for_anything_else_is_run_again_as_before(rig: Rig) -> None:
@@ -373,17 +446,38 @@ def test_a_killed_session_refused_for_anything_else_is_run_again_as_before(rig: 
     assert [line.get("outcome") for line in _trial_lines(rig)] == ["pass"]
 
 
-@pytest.mark.parametrize("says", ["no halt", "nothing"])
-def test_a_record_that_says_no_halt_or_holds_no_such_field_is_counted_as_before(
-    rig: Rig, says: str
-) -> None:
+def test_a_record_that_says_no_halt_is_counted_as_before(rig: Rig) -> None:
     runs = _first_place(rig)
-    arm = SaysOfTheHalt(says={1: False} if says == "no halt" else {})
+    arm = SaysOfTheHalt(says={1: False})
     raw = _raw(rig, runs, arm)
     assert not isinstance(raw, BaselineError | RoundWaits), getattr(raw, "context", raw)
     assert _stops(rig) == []
     assert [line.get("outcome") for line in _trial_lines(rig)] == ["pass"]
     (trial,) = [p.parent for p in _baseline(rig).glob(f"*/*/{PLACE}")]
-    assert (HALT in json.loads((trial / "harness" / "raw.json").read_bytes())) == (
-        says == "no halt"
+    assert json.loads((trial / "harness" / "raw.json").read_bytes())[HALT] is False
+    assert _records_of_work(rig) == []
+
+
+def test_a_record_that_holds_no_such_field_is_excluded_as_a_possible_exposure(rig: Rig) -> None:
+    runs = _first_place(rig)
+    arm = SaysOfTheHalt(says={1: NO_FIELD})
+    raw = _raw(rig, runs, arm)
+    (trial,) = [p.parent for p in _baseline(rig).glob(f"*/*/{PLACE}")]
+    assert HALT not in json.loads((trial / "harness" / "raw.json").read_bytes())
+    # Not counted: excluded under the field's own name, as a record missing any other field the
+    # raw arm always writes is excluded under that field's.
+    lines = _trial_lines(rig)
+    assert [line.get("outcome") for line in lines] != ["pass"], "a record that cannot say counted"
+    (line,) = lines
+    assert str(line.get("reason", "")).startswith(f"{HALT}: the record does not say"), line
+    # The round goes on as over any excluded trial: no stop, the record of work gone.
+    assert not isinstance(raw, BaselineError | RoundWaits), getattr(raw, "context", raw)
+    assert _stops(rig) == [] and _records_of_work(rig) == []
+    assert len(arm.calls) == 1
+    # And it is never run once more: what it may have been is an exposure.
+    once = _raw(rig, runs, StandInArm(), out=rig.root / "raw-once-more", rerun_of=rig.root / "raw")
+    assert isinstance(once, BaselineError), "a trial that cannot say whether it halted ran again"
+    assert (once.context["refused_because"], once.context["why"]) == (
+        "rerun_refused",
+        "excluded_exposure",
     )

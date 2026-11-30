@@ -199,6 +199,7 @@ def _raw(of: Any = None, **changes: Any) -> dict[str, Any]:
         "wall_clock_s": 42.5,
         "held_out_seen": None,
         "sentinel_after_stop": None,
+        "withheld_halt": False,
         "pins": {
             "model": "claude-opus-5-5",
             "auth": "subscription",
@@ -406,7 +407,7 @@ def test_a_raw_trial_whose_record_says_not_to_take_it_is_excluded_with_its_reaso
         raw_ended_by_infrastructure(record, stream, task)
 
 
-@pytest.mark.parametrize("field", ["held_out_seen", "sentinel_after_stop"])
+@pytest.mark.parametrize("field", ["held_out_seen", "withheld_halt", "sentinel_after_stop"])
 def test_a_raw_record_missing_a_field_the_arm_always_writes_is_excluded(
     tmp_path: Path, field: str
 ) -> None:
