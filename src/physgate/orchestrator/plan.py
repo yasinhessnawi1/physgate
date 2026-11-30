@@ -146,9 +146,8 @@ ComponentNames = Annotated[tuple[QuantityName, ...], Field(max_length=MAX_COMPON
 
 #: The most pieces of one component a plan may ask for.
 MAX_PIECES = 10_000
-#: The longest maker's part number, in characters.
-PART_NUMBER_MAX_CHARS = 64
-#: A maker's part number: printable ASCII a part is ordered by, begun by a letter or a digit.
+#: A maker's part number: printable ASCII a part is ordered by, begun by a letter or a digit,
+#: 64 characters at most.
 PartNumber = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._/+#()-]{0,63}$")]
 
 #: The two fields a component gained after plans were first recorded with a component list.

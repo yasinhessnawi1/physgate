@@ -27,10 +27,12 @@ from types import MappingProxyType
 from typing import Any
 
 import pytest
+from parts_bom_fixture import EVENT_LOG
 from parts_rig import COMPONENTS, log_of, started
 from pydantic import ValidationError
 
 from physgate import roles
+from physgate.build.bom.check import lines_of
 from physgate.orchestrator import parts as parts_module
 from physgate.orchestrator import plan as plan_module
 from physgate.orchestrator.decompose import (
@@ -41,9 +43,10 @@ from physgate.orchestrator.decompose import (
     plan_sha256,
     prompt_for,
 )
-from physgate.orchestrator.events import Decomposed
-from physgate.orchestrator.parts import Choice, PartChoice
+from physgate.orchestrator.events import Decomposed, parse_events
+from physgate.orchestrator.parts import Choice, PartChoice, parts_choices
 from physgate.orchestrator.plan import Component, PartsPlan, component_list_problems
+from physgate.orchestrator.replay import replay
 
 ROLES = ("control", "firmware", "integration", "sizing")
 DOMAIN_ONLY = ("control", "firmware")
@@ -342,7 +345,8 @@ def test_a_component_recorded_before_reads_and_is_written_back_as_it_was() -> No
         assert getattr(read, "quantity", NOT_BUILT) is None
         assert getattr(read, "part_number", NOT_BUILT) is None
         assert read.model_dump(mode="json") == old
-        assert json.loads(read.model_dump_json()) == old
+        # The very text: the same keys in the same order, and no key for what is absent.
+        assert read.model_dump_json() == json.dumps(old, separators=(",", ":"))
 
 
 def test_a_plan_recorded_before_keeps_its_digest() -> None:
@@ -363,7 +367,7 @@ def _decomposed(run_dir: Path) -> dict[str, Any]:
     return next(one for one in log_of(run_dir) if one["kind"] == "decomposed")
 
 
-def test_a_decomposition_s_line_written_before_reads_and_is_written_back_byte_for_byte(
+def test_a_decomposition_s_line_written_before_reads_and_is_written_back_as_it_was(
     tmp_path: Path,
 ) -> None:
     assert _field("quantity") is not None, NOT_BUILT
@@ -504,3 +508,18 @@ def test_the_lines_of_a_plan_recorded_before_are_the_same_lines_without_a_count_
     ]
     # Never a guessed count: a line the plan gave none for says so by holding none.
     assert lines[0].quantity is None and lines[0].part_number is None
+
+
+def test_a_run_recorded_before_replays_and_its_lines_are_the_ones_the_check_reads_today() -> None:
+    # A whole recorded log, decomposed before a plan said how many, replayed to its release.
+    state = replay(parse_events(EVENT_LOG, log="fixture"))
+    assert state.components and all(one.quantity is None for one in state.components)
+    reader = getattr(parts_module, "planned_bom_lines", None)
+    assert reader is not None, NOT_BUILT
+    lines = reader(state.components, parts_choices(state))
+    checked = lines_of(state)
+    assert checked, "the fixture's run leaves a part to find"
+    assert [(one.node, one.domain, one.label) for one in lines] == [
+        (one.node, one.domain, one.label) for one in checked
+    ]
+    assert all(one.quantity is None and one.part_number is None for one in lines)
