@@ -1,0 +1,65 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/orchestrator/merge.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/test_an_export_is_committed_only_in_its_module_s_exports_folder_within_its_caps.py",
+   "tests/unit/orchestrator/test_committed_exports_are_regenerated_from_their_committed_schematic.py"
+  ],
+  "data": [
+   "tests/unit/hooks/hook_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ]
+ },
+ {
+  "name": "a_role_s_own_table_or_netlist_outside_is_refused_again",
+  "file": "src/physgate/orchestrator/merge.py",
+  "old": "        if path.name.casefold().endswith(OWN_OUTSIDE_THE_FOLDER):\n            return None\n",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/test_an_export_is_committed_only_in_its_module_s_exports_folder_within_its_caps.py",
+   "tests/unit/orchestrator/test_committed_exports_are_regenerated_from_their_committed_schematic.py"
+  ],
+  "data": [
+   "tests/unit/hooks/hook_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ]
+ },
+ {
+  "name": "the_rules_check_report_is_the_role_s_own_outside_too",
+  "file": "src/physgate/orchestrator/merge.py",
+  "old": "OWN_OUTSIDE_THE_FOLDER: tuple[str, ...] = (\".net\", \".csv\")",
+  "new": "OWN_OUTSIDE_THE_FOLDER: tuple[str, ...] = (\".net\", \".csv\", \".erc.json\")",
+  "tests": [
+   "tests/unit/orchestrator/test_an_export_is_committed_only_in_its_module_s_exports_folder_within_its_caps.py"
+  ]
+ },
+ {
+  "name": "a_table_beneath_the_exports_folder_is_taken_for_the_role_s_own",
+  "file": "src/physgate/orchestrator/merge.py",
+  "old": "    if exports_dir not in path.parents:\n        if path.name.casefold().endswith(OWN_OUTSIDE_THE_FOLDER):\n            return None\n",
+  "new": "    if path.name.casefold().endswith(OWN_OUTSIDE_THE_FOLDER):\n        return None\n    if exports_dir not in path.parents:\n",
+  "tests": [
+   "tests/unit/orchestrator/test_an_export_is_committed_only_in_its_module_s_exports_folder_within_its_caps.py"
+  ]
+ },
+ {
+  "name": "baseline_last",
+  "file": "src/physgate/orchestrator/merge.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/test_an_export_is_committed_only_in_its_module_s_exports_folder_within_its_caps.py",
+   "tests/unit/orchestrator/test_committed_exports_are_regenerated_from_their_committed_schematic.py"
+  ],
+  "data": [
+   "tests/unit/hooks/hook_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ]
+ }
+]

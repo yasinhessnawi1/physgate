@@ -123,14 +123,21 @@ EXPORT_OUTSIDE = (
     f"an export outside the module's {EXPORTS_DIR} folder: the design helper writes each export "
     f"into {EXPORTS_DIR}/, and nowhere else"
 )
-#: What an attempt is told about a file outside the exports folder named like one of the circuit
-#: helper's text exports: the way out is another name, not the folder, where a file the helper
-#: did not write from a committed schematic is refused again.
+#: The circuit export kinds whose files are told apart by place alone: a table (``.csv``) or a
+#: netlist (``.net``) is a file any role may write for itself, so outside the module's exports
+#: folder it is the role's own, in scope as any other file and shown in the review's diff as one;
+#: directly in the folder it is an export, held to its kind here and to its committed schematic
+#: by the regeneration at commit (``derived``), so it is never taken for the role's own there and
+#: never admitted hand-edited.
+OWN_OUTSIDE_THE_FOLDER: tuple[str, ...] = (".net", ".csv")
+#: What an attempt is told about a file outside the exports folder named like the circuit
+#: helper's rules-check report: the way out is another name, not the folder, where a file the
+#: helper did not write from a committed schematic is refused again.
 CIRCUIT_SUFFIX_OUTSIDE = (
     f"a file named like the circuit helper's exports outside the module's {EXPORTS_DIR} folder: "
-    f"the suffixes {', '.join(SHOWN_IN_FULL)} are kept for the exports the circuit helper writes "
-    f"into {EXPORTS_DIR}/ from a committed schematic; a table or netlist of the role's own takes "
-    "another name (for example .tsv or .txt)"
+    f"the suffix .erc.json is kept for the exports the circuit helper writes into {EXPORTS_DIR}/ "
+    "from a committed schematic; a report of the role's own takes another name (for example "
+    ".json)"
 )
 NOT_AN_EXPORT = (
     f"a file in the module's {EXPORTS_DIR} folder that is no export: only files ending in "
@@ -316,7 +323,8 @@ def write_scope_violations(
     Removing one is in scope: that is the repair.
 
     So is a misplaced or malformed export (``exports``): a file with an export suffix anywhere
-    in the module but directly in its exports folder, anything in that folder that is no export,
+    in the module but directly in its exports folder (save a table or netlist, which there is
+    the role's own, :data:`OWN_OUTSIDE_THE_FOLDER`), anything in that folder that is no export,
     an export over its kind's cap (:data:`~physgate.orchestrator.exports.EXPORT_CAPS`) or whose
     bytes are not what its suffix says, a binary STL with a header or attribute byte its writer
     does not write (``exports.FreeText``), and exports holding more than
@@ -389,6 +397,8 @@ def _module_path(module_dir: str) -> PurePosixPath:
 def _misplaced_export(path: PurePosixPath, exports_dir: PurePosixPath) -> str | None:
     """Why a file the attempt wrote in its module is no admissible export, if it is not."""
     if exports_dir not in path.parents:
+        if path.name.casefold().endswith(OWN_OUTSIDE_THE_FOLDER):
+            return None
         if path.name.casefold().endswith(SHOWN_IN_FULL):
             return CIRCUIT_SUFFIX_OUTSIDE
         return EXPORT_OUTSIDE if path.name.casefold().endswith(EXPORT_SUFFIXES) else None
