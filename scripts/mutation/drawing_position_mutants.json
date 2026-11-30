@@ -100,6 +100,16 @@
     "data": []
   },
   {
+    "name": "a_size_under_one_micrometre_taken",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "    if whole < 1:\n",
+    "new": "    if whole < 0:\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
+  },
+  {
     "name": "a_declared_value_in_fractions_of_a_micrometre_taken",
     "file": "src/physgate/build/drawings/position.py",
     "old": "    _micrometres(declared.value, \"the declared position tolerance\")\n",

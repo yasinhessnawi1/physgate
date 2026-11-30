@@ -183,6 +183,8 @@ REFUSED: list[tuple[str, Any, Any, Any, str]] = [
     ("no value for a fitted hole", ("locating_clearance", 4.0), None, None, "designer states"),
     ("a fastener on a fitted hole", ("press_fit", 4.0), ("floating", 3.0), 0.05, "unread"),
     ("a value in fractions of a um", ("sliding", 4.0), None, 0.0505, "whole"),
+    ("a value under one um", ("sliding", 4.0), None, 4e-10, "under one micrometre"),
+    ("a screw under one um", ("screw_clearance", 3.4), ("floating", 4e-10), None, "under one"),
     ("a value for an untagged hole", None, None, 0.05, "no functional tag"),
     ("a fastener for an untagged hole", None, ("floating", 3.0), None, "no functional tag"),
 ]
