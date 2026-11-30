@@ -2808,6 +2808,84 @@ def drawing_sign_offs(run_dir: Path) -> tuple[DrawingSignOff, ...]:
     return tuple(found)
 
 
+#: What the queue says of a drawing's release. ``released``: an approve bound to the line of the
+#: item that binds this part and exactly these bytes. ``open``: that item has no decision.
+#: ``rejected``: it was rejected. ``not_bound``: its decision names no verb, or another line's
+#: digest than the item's. ``stale_item``: the part has items, none for these bytes (the drawing
+#: was made again since). ``no_item``: the part has none. ``mismatch``: a release file was read
+#: and names an item the queue does not hold for these bytes, or other bytes.
+ReleaseStanding = Literal[
+    "released", "open", "rejected", "not_bound", "stale_item", "no_item", "mismatch"
+]
+
+
+@dataclass(frozen=True)
+class ReleaseClaim:
+    """What a release file beside a drawing says: the item it names and the record's sha256."""
+
+    item_id: str
+    record_sha256: str
+
+
+@dataclass(frozen=True)
+class ReleaseState:
+    """Whether a drawing is released, as the run's queue alone says it, and why not if not."""
+
+    standing: ReleaseStanding
+    why: str
+    #: The item that binds this part and these bytes, where the queue holds one.
+    sign_off: DrawingSignOff | None = None
+
+    @property
+    def released(self) -> bool:
+        """Whether the drawing is released: only an approve bound to these bytes makes it so."""
+        return self.standing == "released"
+
+
+def released(
+    run_dir: Path, part: str, record_sha256: str, *, claimed: ReleaseClaim | None = None
+) -> ReleaseState:
+    """Whether the drawing of ``part`` whose record has ``record_sha256`` is released.
+
+    Answered from the run's queue and nothing else: its items file, which only an orchestrator
+    writes, and its decisions file. A drawing is released when the item that binds this part and
+    exactly these bytes has an approve bound to the item's own line. A file beside the drawing
+    that says so is a copy, never the authority: where one was read, ``claimed`` is what it
+    says, and one that names another item than the queue's, or other bytes, is a mismatch and
+    never a release, whatever the queue holds. Read without writing.
+
+    Raises:
+        QueueError: the queue holds a line the writer could not have written, or is not read.
+    """
+    of_part = [s for s in drawing_sign_offs(run_dir) if s.part == part]
+    found = next((s for s in of_part if s.record_sha256 == record_sha256), None)
+    if claimed is not None and (
+        found is None or claimed.item_id != found.item_id or claimed.record_sha256 != record_sha256
+    ):
+        why = (
+            "the release file names an item the queue does not hold for this record, or "
+            "another record than this one"
+        )
+        return ReleaseState("mismatch", why, found)
+    if found is None:
+        if of_part:
+            why = (
+                "the queue's items for this part bind other bytes: the drawing was made again, "
+                "and a drawing made again needs a new item"
+            )
+            return ReleaseState("stale_item", why)
+        return ReleaseState("no_item", "the queue holds no release item for this part")
+    decision = found.decision
+    if decision is None:
+        return ReleaseState("open", "the release item is open: no person has decided it", found)
+    if decision.verb == "reject":
+        return ReleaseState("rejected", "the release item was rejected", found)
+    if decision.verb != "approve" or decision.shown_sha256 != found.item_sha256:
+        why = "the decision on the release item is not an approve bound to the item's line"
+        return ReleaseState("not_bound", why, found)
+    return ReleaseState("released", "an approve is bound to the item that binds this record", found)
+
+
 def raise_drawing_release(
     run_dir: Path,
     bound: DrawingBound,
