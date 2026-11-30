@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from physgate.ui import actions, library, readers, simulation
+from physgate.ui import actions, drawings, library, readers, simulation
 from physgate.ui.guard import require_registered
 from physgate.ui.routes import Route, asset, engine_catalogue, index, runs
 
@@ -69,6 +69,11 @@ ROUTES: tuple[Route, ...] = (
         "read",
         simulation.record,
     ),
+    # The run's drawings, read from its drawings folder alone: the list, one part's drawing with
+    # the checker's lines, and its SVG as the bytes its record names.
+    Route("GET", f"{RUN}/drawings", "read", drawings.listing),
+    Route("GET", f"{RUN}/drawings/{{part:part}}", "read", drawings.drawing),
+    Route("GET", f"{RUN}/drawings/{{part:part}}/svg", "read", drawings.svg),
     # The one route that acts: a decision, through the approval queue's own function.
     Route("POST", f"{RUN}/queue/decisions", "act", actions.decide),
 )
