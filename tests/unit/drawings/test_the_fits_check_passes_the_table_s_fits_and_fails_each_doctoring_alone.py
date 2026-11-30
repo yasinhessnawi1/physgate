@@ -250,7 +250,10 @@ def test_a_declared_hole_the_record_lacks_fails(drawing: Drawing) -> None:
 
 def test_an_undeclared_hole_passes_only_with_no_tag_and_no_fit(drawing: Drawing) -> None:
     drawing.holes(lambda holes: holes.append(hole(6, 8.0, None)))
-    assert drawing.fits_line()[0] == "passes"
+    verdict, message = drawing.fits_line()
+    assert verdict == "passes", message
+    assert "h6 no fit declared" in message
+    assert "not checked against ISO 286:2010" in message
     drawing.holes(lambda holes: holes[5].update(tag="sliding", fit=fit_of(8.0, "sliding")))
     verdict, message = drawing.fits_line()
     assert verdict == "fails"

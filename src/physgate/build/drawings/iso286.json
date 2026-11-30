@@ -308,6 +308,7 @@
     }
   },
   "edition": "ISO 286-1:1988 and ISO 286-2:1988, as adopted identically by the Bureau of Indian Standards as IS 919 (Part 1):1993 and IS 919 (Part 2):1993; the 2010 edition's own pages were not opened",
+  "edition_limit": "the 1988 edition from a national adoption; not checked against ISO 286:2010",
   "fundamental_deviations": {
     "H": {
       "deviation": "lower",
@@ -653,7 +654,7 @@
       "character": "interference",
       "hole": "H7",
       "mate": "p6",
-      "reason": "chosen here for a bush, sleeve or pin pressed in; the source describes H7/p6 as: Locational interference fit for parts requiring rigidity and alignment with prime accuracy of location but without special bore pressure requirements",
+      "reason": "chosen here for a bush, sleeve or pin pressed in; the source describes H7/p6 as: Locational interference fit for parts requiring rigidity and alignment with prime accuracy of location but without special bore pressure requirements. An interference fit; the least interference can be zero in small sizes, see the computed values",
       "source": "preferred-fits"
     },
     "screw_clearance": {

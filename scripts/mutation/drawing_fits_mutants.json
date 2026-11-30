@@ -380,5 +380,45 @@
       "tests/unit/drawings/plate_drawing/plate.drawing.json",
       "tests/unit/drawings/plate_drawing/plate.projection.json"
     ]
+  },
+  {
+    "name": "the_play_s_tightest_taken_the_other_way",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "        tightest=Micrometres(value=hole.lower.value - mate.upper.value, unit=\"um\"),\n",
+    "new": "        tightest=Micrometres(value=mate.upper.value - hole.lower.value, unit=\"um\"),\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_fit_is_looked_up_from_its_tag_and_size_and_nothing_is_defaulted.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_play_s_loosest_from_the_wrong_limits",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "        loosest=Micrometres(value=hole.upper.value - mate.lower.value, unit=\"um\"),\n",
+    "new": "        loosest=Micrometres(value=hole.upper.value - mate.upper.value, unit=\"um\"),\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_fit_is_looked_up_from_its_tag_and_size_and_nothing_is_defaulted.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "an_undeclared_hole_given_a_default_fit",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "        return NoFitDeclared(hole=hole, fit=\"no fit declared\")\n",
+    "new": "        return lookup(table, TAGS[0], diameter)\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_fit_is_looked_up_from_its_tag_and_size_and_nothing_is_defaulted.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_citation_without_the_edition_s_limit",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "    return f\"{table.standard}; {table.edition_limit}; {table.limit}\"\n",
+    "new": "    return f\"{table.standard}; {table.limit}\"\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py"
+    ],
+    "data": []
   }
 ]

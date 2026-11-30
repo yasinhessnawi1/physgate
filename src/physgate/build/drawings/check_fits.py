@@ -26,6 +26,8 @@ from typing import TYPE_CHECKING
 
 from physgate.build.drawings.check import Finding
 from physgate.build.drawings.fits import (
+    EDITION_LIMIT,
+    NO_FIT,
     TABLE_FILE,
     FitError,
     FitTableError,
@@ -162,9 +164,10 @@ def judge_fits(record: DrawingRecordV2, fits: Path, table: Path = TABLE_FILE) ->
             problems += _hole_problems(hole, declared, loaded)
     if problems:
         return Finding("fits", "fails", "; ".join(problems))
-    fitted = [f"{h.id} {h.fit.designation}" for h in record.holes if h.fit is not None]
+    fitted = [f"{h.id} {NO_FIT if h.fit is None else h.fit.designation}" for h in record.holes]
     return Finding(
         "fits",
         "passes",
-        f"each declared hole's fit is the table's for its tag and size: {', '.join(fitted)}",
+        f"each declared hole's fit is the table's for its tag and size: {', '.join(fitted)}; "
+        f"the table's values are {EDITION_LIMIT}",
     )

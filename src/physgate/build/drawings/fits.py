@@ -36,7 +36,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal, get_args
+from typing import Annotated, Final, Literal, get_args
 
 from pydantic import (
     BaseModel,
@@ -61,9 +61,18 @@ from physgate.build.drawings.record import Micrometres as RecordedMicrometres
 #: The table shipped with this module.
 TABLE_FILE = Path(__file__).with_name("iso286.json")
 #: The sha256 of the shipped table's bytes. A change to the table changes this on purpose.
-TABLE_SHA256 = "7145b9f43fa255deb46ceb8b562d64ec7bec75348844fd978cf9e15147902fa0"
+TABLE_SHA256 = "b298f857fe354f151732bb2df12080f9d51a4a46a1281bc0dfa80e87b1ea6de0"
 #: What the table says of its own values until they are read against the standard's own pages.
 LIMIT = "transcribed from a secondary source; to be checked against the standard's own pages"
+#: Which edition the values are, and what they were not checked against.
+EDITION_LIMIT = "the 1988 edition from a national adoption; not checked against ISO 286:2010"
+#: What a hole whose role declared no tag for it is given, in words the sheet prints.
+NO_FIT = "no fit declared"
+#: How the computed play of a fit is signed.
+PLAY_CONVENTION: Final = (
+    "hole size minus shaft size, in micrometres: positive is a clearance, negative an "
+    "interference (ISO 286-1 clauses 4.8 and 4.9)"
+)
 
 Tag = Literal[
     "screw_clearance",
@@ -219,6 +228,9 @@ class FitTable(_Frozen):
     edition: Text
     limit: Literal[
         "transcribed from a secondary source; to be checked against the standard's own pages"
+    ]
+    edition_limit: Literal[
+        "the 1988 edition from a national adoption; not checked against ISO 286:2010"
     ]
     units: Text
     sources: dict[SourceId, Source]
@@ -455,6 +467,34 @@ class Limits(_Frozen):
     lower: Micrometres
 
 
+class Play(_Frozen):
+    """A fit's computed play at the hole's size: from its tightest to its loosest assembly.
+
+    Each value is the hole's size minus the shaft's (:data:`PLAY_CONVENTION`): positive a
+    clearance, negative an interference. ``tightest`` is the hole at its smallest and the shaft
+    at its largest, ``loosest`` the other way round. For an interference fit, the least
+    interference is ``-loosest`` and the greatest ``-tightest``; for a clearance fit the least
+    clearance is ``tightest`` and the greatest ``loosest``; a transition fit runs from an
+    interference of ``-tightest`` to a clearance of ``loosest``.
+    """
+
+    convention: Literal[
+        "hole size minus shaft size, in micrometres: positive is a clearance, negative an "
+        "interference (ISO 286-1 clauses 4.8 and 4.9)"
+    ]
+    tightest: Micrometres
+    loosest: Micrometres
+
+
+def play_of(hole: Limits, mate: Limits) -> Play:
+    """The play of ``hole`` with ``mate``: the hole's limits minus the shaft's, both ways."""
+    return Play(
+        convention=PLAY_CONVENTION,
+        tightest=Micrometres(value=hole.lower.value - mate.upper.value, unit="um"),
+        loosest=Micrometres(value=hole.upper.value - mate.lower.value, unit="um"),
+    )
+
+
 class Fit(_Frozen):
     """A hole's fit, from its tag and nominal diameter: the hole's class, the mate's, the kind."""
 
@@ -466,6 +506,15 @@ class Fit(_Frozen):
     hole: Limits
     mate: Limits | None
     character: Character | None
+    #: The computed play with the mate; none for a hole with no mating part.
+    play: Play | None
+
+
+class NoFitDeclared(_Frozen):
+    """What a hole the role declared no tag for is given: no fit, said in words."""
+
+    hole: HoleId
+    fit: Literal["no fit declared"]
 
 
 def _limits(table: FitTable, name: ClassName, at: RangeId) -> Limits:
@@ -515,7 +564,25 @@ def lookup(table: FitTable, tag: str, diameter: Millimetres | Positive) -> Fit:
         hole=hole,
         mate=mate,
         character=rule.character,
+        play=None if mate is None else play_of(hole, mate),
     )
+
+
+def fit_of_hole(
+    table: FitTable, declared: PartFits, hole: str, diameter: Millimetres | Positive
+) -> Fit | NoFitDeclared:
+    """The fit of the drawing's hole ``hole``: the table's for its declared tag, or none in words.
+
+    A hole the role declared no tag for gets :class:`NoFitDeclared`, whose ``fit`` reads
+    :data:`NO_FIT`, so a sheet prints the absence rather than an empty field.
+
+    Raises:
+        SizeOutsideTableError: the hole is declared and its diameter is in none of the ranges.
+    """
+    said = next((held for held in declared.holes if held.hole == hole), None)
+    if said is None:
+        return NoFitDeclared(hole=hole, fit="no fit declared")
+    return lookup(table, said.tag, diameter)
 
 
 def recorded_fit(fit: Fit) -> RecordedFit:
@@ -537,7 +604,7 @@ def recorded_fit(fit: Fit) -> RecordedFit:
 
 def citation(table: FitTable) -> str:
     """What a drawing's record names as its fits' source: the standard, its edition, its limit."""
-    return f"{table.standard}; {table.edition}; {table.limit}"
+    return f"{table.standard}; {table.edition_limit}; {table.limit}"
 
 
 def recorded_fit_table(loaded: LoadedTable) -> RecordedFitTable:

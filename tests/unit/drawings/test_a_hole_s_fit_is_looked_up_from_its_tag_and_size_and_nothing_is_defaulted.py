@@ -11,10 +11,15 @@ from __future__ import annotations
 import pytest
 
 from physgate.build.drawings.fits import (
+    NO_FIT,
+    PLAY_CONVENTION,
     TAGS,
     FitError,
+    NoFitDeclared,
+    PartFits,
     SizeOutsideTableError,
     UnknownTagError,
+    fit_of_hole,
     lookup,
     recorded_fit,
     require_tag,
@@ -149,3 +154,77 @@ def test_the_record_holds_the_hole_s_class_alone_as_the_drawing_writes_it() -> N
     assert held.upper.unit == held.lower.unit == "um"
     clearance = recorded_fit(lookup(shipped_table().table, "screw_clearance", mm(3.4)))
     assert (clearance.designation, clearance.grade, clearance.upper.value) == ("H13", "IT13", 180.0)
+
+
+@pytest.mark.parametrize(
+    ("tag", "size", "tightest", "loosest"),
+    [
+        # H7/p6 at 3-6 mm: the hole's top (+12) is the shaft's bottom (+12): least interference 0.
+        ("press_fit", 6.0, -20, 0),
+        ("press_fit", 12.0, -29, 0),
+        # At 18-30 mm: hole top +21, shaft bottom +22: least interference 1 um.
+        ("press_fit", 25.0, -35, -1),
+        ("sliding", 8.0, 5, 29),
+        ("locating_clearance", 40.0, 0, 41),
+        ("locating_transition", 8.0, -10, 14),
+    ],
+)
+def test_a_fit_carries_its_computed_play_hole_minus_shaft_in_micrometres(
+    tag: str, size: float, tightest: int, loosest: int
+) -> None:
+    fit = lookup(shipped_table().table, tag, mm(size))
+    assert fit.play is not None
+    assert fit.play.convention == PLAY_CONVENTION
+    assert "positive is a clearance, negative an interference" in fit.play.convention
+    assert (fit.play.tightest.value, fit.play.loosest.value) == (tightest, loosest)
+    assert fit.play.tightest.unit == fit.play.loosest.unit == "um"
+
+
+def test_the_press_fit_s_least_interference_is_zero_below_18_mm_and_not_above() -> None:
+    table = shipped_table().table
+    assert table.tags["press_fit"].reason.endswith(
+        "An interference fit; the least interference can be zero in small sizes, see the "
+        "computed values"
+    )
+    least = {}
+    for at, size in INSIDE.items():
+        play = lookup(table, "press_fit", mm(size)).play
+        assert play is not None
+        least[at] = -play.loosest.value
+    assert least == {"3-6": 0, "6-10": 0, "10-18": 0, "18-30": 1, "30-50": 1}
+
+
+@pytest.mark.parametrize("tag", sorted(SELECTS))
+@pytest.mark.parametrize("at", sorted(INSIDE))
+def test_the_computed_play_is_the_kind_of_fit_the_tag_says(tag: str, at: str) -> None:
+    fit = lookup(shipped_table().table, tag, mm(INSIDE[at]))
+    if fit.mate is None:
+        assert fit.play is None
+        return
+    assert fit.play is not None
+    tightest, loosest = fit.play.tightest.value, fit.play.loosest.value
+    if fit.character == "clearance":
+        assert 0 <= tightest <= loosest
+    elif fit.character == "interference":
+        assert tightest <= loosest <= 0
+    else:
+        assert tightest < 0 < loosest
+
+
+def test_a_hole_the_role_declared_nothing_for_is_given_no_fit_declared_in_words() -> None:
+    table = shipped_table().table
+    declared = PartFits.model_validate_json(
+        '{"kind": "part_fits", "schema": 1, "part": "plate", "holes": '
+        '[{"hole": "h2", "diameter": {"value": 8.0, "unit": "mm"}, "tag": "sliding"}]}'
+    )
+    untagged = fit_of_hole(table, declared, "h1", mm(5.0))
+    assert isinstance(untagged, NoFitDeclared)
+    assert untagged.fit == NO_FIT == "no fit declared"
+    assert untagged.model_dump(mode="json") == {"hole": "h1", "fit": "no fit declared"}
+    tagged = fit_of_hole(table, declared, "h2", mm(8.0))
+    assert not isinstance(tagged, NoFitDeclared)
+    assert tagged.designation == "H7/g6"
+    nothing = PartFits.model_validate_json(
+        '{"kind": "part_fits", "schema": 1, "part": "plate", "holes": []}'
+    )
+    assert isinstance(fit_of_hole(table, nothing, "h2", mm(8.0)), NoFitDeclared)

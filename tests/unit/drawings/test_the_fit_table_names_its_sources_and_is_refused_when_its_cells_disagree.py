@@ -20,6 +20,7 @@ import pytest
 from physgate.build.drawings import fits
 from physgate.build.drawings.fits import (
     CLASSES,
+    EDITION_LIMIT,
     LIMIT,
     RANGES,
     TABLE_FILE,
@@ -27,6 +28,7 @@ from physgate.build.drawings.fits import (
     TAGS,
     FitTableError,
     character_of,
+    citation,
     parse_table,
     read_table,
     shipped_table,
@@ -71,6 +73,12 @@ def test_a_changed_table_file_is_refused_as_the_shipped_one(
 def test_the_table_states_its_source_edition_and_limit() -> None:
     table = shipped_table().table
     assert table.limit == LIMIT
+    assert table.edition_limit == EDITION_LIMIT
+    assert EDITION_LIMIT == (
+        "the 1988 edition from a national adoption; not checked against ISO 286:2010"
+    )
+    assert EDITION_LIMIT in citation(table)
+    assert LIMIT in citation(table)
     assert "1988" in table.edition
     assert "2010 edition's own pages were not opened" in table.edition
     for name, source in table.sources.items():
@@ -176,6 +184,8 @@ def test_a_grade_a_deviation_is_not_given_for_is_refused() -> None:
         (lambda d: d["tags"].update(glued=d["tags"]["sliding"]), "glued"),
         (lambda d: d["classes"].update(H8=d["classes"]["H7"]), "H8"),
         (lambda d: d.update(limit="checked against the standard"), "limit"),
+        (lambda d: d.update(edition_limit="the 2010 edition"), "edition_limit"),
+        (lambda d: d.pop("edition_limit"), "edition_limit"),
         (lambda d: d["ranges"].pop(), "the ranges are"),
         (lambda d: d["ranges"][0]["above"].update(value=2), "range 3-6 runs from 2"),
         (lambda d: d["tags"]["sliding"].update(source="handbook"), "cites handbook"),
