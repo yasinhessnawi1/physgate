@@ -372,6 +372,20 @@ def test_a_trial_with_no_figure_and_no_harness_round_is_capped_only_in_a_develop
     assert [cap for _, cap, _ in arm.calls] == [1800, 1800]
 
 
+def test_a_development_round_s_own_cell_is_one_tier_s_trials(
+    tmp_path: Path, store: StandInStore
+) -> None:
+    """With no harness round, the run set is the cell, and still one tier's trials of it."""
+    stuck = harness_run(tmp_path / "runs", store.tasks["held_out"][0], store, ended=False)
+    visible = harness_run_spending(tmp_path / "runs", store.tasks["visible"][0], store, 5000)
+    arm = StandInArm()
+    runs = run_set((visible, 0), (stuck, 0))
+    refused = _round(store, runs, tmp_path / "development", arm, development=True)
+    assert isinstance(refused, BaselineError), f"a held-out trial was capped: {refused!r}"
+    assert refused.context["refused_because"] == "no_cap_in_the_cell"
+    assert refused.context["entry"] == "1" and arm.calls == []
+
+
 def test_the_audit_holds_a_session_s_cap_to_the_rule(tmp_path: Path, store: StandInStore) -> None:
     task = store.tasks["visible"][0]
     stuck = harness_run(tmp_path / "runs", task, store, ended=False)
