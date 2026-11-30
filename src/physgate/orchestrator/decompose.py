@@ -307,6 +307,12 @@ def plan_schema(roles: Sequence[str], brief: str | None = None, *, parts: bool =
         component = schema["$defs"]["Component"]
         component["properties"]["quantity"] = {"$ref": "#/$defs/PieceCount"}
         component["required"] = [*component["required"], "quantity"]
+        # Only what the binary has been sent before: the count's bounds and its unit are
+        # held by the form the answer is read into, and the schema names the one unit as
+        # a choice of one, as it names a node's kind.
+        count = schema["$defs"]["PieceCount"]["properties"]
+        count["value"] = {"title": "Value", "type": "integer"}
+        count["unit"] = {"enum": ["1"], "title": "Unit", "type": "string"}
     return json.dumps(schema, sort_keys=True, separators=(",", ":"))
 
 
@@ -958,8 +964,10 @@ def parts_sentence(roles: Sequence[str]) -> str:
         "none lists none. For each give a node id of its own, which no interface node has; "
         f"its domain, one of mechanical, electrical, control or firmware; {role}; a label a "
         "person would know the part by; how many the design needs, as `quantity` with a whole "
-        "`value` and the unit `1`; the maker's part number as `part_number`, left out for a "
-        "part that is made, not bought; and the names of the quantities a part on hand must "
+        "`value` of at least 1 and the unit `1`; the maker's part number as `part_number` only "
+        "where the brief names the part or you are certain of the number, and otherwise "
+        "left out, never a guess or a placeholder; and the names of the quantities a part "
+        "on hand must "
         f"state, {named}: {lists}. Of those quantities give names only, never values: the "
         "person states them."
     )

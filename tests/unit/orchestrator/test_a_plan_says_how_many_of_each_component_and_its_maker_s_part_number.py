@@ -216,7 +216,21 @@ def test_the_largest_count_a_plan_may_ask_for_is_taken() -> None:
 
 @pytest.mark.parametrize(
     "number",
-    ["", " 3073", "-3073", "ab\ncd", "ab​cd", "motör", "a" * 65, "a;b", 'a"b', "a<b", 3073],
+    [
+        "",
+        " 3073",
+        "3073 ",
+        "-3073",
+        "ab\ncd",
+        "3073\n",
+        "ab\u200bcd",
+        "mot\u00f6r",
+        "a" * 65,
+        "a;b",
+        'a"b',
+        "a<b",
+        3073,
+    ],
     ids=repr,
 )
 def test_a_part_number_that_is_not_plain_printable_text_is_refused(number: object) -> None:
@@ -231,7 +245,7 @@ def test_a_part_number_that_is_not_plain_printable_text_is_refused(number: objec
     [
         "3073",
         "JGA25-370",
-        "LM2596S-5.0/NOPB",
+        "LM2596S-5.0",
         "MPU-6050",
         "GP2Y0A21YK0F",
         "a" * 64,
@@ -241,6 +255,62 @@ def test_a_part_number_that_is_not_plain_printable_text_is_refused(number: objec
 def test_a_maker_s_part_number_is_taken_as_written(number: str) -> None:
     cause, _, plan, _, _ = judged(answer({**MOTOR, "part_number": number}, IMU))
     assert cause is None and plan.components[0].part_number == number
+
+
+@pytest.mark.parametrize(
+    "word",
+    ["n/a", "N/A", "none", "None", "NONE", "tbd", "TBD", "Tbd", "unknown", "Unknown", "-", "?"],
+)
+def test_a_word_that_stands_for_no_number_is_refused_as_a_part_number(word: str) -> None:
+    assert _field("part_number") is not None, NOT_BUILT
+    cause, detail, plan, _, _ = judged(answer({**MOTOR, "part_number": word}, IMU))
+    assert (cause, plan) == ("invalid_plan", None)
+    assert "part_number" in detail, detail
+
+
+@pytest.mark.parametrize("word", ["none", "TBD", "Unknown"])
+def test_a_placeholder_is_refused_by_name_whatever_the_pattern_takes(word: str) -> None:
+    # These three are plain letters, which the pattern takes: the rule alone refuses them.
+    with pytest.raises(ValidationError, match="a placeholder is no part number"):
+        Component.model_validate_json(json.dumps({**MOTOR, "part_number": word}))
+
+
+@pytest.mark.parametrize(
+    "number",
+    ["a/b", "LM2596S-5.0/NOPB", "A/../../x", "a\\b", "a..b", "..", "3073..", "parts/3073"],
+    ids=repr,
+)
+def test_a_part_number_shaped_like_a_path_is_refused(number: str) -> None:
+    assert _field("part_number") is not None, NOT_BUILT
+    cause, detail, plan, _, _ = judged(answer({**MOTOR, "part_number": number}, IMU))
+    assert (cause, plan) == ("invalid_plan", None)
+    assert "part_number" in detail, detail
+
+
+@pytest.mark.parametrize("number", ["a..b", "3073.."], ids=repr)
+def test_two_dots_together_are_refused_by_name_whatever_the_pattern_takes(number: str) -> None:
+    with pytest.raises(ValidationError, match="no two dots together"):
+        Component.model_validate_json(json.dumps({**MOTOR, "part_number": number}))
+
+
+def test_a_part_number_that_ends_with_space_is_refused_by_name() -> None:
+    with pytest.raises(ValidationError, match="neither begins nor ends with space"):
+        Component.model_validate_json(json.dumps({**MOTOR, "part_number": "3073 "}))
+
+
+def test_a_part_with_no_number_leaves_the_field_out_or_null_and_none_is_recorded() -> None:
+    assert _field("part_number") is not None, NOT_BUILT
+    absent = {key: value for key, value in MOTOR.items() if key != "part_number"}
+    for given in (absent, {**absent, "part_number": None}):
+        cause, _, plan, _, _ = judged(answer(given, IMU))
+        assert cause is None, given
+        motor = plan.components[0]
+        assert motor.part_number is None
+        # Written without the key either way, so the two answers are one plan.
+        assert "part_number" not in motor.model_dump(mode="json")
+    one = judged(answer(absent, IMU))[2]
+    other = judged(answer({**absent, "part_number": None}, IMU))[2]
+    assert plan_sha256(one) == plan_sha256(other)
 
 
 def test_a_plan_s_digest_covers_the_count_and_the_part_number() -> None:
@@ -267,15 +337,42 @@ def test_the_schema_sent_requires_the_count_and_offers_the_part_number(
     count = sent["$defs"]["PieceCount"]
     assert sorted(count["required"]) == ["unit", "value"]
     assert count["additionalProperties"] is False
-    assert count["properties"]["unit"] == {"const": "1", "title": "Unit", "type": "string"}
-    assert count["properties"]["value"]["type"] == "integer"
-    assert (count["properties"]["value"]["minimum"], count["properties"]["value"]["maximum"]) == (
-        1,
-        10_000,
-    )
+    # The one unit is named as a choice of one, and the value as a whole number: its bounds
+    # are held by the form the answer is read into, not by the schema.
+    assert count["properties"]["unit"] == {"enum": ["1"], "title": "Unit", "type": "string"}
+    assert count["properties"]["value"] == {"title": "Value", "type": "integer"}
     number = entry["properties"]["part_number"]["anyOf"][0]
-    assert number["pattern"] == r"^[A-Za-z0-9][A-Za-z0-9 ._/+#()-]{0,63}$"
+    assert number["pattern"] == r"^[A-Za-z0-9][A-Za-z0-9 ._+#()-]{0,63}$"
     assert "how many" in entry["description"] and "part number" in entry["description"]
+
+
+def _keywords(schema: object, found: set[str], *, names: bool = False) -> set[str]:
+    """Every schema keyword in ``schema``: the keys, but for the names of properties and forms."""
+    if isinstance(schema, dict):
+        for key, value in schema.items():
+            if not names:
+                found.add(key)
+            _keywords(value, found, names=key in ("properties", "$defs", "patternProperties"))
+    elif isinstance(schema, list):
+        for value in schema:
+            _keywords(value, found)
+    return found
+
+
+NUMBERED_BRIEF = "Build a robot.\n\n## Acceptance criteria\n\n1. It stands.\n"
+
+
+@pytest.mark.parametrize("run_roles", [ROLES, DOMAIN_ONLY], ids=", ".join)
+@pytest.mark.parametrize("brief", ["Build a robot.", NUMBERED_BRIEF], ids=["plain", "numbered"])
+def test_the_schema_a_run_that_asks_is_sent_uses_no_keyword_a_run_that_does_not_is_sent(
+    run_roles: tuple[str, ...], brief: str
+) -> None:
+    # The binary holds the answer to the schema, and has been sent only the keywords of the
+    # schema of a run that does not ask: one it has never read could fail the run's one call.
+    asked = _keywords(json.loads(plan_schema(run_roles, brief, parts=True)), set())
+    before = _keywords(json.loads(plan_schema(run_roles, brief, parts=False)), set())
+    assert asked - before == set()
+    assert not {"const", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"} & asked
 
 
 @pytest.mark.parametrize("run_roles", [ROLES, DOMAIN_ONLY], ids=", ".join)
@@ -289,18 +386,29 @@ def test_a_run_that_does_not_ask_is_sent_no_word_of_either(run_roles: tuple[str,
 #: digest. The words that ask for the count and the part number are in it and nowhere else,
 #: so a change to how they are asked moves these, and what a run is sent with them.
 PARTS_SENTENCE_PINS: dict[tuple[str, ...], tuple[int, str]] = {
-    DOMAIN_ONLY: (900, "31c97534d99cbc6a5ef8d20ad2c2e14ca783e870c5182f6f59df7e19a3273125"),
-    ROLES: (949, "e6b198c8e278a675b1dae41630b9afd5499542b7912b6a00cb4e51d200307532"),
+    DOMAIN_ONLY: (993, "c699b18a6867d7a251e0ce4a5d7348a69b2dee714370237ec9204115d852b932"),
+    ROLES: (1042, "a8fbd7ee86a1d320229c121e48061b06dc64b6f6f893930202f63eafda2e94f7"),
 }
-#: The schema a run that asks is sent for ``SCHEMA_BRIEF``, per set of roles: length and digest.
-SCHEMA_BRIEF = "Build a robot."
-PARTS_SCHEMA_PINS: dict[tuple[str, ...], tuple[int, str]] = {
-    DOMAIN_ONLY: (5843, "409784fe6c42395f685b6225da8f3c324e3a67ee8245431ad19183922e9a9dd6"),
-    ROLES: (7860, "57bba1f73f79cee0f2ee0c4e1bb7089b1ff9f8deef447e1a4bcfd8b114878600"),
+#: The schema a run that asks is sent, per set of roles and brief: length and digest. A brief
+#: that numbers its criteria changes the schema of a run with the integration role alone.
+PARTS_SCHEMA_PINS: dict[tuple[tuple[str, ...], str], tuple[int, str]] = {
+    (DOMAIN_ONLY, "Build a robot."): (
+        5878,
+        "f805b2ede3376179e6f7b164ecf9df9c444a21f97105c5f5b9da190d639e3c48",
+    ),
+    (ROLES, "Build a robot."): (
+        7895,
+        "ec17e5530a9bfc5ede024e4572e525d08bff880cfe8ddf7be45f3e02564bed15",
+    ),
+    (ROLES, NUMBERED_BRIEF): (
+        7913,
+        "a7a40097777e041fd2ca507a4df09abc0a260bcce50f223f57dff787e58aca47",
+    ),
 }
 ASKED = (
-    "how many the design needs, as `quantity` with a whole `value` and the unit `1`; the "
-    "maker's part number as `part_number`, left out for a part that is made, not bought; "
+    "how many the design needs, as `quantity` with a whole `value` of at least 1 and the unit "
+    "`1`; the maker's part number as `part_number` only where the brief names the part or you "
+    "are certain of the number, and otherwise left out, never a guess or a placeholder; "
 )
 
 
@@ -313,10 +421,12 @@ def test_the_sentence_that_asks_for_the_components_is_the_one_pinned(
     assert taken == PARTS_SENTENCE_PINS[run_roles]
 
 
-@pytest.mark.parametrize("run_roles", list(PARTS_SCHEMA_PINS), ids=", ".join)
-def test_the_schema_a_run_that_asks_is_sent_is_the_one_pinned(run_roles: tuple[str, ...]) -> None:
-    sent = plan_schema(run_roles, SCHEMA_BRIEF, parts=True).encode()
-    assert (len(sent), hashlib.sha256(sent).hexdigest()) == PARTS_SCHEMA_PINS[run_roles]
+@pytest.mark.parametrize(("run_roles", "brief"), list(PARTS_SCHEMA_PINS), ids=str)
+def test_the_schema_a_run_that_asks_is_sent_is_the_one_pinned(
+    run_roles: tuple[str, ...], brief: str
+) -> None:
+    sent = plan_schema(run_roles, brief, parts=True).encode()
+    assert (len(sent), hashlib.sha256(sent).hexdigest()) == PARTS_SCHEMA_PINS[(run_roles, brief)]
 
 
 @pytest.mark.parametrize("run_roles", [ROLES, DOMAIN_ONLY], ids=", ".join)

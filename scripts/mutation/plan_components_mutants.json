@@ -66,7 +66,7 @@
   {
     "name": "part_number_any_text",
     "file": "src/physgate/orchestrator/plan.py",
-    "old": "StringConstraints(pattern=r\"^[A-Za-z0-9][A-Za-z0-9 ._/+#()-]{0,63}$\")",
+    "old": "StringConstraints(pattern=r\"^[A-Za-z0-9][A-Za-z0-9 ._+#()-]{0,63}$\")",
     "new": "StringConstraints(min_length=1)",
     "tests": [
       "tests/unit/orchestrator/test_a_plan_says_how_many_of_each_component_and_its_maker_s_part_number.py"
@@ -244,6 +244,102 @@
     "file": "src/physgate/orchestrator/parts.py",
     "old": "                part_number=component.part_number,\n",
     "new": "                part_number=None,\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_says_how_many_of_each_component_and_its_maker_s_part_number.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/parts_rig.py",
+      "tests/unit/orchestrator/plan_hold_rig.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/journal_helper.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "placeholder_taken_as_a_part_number",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "        if value.casefold() in PART_NUMBER_PLACEHOLDERS:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_says_how_many_of_each_component_and_its_maker_s_part_number.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/parts_rig.py",
+      "tests/unit/orchestrator/plan_hold_rig.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/journal_helper.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "placeholder_compared_by_case",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "        if value.casefold() in PART_NUMBER_PLACEHOLDERS:\n",
+    "new": "        if value in PART_NUMBER_PLACEHOLDERS:\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_says_how_many_of_each_component_and_its_maker_s_part_number.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/parts_rig.py",
+      "tests/unit/orchestrator/plan_hold_rig.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/journal_helper.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "two_dots_taken_in_a_part_number",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "        if \"..\" in value or \"/\" in value or \"\\\\\" in value:\n",
+    "new": "        if \"/\" in value or \"\\\\\" in value:\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_says_how_many_of_each_component_and_its_maker_s_part_number.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/parts_rig.py",
+      "tests/unit/orchestrator/plan_hold_rig.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/journal_helper.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "space_at_the_end_of_a_part_number_taken",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "        if value != value.strip():\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_says_how_many_of_each_component_and_its_maker_s_part_number.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/parts_rig.py",
+      "tests/unit/orchestrator/plan_hold_rig.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/journal_helper.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "schema_sends_the_count_s_bounds",
+    "file": "src/physgate/orchestrator/decompose.py",
+    "old": "        count[\"value\"] = {\"title\": \"Value\", \"type\": \"integer\"}\n",
+    "new": "",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_says_how_many_of_each_component_and_its_maker_s_part_number.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/parts_rig.py",
+      "tests/unit/orchestrator/plan_hold_rig.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/journal_helper.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ]
+  },
+  {
+    "name": "schema_sends_the_unit_as_a_constant",
+    "file": "src/physgate/orchestrator/decompose.py",
+    "old": "        count[\"unit\"] = {\"enum\": [\"1\"], \"title\": \"Unit\", \"type\": \"string\"}\n",
+    "new": "",
     "tests": [
       "tests/unit/orchestrator/test_a_plan_says_how_many_of_each_component_and_its_maker_s_part_number.py"
     ],

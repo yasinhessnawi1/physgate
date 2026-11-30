@@ -76,7 +76,9 @@ class BomLine:
 
     ``quantity`` is how many the design needs and ``part_number`` the maker's part number, each
     as the plan gave it: ``None`` where the plan gave none, which is every line of a plan
-    recorded before a plan said either, and the part number of a part the plan took as made.
+    recorded before a plan said either, and the part number of a part the plan had none for.
+    The part number is the plan's own text, checked for its form and never against a maker's
+    list: a reader shows it as a claim, and never builds a path or a request from it.
     """
 
     node: str

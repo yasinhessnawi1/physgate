@@ -21,6 +21,7 @@ from pydantic import (
     Field,
     SerializerFunctionWrapHandler,
     StringConstraints,
+    field_validator,
     model_serializer,
 )
 
@@ -148,7 +149,10 @@ ComponentNames = Annotated[tuple[QuantityName, ...], Field(max_length=MAX_COMPON
 MAX_PIECES = 10_000
 #: A maker's part number: printable ASCII a part is ordered by, begun by a letter or a digit,
 #: 64 characters at most.
-PartNumber = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._/+#()-]{0,63}$")]
+PartNumber = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._+#()-]{0,63}$")]
+#: Words that stand where a part number is not known. None is a part number: a plan
+#: that has no number for a part leaves the field out. Compared without regard to case.
+PART_NUMBER_PLACEHOLDERS = frozenset({"n/a", "none", "tbd", "unknown", "-", "?"})
 
 #: The two fields a component gained after plans were first recorded with a component list.
 LATER_COMPONENT_FIELDS = ("quantity", "part_number")
@@ -166,8 +170,9 @@ class Component(_Frozen):
 
     The node by an id of its own, which no interface node has; the domain the part is of;
     the role of the module it belongs to; a label a person would know the part by; how many
-    of the part the design needs, as ``quantity``; the maker's part number of a part that is
-    bought, as ``part_number``, left out for one that is made; and the
+    of the part the design needs, as ``quantity``; the maker's part number, as
+    ``part_number``, only where the brief names the part or the number is certain, and
+    otherwise left out, never a guess or a placeholder; and the
     quantities a part on hand must state, each by its catalogue name: in ``own`` those only
     its own domain reads, in ``shared`` those more than one domain depends on. Names only:
     the values are the person's to state, never the plan's.
@@ -184,6 +189,25 @@ class Component(_Frozen):
     quantity: PieceCount | None = None
     #: The maker's part number, where the plan gives one.
     part_number: PartNumber | None = None
+
+    @field_validator("part_number")
+    @classmethod
+    def _a_part_number_is_a_number_and_no_path(cls, value: str | None) -> str | None:
+        # The text is the plan's, unverified, and is shown and matched as written: a word
+        # that stands for no number is refused, so no line takes it as one, and so is
+        # anything shaped like a path or padded with space.
+        if value is None:
+            return value
+        if value.casefold() in PART_NUMBER_PLACEHOLDERS:
+            msg = "a placeholder is no part number: leave the field out where none is known"
+            raise ValueError(msg)
+        if ".." in value or "/" in value or "\\" in value:
+            msg = "a part number holds no path separator and no two dots together"
+            raise ValueError(msg)
+        if value != value.strip():
+            msg = "a part number neither begins nor ends with space"
+            raise ValueError(msg)
+        return value
 
     @model_serializer(mode="wrap")
     def _omit_absent(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
