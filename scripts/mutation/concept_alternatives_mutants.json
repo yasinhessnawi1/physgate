@@ -926,10 +926,10 @@
     ]
   },
   {
-    "name": "the_command_to_mark_a_version_is_misnamed",
+    "name": "the_person_is_not_told_where_the_version_is_marked",
     "file": "src/physgate/concepts/cli.py",
-    "old": "MARK_EXPOSED = \"physgate tiers mark-exposed --withheld W",
-    "new": "MARK_EXPOSED = \"physgate tiers mark-as-exposed --withheld W",
+    "old": "    \"A person marks that version exposed in the exposure register, by hand, at a terminal: \"\n",
+    "new": "    \"A person looks at it: \"\n",
     "tests": [
       "tests/unit/concepts/test_a_canary_ends_the_command_with_the_words_for_the_person_who_marks_the_version_exposed.py"
     ],

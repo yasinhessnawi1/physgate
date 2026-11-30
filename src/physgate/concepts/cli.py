@@ -13,7 +13,7 @@ call's credential files could not all be removed.
 **A canary.** A set is no run, so no register command finds what one of its streams showed.
 The command therefore says so on its error stream, in one line of JSON: which alternative's
 stream showed it, where that stream is kept, and that a person marks the tier version exposed
-by hand with the register's own command (:data:`MARK_EXPOSED`). The stream is left where the
+by hand in the exposure register (:data:`BY_A_PERSON`). The stream is left where the
 call wrote it; the record says the set stopped on a canary and which alternative was withheld.
 
 **The credential.** A call puts the credential in its own folder while it runs and removes it
@@ -91,27 +91,31 @@ BASE_URL_VARIABLE = "ANTHROPIC_BASE_URL"
 
 SHOWN = "shown, not measured: a set of alternatives is not a run and no number in it is a result"
 
-#: The register's command a person marks a tier version exposed with, as its own help spells it.
-MARK_EXPOSED = "physgate tiers mark-exposed --withheld W --version V --by NAME --reason TEXT"
-#: The register's command that records what the run roots hold. It finds runs, never a set.
-SCAN_EXPOSURES = "physgate tiers scan-exposures"
+#: How a person marks a tier version exposed, in plain words. The register's commands are the
+#: evaluation's and are named nowhere in the product: its own help says how they are given.
+BY_A_PERSON = (
+    "A person marks that version exposed in the exposure register, by hand, at a terminal: "
+    "the help of the evaluation's own command for the tier store's versions says how"
+)
 #: What a person does after a set stopped on a canary of the held-out tier.
 HELD_OUT_SEEN = (
-    "a call's stream showed a canary of the held-out tier the parameters name, so that tier's "
-    "version is exposed. A set is no run: no register command finds it, "
-    f"{SCAN_EXPOSURES} included. A person looks at the stream and marks the version exposed "
-    f"by hand, at a terminal: {MARK_EXPOSED}"
+    "this set of alternatives was stopped because held-out material showed: a call's stream "
+    "showed a canary of the held-out tier the parameters name, so that tier's version is "
+    "exposed. A set is no run, so no scan of the register finds what its stream holds. "
+    + BY_A_PERSON
 )
 #: What a person does after a set stopped on a canary of the reviewers' material.
 REVIEW_MATERIAL_SEEN = (
-    "a call's stream showed a canary of the reviewers' material. No tier version is marked "
-    "for that; a person looks at the stream and at where the brief came from"
+    "this set of alternatives was stopped because a call's stream showed a canary of the "
+    "reviewers' material. No tier version is marked for that; a person looks at the stream "
+    "and at where the brief came from"
 )
 #: What is said when the sentence written for the next call showed a canary and was not sent.
 SENTENCE_SEEN = (
-    "the sentence written for the next call showed a canary, so it was never sent and no "
-    "stream holds it. A person looks at the earlier alternatives' plans, and marks the tier "
-    f"version exposed by hand if the held-out tier's canary is in one: {MARK_EXPOSED}"
+    "this set of alternatives was stopped because the sentence written for the next call "
+    "showed a canary, so it was never sent and no stream holds it. A person looks at the "
+    "earlier alternatives' plans; if the held-out tier's canary is in one, that tier's "
+    "version is exposed. " + BY_A_PERSON
 )
 #: Everything a set's folder holds at its top: the record, the record while it is written, and
 #: the calls' folders. A folder that holds anything else is not swept.
