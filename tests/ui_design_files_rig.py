@@ -30,6 +30,16 @@ PART = "sensor_bracket"
 CIRCUIT = "sensor_wiring"
 #: Where a run keeps its merged work, written here independently of the server's own names.
 MERGED_WORK = ("worktrees", "_integration")
+#: Where a run keeps the pictures of its schematics, written here independently too.
+PICTURES = "schematics"
+#: A picture KiCad 10.0.8 itself made of the wiring's schematic, as the command that makes
+#: pictures after a run writes it: KiCad's bytes with the opening and the title's time set.
+REAL_PICTURE_AT = (
+    Path(__file__).resolve().parent / "unit" / "schematics" / "fixtures" / f"{CIRCUIT}.svg"
+)
+REAL_PICTURE = REAL_PICTURE_AT.read_bytes()
+#: The same export exactly as KiCad wrote it, its document type and its time of export kept.
+KICAD_S_OWN_BYTES = REAL_PICTURE_AT.with_name(f"{CIRCUIT}.kicad.svg").read_bytes()
 
 
 @dataclass(frozen=True)
@@ -107,8 +117,8 @@ def record_exports(folder: Path, names: tuple[str, ...]) -> Path:
     return path
 
 
-#: An image of a schematic in the plain vocabulary: shapes and text, a style sheet that loads
-#: nothing. No helper exports one today, so the rows that need one write this.
+#: An image of a schematic in the plain vocabulary alone: shapes and text, a style sheet that
+#: loads nothing. KiCad writes no style sheet, so the rows about one start from this.
 PLAIN_IMAGE = (
     b'<?xml version="1.0" encoding="UTF-8"?>\n'
     b'<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" '
@@ -126,28 +136,71 @@ PLAIN_IMAGE = (
 )
 
 
-def write_image(folder: Path, data: bytes = PLAIN_IMAGE) -> Path:
-    """An image of the wiring's schematic in the module's exports, as ``data``."""
-    path = folder / "exports" / f"{CIRCUIT}.svg"
-    path.write_bytes(data)
-    return path
+def run_of(planted: Planted) -> Path:
+    """The run directory the module was planted in."""
+    return planted.folder.parents[len(MERGED_WORK) + planted.module_dir.count("/")]
+
+
+def picture_folder(planted: Planted) -> Path:
+    """Where the run keeps the pictures of the module's schematics."""
+    return run_of(planted).joinpath(PICTURES, *planted.module_dir.split("/"))
+
+
+def picture_record(planted: Planted, picture: bytes) -> dict[str, Any]:
+    """A picture's record as the command writes one: of the module's schematic as it lies."""
+    schematic = (planted.folder / f"{CIRCUIT}.kicad_sch").read_bytes()
+    return {
+        "schema": 1,
+        "kind": "schematic_picture",
+        "module": planted.module_dir,
+        "schematic": {
+            "file": f"{CIRCUIT}.kicad_sch",
+            "size": {"value": len(schematic), "unit": "byte"},
+            "sha256": hashlib.sha256(schematic).hexdigest(),
+        },
+        "commit": "c" * 40,
+        "picture": {
+            "file": f"{CIRCUIT}.svg",
+            "size": {"value": len(picture), "unit": "byte"},
+            "sha256": hashlib.sha256(picture).hexdigest(),
+        },
+        "kicad_version": "10.0.8",
+        "changes": [
+            "the XML declaration and the document type replaced by a plain XML declaration",
+            "the time of export in the title set to 2000-01-01T00:00:00",
+        ],
+    }
+
+
+def write_picture(planted: Planted, data: bytes = REAL_PICTURE) -> tuple[Path, Path]:
+    """A picture of the wiring's schematic with its record, in the run's pictures folder."""
+    folder = picture_folder(planted)
+    folder.mkdir(parents=True, exist_ok=True)
+    picture, record = folder / f"{CIRCUIT}.svg", folder / f"{CIRCUIT}.picture.json"
+    picture.write_bytes(data)
+    record.write_text(
+        json.dumps(picture_record(planted, data), indent=1, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return picture, record
 
 
 def plant_swept(run_dir: Path) -> dict[str, Planted]:
     """The slice in a run a sweep over every route reads, so each design-files route answers.
 
     A sweep asks every route for the run's first subtask: that module is given the wiring, with
-    a plain image of its schematic, so the listing, the module and the image are all served.
+    KiCad's own picture of its schematic, so the listing, the module and the picture are all
+    served.
     """
     held = plant_modules(run_dir, order=(WIRING, BRACKET))
-    write_image(held[WIRING].folder)
+    write_picture(held[WIRING])
     return held
 
 
-def with_inserted(inserted: bytes) -> bytes:
-    """The plain image with ``inserted`` as its sheet's last child."""
-    assert PLAIN_IMAGE.endswith(b"</svg>\n")
-    return PLAIN_IMAGE[: -len(b"</svg>\n")] + inserted + b"\n</svg>\n"
+def with_inserted(inserted: bytes, into: bytes = REAL_PICTURE) -> bytes:
+    """KiCad's own picture with ``inserted`` as its last child: the same file, one thing more."""
+    assert into.endswith(b"</svg>\n")
+    return into[: -len(b"</svg>\n")] + inserted + b"\n</svg>\n"
 
 
 #: The runs of the browser tests whose merged work gets the slice's modules, and what each is.
@@ -161,13 +214,15 @@ E2E_SCRIPT = b"<script>window.pwned = 1</script>"
 def design_file_runs(runs: Path) -> None:
     """Plant the slice's modules in runs the browser tests already have, one case each.
 
-    As made; with the STEP's bytes changed after its record was written; and with an image of
-    the schematic that holds a script. Only files of a module's folder in the run's merged work
-    are added, which no other screen reads.
+    As made, with the picture KiCad made of the schematic after the run; with the STEP's bytes
+    changed after its record was written, and no picture; and with a picture that holds a
+    script. Only files of a module's folder in the run's merged work and of the run's pictures
+    folder are added, which no other screen reads.
     """
-    plant_modules(runs / E2E_AS_MADE)
+    as_made = plant_modules(runs / E2E_AS_MADE)
+    write_picture(as_made[WIRING])
     changed = plant_modules(runs / E2E_CHANGED)
     step = changed[BRACKET].folder / "exports" / f"{PART}.step"
     step.write_bytes(step.read_bytes() + b"/* edited after the record was written */\n")
     hostile = plant_modules(runs / E2E_HOSTILE_IMAGE)
-    write_image(hostile[WIRING].folder, with_inserted(E2E_SCRIPT))
+    write_picture(hostile[WIRING], with_inserted(E2E_SCRIPT))
