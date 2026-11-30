@@ -1,0 +1,676 @@
+{
+  "classes": {
+    "H13": {
+      "feature": "hole",
+      "grade": "IT13",
+      "letter": "H",
+      "lower": {
+        "10-18": {
+          "unit": "um",
+          "value": 0
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 0
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 0
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 0
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 0
+        }
+      },
+      "source": "is919-2",
+      "table": "Table 6 (printed in mm: +0,18 +0,22 +0,27 +0,33 +0,39)",
+      "upper": {
+        "10-18": {
+          "unit": "um",
+          "value": 270
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 330
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 180
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 390
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 220
+        }
+      }
+    },
+    "H7": {
+      "feature": "hole",
+      "grade": "IT7",
+      "letter": "H",
+      "lower": {
+        "10-18": {
+          "unit": "um",
+          "value": 0
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 0
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 0
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 0
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 0
+        }
+      },
+      "source": "is919-2",
+      "table": "Table 6",
+      "upper": {
+        "10-18": {
+          "unit": "um",
+          "value": 18
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 21
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 12
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 25
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 15
+        }
+      }
+    },
+    "g6": {
+      "feature": "shaft",
+      "grade": "IT6",
+      "letter": "g",
+      "lower": {
+        "10-18": {
+          "unit": "um",
+          "value": -17
+        },
+        "18-30": {
+          "unit": "um",
+          "value": -20
+        },
+        "3-6": {
+          "unit": "um",
+          "value": -12
+        },
+        "30-50": {
+          "unit": "um",
+          "value": -25
+        },
+        "6-10": {
+          "unit": "um",
+          "value": -14
+        }
+      },
+      "source": "is919-2",
+      "table": "Table 21",
+      "upper": {
+        "10-18": {
+          "unit": "um",
+          "value": -6
+        },
+        "18-30": {
+          "unit": "um",
+          "value": -7
+        },
+        "3-6": {
+          "unit": "um",
+          "value": -4
+        },
+        "30-50": {
+          "unit": "um",
+          "value": -9
+        },
+        "6-10": {
+          "unit": "um",
+          "value": -5
+        }
+      }
+    },
+    "h6": {
+      "feature": "shaft",
+      "grade": "IT6",
+      "letter": "h",
+      "lower": {
+        "10-18": {
+          "unit": "um",
+          "value": -11
+        },
+        "18-30": {
+          "unit": "um",
+          "value": -13
+        },
+        "3-6": {
+          "unit": "um",
+          "value": -8
+        },
+        "30-50": {
+          "unit": "um",
+          "value": -16
+        },
+        "6-10": {
+          "unit": "um",
+          "value": -9
+        }
+      },
+      "source": "is919-2",
+      "table": "Table 22",
+      "upper": {
+        "10-18": {
+          "unit": "um",
+          "value": 0
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 0
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 0
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 0
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 0
+        }
+      }
+    },
+    "k6": {
+      "feature": "shaft",
+      "grade": "IT6",
+      "letter": "k",
+      "lower": {
+        "10-18": {
+          "unit": "um",
+          "value": 1
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 2
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 1
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 2
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 1
+        }
+      },
+      "source": "is919-2",
+      "table": "Table 24",
+      "upper": {
+        "10-18": {
+          "unit": "um",
+          "value": 12
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 15
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 9
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 18
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 10
+        }
+      }
+    },
+    "p6": {
+      "feature": "shaft",
+      "grade": "IT6",
+      "letter": "p",
+      "lower": {
+        "10-18": {
+          "unit": "um",
+          "value": 18
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 22
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 12
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 26
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 15
+        }
+      },
+      "source": "is919-2",
+      "table": "Table 26",
+      "upper": {
+        "10-18": {
+          "unit": "um",
+          "value": 29
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 35
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 20
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 42
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 24
+        }
+      }
+    }
+  },
+  "edition": "ISO 286-1:1988 and ISO 286-2:1988, as adopted identically by the Bureau of Indian Standards as IS 919 (Part 1):1993 and IS 919 (Part 2):1993; the 2010 edition's own pages were not opened",
+  "edition_limit": "the 1988 edition from a national adoption; not checked against ISO 286:2010",
+  "fundamental_deviations": {
+    "H": {
+      "deviation": "lower",
+      "for_grades": "all",
+      "source": "is919-1",
+      "table": "Table 3",
+      "values": {
+        "10-18": {
+          "unit": "um",
+          "value": 0
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 0
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 0
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 0
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 0
+        }
+      }
+    },
+    "g": {
+      "deviation": "upper",
+      "for_grades": "all",
+      "source": "is919-1",
+      "table": "Table 2",
+      "values": {
+        "10-18": {
+          "unit": "um",
+          "value": -6
+        },
+        "18-30": {
+          "unit": "um",
+          "value": -7
+        },
+        "3-6": {
+          "unit": "um",
+          "value": -4
+        },
+        "30-50": {
+          "unit": "um",
+          "value": -9
+        },
+        "6-10": {
+          "unit": "um",
+          "value": -5
+        }
+      }
+    },
+    "h": {
+      "deviation": "upper",
+      "for_grades": "all",
+      "source": "is919-1",
+      "table": "Table 2",
+      "values": {
+        "10-18": {
+          "unit": "um",
+          "value": 0
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 0
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 0
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 0
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 0
+        }
+      }
+    },
+    "k": {
+      "deviation": "lower",
+      "for_grades": "IT4 to IT7",
+      "source": "is919-1",
+      "table": "Table 2",
+      "values": {
+        "10-18": {
+          "unit": "um",
+          "value": 1
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 2
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 1
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 2
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 1
+        }
+      }
+    },
+    "p": {
+      "deviation": "lower",
+      "for_grades": "all",
+      "source": "is919-1",
+      "table": "Table 2",
+      "values": {
+        "10-18": {
+          "unit": "um",
+          "value": 18
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 22
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 12
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 26
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 15
+        }
+      }
+    }
+  },
+  "grades": {
+    "IT13": {
+      "source": "is919-1",
+      "table": "Table 1 (printed in mm: 0,18 0,22 0,27 0,33 0,39)",
+      "values": {
+        "10-18": {
+          "unit": "um",
+          "value": 270
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 330
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 180
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 390
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 220
+        }
+      }
+    },
+    "IT6": {
+      "source": "is919-1",
+      "table": "Table 1",
+      "values": {
+        "10-18": {
+          "unit": "um",
+          "value": 11
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 13
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 8
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 16
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 9
+        }
+      }
+    },
+    "IT7": {
+      "source": "is919-1",
+      "table": "Table 1",
+      "values": {
+        "10-18": {
+          "unit": "um",
+          "value": 18
+        },
+        "18-30": {
+          "unit": "um",
+          "value": 21
+        },
+        "3-6": {
+          "unit": "um",
+          "value": 12
+        },
+        "30-50": {
+          "unit": "um",
+          "value": 25
+        },
+        "6-10": {
+          "unit": "um",
+          "value": 15
+        }
+      }
+    }
+  },
+  "kind": "iso286_fit_table",
+  "limit": "transcribed from a secondary source; to be checked against the standard's own pages",
+  "range_rule": "a nominal size belongs to the range it is above the lower edge of and up to and including the upper edge of, as the size column headings of every ISO 286 table read: Above, Up to and including (is919-1 Table 1)",
+  "ranges": [
+    {
+      "above": {
+        "unit": "mm",
+        "value": 3
+      },
+      "id": "3-6",
+      "up_to_and_including": {
+        "unit": "mm",
+        "value": 6
+      }
+    },
+    {
+      "above": {
+        "unit": "mm",
+        "value": 6
+      },
+      "id": "6-10",
+      "up_to_and_including": {
+        "unit": "mm",
+        "value": 10
+      }
+    },
+    {
+      "above": {
+        "unit": "mm",
+        "value": 10
+      },
+      "id": "10-18",
+      "up_to_and_including": {
+        "unit": "mm",
+        "value": 18
+      }
+    },
+    {
+      "above": {
+        "unit": "mm",
+        "value": 18
+      },
+      "id": "18-30",
+      "up_to_and_including": {
+        "unit": "mm",
+        "value": 30
+      }
+    },
+    {
+      "above": {
+        "unit": "mm",
+        "value": 30
+      },
+      "id": "30-50",
+      "up_to_and_including": {
+        "unit": "mm",
+        "value": 50
+      }
+    }
+  ],
+  "schema": 1,
+  "sources": {
+    "is1821": {
+      "accessed": "2026-11-30",
+      "publisher": "Bureau of Indian Standards, as posted by Public.Resource.Org",
+      "sha256": "eebaab70b3c59273b886c6449fc331736b5cf63370907c514d459db548c33369",
+      "title": "IS 1821:1987 Dimensions for clearance holes for bolts and screws (identical with ISO 273-1979 Fasteners: Clearance holes for bolts and screws)",
+      "url": "https://law.resource.org/pub/in/bis/S01/is.1821.1987.pdf",
+      "used": "clause 2, the note under the table: tolerance fields for information only, medium series H13"
+    },
+    "is919-1": {
+      "accessed": "2026-11-30",
+      "publisher": "Bureau of Indian Standards, as posted by Public.Resource.Org",
+      "sha256": "2a12d742462340ebe0aed71964a01824168121aa8c71cd12c84268061fa1f3f1",
+      "title": "IS 919 (Part 1):1993 ISO system of limits and fits, Part 1: Bases of tolerances, deviations and fits (identical with ISO 286-1:1988)",
+      "url": "https://law.resource.org/pub/in/bis/S01/is.919.1.1993.pdf",
+      "used": "Table 1 (printed page 11): IT6, IT7, IT13; Table 2 (printed pages 12 and 13): fundamental deviations g, h, k, p; Table 3 (printed page 14): fundamental deviation H; clauses 4.10.1 to 4.10.3 (printed pages 4 and 5): clearance, interference and transition fits; clause 4.11.2: the hole-basis system"
+    },
+    "is919-2": {
+      "accessed": "2026-11-30",
+      "publisher": "Bureau of Indian Standards, as posted by Public.Resource.Org",
+      "sha256": "32d9eb3dc62fcfcee75b6bd83cb84f16e356e0ed8463a47f5452495cae68de56",
+      "title": "IS 919 (Part 2):1993 ISO system of limits and fits, Part 2: Tables of standard tolerance grades and limit deviations for holes and shafts (identical with ISO 286-2:1988)",
+      "url": "https://law.resource.org/pub/in/bis/S01/is.919.2.1993.pdf",
+      "used": "Table 6 (printed page 12): holes H7, H13; Table 21 (printed page 27): shafts g6; Table 22 (printed page 28): shafts h6; Table 24 (printed page 30): shafts k6; Table 26 (printed page 32): shafts p6"
+    },
+    "it-grades-2010": {
+      "accessed": "2026-11-30",
+      "publisher": "Engineers Edge",
+      "sha256": "fc13c3c0e8aa6ede4722a2ac8b93abf328d30dde6996ea30bbf10bd2513e1428",
+      "title": "International Tolerance (IT) Grades Table Chart ISO 286-1",
+      "url": "https://www.engineersedge.com/international_tol.htm",
+      "used": "corroboration only: the page names ISO 286-1 2010(E) as its reference, and its IT6, IT7 and IT13 cells for the five ranges agree with Table 1 of is919-1"
+    },
+    "preferred-fits": {
+      "accessed": "2026-11-30",
+      "publisher": "Engineers Edge",
+      "sha256": "dd4ddc0d9ea62567406be258ac6e576fec250aad4635aef3bfe8c3088b1df733",
+      "title": "Preferred Mechanical Tolerances Metric ISO 286",
+      "url": "https://www.engineersedge.com/manufacturing/preferred_mechanical_tolerances_metric_iso_286_13166.htm",
+      "used": "the hole-basis preferred fits and their descriptions: H7/g6, H7/h6, H7/k6, H7/p6"
+    }
+  },
+  "standard": "ISO 286-1 and ISO 286-2, the ISO system of limits and fits",
+  "tags": {
+    "locating_clearance": {
+      "character": "clearance",
+      "hole": "H7",
+      "mate": "h6",
+      "reason": "chosen here for a removable locating pin or spigot; the source describes H7/h6 as: Locational clearance fit provides snug fit for locating stationary parts; but can be freely assembled and disassembled",
+      "source": "preferred-fits"
+    },
+    "locating_transition": {
+      "character": "transition",
+      "hole": "H7",
+      "mate": "k6",
+      "reason": "chosen here for a dowel or locating pin; the source describes H7/k6 as: Locational transition fit for accurate location, a compromise between clearance and interferance [sic]",
+      "source": "preferred-fits"
+    },
+    "press_fit": {
+      "character": "interference",
+      "hole": "H7",
+      "mate": "p6",
+      "reason": "chosen here for a bush, sleeve or pin pressed in; the source describes H7/p6 as: Locational interference fit for parts requiring rigidity and alignment with prime accuracy of location but without special bore pressure requirements. An interference fit; the least interference can be zero in small sizes, see the computed values",
+      "source": "preferred-fits"
+    },
+    "screw_clearance": {
+      "character": null,
+      "hole": "H13",
+      "mate": null,
+      "reason": "chosen here for a clearance hole for a bolt or screw; the source gives the medium series of clearance holes the tolerance field H13, for information, for use where it is desirable to specify tolerances",
+      "source": "is1821"
+    },
+    "sliding": {
+      "character": "clearance",
+      "hole": "H7",
+      "mate": "g6",
+      "reason": "chosen here for a shaft or pin that moves in the hole; the source describes H7/g6 as: Sliding fit not intended to run freely, but to move and turn freely and locate accurately",
+      "source": "preferred-fits"
+    }
+  },
+  "units": "every deviation and tolerance in micrometres (um); every size in millimetres (mm)"
+}
