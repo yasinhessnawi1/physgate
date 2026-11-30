@@ -1,0 +1,157 @@
+"""``physgate drawing run bundle``: the folder an assembly manual is assembled from, laid out.
+
+From a finished run, read only: its event log, each current drawing's record, SVG and release
+file, and every netlist among its merged modules' exports. From a person: the price sheet, the
+quantities and a folder of close-outs, copied as given. No step of a run writes a close-out,
+so a bundle with none named says the manual will lack them and is not a pass; nothing is made
+up to fill a gap. A stale drawing is left out and said.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from run_helpers import FixtureRun, tree_digests
+
+from physgate.build.drawings.check import EXIT_FAILS, EXIT_PASSES, EXIT_REFUSED
+from physgate.cli import main
+
+NET = b"(export (version D) (nets))\n"
+
+
+@pytest.fixture
+def run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> FixtureRun:
+    """The fixture run with its plate drawn and a netlist among its module's exports."""
+    made = FixtureRun(tmp_path)
+    (made.module / "exports" / "board.net").write_bytes(NET)
+    assert main(made.argv()) == EXIT_PASSES
+    capsys.readouterr()
+    return made
+
+
+def _bundle(run: FixtureRun, out: Path, *more: str) -> int:
+    return main(["drawing", "run", "bundle", str(run.run), "--out", str(out), *more])
+
+
+def _given(root: Path) -> tuple[Path, Path, Path]:
+    sheet, quantities, closeouts = root / "sheet.json", root / "q.json", root / "closeouts"
+    sheet.write_text('{"a": "price sheet"}\n', encoding="utf-8")
+    quantities.write_text('{"quantities": {}}\n', encoding="utf-8")
+    closeouts.mkdir()
+    (closeouts / "mechanical.chassis_plate.json").write_text('{"drawings": ["plate"]}\n')
+    return sheet, quantities, closeouts
+
+
+def test_the_run_s_log_its_current_drawing_and_its_netlist_are_laid_out_by_their_bytes(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = run.root / "manual-inputs"
+    assert _bundle(run, out) == EXIT_FAILS
+    capsys.readouterr()
+    assert sorted(tree_digests(out)) == [
+        "drawings/plate/plate.drawing.json",
+        "drawings/plate/plate.svg",
+        "events.jsonl",
+        "wiring/board.net",
+    ]
+    folder = run.drawings / "plate"
+    assert (out / "events.jsonl").read_bytes() == (run.run / "events.jsonl").read_bytes()
+    assert (out / "wiring" / "board.net").read_bytes() == NET
+    for name in ("plate.drawing.json", "plate.svg"):
+        assert (out / "drawings" / "plate" / name).read_bytes() == (folder / name).read_bytes()
+    # Copies, never second names of the run's files.
+    assert (out / "events.jsonl").stat().st_nlink == 1
+    assert (run.run / "events.jsonl").stat().st_nlink == 1
+
+
+def test_what_the_manual_needs_and_the_run_does_not_hold_is_named_and_never_made_up(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = run.root / "manual-inputs"
+    assert _bundle(run, out) == EXIT_FAILS
+    said = capsys.readouterr().out
+    assert "missing: price_sheet.json: name the price sheet with --sheet" in said
+    assert "missing: closeouts/: no step of a run writes a component's close-out yet" in said
+    assert not (out / "closeouts").exists() and not (out / "price_sheet.json").exists()
+
+
+def test_with_the_sheet_and_the_close_outs_given_nothing_is_missing(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sheet, quantities, closeouts = _given(run.root)
+    out = run.root / "manual-inputs"
+    given = ("--sheet", str(sheet), "--quantities", str(quantities), "--closeouts", str(closeouts))
+    assert _bundle(run, out, *given) == EXIT_PASSES
+    assert "missing:" not in capsys.readouterr().out
+    assert (out / "price_sheet.json").read_bytes() == sheet.read_bytes()
+    assert (out / "quantities.json").read_bytes() == quantities.read_bytes()
+    assert sorted(p.name for p in (out / "closeouts").iterdir()) == [
+        "mechanical.chassis_plate.json"
+    ]
+
+
+def test_a_release_file_beside_a_current_drawing_goes_with_it(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    release = run.drawings / "plate" / "plate.release.json"
+    release.write_text(json.dumps({"drawing_sha256": run.record_sha256()}), encoding="utf-8")
+    out = run.root / "manual-inputs"
+    _bundle(run, out)
+    capsys.readouterr()
+    assert (out / "drawings" / "plate" / "plate.release.json").read_bytes() == release.read_bytes()
+
+
+def test_a_stale_drawing_is_left_out_of_the_bundle_and_said(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run.longer_plate()
+    out = run.root / "manual-inputs"
+    assert _bundle(run, out) == EXIT_FAILS
+    assert "missing: drawings/plate: left out, its drawing is stale" in capsys.readouterr().out
+    assert not (out / "drawings").exists()
+
+
+def test_the_bundle_only_reads_the_run(run: FixtureRun, capsys: pytest.CaptureFixture[str]) -> None:
+    before = tree_digests(run.run)
+    names = sorted(str(p.relative_to(run.run)) for p in run.run.rglob("*"))
+    _bundle(run, run.root / "manual-inputs")
+    capsys.readouterr()
+    assert tree_digests(run.run) == before
+    assert sorted(str(p.relative_to(run.run)) for p in run.run.rglob("*")) == names
+
+
+@pytest.mark.parametrize("where", ["inside", "full", "link"])
+def test_a_folder_inside_the_run_one_that_holds_something_and_a_link_are_refused(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str], where: str
+) -> None:
+    out = run.root / "manual-inputs"
+    if where == "inside":
+        out = run.run / "manual-inputs"
+    elif where == "full":
+        out.mkdir()
+        (out / "kept.txt").write_text("a person's file\n", encoding="utf-8")
+    else:
+        (run.root / "victim").mkdir()
+        out.symlink_to(run.root / "victim")
+    before = tree_digests(run.root)
+    assert _bundle(run, out) == EXIT_REFUSED
+    said = json.loads(capsys.readouterr().err)["error"]
+    wanted = {
+        "inside": "inside the run's directory",
+        "full": "not an empty folder",
+        "link": "symbolic link",
+    }
+    assert wanted[where] in said
+    assert tree_digests(run.root) == before
+
+
+def test_a_netlist_that_is_a_link_is_refused_and_not_followed(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    secret = run.root / "outside.txt"
+    secret.write_text("not the run's\n", encoding="utf-8")
+    (run.module / "exports" / "other.net").symlink_to(secret)
+    assert _bundle(run, run.root / "manual-inputs") == EXIT_REFUSED
+    assert "a netlist is a link or no file" in json.loads(capsys.readouterr().err)["error"]
