@@ -19,7 +19,15 @@ import shutil
 from pathlib import Path
 
 import pytest
-from ui_design_files_rig import BRACKET, CIRCUIT, PART, WIRING, planned, plant_modules
+from ui_design_files_rig import (
+    BRACKET,
+    CIRCUIT,
+    PART,
+    WIRING,
+    planned,
+    plant_modules,
+    write_picture,
+)
 from ui_rig import RECORDER, context_over, fake_ui, real_runs, sealed_session, serving, swept
 
 from physgate.state.store import journal_records_after
@@ -88,6 +96,8 @@ def _routes_reading(planted: str, session: str) -> list[str]:
         "stream": [f"{run}/trajectories/{session}"],
         # A module's design files: each is read by the module's own route and by its image's.
         **{made: _design_file_routes(run, module) for made, module in DESIGN_FILES.items()},
+        # A schematic's picture and its record, in the run's pictures folder.
+        **{made: _design_file_routes(run, WIRING) for made in PICTURE_FILES},
     }[planted]
 
 
@@ -99,6 +109,13 @@ DESIGN_FILES = {
     f"exports/{CIRCUIT}.erc.json": WIRING,
     f"exports/{CIRCUIT}.net": WIRING,
     f"exports/{CIRCUIT}.csv": WIRING,
+}
+
+
+#: The picture of the wiring's schematic and its record, by the name each is planted under here.
+PICTURE_FILES = {
+    "a schematic's picture": f"{CIRCUIT}.svg",
+    "a picture's record": f"{CIRCUIT}.picture.json",
 }
 
 
@@ -114,7 +131,7 @@ def _world(built: dict[str, Path], tmp_path: Path) -> dict[str, Path]:
         built["runs"] / RUN, root / RUN, symlinks=True, ignore=shutil.ignore_patterns("worktrees")
     )
     # Real design files in the run's merged modules, for the design-files routes to read.
-    plant_modules(root / RUN)
+    write_picture(plant_modules(root / RUN)[WIRING])
     held = tmp_path / "held"
     outside = tmp_path / "outside"
     for place in (held, outside):
@@ -131,6 +148,9 @@ def _plant(world: dict[str, Path], planted: str, toward: str, session: str) -> P
         # The module directory is the run's own plan line's, in its merged work.
         made = dict(zip((BRACKET, WIRING), planned(run_dir), strict=False))[DESIGN_FILES[planted]]
         relative = f"worktrees/_integration/{made[1]}/{planted}"
+    if planted in PICTURE_FILES:
+        wiring = dict(zip((BRACKET, WIRING), planned(run_dir), strict=False))[WIRING]
+        relative = f"schematics/{wiring[1]}/{PICTURE_FILES[planted]}"
     # The published gap trend and tier status lie at the top of a root, beside the runs.
     top = {"gap trend": GAP_TREND, "tier status": TIER_STATUS}
     path = world["root"] / top[planted] if planted in top else run_dir / relative
@@ -156,6 +176,7 @@ PLANTED = (
     "queue.jsonl",
     "queue_decisions.jsonl",
     *DESIGN_FILES,
+    *PICTURE_FILES,
 )
 TOWARD = ("held-out tier", "outside every root", "a credential in the run")
 
