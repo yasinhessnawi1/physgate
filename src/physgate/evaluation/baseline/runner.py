@@ -2743,6 +2743,10 @@ def _clear_what_a_stop_left(
     last = ledger.last(index, skipping=STANDING)
     if last is None or last["kind"] != "started" or not ledger.stops(index):
         return
+    if any(line.get("because") == SCORED_ERROR for line in ledger.stops(index)):
+        # Its score was written, so its session ended and the arm cleared it. A record that
+        # has gone since is a trial not kept, never a session left uncleared.
+        return
     session = int(last["session"])
     said = [
         line.get("cleared")

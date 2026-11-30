@@ -741,6 +741,31 @@ def test_a_session_that_ended_and_left_its_record_is_not_cleared_a_second_time(
     assert _lines(rig, "left_cleared") == []
 
 
+def test_a_scored_session_whose_record_has_gone_since_is_not_taken_for_one_left_uncleared(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _first_place(rig)
+
+    def errs(*_a: Any, **_k: Any) -> Any:  # noqa: ANN401
+        raise RuntimeError("an error after the score was written")
+
+    arm = StandInArm()
+    with monkeypatch.context() as patch:
+        patch.setattr(runner, "differences", errs)
+        assert _why(_raw(rig, runs, arm)) == "error"
+    assert _stops(rig) == ["error_after_score"]
+    streams = [p / PLACE / "session" / "stdout.jsonl" for p in _left(rig)]
+    assert [p.exists() for p in streams] == [True]
+    for trial in _left(rig):
+        (trial / "harness" / "raw.json").unlink()
+    again = _raw(rig, runs, arm, resume=True)
+    assert _why(again) == "trial_not_kept", again
+    # The session ended and was cleared by its arm: nothing of it is taken away now or later.
+    _raw(rig, runs, arm, resume=True)
+    assert [p.exists() for p in streams] == [True], "a finished session's stream was removed"
+    assert _lines(rig, "left_cleared") == []
+
+
 def test_a_clearing_with_no_credential_in_hand_says_why_it_failed_in_words_that_read(
     tmp_path: Path,
 ) -> None:
