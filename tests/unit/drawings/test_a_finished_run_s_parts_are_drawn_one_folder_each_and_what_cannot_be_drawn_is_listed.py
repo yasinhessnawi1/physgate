@@ -277,7 +277,7 @@ def test_a_module_directory_that_leaves_the_merged_tree_is_listed_and_never_read
     run.lines += [
         planned(3, "s2", "mechanical", "modules/linked"),
         merged(4, "s2"),
-        planned(5, "s3", "mechanical", "modules/../../../outside"),
+        planned(5, "s3", "mechanical", "modules/../../../../outside"),
         merged(6, "s3"),
     ]
     run.write_log()
@@ -287,7 +287,7 @@ def test_a_module_directory_that_leaves_the_merged_tree_is_listed_and_never_read
     assert [made["part"] for made in index["drawings"]] == ["plate"]
     assert [(left["module"], left["file"]) for left in index["not_drawn"]] == [
         ("modules/linked", None),
-        ("modules/../../../outside", None),
+        ("modules/../../../../outside", None),
     ]
 
 
