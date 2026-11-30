@@ -108,7 +108,12 @@ export function SetsTable({
                   </span>
                 ) : (
                   <span className="pg-panel-note">
-                    {progressWords(Number(row.asked.value), Number(row.calls.value), row.stoppedOn)}
+                    {progressWords(
+                      Number(row.asked.value),
+                      Number(row.calls.value),
+                      row.stoppedOn,
+                      row.statuses !== null,
+                    )}
                   </span>
                 )}
               </span>
@@ -423,7 +428,7 @@ export function SetHead({ set }: { readonly set: ConceptSet }) {
     <section className="pg-card pg-panel" aria-label={`Set ${set.name}`}>
       <h2 className="pg-panel-title">{set.name}</h2>
       <p className="pg-concepts-progress">
-        {progressWords(Number(set.asked.value), Number(set.calls.value), set.stoppedOn)}
+        {progressWords(Number(set.asked.value), Number(set.calls.value), set.stoppedOn, set.shown)}
       </p>
       <dl className="pg-facts">
         <dt>Model asked for</dt>

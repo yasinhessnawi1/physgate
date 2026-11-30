@@ -17,7 +17,10 @@ import json
 import os
 import shutil
 import socketserver
+import subprocess
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, get_args
 
 import pytest
@@ -40,8 +43,8 @@ from physgate.concepts.record import RECORD_NAME, SEED_MEANING, SetId, read_set
 from physgate.ui import cli as ui_cli
 from physgate.ui import concepts
 from physgate.ui import server as ui_server
-from physgate.ui.exceptions import StartupRefusedError
-from physgate.ui.routes import PARAMETERS, Context
+from physgate.ui.exceptions import PathRefusedError, StartupRefusedError
+from physgate.ui.routes import PARAMETERS, Context, run_directories
 from physgate.ui.table import ROUTES
 
 LISTING = "/api/concepts"
@@ -111,6 +114,7 @@ def test_the_listing_names_each_set_with_what_its_record_says_and_each_refused_o
         "parts": False,
         "asked": {"value": 3, "unit": "1"},
         "calls": {"value": 3, "unit": "1"},
+        "shown": True,
         "stopped_on": None,
         "statuses": ["proposed", "proposed", "failed"],
     }
@@ -169,6 +173,7 @@ def test_a_set_that_stopped_on_marked_material_is_sent_with_none_of_its_alternat
     assert row["stopped_on"] == "canary_seen"
     assert row["calls"] == {"value": 2, "unit": "1"}
     assert "statuses" not in row
+    assert row["shown"] is False
     # Nothing a call answered, and nothing read from a plan, in either answer: not the first
     # call's modules or interface, though the validator passed its plan.
     for sent in (json.dumps(answer), json.dumps(row)):
@@ -444,7 +449,6 @@ def test_a_record_that_is_not_a_file_is_refused_before_anything_opens_it(
         status, _, body = live.request("GET", f"{LISTING}/{PLAIN_SET}")
     assert status == 422
     assert json.loads(body)["error"] == "the set's record is not a file"
-    assert str(record) not in RECORDER.opened
 
 
 def test_a_name_no_folder_has_and_a_folder_with_no_record_are_not_found(
@@ -504,18 +508,218 @@ def test_no_method_but_a_read_is_answered_on_a_set(world: dict[str, Path]) -> No
                     assert headers["allow"] == "GET, HEAD", target
 
 
-def test_a_set_is_no_run_to_the_run_list_though_its_folder_is_read_like_a_root(
+def test_a_set_is_no_run_to_the_run_list_and_its_folder_is_no_run_root(
     world: dict[str, Path],
 ) -> None:
     context = _context(world)
-    assert [root.path for root in context.allowlist.roots] == [world["runs"], world["concepts"]]
-    assert context.concepts == context.allowlist.roots[1]
+    assert [root.path for root in context.allowlist.roots] == [world["runs"]]
+    assert context.allowlist.concepts is not None
+    assert context.allowlist.concepts.path == world["concepts"]
     with serving(context, ROUTES) as live:
         runs = live.json("/api/runs")
         status, _, _ = live.request("GET", f"/api/runs/1/{INTEGRATED_SET}/config")
     assert isinstance(runs, dict)
     assert [(run["root"], run["name"]) for run in runs["runs"]] == [(0, "run-1")]
     assert status == 404
+
+
+def test_a_set_folder_holding_a_run_s_configuration_is_no_run_to_any_run_route_and_no_set(
+    world: dict[str, Path],
+) -> None:
+    planted = world["concepts"] / INTEGRATED_SET / "run.json"
+    shutil.copy(world["runs"] / "run-1" / "run.json", planted)
+    context = _context(world)
+    # The run scan the run routes use never walks the folder of sets.
+    assert [name for _, name, _ in run_directories(context.allowlist)] == ["run-1"]
+    with serving(context, ROUTES) as live, RECORDER.recording():
+        runs = live.json("/api/runs")
+        as_a_run = [
+            live.request("GET", f"/api/runs/{root}/{INTEGRATED_SET}/{what}")[0]
+            for root in (0, 1)
+            for what in ("config", "events", "status")
+        ]
+        status, _, body = live.request("GET", f"{LISTING}/{INTEGRATED_SET}")
+        listed = live.json(LISTING)
+    assert isinstance(runs, dict) and isinstance(listed, dict)
+    assert [(run["root"], run["name"]) for run in runs["runs"]] == [(0, "run-1")]
+    assert as_a_run == [404] * 6
+    assert str(planted) not in RECORDER.opened
+    # And the folder is no set either, while it holds one.
+    assert status == 422
+    refusal = json.loads(body)
+    assert refusal["error"] == "the folder holds a run's configuration, and a set is not a run"
+    assert "record" not in refusal
+    (row,) = [row for row in listed["sets"] if row["name"] == INTEGRATED_SET]
+    assert row == {"name": INTEGRATED_SET, "error": refusal["error"]}
+
+
+def test_no_write_walks_into_the_folder_of_sets(world: dict[str, Path]) -> None:
+    context = _context(world)
+    with pytest.raises(PathRefusedError, match="outside every root"):
+        context.allowlist.open_directory(world["concepts"] / INTEGRATED_SET)
+
+
+# -- a record's size, and what is said of a set that showed marked material -------------------
+
+
+def test_a_record_longer_than_the_cap_is_refused_and_one_at_the_cap_is_read(
+    world: dict[str, Path],
+) -> None:
+    assert concepts.CAP == 4 * 1024 * 1024
+    path = world["concepts"] / PLAIN_SET / RECORD_NAME
+    record = path.read_bytes().rstrip()
+    # JSON allows space after its last value: the same record, padded to the cap exactly.
+    path.write_bytes(record + b" " * (concepts.CAP - len(record)))
+    assert path.stat().st_size == concepts.CAP
+    assert _get(world, f"{LISTING}/{PLAIN_SET}")[0] == 200
+    path.write_bytes(record + b" " * (concepts.CAP - len(record) + 1))
+    status, answer = _get(world, f"{LISTING}/{PLAIN_SET}")
+    assert status == 422
+    assert answer == {
+        "error": "the set's record is longer than the 4194304 bytes read here",
+        "set": PLAIN_SET,
+    }
+
+
+def test_a_long_text_in_a_record_is_cut_and_a_direction_control_is_removed(
+    world: dict[str, Path],
+) -> None:
+    path = world["concepts"] / PLAIN_SET / RECORD_NAME
+    record = json.loads(path.read_bytes())
+    record["model"] = "claude\u202e-opus\u2066\u0007 " + "m" * 5000
+    record["claude_version"] = "2.1\u200f.322"
+    record["alternatives"][0]["answered_by"] = "evil\u202dname\x1b[31m"
+    path.write_text(json.dumps(record))
+    with serving(_context(world), ROUTES) as live:
+        _, _, body = live.request("GET", f"{LISTING}/{PLAIN_SET}")
+        _, _, listed = live.request("GET", LISTING)
+    for sent in (body.decode(), listed.decode()):
+        for control in ("\\u202e", "\\u2066", "\\u0007", "\\u200f", "\\u202d", "\\u001b"):
+            assert control not in sent.lower(), control
+    answer = json.loads(body)["record"]
+    assert answer["model"] == "claude-opus " + "m" * (concepts.MOST_TEXT - 12) + " … (cut)"
+    assert concepts.MOST_TEXT == 2000
+    assert answer["claude_version"] == "2.1.322"
+    assert answer["alternatives"][0]["answered_by"] == "evilname[31m"
+    (row,) = [row for row in json.loads(listed)["sets"] if row["name"] == PLAIN_SET]
+    assert row["model"] == answer["model"]
+
+
+def test_a_line_break_and_a_tab_in_a_text_are_kept() -> None:
+    assert concepts.said("one\n\ttwo\r\x00") == "one\n\ttwo"
+
+
+def test_a_refusal_s_own_text_is_cleaned_and_cut_too(world: dict[str, Path]) -> None:
+    path = world["concepts"] / PLAIN_SET / RECORD_NAME
+    record = json.loads(path.read_bytes())
+    record["\u202e" + "k" * 5000] = 1
+    path.write_text(json.dumps(record))
+    status, answer = _get(world, f"{LISTING}/{PLAIN_SET}")
+    assert status == 422
+    assert "\u202e" not in answer["error"]
+    assert answer["error"].endswith(" … (cut)")
+    assert len(answer["error"]) < concepts.MOST_TEXT + 80
+
+
+@pytest.mark.parametrize("stopped_on", [None, "usage_limit"], ids=["no stop", "the usage limit"])
+def test_a_set_with_a_withheld_call_is_withheld_whatever_it_says_it_stopped_on(
+    world: dict[str, Path], stopped_on: str | None
+) -> None:
+    path = world["concepts"] / STOPPED_SET / RECORD_NAME
+    record = json.loads(path.read_bytes())
+    record["stopped_on"] = stopped_on
+    path.write_text(json.dumps(record))
+    with serving(_context(world), ROUTES) as live:
+        _, _, body = live.request("GET", f"{LISTING}/{STOPPED_SET}")
+        _, _, listed = live.request("GET", LISTING)
+    answer = json.loads(body)
+    assert answer["shown"] is False
+    assert "alternatives" not in answer["record"]
+    assert answer["calls"] == {"value": 2, "unit": "1"}
+    (row,) = [row for row in json.loads(listed)["sets"] if row["name"] == STOPPED_SET]
+    assert row["shown"] is False and "statuses" not in row
+    for sent in (json.dumps(answer), json.dumps(row)):
+        for word in ("drive", "iface", "proposed", "tokens"):
+            assert word not in sent, word
+
+
+def test_each_of_the_record_s_three_places_alone_withholds_a_set() -> None:
+    """The record's schema ties two of them together; the reader trusts none to imply another."""
+
+    def record(stopped_on: str | None, canary: str, status: str) -> Any:  # noqa: ANN401
+        one = SimpleNamespace(canary=canary, status=status)
+        return SimpleNamespace(stopped_on=stopped_on, alternatives=(one,))
+
+    assert concepts._showed_marked_material(record("canary_seen", "none_seen", "proposed"))
+    assert concepts._showed_marked_material(record(None, "held_out", "proposed"))
+    assert concepts._showed_marked_material(record(None, "review_material", "failed"))
+    assert concepts._showed_marked_material(record(None, "none_seen", "withheld"))
+    assert not concepts._showed_marked_material(record("usage_limit", "none_seen", "failed"))
+    assert not concepts._showed_marked_material(record(None, "none_seen", "proposed"))
+
+
+# -- what a refusal names, and what the server loads --------------------------------------------
+
+
+def test_no_refusal_names_a_place_on_the_machine(world: dict[str, Path]) -> None:
+    # A record with a second name on disk: the allowlist's own refusal, which names the path.
+    record = world["concepts"] / PLAIN_SET / RECORD_NAME
+    os.link(record, world["base"] / "second-name.json")
+    outside = world["base"] / "outside" / "away"
+    shutil.copytree(world["concepts"] / INTEGRATED_SET, outside)
+    (world["concepts"] / "away").symlink_to(outside, target_is_directory=True)
+    with serving(_context(world), ROUTES) as live:
+        answers = [
+            live.request("GET", target)
+            for target in (f"{LISTING}/{PLAIN_SET}", f"{LISTING}/away", LISTING)
+        ]
+    assert [status for status, _, _ in answers] == [403, 403, 200]
+    first = json.loads(answers[0][2])
+    assert first == {
+        "error": "the file has more than one name on disk, so its other name may be refused",
+        "set": PLAIN_SET,
+    }
+    for _, _, body in answers:
+        text = body.decode()
+        assert str(world["base"]) not in text
+        assert os.sep + "private" not in text and os.sep + "tmp" not in text
+        assert "concepts.json" not in text
+
+
+def test_a_pipe_named_as_a_record_is_refused_without_waiting_on_it(
+    world: dict[str, Path],
+) -> None:
+    record = world["concepts"] / PLAIN_SET / RECORD_NAME
+    record.unlink()
+    os.mkfifo(record)
+    status, answer = _get(world, f"{LISTING}/{PLAIN_SET}")
+    assert status == 422
+    assert answer["error"] == "the set's record is not a file"
+
+
+def test_the_ui_server_loads_none_of_the_code_that_makes_a_model_call() -> None:
+    """Every module of the UI package, imported in a fresh interpreter: what that loads."""
+    code = (
+        "import importlib, pkgutil, sys, physgate.ui\n"
+        "for m in pkgutil.walk_packages(physgate.ui.__path__, 'physgate.ui.'):\n"
+        "    importlib.import_module(m.name)\n"
+        "print('\\n'.join(sorted(n for n in sys.modules if n.startswith('physgate'))))\n"
+    )
+    loaded = subprocess.run(  # noqa: S603 - this interpreter, a fixed program
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    ).stdout.split()
+    assert "physgate.ui.concepts" in loaded and "physgate.concepts.record" in loaded
+    assert "physgate.orchestrator.decompose" not in loaded
+    assert [name for name in loaded if name.startswith("physgate.concepts.")] == [
+        "physgate.concepts.record"
+    ]
+
+
+def test_the_record_s_causes_of_a_failed_call_are_the_call_s_own_list() -> None:
+    from physgate.concepts import record
+    from physgate.orchestrator import decompose
+
+    assert get_args(record.FailureCause) == get_args(decompose.FailureCause)
 
 
 # -- the start ----------------------------------------------------------------------------------
@@ -550,9 +754,9 @@ def test_the_command_takes_one_folder_of_sets_after_its_run_roots_and_says_which
     assert started["roots"] == [str(world["runs"])]
     assert started["concepts"] == str(world["concepts"])
     (context,) = command
-    assert context.concepts is not None
-    assert context.concepts.path == world["concepts"]
-    assert [root.path for root in context.allowlist.roots] == [world["runs"], world["concepts"]]
+    assert context.allowlist.concepts is not None
+    assert context.allowlist.concepts.path == world["concepts"]
+    assert [root.path for root in context.allowlist.roots] == [world["runs"]]
 
 
 def test_without_the_option_the_command_reads_no_folder_of_sets(
@@ -562,7 +766,7 @@ def test_without_the_option_the_command_reads_no_folder_of_sets(
     started = json.loads(capsys.readouterr().out)
     assert started["concepts"] is None
     (context,) = command
-    assert context.concepts is None
+    assert context.allowlist.concepts is None
     assert [root.path for root in context.allowlist.roots] == [world["runs"]]
 
 
@@ -574,9 +778,9 @@ def test_the_option_is_taken_once(
     argv = ["ui", "--root", str(world["runs"]), "--port", "0"]
     assert main([*argv, "--concepts", str(other), "--concepts", str(world["concepts"])]) == 0
     (context,) = command
-    assert context.concepts is not None
-    assert context.concepts.path == world["concepts"]
-    assert len(context.allowlist.roots) == 2, "one folder of sets, never two"
+    assert context.allowlist.concepts is not None
+    assert context.allowlist.concepts.path == world["concepts"]
+    assert len(context.allowlist.roots) == 1, "one folder of sets, and never a run root"
 
 
 @pytest.mark.parametrize(
@@ -585,11 +789,18 @@ def test_the_option_is_taken_once(
         ("runs", "the folder of concept alternatives overlaps a run root"),
         ("runs/run-1", "the folder of concept alternatives overlaps a run root"),
         ("base", "the folder of concept alternatives overlaps a run root"),
-        # Held apart by the allowlist's own check of the library against every root.
-        ("knowledge", "the library overlaps a run root"),
-        ("knowledge/control", "the library overlaps a run root"),
+        ("knowledge", "the folder of concept alternatives overlaps the library"),
+        ("knowledge/control", "the folder of concept alternatives overlaps the library"),
+        ("checkout", "the folder of concept alternatives overlaps the library"),
     ],
-    ids=["the run root", "inside it", "around it", "the library", "inside the library"],
+    ids=[
+        "the run root",
+        "inside it",
+        "around it",
+        "the library",
+        "inside the library",
+        "around the library",
+    ],
 )
 def test_a_folder_of_sets_that_overlaps_a_run_root_or_the_library_refuses_the_start(
     world: dict[str, Path],
@@ -603,6 +814,8 @@ def test_a_folder_of_sets_that_overlaps_a_run_root_or_the_library_refuses_the_st
     named = {"base": world["base"]}.get(place, world["base"] / place)
     if place.startswith("knowledge"):
         named = library.parent / place
+    if place == "checkout":
+        named = library.parent
     argv = ["ui", "--root", str(world["runs"]), "--library", str(library), "--port", "0"]
     assert main([*argv, "--concepts", str(named)]) == 2
     error = json.loads(capsys.readouterr().err)

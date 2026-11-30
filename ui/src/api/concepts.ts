@@ -176,20 +176,24 @@ function stoppedOn(raw: unknown): StoppedOn | null {
   return raw === null ? null : oneOf(raw, STOPS, "why the set stopped");
 }
 
-/** The stop after which the server sends nothing of a set's alternatives. */
-export const MARKED_MATERIAL: StoppedOn = "canary_seen";
-
-/** How each call ended, sent exactly for a set that did not stop on marked material. */
-function withheldWhenStopped(
+/**
+ * How each call ended, sent exactly for a set the server shows. It shows none of a set whose
+ * record says a call showed marked material, whichever of the record's fields says so; and a
+ * set that says it stopped for that is never one it shows.
+ */
+function statusesWhenShown(
   row: Readonly<Record<string, unknown>>,
   stopped: StoppedOn | null,
 ): readonly AlternativeStatus[] | null {
-  const sent = Object.hasOwn(row, "statuses");
-  if (sent === (stopped === MARKED_MATERIAL))
-    throw new FieldError("how the calls ended is sent for a set that stopped on marked material");
-  if (!sent) return null;
+  const shown = flag(row.shown, "whether the calls are shown");
+  if (shown !== Object.hasOwn(row, "statuses") || (shown && stopped === MARKED_MATERIAL))
+    throw new FieldError("how the calls ended is sent for a set that is not shown");
+  if (!shown) return null;
   return list(row.statuses, "the calls").map((s) => oneOf(s, STATUSES, "how a call ended"));
 }
+
+/** The stop a set records when a call showed marked material. */
+export const MARKED_MATERIAL: StoppedOn = "canary_seen";
 
 function setRow(raw: unknown): SetRow {
   const row = record(raw, "a set's row");
@@ -206,7 +210,7 @@ function setRow(raw: unknown): SetRow {
     asked: pair(row.asked, "1", "how many were asked for"),
     calls: pair(row.calls, "1", "how many calls were recorded"),
     stoppedOn: stopped,
-    statuses: withheldWhenStopped(row, stopped),
+    statuses: statusesWhenShown(row, stopped),
   };
 }
 
@@ -337,10 +341,10 @@ export function conceptSet(value: unknown): ConceptSet {
     const harness = record(given.harness, "the checkout");
     const shown = flag(answer.shown, "whether the alternatives are sent");
     const stopped = stoppedOn(given.stopped_on);
-    // Nothing of an alternative is sent for a set that stopped on marked material, and the
-    // alternatives are sent for every other.
-    if (shown === (stopped === MARKED_MATERIAL) || shown !== Object.hasOwn(given, "alternatives"))
-      throw new FieldError("the alternatives are sent for a set that stopped on marked material");
+    // Nothing of an alternative is sent for a set the server does not show, and a set that
+    // says it stopped on marked material is never one it shows.
+    if (shown !== Object.hasOwn(given, "alternatives") || (shown && stopped === MARKED_MATERIAL))
+      throw new FieldError("the alternatives are sent for a set that is not shown");
     const alternatives = shown ? list(given.alternatives, "the alternatives").map(alternative) : [];
     alternatives.forEach((one, at) => {
       if (one.index !== at + 1) throw new FieldError("the alternatives are not numbered in order");

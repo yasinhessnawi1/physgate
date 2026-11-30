@@ -44,7 +44,7 @@ from physgate.ui.assets import Assets
 from physgate.ui.engines import ABSENT, EngineCatalogue
 from physgate.ui.exceptions import PathRefusedError, UIError
 from physgate.ui.guard import RouteKind, require_registered
-from physgate.ui.paths import Allowlist, Root
+from physgate.ui.paths import Allowlist
 from physgate.ui.views import ViewRegister
 
 #: The patterns a path parameter may take. Each excludes a separator, a NUL and a
@@ -108,16 +108,13 @@ class Context:
     Without one, every action route is refused. ``engines`` is the checkout's engine catalogue
     as the command read it at start, before listening; no request reads it again. ``views`` is
     the register of the item views this server rendered, which a decision's review time starts
-    from. ``concepts`` is the one folder of concept alternatives the command named at start: a
-    root of the allowlist that the concept routes read and no other route addresses; ``None``
-    when none was named.
+    from.
     """
 
     allowlist: Allowlist
     assets: Assets
     operator: str | None = None
     engines: EngineCatalogue = ABSENT
-    concepts: Root | None = None
     views: ViewRegister = field(default_factory=ViewRegister)
 
 

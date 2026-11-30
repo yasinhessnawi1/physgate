@@ -14,8 +14,8 @@ and one that fails them refuses the start. Without a checkout holding that folde
 without the flag, the server reads no library. Its reviewers' folder is never read.
 
 ``--concepts`` names one more folder: sets of concept alternatives, shown side by side and
-never measured. It is read like a root, by its own two routes and no other, and one that
-overlaps a run root or the library refuses the start.
+never measured. It is no run root: nothing scans it for runs, and its own two routes alone read
+it. One that fails a root's checks, or overlaps a run root or the library, refuses the start.
 
 ``--operator`` names the person decisions taken in the UI are recorded under, and the
 command then prints ``operator_url``: the app's address with this start's action token in
@@ -128,17 +128,22 @@ def _serve(args: argparse.Namespace) -> int:
 
     try:
         require_loopback(args.bind)
-        # The folder of concept alternatives is one more root, after every run root, so no
-        # run's position moves; the concept routes alone address it.
-        named = [] if args.concepts is None else [args.concepts]
         allowlist = Allowlist.build(
-            [*args.roots, *named],
+            args.roots,
             held_out=args.held_out,
             answer_keys=args.answer_key,
             harness=harness_root(),
             library=_library_argument(args.library),
         )
-        shown = concepts.demo_root(allowlist, len(args.roots)) if named else None
+        if args.concepts is not None:
+            # A slot of its own beside the run roots, never one of them.
+            allowlist = concepts.with_sets(
+                allowlist,
+                args.concepts,
+                held_out=args.held_out,
+                answer_keys=args.answer_key,
+                harness=harness_root(),
+            )
         # Read once, here, before the server listens: no request reads the catalogue again.
         catalogue = engines.load(harness_root(), allowlist)
         ui_root = _ui_root()
@@ -147,13 +152,7 @@ def _serve(args: argparse.Namespace) -> int:
             raise StartupRefusedError(msg)
         built = assets.load(ui_root)
         server = make_server(
-            Context(
-                allowlist=allowlist,
-                assets=built,
-                operator=args.operator,
-                engines=catalogue,
-                concepts=shown,
-            ),
+            Context(allowlist=allowlist, assets=built, operator=args.operator, engines=catalogue),
             bind=args.bind,
             port=args.port,
             # The product's routes and the reads the command's composition root registered.
@@ -173,8 +172,10 @@ def _serve(args: argparse.Namespace) -> int:
             json.dumps(
                 {
                     "url": f"http://{literal}:{port}/",
-                    "roots": [str(root.path) for root in allowlist.roots[: len(args.roots)]],
-                    "concepts": None if shown is None else str(shown.path),
+                    "roots": [str(root.path) for root in allowlist.roots],
+                    "concepts": (
+                        None if allowlist.concepts is None else str(allowlist.concepts.path)
+                    ),
                     "operator": args.operator,
                     **(
                         {"operator_url": operator_url(server, host)}

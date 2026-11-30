@@ -58,9 +58,18 @@ const STOP_WORDS: Readonly<Record<StoppedOn, string>> = {
   usage_limit: "Stopped early: the account's usage limit was reached, so no further call was made.",
 };
 
-/** How many calls were asked for and how many the record holds, with why it holds fewer. */
-export function progressWords(asked: number, made: number, stoppedOn: StoppedOn | null): string {
+/**
+ * How many calls were asked for and how many the record holds, with why it holds fewer. A set
+ * the server does not show is said to be stopped for a person, whatever stop its record names.
+ */
+export function progressWords(
+  asked: number,
+  made: number,
+  stoppedOn: StoppedOn | null,
+  shown = true,
+): string {
   const head = `${countOf(asked, "alternative")} asked for, ${countOf(made, "call")} recorded.`;
+  if (!shown) return `${head} ${STOP_WORDS.canary_seen}`;
   if (stoppedOn !== null) return `${head} ${STOP_WORDS[stoppedOn]}`;
   if (made < asked)
     return `${head} Not finished: the record names no stop, so the calls ended before the next one was recorded.`;

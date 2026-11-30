@@ -105,10 +105,11 @@ describe("the listing is read as the route sends it", () => {
       (row: Record<string, unknown>) => (row.stopped_on = "bored"),
       (row: Record<string, unknown>) => delete row.model,
       (row: Record<string, unknown>) => (row.calls = 3),
-      // How the calls ended, sent for a set that stopped on marked material, or not sent for
-      // one that did not.
+      // How the calls ended, sent for a set that is not shown, or not sent for one that is.
       (row: Record<string, unknown>) => (row.stopped_on = "canary_seen"),
+      (row: Record<string, unknown>) => (row.shown = false),
       (row: Record<string, unknown>) => delete row.statuses,
+      (row: Record<string, unknown>) => delete row.shown,
     ])
       expect(() => conceptListing(changed(change))).toThrow(ShapeError);
     expect(() => conceptListing({ sets: "none" })).toThrow(ShapeError);
@@ -212,6 +213,23 @@ describe("a set is read as the route sends it", () => {
     expect(() => conceptSet(halted)).toThrow(ShapeError);
   });
 
+  it("reads a set the server withholds though its record names another stop, or none", () => {
+    for (const stop of [null, "usage_limit"]) {
+      const answer = copy(stopped) as unknown as { record: Record<string, unknown> };
+      answer.record.stopped_on = stop;
+      const set = conceptSet(answer);
+      expect(set.shown).toBe(false);
+      expect(set.alternatives).toEqual([]);
+      expect(set.calls).toEqual({ value: 2, unit: "1" });
+    }
+    const rows = copy(listing) as unknown as { sets: Record<string, unknown>[] };
+    const halted = rows.sets[4];
+    if (halted === undefined) throw new Error("the listing holds no fifth row");
+    halted.stopped_on = null;
+    const read = conceptListing(rows)[4];
+    expect(read?.kind === "read" && read.statuses).toBeNull();
+  });
+
   it("asks for a set only by a name a set can have", () => {
     expect(conceptSetRoute(INTEGRATED)).toBe(`${CONCEPTS_ROUTE}/${INTEGRATED}`);
     for (const name of ["../runs", "a/b", "a.b", "", "x".repeat(65), "a b"])
@@ -248,6 +266,11 @@ describe("what the screen says", () => {
     );
     expect(CONCEPTS_COPY.stopped.toLowerCase()).toBe("stopped: a person must mark the version");
     expect(progressWords(3, 1, "usage_limit")).toContain("usage limit was reached");
+    // A set the server does not show is stopped for a person, whatever stop its record names.
+    for (const stop of [null, "usage_limit", "canary_seen"] as const)
+      expect(progressWords(3, 2, stop, false)).toBe(
+        "3 alternatives asked for, 2 calls recorded. Stopped: a person must mark the version.",
+      );
   });
 
   it("draws how a call ended as a neutral state, in the record's own three words", () => {
