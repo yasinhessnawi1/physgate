@@ -51,10 +51,9 @@ Text = Annotated[str, StringConstraints(min_length=1)]
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 #: A set's name: its folder's, in the form a run's name takes.
 SetId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
-#: A path beneath the set's folder, as written with forward slashes: never absolute, never up.
-RelativePath = Annotated[
-    str, StringConstraints(pattern=r"^(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[A-Za-z0-9_./-]{1,255}$")
-]
+#: A call's stream beneath the set's folder, as written with forward slashes: the one place a
+#: call of a set writes it, so never an absolute path and never one that leaves the folder.
+RelativePath = Annotated[str, StringConstraints(pattern=r"^alternatives/[0-9]{2}/stdout\.jsonl$")]
 #: What the plan validator passed, in its own form: most specific first, so a plan is read back
 #: as the form it was recorded in and a field of another form is refused.
 ValidatedPlan = IntegratedPartsPlan | IntegratedPlan | PartsPlan | Plan
