@@ -42,7 +42,9 @@ of faces of any other kind.
   ``u``, then along ``v``, then by diameter, then by axis.
 
 A whole turn of a cylinder with its material inside it (a pin, a boss) is no hole and is left
-out; this version says nothing of it on the drawing.
+out; this version says nothing of it on the drawing. Two holes of one diameter on one axis (a
+hole cut in two by a slot or a pocket, or two holes that face each other) are refused: a
+drawing names a hole by its diameter and position, which cannot tell them apart.
 
 **The two lines** (:func:`check`):
 
@@ -68,6 +70,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -446,8 +449,9 @@ def derive(features: Features) -> Derived:
 
     Raises:
         FeaturesError: the part is one no drawing is made from (:func:`refusal`), it has no
-            planar face, its largest lies along none of its axes, or a hole has no position in
-            the datum's plane. The message is the reason.
+            planar face, its largest lies along none of its axes, a hole has no position in
+            the datum's plane, or two holes of one diameter share an axis. The message is the
+            reason.
     """
     refused = refusal(features)
     if refused is not None:
@@ -459,6 +463,19 @@ def derive(features: Features) -> Derived:
         if (hole := _hole(barrel, datum, normal, in_plane)) is not None
     ]
     holes.sort(key=lambda h: (h.u_mm, h.v_mm, h.diameter_mm, h.axis, h.depth_mm))
+    for one, other in pairwise(holes):
+        if (
+            abs(one.u_mm - other.u_mm) <= LENGTH_AGREES_MM
+            and abs(one.v_mm - other.v_mm) <= LENGTH_AGREES_MM
+            and abs(one.diameter_mm - other.diameter_mm) <= LENGTH_AGREES_MM
+        ):
+            msg = (
+                f"two holes of diameter {one.diameter_mm:g} mm lie on one axis at u "
+                f"{one.u_mm:g} mm, v {one.v_mm:g} mm (a hole cut in two by a slot or a pocket, "
+                "or two holes that face each other): a drawing names a hole by its diameter and "
+                "its position, which cannot tell the two apart, so no drawing is made of the part"
+            )
+            raise FeaturesError(msg)
     return Derived(datum, tuple(holes))
 
 

@@ -10,6 +10,7 @@ the parts no drawing is made from, and that the same answer gives the same bytes
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import random
@@ -306,7 +307,7 @@ def test_a_pin_is_no_hole_and_a_hole_in_two_halves_or_two_lengths_is_one_hole() 
         assert found_holes(features("offset_plate", edit)) == found_holes(features("offset_plate"))
 
 
-def test_two_holes_on_one_axis_with_material_between_them_are_two_holes() -> None:
+def test_two_holes_of_one_diameter_that_face_each_other_on_one_axis_are_refused() -> None:
     def part(data: dict[str, Any]) -> None:
         whole = next(c for c in data["cylinders"] if c["radius_mm"] == 3.25)
         upper = json.loads(json.dumps(whole))
@@ -314,11 +315,9 @@ def test_two_holes_on_one_axis_with_material_between_them_are_two_holes() -> Non
         upper["start_mm"][2], upper["start_open"] = 1.0, False
         data["cylinders"].append(upper)
 
-    found = [h for h in found_holes(features("offset_plate", part)) if h.diameter_mm == 6.5]
-    assert [(h.kind, h.depth_mm, h.axis) for h in found] == [
-        ("blind", 3.0, (0.0, 0.0, -1.0)),
-        ("blind", 3.0, (0.0, 0.0, 1.0)),
-    ]
+    # The two are told apart by nothing a drawing says of a hole: one diameter, one position.
+    with pytest.raises(FeaturesError, match="two holes of diameter 6.5 mm lie on one axis at u 70"):
+        found_holes(features("offset_plate", part))
 
 
 # --- the parts no drawing is made from --------------------------------------------------------
@@ -441,3 +440,24 @@ def test_measure_refuses_an_answer_that_is_not_features_and_a_script_that_says_n
         measure(stand_in_tree(tmp_path / "a", 'FEATURES {"kind": "features"}'), tmp_path / "p")
     with pytest.raises(KernelError, match="printed no FEATURES line"):
         measure(stand_in_tree(tmp_path / "b", "nothing"), tmp_path / "p")
+
+
+def test_two_holes_of_one_diameter_on_one_axis_are_refused_and_a_stepped_hole_is_not() -> None:
+    def cut_in_two(data: dict[str, Any]) -> None:
+        # The 4 mm through hole with the middle of its length taken out, as a slot would.
+        whole = next(c for c in data["cylinders"] if c["radius_mm"] == 2.0)
+        low, high = copy.deepcopy(whole), copy.deepcopy(whole)
+        low["end_mm"][2], high["start_mm"][2] = -1.0, 1.0
+        low["end_open"] = high["start_open"] = True
+        data["cylinders"] = [c for c in data["cylinders"] if c is not whole] + [low, high]
+
+    with pytest.raises(FeaturesError, match="two holes of diameter 4 mm lie on one axis at u 10"):
+        derive(features("offset_plate", cut_in_two))
+
+    def stepped(data: dict[str, Any]) -> None:
+        # The same two lengths with the upper one wider: a counterbore, which is two holes
+        # a drawing can tell apart.
+        cut_in_two(data)
+        data["cylinders"][-1]["radius_mm"] = 3.0
+
+    assert len(derive(features("offset_plate", stepped)).holes) == 5

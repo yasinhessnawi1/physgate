@@ -47,6 +47,7 @@ from physgate.build.drawings.check import (
 )
 from physgate.build.drawings.check_features import FeaturesError
 from physgate.build.drawings.check_fits import fits_file
+from physgate.build.drawings.check_pmi import LIMIT as PMI_LIMIT
 from physgate.build.drawings.kernel import (
     ENVIRONMENT_VARIABLE,
     KernelError,
@@ -111,8 +112,9 @@ DESCRIPTION = (
     "against the part's faces as read back, each fit against the fit table, each position "
     "tolerance against its rule, and the STEP file against the record. A drawing is made again "
     f"from the part, never patched. The fit table's values are {fits.EDITION_LIMIT}; "
-    f"{fits.LIMIT}. {position.LIMIT} This is {SHOWN_V2}; {LEFT_OUT_V2}. A drawing of the "
-    f"first layout, with the views and overall dimensions alone, is still checked: {LEFT_OUT}."
+    f"{fits.LIMIT}. {position.LIMIT} {PMI_LIMIT} This is {SHOWN_V2}; {LEFT_OUT_V2}. "
+    "A drawing of the first layout, with the views and overall dimensions alone, is still "
+    f"checked: {LEFT_OUT}."
 )
 #: What check holds a drawing to, and what it does not: it redraws nothing.
 CHECK_HOLDS = (

@@ -436,7 +436,8 @@ def test_a_hole_the_role_declared_nothing_for_may_carry_no_position_tolerance(
     said = lines(offset_plate(tmp_path, toleranced))
     assert said["holes"] == (
         "fails",
-        "hole h3 carries a position tolerance, and it has no functional tag",
+        "hole h3 carries a position tolerance, and the rule gives none: no position tolerance: "
+        "the hole has no functional tag",
     )
 
 
@@ -447,7 +448,7 @@ def test_with_no_declaration_beside_the_part_no_hole_may_carry_a_position_tolera
     declare(tmp_path / "a", "offset_plate", None)
     said = lines(context)
     assert said["holes"][0] == "fails"
-    assert said["holes"][1].count("carries a position tolerance, and it has no functional tag") == 3
+    assert said["holes"][1].count("carries a position tolerance, and the rule gives none") == 3
 
     def bare(record: dict[str, Any]) -> None:
         for hole in record["holes"]:

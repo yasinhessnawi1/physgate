@@ -550,8 +550,8 @@
   {
     "name": "a_tie_rounded_to_even",
     "file": "src/physgate/build/drawings/sheet.py",
-    "old": "rounding=ROUND_HALF_UP)",
-    "new": "rounding=\"ROUND_HALF_EVEN\")",
+    "old": "Decimal(\"0.1\"), rounding=ROUND_HALF_UP)",
+    "new": "Decimal(\"0.1\"), rounding=\"ROUND_HALF_EVEN\")",
     "tests": [
       "tests/unit/drawings/test_a_drawing_is_composed_from_its_projection_the_same_bytes_every_time.py",
       "tests/unit/drawings/drawing_helpers.py"
@@ -566,8 +566,8 @@
   {
     "name": "a_length_rounded_up",
     "file": "src/physgate/build/drawings/sheet.py",
-    "old": "rounding=ROUND_HALF_UP)",
-    "new": "rounding=\"ROUND_UP\")",
+    "old": "Decimal(\"0.1\"), rounding=ROUND_HALF_UP)",
+    "new": "Decimal(\"0.1\"), rounding=\"ROUND_UP\")",
     "tests": [
       "tests/unit/drawings/test_a_drawing_is_composed_from_its_projection_the_same_bytes_every_time.py",
       "tests/unit/drawings/drawing_helpers.py"
@@ -582,8 +582,8 @@
   {
     "name": "a_length_rounded_down",
     "file": "src/physgate/build/drawings/sheet.py",
-    "old": "rounding=ROUND_HALF_UP)",
-    "new": "rounding=\"ROUND_DOWN\")",
+    "old": "Decimal(\"0.1\"), rounding=ROUND_HALF_UP)",
+    "new": "Decimal(\"0.1\"), rounding=\"ROUND_DOWN\")",
     "tests": [
       "tests/unit/drawings/test_a_drawing_is_composed_from_its_projection_the_same_bytes_every_time.py",
       "tests/unit/drawings/drawing_helpers.py"

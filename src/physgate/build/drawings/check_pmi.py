@@ -101,6 +101,19 @@ KNOWN = frozenset(
         "TOLERANCE_ZONE_FORM",
     }
 )
+#: The two of those the kernel writes unasked, and what they are worth here.
+STRAY = ("RUNOUT_ZONE_DEFINITION", "RUNOUT_ZONE_ORIENTATION")
+MEAN = "they mean nothing here and nothing reads them"
+#: What the STEP file with manufacturing information holds and what it does not, for the help.
+LIMIT = (
+    "The STEP AP242 file carries the datum's letter, each hole's diameter, the class of its fit "
+    "and its position tolerance where it has one, each tied to its faces; the fit's deviations "
+    "and any drawn presentation are not in it. A fit's grade is written as the kernel's own "
+    "reader reads it ('7' for IT7). Beside each tolerance zone the kernel writes a "
+    f"{STRAY[0]} and a {STRAY[1]}: {MEAN}. The file was read back by the kernel's reader and "
+    "by this package's own text scan; no independent reader was tried, and nothing validated "
+    "it against the AP242 schema."
+)
 #: What marks an entity as dimensioning, tolerancing, a datum or annotation, by its keyword.
 _PMI_KEYWORD = re.compile(
     r"DATUM|TOLERANCE|DIMENSION|LIMITS_AND_FITS|SHAPE_ASPECT|ITEM_SPECIFIC_USAGE|RUNOUT"
@@ -1063,4 +1076,14 @@ def check(context: Context) -> tuple[Finding, ...]:
     )
     if problems:
         return (Finding("pmi", "fails", "; ".join(problems)),)
-    return (Finding("pmi", "passes", _passes(pmi, record.holes)),)
+    return (Finding("pmi", "passes", _passes(pmi, record.holes) + _strays(read.data)),)
+
+
+def _strays(data: bytes) -> str:
+    """How many of the kernel's own stray entities the file holds, in words; nothing if none."""
+    words = [word for held in parse(data).instances.values() for word in held.keywords]
+    counts = [(name, words.count(name)) for name in STRAY]
+    if not any(count for _name, count in counts):
+        return ""
+    said = " and ".join(f"{count} {name}" for name, count in counts)
+    return f"; it also holds {said}, which the kernel writes beside each tolerance zone: {MEAN}"

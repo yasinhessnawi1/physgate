@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from drawing_helpers import PLATE_HASH, Copy, module_with_step
 
+from physgate.build.drawings import position
 from physgate.build.drawings.check import EXIT_PASSES, EXIT_REFUSED, EXIT_STALE
 from physgate.build.drawings.kernel import ENVIRONMENT_VARIABLE
 from physgate.cli import main
@@ -28,6 +29,22 @@ def _help(capsys: pytest.CaptureFixture[str], action: str) -> str:
     with pytest.raises(SystemExit):
         main(["drawing", action, "--help"])
     return " ".join(capsys.readouterr().out.split())
+
+
+@pytest.mark.parametrize("action", ["make", "check"])
+def test_the_help_states_the_limit_of_the_fit_table_s_edition_and_of_the_position_rule(
+    capsys: pytest.CaptureFixture[str], action: str
+) -> None:
+    said = _help(capsys, action)
+    assert "the 1988 edition from a national adoption; not checked against ISO 286:2010" in said
+    assert "transcribed from a secondary source" in said
+    # The help's lines are folded, at a hyphen too: the limit is held by its unhyphenated ends.
+    limit = " ".join(position.LIMIT.split())
+    assert limit[:120] in said and limit[-90:] in said
+    assert "RUNOUT_ZONE_DEFINITION" in said and "they mean nothing here" in said
+    assert "('7' for IT7)" in said and "no independent reader was tried" in said
+    assert "is refused whole" in said
+    assert "whether the drawing is released is the approval queue's to say" in said
 
 
 @pytest.mark.parametrize("action", ["make", "check"])

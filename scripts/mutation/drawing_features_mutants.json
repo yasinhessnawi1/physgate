@@ -902,8 +902,8 @@
   {
     "name": "a_hole_with_no_position_tolerance_passes",
     "file": "src/physgate/build/drawings/check_features.py",
-    "old": "        if held is None:\n            problems.append(f\"{hole.id} carries no position tolerance\")\n",
-    "new": "        if held is None:\n            continue\n",
+    "old": "        problems += position.judge(\n",
+    "new": "        _unasked = position.judge(\n",
     "tests": [
       "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
       "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
@@ -927,8 +927,8 @@
   {
     "name": "a_tolerance_to_no_datum_passes",
     "file": "src/physgate/build/drawings/check_features.py",
-    "old": "        elif datum is None:\n            problems.append(",
-    "new": "        elif datum is None:\n            continue\n            problems.append(",
+    "old": "    if datum is None:\n        # With no datum no declaration can be matched",
+    "new": "    if False:\n        # With no datum no declaration can be matched",
     "tests": [
       "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
       "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
@@ -952,8 +952,8 @@
   {
     "name": "a_tolerance_to_other_datums_passes",
     "file": "src/physgate/build/drawings/check_features.py",
-    "old": "        elif held.datums != (datum.letter,):\n",
-    "new": "        elif False:\n",
+    "old": "        if held.datums != (datum.letter,):\n",
+    "new": "        if False:\n",
     "tests": [
       "tests/unit/drawings/test_the_datum_is_the_largest_planar_face_and_each_hole_is_placed_from_the_box_corner.py",
       "tests/unit/drawings/test_the_features_check_holds_the_datum_and_the_holes_to_the_part_as_read_back_and_names_a_missing_datum.py",
