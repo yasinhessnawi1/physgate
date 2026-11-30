@@ -364,9 +364,10 @@ def check_file(record: DrawingBase, svg: _Svg, projection: _Projection) -> Findi
         else:
             problems += _projection_agrees(record, projection.told)
     redrawn = ""
-    if isinstance(record, DrawingRecordV2):
+    second = record if isinstance(record, DrawingRecordV2) else None
+    if second is not None:
         if svg.data is not None and projection.told is not None:
-            problems += [p for p in (_redrawn(record, svg.data, projection.told),) if p]
+            problems += [p for p in (_redrawn(second, svg.data, projection.told),) if p]
         redrawn = "; the SVG is the sheet drawn again from the record and the projection"
     if problems:
         return Finding("file", "fails", "; ".join(problems))

@@ -646,7 +646,9 @@ def test_two_holes_the_record_cannot_tell_apart_are_refused_where_they_are_read_
     module, part_hash = _part(env, tmp_path, BLOCK)
     step = module / "exports" / "block.step"
     read = features.measure(env, step)
-    with pytest.raises(FeaturesError, match="two holes of diameter 8 mm lie on one axis at u 20"):
+    with pytest.raises(
+        FeaturesError, match="two holes, of diameter 8 mm and 8 mm, lie on one axis at u 20"
+    ):
         features.datum_and_holes(read)
     # A record that names the two all the same is refused by the writer, naming both.
     datum = check_features._datum(read)[0]  # noqa: SLF001 - the datum alone, the holes refused

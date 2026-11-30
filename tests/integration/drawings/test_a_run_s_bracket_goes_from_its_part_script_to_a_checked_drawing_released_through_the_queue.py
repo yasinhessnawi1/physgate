@@ -431,3 +431,33 @@ def test_the_manual_is_assembled_with_the_drawing_marked_released_and_then_not(
 
 def test_none_of_it_changed_the_tool_environment(story: Story) -> None:
     assert story.after_env == story.before_env
+
+
+def test_the_committed_bracket_drawing_is_what_the_command_makes_here(story: Story) -> None:
+    # The unit rows read a committed drawing of this bracket; it is held here to what the
+    # command writes on a tool environment, file by file, where this platform writes the
+    # same STEP bytes the committed record was drawn from.
+    committed = REPO / "tests" / "unit" / "drawings" / "bracket_drawing"
+    kept = json.loads((committed / f"{PART}.drawing.json").read_text(encoding="utf-8"))
+    if kept["drawn_from"]["sha256"] != story.first.drawn_from.sha256:
+        pytest.skip("this platform writes other STEP bytes than the committed record names")
+    for name in (
+        f"{PART}.svg",
+        f"{PART}.drawing.json",
+        f"{PART}.projection.json",
+        f"{PART}.features.json",
+        f"{PART}.pmi.step",
+    ):
+        assert story.first_files[name] == _sha(committed / name), name
+
+
+def test_the_sheet_says_not_for_manufacture_before_and_after_the_release(story: Story) -> None:
+    # The drawing's files are the same bytes before the item, while it is open and after the
+    # approve (the row above holds that), so the sheet says it always: the queue's word is
+    # shown beside the sheet, never on it.
+    assert ">NOT FOR MANUFACTURE<" in story.first_svg
+    assert "a sheet cannot know its own release" in story.first_svg
+    file_line = next(f for f in story.first_findings if f.check == "file")
+    assert (
+        "the SVG is the sheet drawn again from the record and the projection" in file_line.message
+    )

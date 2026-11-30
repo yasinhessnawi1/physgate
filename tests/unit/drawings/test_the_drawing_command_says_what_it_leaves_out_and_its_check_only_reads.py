@@ -200,3 +200,37 @@ def test_example_part_refuses_a_length_outside_its_range(
     assert main([*argv, "--tool-environment", str(tmp_path)]) == EXIT_REFUSED
     assert "the plate's length is from 20 to 400 mm" in json.loads(capsys.readouterr().err)["error"]
     assert not module.exists()
+
+
+@pytest.mark.parametrize("action", ["make", "check"])
+def test_the_help_states_what_is_not_drawn_not_dimensioned_and_not_held_and_the_stamp(
+    capsys: pytest.CaptureFixture[str], action: str
+) -> None:
+    said = _help(capsys, action)
+    # A stepped hole refuses the part, as a stated limit.
+    assert "two holes on one axis is refused whole" in said
+    assert "a stepped hole (counterbore, countersink or spotface) is not drawn by this" in said
+    # Only the box and the holes are dimensioned; anything else is named, with the origin.
+    assert "Only the part's box and its holes are dimensioned" in said
+    assert "its sheet and record name what is given no dimension" in said
+    assert "a corner of the part's box, marked on the sheet" in said
+    assert "need not be a point of it" in said
+    # What no tolerance holds.
+    assert "the pattern's place from the part's edges is held by no tolerance" in said
+    # The stamp, and where the release state is shown.
+    assert "Every sheet carries the words NOT FOR MANUFACTURE in its title block" in said
+    assert "the sheet cannot say which it is" in said
+    assert "the operator's page and the assembly manual show that state beside the sheet" in said
+    # The declared size, and how files of the part are read.
+    assert "A fit is looked up at the diameter the role declared" in said
+    assert "is no regular file or is over 64 MiB" in said
+
+
+def test_the_check_help_states_the_limit_of_every_file_it_reads(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    said = _help(capsys, "check")
+    assert "No file is read through a symbolic link" in said
+    assert "8 MiB for a record, a declaration, a projection or an SVG, 64 MiB for a STEP file" in (
+        said
+    )

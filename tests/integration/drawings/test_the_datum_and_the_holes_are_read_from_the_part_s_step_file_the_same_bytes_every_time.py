@@ -1,12 +1,16 @@
 """The datum and the holes are read from a part's STEP file, the same bytes every time.
 
-Four parts are built on a provisioned tool environment and exported with its own geometry
-helper, as a part script does: the chassis fixture's plate, and the three of
+Seven parts are built on a provisioned tool environment and exported with its own geometry
+helper, as a part script does: the chassis fixture's plate, and the six of
 ``feature_part_scripts`` (a plate with nothing symmetric about it, a block with a rounded edge,
-a block with a countersunk hole). Each STEP file is read back by the kernel's script, twice.
+a block with a countersunk hole, a plate with a counterbored hole, a plate with a corner cut
+away, a plate with a boss). Each STEP file is read back by the kernel's script, twice.
 What the unit rows hold on the committed answers is held here on fresh ones: the committed
 files are what this kernel prints, the plate's lower face is its datum, each hole of the offset
-plate is where it was cut, blind or through, and the two blocks are refused.
+plate is where it was cut, blind or through, and the two blocks are refused. The command itself
+then refuses the counterbored plate whole, as a stepped hole, and draws the notched and the
+bossed plate with what they have that is given no dimension named in the record and on the
+sheet.
 
 ``PHYSGATE_TOOL_ENVIRONMENT`` names a provisioned environment (``toolenv/provision.py``); with
 none named one is built here, which needs the network once (``PHYSGATE_TOOLENV_CACHE`` keeps
@@ -19,6 +23,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -35,7 +40,9 @@ from feature_helpers import features as committed  # noqa: E402
 from feature_helpers import lines, offset_plate  # noqa: E402
 from feature_part_scripts import BUILD, OFFSET_PLATE_HOLES, PARTS  # noqa: E402
 
+from physgate.build.drawings.check import check_drawing  # noqa: E402
 from physgate.build.drawings.check_features import (  # noqa: E402
+    STEPPED,
     Features,
     FeaturesError,
     derive,
@@ -48,6 +55,8 @@ from physgate.build.drawings.features import (  # noqa: E402
     text,
 )
 from physgate.build.drawings.kernel import example_part, run_script  # noqa: E402
+from physgate.build.drawings.record import DrawingRecordV2, load_drawing  # noqa: E402
+from physgate.cli import main  # noqa: E402
 from physgate.toolenv.manifest import scan  # noqa: E402
 
 pytestmark = pytest.mark.integration
@@ -235,3 +244,96 @@ def test_a_record_written_from_a_fresh_reading_passes_the_datum_and_holes_lines(
         "datum": "passes",
         "holes": "passes",
     }
+
+
+# --- a stepped hole is refused; a notch and a boss are drawn and named -------------------------
+
+
+def _make(env: Path, read: Read, name: str, out: Path) -> int:
+    part = read.modules[name] / f"{name}.result.json"
+    return main(["drawing", "make", str(part), "--out", str(out), "--tool-environment", str(env)])
+
+
+def test_a_counterbored_hole_is_two_cylinders_on_one_axis_and_its_part_is_not_drawn(
+    env: Path, read: Read, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A 3.4 mm hole through with a 6.5 mm counterbore 2 mm deep: the kernel reads each of the
+    # two cylinders as open at both ends, which is why they were once drawn as two through holes.
+    fresh = read.first["counterbored_plate"]
+    assert sorted((c.radius_mm, c.start_open, c.end_open) for c in fresh.cylinders) == [
+        (1.7, True, True),
+        (3.25, True, True),
+    ]
+    with pytest.raises(FeaturesError, match="lie on one axis at u 20 mm, v 15 mm"):
+        derive(fresh)
+    out = tmp_path / "drawings"
+    assert _make(env, read, "counterbored_plate", out) == 2  # noqa: PLR2004 - refused
+    error = json.loads(capsys.readouterr().err)["error"]
+    assert "two holes, of diameter 3.4 mm and 6.5 mm, lie on one axis" in error
+    assert STEPPED in error
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("name", "named"),
+    [
+        (
+            "notched_plate",
+            (
+                "2 planar faces not on the part's box (a step, a pocket, a notch or a boss)",
+                "2 sides of the box are not whole faces of the part",
+                "datum A's face is not the box's whole rectangle",
+                "the face opposite datum A is not the box's whole rectangle",
+            ),
+        ),
+        (
+            "bossed_plate",
+            (
+                "1 planar face not on the part's box (a step, a pocket, a notch or a boss)",
+                "4 sides of the box are not whole faces of the part",
+                "the face opposite datum A is not the box's whole rectangle",
+                "a boss or a pin of diameter 8 mm",
+            ),
+        ),
+    ],
+)
+def test_a_part_that_is_more_than_its_box_is_drawn_with_what_has_no_dimension_named(  # noqa: PLR0913
+    env: Path,
+    read: Read,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+    named: tuple[str, ...],
+) -> None:
+    assert derive(read.first[name]).not_dimensioned == named
+    out = tmp_path / "drawings"
+    assert _make(env, read, name, out) == 0
+    said = capsys.readouterr().out
+    assert "this part has features this version does not dimension: " + "; ".join(named) in said
+    record = load_drawing(out / f"{name}.drawing.json")
+    assert isinstance(record, DrawingRecordV2)
+    assert record.not_dimensioned == named
+    # A note runs over several lines of the sheet: read as one text.
+    svg = re.sub(r"</text>\s*<text[^>]*>", " ", (out / f"{name}.svg").read_text(encoding="utf-8"))
+    assert "THIS PART HAS FEATURES THIS VERSION DOES NOT DIMENSION" in svg
+    assert "the origin need not be a point of the part" in svg
+    assert "NOT FOR MANUFACTURE" in svg
+    findings = {
+        f.check: (f.verdict, f.message)
+        for f in check_drawing(
+            out / f"{name}.drawing.json", read.modules[name] / f"{name}.result.json"
+        )
+    }
+    # The part's role declared nothing (no declaration is beside the part), so the fits line
+    # fails, naming that; every other line passes, and the datum line says what is not
+    # dimensioned.
+    assert {check: verdict for check, (verdict, _said) in findings.items()} == dict.fromkeys(
+        findings, "passes"
+    ) | {"fits": "fails"}
+    assert "this part has features this version does not dimension" in findings["datum"][1]
+    assert "the SVG is the sheet drawn again" in findings["file"][1]
+
+
+def test_the_whole_parts_have_nothing_left_without_a_dimension(read: Read) -> None:
+    for name in ("plate", "offset_plate"):
+        assert derive(read.first[name]).not_dimensioned == ()

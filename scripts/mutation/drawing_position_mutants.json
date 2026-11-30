@@ -188,5 +188,15 @@
       "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
     ],
     "data": []
+  },
+  {
+    "name": "the_rows_for_m2_and_m2_5_are_held",
+    "file": "src/physgate/build/drawings/position.py",
+    "old": "ISO_273: tuple[ClearanceRow, ...] = (\n",
+    "new": "ISO_273: tuple[ClearanceRow, ...] = (\n    _row(2, 2.2, 2.4, 2.6),\n    _row(2.5, 2.7, 2.9, 3.1),\n",
+    "tests": [
+      "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
+    ],
+    "data": []
   }
 ]
