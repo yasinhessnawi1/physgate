@@ -21,11 +21,11 @@ from the part, never patched (ARCH-111).
 - :mod:`.cli`: ``physgate drawing example-part``, ``make`` and ``check``, and the commands
   ``run`` and ``release`` that each belong to a module it names.
 
-What is made today is a record of layout 1. Nothing in this version writes a record of layout
-2, and a check module or a command's module that is not in this version is answered as not
-built: a line that fails, a command that refuses. So until those modules are here, what a
-drawing lacks is as before: STEP AP242 with product manufacturing information, ISO 286 fits,
-geometric tolerances and datums, the assembly manual, a PDF, and the person's sign-off through
-the approval queue that ARCH-110 asks before a drawing is released. Nothing here claims a
+Which layout a drawing's record is written in is the sheet's to say. A check module or a
+command's module that is not in a version is answered there as not built: a line that fails, a
+command that refuses. So a drawing lacks whatever of these its version has no module for: STEP
+AP242 with product manufacturing information, ISO 286 fits, geometric tolerances and datums,
+and the person's sign-off through the approval queue that ARCH-110 asks before a drawing is
+released. The assembly manual and a PDF are not this package's. Nothing here claims a
 drawing is fit to manufacture from, and no model is called.
 """
