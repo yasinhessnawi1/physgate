@@ -42,7 +42,7 @@ from physgate.orchestrator.decompose import (
     prompt_for,
 )
 from physgate.orchestrator.events import Decomposed
-from physgate.orchestrator.parts import Choice
+from physgate.orchestrator.parts import Choice, PartChoice
 from physgate.orchestrator.plan import Component, PartsPlan, component_list_problems
 
 ROLES = ("control", "firmware", "integration", "sizing")
@@ -413,14 +413,14 @@ def test_a_recorded_line_s_count_is_held_to_the_same_form(tmp_path: Path, quanti
 # --- the bill of materials' lines ------------------------------------------------------------
 
 
-def _lines(components: tuple[Component, ...], choices: dict[str, str]) -> Any:  # noqa: ANN401
+def _lines(components: tuple[Component, ...], choices: dict[str, PartChoice]) -> Any:  # noqa: ANN401
     reader = getattr(parts_module, "planned_bom_lines", None)
     assert reader is not None, NOT_BUILT
     held = MappingProxyType(
         {
             node: Choice(choice=choice, declared=MappingProxyType({}))
             for node, choice in choices.items()
-        }  # type: ignore[arg-type]
+        }
     )
     return reader(components, held)
 
@@ -485,7 +485,7 @@ def test_a_part_a_person_has_or_makes_is_no_line_and_neither_is_one_not_decided(
 
 def test_the_lines_are_in_the_plan_s_order_whatever_the_order_of_the_choices() -> None:
     listed = _components(BRACKET, BATTERY, MOTOR)
-    choices = {"control.motor_left": "find", "electrical.battery": "find"}
+    choices: dict[str, PartChoice] = {"control.motor_left": "find", "electrical.battery": "find"}
     assert [one.node for one in _lines(listed, choices)] == [
         "electrical.battery",
         "control.motor_left",
