@@ -15,8 +15,8 @@ from physgate.build.drawings.fits import (
     PLAY_CONVENTION,
     TAGS,
     FitError,
+    HoleTag,
     NoFitDeclared,
-    PartFits,
     SizeOutsideTableError,
     UnknownTagError,
     fit_of_hole,
@@ -213,18 +213,16 @@ def test_the_computed_play_is_the_kind_of_fit_the_tag_says(tag: str, at: str) ->
 
 def test_a_hole_the_role_declared_nothing_for_is_given_no_fit_declared_in_words() -> None:
     table = shipped_table().table
-    declared = PartFits.model_validate_json(
-        '{"kind": "part_fits", "schema": 1, "part": "plate", "holes": '
-        '[{"hole": "h2", "diameter": {"value": 8.0, "unit": "mm"}, "tag": "sliding"}]}'
+    said = HoleTag.model_validate_json(
+        '{"tag": "sliding", "diameter": {"value": 8.0, "unit": "mm"}, '
+        '"centre": {"value": [10.0, 4.0, 0.0], "unit": "mm"}}'
     )
-    untagged = fit_of_hole(table, declared, "h1", mm(5.0))
+    untagged = fit_of_hole(table, {"h2": said}, "h1")
     assert isinstance(untagged, NoFitDeclared)
     assert untagged.fit == NO_FIT == "no fit declared"
     assert untagged.model_dump(mode="json") == {"hole": "h1", "fit": "no fit declared"}
-    tagged = fit_of_hole(table, declared, "h2", mm(8.0))
+    tagged = fit_of_hole(table, {"h2": said}, "h2")
     assert not isinstance(tagged, NoFitDeclared)
     assert tagged.designation == "H7/g6"
-    nothing = PartFits.model_validate_json(
-        '{"kind": "part_fits", "schema": 1, "part": "plate", "holes": []}'
-    )
-    assert isinstance(fit_of_hole(table, nothing, "h2", mm(8.0)), NoFitDeclared)
+    assert tagged.nominal.value == 8.0
+    assert isinstance(fit_of_hole(table, {}, "h2"), NoFitDeclared)

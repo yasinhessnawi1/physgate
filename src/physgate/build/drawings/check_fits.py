@@ -8,13 +8,15 @@ with :mod:`.fits`. The line fails, naming each problem, unless all of these hold
 - **the table**: when any hole carries a fit, the record names a fit table; the table it names
   is the shipped file by name, by the citation (with its stated limit) and by the sha256 of its
   bytes. A table edited after the drawing was made, by one cell or one character, fails here.
-- **the declaration**: the role's file is there, held to its closed schema (an unknown tag is
-  refused, never defaulted), and is of this part. A drawing with no holes needs none.
-- **the holes**: every hole the role declared is in the record at the diameter declared, with
-  the tag declared (the role's file is the authority on what a hole is for; the record only
-  repeats it), and its fit is exactly what the table gives for that tag and diameter: class,
-  letter, grade, upper and lower deviation. A size outside the table is named. A hole the role
-  declared nothing for carries neither a tag nor a fit.
+- **the declaration**: the role's file is there and held to its closed schema (an unknown tag
+  is refused, never defaulted). A drawing with no holes needs none.
+- **the holes**: each declared hole, named by its nominal diameter and a point on its axis in
+  the part's own coordinates, matches exactly one hole of the record (:func:`.fits.match_holes`,
+  placed by the record's datum); that hole carries the declared tag (the role's file is the
+  authority on what a hole is for; the record only repeats it), and its fit is exactly what the
+  table gives for that tag at the declared diameter: class, letter, grade, upper and lower
+  deviation. A size outside the table is named. A hole no declaration matched carries neither a
+  tag nor a fit.
 
 A bad drawing never raises here: it fails the line, with the reason in words.
 """
@@ -32,10 +34,12 @@ from physgate.build.drawings.fits import (
     FitError,
     FitTableError,
     LoadedTable,
-    PartFits,
+    Matches,
+    NoFitDeclared,
     citation,
+    fit_of_hole,
     load_part_fits,
-    lookup,
+    match_holes,
     parse_table,
     recorded_fit,
     table_bytes,
@@ -94,14 +98,14 @@ def _differences(recorded: Fit, wanted: Fit) -> str:
     )
 
 
-def _hole_problems(hole: Hole, declared: PartFits, loaded: LoadedTable) -> list[str]:
-    said = next((held for held in declared.holes if held.hole == hole.id), None)
+def _hole_problems(hole: Hole, matches: Matches, loaded: LoadedTable) -> list[str]:
+    said = matches.get(hole.id)
     if said is None:
         if hole.tag is not None or hole.fit is not None:
             shown = None if hole.fit is None else hole.fit.designation
             return [
-                f"hole {hole.id} carries the tag {hole.tag} and the fit {shown}, and the role "
-                "declared nothing for it"
+                f"hole {hole.id} carries the tag {hole.tag} and the fit {shown}, and no "
+                "declaration names it"
             ]
         return []
     problems: list[str] = []
@@ -109,15 +113,13 @@ def _hole_problems(hole: Hole, declared: PartFits, loaded: LoadedTable) -> list[
         problems.append(
             f"hole {hole.id} is recorded as {hole.tag}, and the role declared {said.tag}"
         )
-    if hole.diameter.value != said.diameter.value:
-        problems.append(
-            f"hole {hole.id} is recorded at {hole.diameter.value} mm, and the role declared "
-            f"{said.diameter.value} mm"
-        )
     try:
-        wanted = recorded_fit(lookup(loaded.table, said.tag, hole.diameter))
+        found = fit_of_hole(loaded.table, matches, hole.id)
     except FitError as exc:
         return [*problems, f"hole {hole.id}: {exc}"]
+    if isinstance(found, NoFitDeclared):
+        return problems
+    wanted = recorded_fit(found)
     if hole.fit is None:
         problems.append(f"hole {hole.id} carries no fit, and the table gives {wanted.designation}")
     elif hole.fit != wanted:
@@ -148,20 +150,13 @@ def judge_fits(record: DrawingRecordV2, fits: Path, table: Path = TABLE_FILE) ->
         return Finding("fits", "passes", "the drawing has no holes, so no fits")
     try:
         declared = load_part_fits(fits)
+        matches = match_holes(declared, record.holes, record.datum)
     except FitError as exc:
-        problems.append(f"the role's declaration of the holes cannot be read: {exc}")
+        problems.append(f"the role's declaration of the holes: {exc}")
         return Finding("fits", "fails", "; ".join(problems))
-    if declared.part != record.part:
-        problems.append(f"the drawing is of part {record.part}, and the fits of {declared.part}")
-    listed = {hole.id for hole in record.holes}
-    problems += [
-        f"the role declared hole {held.hole}, and the record has no such hole"
-        for held in declared.holes
-        if held.hole not in listed
-    ]
     if loaded is not None:
         for hole in record.holes:
-            problems += _hole_problems(hole, declared, loaded)
+            problems += _hole_problems(hole, matches, loaded)
     if problems:
         return Finding("fits", "fails", "; ".join(problems))
     fitted = [f"{h.id} {NO_FIT if h.fit is None else h.fit.designation}" for h in record.holes]

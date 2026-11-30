@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Final, Literal, get_args
@@ -49,9 +50,11 @@ from pydantic import (
 
 from physgate.build.drawings.record import (
     MAX_RECORD_BYTES,
+    Datum,
+    Hole,
     HoleId,
     Millimetres,
-    PartName,
+    Position,
     Positive,
 )
 from physgate.build.drawings.record import Fit as RecordedFit
@@ -568,21 +571,21 @@ def lookup(table: FitTable, tag: str, diameter: Millimetres | Positive) -> Fit:
     )
 
 
-def fit_of_hole(
-    table: FitTable, declared: PartFits, hole: str, diameter: Millimetres | Positive
-) -> Fit | NoFitDeclared:
+def fit_of_hole(table: FitTable, matches: Matches, hole: str) -> Fit | NoFitDeclared:
     """The fit of the drawing's hole ``hole``: the table's for its declared tag, or none in words.
 
-    A hole the role declared no tag for gets :class:`NoFitDeclared`, whose ``fit`` reads
-    :data:`NO_FIT`, so a sheet prints the absence rather than an empty field.
+    ``matches`` is :func:`match_holes`' answer. The fit is looked up at the diameter the role
+    declared (the nominal size it modelled), never at the kernel's measured float, so a size on a
+    range's edge goes where the role meant it. A hole no declaration matched gets
+    :class:`NoFitDeclared`, whose ``fit`` reads :data:`NO_FIT`, so a sheet prints the absence.
 
     Raises:
-        SizeOutsideTableError: the hole is declared and its diameter is in none of the ranges.
+        SizeOutsideTableError: the declared diameter is in none of the table's ranges.
     """
-    said = next((held for held in declared.holes if held.hole == hole), None)
+    said = matches.get(hole)
     if said is None:
         return NoFitDeclared(hole=hole, fit="no fit declared")
-    return lookup(table, said.tag, diameter)
+    return lookup(table, said.tag, said.diameter)
 
 
 def recorded_fit(fit: Fit) -> RecordedFit:
@@ -616,38 +619,109 @@ def recorded_fit_table(loaded: LoadedTable) -> RecordedFitTable:
 
 # --- the role's declaration -------------------------------------------------------------------
 
+#: How far a declared diameter may be from a hole's measured one and still name it.
+DIAMETER_MATCH_MM = 0.01
+#: How far a declared centre may be from a hole's axis and still name it.
+CENTRE_MATCH_MM = 0.05
+
 
 class HoleTag(_Frozen):
-    """One hole as the role declares it: which hole, its nominal diameter, what it is for.
+    """One hole as the role declares it: what it is for, its nominal diameter, where it is.
 
-    A hole is named as the drawing's record names it (``h1``, ``h2``, ... in the order the
-    holes are listed); the diameter declared beside the name is held against the record's, so a
-    tag cannot land on another hole by a slip in the numbering without the check saying so.
+    The role names a hole by what it modelled, not by the drawing's numbering: its nominal
+    diameter and a point on its axis (the centre of either end, or any point between) in the
+    part's own coordinates. It names the drawing's hole whose measured diameter is within
+    :data:`DIAMETER_MATCH_MM` of it and whose axis passes within :data:`CENTRE_MATCH_MM` of it.
     """
 
-    hole: HoleId
-    diameter: Positive
     tag: Tag
+    diameter: Positive
+    #: A point on the hole's axis, in the part's own coordinates, in millimetres.
+    centre: Position
 
 
 class PartFits(_Frozen):
-    """A part's ``<part>.fits.json``: the functional tag of each of its holes."""
+    """A part's ``<part>.fits.json``: the functional tag of each hole that has one.
 
-    kind: Literal["part_fits"]
+    The file is named for its part, so it names the part nowhere else. ``holes`` is empty when
+    the role declares no hole to have a function a fit serves: the file says so rather than
+    being left out.
+    """
+
     schema_: Literal[1] = Field(alias="schema")
-    part: PartName
-    #: Empty when the role declares no hole of the part to have a function a fit serves: its
-    #: holes then carry no tag and no fit, and the file says so rather than being left out.
     holes: tuple[HoleTag, ...]
 
-    @model_validator(mode="after")
-    def _one_tag_per_hole(self) -> PartFits:
-        names = [held.hole for held in self.holes]
-        twice = sorted({name for name in names if names.count(name) > 1})
-        if twice:
-            msg = f"the holes {', '.join(twice)} are declared more than once"
-            raise ValueError(msg)
-        return self
+
+#: Each matched hole of the drawing, by its id, with the declaration that named it.
+Matches = dict[str, HoleTag]
+
+
+class HoleMatchError(FitError):
+    """A declaration names no hole of the drawing, or more than one, or two name one hole."""
+
+
+def _axis_point(hole: Hole, datum: Datum) -> tuple[float, float, float]:
+    corner, u, v = datum.corner.value, datum.u.value, datum.v.value
+    pu, pv = hole.position.u.value, hole.position.v.value
+    return (
+        corner[0] + pu * u[0] + pv * v[0],
+        corner[1] + pu * u[1] + pv * v[1],
+        corner[2] + pu * u[2] + pv * v[2],
+    )
+
+
+def distance_to_axis(point: tuple[float, float, float], hole: Hole, datum: Datum) -> float:
+    """How far ``point`` (part coordinates, mm) is from the axis of the drawing's ``hole``."""
+    base = _axis_point(hole, datum)
+    axis = hole.axis.value
+    length = math.sqrt(sum(c * c for c in axis))
+    unit = tuple(c / length for c in axis) if length > 0 else (0.0, 0.0, 0.0)
+    off = tuple(p - b for p, b in zip(point, base, strict=True))
+    along = sum(o * a for o, a in zip(off, unit, strict=True))
+    across = tuple(o - along * a for o, a in zip(off, unit, strict=True))
+    return math.sqrt(sum(c * c for c in across))
+
+
+def _said(held: HoleTag) -> str:
+    x, y, z = held.centre.value
+    return f"the {held.tag} hole of {held.diameter.value:g} mm at ({x:g}, {y:g}, {z:g}) mm"
+
+
+def match_holes(declared: PartFits, holes: tuple[Hole, ...], datum: Datum | None) -> Matches:
+    """Each declaration's hole of the drawing, by the hole's id.
+
+    Raises:
+        HoleMatchError: a declaration matches no hole or more than one, two declarations match
+            one hole, or the drawing has no datum to place its holes by; every problem is named.
+    """
+    if not declared.holes:
+        return {}
+    if datum is None:
+        msg = "the drawing has no datum, so its holes have no place to match the declaration to"
+        raise HoleMatchError(msg)
+    problems: list[str] = []
+    matches: Matches = {}
+    for held in declared.holes:
+        found = [
+            hole.id
+            for hole in holes
+            if abs(hole.diameter.value - held.diameter.value) <= DIAMETER_MATCH_MM
+            and distance_to_axis(held.centre.value, hole, datum) <= CENTRE_MATCH_MM
+        ]
+        if not found:
+            problems.append(
+                f"{_said(held)} matches no hole of the drawing (within {DIAMETER_MATCH_MM} mm "
+                f"of its diameter and {CENTRE_MATCH_MM} mm of its axis)"
+            )
+        elif len(found) > 1:
+            problems.append(f"{_said(held)} matches more than one hole: {', '.join(found)}")
+        elif found[0] in matches:
+            problems.append(f"{_said(held)} and {_said(matches[found[0]])} both match {found[0]}")
+        else:
+            matches[found[0]] = held
+    if problems:
+        raise HoleMatchError("; ".join(problems))
+    return matches
 
 
 def load_part_fits(path: Path) -> PartFits:
@@ -655,7 +729,7 @@ def load_part_fits(path: Path) -> PartFits:
 
     Raises:
         FitError: it is no file, not JSON, or not a declaration: an unknown tag, an unknown
-            field, a bare number, a hole declared twice.
+            field, a bare number.
     """
     data = _bytes_of(path, "the part's fits", FitError)
     try:

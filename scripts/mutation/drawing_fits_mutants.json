@@ -137,22 +137,6 @@
     "data": []
   },
   {
-    "name": "a_hole_declared_twice_taken",
-    "file": "src/physgate/build/drawings/fits.py",
-    "old": "        if twice:\n",
-    "new": "        if False:\n",
-    "tests": [
-      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
-      "tests/unit/drawings/drawing_helpers.py"
-    ],
-    "data": [
-      "tests/unit/drawings/plate_drawing/plate.result.json",
-      "tests/unit/drawings/plate_drawing/plate.svg",
-      "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
-    ]
-  },
-  {
     "name": "the_schema_open_to_unknown_fields",
     "file": "src/physgate/build/drawings/fits.py",
     "old": "    model_config = ConfigDict(frozen=True, extra=\"forbid\", strict=True, allow_inf_nan=False)\n",
@@ -270,22 +254,6 @@
     ]
   },
   {
-    "name": "a_recorded_diameter_not_held_to_the_role_s",
-    "file": "src/physgate/build/drawings/check_fits.py",
-    "old": "    if hole.diameter.value != said.diameter.value:\n",
-    "new": "    if False:\n",
-    "tests": [
-      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
-      "tests/unit/drawings/drawing_helpers.py"
-    ],
-    "data": [
-      "tests/unit/drawings/plate_drawing/plate.result.json",
-      "tests/unit/drawings/plate_drawing/plate.svg",
-      "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
-    ]
-  },
-  {
     "name": "a_recorded_fit_never_compared_with_the_table_s",
     "file": "src/physgate/build/drawings/check_fits.py",
     "old": "    elif hole.fit != wanted:\n",
@@ -334,54 +302,6 @@
     ]
   },
   {
-    "name": "another_part_s_fits_taken",
-    "file": "src/physgate/build/drawings/check_fits.py",
-    "old": "    if declared.part != record.part:\n",
-    "new": "    if False:\n",
-    "tests": [
-      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
-      "tests/unit/drawings/drawing_helpers.py"
-    ],
-    "data": [
-      "tests/unit/drawings/plate_drawing/plate.result.json",
-      "tests/unit/drawings/plate_drawing/plate.svg",
-      "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
-    ]
-  },
-  {
-    "name": "a_declared_hole_missing_from_the_record_passed",
-    "file": "src/physgate/build/drawings/check_fits.py",
-    "old": "        if held.hole not in listed\n",
-    "new": "        if False\n",
-    "tests": [
-      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
-      "tests/unit/drawings/drawing_helpers.py"
-    ],
-    "data": [
-      "tests/unit/drawings/plate_drawing/plate.result.json",
-      "tests/unit/drawings/plate_drawing/plate.svg",
-      "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
-    ]
-  },
-  {
-    "name": "the_holes_never_looked_up",
-    "file": "src/physgate/build/drawings/check_fits.py",
-    "old": "            problems += _hole_problems(hole, declared, loaded)\n",
-    "new": "            pass\n",
-    "tests": [
-      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
-      "tests/unit/drawings/drawing_helpers.py"
-    ],
-    "data": [
-      "tests/unit/drawings/plate_drawing/plate.result.json",
-      "tests/unit/drawings/plate_drawing/plate.svg",
-      "tests/unit/drawings/plate_drawing/plate.drawing.json",
-      "tests/unit/drawings/plate_drawing/plate.projection.json"
-    ]
-  },
-  {
     "name": "the_play_s_tightest_taken_the_other_way",
     "file": "src/physgate/build/drawings/fits.py",
     "old": "        tightest=Micrometres(value=hole.lower.value - mate.upper.value, unit=\"um\"),\n",
@@ -405,7 +325,7 @@
     "name": "an_undeclared_hole_given_a_default_fit",
     "file": "src/physgate/build/drawings/fits.py",
     "old": "        return NoFitDeclared(hole=hole, fit=\"no fit declared\")\n",
-    "new": "        return lookup(table, TAGS[0], diameter)\n",
+    "new": "        return lookup(table, TAGS[0], Millimetres(value=8.0, unit=\"mm\"))\n",
     "tests": [
       "tests/unit/drawings/test_a_hole_s_fit_is_looked_up_from_its_tag_and_size_and_nothing_is_defaulted.py"
     ],
@@ -420,5 +340,149 @@
       "tests/unit/drawings/test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py"
     ],
     "data": []
+  },
+  {
+    "name": "a_declaration_matching_no_hole_passed",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "        if not found:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
+      "tests/unit/drawings/drawing_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json"
+    ]
+  },
+  {
+    "name": "a_declaration_matching_two_holes_passed",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "        elif len(found) > 1:\n",
+    "new": "        elif False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
+      "tests/unit/drawings/drawing_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json"
+    ]
+  },
+  {
+    "name": "two_declarations_of_one_hole_passed",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "        elif found[0] in matches:\n",
+    "new": "        elif False:\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
+      "tests/unit/drawings/drawing_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json"
+    ]
+  },
+  {
+    "name": "the_diameter_not_held_in_matching",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "            if abs(hole.diameter.value - held.diameter.value) <= DIAMETER_MATCH_MM\n",
+    "new": "            if True\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
+      "tests/unit/drawings/drawing_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json"
+    ]
+  },
+  {
+    "name": "the_centre_not_held_in_matching",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "            and distance_to_axis(held.centre.value, hole, datum) <= CENTRE_MATCH_MM\n",
+    "new": "            and True\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
+      "tests/unit/drawings/drawing_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json"
+    ]
+  },
+  {
+    "name": "the_distance_measured_along_the_axis_too",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "    across = tuple(o - along * a for o, a in zip(off, unit, strict=True))\n",
+    "new": "    across = off\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
+      "tests/unit/drawings/drawing_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json"
+    ]
+  },
+  {
+    "name": "no_datum_taken_as_no_problem",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "    if datum is None:\n        msg",
+    "new": "    if False:\n        msg",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
+      "tests/unit/drawings/drawing_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json"
+    ]
+  },
+  {
+    "name": "the_fit_looked_up_off_the_declared_nominal",
+    "file": "src/physgate/build/drawings/fits.py",
+    "old": "    return lookup(table, said.tag, said.diameter)\n",
+    "new": "    return lookup(table, said.tag, Millimetres(value=round(said.diameter.value + 0.004, 3), unit=\"mm\"))\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
+      "tests/unit/drawings/drawing_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json"
+    ]
+  },
+  {
+    "name": "the_holes_never_looked_up",
+    "file": "src/physgate/build/drawings/check_fits.py",
+    "old": "            problems += _hole_problems(hole, matches, loaded)\n",
+    "new": "            pass\n",
+    "tests": [
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
+      "tests/unit/drawings/drawing_helpers.py"
+    ],
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json"
+    ]
   }
 ]

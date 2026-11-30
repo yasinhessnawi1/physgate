@@ -1,11 +1,11 @@
 """The fits check passes a record whose fits are the table's, and fails each doctoring alone.
 
 A row copies the committed plate drawing into a folder of its own, rewrites its record as layout
-2 with five holes whose fits come from a lookup on the shipped table, writes the role's
-``plate.fits.json`` beside the part's record, and changes exactly what it tests. The ``fits``
-line is read from the drawing checker's own run (``check_drawing``), so the module is reached
-the way the checker reaches it. The role's declaration is held to a closed schema: an unknown
-tag is refused, never defaulted.
+2 with a datum and five holes whose fits come from a lookup on the shipped table, writes the
+role's ``plate.fits.json`` beside the part's record, and changes exactly what it tests. The
+role names each hole by its nominal diameter and a point on its axis in the part's own
+coordinates, never by the drawing's numbering. The ``fits`` line is read from the drawing
+checker's own run (``check_drawing``), so the module is reached the way the checker reaches it.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ from drawing_helpers import Copy
 
 import physgate.build.drawings.check_fits as check_fits
 from physgate.build.drawings.fits import (
+    CENTRE_MATCH_MM,
+    DIAMETER_MATCH_MM,
     TABLE_FILE,
     FitError,
     load_part_fits,
@@ -30,7 +32,8 @@ from physgate.build.drawings.fits import (
 )
 from physgate.build.drawings.record import Millimetres
 
-#: The holes of the example part: diameter in mm and tag; named h1, h2, ... in this order.
+#: The holes of the example part: diameter in mm and tag. Hole n's axis runs along z through
+#: (5n, 4) mm in the part's coordinates; the drawing names it hn.
 HOLES = (
     (3.4, "screw_clearance"),
     (6.6, "screw_clearance"),
@@ -38,6 +41,19 @@ HOLES = (
     (12.0, "press_fit"),
     (18.0, "sliding"),
 )
+DATUM = {
+    "letter": "A",
+    "chosen_by": "largest planar face",
+    "tie_break": "the first listed",
+    "face": {
+        "normal": {"value": [0.0, 0.0, -1.0], "unit": "1"},
+        "centre": {"value": [50.0, 20.0, 0.0], "unit": "mm"},
+        "area": {"value": 4000.0, "unit": "mm**2"},
+    },
+    "corner": {"value": [0.0, 0.0, 0.0], "unit": "mm"},
+    "u": {"value": [1.0, 0.0, 0.0], "unit": "1"},
+    "v": {"value": [0.0, 1.0, 0.0], "unit": "1"},
+}
 
 
 def fit_of(size: float, tag: str) -> dict[str, Any]:
@@ -45,11 +61,14 @@ def fit_of(size: float, tag: str) -> dict[str, Any]:
     return recorded_fit(fit).model_dump(mode="json")
 
 
-def hole(number: int, size: float, tag: str | None) -> dict[str, Any]:
+def hole(number: int, size: float, tag: str | None, at: float | None = None) -> dict[str, Any]:
     return {
         "id": f"h{number}",
         "diameter": {"value": size, "unit": "mm"},
-        "position": {"u": {"value": 5.0 * number, "unit": "mm"}, "v": {"value": 4.0, "unit": "mm"}},
+        "position": {
+            "u": {"value": 5.0 * number if at is None else at, "unit": "mm"},
+            "v": {"value": 4.0, "unit": "mm"},
+        },
         "axis": {"value": [0.0, 0.0, 1.0], "unit": "1"},
         "tag": tag,
         "fit": None if tag is None else fit_of(size, tag),
@@ -59,21 +78,25 @@ def hole(number: int, size: float, tag: str | None) -> dict[str, Any]:
 
 def as_layout_2(record: dict[str, Any]) -> None:
     record["schema"] = 2
-    record["datum"] = None
+    record["datum"] = DATUM
     record["pmi"] = None
     record["holes"] = [hole(i, size, tag) for i, (size, tag) in enumerate(HOLES, start=1)]
     record["fit_table"] = recorded_fit_table(shipped_table()).model_dump(mode="json")
 
 
+def declared(size: float, tag: str, x: float, y: float = 4.0, z: float = 3.0) -> dict[str, Any]:
+    # z = 3 mm: any point on the axis names the hole, not only where it meets the datum's face.
+    return {
+        "tag": tag,
+        "diameter": {"value": size, "unit": "mm"},
+        "centre": {"value": [x, y, z], "unit": "mm"},
+    }
+
+
 def declaration() -> dict[str, Any]:
     return {
-        "kind": "part_fits",
         "schema": 1,
-        "part": "plate",
-        "holes": [
-            {"hole": f"h{i}", "diameter": {"value": size, "unit": "mm"}, "tag": tag}
-            for i, (size, tag) in enumerate(HOLES, start=1)
-        ],
+        "holes": [declared(size, tag, 5.0 * i) for i, (size, tag) in enumerate(HOLES, start=1)],
     }
 
 
@@ -87,9 +110,9 @@ class Drawing(Copy):
         self.declare(lambda _: None)
 
     def declare(self, edit: Callable[[dict[str, Any]], None]) -> None:
-        declared = declaration()
-        edit(declared)
-        self.fits.write_text(json.dumps(declared), encoding="utf-8")
+        held = declaration()
+        edit(held)
+        self.fits.write_text(json.dumps(held), encoding="utf-8")
 
     def holes(self, edit: Callable[[list[dict[str, Any]]], None]) -> None:
         self.record(lambda record: edit(record["holes"]))
@@ -110,6 +133,7 @@ def test_a_record_whose_fits_are_the_table_s_passes_the_fits_line(drawing: Drawi
     assert verdict == "passes", message
     assert "h1 H13" in message
     assert "h3 H7" in message
+    assert "not checked against ISO 286:2010" in message
 
 
 def test_the_module_owns_the_one_line_the_checker_lists_for_it() -> None:
@@ -220,46 +244,17 @@ def test_a_recorded_tag_that_is_not_the_role_s_fails_though_its_fit_matches_it(
     assert "hole h4 is recorded as sliding, and the role declared press_fit" in message
 
 
-def test_a_fit_from_the_range_below_a_size_fails(drawing: Drawing) -> None:
-    # 6.0 mm is in 3-6 mm; at 6.5 mm the hole is in 6-10 mm, whose H7 is +15 um, not +12.
-    drawing.holes(lambda holes: holes[2]["diameter"].update(value=6.5))
-    drawing.declare(lambda d: d["holes"][2]["diameter"].update(value=6.5))
+def test_the_fit_is_looked_up_at_the_declared_nominal_not_the_measured_float(
+    drawing: Drawing,
+) -> None:
+    # Measured 6.004 mm, declared 6.0 mm: the hole is in 3-6 mm, where the role put it.
+    drawing.holes(lambda holes: holes[2]["diameter"].update(value=6.004))
+    assert drawing.fits_line()[0] == "passes"
+    drawing.holes(lambda holes: holes[2].update(fit=fit_of(6.004, "locating_transition")))
     verdict, message = drawing.fits_line()
     assert verdict == "fails"
-    assert "hole h3's fit has upper" in message
-    assert "15" in message
-
-
-def test_a_recorded_diameter_that_is_not_the_role_s_fails(drawing: Drawing) -> None:
-    drawing.declare(lambda d: d["holes"][3]["diameter"].update(value=12.5))
-    verdict, message = drawing.fits_line()
-    assert verdict == "fails"
-    assert "hole h4 is recorded at 12.0 mm, and the role declared 12.5 mm" in message
-
-
-def test_a_declared_hole_the_record_lacks_fails(drawing: Drawing) -> None:
-    drawing.declare(
-        lambda d: d["holes"].append(
-            {"hole": "h6", "diameter": {"value": 8.0, "unit": "mm"}, "tag": "sliding"}
-        )
-    )
-    verdict, message = drawing.fits_line()
-    assert verdict == "fails"
-    assert "the role declared hole h6, and the record has no such hole" in message
-
-
-def test_an_undeclared_hole_passes_only_with_no_tag_and_no_fit(drawing: Drawing) -> None:
-    drawing.holes(lambda holes: holes.append(hole(6, 8.0, None)))
-    verdict, message = drawing.fits_line()
-    assert verdict == "passes", message
-    assert "h6 no fit declared" in message
-    assert "not checked against ISO 286:2010" in message
-    drawing.holes(lambda holes: holes[5].update(tag="sliding", fit=fit_of(8.0, "sliding")))
-    verdict, message = drawing.fits_line()
-    assert verdict == "fails"
-    assert (
-        "hole h6 carries the tag sliding and the fit H7, and the role declared nothing" in message
-    )
+    assert "hole h3's fit has upper {'value': 15.0, 'unit': 'um'} where the table gives" in message
+    assert "{'value': 12.0, 'unit': 'um'}" in message
 
 
 def test_a_declared_hole_with_no_fit_recorded_fails(drawing: Drawing) -> None:
@@ -277,18 +272,15 @@ def test_a_size_outside_the_table_fails_naming_it_and_is_not_defaulted(drawing: 
     assert "hole h1: a hole of 3 mm is outside the fit table" in message
 
 
-def test_the_declaration_of_another_part_fails(drawing: Drawing) -> None:
-    drawing.declare(lambda d: d.update(part="bracket"))
+def test_an_unmatched_hole_passes_only_with_no_tag_and_no_fit(drawing: Drawing) -> None:
+    drawing.holes(lambda holes: holes.append(hole(6, 8.0, None)))
+    verdict, message = drawing.fits_line()
+    assert verdict == "passes", message
+    assert "h6 no fit declared" in message
+    drawing.holes(lambda holes: holes[5].update(tag="sliding", fit=fit_of(8.0, "sliding")))
     verdict, message = drawing.fits_line()
     assert verdict == "fails"
-    assert "the drawing is of part plate, and the fits of bracket" in message
-
-
-def test_a_missing_declaration_fails_the_line_and_raises_nothing(drawing: Drawing) -> None:
-    drawing.fits.unlink()
-    verdict, message = drawing.fits_line()
-    assert verdict == "fails"
-    assert "plate.fits.json" in message
+    assert "hole h6 carries the tag sliding and the fit H7, and no declaration names it" in message
 
 
 def test_a_role_that_declares_no_hole_passes_holes_with_no_tag_and_no_fit(
@@ -307,9 +299,14 @@ def test_a_role_that_declares_no_hole_passes_holes_with_no_tag_and_no_fit(
     drawing.holes(lambda holes: holes[0].update(tag="sliding"))
     verdict, message = drawing.fits_line()
     assert verdict == "fails"
-    assert (
-        "hole h1 carries the tag sliding and the fit None, and the role declared nothing" in message
-    )
+    assert "hole h1 carries the tag sliding and the fit None, and no declaration" in message
+
+
+def test_a_missing_declaration_fails_the_line_and_raises_nothing(drawing: Drawing) -> None:
+    drawing.fits.unlink()
+    verdict, message = drawing.fits_line()
+    assert verdict == "fails"
+    assert "plate.fits.json" in message
 
 
 def test_a_drawing_with_no_holes_and_no_table_passes_without_a_declaration(
@@ -329,14 +326,92 @@ def test_an_unknown_tag_in_the_declaration_fails_the_line_and_is_never_defaulted
     assert "holes.1.tag" in message
 
 
+# --- matching a declaration to the drawing's holes --------------------------------------------
+
+
+def test_a_declared_hole_matches_within_the_stated_tolerances_and_not_beyond(
+    drawing: Drawing,
+) -> None:
+    assert (DIAMETER_MATCH_MM, CENTRE_MATCH_MM) == (0.01, 0.05)
+    drawing.declare(lambda d: d["holes"][3]["diameter"].update(value=12.009))
+    drawing.declare(lambda d: d["holes"][3]["centre"].update(value=[20.03, 4.03, -7.0]))
+    # 12.009 mm is the declared nominal; the lookup takes it, in the same range as 12.0.
+    assert drawing.fits_line()[0] == "passes"
+
+
+@pytest.mark.parametrize(
+    ("edit", "said"),
+    [
+        (
+            lambda d: d["holes"][3]["diameter"].update(value=12.02),
+            "the press_fit hole of 12.02 mm at (20, 4, 3) mm matches no hole of the drawing",
+        ),
+        (
+            lambda d: d["holes"][3]["centre"].update(value=[20.0, 4.06, 3.0]),
+            "the press_fit hole of 12 mm at (20, 4.06, 3) mm matches no hole of the drawing",
+        ),
+        (
+            lambda d: d["holes"].append(declared(8.0, "sliding", 100.0)),
+            "the sliding hole of 8 mm at (100, 4, 3) mm matches no hole of the drawing",
+        ),
+    ],
+)
+def test_a_declaration_that_matches_no_hole_fails_naming_it(
+    drawing: Drawing, edit: Callable[[dict[str, Any]], None], said: str
+) -> None:
+    drawing.declare(edit)
+    verdict, message = drawing.fits_line()
+    assert verdict == "fails"
+    assert said in message
+
+
+def test_a_declaration_that_matches_two_holes_fails_naming_both(drawing: Drawing) -> None:
+    # A second hole of 3.4 mm on the same axis line as h1 (one each side of a slot, say).
+    drawing.holes(lambda holes: holes.append(hole(6, 3.4, None, at=5.0)))
+    verdict, message = drawing.fits_line()
+    assert verdict == "fails"
+    assert (
+        "the screw_clearance hole of 3.4 mm at (5, 4, 3) mm matches more than one hole: h1, h6"
+        in message
+    )
+
+
+def test_two_declarations_that_name_one_hole_fail(drawing: Drawing) -> None:
+    drawing.declare(lambda d: d["holes"].append(declared(12.0, "sliding", 20.0, z=9.0)))
+    verdict, message = drawing.fits_line()
+    assert verdict == "fails"
+    assert "both match h4" in message
+
+
+def test_a_drawing_with_no_datum_cannot_place_its_holes_and_fails(drawing: Drawing) -> None:
+    drawing.record(lambda r: r.update(datum=None))
+    verdict, message = drawing.fits_line()
+    assert verdict == "fails"
+    assert "the drawing has no datum" in message
+
+
 # --- the role's declaration -------------------------------------------------------------------
 
 
 def test_the_role_s_declaration_is_read_with_each_hole_s_tag(drawing: Drawing) -> None:
-    declared = load_part_fits(drawing.fits)
-    assert [(h.hole, h.diameter.value, h.tag) for h in declared.holes] == [
-        (f"h{i}", size, tag) for i, (size, tag) in enumerate(HOLES, start=1)
+    held = load_part_fits(drawing.fits)
+    assert [(h.tag, h.diameter.value, h.centre.value) for h in held.holes] == [
+        (tag, size, (5.0 * i, 4.0, 3.0)) for i, (size, tag) in enumerate(HOLES, start=1)
     ]
+
+
+def test_the_smallest_declaration_is_read_as_written(tmp_path: Path) -> None:
+    # The example a role's text gives: a hole by tag, diameter and a point on its axis.
+    smallest = tmp_path / "plate.fits.json"
+    smallest.write_text(
+        '{"schema": 1, "holes": [\n'
+        ' {"tag": "press_fit", "diameter": {"value": 8, "unit": "mm"},\n'
+        '  "centre": {"value": [20, 15, 0], "unit": "mm"}}\n'
+        "]}\n",
+        encoding="utf-8",
+    )
+    held = load_part_fits(smallest).holes[0]
+    assert (held.tag, held.diameter.value, held.centre.value) == ("press_fit", 8.0, (20, 15, 0))
 
 
 @pytest.mark.parametrize(
@@ -346,14 +421,16 @@ def test_the_role_s_declaration_is_read_with_each_hole_s_tag(drawing: Drawing) -
         (lambda d: d["holes"][0].update(tag="Press_fit"), "holes.0.tag"),
         (lambda d: d["holes"][0].pop("tag"), "holes.0.tag"),
         (lambda d: d["holes"][0].update(fit="H7/p6"), "holes.0.fit"),
+        (lambda d: d["holes"][0].update(hole="h1"), "holes.0.hole"),
         (lambda d: d["holes"][0].update(diameter=3.4), "holes.0.diameter"),
         (lambda d: d["holes"][0].update(diameter={"value": 3.4, "unit": "in"}), "unit"),
         (lambda d: d["holes"][0].update(diameter={"value": 0.0, "unit": "mm"}), "value"),
-        (lambda d: d["holes"][0].update(hole="bolt-a"), "holes.0.hole"),
-        (lambda d: d["holes"].append(d["holes"][0]), "declared more than once"),
+        (lambda d: d["holes"][0].update(centre=[5.0, 4.0, 0.0]), "holes.0.centre"),
+        (lambda d: d["holes"][0].update(centre={"value": [5.0, 4.0], "unit": "mm"}), "centre"),
+        (lambda d: d["holes"][0].pop("centre"), "holes.0.centre"),
         (lambda d: d.update(holes={}), "holes"),
-        (lambda d: d.update(kind="fits"), "kind"),
-        (lambda d: d.update(note="x"), "note"),
+        (lambda d: d.update(schema=2), "schema"),
+        (lambda d: d.update(kind="part_fits"), "kind"),
     ],
 )
 def test_the_role_s_declaration_is_held_to_a_closed_schema(
