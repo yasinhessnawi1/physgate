@@ -64,6 +64,11 @@ reviewer judges the work without another session's free text in it.
 - ``interface-followed.md``: for an attempt whose nodes revise an interface, one line
   per changed quantity, old -> new, built by code from the change check's derivation, with the
   node and attempt it followed; no session's text. Absent for every other attempt.
+- ``interfaces-as-issued.md``: for an attempt whose last session was issued more of the
+  interfaces it reads than its worktree holds, the lines its order ended with and each interface
+  it was handed as a merge revised it, which it read in place of its worktree's older copy: the
+  export above is the attempt's commit and holds that older copy. Built by code from the run's
+  record; no session's text. Absent for every other attempt.
 - ``parts-NN-of-MM.md``: for an attempt of a run whose decisions named parts, the parts record its
   session read, rendered from the record its release line named (``orchestrator.parts_reading``:
   a person's words cleaned, capped and fenced as data), each file held to its digest. Absent for
@@ -140,7 +145,13 @@ from physgate.orchestrator.git import (
     object_format,
     verified_git_dir,
 )
-from physgate.orchestrator.protocols import Artefact, IssuedSpec, IssuedState, PersonOrder
+from physgate.orchestrator.protocols import (
+    Artefact,
+    InterfacesIssued,
+    IssuedSpec,
+    IssuedState,
+    PersonOrder,
+)
 from physgate.orchestrator.repair import quoted
 from physgate.orchestrator.trajectory import Seal, read_sealed
 from physgate.oslayer.harness_temp import harness_temp_dir
@@ -292,6 +303,7 @@ RUBRIC_NAME = "rubric.md"
 PERSON_ORDER_NAME = "person_order.md"
 INTEGRATION_STATE_NAME = "integration_state.md"
 FOLLOWED_NAME = "interface-followed.md"
+INTERFACES_ISSUED_NAME = "interfaces-as-issued.md"
 KNOWLEDGE_NAME = "knowledge"
 RECORD_NAME = "packet.json"
 
@@ -365,6 +377,10 @@ class Packet(BaseModel):
     #: The digest of ``interface-followed.md``, for an attempt whose nodes revise an interface.
     #: Left out of the record when absent, so every other packet reads and hashes as before.
     followed_sha256: Sha256 | None = None
+    #: The digest of ``interfaces-as-issued.md``, for an attempt whose last session was issued
+    #: more of its interfaces than its worktree holds. Left out of the record when absent, so
+    #: every other packet reads and hashes as before.
+    interfaces_issued_sha256: Sha256 | None = None
     #: Each file the parts record is rendered to, by name and digest, for an attempt of a run
     #: whose decisions named parts. Left out of the record when empty, so every other packet
     #: reads and hashes as before.
@@ -395,6 +411,8 @@ class Packet(BaseModel):
             data.pop("integration_state_sha256", None)
         if self.followed_sha256 is None:
             data.pop("followed_sha256", None)
+        if self.interfaces_issued_sha256 is None:
+            data.pop("interfaces_issued_sha256", None)
         if not self.parts_record_sha256:
             data.pop("parts_record_sha256", None)
         if self.earlier_sha256 is None:
@@ -1461,6 +1479,45 @@ def followed_text(followed: tuple[FollowedInterface, ...]) -> bytes:
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
+def interfaces_issued_text(issued: InterfacesIssued) -> bytes:
+    """What the reviewer is shown of the interfaces an attempt's last session was issued.
+
+    The lines the session's order ended with, quoted as data, and each interface it was handed
+    as merged, whole. Built by code from the run's record: no session's text is quoted, and an
+    interface's id is shown as the record's own rendering of it.
+    """
+    # Read here: the module reads this package's own.
+    from physgate.orchestrator import integration_state as render
+
+    lines = [
+        "# Interfaces as this attempt's session was issued them",
+        "",
+        "The harness built this file from the run's record. It is what the last session of this "
+        "attempt was told and given to read of the interfaces its module reads, beyond what its "
+        "worktree holds.",
+    ]
+    if issued.lines:
+        lines += [
+            "",
+            "Its order ended with these lines, one interface value a line, after anything else "
+            "it was told:",
+            *quoted("\n".join(issued.lines)),
+        ]
+    for one in issued.merged:
+        lines += [
+            "",
+            f"## Interface {render.held(one.interface)}, as merged",
+            "",
+            "The session's required reading held this interface with the values below, which a "
+            "merge on the run branch revised after the module's work began. Where the attempt's "
+            f"own copy of this interface's contract file, under {WORKTREE_NAME}/ in this packet, "
+            "holds other values, that copy is the older one, which the session did not have to "
+            "read: the values below are the ones the module is held to.",
+            *quoted(one.contract.text.rstrip("\n")),
+        ]
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
 def build_packet(
     review: Path,
     artefact: Artefact,
@@ -1547,6 +1604,15 @@ def build_packet(
         (read / FOLLOWED_NAME).write_bytes(revised)
         followed_digest = _digest(revised)
         reading.append(read / FOLLOWED_NAME)
+    issued_interfaces_digest = None
+    if artefact.interfaces_issued is not None:
+        told = interfaces_issued_text(artefact.interfaces_issued)
+        if not fits_one_read(told):
+            msg = "the interfaces the session was issued are longer than one read shows whole"
+            raise PacketError(msg, bytes=str(len(told)))
+        (read / INTERFACES_ISSUED_NAME).write_bytes(told)
+        issued_interfaces_digest = _digest(told)
+        reading.append(read / INTERFACES_ISSUED_NAME)
     order_digest = None
     if artefact.ordered_by_person is not None:
         order = person_order_text(artefact.ordered_by_person)
@@ -1607,6 +1673,7 @@ def build_packet(
         person_order_sha256=order_digest,
         integration_state_sha256=state_digest,
         followed_sha256=followed_digest,
+        interfaces_issued_sha256=issued_interfaces_digest,
         parts_record_sha256=parts_digests,
         earlier_sha256=_digest(earlier.data) if earlier.data else None,
         earlier_parts=earlier_parts,
@@ -1710,6 +1777,7 @@ def check_parts(packet: Packet, *, repo: Path, base_commit: str) -> None:
     _check_person_order(packet, artefact, read)
     _check_integration_state(packet, artefact, read)
     _check_followed(packet, artefact, read)
+    _check_interfaces_issued(packet, artefact, read)
     _check_parts_record(packet, artefact, read)
     _check_copies(packet, artefact, read, Path(repo))
     # The listing names every file under ``read/`` as it stands now, and nothing else.
@@ -1873,6 +1941,22 @@ def _check_followed(packet: Packet, artefact: Artefact, read: Path) -> None:
     found = _digest(path.read_bytes()) if path.is_file() else None
     if packet.followed_sha256 != expected or found != expected:
         msg = "the interface revisions are missing or are not the ones the attempt carries"
+        raise PacketError(msg, read=str(read))
+
+
+def _check_interfaces_issued(packet: Packet, artefact: Artefact, read: Path) -> None:
+    """Hold ``interfaces-as-issued.md`` to what the attempt carries: there exactly when it does."""
+    path = read / INTERFACES_ISSUED_NAME
+    issued = artefact.interfaces_issued
+    if issued is None:
+        if packet.interfaces_issued_sha256 is not None or path.exists():
+            msg = "the packet issued interfaces for an attempt whose session was issued none"
+            raise PacketError(msg, read=str(read))
+        return
+    expected = _digest(interfaces_issued_text(issued))
+    found = _digest(path.read_bytes()) if path.is_file() else None
+    if packet.interfaces_issued_sha256 != expected or found != expected:
+        msg = "the interfaces the session was issued are missing or are not the attempt's"
         raise PacketError(msg, read=str(read))
 
 
