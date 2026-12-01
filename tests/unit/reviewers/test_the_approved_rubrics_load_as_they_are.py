@@ -100,6 +100,10 @@ APPROVED = {
             # How the session learns the environment, and a behaviour the simulator can show is
             # shown by it.
             ("final_v11", "8d0acdda2bb8937b58d93ce6225b22a8ec4467a7dab3082d7c370b0d014e99c3", 56),
+            # The declared timing budget under the gate's own names, what its warning-only
+            # comparison shows and does not, and a simulator figure labelled as the largest over
+            # the paths run.
+            ("final_v12", "93c64b2d411813e2cc91cef5800dd3b0fafb30799f63999e13c16a867905bf86", 56),
         ),
         ("AC", "DS", "AP", "RH"),
     ),
