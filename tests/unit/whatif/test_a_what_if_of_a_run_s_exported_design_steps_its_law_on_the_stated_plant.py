@@ -198,7 +198,8 @@ def test_a_period_is_cut_at_the_output_points_the_command_s_landing_and_the_read
     assert whole.offsets == pytest.approx((0.0, 0.0025, 0.005, 0.0075, 0.01))
     assert (whole.apply_cut, whole.snapshot_cut) == (0, None)
     assert (whole.compute_periods, whole.sensor_periods) == (1, 2)
-    assert whole_design.split(0.014, 0.01) == (1, pytest.approx(0.004))
+    periods, fraction = whole_design.split(0.014, 0.01)
+    assert periods == 1 and fraction == pytest.approx(0.004)
     assert whole_design.output_points(1.0) == 400
     assert whole_design.output_points(0.001) == 1
 

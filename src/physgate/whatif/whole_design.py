@@ -1205,20 +1205,23 @@ def run_whole_design(design: Design, asked: Sequence[Asked]) -> WholeDesignWhatI
         raise WhatIfRefusedError(OUTSIDE_THE_DOMAIN, msg)
     ran = {p.name: Quantity(value=p.value, unit=p.unit) for p in design.listed}
     ran |= {change.name: change.new for change in changed}
-    loop = {
-        "period": float(law.period.value),
-        "sensor_delay": float(law.sensor_delay.value),
-        "compute_delay": float(law.compute_delay.value),
-        "command_limit": float(law.command_limit.value),
-        "full_scale": float(design.answer.parameters.pwm_full_scale.value),
-    }
+    period = float(law.period.value)
 
     def stepped(held_at: Mapping[str, Quantity]) -> Stepped:
         coefficients = {name: float(held_at[name].value) for name in law.coefficients}
         plant = plant_module.nominal(design.plant) | {
             name: float(held_at[f"{PLANT_PREFIX}{name}"].value) for name in LOOP_INPUTS
         }
-        return simulate(law, coefficients, plant=plant, **loop)
+        return simulate(
+            law,
+            coefficients,
+            period=period,
+            sensor_delay=float(law.sensor_delay.value),
+            compute_delay=float(law.compute_delay.value),
+            command_limit=float(law.command_limit.value),
+            full_scale=float(design.answer.parameters.pwm_full_scale.value),
+            plant=plant,
+        )
 
     base = stepped({p.name: Quantity(value=p.value, unit=p.unit) for p in design.listed})
     what_if = stepped(ran)
@@ -1251,9 +1254,7 @@ def run_whole_design(design: Design, asked: Sequence[Asked]) -> WholeDesignWhatI
                 "rest_time": Quantity(value=REST_TIME, unit="s"),
                 "ramp_acceleration": Quantity(value=RAMP_ACCELERATION, unit="m/s**2"),
                 "demand_speed": Quantity(value=DEMAND_SPEED, unit="m/s"),
-                "push_time": Quantity(
-                    value=updates(loop["period"]).push * loop["period"], unit="s"
-                ),
+                "push_time": Quantity(value=updates(period).push * period, unit="s"),
                 "push_rate": Quantity(value=PUSH_RATE, unit="rad/s"),
                 "fall_tilt": Quantity(value=FELL_TILT, unit="rad"),
             },

@@ -345,7 +345,8 @@ def test_a_second_what_if_while_one_is_computed_is_told_the_server_is_busy(
         # The form computes nothing, so it still answers.
         assert _get(live, FORM)[0] == 200
     finally:
-        ui_whatif._computing.release()  # noqa: SLF001
+        if ui_whatif._computing.locked():  # noqa: SLF001
+            ui_whatif._computing.release()  # noqa: SLF001
     assert _get(live, f"{FORM}/k_theta=-1.2")[0] == 200
     # A refused what-if gives the turn back too.
     assert _get(live, f"{FORM}/k_theta=3e6")[0] == 422

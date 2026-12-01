@@ -14,6 +14,7 @@ import hashlib
 import json
 import math
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -238,7 +239,7 @@ def test_a_change_in_another_unit_than_the_parameter_s_own_is_refused_never_conv
         ("plant_wheel_radius", "mm"),
         ("leak", "dimensionless"),
     ):
-        refused = _refusal(lambda name=name, unit=unit: what_if(Ask(name, 0.5, unit)))
+        refused = _refusal(partial(what_if, Ask(name, 0.5, unit)))
         assert refused.kind == NOT_THE_UNIT
         assert "nothing is converted" in str(refused)
     # The parameter's own unit, written out, is the unit.
@@ -294,6 +295,8 @@ def test_a_coefficient_a_term_divides_by_is_never_set_to_zero() -> None:
     assert not listed["k_theta"].never_zero
     refused = _refusal(lambda: what_if(Ask("tau", 0), answer=answer, record=record))
     assert refused.kind == OUTSIDE_THE_DOMAIN
+    # Refused as outside its stated domain, before any step, not by a division met in the run.
+    assert "never 0" in str(refused) and refused.context == {"name": "tau"}
     assert what_if(Ask("tau", 0.25), answer=answer, record=record).parameters["tau"].value == 0.25
     # A coefficient no term divides by may be 0.
     assert what_if(Ask("k_u", 0)).parameters["k_u"].value == 0
@@ -311,7 +314,7 @@ def test_plant_values_that_make_no_physical_plant_are_refused() -> None:
 def test_every_refusal_leaves_the_export_s_bytes_and_the_design_as_they_were() -> None:
     before = design()
     for asked in ([], [Ask("nope", 1)], [Ask("k_theta", 2e6)], [Ask("plant_wheel_mass", 0.19)]):
-        _refusal(lambda asked=asked: whole_design.run_whole_design(before, asked))
+        _refusal(partial(whole_design.run_whole_design, before, asked))
     assert before == design()
     assert what_if(Ask("k_theta", -1.2)) == whole_design.run_whole_design(
         before, [Ask("k_theta", -1.2)]

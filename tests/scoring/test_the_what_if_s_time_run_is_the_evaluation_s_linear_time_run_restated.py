@@ -39,6 +39,7 @@ from physgate.evaluation.whole.export import record_path
 from physgate.evaluation.whole.plant import LOOP_INPUTS, corners, nominal, parse_plant
 from physgate.ui import whatif as ui_whatif
 from physgate.whatif import cli, whole_design
+from physgate.whatif.exceptions import WhatIfRefusedError
 
 _TESTS = Path(__file__).resolve().parents[1]
 _EXPORT = _TESTS / "unit" / "whatif" / "whole_design_export"
@@ -149,7 +150,7 @@ def test_an_answer_the_scorer_s_reader_does_not_take_whole_is_refused_here_too(c
     import hashlib  # noqa: PLC0415
 
     record["answer_sha256"] = hashlib.sha256(raw).hexdigest()
-    with pytest.raises(whole_design.WhatIfRefusedError):
+    with pytest.raises(WhatIfRefusedError):
         whole_design.read_export(raw, json.dumps(record).encode())
 
 
@@ -220,22 +221,36 @@ def test_the_reference_is_the_evaluation_s_at_every_instant() -> None:
 
 def test_the_law_s_size_is_counted_as_the_evaluation_counts_it() -> None:
     law = _design().answer.controller
-    assert whole_design.law_size(law) == dynamic.law_size(parse_answer(ANSWER).controller)
+    scored = parse_answer(ANSWER).controller
+    assert isinstance(scored, answer_module.SampledLaw)
+    assert whole_design.law_size(law) == dynamic.law_size(scored) == whole_design.law_size(scored)
 
 
 # ── the whole run ────────────────────────────────────────────────────────────────────────────
 
 
-def _theirs(values: dict[str, float], coefficients: dict[str, float]) -> dynamic.Result:
+def _delays(law: Any, delays: tuple[float, float] | None) -> tuple[float, float]:
+    """The two delays a row runs with: the export's own, or the row's."""
+    if delays is not None:
+        return delays
+    return float(law.sensor_delay.value), float(law.compute_delay.value)
+
+
+def _theirs(
+    values: dict[str, float],
+    coefficients: dict[str, float],
+    delays: tuple[float, float] | None = None,
+) -> dynamic.Result:
     read = parse_answer(ANSWER)
     law = read.controller
     assert isinstance(law, answer_module.SampledLaw)
     period = float(law.period.value)
+    sensor, compute = _delays(law, delays)
     plan = dynamic.Plan(
         law=dynamic.compile_law(law, coefficients, period),
         period=period,
-        sensor_delay=float(law.sensor_delay.value),
-        compute_delay=float(law.compute_delay.value),
+        sensor_delay=sensor,
+        compute_delay=compute,
         command_limit=float(law.command_limit.value),
         full_scale=float(read.parameters.pwm_full_scale.value),
         points=(values,),
@@ -244,16 +259,21 @@ def _theirs(values: dict[str, float], coefficients: dict[str, float]) -> dynamic
 
 
 def _mine(
-    values: dict[str, float], coefficients: dict[str, float], *, whole_counts: bool
+    values: dict[str, float],
+    coefficients: dict[str, float],
+    *,
+    whole_counts: bool,
+    delays: tuple[float, float] | None = None,
 ) -> whole_design.Stepped:
     answer = _design().answer
     law = answer.controller
+    sensor, compute = _delays(law, delays)
     return whole_design.simulate(
         law,
         coefficients,
         period=float(law.period.value),
-        sensor_delay=float(law.sensor_delay.value),
-        compute_delay=float(law.compute_delay.value),
+        sensor_delay=sensor,
+        compute_delay=compute,
         command_limit=float(law.command_limit.value),
         full_scale=float(answer.parameters.pwm_full_scale.value),
         plant=values,
@@ -291,6 +311,30 @@ def test_with_the_rounding_left_out_of_both_the_two_runs_agree_to_1e_9(
     assert mine.peak_tilt == pytest.approx(float(theirs.peak[1][0]), rel=SMOOTH)
     push = whole_design.updates(0.01).push
     assert mine.speed[push] == pytest.approx(float(theirs.speed_at_push[0]), rel=SMOOTH)
+
+
+#: (sensor delay, compute delay), s: none, whole periods, and fractions past a period, each
+#: short enough that the recorded design's loop still balances.
+DELAYS = [(0.0, 0.0), (0.01, 0.0), (0.0, 0.01), (0.0123, 0.0027), (0.0031, 0.0142)]
+
+
+@pytest.mark.parametrize("delays", DELAYS)
+def test_under_other_delays_the_two_smooth_runs_agree_to_1e_9_too(
+    monkeypatch: pytest.MonkeyPatch, delays: tuple[float, float]
+) -> None:
+    def limited_only(duty: Any, limit: float, full_scale: float) -> Any:
+        return np.minimum(np.maximum(duty, -limit), limit) * full_scale
+
+    monkeypatch.setattr(dynamic, "counts_of", limited_only)
+    values = nominal(_PLANT)
+    theirs = _theirs(values, _coefficients(), delays)
+    mine = _mine(values, _coefficients(), whole_counts=False, delays=delays)
+    assert bool(theirs.fell_before[0]) == (mine.steady_speed is None)
+    if mine.steady_speed is None:
+        assert mine.fell_at == pytest.approx(float(theirs.fell_at[0]), rel=SMOOTH)
+        return
+    assert mine.steady_speed == pytest.approx(float(theirs.speed[0]), rel=SMOOTH)
+    assert mine.peak_tilt == pytest.approx(float(theirs.peak[1][0]), rel=SMOOTH)
 
 
 @pytest.mark.parametrize(("gains", "plant"), CASES)

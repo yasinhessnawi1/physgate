@@ -17,12 +17,21 @@ before anything is written. Everything else is refused with its reason, never ap
 script is never run here. A what-if shows what a harness model that reproduces the recorded
 curve gives for other parameters, and nothing about the design.
 
+**A finished run's own design.** A real run's records name the session's script and no model,
+so none of them is run again by the above. What a finished run does have is the control law its
+whole-design export wrote as lines. :mod:`.whole_design` steps that law in time on a stated
+plant, once as exported and once with parameters of a closed list changed, and makes a what-if
+of a format of its own under the same label. The export records no time run, so there is no
+recorded base case there: the unchanged run is computed, and its record says so.
+
 - :mod:`.exceptions`: the one refusal, with its kind.
 - :mod:`.models`: the register of code models, each with its parameters, domain and solver.
 - :mod:`.record`: the what-if record, ``whatif.v1``, its canonical bytes and its parser.
 - :mod:`.runner`: the checked read of the source record, the changes, the base case, the run.
+- :mod:`.whole_design`: the what-if of a run's exported design: its reading of the export, its
+  closed list of parameters, its time run, its record.
 - :mod:`.cli`: ``python -m physgate.whatif run RECORD --sha256 HEX --set NAME=VALUE[UNIT] ...
-  --out DIR``.
+  --out DIR`` and ``python -m physgate.whatif whole-design ANSWER --set NAME=VALUE ... --out DIR``.
 
 No module here imports a model client, a network library or anything that starts a process.
 """

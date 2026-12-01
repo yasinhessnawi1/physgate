@@ -22,6 +22,7 @@ import pytest
 import what_if_rig
 from whole_design_rig import ANSWER, ANSWER_NAME, RECORD, RECORD_NAME, Ask, place, what_if
 
+from physgate.evaluation.whole import plant as plant_module
 from physgate.series.exceptions import RecordRefusedError
 from physgate.series.record import parse_record
 from physgate.state.store import Store
@@ -30,7 +31,7 @@ from physgate.whatif.exceptions import NOT_A_PLACE_TO_WRITE
 from physgate.whatif.record import LABEL, WhatIfFormatError, parse_what_if, render
 from physgate.whatif.runner import parse_setting, run_what_if
 
-EVALUATION_PLANTS = Path(whole_design.plant_module.__file__).parent
+EVALUATION_PLANTS = Path(str(plant_module.__file__)).parent
 
 
 def _files(root: Path) -> dict[str, str]:

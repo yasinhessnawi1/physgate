@@ -213,7 +213,16 @@ def test_the_code_digest_covers_every_file_that_can_change_a_result_and_names_th
     assert code_digest() != _digest_of(list(reversed(CODE_FILES)))
     # Every file of the package is either hashed or one that cannot change what a what-if holds.
     others = sorted(p.name for p in PACKAGE.glob("*.py") if p.name not in CODE_FILES)
-    assert others == ["__init__.py", "__main__.py", "cli.py", "exceptions.py", "place.py"]
+    # The what-if of a run's exported design is another model with a digest of its own, over
+    # its own file and the two of the evaluation it computes with; its own rows hold that.
+    assert others == [
+        "__init__.py",
+        "__main__.py",
+        "cli.py",
+        "exceptions.py",
+        "place.py",
+        "whole_design.py",
+    ]
 
 
 def test_a_checkout_with_other_line_endings_gives_the_same_code_digest(
