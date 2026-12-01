@@ -79,6 +79,12 @@ path = "/repositories"
 reason = "the API's addresses by repository number, which name no owner the list could match"
 
 [[operator]]
+kind = "prefix"
+host = "api.github.com"
+paths = ["/user/", "/organizations/"]
+reason = "the API's addresses by account number, which name no owner the list could match"
+
+[[operator]]
 kind = "host"
 host = "yasinhessnawi1.github.io"
 reason = "the owner's pages host"

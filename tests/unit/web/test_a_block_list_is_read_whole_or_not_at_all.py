@@ -195,6 +195,8 @@ def test_the_operator_s_list_ships_beside_the_module_and_holds_what_it_must() ->
         ("api.github.com", "/repos/yasinhessnawi1"),
         ("api.github.com", "/users/yasinhessnawi1"),
         ("api.github.com", "/repositories"),
+        ("api.github.com", "/user/"),
+        ("api.github.com", "/organizations/"),
         ("gist.github.com", "/yasinhessnawi1"),
     }
     assert [(e.hosts, e.repository_name) for e in by_kind["name"]] == [
@@ -214,7 +216,7 @@ def test_the_operator_s_list_ships_beside_the_module_and_holds_what_it_must() ->
     } <= wrappers
     assert len(wrappers) == 12
     assert by_kind["term"] == []
-    assert len(held.entries) == 14
+    assert len(held.entries) == 15
 
 
 def test_the_fixture_in_the_evaluation_s_form_holds_the_papers_and_the_benchmarks() -> None:
@@ -222,9 +224,12 @@ def test_the_fixture_in_the_evaluation_s_form_holds_the_papers_and_the_benchmark
     paths = {(host, path) for e in held.entries for host in e.hosts for path in e.paths}
 
     assert held.digest == hashlib.sha256(EVALUATION_LIST_FILE.read_bytes()).hexdigest()
-    assert {("arxiv.org", "/abs/2410.19811"), ("arxiv.org", "/pdf/2610.11447")} <= paths
-    assert ("github.com", "/controlagent") in paths
-    assert {term for e in held.entries for term in e.terms} >= {"controleval", "2610 11447"}
+    assert {
+        ("preprints.example", "/abs/0000.11111"),
+        ("preprints.example", "/pdf/0000.22222"),
+    } <= paths
+    assert ("github.com", "/examplebench") in paths
+    assert {term for e in held.entries for term in e.terms} >= {"bencheval", "0000 22222"}
     assert extra_list().entries[0].hosts == (ENCODED_HOST,)
 
 

@@ -15,7 +15,7 @@ from web_block_rows import ENCODED_HOST, policy
 from physgate.web.blocklist import Rule
 
 OWNER = "github.com/yasinhessnawi1"
-PAPER = "arxiv.org/abs/2410.19811"
+PAPER = "preprints.example/abs/0000.11111"
 
 #: (what the spelling varies, the URL, the rule, the entry, the list)
 SPELLINGS: tuple[tuple[str, str, Rule, str, str], ...] = (
@@ -134,6 +134,27 @@ SPELLINGS: tuple[tuple[str, str, Rule, str, str], ...] = (
         "operator",
     ),
     (
+        "the API, by account number",
+        "https://api.github.com/user/123456/repos",
+        Rule.PREFIX,
+        "api.github.com/user/",
+        "operator",
+    ),
+    (
+        "the API, by organisation number",
+        "https://api.github.com/organizations/123456/repos",
+        Rule.PREFIX,
+        "api.github.com/organizations/",
+        "operator",
+    ),
+    (
+        "the API, by number, in capitals",
+        "https://API.GitHub.com/REPOSITORIES/123456",
+        Rule.PREFIX,
+        "api.github.com/repositories",
+        "operator",
+    ),
+    (
         "the pages host",
         "https://yasinhessnawi1.github.io/physgate/",
         Rule.HOST,
@@ -163,48 +184,54 @@ SPELLINGS: tuple[tuple[str, str, Rule, str, str], ...] = (
     ),
     ("a shortener", "https://bit.ly/3abc", Rule.HOST, "bit.ly", "operator"),
     ("beneath a shortener", "https://go.t.co/x", Rule.HOST, "t.co", "operator"),
-    ("the paper", "https://arxiv.org/abs/2410.19811", Rule.PREFIX, PAPER, "evaluation"),
-    ("the paper's version", "https://arxiv.org/abs/2410.19811v2", Rule.PREFIX, PAPER, "evaluation"),
+    ("the paper", "https://preprints.example/abs/0000.11111", Rule.PREFIX, PAPER, "evaluation"),
+    (
+        "the paper's version",
+        "https://preprints.example/abs/0000.11111v2",
+        Rule.PREFIX,
+        PAPER,
+        "evaluation",
+    ),
     (
         "the paper as a file",
-        "https://arxiv.org/pdf/2410.19811.pdf",
+        "https://preprints.example/pdf/0000.11111.pdf",
         Rule.PREFIX,
-        "arxiv.org/pdf/2410.19811",
+        "preprints.example/pdf/0000.11111",
         "evaluation",
     ),
     (
         "the paper's mirror",
-        "https://export.arxiv.org/abs/2410.19811",
+        "https://export.preprints.example/abs/0000.11111",
         Rule.PREFIX,
         PAPER,
         "evaluation",
     ),
     (
         "the other paper",
-        "https://www.alphaxiv.org/abs/2610.11447",
+        "https://www.altpreprints.example/abs/0000.22222",
         Rule.PREFIX,
-        "alphaxiv.org/abs/2610.11447",
+        "altpreprints.example/abs/0000.22222",
         "evaluation",
     ),
     (
         "the paper's card",
-        "https://huggingface.co/papers/2410.19811",
+        "https://cards.example/papers/0000.11111",
         Rule.PREFIX,
-        "huggingface.co/papers/2410.19811",
+        "cards.example/papers/0000.11111",
         "evaluation",
     ),
     (
         "the benchmark",
-        "https://github.com/ControlAgent/ControlAgent",
+        "https://github.com/ExampleBench/ExampleBench",
         Rule.PREFIX,
-        "github.com/controlagent",
+        "github.com/examplebench",
         "evaluation",
     ),
     (
         "the benchmark, lower",
-        "https://github.com/controlagent",
+        "https://github.com/examplebench",
         Rule.PREFIX,
-        "github.com/controlagent",
+        "github.com/examplebench",
         "evaluation",
     ),
     ("a host outside ASCII", "https://bücher.example/", Rule.HOST, ENCODED_HOST, "extra"),
@@ -229,9 +256,9 @@ SPELLINGS: tuple[tuple[str, str, Rule, str, str], ...] = (
     ),
     (
         "a name a term holds",
-        "https://example.com/MyControlEvalNotes",
+        "https://example.com/MyBenchEvalNotes",
         Rule.TERM,
-        "controleval",
+        "bencheval",
         "evaluation",
     ),
 )
@@ -244,11 +271,13 @@ OPEN: tuple[str, ...] = (
     "https://notgithub.com/yasinhessnawi1",
     "https://example.com/yasinhessnawi1",
     "https://api.github.com/repos/torvalds/linux",
+    "https://api.github.com/users/torvalds",
+    "https://api.github.com/user",
     "https://media.githubusercontent.com/media/torvalds/linux/x",
     "https://raw.githubusercontent.com/torvalds/linux/master/README",
     "https://someone.github.io/blog/",
-    "https://arxiv.org/abs/2410.19812",
-    "https://arxiv.org/abs/1706.03762",
+    "https://preprints.example/abs/0000.11112",
+    "https://preprints.example/abs/1706.03762",
     "https://bit.ly.example/x",
     "https://notbit.ly/x",
     "https://api.anthropic.com.example/",

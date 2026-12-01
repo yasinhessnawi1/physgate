@@ -53,13 +53,13 @@ CARRIED: tuple[tuple[str, str, str], ...] = (
     ("https://cdn.statically.io/gh/yasinhessnawi1/physgate/main/a.py", OWNER, "operator"),
     ("https://cdn.statically.io/gh/someone/physgate/main/a.py", FORK, "operator"),
     (
-        "https://web.archive.org/web/2024/https://arxiv.org/abs/2410.19811v3",
-        "prefix: arxiv.org/abs/2410.19811",
+        "https://web.archive.org/web/2024/https://preprints.example/abs/0000.11111v3",
+        "prefix: preprints.example/abs/0000.11111",
         "evaluation",
     ),
     (
-        "https://deepwiki.com/ControlAgent/ControlAgent",
-        "prefix: github.com/controlagent",
+        "https://deepwiki.com/ExampleBench/ExampleBench",
+        "prefix: github.com/examplebench",
         "evaluation",
     ),
     ("https://web.archive.org/web/2024/https://bit.ly/3abc", "host: bit.ly", "operator"),
