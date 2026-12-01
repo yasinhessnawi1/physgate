@@ -1,6 +1,8 @@
 {
   "export": true,
+  "figures": "The numbers are given to what the model bears: the steady speed to 0.0001 m/s, the largest tilt to 0.1 deg and the instant of a fall to 0.01 s. The command is rounded to whole counts, so a difference in the last bit grows until a count flips, and the evaluation's own run moves its numbers by nearly that much when its tilt rate is moved by 1e-12 rad/s. The curves are drawn as computed and are good to the same.",
   "label": "WHAT-IF: a harness model run again with changed parameters. Not a result of the design, and not a record of the run.",
+  "lane": "Only the nominal lane is stepped: the plant's stated values and the push at its nominal size. The evaluation's scored numbers come from the corners of the plant's ranges and a band of push sizes, so they are other numbers.",
   "model": "whole_design_linear_time.v1",
   "most_changes": {
     "unit": "count",
@@ -238,7 +240,8 @@
       "value": 0.15
     }
   ],
-  "rests_on": "The base is computed here from the export's unchanged values; it is not a record of the run. The export records no time run, so there is no recorded base case and none was reproduced. What was held: the answer's bytes are the ones the export's record names by digest, the record says the export ended exported with a sampled law, and the plant file is the one named here by its digest.",
+  "plant": "The plant is the evaluation's frozen plant v0, at its stated values. It is not this run's own model of itself: the export states a control law and no plant.",
+  "rests_on": "The base is computed here from the export's unchanged values; it is not a record of the run. The export records no time run, so there is no recorded base case and none was reproduced. What was held: the answer's bytes are the ones the export's record names by digest, the record says the export ended exported with a sampled law, and the plant file is a frozen plant the evaluation judges on, named here by its digest and its version: the evaluation's plant, not the run's own model of itself.",
   "source": {
     "answer": {
       "name": "answer.json",
