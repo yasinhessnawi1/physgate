@@ -1145,6 +1145,22 @@ def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
     roll = rng.random()
     if not walk.rounds:
         return "start", {"out": "raw", "plan": a_plan(rng), **a_fault(rng)}
+    # A once more whose round is made and whose session has not started stands between the
+    # link's question and the door's: half the time the next step is there, at what the
+    # earlier round's ledger says, or at the round itself.
+    waiting = [
+        out
+        for out in names
+        if walk.rounds[out].get("rerun_of") is not None
+        and walk._ledger(out)
+        and not any(made.out == out for made in walk.sessions)
+    ]
+    if waiting and rng.random() < 0.5:
+        out = rng.choice(waiting)
+        if rng.random() < 0.5:
+            of = walk.rounds[out]["rerun_of"]
+            return "strip_proof", {"what": rng.choice(["read", "survey"]), "out": of}
+        return "start", {"out": out, "plan": a_plan(rng)}
     if roll < 0.34:
         return "start", {"out": rng.choice(names), "plan": a_plan(rng), **a_fault(rng)}
     if roll < 0.50:
@@ -1161,6 +1177,9 @@ def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
         how = {"out": f"once-{len(walk.rounds)}", "of": rng.choice(names), "plan": a_plan(rng)}
         if len(walk.runs.trials) > 1:
             how["entry"] = rng.randrange(len(walk.runs.trials))
+        if rng.random() < 0.25:
+            # Killed once the round is made on the link's proof, before its session's line.
+            return "once_more", {**how, "kill_kind": "started", "after": False}
         return "once_more", {**how, **a_fault(rng)}
     return "start", {"out": f"plain-{len(walk.rounds)}", "plan": a_plan(rng)}
 
