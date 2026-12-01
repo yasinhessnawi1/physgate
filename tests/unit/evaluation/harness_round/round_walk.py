@@ -521,9 +521,15 @@ class Walk:
         pair_at: int = 1,
         check_away: bool = False,
         entry: int = 0,
+        only: int | None = None,
     ) -> Any:  # noqa: ANN401
-        """Start the round ``out``, or go on with it where it has begun."""
+        """Start the round ``out``, or go on with it where it has begun.
+
+        ``only``: a plain round of that one entry of the walk's run set, where it has two.
+        """
         there = self.rounds.setdefault(out, {"rerun_of": rerun_of})
+        if only is not None and len(self.runs.trials) > 1:
+            there.setdefault("pair", only)
         if rerun_of is not None and "pair" not in there:
             # A once more is a round of one entry: the pair it is of is the linked round's
             # own where that is a once more too, else the entry of the round it names.
@@ -542,6 +548,8 @@ class Walk:
                 how["replaces"] = replaced_run(self.one)
         elif out != "raw" and self.one is not None:
             runs = RunSet.model_validate_json(self.one.read_bytes())
+        elif "pair" in there and len(runs.trials) > 1:
+            runs = runs.model_copy(update={"trials": [runs.trials[there["pair"]]]})
         if (self.rig.root / out / "ledger.jsonl").exists():
             how["resume"] = True
         arm = WalkArm(walk=self, out=out, plan=tuple(plan))
@@ -794,6 +802,22 @@ class Walk:
             done = True
         return done
 
+    def do_remove_of(self, out: str) -> bool:
+        """A person takes the round's trials out of the work root, each with its record of work."""
+        done = False
+        root = role_root(self.store, "control")
+        for made in self.sessions:
+            trial = made.work.parent
+            if made.out != out or not trial.is_dir():
+                continue
+            for record in root.iterdir():
+                if record.name.endswith(WORKING) and str(trial) in record.read_text():
+                    record.unlink()
+            shutil.rmtree(trial)
+            made.lost = True
+            done = True
+        return done
+
     def do_strip(self, kind: str, field: str | None = None, out: str = "raw") -> bool:
         """A ledger as an earlier writer would have left it: a kind of line, or a field, gone."""
         path = self.rig.root / out / "ledger.jsonl"
@@ -935,10 +959,10 @@ class Walk:
     def verdict(self, pair: int = 0) -> bool:
         """Whether any round holds a record of the pair's trial."""
         for out, there in self.rounds.items():
-            once_more = there.get("rerun_of") is not None
-            if once_more and there.get("pair") != pair:
+            one_entry = "pair" in there or there.get("rerun_of") is not None
+            if one_entry and there.get("pair", 0) != pair:
                 continue
-            index = 0 if once_more else pair
+            index = 0 if one_entry else pair
             lines = self._ledger(out)
             if any(x.get("kind") == "recorded" and x.get("index") == index for x in lines):
                 return True
@@ -978,11 +1002,14 @@ class Walk:
                 said.append(f"{out}: {_said(found)}")
                 if self.verdicts():
                     return
-                if isinstance(found, BaselineError) and _said(found) in stood:
+                why = (
+                    found.context.get("refused_because") if isinstance(found, BaselineError) else ""
+                )
+                if why in stood:
                     break
             # What a stopped entry's refusal asks of a person before its once more: the
-            # trial and its record of work taken out of the store's work root.
-            self.step("remove", what="trial")
+            # round's trial and its record of work taken out of the store's work root.
+            self.step("remove_of", out=out)
         for pair in range(len(self.runs.trials)):
             for of in reversed(list(self.rounds)):
                 if self.verdict(pair):
@@ -992,10 +1019,13 @@ class Walk:
                 name = f"settled-{len(self.rounds)}"
                 found = self.step("once_more", out=name, of=of, entry=pair)
                 said.append(f"once more of {of}, pair {pair}: {_said(found)}")
-        if not self.verdicts():
-            # No round of the pair ever began (each was cut before its first line): a new one.
-            found = self.step("start", out=f"settled-{len(self.rounds)}", plan=["clean"] * 3)
-            said.append(f"a new round: {_said(found)}")
+        for pair in range(len(self.runs.trials)):
+            if not self.verdict(pair):
+                # No round ever began on the pair (each was cut before its first line, or
+                # the round gave it up): a new round of that entry.
+                name = f"settled-{len(self.rounds)}"
+                found = self.step("start", out=name, plan=["clean"] * 3, only=pair)
+                said.append(f"a new round of pair {pair}: {_said(found)}")
         assert self.verdicts(), self.said(
             "a pair whose sessions showed nothing and were read is stalled for good: "
             + "; ".join(said)
@@ -1007,7 +1037,8 @@ class Walk:
 
 def _said(found: Any) -> str:  # noqa: ANN401
     if isinstance(found, BaselineError):
-        return str(found.context.get("refused_because"))
+        more = [str(found.context[key]) for key in ("why", "because") if key in found.context]
+        return str(found.context.get("refused_because")) + (f" ({more[0]})" if more else "")
     return found if isinstance(found, str) else type(found).__name__
 
 
