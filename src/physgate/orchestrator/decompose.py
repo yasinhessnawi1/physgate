@@ -113,14 +113,20 @@ from physgate.orchestrator.plan import (
     component_name_problems,
     component_quantity_problems,
     duplicate_id_problems,
+    named_part_problems,
     plan_bytes,
 )
 from physgate.orchestrator.plan import IntegratedPartsPlan as IntegratedPartsPlan
+from physgate.orchestrator.plan import IntegratedPartsResearchPlan as IntegratedPartsResearchPlan
 from physgate.orchestrator.plan import IntegratedPlan as IntegratedPlan
+from physgate.orchestrator.plan import IntegratedResearchPlan as IntegratedResearchPlan
 from physgate.orchestrator.plan import InterfaceConsumers as InterfaceConsumers
+from physgate.orchestrator.plan import ModuleParts as ModuleParts
 from physgate.orchestrator.plan import PartsPlan as PartsPlan
+from physgate.orchestrator.plan import PartsResearchPlan as PartsResearchPlan
 from physgate.orchestrator.plan import Plan as Plan
 from physgate.orchestrator.plan import PlannedModule as PlannedModule
+from physgate.orchestrator.plan import ResearchPlan as ResearchPlan
 from physgate.orchestrator.plan import SystemRequirement as SystemRequirement
 from physgate.orchestrator.plan import list_problems as list_problems
 from physgate.orchestrator.plan import plan_sha256 as plan_sha256
@@ -267,13 +273,20 @@ def _in_run(duty: CrossCuttingDuty, roles: Sequence[str]) -> tuple[str, ...]:
     return tuple(role for role in sorted(set(roles)) if role in owners)
 
 
-def plan_model(roles: Sequence[str], *, parts: bool = False) -> type[Plan]:
+def plan_model(roles: Sequence[str], *, parts: bool = False, research: bool = False) -> type[Plan]:
     """The plan's form for a run of ``roles``: integration's, where the run has that role.
 
     With ``parts``, the run asks which parts a person has or can make, and the form is the
     same one with the component list added; without, it is the form as before, untouched.
+    With ``research``, the run may research what its knowledge layer does not cover, and the
+    form is the same one with each module's named parts added (ARCH-021); without, it is the
+    form as before, untouched.
     """
     integrated = bool(_in_run("completion", roles))
+    if research:
+        if parts:
+            return IntegratedPartsResearchPlan if integrated else PartsResearchPlan
+        return IntegratedResearchPlan if integrated else ResearchPlan
     if parts:
         return IntegratedPartsPlan if integrated else PartsPlan
     return IntegratedPlan if integrated else Plan
@@ -285,7 +298,9 @@ def plan_model(roles: Sequence[str], *, parts: bool = False) -> type[Plan]:
 _ROOT_NAMING = ("title", "description", "$id", "$comment")
 
 
-def plan_schema(roles: Sequence[str], brief: str | None = None, *, parts: bool = False) -> str:
+def plan_schema(
+    roles: Sequence[str], brief: str | None = None, *, parts: bool = False, research: bool = False
+) -> str:
     """The JSON schema the structured answer is held to by the binary, unnamed at its root.
 
     The schema of the plan's form for a run of ``roles`` (:func:`plan_model`). A run
@@ -294,9 +309,10 @@ def plan_schema(roles: Sequence[str], brief: str | None = None, *, parts: bool =
     criteria, a system requirement carries the pattern of those numbers
     (:func:`requirement_pattern`); with any other brief, or none, the schema is as before.
     With ``parts`` it holds the component list as well, each component required to say how
-    many the design needs, and without it not a byte of one.
+    many the design needs, and without it not a byte of one. With ``research`` it holds each
+    module's named parts as well, required, and without it not a byte of them.
     """
-    model = plan_model(roles, parts=parts)
+    model = plan_model(roles, parts=parts, research=research)
     schema = {k: v for k, v in model.model_json_schema().items() if k not in _ROOT_NAMING}
     pattern = requirement_pattern(brief) if issubclass(model, IntegratedPlan) else None
     if pattern is not None:
@@ -412,7 +428,15 @@ def plan_problems(plan: Plan, roles: Sequence[str], brief: str) -> list[str]:
         + _cross_cutting_problems(plan, roles)
         + _integration_problems(plan, roles, brief)
         + _component_problems(plan, roles)
+        + _named_part_problems(plan)
     )
+
+
+def _named_part_problems(plan: Plan) -> list[str]:
+    """What is wrong with the named parts of a plan that has them (:func:`named_part_problems`)."""
+    if not isinstance(plan, ResearchPlan):
+        return []
+    return named_part_problems([module.name for module in plan.modules], plan.named_parts)
 
 
 def _declared_problems(plan: Plan) -> list[str]:
@@ -973,6 +997,17 @@ def parts_sentence(roles: Sequence[str]) -> str:
     )
 
 
+#: The one sentence the prompt gains in a run that may research what its knowledge layer does
+#: not cover (ARCH-021): it asks, for every module, the parts and standards it rests on, by the
+#: names a builder would look them up by.
+NAMED_PARTS_SENTENCE = (
+    "For each module give one entry in `named_parts`, with the module's name and, in `parts`, "
+    "every named part the module will use, by its maker's part number or product name, and "
+    "every standard it must meet, by its designation, each once; leave `parts` empty for a "
+    "module that names none."
+)
+
+
 #: The role whose always-loaded set the planner reads before it plans.
 PLANNER_ROLE = "design"
 #: The fixed lines that open and close the library's section of the decomposition prompt.
@@ -1078,13 +1113,15 @@ def planner_prompt(
     skills: Skills,
     library: Path | None,
     token_ceiling: int | None,
+    research: bool = False,
 ) -> PlannerPrompt:
     """The prompt a run's first call is sent, and the files read for it: the one builder.
 
     The run's decomposition (its first call, from which a re-plan and the retry are made) and a
     launch check (:func:`prompt_a_run_sends`) both take the prompt from here, so the two cannot
     differ. ``roles`` are the run's, taken in sorted order as the call takes them; ``parts`` is
-    the run's parts flag and ``skills`` its switch; ``library`` is the checkout the run copies its
+    the run's parts flag, ``research`` whether the run may research what its knowledge layer
+    does not cover, and ``skills`` its switch; ``library`` is the checkout the run copies its
     library from (``None`` for a run with none, which is sent the template without the section).
     It reads and refuses as the run does before its call (:func:`planner_library`), and refuses a
     brief that holds a marker of the section (:func:`holds_a_marker`), the same rule as for a file
@@ -1097,7 +1134,9 @@ def planner_prompt(
     if files is not None and holds_a_marker(brief):
         msg = "the brief holds a marker of the planner's library section"
         raise LibraryRefusedError(msg)
-    return PlannerPrompt(prompt_for(brief, sorted(roles), parts=parts, library=files), files)
+    return PlannerPrompt(
+        prompt_for(brief, sorted(roles), parts=parts, library=files, research=research), files
+    )
 
 
 def prompt_a_run_sends(
@@ -1108,11 +1147,13 @@ def prompt_a_run_sends(
     skills: Skills = "on",
     library: Path | None,
     token_ceiling: int | None,
+    research: bool = False,
 ) -> str:
     """The prompt a run's first call is sent, built with no model call and no credential.
 
     The same bytes as the call a run makes, from the same builder (:func:`planner_prompt`):
-    ``roles`` as the run's configuration names them, ``parts`` as its parts flag, ``skills`` as its
+    ``roles`` as the run's configuration names them, ``parts`` as its parts flag, ``research``
+    as whether it may research, ``skills`` as its
     switch, ``library`` the checkout the run copies its library from and ``token_ceiling`` the
     run's own, ``None`` for a caller that has no ceiling and says so. A launch check measures and
     pins this, never :func:`prompt_for`, which is the template alone.
@@ -1127,6 +1168,7 @@ def prompt_a_run_sends(
         skills=skills,
         library=library,
         token_ceiling=token_ceiling,
+        research=research,
     ).text
 
 
@@ -1136,6 +1178,7 @@ def prompt_for(
     *,
     parts: bool = False,
     library: Mapping[Path, bytes] | None = None,
+    research: bool = False,
 ) -> str:
     """The decomposition prompt: a fixed template around the brief.
 
@@ -1151,7 +1194,10 @@ def prompt_for(
     module's role, since the harness writes its specification. A run with
     neither is sent the template as it was before either was planned for. With ``parts`` the
     run asks which parts a person has or can make, and the prompt gains the one sentence that
-    asks for the components (:func:`parts_sentence`); without, it gains nothing. With ``library``,
+    asks for the components (:func:`parts_sentence`); without, it gains nothing. With ``research``
+    the run may research what its knowledge layer does not cover, and the prompt gains the one
+    sentence that asks for each module's named parts (:data:`NAMED_PARTS_SENTENCE`), after any
+    other added sentence; without, it gains nothing. With ``library``,
     the files the planner reads (:func:`planner_library`), the prompt gains one section of them
     between fixed markers (:func:`library_section`), last before the closing instruction; without,
     it is the template as it was.
@@ -1171,6 +1217,8 @@ def prompt_for(
         added += f"{asked}\n\n{NUMBERING_SENTENCE}\n\n"
     if parts:
         added += f"{parts_sentence(roles)}\n\n"
+    if research:
+        added += f"{NAMED_PARTS_SENTENCE}\n\n"
     if library is not None:
         added += library_section(library)
     return (
@@ -1265,11 +1313,12 @@ def replan_prompt(
     *,
     parts: bool = False,
     library: Mapping[Path, bytes] | None = None,
+    research: bool = False,
 ) -> str:
     """A re-plan's prompt: the decomposition prompt, the plan the review did not pass, its findings.
 
-    A fixed template, a function of these alone; ``parts`` and ``library`` as the first call's
-    prompt took them, so a re-plan reads the same section.
+    A fixed template, a function of these alone; ``parts``, ``research`` and ``library`` as the
+    first call's prompt took them, so a re-plan reads the same section.
     The plan is quoted as the canonical bytes its digest is taken over, and the findings as
     the review gave them, each between fences the text cannot close (the repair
     instructions' quotation), so both are data.
@@ -1277,7 +1326,8 @@ def replan_prompt(
     canonical = plan_bytes(plan).decode()
     lacking = f"{NO_INPUT_SUPPLIED_LINE}\n\n" if findings.lacks_input else ""
     return (
-        f"{prompt_for(brief, sorted(roles), parts=parts, library=library)}\n{REPLAN_SENTENCE}\n\n"
+        f"{prompt_for(brief, sorted(roles), parts=parts, library=library, research=research)}\n"
+        f"{REPLAN_SENTENCE}\n\n"
         "The plan the reviewer did not pass:\n"
         + "\n".join(quoted(canonical))
         + "\n\nWhat the review found:\n"
@@ -1302,6 +1352,7 @@ def retry_prompt(
     *,
     parts: bool = False,
     library: Mapping[Path, bytes] | None = None,
+    research: bool = False,
 ) -> str | None:
     """What the one retry of a call is sent: ``prompt`` as it was, or with why a unit was refused.
 
@@ -1313,14 +1364,17 @@ def retry_prompt(
     design's nodes, between fences the text cannot close. The text is this module's own and the
     designer's own names, never another session's words. Any other refusal by the schema is made
     again with ``prompt`` as it was.
-    ``parts`` is as the refused call's own prompt took it, so the brief's prompt rebuilt here
-    asks for the components, and carries the library's section, exactly when the first did.
+    ``parts`` and ``research`` are as the refused call's own prompt took them, so the brief's
+    prompt rebuilt here asks for the components and the named parts, and carries the library's
+    section, exactly when the first did.
     """
     told = (UNIT_REFUSAL_HEAD, ORDER_REFUSAL_HEAD)
     if refused.cause != "schema_refused" or not refused.detail.startswith(told):
         return prompt
     first = (
-        prompt_for(brief, sorted(roles), parts=parts, library=library) if prompt is None else prompt
+        prompt_for(brief, sorted(roles), parts=parts, library=library, research=research)
+        if prompt is None
+        else prompt
     )
     return (
         f"{first}\n{RETRY_SENTENCE}\n\n"
@@ -1493,11 +1547,13 @@ def judge(
     parts: bool = False,
     lost: str | None = None,
     accept_misorder: bool = False,
+    research: bool = False,
 ) -> tuple[FailureCause | None, str, Plan | None, str | None, int]:
     """Decide from the result object whether the call produced a usable plan.
 
     The answer is read as the plan's form for a run of ``roles`` and held to the
-    ``brief`` it was planned from; with ``parts``, as the form that lists the components.
+    ``brief`` it was planned from; with ``parts``, as the form that lists the components;
+    with ``research``, as the form that names each module's parts.
     ``refused`` is the binary's schema refusal from the stream, if any: a call that ran out
     of turns after one is ``schema_refused``, not ``turn_limit``. ``declined`` is a model
     refusal the stream showed: the plan's refusal (``refused``), as a result whose stop
@@ -1551,7 +1607,9 @@ def judge(
     if answer is None:
         return "no_structured_output", "the call succeeded with no plan", None, seen_model, turns
     try:
-        plan = plan_model(roles, parts=parts).model_validate_json(json.dumps(answer))
+        plan = plan_model(roles, parts=parts, research=research).model_validate_json(
+            json.dumps(answer)
+        )
     except ValidationError as exc:
         return "invalid_plan", first_problem(exc), None, seen_model, turns
     try:
@@ -1738,6 +1796,7 @@ def call(
     prompt: str | None = None,
     session_id: str | None = None,
     accept_misorder: bool = False,
+    research: bool = False,
 ) -> Outcome:
     """Make one decomposition call, isolated, as session ``session_id``, and judge what came back.
 
@@ -1748,6 +1807,10 @@ def call(
     therefore the first call's prompt whatever the run does with a rejected plan; the
     answer is judged against ``brief`` either way. ``accept_misorder`` is set for the call made once
     more after a refusal, which accepts a plan the order check would refuse (:func:`judge`).
+    ``research`` is whether the run may research what its knowledge layer does not cover: the
+    one value gives the prompt built here, the schema sent and the form the answer is read as,
+    so the three cannot disagree. Left out, the call is made exactly as before the plan could
+    name parts.
     """
     binary = claude_binary()
     reported = binary_version(binary)
@@ -1763,11 +1826,11 @@ def call(
     session_id = session_id or str(uuid.uuid4())
     roles = sorted(config.models.roles)
     parts = config.parts_on_hand == "on"
-    sent = prompt_for(brief, roles, parts=parts) if prompt is None else prompt
+    sent = prompt_for(brief, roles, parts=parts, research=research) if prompt is None else prompt
     sent_bytes = sent.encode("utf-8")
     argv = decomposition_argv(
         binary,
-        schema=plan_schema(roles, brief, parts=parts),
+        schema=plan_schema(roles, brief, parts=parts, research=research),
         model=config.models.decomposition,
         session_id=session_id,
         settings=settings,
@@ -1847,6 +1910,7 @@ def call(
         parts=parts,
         lost=writes_lost(stdout),
         accept_misorder=accept_misorder,
+        research=research,
     )
     limit: UsageLimit | None = None
     if cause == "api_error":

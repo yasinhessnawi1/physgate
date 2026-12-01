@@ -321,6 +321,9 @@ def propose(request: SetRequest, make_call: MakeCall) -> ConceptSet:
     The folder is one :func:`open_folder` made. The run's prompt is built once, before any
     call, and refused as a run's is where the planner's library cannot be read.
 
+    A set never researches: its prompt is the one a run sends that does not, asking for no
+    named parts, as its calls send the schema and read the answer of such a run.
+
     Raises:
         LibraryRefusedError: the planner's library is missing, a link, empty or over the ceiling.
         OrchestratorError: a call raised it; the record holds every call made before it.
@@ -330,6 +333,7 @@ def propose(request: SetRequest, make_call: MakeCall) -> ConceptSet:
         request.brief,
         sorted(config.models.roles),
         parts=config.parts_on_hand == "on",
+        research=False,
         skills=config.skills,
         library=request.library,
         token_ceiling=config.token_ceiling,
