@@ -1,6 +1,6 @@
 //! The menu bar: every control the shell has. The served page gets none.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
 use std::time::Duration;
@@ -46,23 +46,26 @@ struct RunItem {
 }
 
 /// The Run menu's entries: a stop for each run the app started and still holds, then a resume
-/// for each run offered that is not one of those. Each is known by its place in its list.
-fn run_items(offered: &[Candidate], started: &[Started]) -> Vec<RunItem> {
+/// for each run offered that is not one of those. Each is known by the name `name` gives its
+/// run's folder, never by its place in a list that is sorted again as runs write.
+fn run_items(
+    offered: &[Candidate],
+    started: &[Started],
+    name: impl Fn(&Path) -> usize,
+) -> Vec<RunItem> {
     let mut items: Vec<RunItem> = started
         .iter()
-        .enumerate()
-        .map(|(i, run)| RunItem {
-            id: Some(format!("{STOP_PREFIX}{i}")),
+        .map(|run| RunItem {
+            id: Some(format!("{STOP_PREFIX}{}", name(&run.run_dir))),
             label: format!("Stop {}", run.run_id),
         })
         .collect();
     items.extend(
         offered
             .iter()
-            .enumerate()
-            .filter(|(_, run)| !started.iter().any(|held| held.run_dir == run.run_dir))
-            .map(|(i, run)| RunItem {
-                id: Some(format!("{RESUME_PREFIX}{i}")),
+            .filter(|run| !started.iter().any(|held| held.run_dir == run.run_dir))
+            .map(|run| RunItem {
+                id: Some(format!("{RESUME_PREFIX}{}", name(&run.run_dir))),
                 label: format!("Resume {}…", run.run_id),
             }),
     );
@@ -82,7 +85,7 @@ fn run_menu(app: &AppHandle, settings: &Settings) -> tauri::Result<Submenu<Wry>>
     let offered = steering::candidates(&settings.run_folders);
     let started = steering.started();
     let mut run = SubmenuBuilder::new(app, "Run");
-    for item in run_items(&offered, &started) {
+    for item in run_items(&offered, &started, |run_dir| steering.name_of(run_dir)) {
         run = match item.id {
             Some(id) => run.item(&MenuItemBuilder::with_id(id, plain(&item.label)).build(app)?),
             None => run.item(
@@ -360,9 +363,9 @@ fn go_on_label(verb: Verb) -> &'static str {
     }
 }
 
-/// The start of the run the menu listed at `index`, from the choice to the spawn. `Ok(None)`
+/// The start of the run the menu listed under `name`, from the choice to the spawn. `Ok(None)`
 /// when the person turned back.
-fn start_offered(app: &AppHandle, index: usize) -> Result<Option<Started>, String> {
+fn start_offered(app: &AppHandle, name: usize) -> Result<Option<Started>, String> {
     let shell = app.state::<Shell>();
     let steering = app.state::<Steering>();
     let settings = shell.settings();
@@ -371,7 +374,7 @@ fn start_offered(app: &AppHandle, index: usize) -> Result<Option<Started>, Strin
          Again and pick it from the list."
             .to_string()
     };
-    let candidate = steering.offered(index).ok_or_else(no_longer)?;
+    let candidate = steering.offered(name).ok_or_else(no_longer)?;
     if !steering::candidates(&settings.run_folders).contains(&candidate) {
         return Err(no_longer());
     }
@@ -384,6 +387,7 @@ fn start_offered(app: &AppHandle, index: usize) -> Result<Option<Started>, Strin
         .map(|worktree| worktree.path)
         .collect();
     let checkout = steering::checkout_for(&records.commit, &worktrees)?;
+    steering::require_one_driver(&checkout, &records.commit, steering::ONE_DRIVER_SINCE)?;
     let Some(target) = target_for(app, &records)? else {
         return Ok(None);
     };
@@ -391,6 +395,7 @@ fn start_offered(app: &AppHandle, index: usize) -> Result<Option<Started>, Strin
         records,
         checkout,
         target,
+        since: steering::ONE_DRIVER_SINCE.into(),
     };
     let text = steering::confirmation(&plan)?;
     let label = go_on_label(plan.records.verb);
@@ -411,9 +416,9 @@ fn start_offered(app: &AppHandle, index: usize) -> Result<Option<Started>, Strin
     Ok(Some(started))
 }
 
-/// Start the run the menu listed at `index`, say why if it was not started, and watch it.
-fn resume(app: &AppHandle, index: usize) {
-    match start_offered(app, index) {
+/// Start the run the menu listed under `name`, say why if it was not started, and watch it.
+fn resume(app: &AppHandle, name: usize) {
+    match start_offered(app, name) {
         Ok(Some(started)) => watch_run(app.clone(), started.run_dir),
         Ok(None) => {}
         Err(problem) => {
@@ -430,10 +435,10 @@ fn resume(app: &AppHandle, index: usize) {
     refresh(app);
 }
 
-/// Ask a run the app started, listed at `index`, to stop, once the person has said so.
-fn stop(app: &AppHandle, index: usize) {
+/// Ask a run the app started, listed under `name`, to stop, once the person has said so.
+fn stop(app: &AppHandle, name: usize) {
     let steering = app.state::<Steering>();
-    let Some(started) = steering.stoppable(index) else {
+    let Some(started) = steering.stoppable(name) else {
         return;
     };
     if !ask(
@@ -540,7 +545,14 @@ mod tests {
     #[test]
     fn the_run_menu_offers_a_resume_per_run_and_a_stop_per_run_the_app_started() {
         let offered = [candidate("one"), candidate("two"), candidate("three")];
-        let items = run_items(&offered, &[started("two")]);
+        let steering = Steering::default();
+        // Names given in another order than the list's: an id is the run's name, not a place.
+        for run in ["three", "two", "one"] {
+            steering.name_of(&candidate(run).run_dir);
+        }
+        let items = run_items(&offered, &[started("two")], |run_dir| {
+            steering.name_of(run_dir)
+        });
         let shown: Vec<(Option<&str>, &str)> = items
             .iter()
             .map(|item| (item.id.as_deref(), item.label.as_str()))
@@ -548,13 +560,13 @@ mod tests {
         assert_eq!(
             shown,
             [
-                (Some("run-stop:0"), "Stop two"),
-                (Some("run-resume:0"), "Resume one…"),
-                (Some("run-resume:2"), "Resume three…"),
+                (Some("run-stop:1"), "Stop two"),
+                (Some("run-resume:2"), "Resume one…"),
+                (Some("run-resume:0"), "Resume three…"),
             ],
-            "a run the app holds is stopped, not resumed, and each keeps its place in its list"
+            "a run the app holds is stopped, not resumed, and each is known by its own name"
         );
-        // Each id reads back as the place it names, and as nothing else.
+        // Each id reads back as the name it holds, and as nothing else.
         assert_eq!(index_after("run-resume:2", RESUME_PREFIX), Some(2));
         assert_eq!(index_after("run-stop:0", STOP_PREFIX), Some(0));
         assert_eq!(index_after("run-stop:0", RESUME_PREFIX), None);
@@ -566,7 +578,7 @@ mod tests {
         for item in &items {
             assert!(!crate::commands::names_a_command(&item.label));
         }
-        let empty = run_items(&[], &[]);
+        let empty = run_items(&[], &[], |_| 0);
         assert_eq!(empty.len(), 1);
         assert_eq!(empty[0].id, None);
     }
@@ -574,12 +586,22 @@ mod tests {
     #[test]
     fn a_choice_is_only_ever_one_of_the_runs_the_menu_listed() {
         let steering = Steering::default();
-        assert!(steering.offered(0).is_none(), "nothing listed yet");
+        let one = steering.name_of(&candidate("one").run_dir);
+        let two = steering.name_of(&started("two").run_dir);
+        assert!(steering.offered(one).is_none(), "nothing listed yet");
         steering.offer(vec![candidate("one")], vec![started("two")]);
-        assert_eq!(steering.offered(0), Some(candidate("one")));
-        assert_eq!(steering.offered(1), None);
-        assert_eq!(steering.stoppable(0), Some(started("two")));
-        assert_eq!(steering.stoppable(1), None);
+        assert_eq!(steering.offered(one), Some(candidate("one")));
+        assert_eq!(
+            steering.offered(two),
+            None,
+            "two is listed to stop, not to resume"
+        );
+        assert_eq!(steering.stoppable(two), Some(started("two")));
+        assert_eq!(steering.stoppable(one), None);
+        // A run listed again after another sort is still the one its name names.
+        steering.offer(vec![candidate("three"), candidate("one")], vec![]);
+        assert_eq!(steering.offered(one), Some(candidate("one")));
+        assert_eq!(steering.stoppable(two), None, "no longer listed: refused");
         // A run listed as started that the app does not hold is not signalled.
         assert!(!steering.stop(&started("two").run_dir));
     }

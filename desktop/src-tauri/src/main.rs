@@ -238,12 +238,21 @@ fn main() {
             // no start waits for it.
             let asking = handle.clone();
             std::thread::spawn(move || {
-                let found = asking.state::<steering::Steering>().child_path().is_some();
-                asking.state::<Shell>().note(if found {
-                    "runs started from the menu get the login shell's PATH"
-                } else {
-                    "the login shell gave no PATH; runs started from the menu get the app's own"
-                });
+                let said = match asking.state::<steering::Steering>().login_path() {
+                    steering::LoginPath::Found(_) => {
+                        "runs started from the menu get the login shell's PATH".to_string()
+                    }
+                    steering::LoginPath::TimedOut => format!(
+                        "the login shell did not give its PATH within {} seconds; runs \
+                         started from the menu get the app's own",
+                        steering::LOGIN_PATH_LIMIT.as_secs()
+                    ),
+                    steering::LoginPath::NotGiven => {
+                        "the login shell gave no PATH; runs started from the menu get the app's own"
+                            .to_string()
+                    }
+                };
+                asking.state::<Shell>().note(&said);
             });
             if let Some(listener) = listener {
                 let forward = handle.clone();

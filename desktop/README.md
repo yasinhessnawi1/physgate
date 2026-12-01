@@ -90,16 +90,23 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
   - the target repository isn't recorded by a run, so you pick it once per run in a folder
     dialog. It must hold the commit the run was made on, and is kept in the settings.
   Each value is passed as an argument of its own, and only absolute paths are passed, so a
-  crafted folder name cannot add a flag.
+  crafted folder name cannot add a flag. A folder whose name holds a line break, an
+  invisible character or a mark that turns text around is refused, so the dialog shows
+  every name as it is.
 - **The checkout is chosen by the run's commit.** The app looks among the worktrees of the
   checkout it serves from for the one whose head is the commit in `run.json`
   (`harness.commit`), with nothing uncommitted and with its `.venv`. Without one it
   refuses and names the commit.
 - **One driver per run.** The app refuses a run that a command is driving already, here
-  or in a terminal, and it starts one run only once at a time. If a terminal command takes
-  the run between the app's question and its start, the harness itself refuses the app's
-  command before it stops or writes anything, and the app shows that refusal as the
-  harness worded it. Nothing races.
+  or in a terminal, and it starts one run only once at a time. It starts only runs recorded
+  on a harness that refuses a second driver itself (commit `c9c0858d` or later, from
+  1 December 2026); an older run is refused with a note to resume it at the terminal,
+  because its own code would let a terminal command drive it beside the app's. For a run
+  the app does start, a terminal command that takes the run between the app's question
+  and its start is refused by the harness, or the app's command is, before either stops or
+  writes anything, and the app shows such a refusal as the harness worded it. So two
+  commands never drive the same run at once, as long as every command that drives it is
+  run from that commit or later.
 - **The account named is the one used.** The dialog names the account the run recorded;
   if the token kept in the Keychain belongs to another account, the harness refuses the
   resume, and the app shows why.

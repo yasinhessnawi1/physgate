@@ -28,8 +28,9 @@ use std::os::unix::io::AsRawFd;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::{Mutex, MutexGuard, OnceLock};
-use std::time::SystemTime;
+use std::sync::{mpsc, Mutex, MutexGuard, OnceLock};
+use std::thread;
+use std::time::{Duration, SystemTime};
 
 use serde::Deserialize;
 
@@ -61,10 +62,18 @@ const MOST_LISTED: usize = 500;
 /// The login shell asked for the user's `PATH`.
 const LOGIN_SHELL: &str = "/bin/zsh";
 /// What the login shell is asked: its `PATH`, on a line of its own after anything its profile
-/// prints, and nothing else of its environment.
-const PATH_ASKED: &str = "printf '\\n%s' \"$PATH\"";
+/// prints, then a line that ends the answer; nothing else of its environment.
+const PATH_ASKED: &str = "printf '\\n%s\\n%s\\n' \"$PATH\" physgate-path-end";
+/// The line that ends the login shell's answer: whatever it prints after it is not read.
+const PATH_END: &str = "physgate-path-end";
 /// The longest `PATH` taken from the login shell.
 const LONGEST_PATH: usize = 64 * 1024;
+/// How long the login shell is given to answer; past it, runs get the app's own `PATH`.
+pub const LOGIN_PATH_LIMIT: Duration = Duration::from_secs(5);
+/// The commit from which `run` and `resume` refuse, themselves, a second command driving the
+/// same run. A run recorded before it is driven on code that does not, so the app cannot keep
+/// a terminal command from driving it beside the app's own.
+pub const ONE_DRIVER_SINCE: &str = "c9c0858dca00e9364fc15ef848cd219a43e6ff55";
 
 /// The variables a run reads a credential from: neither is inherited by any child started here,
 /// as neither is by the operator server.
@@ -110,10 +119,25 @@ fn is_account(text: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.')
 }
 
-/// Whether `path` can be named on a command line and in a dialog: absolute, and no control
-/// character in it.
+/// Whether `c` could break a line of a dialog, hide itself, or turn the text around it: a
+/// control character, any white space but the plain space, a zero-width character, or a
+/// mark that sets the direction of text.
+fn hides_or_breaks(c: char) -> bool {
+    c.is_control()
+        || (c.is_whitespace() && c != ' ')
+        || matches!(
+            c,
+            '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}'
+        )
+}
+
+/// Whether `path` can be named on a command line and in a dialog exactly as it is: absolute,
+/// readable as text, and with nothing in it that could break, hide or turn a line around.
 fn is_plain_place(path: &Path) -> bool {
-    path.is_absolute() && !path.to_string_lossy().chars().any(char::is_control)
+    path.is_absolute()
+        && path
+            .to_str()
+            .is_some_and(|text| !text.chars().any(hides_or_breaks))
 }
 
 /// Refuse `path` unless it is a folder itself, not a link to one.
@@ -443,24 +467,73 @@ fn login_shell_command(shell: &Path) -> Command {
     command
 }
 
-/// The `PATH` the login shell `command` prints: its last line, taken only if it is a list of
-/// absolute folders with no control character in it. `None` if the shell fails, hangs, or
-/// prints anything else.
-fn ask_login_path(mut command: Command) -> Option<OsString> {
-    let printed = crate::engine::run(&mut command)?;
-    let path = printed.rsplit('\n').next()?;
-    let plain = !path.is_empty()
+/// What the login shell answered when asked for its `PATH`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoginPath {
+    /// Its `PATH`, a list of absolute folders.
+    Found(OsString),
+    /// No answer within the limit: runs get the app's own `PATH`.
+    TimedOut,
+    /// It failed, or answered with something that is no such list: runs get the app's own.
+    NotGiven,
+}
+
+/// Whether `path` is a list of absolute folders with nothing in it that hides or breaks.
+fn is_path_list(path: &str) -> bool {
+    !path.is_empty()
         && path.len() <= LONGEST_PATH
-        && !path.chars().any(char::is_control)
-        && path.split(':').all(|entry| entry.starts_with('/'));
-    plain.then(|| OsString::from(path))
+        && !path.chars().any(hides_or_breaks)
+        && path.split(':').all(|entry| entry.starts_with('/'))
+}
+
+/// Ask the login shell `command` for its `PATH`, waiting at most `limit` for the line that
+/// ends its answer. The answer is the line before that one; nothing printed later is read, and
+/// a job the profile left holding the shell's output cannot make anything wait past `limit`.
+fn ask_login_path(mut command: Command, limit: Duration) -> LoginPath {
+    let Ok(mut child) = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return LoginPath::NotGiven;
+    };
+    let Some(output) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return LoginPath::NotGiven;
+    };
+    let (answer, answered) = mpsc::channel();
+    thread::spawn(move || {
+        let mut previous: Option<String> = None;
+        for line in BufReader::new(output).lines() {
+            let Ok(line) = line else { break };
+            if line == PATH_END {
+                let _ = answer.send(previous.take());
+                return;
+            }
+            previous = Some(line);
+        }
+        let _ = answer.send(None);
+    });
+    let got = answered.recv_timeout(limit);
+    let _ = child.kill();
+    let _ = child.wait();
+    match got {
+        Ok(Some(path)) if is_path_list(&path) => LoginPath::Found(OsString::from(path)),
+        Ok(_) => LoginPath::NotGiven,
+        Err(_) => LoginPath::TimedOut,
+    }
 }
 
 /// The user's `PATH` as their login shell sets it. An app opened from the Dock or Finder has
 /// only the system's short one, on which the harness finds neither Claude Code nor a recent
 /// enough history tool; a run started from the app is given this one instead.
-fn login_path() -> Option<OsString> {
-    ask_login_path(login_shell_command(Path::new(LOGIN_SHELL)))
+fn login_path() -> LoginPath {
+    ask_login_path(
+        login_shell_command(Path::new(LOGIN_SHELL)),
+        LOGIN_PATH_LIMIT,
+    )
 }
 
 /// What the history tool says of `folder` for `words`, if it ran and succeeded.
@@ -529,6 +602,24 @@ pub fn checkout_for(commit: &str, worktrees: &[PathBuf]) -> Result<PathBuf, Stri
     })
 }
 
+/// Refuse a run recorded on `commit` unless that commit holds `since` (in production
+/// [`ONE_DRIVER_SINCE`]): only code from there on refuses a second driver itself, so only such
+/// a run is started from the app. Asked of the history tool in `checkout`.
+pub fn require_one_driver(checkout: &Path, commit: &str, since: &str) -> Result<(), String> {
+    if !is_commit(commit) || !is_commit(since) {
+        return Err("The run names no commit of the harness.".into());
+    }
+    if history(checkout, &["merge-base", "--is-ancestor", since, commit]).is_some() {
+        return Ok(());
+    }
+    Err(format!(
+        "This run was recorded on commit {commit} of the harness, which is older than the \
+         harness's own refusal of a second command driving the same run. The app could not \
+         keep a command in a terminal from driving it at the same time, so this run is not \
+         resumed from the app. Resume it at the terminal."
+    ))
+}
+
 /// Refuse `target` unless it is a real folder whose repository holds the commit `head`.
 pub fn require_target(target: &Path, head: &str) -> Result<(), String> {
     if !is_plain_place(target) || !is_commit(head) {
@@ -554,6 +645,8 @@ pub struct Plan {
     pub checkout: PathBuf,
     /// The target repository.
     pub target: PathBuf,
+    /// The commit the run's own must hold ([`ONE_DRIVER_SINCE`]).
+    pub since: String,
 }
 
 impl Plan {
@@ -568,6 +661,7 @@ impl Plan {
             );
         }
         checkout_for(&self.records.commit, std::slice::from_ref(&self.checkout))?;
+        require_one_driver(&self.checkout, &self.records.commit, &self.since)?;
         require_target(&self.target, &self.records.target_head)
     }
 
@@ -752,10 +846,13 @@ struct Runs {
     starting: HashSet<PathBuf>,
     /// Runs started in this launch and not yet seen to end, each child still unreaped.
     running: HashMap<PathBuf, Running>,
-    /// The runs the menu last listed, so a menu choice names one by its place in the list.
+    /// The runs the menu last listed: a menu choice is one of these, or nothing.
     offered: Vec<Candidate>,
     /// The started runs the menu last listed, likewise.
     stoppable: Vec<Started>,
+    /// Each run folder's name in the menu for this launch: its place here, given once and
+    /// never to another folder, so a choice names the same run however the list is sorted.
+    names: Vec<PathBuf>,
 }
 
 /// The runs this launch of the app starts, started or stops. One start per run at a time.
@@ -763,7 +860,7 @@ struct Runs {
 pub struct Steering {
     runs: Mutex<Runs>,
     /// The `PATH` runs are started with, asked of the login shell once per launch.
-    path: OnceLock<Option<OsString>>,
+    path: OnceLock<LoginPath>,
 }
 
 /// One start of one run under way: while it lives, no other start of that run begins.
@@ -790,17 +887,36 @@ impl Steering {
     #[cfg(test)]
     pub fn with_path(path: Option<OsString>) -> Self {
         let steering = Self::default();
+        let asked = path.map_or(LoginPath::NotGiven, LoginPath::Found);
         steering
             .path
-            .set(path)
+            .set(asked)
             .expect("a new steering has no path yet");
         steering
     }
 
-    /// The `PATH` runs started here get: the login shell's, asked once per launch; `None` if
-    /// it gave none, and runs then get the app's own.
+    /// What the login shell answered, asked once per launch.
+    pub fn login_path(&self) -> &LoginPath {
+        self.path.get_or_init(login_path)
+    }
+
+    /// The `PATH` runs started here get: the login shell's; `None` if it gave none in time,
+    /// and runs then get the app's own.
     pub fn child_path(&self) -> Option<&OsStr> {
-        self.path.get_or_init(login_path).as_deref()
+        match self.login_path() {
+            LoginPath::Found(path) => Some(path),
+            LoginPath::TimedOut | LoginPath::NotGiven => None,
+        }
+    }
+
+    /// The name the run in `run_dir` has in the menu for this launch.
+    pub fn name_of(&self, run_dir: &Path) -> usize {
+        let mut runs = self.runs();
+        if let Some(name) = runs.names.iter().position(|named| named == run_dir) {
+            return name;
+        }
+        runs.names.push(run_dir.to_path_buf());
+        runs.names.len() - 1
     }
 
     /// Remember what the menu lists, so a later choice is one of these and nothing else.
@@ -810,14 +926,24 @@ impl Steering {
         runs.stoppable = stoppable;
     }
 
-    /// The run the menu listed at `index`.
-    pub fn offered(&self, index: usize) -> Option<Candidate> {
-        self.runs().offered.get(index).cloned()
+    /// The run the menu last listed under `name`, if it is still listed.
+    pub fn offered(&self, name: usize) -> Option<Candidate> {
+        let runs = self.runs();
+        let run_dir = runs.names.get(name)?;
+        runs.offered
+            .iter()
+            .find(|run| &run.run_dir == run_dir)
+            .cloned()
     }
 
-    /// The started run the menu listed at `index`.
-    pub fn stoppable(&self, index: usize) -> Option<Started> {
-        self.runs().stoppable.get(index).cloned()
+    /// The started run the menu last listed under `name`, if it is still listed.
+    pub fn stoppable(&self, name: usize) -> Option<Started> {
+        let runs = self.runs();
+        let run_dir = runs.names.get(name)?;
+        runs.stoppable
+            .iter()
+            .find(|run| &run.run_dir == run_dir)
+            .cloned()
     }
 
     /// The runs started in this launch that are still held, by name.
@@ -991,6 +1117,7 @@ pub fn outcome(ended: &Ended) -> Option<String> {
 mod tests {
     use super::*;
     use crate::testdir::TestDir;
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::symlink;
     use std::thread;
     use std::time::{Duration, Instant};
@@ -1120,6 +1247,7 @@ mod tests {
                 records: self.records().unwrap(),
                 checkout: self.checkout.clone(),
                 target: self.target.clone(),
+                since: self.commit.clone(),
             }
         }
     }
@@ -1807,7 +1935,9 @@ mod tests {
         // The login shell is asked from an app with Finder's short PATH.
         let mut asked = login_shell_command(&login_shell(&fixture.root, &bin));
         asked.env("PATH", FINDER_PATH);
-        let resolved = ask_login_path(asked).expect("the login shell gave its PATH");
+        let LoginPath::Found(resolved) = ask_login_path(asked, LOGIN_PATH_LIMIT) else {
+            panic!("the login shell gave no PATH");
+        };
         assert_eq!(
             resolved,
             OsString::from(format!("{}:{FINDER_PATH}", bin.display()))
@@ -1847,8 +1977,9 @@ mod tests {
         assert_eq!(command.get_program(), LOGIN_SHELL);
         let words: Vec<&OsStr> = command.get_args().collect();
         assert_eq!(words, [OsStr::new("-lc"), OsStr::new(PATH_ASKED)]);
-        // One variable is read, and it is PATH.
+        // One variable is read, and it is PATH; the answer ends with a line of its own.
         assert_eq!(PATH_ASKED.matches('$').count(), 1);
+        assert!(PATH_ASKED.ends_with(PATH_END));
         assert!(PATH_ASKED.contains("\"$PATH\""));
         // The shell gets neither credential variable.
         let dropped: Vec<String> = command
@@ -1860,26 +1991,300 @@ mod tests {
         // What is not a list of absolute folders is not taken.
         let dir = TestDir::new("login-path-shapes");
         let root = fs::canonicalize(dir.path()).unwrap();
-        for printed in ["relative/bin:/usr/bin", "", "/usr/bin::/bin", "/a\tb"] {
+        let printing = |printed: &str| {
             let shell = root.join("printing-shell");
             fs::write(
                 &shell,
-                format!("#!/bin/sh\nprintf 'noise\\n%s' '{printed}'\n"),
+                format!("#!/bin/sh\nprintf 'noise\\n%s\\n{PATH_END}\\nlater\\n' '{printed}'\n"),
             )
             .unwrap();
             fs::set_permissions(&shell, fs::Permissions::from_mode(0o700)).unwrap();
-            assert_eq!(
-                ask_login_path(login_shell_command(&shell)),
-                None,
-                "{printed:?}"
-            );
+            ask_login_path(login_shell_command(&shell), LOGIN_PATH_LIMIT)
+        };
+        assert_eq!(
+            printing("/user/bin:/usr/bin"),
+            LoginPath::Found("/user/bin:/usr/bin".into()),
+            "the line before the end, not what is printed after it"
+        );
+        for printed in [
+            "relative/bin:/usr/bin",
+            "",
+            "/usr/bin::/bin",
+            "/a\tb",
+            "/a\u{2028}b",
+        ] {
+            assert_eq!(printing(printed), LoginPath::NotGiven, "{printed:?}");
         }
         // A shell that fails gives none, and the run then gets the app's own.
         assert_eq!(
-            ask_login_path(login_shell_command(&root.join("absent"))),
-            None
+            ask_login_path(login_shell_command(&root.join("absent")), LOGIN_PATH_LIMIT),
+            LoginPath::NotGiven
         );
         assert_eq!(Steering::with_path(None).child_path(), None);
+    }
+
+    #[test]
+    fn a_login_shell_that_does_not_answer_in_time_is_waited_for_no_longer() {
+        let dir = TestDir::new("login-path-time");
+        let root = fs::canonicalize(dir.path()).unwrap();
+        let shell = |name: &str, body: &str| {
+            let shell = root.join(name);
+            fs::write(&shell, format!("#!/bin/sh\n{body}\n")).unwrap();
+            fs::set_permissions(&shell, fs::Permissions::from_mode(0o700)).unwrap();
+            login_shell_command(&shell)
+        };
+        let limit = Duration::from_millis(800);
+        // The profile leaves a job holding the shell's output, and the shell never answers.
+        let began = Instant::now();
+        let asked = ask_login_path(shell("silent", "( sleep 6 ) &\nexit 0"), limit);
+        assert_eq!(asked, LoginPath::TimedOut);
+        assert!(
+            began.elapsed() < Duration::from_secs(4),
+            "{:?}",
+            began.elapsed()
+        );
+        // The same job, but the shell answers: taken at once, the job not waited for.
+        let began = Instant::now();
+        let asked = ask_login_path(
+            shell("answering", "( sleep 6 ) &\nexec /bin/sh -c \"$2\""),
+            limit,
+        );
+        assert!(matches!(asked, LoginPath::Found(_)), "{asked:?}");
+        assert!(
+            began.elapsed() < Duration::from_secs(4),
+            "{:?}",
+            began.elapsed()
+        );
+        // A shell that hangs is not waited for either.
+        let began = Instant::now();
+        assert_eq!(
+            ask_login_path(shell("hanging", "sleep 6"), limit),
+            LoginPath::TimedOut
+        );
+        assert!(
+            began.elapsed() < Duration::from_secs(4),
+            "{:?}",
+            began.elapsed()
+        );
+    }
+
+    #[test]
+    fn a_run_recorded_before_the_harness_refused_a_second_driver_is_left_to_the_terminal() {
+        let fixture = fixture("one-driver");
+        // A later commit on another branch: the run's commit does not hold it.
+        git(&fixture.checkout, &["checkout", "--quiet", "-b", "later"]);
+        fs::write(fixture.checkout.join("later"), "x").unwrap();
+        git(&fixture.checkout, &["add", "later"]);
+        git(&fixture.checkout, &["commit", "--quiet", "-m", "later"]);
+        let later = git(&fixture.checkout, &["rev-parse", "HEAD"]);
+        git(&fixture.checkout, &["checkout", "--quiet", "main"]);
+        let refused = require_one_driver(&fixture.checkout, &fixture.commit, &later).unwrap_err();
+        assert!(
+            refused.contains(&fixture.commit) && refused.contains("at the terminal"),
+            "{refused}"
+        );
+        assert!(!crate::commands::names_a_command(&refused), "{refused}");
+        // At or after it, the run is the app's to start.
+        assert!(require_one_driver(&fixture.checkout, &fixture.commit, &fixture.commit).is_ok());
+        assert!(require_one_driver(&fixture.checkout, &later, &fixture.commit).is_ok());
+        // A commit the history tool does not know is refused, never taken for one that holds it.
+        assert!(require_one_driver(&fixture.checkout, &fixture.commit, &"0".repeat(40)).is_err());
+        assert!(require_one_driver(&fixture.checkout, &fixture.commit, "HEAD").is_err());
+        // The start itself refuses it, and starts nothing.
+        let steering = Steering::with_path(None);
+        let claim = steering.claim(&fixture.run_dir).unwrap();
+        let plan = Plan {
+            since: later,
+            ..fixture.plan()
+        };
+        let refused = steering
+            .start(&claim, &plan, &fixture.path("logs"), injected)
+            .unwrap_err();
+        assert!(refused.contains("at the terminal"), "{refused}");
+        assert!(!fixture.checkout.join(".venv/seen/arguments").exists());
+        // The commit the app holds runs to is the harness's own that refuses a second driver.
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let subject = git(&repository, &["log", "-1", "--format=%s", ONE_DRIVER_SINCE]);
+        assert!(subject.contains("a run has one driver"), "{subject}");
+    }
+
+    #[test]
+    fn a_folder_name_that_could_forge_hide_or_turn_a_line_is_refused() {
+        let fixture = fixture("forged");
+        let plan = fixture.plan();
+        for crafted in [
+            "/t/a\u{2028}Account: other-team",
+            "/t/a\u{2029}b",
+            "/t/\u{202E}stseuqer",
+            "/t/\u{2066}a\u{2069}",
+            "/t/a\u{200B}b",
+            "/t/a\u{FEFF}b",
+            "/t/a\u{0085}b",
+            "/t/a\u{00A0}b",
+            "/t/a\u{0007}b",
+        ] {
+            assert!(!is_plain_place(Path::new(crafted)), "{crafted:?}");
+            let shown = Plan {
+                target: PathBuf::from(crafted),
+                ..plan.clone()
+            };
+            assert!(confirmation(&shown).is_err(), "{crafted:?}");
+        }
+        // A name that is not text at all is not shown with a stand-in for what it holds.
+        let bytes = std::ffi::OsStr::from_bytes(b"/t/a\xffb");
+        assert!(!is_plain_place(Path::new(bytes)));
+        assert!(is_plain_place(Path::new("/t/a plain name, with spaces")));
+        // A run folder named so: refused where its records are read, before any dialog.
+        let named = fixture.path("served/x\u{2028}Account: other-team");
+        fs::create_dir_all(&named).unwrap();
+        for record in [RUN_CONFIG, EVENTS, REVIEW_ROOT] {
+            fs::copy(fixture.run_dir.join(record), named.join(record)).unwrap();
+        }
+        assert!(records(&named).is_err());
+    }
+
+    #[test]
+    fn a_menu_choice_names_its_run_however_the_list_is_sorted_again() {
+        let steering = Steering::with_path(None);
+        let run = |name: &str| Candidate {
+            run_dir: PathBuf::from("/runs").join(name),
+            run_id: name.into(),
+        };
+        let one = steering.name_of(&run("one").run_dir);
+        let two = steering.name_of(&run("two").run_dir);
+        assert_ne!(one, two);
+        assert_eq!(steering.name_of(&run("one").run_dir), one, "a name is kept");
+        steering.offer(vec![run("one"), run("two")], vec![]);
+        assert_eq!(steering.offered(one), Some(run("one")));
+        // Sorted again (another run wrote an event) between the menu and the click.
+        steering.offer(vec![run("two"), run("one")], vec![]);
+        assert_eq!(steering.offered(one), Some(run("one")));
+        assert_eq!(steering.offered(two), Some(run("two")));
+        // No longer listed: refused, never taken for another run.
+        steering.offer(vec![run("two")], vec![]);
+        assert_eq!(steering.offered(one), None);
+        assert_eq!(steering.offered(99), None);
+    }
+
+    #[test]
+    fn a_record_that_is_a_pipe_is_refused_at_once_and_offers_nothing() {
+        let fixture = fixture("pipe");
+        let served = fixture.path("served");
+        let piped = served.join("run-piped");
+        fs::create_dir_all(&piped).unwrap();
+        fs::copy(fixture.run_dir.join(EVENTS), piped.join(EVENTS)).unwrap();
+        let fifo = std::ffi::CString::new(piped.join(RUN_CONFIG).as_os_str().as_bytes()).unwrap();
+        // SAFETY: a path this test owns, as a NUL-ended string.
+        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+        let (said, heard) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = said.send((candidates(&[served]), records(&piped)));
+        });
+        let (offered, read) = heard
+            .recv_timeout(Duration::from_secs(10))
+            .expect("reading a pipe as a record never returned");
+        assert_eq!(offered.len(), 1, "only the real run: {offered:?}");
+        assert!(read.unwrap_err().contains("not a file"));
+    }
+
+    /// Run in a child copy of the test binary (see below), with both credential variables set
+    /// and a stand-in history tool first on its `PATH`.
+    #[test]
+    #[ignore = "run only in a child process, by the test below"]
+    fn child_asks_the_history_tool() {
+        for name in credential_variables() {
+            assert_eq!(std::env::var(name).as_deref(), Ok(PLANTED));
+        }
+        assert!(history(Path::new("/"), &["rev-parse", "HEAD"]).is_some());
+    }
+
+    #[test]
+    fn the_history_tool_gets_neither_credential_variable() {
+        let dir = TestDir::new("history-environment");
+        let root = fs::canonicalize(dir.path()).unwrap();
+        let tool = root.join("git");
+        fs::write(
+            &tool,
+            format!(
+                "#!/bin/sh\n/usr/bin/env > '{}'\necho 0000\n",
+                root.join("environment").display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child
+            .args([
+                "--ignored",
+                "--exact",
+                "steering::tests::child_asks_the_history_tool",
+                "--test-threads=1",
+            ])
+            .env("PATH", format!("{}:/usr/bin:/bin", root.display()));
+        for name in credential_variables() {
+            child.env(name, PLANTED);
+        }
+        let out = child.output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{said}");
+        let environment = fs::read_to_string(root.join("environment")).unwrap();
+        assert!(environment.contains("PATH="), "the stand-in ran");
+        for name in credential_variables() {
+            assert!(
+                !environment.contains(name),
+                "{name} reached the history tool"
+            );
+        }
+        assert!(!environment.contains(PLANTED));
+    }
+
+    #[test]
+    fn a_run_that_has_ended_is_not_signalled_when_stop_is_asked() {
+        let fixture = fixture("ended-stop");
+        let seen = stand_in(&fixture.checkout, "exit 0");
+        let steering = Steering::with_path(None);
+        let claim = steering.claim(&fixture.run_dir).unwrap();
+        steering
+            .start(&claim, &fixture.plan(), &fixture.path("logs"), injected)
+            .unwrap();
+        drop(claim);
+        wait_for(&seen.join("done"));
+        let pid = i32::try_from(steering.runs().running[&fixture.run_dir].child.id()).unwrap();
+        // Wait until it has ended, without reaping it: it stays held, its pid its own.
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            // SAFETY: asks of a child of this process, and reaps nothing (`WNOWAIT`).
+            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            let asked = unsafe {
+                libc::waitid(
+                    libc::P_PID,
+                    libc::id_t::try_from(pid).unwrap(),
+                    &mut info,
+                    libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+                )
+            };
+            assert_eq!(asked, 0);
+            if info.si_pid == pid {
+                break;
+            }
+            assert!(Instant::now() < deadline, "the run never ended");
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            !steering.stop(&fixture.run_dir),
+            "a run that has ended was signalled"
+        );
+        let ended = ended_or_gone(&steering, &fixture.run_dir);
+        assert!(ended.is_none_or(|ended| !ended.stop_asked));
+    }
+
+    /// What became of a run, once it has been seen to end or is held no longer.
+    fn ended_or_gone(steering: &Steering, run_dir: &Path) -> Option<Ended> {
+        match steering.seen(run_dir) {
+            Seen::Ended(ended) => Some(ended),
+            Seen::NotHeld => None,
+            Seen::Going => panic!("the run is still going"),
+        }
     }
 
     #[test]
