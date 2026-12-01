@@ -92,6 +92,36 @@ def test_a_killed_session_whose_stream_or_place_a_person_removed_is_never_run_ag
     assert len(walk.sessions) == 1
 
 
+@pytest.mark.parametrize("what", ["read", "survey"])
+def test_a_once_more_whose_first_session_never_left_its_hold_asks_the_earlier_proof_again(
+    rig: Rig, what: str
+) -> None:
+    # Killed once its first session's line was written, before the session left its hold: the
+    # session never ran, so the next follows the earlier round's session, and the door asks
+    # that round's ledger again; a proof gone from it since the link refuses the session.
+    walk = Walk(rig)
+    walk.play(
+        [
+            ("start", {"plan": ["error_after"]}),
+            (
+                "once_more",
+                {
+                    "out": "once",
+                    "plan": ["clean"],
+                    "taken_out": True,
+                    "kill_kind": "started",
+                    "after": True,
+                },
+            ),
+            ("strip_proof", {"what": what, "out": "raw"}),
+        ]
+    )
+    again = walk.step("start", out="once", plan=["clean"])
+    assert isinstance(again, BaselineError)
+    assert _why(again) == ("nothing_read" if what == "read" else "left_survey_not_taken")
+    assert len(walk.sessions) == 1
+
+
 def test_a_note_of_an_unread_stream_that_cannot_be_written_refuses_the_start_by_name(
     rig: Rig,
 ) -> None:

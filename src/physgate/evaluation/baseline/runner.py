@@ -94,6 +94,7 @@ from __future__ import annotations
 import contextlib
 import errno
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -1492,6 +1493,93 @@ def _write_whole(path: Path, data: bytes) -> None:
     os.replace(temporary, path)
 
 
+#: The status a once more's record says where its entry was stopped as well: the entry's
+#: second run was its last, and it is not run again.
+STOPPED_TWICE = "stopped_twice"
+
+
+def second_stops(out: Path) -> dict[str, Any] | None:
+    """What a once more in ``out`` says of an entry stopped in it; ``None`` where there is none.
+
+    A once more is the entry's second run and its last (:func:`rerun_link`): an entry that
+    stands under a stop there (one its resume does not settle, :data:`SETTLED_STOPS`) is never
+    run again, and the cell has no raw record of its trial. Said by the round's own ledger:
+    ``stopped_twice`` counts such entries (``first`` is how the earlier run ended: a stop, or
+    a record a once more was given for), never a silent absence.
+    """
+    try:
+        ledger = Ledger.read(out)
+    except (BaselineError, OSError, ValueError):
+        return None
+    link = ledger.lines[0].get("rerun_of") if ledger.lines else None
+    if not isinstance(link, dict):
+        return None
+    entries = sorted(
+        {
+            int(line["index"])
+            for line in ledger.lines
+            if line.get("kind") == "stopped"
+            and "index" in line
+            and any(
+                str(stop.get("because")) not in SETTLED_STOPS
+                for stop in ledger.stops(int(line["index"]))
+            )
+        }
+    )
+    if not entries:
+        return None
+    first = str(link.get("because"))
+    return {
+        "format": 1,
+        "round": str(ledger.lines[0].get("round")),
+        "status": STOPPED_TWICE if first.startswith("stopped:") else "stopped_in_its_once_more",
+        STOPPED_TWICE: len(entries),
+        "entries": entries,
+        "first": first,
+        "earlier_round": str(link.get("round")),
+        "not_run": True,
+    }
+
+
+def _says_a_second_stop[**A](run: Callable[A, BaselineRecord]) -> Callable[A, BaselineRecord]:
+    """The round's refusal, and its record, name an entry stopped in a once more as not run.
+
+    Whichever refusal a start of such a round ends on (the stop's own, or a later start's for
+    the stopped entry), the refusal carries the count and the round's ``round.json`` says it,
+    so a pair left with no raw record is named where the round is read, never only missing.
+    """
+
+    @functools.wraps(run)
+    def said(*args: A.args, **kwargs: A.kwargs) -> BaselineRecord:
+        try:
+            return run(*args, **kwargs)
+        except BaselineError as refused:
+            out = kwargs.get("out")
+            found = second_stops(out) if isinstance(out, Path) else None
+            if isinstance(out, Path) and found is not None:
+                refused.context[STOPPED_TWICE] = str(found[STOPPED_TWICE])
+                refused.context["not_run"] = "true"
+                words = (
+                    "stopped twice, not run"
+                    if found["status"] == STOPPED_TWICE
+                    else "stopped in its once more, not run"
+                )
+                refused.args = (
+                    f"{refused.args[0] if refused.args else refused}; the entry is {words}: "
+                    "a once more is an entry's last run, and the cell has no raw record of "
+                    "this trial",
+                    *refused.args[1:],
+                )
+                try:
+                    _write_whole(out / ROUND_RECORD, canonical_json(found))
+                except OSError:
+                    refused.context["round_record"] = "not_written"
+            raise
+
+    return said
+
+
+@_says_a_second_stop
 def run_baseline(
     *,
     store: Path,
@@ -4400,6 +4488,9 @@ def session_of(
 def _proved_before(trial: Planned, held: _Round, session: int) -> None:
     """The door's one question: may the entry's session ``session`` start.
 
+    The session before it, by this round's ledger; and in a once more, at every session, the
+    earlier round's session by that round's ledger (:func:`_linked_proof`).
+
     Raises:
         BaselineError: the session before it is not proved to have shown nothing.
     """
@@ -4423,10 +4514,12 @@ def _proved_before(trial: Planned, held: _Round, session: int) -> None:
                     f"root in place, and it refused ({why}): {refused.args[0]}",
                 )
             raise
-        return
+    # A once more's earlier round is asked at every session of it, not at its first alone: a
+    # first session killed before it left its hold never ran, and the one after it follows the
+    # earlier round's session, whose proof must still stand in that round's ledger now.
     link = ledger.lines[0].get("rerun_of")
     if link is None:
-        # By the ledger, the entry has had no session at all.
+        # By the ledger, the entry has had no session at all, or only this round's own.
         return
     earlier_out = Path(str(link["out"]))
     _linked_proof(
