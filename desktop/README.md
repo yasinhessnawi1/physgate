@@ -53,8 +53,9 @@ the internet, so macOS opens it without a warning.
 3. **The operator UI.** The app serves `~/physgate-runs` without asking. It makes the
    folder on the first start (readable by you only), uses it as it is afterwards, and
    refuses it if it is a link. With no runs yet, the operator UI opens as usual and shows
-   its own empty state; runs appear as soon as one is made there. The app cannot start a
-   run yet, so for now a run is made from Terminal, in two steps:
+   its own empty state; runs appear as soon as one is made there. A run is still made
+   from Terminal, in two steps; once it has been started there, the app can resume it
+   (see **Resuming a run from the app** below):
 
    ```sh
    physgate decompose <brief> --seed <seed> --run-id <id> --params <params.json> --target <repository> --run-dir ~/physgate-runs/<id> --install <hooks folder> --review-root ~/review-scratch
@@ -64,6 +65,60 @@ the internet, so macOS opens it without a warning.
 **Runs still use Claude Code today.** What the engine step stores (the engine, and for the
 API the two models) is a record for later. A run still uses the credential and models its
 own parameters name, and runs on an API key still ask the owner before they spend.
+
+### Resuming a run from the app
+
+**Run → Resume <run>…** starts a run again that waits, for a decision you have since taken
+in the app, or because the command that drove it has stopped. It runs the same command a
+person would type, from the checkout the run was recorded on:
+
+```sh
+physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <hooks folder> --review-root ~/review-scratch
+```
+
+- **Only from the menu bar.** No page can ask for it: the app has no command for it that a
+  page could call, and the operator server still starts nothing. The menu lists at most the
+  twenty newest runs; **Run → Look for Runs Again** reads the served folders again.
+- **You are asked first.** A native dialog names the run, the commit, the account, and
+  every folder the command is given. Nothing starts until you confirm, and everything is
+  read once more after you do; if anything changed meanwhile, nothing starts.
+- **Every argument comes from the run's own records,** never from a page:
+  - the run folder is a real folder in a served folder (a link is refused), holding
+    `run.json` and `events.jsonl`, each a real file;
+  - the hooks folder is the one the run's last installation check recorded, and the review
+    folder the one in the run's `review_root.json`;
+  - the target repository isn't recorded by a run, so you pick it once per run in a folder
+    dialog. It must hold the commit the run was made on, and is kept in the settings.
+  Each value is passed as an argument of its own, and only absolute paths are passed, so a
+  crafted folder name cannot add a flag.
+- **The checkout is chosen by the run's commit.** The app looks among the worktrees of the
+  checkout it serves from for the one whose head is the commit in `run.json`
+  (`harness.commit`), with nothing uncommitted and with its `.venv`. Without one it
+  refuses and names the commit.
+- **One driver per run.** The app refuses a run that a command is driving already, here
+  or in a terminal, and it starts one run only once at a time.
+- **Only runs on a Claude subscription** (`auth: subscription`). A run on an API key is
+  resumed from Terminal. A run that has recorded no hooks folder or review folder yet
+  (decomposed without a plan review, never started) gets its first start from Terminal.
+  A run decomposed with a plan review has both, and the menu starts it with `physgate run`
+  given the same four folders.
+- **The credential is read from the Keychain at the start** and put in that one command's
+  environment. Both credential variables are first removed from what the command
+  inherits, so only the one the run's mode names reaches it, with the value from the
+  Keychain. The operator server is started without either.
+- **The run is its own process.** It has a process group of its own and no standard
+  input, and quitting the app leaves it going. What it writes goes to an owner-only file
+  in `run-logs/` in the app's folder, never into the run's folder. If it refuses to go on,
+  the app shows the harness's own reason from that file.
+- **Run → Stop <run>** asks a run started since the app was opened to stop, the way `kill`
+  in a terminal would (after a dialog naming the run). The harness then ends its sessions
+  and removes their credentials. A run started in an earlier launch, or from a terminal,
+  is not listed there.
+- **The run finds Claude Code and the history tool the way a terminal command does,** on
+  the `PATH` the app itself was started with. An app opened from Finder has only the
+  system's short `PATH`; if the harness then finds no Claude Code, or one other than the
+  run recorded, it refuses and the app shows why. Starting the app's own binary from a
+  terminal gives it that terminal's `PATH`.
 
 ### Deciding from the app
 
@@ -88,6 +143,9 @@ own parameters name, and runs on an API key still ask the owner before they spen
 - **Never anywhere else:** not in the settings, a log, the repository, or the operator UI
   the server serves. The app's commands only store a credential, forget one, or say
   whether one is kept. None hands one back.
+- **The server never gets one.** `physgate ui` is started without either variable, also
+  when the app itself was started somewhere that exports one. A run resumed from the menu
+  is given the one its mode names, read from the Keychain for that start.
 - **To start a run from Terminal,** load the credential first with this line. The app
   itself never shows it: the engine step says only that a credential is kept. It holds no
   secret; macOS asks you once to allow it:
@@ -122,6 +180,9 @@ own parameters name, and runs on an API key still ask the owner before they spen
 | View → Reload (⌘R) | Reloads the page |
 | View → Restart Server (⇧⌘R) | Reads the settings again, restarts `physgate ui` and shows it |
 | View → Show Server Log | What `physgate ui` wrote on its latest start: its request log, or why it refused |
+| Run → Resume <run>… | Starts a waiting run again, after a dialog naming the run, the commit and the account |
+| Run → Stop <run> | Asks a run started since the app was opened to stop |
+| Run → Look for Runs Again | Reads the served folders again and lists their runs |
 | Checkout | Every worktree of the repository, to try a UI branch before it merges; or another folder |
 | Run Folders | The folders served (`~/physgate-runs` unless you set others), and adding or removing one |
 
@@ -137,6 +198,7 @@ the commands live here, in this README.
 |---|---|
 | `~/Library/Application Support/physgate-desktop/settings.json` | The settings |
 | `~/Library/Application Support/physgate-desktop/server.log`, `shell.log` | The server's log, and the app's own notes (starts, update checks) |
+| `~/Library/Application Support/physgate-desktop/run-logs/` | What each run started from the menu wrote, one owner-only file per start |
 | `~/Library/Application Support/physgate-desktop/updates/` | The update channel: `latest.json` and the signed bundle it names |
 | The macOS Keychain, service `physgate` | The subscription token or API key for runs, and nothing else holds them |
 | `~/.config/physgate-desktop/updater.key` | The update signing key, mode 0600, made by the first build. Never in the repository |
@@ -150,7 +212,7 @@ the commands live here, in this README.
   they are. Its Content-Security-Policy is untouched.
 - **The page gets nothing from the app.** No capability is granted to any remote address,
   so every call into the app from the served page is refused. Every control is in the
-  native menu bar.
+  native menu bar, resuming and stopping a run included.
 - **The window goes only where the app sends it.** Every navigation the webview starts is
   decided first:
   - **The server's origin:** scheme, host and port, compared whole. This is the origin the

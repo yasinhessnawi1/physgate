@@ -1,8 +1,9 @@
-"""The two lines the desktop README gives for making a run are ones ``physgate`` accepts.
+"""The lines the desktop README gives for making and resuming a run are ones ``physgate`` accepts.
 
 No screen of the app shows a command, so the README is where a developer finds how a run is
-made by hand. Each ``physgate`` line in it is parsed by the real command's own parser, with its
-placeholders filled in: a flag that was renamed or became required turns this red.
+made by hand, and what the app itself runs when a run is resumed from its menu. Each
+``physgate`` line in it is parsed by the real command's own parser, with its placeholders
+filled in: a flag that was renamed or became required turns this red.
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ def _readme_lines() -> list[str]:
     return [
         line.strip()
         for line in README.read_text(encoding="utf-8").splitlines()
-        if re.match(r"\s*physgate (decompose|run) ", line)
+        if re.match(r"\s*physgate (decompose|run|resume) ", line)
     ]
 
 
@@ -52,9 +53,9 @@ def _filled(line: str) -> list[str]:
     return shlex.split(re.sub(r"<[^>]+>", "x", line))[1:]
 
 
-def test_the_readme_gives_both_lines() -> None:
+def test_the_readme_gives_the_lines_for_making_a_run_and_for_resuming_one() -> None:
     verbs = [line.split()[1] for line in _readme_lines()]
-    assert verbs == ["decompose", "run"]
+    assert verbs == ["decompose", "run", "resume"]
 
 
 @pytest.mark.parametrize("line", _readme_lines())
@@ -72,3 +73,16 @@ def test_a_line_missing_a_required_flag_is_refused(monkeypatch: pytest.MonkeyPat
     without = re.sub(r"--review-root \S+", "", run)
     with pytest.raises(SystemExit):
         parser.parse_args(_filled(without))
+
+
+def test_the_resume_line_names_the_four_folders_the_app_passes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parser = _parser(monkeypatch)
+    resume = next(line for line in _readme_lines() if line.startswith("physgate resume "))
+    flags = [word for word in shlex.split(resume) if word.startswith("--")]
+    assert flags == ["--run-dir", "--target", "--install", "--review-root"]
+    for flag in flags:
+        without = re.sub(rf"{flag} \S+", "", resume)
+        with pytest.raises(SystemExit):
+            parser.parse_args(_filled(without))
