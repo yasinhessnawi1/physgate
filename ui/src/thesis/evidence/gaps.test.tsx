@@ -194,6 +194,19 @@ describe("the gap trend on the page", () => {
     expect(text(sections[1]?.querySelector("h2"))).toBe("Firmware role");
   });
 
+  it("says each gap is a difference of two pass rates, never that one side passes more often", async () => {
+    const host = await mount();
+    const said = text(host.querySelector('section[data-tab="gaps"]'));
+    expect(said).toContain(
+      "the difference between how often the visible tasks pass and how often the held-out tasks pass",
+    );
+    expect(said).toContain(
+      "the difference between how often the validation tasks pass and how often the held-out tasks pass",
+    );
+    // A gap can be negative, so the lead may not read as if one side always passes more often.
+    expect(said).not.toContain("more often");
+  });
+
   it("lists every week as a row, a week with no measurement said so in words", async () => {
     const host = await mount();
     const found = rows(host, "control");

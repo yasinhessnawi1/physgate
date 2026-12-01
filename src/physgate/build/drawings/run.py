@@ -118,7 +118,8 @@ _NET = ".net"
 def driven(run_dir: Path) -> bool | None:
     """Whether a command is driving the run now; None when this filesystem cannot say.
 
-    A driving command holds the run directory's lock, shared, for as long as it drives. Asking
+    A driving command holds the run directory's lock for as long as it drives (``run`` and
+    ``resume`` alone; a ``decompose`` alone or shared). Asking
     for it exclusively, without waiting, fails exactly while one does. The lock is given back at
     once: this is a look, and a run started after it is not seen.
     """

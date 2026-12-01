@@ -171,7 +171,24 @@ ALLOWED_MODULES = {
     # package's command or its module that writes a what-if into a folder.
     "physgate.whatif.whole_design",
     "physgate.whatif.exceptions",
+    # The bill-of-materials check's verdicts, shown beside a parts list. Its rules and its
+    # sheet's schema and loader: they read a parsed log and one sheet file, write nothing and
+    # reach no network, which that package's own rows hold (an import allowlist of its own, no
+    # write call, no socket). Never its command, which prints and takes paths from arguments.
+    "physgate.build.bom.check",
+    "physgate.build.bom.sheet",
 }
+#: The build packages' modules the server may import: readers and rule modules that run nothing.
+BUILD_READERS = frozenset(
+    {
+        "physgate.build.drawings.record",
+        "physgate.build.drawings.check",
+        "physgate.build.drawings.stale",
+        "physgate.build.drawings.release",
+        "physgate.build.bom.check",
+        "physgate.build.bom.sheet",
+    }
+)
 #: Names that load or evaluate code however they are reached.
 FORBIDDEN_NAMES = {"eval", "exec", "compile", "__import__", "import_module", "breakpoint"}
 
@@ -236,7 +253,9 @@ def test_the_drawings_routes_import_the_reader_and_the_checker_and_never_the_ker
         "physgate.build.drawings.release",
     }
     assert readers <= ALLOWED_MODULES
-    assert not {m for m in ALLOWED_MODULES if m.startswith("physgate.build")} - readers
+    # No module of a build package is allowed but the listed readers, each added on purpose.
+    assert {m for m in ALLOWED_MODULES if m.startswith("physgate.build")} == BUILD_READERS
+    assert {m for m in BUILD_READERS if ".drawings." in m} == readers
     planted = PACKAGE / "drawings.py"
     assert _problems(planted) == []
     source = planted.read_text()
@@ -256,16 +275,25 @@ def test_the_design_files_routes_read_a_module_s_files_and_import_no_tool_that_m
         for alias in node.names
     }
     assert {m for m in imported if m.startswith("physgate")} == {
+        # The bill-of-materials check's rules and sheet, for the verdict beside a parts list.
+        "physgate.build.bom.check",
+        "physgate.build.bom.sheet",
         "physgate.orchestrator.events",
+        "physgate.orchestrator.exceptions",
         "physgate.ui.exceptions",
         "physgate.ui.readers",
         "physgate.ui.routes",
     }
     assert not imported & {"subprocess", "shutil", "tempfile", "socket", "importlib", "io"}
-    # A planted import of a tool that made the files is caught by the fence itself.
-    assert _problems_of("from physgate.build.bom.check import check_lines\n") == [
-        "planted.py: imports physgate.build.bom.check"
-    ]
+    # A planted import of a tool that made the files is caught by the fence itself, and so is
+    # the check's own command and the command that lists a failing line in a run's queue.
+    for planted in (
+        "physgate.build.schematics.record",
+        "physgate.build.drawings.kernel",
+        "physgate.build.bom.cli",
+        "physgate.orchestrator.bom_return",
+    ):
+        assert _problems_of(f"from {planted} import x\n") == [f"planted.py: imports {planted}"]
     assert _problems_of("import subprocess\n") == ["planted.py: imports subprocess"]
 
 

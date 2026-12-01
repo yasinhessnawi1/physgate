@@ -502,10 +502,18 @@ def test_the_parts_list_is_the_table_as_recorded_and_says_no_part_number_is_reco
     ]
     assert parts["rows_total"] == 3
     assert parts["part_number_column"] is None
-    # No verdict of the bill-of-materials check is shown, and the answer says why.
+    # No verdict of the bill-of-materials check is shown, and the answer says why. The run
+    # asks nothing about parts, so the check has no line to list beside the list either.
     assert parts["bill_of_materials"] == {
         "state": "not_joined",
         "reason": design_files.BOM_NOT_JOINED,
+        "label": design_files.EXAMPLE_PRICES,
+        "label_means": design_files.EXAMPLE_PRICES_MEAN,
+        "key": design_files.BOM_KEY,
+        "lines_total": 0,
+        "rows": [],
+        "unmatched": [],
+        "unmatched_total": 0,
     }
 
 

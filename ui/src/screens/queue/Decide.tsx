@@ -6,12 +6,14 @@
  * will do where the run acts on decisions, and otherwise nothing else in it. Only a rejection
  * needs a reason. What the page showed of the item goes with the decision, so the server refuses
  * it if the item changed meanwhile. Approve and the domain's value bind only to sealed work, so
- * both are disabled while a transcript does not hold its seal.
+ * both are disabled while a transcript does not hold its seal; approve also while the item links
+ * none, but on an item raised after its run's end, which binds its digest alone.
  */
 import { useMemo, useState } from "react";
 
 import type { Result } from "../../api/client";
 import {
+  AFTER_RUN_SOURCES,
   type ItemView,
   offeredPositions,
   type Position,
@@ -62,9 +64,13 @@ export function Decide({
   // The buttons and the command palette open the same confirmation, under the same rules.
   const [opened, setOpened] = useState<Verb | Position | null>(null);
   const why = whyNot(operator, holdsToken);
-  // The server refuses approve and the domain's value on a transcript that does not hold its seal.
+  // The server refuses approve and the domain's value on a transcript that does not hold its seal,
+  // and on an item that links none, but for one raised after its run's end: a drawing's release
+  // or a failing bill-of-materials line binds bytes or a verdict no session gave, so an approve
+  // of it binds the item's digest alone.
   const unsealed =
-    view.trajectories.length === 0 || view.trajectories.some((t) => t.status !== "holds");
+    view.trajectories.some((t) => t.status !== "holds") ||
+    (view.trajectories.length === 0 && !AFTER_RUN_SOURCES.includes(view.item.source));
   const approveWhy = why ?? (unsealed ? UNSEALED_WORDS.approve : null);
   // A primitive, so the palette's entries are recomputed exactly when the label changes.
   const recordsOnly = view.item.consequence?.onApprove === "record_only";

@@ -85,7 +85,7 @@ from physgate.orchestrator.events import (
     read_jsonl,
 )
 from physgate.orchestrator.exceptions import CorruptEventLogError, QueueError, StaleViewError
-from physgate.orchestrator.plan import Component, QuantityName
+from physgate.orchestrator.plan import Component, PartNumber, PieceCount, QuantityName
 from physgate.orchestrator.protocols import (
     REJECTING_RESULTS,
     GateResult,
@@ -100,6 +100,7 @@ from physgate.reviewers.scan import ScanHit
 from physgate.state import operator_problem
 from physgate.state.exceptions import RecordMovedError
 from physgate.state.held_file import HeldFile
+from physgate.state.schema import NodeIdKey
 from physgate.state.write_account import (
     ACCOUNT_NAME,
     Completed,
@@ -112,8 +113,10 @@ from physgate.state.write_account import (
 #: The queue's sources (ARCH-130); a blocked review and one with no verdict are kept apart,
 #: and a subtask the escalation decision sent to a person while it had attempts left is its
 #: own source: no rule forced it there, a backend's answer or its confidence did (ARCH-131).
-#: ``drawing_release`` is the one source no run raises: a command lists a drawing's item after
-#: its run has ended, for the signature a drawing is not released without (ARCH-110).
+#: ``drawing_release`` and ``bom_line`` are the two sources no run raises. A command lists a
+#: drawing's item after its run has ended, for the signature a drawing is not released without
+#: (ARCH-110); another lists one item for each line of the bill of materials that failed its
+#: check, for the person who decides whether it goes back to the electrical role (ARCH-120).
 QueueSource = Literal[
     "gate_escalation",
     "repair_budget_exhausted",
@@ -126,7 +129,11 @@ QueueSource = Literal[
     "parts",
     "sign_off",
     "drawing_release",
+    "bom_line",
 ]
+
+#: The sources whose items a command lists after a run's end, and that no run raises or acts on.
+AFTER_RUN_SOURCES: frozenset[QueueSource] = frozenset({"drawing_release", "bom_line"})
 
 
 class _Record(BaseModel):
@@ -287,6 +294,62 @@ class DrawingBound(BaseModel):
     geometry_hash: _GeometryHash
 
 
+#: The rules of the bill-of-materials check that can fail a line.
+BomRule = Literal["availability", "lead_time", "minimum_order"]
+#: One line of text, as the check words what it found: no line end, so it starts no line of an
+#: item, and bounded.
+_OneLine = Annotated[str, StringConstraints(pattern=r"^[^\r\n]{1,400}$")]
+#: How a failing line's part number stood against the sheet's entry, in the check's words.
+BomCompared = Literal["same", "sheet names none", "not chosen"]
+
+
+class FailedRule(BaseModel):
+    """One rule a line failed, by its name, and what the check found, in the check's words."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    rule: BomRule
+    message: _OneLine
+
+
+class BomLineBound(BaseModel):
+    """What a failing line's item binds: the line as the plan gives it, and the sheet it failed on.
+
+    The line by its plan node id, with the plan's maker's part number and count where the plan
+    gave them; every rule it failed, named, with what the check found; the price sheet by the
+    sha256 of its bytes as they were read; and the role the line is addressed to. A line
+    checked against another sheet, or failing otherwise, binds other data and so is another
+    item: a decision never carries over to a verdict it did not show.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    node: NodeIdKey
+    #: The maker's part number as the plan gave it; ``None`` where the plan chose none.
+    part_number: PartNumber | None
+    #: How many the design needs, as the plan says it; ``None`` where the plan says none.
+    quantity: PieceCount | None
+    failed: Annotated[tuple[FailedRule, ...], Field(min_length=1, max_length=3)]
+    sheet_sha256: _Sha256Hex
+    #: The role a failing line goes back to (ARCH-120).
+    role: Literal["electrical"]
+    #: How the plan's part number stood against the sheet's entry when the line was judged, in
+    #: the check's words: ``same``, the sheet states the plan's own number; ``sheet names
+    #: none``, the sheet's entry states no number, so nothing was compared and the figures
+    #: judged are the sheet's for the node; ``not chosen``, the plan chose none; ``None``, a
+    #: run whose plan gives neither a count nor a number. A failing line has no other standing:
+    #: a number the sheet does not hold is never judged.
+    compared_with_sheet: BomCompared | None
+
+    @model_validator(mode="after")
+    def _the_comparison_is_of_the_number_bound(self) -> BomLineBound:
+        numbered = self.compared_with_sheet in ("same", "sheet names none")
+        if numbered != (self.part_number is not None):
+            msg = "a line's comparison with the sheet is of a part number exactly where it has one"
+            raise ValueError(msg)
+        return self
+
+
 class QueueItem(_Record):
     """One decision a person has to take."""
 
@@ -299,7 +362,8 @@ class QueueItem(_Record):
     triggering_finding: NonEmptyStr
     quantities: Annotated[tuple[QuantityRef, ...], Field(max_length=3)]
     #: At least one, but on a drawing's release item, which may link none: it binds a file's
-    #: bytes, and a transcript only where the command that raised it named one.
+    #: bytes, and a transcript only where the command that raised it named one. A failing
+    #: line's item links none: it binds a check's verdict, which no session gave.
     trajectories: tuple[NonEmptyStr, ...]
     #: What each verb will do. ``None`` on an item written before items said so, or by a run
     #: that only records decisions; either is taken as recording only.
@@ -307,13 +371,31 @@ class QueueItem(_Record):
     #: What a drawing's release item binds; left out of every other item's line, so each is
     #: written exactly as before drawings had items.
     drawing: DrawingBound | None = None
+    #: What a failing line's item binds; left out of every other item's line, so each is
+    #: written exactly as before a failing line had an item.
+    bom_line: BomLineBound | None = None
+
+    @model_validator(mode="after")
+    def _a_failing_line_s_item_alone_binds_a_line(self) -> QueueItem:
+        if (self.source == "bom_line") != (self.bom_line is not None):
+            msg = "a failing line's item binds its line, and no other item binds one"
+            raise ValueError(msg)
+        if self.bom_line is None:
+            return self
+        if self.trajectories:
+            msg = "a failing line's item links no trajectory: no session gave its verdict"
+            raise ValueError(msg)
+        if self.consequence not in (None, bom_line_consequence()):
+            msg = "a decision on a failing line's item is recorded, and nothing in a run acts"
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _a_drawing_s_item_alone_binds_a_drawing(self) -> QueueItem:
         if (self.source == "drawing_release") != (self.drawing is not None):
             msg = "a drawing's release item binds its drawing, and no other item binds one"
             raise ValueError(msg)
-        if not self.trajectories and self.source != "drawing_release":
+        if not self.trajectories and self.source not in AFTER_RUN_SOURCES:
             msg = "an item links at least one trajectory"
             raise ValueError(msg)
         if self.drawing is not None and self.consequence not in (
@@ -345,6 +427,8 @@ class QueueItem(_Record):
             data.pop("consequence", None)
         if self.drawing is None:
             data.pop("drawing", None)
+        if self.bom_line is None:
+            data.pop("bom_line", None)
         return data
 
 
@@ -1594,6 +1678,114 @@ def drawing_release_item(
     )
 
 
+#: What a failing line's item id is made of beside the run: upper case, as a drawing's marker
+#: is, then the first sixteen digits of the sha256 of what the item binds. A plan's node id
+#: holds dots, which no item id does, so the line is in the id by that digest alone.
+BOM = "BOM"
+_BOM_ID = re.compile(rf"^.+-{BOM}-[0-9a-f]{{16}}$")
+
+
+def bom_line_sha256(bound: BomLineBound) -> str:
+    """The sha256 of what a failing line's item binds, in the one form it is written in."""
+    return hashlib.sha256(bound.model_dump_json().encode()).hexdigest()
+
+
+def bom_line_item_id(run_id: str, bound: BomLineBound) -> str:
+    """A failing line's item id: the run, the marker and the digest of what it binds, cut.
+
+    The digest covers the line, the rules it failed and the sheet's bytes, so the same line
+    failing the same way on the same sheet is the same item however often it is raised, and a
+    line checked against another sheet is a new one.
+
+    Raises:
+        QueueError: the run's id is not a plain identifier.
+    """
+    if _ID_PART.fullmatch(run_id) is None:
+        msg = "an item id is made of plain identifiers"
+        raise QueueError(msg, part=run_id)
+    return f"{run_id}-{BOM}-{bom_line_sha256(bound)[:16]}"
+
+
+def is_bom_line_id(item_id: str) -> bool:
+    """Whether ``item_id`` has the form of a failing line's item id."""
+    return _BOM_ID.fullmatch(item_id) is not None
+
+
+def bom_line_consequence() -> ItemConsequence:
+    """What each verb does to a failing line's item in its run: it is recorded, nothing acts.
+
+    The run the line was checked for is over. What reads the decision is whoever plans the
+    next run, from the queue's record; neither verb changes this run, and neither orders a part.
+    """
+    return ItemConsequence(
+        attempt=None,
+        attempt_commit=None,
+        on_approve="record_only",
+        on_reject="record_only",
+        why_record_only="source",
+        confirmed_indicators=(),
+        scan_hits=(),
+    )
+
+
+def bom_part_said(bound: BomLineBound) -> str:
+    """The part a failing line's item is about, and what of it the sheet's figures were judged for.
+
+    Where the sheet's entry states no part number, the plan's number was compared with nothing:
+    the figures that failed are the sheet's for the line's node, and the words say so, never
+    that the plan's part failed.
+    """
+    if bound.part_number is None:
+        return "no part number chosen: the sheet's figures for the node were judged"
+    if bound.compared_with_sheet == "sheet names none":
+        return (
+            f"part number {bound.part_number} not compared: the sheet's entry states no part "
+            f"number, so what was judged is the sheet's figures for the node {bound.node}"
+        )
+    return f"part number {bound.part_number}, the one the sheet's entry states"
+
+
+def bom_line_item(*, item_id: str, run_id: str, bound: BomLineBound, ts: str) -> QueueItem:
+    """The item a line of the bill of materials that failed its check waits on (ARCH-120).
+
+    Raised by a command after the run has ended, never by the run. It carries the line, the
+    rules it failed and the sheet's sha256 as data in its own line, so a decision bound to the
+    line's digest (ARCH-133) is bound to exactly that verdict. Its subtask field is the one that
+    says no one subtask, which a run opened again reads as nothing of its own to rebuild or
+    merge. Nothing here orders a part, and no decision on it does (ARCH-121).
+    """
+    number = bom_part_said(bound)
+    count = "" if bound.quantity is None else f", {bound.quantity.value} needed"
+    failed = "; ".join(f"{one.rule.replace('_', ' ')}: {one.message}" for one in bound.failed)
+    return QueueItem(
+        item_id=item_id,
+        ts=ts,
+        run_id=run_id,
+        subtask_id=INTEGRATION,
+        source="bom_line",
+        decision_required=(
+            f"For the {bound.role} role: the bill-of-materials line {bound.node} ({number}"
+            f"{count}) failed its check after the run ended. Reject, saying in your note what "
+            f"should change, to return the line to the {bound.role} role: that is recorded for "
+            "the next run. Approve, saying why in your note, to accept the line as it is. "
+            "Neither changes anything in this run, and neither orders a part."
+        ),
+        artefact_diff=(
+            f"Line {bound.node}, {number}{count}, checked against the price sheet "
+            f"with sha256 {bound.sheet_sha256}. Failed: {failed}."
+        ),
+        triggering_finding=(
+            "A line of the bill of materials that fails its check returns to the electrical "
+            f"role with the failing fact named (ARCH-120): {failed}. The check reads a price "
+            "sheet and cannot order (ARCH-121)."
+        ),
+        quantities=(),
+        trajectories=(),
+        consequence=bom_line_consequence(),
+        bom_line=bound,
+    )
+
+
 #: The subtask field of a failed contract's item: it is about a pair of modules, not one subtask.
 CONTRACT = "contract"
 
@@ -2660,6 +2852,16 @@ def _decide(dir_fd: int, run_dir: Path, record: QueueResolution, shown: ShownIte
             # Free text binds to no bytes, and a release reads a signature bound to the record's.
             msg = "a drawing's release item is decided by approve or reject, and by nothing else"
             raise QueueError(msg, item=record.item_id)
+        if records.items[record.item_id].source == "bom_line":
+            if record.verb not in ("approve", "reject"):
+                # Free text binds to no verdict, and a choice offers nothing.
+                msg = "a failing line's item is decided by approve or reject, and by nothing else"
+                raise QueueError(msg, item=record.item_id)
+            if record.note is None:
+                # A reject always says why; here an approve does too: it accepts a line the
+                # check failed, and the reason is what the record keeps of that.
+                msg = "accepting a failing line as it is carries the reason, in its note"
+                raise QueueError(msg, item=record.item_id)
         if record.verb != "choose" and records.items[record.item_id].source == "parts":
             # Neither verb, and no free text, says whether the part is had, made or found, and
             # any of them would close the item the run is held on.
@@ -2688,7 +2890,8 @@ def _decide(dir_fd: int, run_dir: Path, record: QueueResolution, shown: ShownIte
 def _undriven(run_dir: Path, so: str) -> Iterator[None]:
     """Inside, no command drives the run: its directory's lock is held here, exclusively.
 
-    A driving command holds the lock shared for as long as it drives, and holds the run's write
+    A driving command holds the lock for as long as it drives (``run`` and ``resume`` alone, a
+    ``decompose`` alone or shared), and holds the run's write
     account open at the size it made it: a line another process appended there would refuse the
     driver's own next write. So the lock is asked for without waiting, on a descriptor of this
     call's own, and given back at the end. A directory that cannot be opened, or a filesystem
@@ -2762,7 +2965,7 @@ def _require_bindable(item: QueueItem, record: QueueResolution, shown: ShownItem
         return
     # A drawing's release item may link no trajectory: its approve binds the bytes its line
     # names. Every other item's approve needs one, and each one linked, on any item, holds.
-    none_needed = item.source == "drawing_release" and not item.trajectories
+    none_needed = item.source in AFTER_RUN_SOURCES and not item.trajectories
     if (not shown.trajectories and not none_needed) or any(
         status != "holds" for status in shown.trajectories
     ):
@@ -3139,13 +3342,199 @@ def _raise_drawing_release(
     return item
 
 
+# -- a failing line of the bill of materials, raised after the run's end --------------------
+
+#: What the queue says of a failing line's item. ``open``: no decision. ``accepted``: an
+#: approve, with its reason, bound to the item's own line. ``returned``: a reject, with its
+#: note, bound to the item's own line: the line goes back to the electrical role, for the next
+#: run. ``not_bound``: a decision that names no verb, another line's digest than the item's, or
+#: an approve with no reason. ``unaccounted``: the items file holds a line the run's write
+#: account does not name, so no command listed it through the queue's writer.
+BomStanding = Literal["open", "accepted", "returned", "not_bound", "unaccounted"]
+
+
+@dataclass(frozen=True)
+class BomLineReturn:
+    """A failing line's item as the run's queue holds it, and what a person decided of it."""
+
+    item_id: str
+    item_sha256: str
+    bound: BomLineBound
+    standing: BomStanding
+    why: str
+    #: The person's note: the reason an accepted line is accepted for, or what a returned line
+    #: is to change. ``None`` where the item is open or its decision carries none.
+    note: str | None = None
+    resolved_by: str | None = None
+    ts: str | None = None
+
+
+def _bom_standing(
+    digest: str, taken: QueueResolution | None, unaccounted: str | None
+) -> tuple[BomStanding, str]:
+    """What one failing line's item stands as, and why, from its decision and the account."""
+    if unaccounted is not None:
+        why = f"the run's write account does not name every line of its items file: {unaccounted}"
+        return "unaccounted", why
+    if taken is None:
+        return "open", "the item is open: no person has decided it"
+    if taken.verb is None or taken.shown_sha256 != digest:
+        return "not_bound", "the decision is not one taken with a verb on the item's own line"
+    if taken.verb == "reject":
+        return "returned", "returned to the electrical role, recorded for the next run"
+    if taken.verb != "approve" or taken.note is None:
+        return "not_bound", "the line is accepted only by an approve that says why"
+    return "accepted", "accepted as it is, for the reason its note gives"
+
+
+def bom_line_returns(run_dir: Path) -> tuple[BomLineReturn, ...]:
+    """Every failing line's item in the run's queue, oldest first, each with what was decided.
+
+    Read without writing, through the reader every listing uses. Where the queue holds such an
+    item, the items file is also held to the run's write account, whole, by the check a run's
+    opening makes of it: one line no account line names makes every failing line's item read
+    ``unaccounted``, so an item appended by hand never reads as returned or accepted. The
+    decisions file is held to no account: whoever decides writes it. A queue with no failing
+    line's item is read exactly as every listing reads it, and the account is not opened.
+
+    Raises:
+        QueueError: the queue holds a line the writer could not have written, or is not read.
+    """
+    run_dir = Path(run_dir)
+    try:
+        held: HeldFile | None = HeldFile(run_dir / QUEUE_NAME)
+    except (OSError, RecordMovedError):
+        held = None
+    view = read_queue(run_dir)
+    if not any(item.bom_line is not None for item in view.items):
+        return ()
+    entries, problem = read_account(run_dir / ACCOUNT_NAME)
+    unaccounted = _items_unaccounted(held, entries, problem)
+    decided = {decision.item_id: decision for _, decision in view.decisions}
+    found: list[BomLineReturn] = []
+    for item in view.items:
+        if item.bom_line is None:
+            continue
+        digest = view.digests[item.item_id]
+        taken = decided.get(item.item_id)
+        standing, why = _bom_standing(digest, taken, unaccounted)
+        found.append(
+            BomLineReturn(
+                item_id=item.item_id,
+                item_sha256=digest,
+                bound=item.bom_line,
+                standing=standing,
+                why=why,
+                note=None if taken is None else taken.note,
+                resolved_by=None if taken is None else taken.resolved_by,
+                ts=None if taken is None else taken.ts,
+            )
+        )
+    return tuple(found)
+
+
+#: What names a run's failing lines: the lines themselves, or a reading of them from the run's
+#: log as it is read under the run directory's lock.
+BomLines = Sequence[BomLineBound] | Callable[[Sequence[Event]], Sequence[BomLineBound]]
+
+
+def raise_bom_lines(
+    run_dir: Path,
+    bounds: BomLines,
+    *,
+    clock: Callable[[], datetime] = utc_now,
+) -> tuple[QueueItem, ...]:
+    """List one item for each failing line ``bounds`` names, in the queue of a run that is over.
+
+    ``bounds`` is the lines, or a function that gives them from the run's log: called with the
+    log as it is read here, under the run directory's lock, from which the run's id and whether
+    it is over are also read. So no item binds a line read from another log than its run's.
+
+    For a command, after the run; the run's loop never calls it. Each item goes into the run's
+    own items file through the queue's one writer, named in the run's write account before it
+    is written, so a later opening of the run finds it an orchestrator's write. A line already
+    listed for the same verdict on the same sheet is the item already there, and nothing is
+    written for it. With no new line to list, the run's queue and its write account are not
+    opened, and nothing is written.
+
+    Refused, before anything is written, unless the run is over (:func:`why_not_over`): while a
+    run can still go on, its loop holds the items file, and an open item would change what a
+    waiting run does next. That holds where ``bounds`` is empty too: whether a run has a failing
+    line is asked once it is over, so the answer is the same however often it is asked.
+
+    Raises:
+        QueueError: the run has no log or is not over, a command is driving it, it is open in
+            this process, keeps no write account or one that does not read, or its queue holds
+            a line the writer could not have written.
+        CorruptEventLogError: the run's log does not replay.
+    """
+    run_dir = Path(run_dir)
+    # Held to the end, as a drawing's raise holds it: a command that started driving the run
+    # meanwhile would find lines in its queue and its account that it did not write.
+    with _undriven(run_dir, "no failing line's item is listed in its queue"):
+        return _raise_bom_lines(run_dir, bounds, clock)
+
+
+def _raise_bom_lines(
+    run_dir: Path, bounds: BomLines, clock: Callable[[], datetime]
+) -> tuple[QueueItem, ...]:
+    """:func:`raise_bom_lines`, inside the run directory's lock."""
+    events = events_of_run(run_dir)
+    if not events:
+        msg = "a failing line's item is listed in a run's queue, and this is no run"
+        raise QueueError(msg, run_dir=str(run_dir))
+    # The lines are read from this log, before whether the run is over is asked of it: a log
+    # that does not give its lines says why first, as the check says it.
+    lines = tuple(bounds(events) if callable(bounds) else bounds)
+    view = read_queue(run_dir)
+    going = why_not_over(events, view)
+    if going is not None:
+        msg = "a failing line's item is listed once its run is over, and this run is not"
+        raise QueueError(msg, run_dir=str(run_dir), reason=going)
+    run_id = events[0].run_id
+    stamp = utc_stamp(clock())
+    # Each line once, in the order given: the same line named twice is one item.
+    wanted = [
+        bom_line_item(item_id=bom_line_item_id(run_id, bound), run_id=run_id, bound=bound, ts=stamp)
+        for bound in dict.fromkeys(lines)
+    ]
+    already = {item.item_id: item for item in view.items}
+    for item in wanted:
+        there = already.get(item.item_id)
+        if there is not None and there.bom_line != item.bom_line:
+            msg = "the run already lists an item of this id that binds another line"
+            raise QueueError(msg, item=item.item_id)
+    new = [item for item in wanted if item.item_id not in already]
+    if new:
+        opened = account_of(run_dir)
+        if opened is not None:
+            # The run's own record holds the items file at the size it made it.
+            msg = "the run is open in this process, so only its own record writes its queue"
+            raise QueueError(msg, run_dir=str(run_dir))
+        _, problem = read_account(run_dir / ACCOUNT_NAME)
+        if problem is not None:
+            # A line no account names would read, at the run's next opening, as one no
+            # orchestrator wrote; so none is written where it could not be named.
+            msg = "the run's write account cannot name a failing line's item, so none is listed"
+            raise QueueError(msg, run_dir=str(run_dir), reason=problem)
+        account = WriteAccount(run_dir / ACCOUNT_NAME)
+        try:
+            queue = ApprovalQueue(run_dir / QUEUE_NAME, clock=clock, account=account)
+            for item in new:
+                queue.add(item)
+        finally:
+            account.close()
+    return tuple(already.get(item.item_id, item) for item in wanted)
+
+
 def why_not_over(events: list[Event], view: QueueView) -> str | None:
     """Why the run ``events`` replays as can still go on, or ``None`` when it is over.
 
     Over: its next step is ``done``; and, in a run that acts on decisions, none of its own items
     is open and it has taken every decision made on one, a held one confirmed. A run that only
     records acts on no decision, so an item it left open moves nothing. A drawing's release item
-    is not the run's own, and neither holds a run open nor is held against it.
+    and a failing line's item are not the run's own, and neither holds a run open nor is held
+    against it.
 
     Raises:
         CorruptEventLogError: the log does not replay.
@@ -3159,7 +3548,7 @@ def why_not_over(events: list[Event], view: QueueView) -> str | None:
         return f"its next step is {step}"
     if not state.acts:
         return None
-    own = {item.item_id for item in view.items if item.source != "drawing_release"}
+    own = {item.item_id for item in view.items if item.source not in AFTER_RUN_SOURCES}
     still_open = [item.item_id for item in view.open_items() if item.item_id in own]
     if still_open:
         return f"it acts on decisions, and {still_open[0]} is open"

@@ -266,5 +266,7 @@ def test_the_help_says_it_is_shown_not_measured_and_what_it_leaves_out(
     assert "not a bill of materials a design produced" in out
     assert "no lines is not a pass" in out
     assert "live distributor" in out
-    assert "sending a failing line back to a role" in out
+    # A failing line is listed for a person by another command; this one lists nothing.
+    assert "This check lists nothing for a person" in out
+    assert "by a separate command, after the run's end" in out
     assert "cannot order" in out
