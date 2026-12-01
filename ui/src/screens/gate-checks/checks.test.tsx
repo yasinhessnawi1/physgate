@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { RunConfig } from "../../api/records";
-import type { GateCheck } from "../../api/run";
+import { gateCheck, type GateCheck } from "../../api/run";
 import type { GateMode } from "../../design/components/verdict/GateMode";
 import { Tally } from "../../design/components/verdict/Tally";
 import { tallyOfChecks } from "../../design/tally";
@@ -122,6 +122,78 @@ describe("every gate figure shows its mode", () => {
     expect(html).toContain("Subtask 1 · attempt 1");
     expect(html).toContain("pg-source");
     expect(html).toContain("Reviewer approved before the gate?");
+  });
+});
+
+describe("the firmware timing budget is the gate's ninth check", () => {
+  /** A timing warning as the run's gate-check route serves it. */
+  const served = {
+    event: {
+      seq: 12,
+      subtask_id: "s1",
+      attempt: 1,
+      name: "timing",
+      check: 9,
+      ts: "2026-12-01T10:00:00.000000Z",
+      scope: "module",
+      gate_mode: "on",
+      outcome: "warn",
+      blocking: false,
+      value: { value: 0.0005, unit: "s" },
+      node: "firmware.build_result",
+      evaluated: null,
+      reviewer_had_passed: null,
+    },
+    expected:
+      "computation_delay(firmware.build_result) <= computation_delay_budget(firmware.loop_timing)",
+    message:
+      "the timing rule delay_within_budget does not hold at firmware.build_result: 0.0025 s <= 0.002 s is false, by 0.0005 s",
+    details: {
+      form: "timing",
+      rule: "delay_within_budget",
+      evaluated: 1,
+      left: { value: 0.0025, unit: "s" },
+      right: { value: 0.002, unit: "s" },
+    },
+  };
+
+  it("the reader takes a record of check 9 as it takes the other eight", () => {
+    const read = gateCheck(served);
+    expect([read.name, read.check, read.outcome, read.blocking]).toEqual([
+      "timing",
+      9,
+      "warn",
+      false,
+    ]);
+    expect(read.details.form).toBe("timing");
+    expect(read.details.evaluated).toBe(1);
+  });
+
+  it("the reader still refuses a check name the gate does not have", () => {
+    expect(() => gateCheck({ ...served, event: { ...served.event, name: "schedule" } })).toThrow();
+  });
+
+  it("the table shows it in words, with its number, as a warning and never a fail", () => {
+    const html = table([gateCheck(served)]);
+    expect(html).toContain("Firmware timing budget check");
+    expect(html.indexOf("Firmware timing budget check")).toBeLessThan(
+      html.indexOf("check 9 · seq 12"),
+    );
+    expect(html).toContain("The timing rule delay_within_budget does not hold");
+    expect(html).not.toContain("pg-verdict-fail");
+  });
+
+  it("a pass of one rule over its own count reads as any pass does", () => {
+    const pass = gateCheck({
+      ...served,
+      event: { ...served.event, outcome: "pass", value: null, node: null, evaluated: 2 },
+      expected: null,
+      message: "the timing rule delay_within_budget found nothing wrong (2 evaluated)",
+      details: { form: "pass", evaluated: 2, rule: "delay_within_budget" },
+    });
+    const html = table([pass]);
+    expect(html).toContain("Firmware timing budget check");
+    expect(html).toContain('<span class="pg-count">2</span> evaluated');
   });
 });
 

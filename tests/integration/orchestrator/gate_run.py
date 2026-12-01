@@ -83,8 +83,11 @@ def build_install(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
-def session(*payloads: dict[str, Any]) -> Script:
-    """What every session does: read its curated content and spec, write its proposals, stop."""
+def session(*payloads: dict[str, Any], interface: dict[str, Any] = INTERFACE) -> Script:
+    """What every session does: read its curated content and spec, write its proposals, stop.
+
+    ``interface`` is the plan's interface node, whose contract the session reads first.
+    """
     writes = [
         tool(
             "Write",
@@ -97,7 +100,7 @@ def session(*payloads: dict[str, Any]) -> Script:
         main=[
             *_KNOWLEDGE_READS,
             tool("Read", file_path="{cwd}/.physgate/specs/{cwd_name}.md"),
-            tool("Read", file_path=f"{{cwd}}/.physgate/interfaces/{INTERFACE['id']}.json"),
+            tool("Read", file_path=f"{{cwd}}/.physgate/interfaces/{interface['id']}.json"),
             *writes,
             text("done"),
         ]
@@ -114,8 +117,9 @@ def drive_run(
     label: str,
     gate_mode: str = "on",
     brief: str = BRIEF,
+    interface: dict[str, Any] = INTERFACE,
 ) -> tuple[dict[str, Any], list[Any], PayingReviewer, list[dict[str, Any]]]:
-    """Decompose and run one plan.
+    """Decompose and run one plan, whose one interface node is ``interface``.
 
     Returns the printed outcome, the events, the reviewer and the gate events.
     """
@@ -132,7 +136,7 @@ def drive_run(
             {"name": n, "role": "electrical", "module_dir": d, "spec": "Size the power."}
             for n, d in modules
         ],
-        "interface_nodes": [INTERFACE],
+        "interface_nodes": [interface],
     }
     reviewer = PayingReviewer()
     registrations = Registrations(gate=PhysicsGate(), reviewers={"electrical": reviewer})
@@ -152,7 +156,7 @@ def drive_run(
         )
         assert code == 0, capsys.readouterr().err
         capsys.readouterr()
-        api.script = session(*payloads)
+        api.script = session(*payloads, interface=interface)
         common = [
             "--run-dir",
             str(run_dir),

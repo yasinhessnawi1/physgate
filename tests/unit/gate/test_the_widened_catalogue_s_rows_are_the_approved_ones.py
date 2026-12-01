@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import law_library_names
 import pytest
+import timing_names
 from pydantic import ValidationError
 
 from physgate.gate.bounds_table import load_bounds
@@ -40,6 +41,8 @@ from physgate.state.vocabulary import QUANTITY_NAMES
 #: The rows the law library added since (07.11.2026), pinned in their own test: its twelve names
 #: and its one kind. They change none of the rows below.
 LAW_LIBRARY_ENTRIES = law_library_names.NAMES
+#: The names the firmware timing-budget check reads, added after both (01.12.2026).
+TIMING_ENTRIES = timing_names.NAMES
 LAW_LIBRARY_KINDS = {law_library_names.KIND: law_library_names.KIND_ROW}
 
 #: The catalogue's digest at a64e805f, before the widening, and with it: the rows below, the
@@ -256,6 +259,7 @@ def test_the_catalogue_s_names_are_the_base_ones_and_the_new_ones_and_nothing_el
         **ENTRY_KIND_CHANGES,
         **NEW_ENTRIES,
         **LAW_LIBRARY_ENTRIES,
+        **TIMING_ENTRIES,
     }
 
 

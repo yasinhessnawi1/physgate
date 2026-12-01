@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from physgate.orchestrator.protocols import CheckDetails, NumericOutput, QuantityRef
+from physgate.orchestrator.protocols import CheckDetails, NumericOutput, QuantityRef, TimingRule
 
 _Text = Annotated[str, Field(min_length=1)]
 
@@ -48,17 +48,27 @@ class LawCount(_Frozen):
     evaluated: Annotated[int, Field(ge=0)]
 
 
+class RuleCount(_Frozen):
+    """How many instances of one timing rule the timing check evaluated at one scope."""
+
+    rule: TimingRule
+    evaluated: Annotated[int, Field(ge=0)]
+
+
 class CheckRun(_Frozen):
     """What one check reported at one scope.
 
     The laws check also reports each law's own count, every law it holds listed once, so the
     runner can state each law's reach even where another law failed. Their sum is its count.
+    The timing check reports each rule's count the same way, for every rule that formed an
+    instance in scope, a rule that judged none of its instances at 0.
     """
 
     tool: _Text
     evaluated: Annotated[int, Field(ge=0)]
     observations: tuple[Observation, ...]
     law_evaluated: tuple[LawCount, ...] = ()
+    rule_evaluated: tuple[RuleCount, ...] = ()
 
     @model_validator(mode="after")
     def _the_laws_add_up(self) -> CheckRun:
@@ -68,5 +78,16 @@ class CheckRun(_Frozen):
             raise ValueError(msg)
         if self.law_evaluated and sum(c.evaluated for c in self.law_evaluated) != self.evaluated:
             msg = "the laws' counts do not add up to the check's"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _the_rules_add_up(self) -> CheckRun:
+        rules = [c.rule for c in self.rule_evaluated]
+        if len(set(rules)) != len(rules):
+            msg = "a rule is counted twice"
+            raise ValueError(msg)
+        if self.rule_evaluated and sum(c.evaluated for c in self.rule_evaluated) != self.evaluated:
+            msg = "the rules' counts do not add up to the check's"
             raise ValueError(msg)
         return self

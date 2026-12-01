@@ -436,20 +436,20 @@ def test_the_module_names_the_markers_it_writes() -> None:
 #: certain, for the maker's part number, and says of which quantities names alone are given.
 PROMPT_PINS: dict[tuple[tuple[str, ...], bool], tuple[int, str]] = {
     (("control", "electrical", "firmware"), False): (
-        48935,
-        "c46ed299ebd41de85f3fe45664013c149fd4f6ff6019098bfa3d656e1c13fb02",
+        50269,
+        "a1316620051f55f0387c091a8e8db6ba0ed7d0b7cde0ffae103340e9438a7ff6",
     ),
     (("control", "electrical", "firmware"), True): (
-        49930,
-        "2fd8e1c66ee7e96458f35e95a5c5b29590ce4f548778cdd0605a535f414de587",
+        51264,
+        "9dc44a39171a230a2adeedd297b7d036a9c2ad99b28f83d899bca8b37af1e929",
     ),
     (("control", "firmware", "integration", "sizing"), False): (
-        49791,
-        "93a0272429fc47d39317adbe2065f9bb51675449e73bbc8c02c1883bc8ad78f8",
+        51125,
+        "28b19308f9620b9f011142c69c06cbc1986e2303b1228458854c3f24d4531cc2",
     ),
     (("electrical",), False): (
-        48916,
-        "0c5a8249eaa50d6c14b7d54f564d9b269eb9dc8b1b98c99e86a39eb175c20f73",
+        50250,
+        "3142481cdeb28fad49a862dae093efbb06ed898252eb1694d6e1c5a1783dbe96",
     ),
 }
 

@@ -1,0 +1,255 @@
+{
+  "answer": "answer.json",
+  "answer_sha256": "aee982b3397e252e9229d8d636f4adeea157871d962044f97d686f5e6890caa0",
+  "complete": [
+    "sampled_law"
+  ],
+  "conflicts": {},
+  "law_commit": "64795703d8d3296d1a72340998fdd87568696bf5",
+  "law_detail": null,
+  "law_held_modes": [],
+  "law_held_state_flags": [],
+  "law_path": "modules/c1/law.json",
+  "law_pins": {
+    "coefficient k_phi": {
+      "down": 0.009246425628662111,
+      "smallest": 0.009246425628662111,
+      "up": 0.010067977905273437
+    },
+    "coefficient k_rate": {
+      "down": 0.0001678276062011719,
+      "smallest": 5.6133270263671874e-05,
+      "up": 5.6133270263671874e-05
+    },
+    "coefficient k_theta": {
+      "down": 9.937286376953123e-06,
+      "smallest": 9.212493896484375e-06,
+      "up": 9.212493896484375e-06
+    },
+    "coefficient k_u": {
+      "down": 3.210067749023438e-05,
+      "smallest": 2.9067993164062497e-05,
+      "up": 2.9067993164062497e-05
+    },
+    "coefficient k_w": {
+      "down": 5.2604675292968754e-05,
+      "smallest": 5.2604675292968754e-05,
+      "up": 5.418777465820312e-05
+    },
+    "coefficient leak": {
+      "down": 5.016326904296875e-06,
+      "smallest": 4.577636718750001e-06,
+      "up": 4.577636718750001e-06
+    },
+    "term 1 of line 'command' (-k_phi * line.phi_hat)": {
+      "down": 6.259918212890624e-05,
+      "smallest": 6.259918212890624e-05,
+      "up": 6.259918212890624e-05
+    },
+    "term 1 of line 'p_now' (+1 * wheel_angle)": {
+      "down": 9.5367431640625e-08,
+      "smallest": 9.5367431640625e-08,
+      "up": 9.5367431640625e-08
+    },
+    "term 1 of line 'phi_hat' (+1 * wheel_angle)": {
+      "down": 6.259918212890624e-05,
+      "smallest": 6.259918212890624e-05,
+      "up": 6.259918212890624e-05
+    },
+    "term 1 of line 'theta_now' (+leak * previous.theta_hat)": {
+      "down": 5.016326904296875e-06,
+      "smallest": 4.577636718750001e-06,
+      "up": 4.577636718750001e-06
+    },
+    "term 1 of line 'w_hat' (+1/period * wheel_angle)": {
+      "down": 9.5367431640625e-08,
+      "smallest": 9.5367431640625e-08,
+      "up": 9.5367431640625e-08
+    },
+    "term 2 of line 'command' (+k_phi * wheel_reference)": {
+      "down": 6.259918212890624e-05,
+      "smallest": 6.259918212890624e-05,
+      "up": 6.259918212890624e-05
+    },
+    "term 2 of line 'phi_hat' (+1 * line.theta_now)": {
+      "down": 0.001884193420410156,
+      "smallest": 0.0017469596862792966,
+      "up": 0.0017469596862792966
+    },
+    "term 2 of line 'theta_now' (+period * tilt_rate)": {
+      "down": 0.0009408378601074218,
+      "smallest": 0.0003371429443359375,
+      "up": 0.0003371429443359375
+    },
+    "term 2 of line 'w_hat' (-1/period * previous.p_prev)": {
+      "down": 9.5367431640625e-08,
+      "smallest": 9.5367431640625e-08,
+      "up": 9.5367431640625e-08
+    },
+    "term 3 of line 'command' (-k_theta * line.theta_now)": {
+      "down": 9.937286376953123e-06,
+      "smallest": 9.212493896484375e-06,
+      "up": 9.212493896484375e-06
+    },
+    "term 3 of line 'w_hat' (+1 * tilt_rate)": {
+      "down": 0.0002737617492675782,
+      "smallest": 9.1552734375e-05,
+      "up": 9.1552734375e-05
+    },
+    "term 4 of line 'command' (-k_w * line.w_hat)": {
+      "down": 5.2604675292968754e-05,
+      "smallest": 5.2604675292968754e-05,
+      "up": 5.418777465820312e-05
+    },
+    "term 5 of line 'command' (-k_rate * tilt_rate)": {
+      "down": 0.0001678276062011719,
+      "smallest": 5.6133270263671874e-05,
+      "up": 5.6133270263671874e-05
+    },
+    "term 6 of line 'command' (-k_u * previous.u_prev)": {
+      "down": 3.210067749023438e-05,
+      "smallest": 2.9067993164062497e-05,
+      "up": 2.9067993164062497e-05
+    }
+  },
+  "law_reason": null,
+  "law_sha256": "9525ed5c11eb33603882ec7d645c1a27dc4bdee28480459290fb3b498b351a1b",
+  "law_signals": [
+    "tilt_rate",
+    "wheel_angle",
+    "wheel_reference"
+  ],
+  "law_timing": {
+    "command_limit": {
+      "held_against": null,
+      "names": [
+        "duty_cycle"
+      ],
+      "no_interface_statement": true,
+      "nodes": [
+        "control.balance_controller"
+      ],
+      "unit": "1",
+      "value": 0.9425,
+      "writers": [
+        "control"
+      ]
+    },
+    "compute_delay": {
+      "flags": [
+        "compute_delay_names_a_non_interface_quantity"
+      ],
+      "held_against": null,
+      "names": [
+        "computation_delay_bound",
+        "update_lateness_bound"
+      ],
+      "no_interface_statement": true,
+      "nodes": [
+        "control.balance_controller"
+      ],
+      "not_the_interface_s": [
+        "computation_delay_bound",
+        "update_lateness_bound"
+      ],
+      "omitted_interface_times": [],
+      "other_interface_times": [],
+      "unit": "s",
+      "value": 0.004,
+      "writers": [
+        "control"
+      ]
+    },
+    "period": {
+      "held_against": null,
+      "names": [
+        "update_rate"
+      ],
+      "no_interface_statement": true,
+      "nodes": [
+        "control.balance_controller",
+        "firmware.loop_timing"
+      ],
+      "unit": "s",
+      "value": 0.01,
+      "writers": [
+        "control",
+        "firmware"
+      ]
+    },
+    "sensor_delay": {
+      "held_against": null,
+      "names": [
+        "output_data_rate"
+      ],
+      "no_interface_statement": true,
+      "nodes": [
+        "control.balance_controller"
+      ],
+      "unit": "s",
+      "value": 0.004807692307692308,
+      "writers": [
+        "control"
+      ]
+    }
+  },
+  "law_unpinned_lines": [],
+  "left_out": [],
+  "revision": 2,
+  "sign_off": "No person signed the values of the modules named in sign_offs_owed. The scorer reads the answer alone, and a raw agent's answer carries no person's sign-off either, so the comparison of the two arms is symmetric on it.",
+  "sign_offs_owed": [
+    "c1"
+  ],
+  "status": "exported",
+  "structure": "sampled_law",
+  "supplied": {},
+  "taken_from": {
+    "computation_delay_bound": [
+      "control.balance_controller"
+    ],
+    "duty_cycle": [
+      "control.balance_controller"
+    ],
+    "encoder_counts_per_wheel_revolution": [
+      "firmware.loop_timing"
+    ],
+    "gyro_full_scale": [
+      "firmware.loop_timing"
+    ],
+    "k_phi": [
+      "control.balance_controller"
+    ],
+    "k_rate": [
+      "control.balance_controller"
+    ],
+    "k_theta": [
+      "control.balance_controller"
+    ],
+    "k_u": [
+      "control.balance_controller"
+    ],
+    "k_w": [
+      "control.balance_controller"
+    ],
+    "leak": [
+      "control.balance_controller"
+    ],
+    "output_data_rate": [
+      "control.balance_controller"
+    ],
+    "pwm_frequency": [
+      "firmware.loop_timing"
+    ],
+    "pwm_full_scale": [
+      "firmware.loop_timing"
+    ],
+    "update_lateness_bound": [
+      "control.balance_controller"
+    ],
+    "update_rate": [
+      "control.balance_controller",
+      "firmware.loop_timing"
+    ]
+  },
+  "vector_rows": 30
+}

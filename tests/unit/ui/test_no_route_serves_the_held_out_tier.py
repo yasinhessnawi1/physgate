@@ -30,6 +30,7 @@ from ui_drawings_rig import PART as DRAWN_PART
 from ui_drawings_rig import plant_drawing
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
 from ui_rig import context_over, evaluation_rig, fake_ui, sealed_session, serving, swept
+from ui_what_if_rig import export_beside
 
 from physgate.orchestrator.events import SessionEnded, read_events
 from physgate.orchestrator.protocols import QuantityRef
@@ -114,6 +115,8 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> World:
     plant_drawing(runs / RUN)
     # Real design files in the run's merged modules, so the design-files routes read records.
     plant_swept(runs / RUN)
+    # A whole-design export beside the run, so the what-if routes step a law and answer.
+    export_beside(runs / RUN)
     return World(
         runs=runs,
         roots=roots,
@@ -195,6 +198,8 @@ def _valid(world: World) -> dict[str, str]:
         "round": "2",
         "node": journal_records_after(run_dir / "store", 0)[-1].node_id,
         "library_file": "standards",
+        # A what-if's changes, as one path segment: one coefficient of an exported law.
+        "what_if_changes": "k_theta=-1.2",
         "role": "control",
         "candidate": STANDARDS_CANDIDATE,
         # The simulation routes: a subtask and an attempt the run's log names, and a record id a

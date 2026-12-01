@@ -10,7 +10,9 @@ every prompt, which changed the three prompt digests and no other; and on 16.11.
 in every prompt saying a plan states interfaces and criteria, never a solution's law or
 coefficients, which changed the same three and no other, as did its rewording on 17.11.2026,
 and on 18.11.2026 a paragraph saying how one acceptance criterion is written and a sentence
-saying which quantities go on an interface node.)
+saying which quantities go on an interface node; and on 01.12.2026 the six catalogue names and
+five relation statements of the firmware timing-budget check, which changed the same three and
+no other.)
 Recorded runs, and the experiments that pin the decomposition's prompt and schema, stay
 comparable with every run made with the switch off.
 
