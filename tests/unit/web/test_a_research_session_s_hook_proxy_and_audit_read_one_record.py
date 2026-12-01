@@ -28,6 +28,7 @@ import pytest
 from web_proxy_rig import (
     HOST,
     PAGE_SHA256,
+    Names,
     Web,
     ask_for_tunnel,
     basic,
@@ -49,6 +50,7 @@ from physgate.orchestrator import research_audit
 from physgate.orchestrator.invocation import researcher_env
 from physgate.orchestrator.research_audit import AuditOutcome, audit_session
 from physgate.oslayer.session_temp import session_temps_root
+from physgate.web import proxy as recording_proxy
 from physgate.web.blocklist import (
     BlockPolicy,
     address_is_refused,
@@ -74,6 +76,10 @@ host = "bench.lab-madeup.example"
 """
 #: The address the proxy reaches the stand-in at: its fixture table's, this machine's loopback.
 FIXTURE_ADDRESS = "127.0.0.1"
+#: What any other name resolves to here: an address the proxy never connects to.
+PRIVATE_ADDRESS = "10.0.0.5"
+#: An open host a fetch may name, which resolves to that address.
+OPEN_HOST = "docs.motors.example"
 
 
 def _lists() -> list[Any]:
@@ -163,12 +169,12 @@ class Research:
         assert address.username is not None and address.password is not None
         return basic(address.username, address.password)
 
-    def tunnel(self, credentials: str | None = None) -> ssl.SSLSocket:
-        """A tunnel to the stand-in through the proxy, as the binary opens one."""
-        answer, sock = ask_for_tunnel(self.proxy, f"{HOST}:443", credentials or self.credentials())
+    def tunnel(self, credentials: str | None = None, host: str = HOST) -> ssl.SSLSocket:
+        """A tunnel to ``host`` through the proxy, as the binary opens one."""
+        answer, sock = ask_for_tunnel(self.proxy, f"{host}:443", credentials or self.credentials())
         assert answer.status == 200, f"no tunnel: {answer.status}"
         context = ssl.create_default_context(cafile=str(self.proxy.ca_certificate))
-        return context.wrap_socket(sock, server_hostname=HOST)
+        return context.wrap_socket(sock, server_hostname=host)
 
     def audit(self, policy: BlockPolicy | None = None) -> AuditOutcome:
         stream = b"".join(json.dumps(line).encode() + b"\n" for line in self.stream)
@@ -222,7 +228,14 @@ def _install(root: Path, proxy: RecordingProxy, grant: SessionGrant) -> SessionC
 def research(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Research]:
     with (
         web_server(tmp_path) as web,
-        running_proxy(tmp_path, web, lists=_lists(), endpoints=(ENDPOINT,)) as proxy,
+        running_proxy(
+            tmp_path,
+            web,
+            lists=_lists(),
+            endpoints=(ENDPOINT,),
+            # Every name not in the fixture table resolves to a private address.
+            resolver=Names([[PRIVATE_ADDRESS]]),
+        ) as proxy,
     ):
         grant = proxy.open_session(SESSION)
         config = _install(tmp_path, proxy, grant)
@@ -426,3 +439,34 @@ def test_the_session_s_token_is_in_none_of_its_records(
         if path.is_file() and token in path.read_bytes()
     ]
     assert kept == []
+
+
+# -- the names, the bounds and a refusal the two judge alike -------------------------------------
+
+
+def test_the_proxy_writes_the_files_and_the_form_the_audit_reads_with_one_bound() -> None:
+    assert recording_proxy.REQUESTS_FILE == research_audit.REQUESTS_FILE
+    assert recording_proxy.PAGES_DIR == research_audit.PAGES_DIR
+    assert recording_proxy.SESSION_RECORD_VERSION == research_audit.RECORD_VERSION
+    assert recording_proxy.ADDRESS_RULE == research_audit.ADDRESS_RULE
+    # The proxy relays no page larger than the audit scans.
+    assert recording_proxy.MAX_BODY_BYTES <= research_audit.MAX_PAGE_TEXT
+
+
+def test_a_name_that_resolves_to_a_private_address_is_refused_by_the_proxy_as_the_audit_judges_it(
+    research: Research,
+) -> None:
+    url = f"https://{OPEN_HOST}/datasheet"
+    call_id, said = research.call("WebFetch", url=url, prompt="x")
+    assert said.allow
+    with research.tunnel(host=OPEN_HOST) as secure, contextlib.suppress(OSError, AssertionError):
+        get(secure, "/datasheet", host=OPEN_HOST)
+    research.refused(call_id, "Unable to fetch the page")
+    lines = research.record_lines(research_audit.REQUESTS_FILE)
+    refused = [line for line in lines if line["outcome"] == "refused"]
+    assert [(line["rule"], line["entry"], line["address"]) for line in refused] == [
+        ("address", "private", PRIVATE_ADDRESS)
+    ]
+    outcome = research.audit()
+    assert outcome.voids == (), outcome.voids
+    assert (outcome.refused_requests, outcome.pages) == (1, 0)
