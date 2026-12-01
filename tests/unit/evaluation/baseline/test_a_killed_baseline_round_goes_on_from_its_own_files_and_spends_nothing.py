@@ -21,6 +21,7 @@ facts of a process that has ended, and a stream cut short.
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -680,10 +681,21 @@ def test_a_session_left_running_by_a_runner_killed_outright_is_stopped_at_the_ne
         _outcome(store, runs, out, KilledInTheSession())
     (place,) = work_root(store.store, "control").iterdir()
     session = place / "place" / "session"
-    left = subprocess.Popen(["sleep", "120"], start_new_session=True)
+    # A session names its id after its flag among its own arguments, as a spawned one does.
+    left = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(120)", "--session-id", "s-left"],
+        start_new_session=True,
+    )
     try:
         facts = {"pid": left.pid, "started": started_at(left.pid), "session_id": "s-left"}
         (session / "process.json").write_text(json.dumps(facts))
+        # The round signals it by the facts it kept on its own ledger's release line, as the
+        # arm gives them while the process is held; never by the file in the session's place.
+        lines = [json.loads(line) for line in (out / LEDGER).read_text().splitlines()]
+        for line in lines:
+            if line.get("kind") == runner.RELEASED and line.get("index") == 0:
+                line.update(facts)
+        (out / LEDGER).write_text("".join(json.dumps(line) + "\n" for line in lines))
         record = _done(store, runs, out, StandInArm(), resume=True)
         assert left.wait(timeout=15) is not None, "the left session was stopped"
     finally:
