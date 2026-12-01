@@ -18,6 +18,7 @@ a row of its own, by what it showed.
 
 from __future__ import annotations
 
+import json
 import os
 
 import pytest
@@ -120,6 +121,32 @@ def test_a_once_more_whose_first_session_never_left_its_hold_asks_the_earlier_pr
     assert isinstance(again, BaselineError)
     assert _why(again) == ("nothing_read" if what == "read" else "left_survey_not_taken")
     assert len(walk.sessions) == 1
+
+
+def test_the_walk_excuses_a_pair_for_what_came_to_it_alone_and_settles_the_other(
+    rig: Rig,
+) -> None:
+    # A session that left what can never be read excuses its own pair from a verdict, never
+    # the other: the other is settled and must reach one.
+    walk = Walk(rig, "two")
+    walk.step("start", plan=["error_after_stream_gone"])
+    walk.settle()
+    assert walk.verdict(1)
+    assert sorted(walk.excuses) == [0]
+
+
+def test_a_stop_in_a_once_more_that_only_a_kill_touched_is_not_excused(rig: Rig) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=["error_after"])
+    killed = walk.step(
+        "once_more", out="once", plan=["clean"], taken_out=True, kill_kind="started", after=False
+    )
+    assert killed == "killed"
+    # Were a regression to stop the entry after a mere kill, the walk must not excuse it.
+    ledger = rig.root / "once" / "ledger.jsonl"
+    stop = {"because": "error", "index": 0, "kind": "stopped", "session": 1}
+    ledger.write_text(ledger.read_text() + json.dumps(stop) + "\n")
+    assert walk._stopped_in_a_once_more() == []
 
 
 def test_a_note_of_an_unread_stream_that_cannot_be_written_refuses_the_start_by_name(
@@ -704,6 +731,42 @@ def test_a_place_made_again_after_its_trial_was_moved_is_refused_and_the_kept_tr
     shutil.rmtree(walk.sessions[0].work.parent)
     assert isinstance(walk.step("start", plan=["clean"]), BaselineRecord)
     assert _kept_files(walk, 1) == before
+
+
+def test_a_protected_trial_in_both_places_is_refused_at_its_move_as_at_the_resume_s_first_look(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A rename leaves a protected trial in one place or the other. With the resume's first
+    # look at the work root taken away, the move made again still refuses a place made again
+    # where the trial was moved from, and moves nothing over the kept trial.
+    walk = Walk(rig, "protected")
+    # Scored and moved, and killed before its record: the resume makes the move again.
+    assert walk.step("start", plan=["clean"], kill_kind="recorded") == "killed"
+    before = _kept_files(walk, 1)
+    _a_place_made_again(walk, 1)
+    monkeypatch.setattr(runner, "_require_no_stray_place", lambda *a, **k: None)
+    again = walk.step("start", plan=["clean"])
+    assert _why(again) == "stray_place", again
+    assert _kept_files(walk, 1) == before
+    assert (walk.sessions[0].work / "session" / "config" / "left-by-a-survivor").exists()
+
+
+def test_a_place_named_for_a_session_the_ledger_never_started_is_refused_and_left(
+    rig: Rig,
+) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=["killed_after"])
+    # Named for the entry's third session, while the ledger started only its first.
+    name = walk.sessions[0].work.parent.name
+    stray = walk.sessions[0].work.parent.with_name(name[: -len("-1")] + "-3")
+    (stray / "made").mkdir(parents=True)
+    (stray / "made" / "by-someone").write_text("x")
+    for _ in range(2):
+        again = walk.step("start", plan=["clean"])
+        assert _why(again) == "stray_place", again
+        assert stray.name in str(again) and "never" not in stray.name
+        assert (stray / "made" / "by-someone").exists()
+        assert len(walk.sessions) == 1
 
 
 def test_an_error_s_owed_survey_whose_trial_is_gone_is_said_gone_for_good_at_every_resume(

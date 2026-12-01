@@ -10,12 +10,16 @@ is no once more, or whose entry stands under no stop, says nothing of the kind.
 
 from __future__ import annotations
 
+import errno
 import json
+import os
+from pathlib import Path
 
 import pytest
 from round_rig import Rig, make_rig
 from round_walk import Walk
 
+from physgate.evaluation.baseline import runner
 from physgate.evaluation.baseline.cli import refused_line
 from physgate.evaluation.baseline.runner import ROUND_RECORD, BaselineError
 
@@ -97,3 +101,71 @@ def test_a_once_more_whose_entry_is_recorded_says_no_second_stop(rig: Rig) -> No
     )
     assert not isinstance(walk.outcomes[-1], BaselineError)
     assert json.loads((rig.root / "once" / ROUND_RECORD).read_text())["status"] == "done"
+
+
+def test_a_once_more_whose_move_failed_is_no_second_stop_and_its_resume_records_it(
+    rig: Rig,
+) -> None:
+    # A failed move's stop is one the round's resume settles: the once more is not over.
+    walk = Walk(rig)
+    walk.play(
+        [
+            ("start", {"plan": ["error_after"]}),
+            (
+                "once_more",
+                {"out": "once", "plan": ["clean"], "taken_out": True, "move": "fails"},
+            ),
+        ]
+    )
+    stopped = walk.outcomes[-1]
+    assert isinstance(stopped, BaselineError)
+    assert stopped.context.get("stopped_twice") is None
+    assert "stopped_twice" not in json.loads(refused_line(stopped.context))
+    path = rig.root / "once" / ROUND_RECORD
+    assert not path.exists() or json.loads(path.read_text()).get("status") != "stopped_twice"
+    assert not isinstance(walk.step("start", out="once", plan=["clean"]), BaselineError)
+
+
+def test_a_kill_between_the_second_stop_s_line_and_its_refusal_leaves_the_record_current(
+    rig: Rig,
+) -> None:
+    # Killed after the stop's line, before the round's own refusal: no start has been
+    # refused since, and the record says the second stop all the same.
+    walk = Walk(rig)
+    walk.play(
+        [
+            ("start", {"plan": ["error_after"]}),
+            (
+                "once_more",
+                {
+                    "out": "once",
+                    "plan": ["error_after"],
+                    "taken_out": True,
+                    "kill_kind": "left_cleared",
+                    "after": False,
+                },
+            ),
+        ]
+    )
+    assert walk.outcomes[-1] == "killed"
+    assert any(x.get("kind") == "stopped" for x in walk._ledger("once"))
+    path = rig.root / "once" / ROUND_RECORD
+    assert path.is_file(), "the once more's round.json is not written"
+    assert json.loads(path.read_text()).get("status") == "stopped_twice"
+
+
+def test_a_record_that_cannot_be_written_is_said_on_the_refused_line(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = runner._write_whole
+
+    def write_whole(path: Path, data: bytes) -> None:
+        if path.name == ROUND_RECORD:
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        real(path, data)
+
+    monkeypatch.setattr(runner, "_write_whole", write_whole)
+    stopped = _stopped_twice(rig).outcomes[-1]
+    assert isinstance(stopped, BaselineError)
+    said = json.loads(refused_line(stopped.context))
+    assert (said.get("stopped_twice"), said.get("round_record")) == (1, "not_written")

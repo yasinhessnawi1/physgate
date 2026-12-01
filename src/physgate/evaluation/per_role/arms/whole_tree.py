@@ -25,8 +25,10 @@ import subprocess
 import time
 from collections.abc import Callable, Sequence
 
+from physgate.evaluation.tiers.store import _near
 from physgate.orchestrator.processes import (
     Proc,
+    command_of,
     kill_own,
     signal_if_same,
     started_at,
@@ -66,19 +68,44 @@ def session_members(leader: int) -> list[Proc]:
     return found
 
 
-def leads_still(leader: int, started: str) -> bool:
-    """Whether the process at ``leader`` is running and is the one that started at ``started``.
+def leads_still(leader: int, started: str, session_id: str | None = None) -> bool:
+    """Whether the process at ``leader`` is running and is the session's own.
 
     The proof a caller that holds no unreaped child has that a pid, and the group and the
-    session it names, are still the session's own. A table that cannot be read proves nothing.
+    session it names, are still the session's own. It is the leader test the store asks
+    before a resume stops anything (:func:`.tiers.store._session_runs`): the start time is the
+    recorded one within :data:`.tiers.store.START_TOLERANCE_S` (``ps`` works a start out from
+    the boot time and the clock, so a clock set since moves it), or, where the clock was
+    stepped or the time zone changed, the command line carries ``session_id``. A process at a
+    reused pid has neither. A table that cannot be read proves nothing.
     """
     try:
-        return started_at(leader) == started
+        now = started_at(leader)
+        if now is None:
+            return False
+        if _near(now, started):
+            return True
+        if session_id is None:
+            return False
+        line = command_of(leader)
     except OSError:
         return False
+    return line is not None and session_id in line.split()
 
 
-def whole_tree(leader: int, confirmed: Callable[[], bool]) -> list[Proc]:
+def _of_the_session(leader: int, procs: Sequence[Proc]) -> list[Proc]:
+    """Those of ``procs`` in the group or the POSIX session the leader leads; none unread."""
+    found = []
+    for proc in procs:
+        with contextlib.suppress(OSError):
+            if leader in (os.getpgid(proc.pid), os.getsid(proc.pid)):
+                found.append(proc)
+    return found
+
+
+def whole_tree(
+    leader: int, confirmed: Callable[[], bool], *, own_session_only: bool = False
+) -> list[Proc]:
     """Everything a session started that can be found now: by parent pid, group and session.
 
     Looked for only while ``confirmed`` says the pid is the session's own (its unreaped
@@ -87,6 +114,10 @@ def whole_tree(leader: int, confirmed: Callable[[], bool]) -> list[Proc]:
     walk by parent pid reaches a descendant that left both the group and the POSIX session,
     for as long as its parents live. The leader itself is left out. A process table that
     cannot be read gives nothing.
+
+    ``own_session_only``: for a caller whose proof is a record a file holds, not a child of
+    its own: only what is in the leader's group or POSIX session is kept, so a wrong or
+    forged record reaches nothing outside the session it names, however far its parent pids go.
     """
     found: dict[tuple[int, str], Proc] = {}
 
@@ -104,6 +135,8 @@ def whole_tree(leader: int, confirmed: Callable[[], bool]) -> list[Proc]:
             seen = look()
         except OSError:
             continue
+        if own_session_only:
+            seen = _of_the_session(leader, seen)
         if confirmed():
             found.update({(proc.pid, proc.started): proc for proc in seen})
     return list(found.values())
@@ -117,7 +150,13 @@ def _still_running(procs: Sequence[Proc]) -> list[Proc]:
         return list(procs)
 
 
-def kill_whole_tree(leader: int, seen: Sequence[Proc], confirmed: Callable[[], bool]) -> list[Proc]:
+def kill_whole_tree(
+    leader: int,
+    seen: Sequence[Proc],
+    confirmed: Callable[[], bool],
+    *,
+    own_session_only: bool = False,
+) -> list[Proc]:
     """SIGKILL what a session started and wait for it to be gone; what still runs after that.
 
     ``seen``: what was found of its tree while the pid was known to be the session's
@@ -134,7 +173,8 @@ def kill_whole_tree(leader: int, seen: Sequence[Proc], confirmed: Callable[[], b
         if confirmed():
             with contextlib.suppress(OSError):
                 os.killpg(leader, signal.SIGKILL)
-            known.update({(proc.pid, proc.started): proc for proc in whole_tree(leader, confirmed)})
+            again = whole_tree(leader, confirmed, own_session_only=own_session_only)
+            known.update({(proc.pid, proc.started): proc for proc in again})
         left = _still_running(list(known.values()))
         if not left:
             break
@@ -179,14 +219,19 @@ def end_with_its_tree(process: subprocess.Popen[bytes], started: str) -> None:
     kill_own(process)
 
 
-def end_left_tree(leader: int, started: str, grace_s: float) -> list[Proc]:
+def end_left_tree(
+    leader: int, started: str, grace_s: float, session_id: str | None = None
+) -> list[Proc]:
     """End what is left of a session an earlier runner spawned; what of it still runs after.
 
     For a resume, which holds no child to reap, so nothing holds the session's pid for it:
     once the leader has ended and its group is empty, that pid, and the group and session
     it names, may be another process's. So a group is signalled and the group and session
-    looked through **only while the leader runs with its recorded start time**
-    (:func:`leads_still`), asked just before each such step. With the leader gone, or never
+    looked through **only while the leader is the session's** (:func:`leads_still`: its
+    recorded start time, or ``session_id`` on its command line), asked just before each
+    such step. Its proof is a record a file holds, so only processes in the leader's group or
+    POSIX session are ever signalled: a wrong record reaches nothing outside the session it
+    names. With the leader gone, or never
     confirmed, only the processes seen while it was confirmed are signalled, each while it
     is still the process that was seen, by its own start time; and where nothing was seen
     nothing is signalled at all. What of the session then still runs is left for the round
@@ -198,9 +243,9 @@ def end_left_tree(leader: int, started: str, grace_s: float) -> list[Proc]:
     """
 
     def confirmed() -> bool:
-        return leads_still(leader, started)
+        return leads_still(leader, started, session_id)
 
-    seen = whole_tree(leader, confirmed)
+    seen = whole_tree(leader, confirmed, own_session_only=True)
     if confirmed():
         with contextlib.suppress(OSError):
             os.killpg(leader, signal.SIGTERM)
@@ -210,4 +255,4 @@ def end_left_tree(leader: int, started: str, grace_s: float) -> list[Proc]:
     deadline = time.monotonic() + grace_s
     while time.monotonic() < deadline and (confirmed() or _still_running(seen)):
         time.sleep(0.05)
-    return kill_whole_tree(leader, seen, confirmed)
+    return kill_whole_tree(leader, seen, confirmed, own_session_only=True)

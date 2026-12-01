@@ -616,6 +616,29 @@ def test_two_copies_a_kill_left_are_one_trial_only_where_both_are_what_the_manif
     assert score.calls == 1 and len(arm.calls) == 1
 
 
+def test_a_copy_s_manifest_line_that_cannot_be_written_refuses_by_name_and_stops_nothing(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The ledger's line that keeps the manifest before a copy begins cannot be written: the
+    # start goes no further, by that refusal's own name, not as a move that failed, and the
+    # trial stays where it ran.
+    runs = _visible(rig)
+    _cross_filesystem(monkeypatch, rig)
+    real = runner.Ledger.write
+
+    def write(ledger: Any, line: Any) -> None:  # noqa: ANN401
+        if line.get("kind") == "copying":
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        real(ledger, line)
+
+    monkeypatch.setattr(runner.Ledger, "write", write)
+    arm, score = StandInArm(left=_leaves_notes), Scorer()
+    refused = _run(rig, runs, arm, score=score)
+    assert _why(refused) == "ledger_not_written", getattr(refused, "context", refused)
+    assert refused.context.get("line") == "copying"
+    assert len(_left(rig)) == 1
+
+
 def test_what_a_removal_left_of_a_whole_copy_is_removed_only_where_it_is_part_of_that_trial(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:

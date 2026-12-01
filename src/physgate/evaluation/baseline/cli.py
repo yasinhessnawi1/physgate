@@ -383,6 +383,9 @@ def refused_line(context: dict[str, str]) -> str:
         # so a pair with no raw record is said, not only missing.
         said["stopped_twice"] = int(context["stopped_twice"])
         said["not_run"] = True
+        if context.get("round_record") == "not_written":
+            # The round's own record could not say it: the line is then all that does.
+            said["round_record"] = "not_written"
     return json.dumps(said, sort_keys=True)
 
 

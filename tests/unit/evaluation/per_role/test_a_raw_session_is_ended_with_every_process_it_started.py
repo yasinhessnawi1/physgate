@@ -35,6 +35,7 @@ from physgate.evaluation.baseline import runner
 from physgate.evaluation.per_role.arms import raw, whole_tree
 from physgate.evaluation.tiers.store import PLACE, work_root
 from physgate.evaluation.tiers.task import parse_task
+from physgate.orchestrator.dispatch import _LSTART
 from physgate.orchestrator.processes import Proc, started_at, tree
 
 WRITER = (
@@ -66,6 +67,17 @@ LEADER = (
 )
 TASK = parse_task(json.dumps(own_task()).encode())
 NEVER = "Thu Jan  1 00:00:00 1970"
+#: The session id the stand-in leader carries on its command line, as a real session does.
+SID = "s-1"
+#: A leader whose one child left its group and its POSIX session (a session of its own).
+APART = (
+    "import subprocess, sys, time\n"
+    "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'],"
+    " start_new_session=True)\n"
+    "open(sys.argv[1] + '/apart.tmp', 'w').write(str(child.pid))\n"
+    "import os; os.rename(sys.argv[1] + '/apart.tmp', sys.argv[1] + '/apart')\n"
+    "time.sleep(300)\n"
+)
 
 
 def _runs(pid: int) -> bool:
@@ -73,6 +85,19 @@ def _runs(pid: int) -> bool:
         return started_at(pid) is not None
     except OSError:
         return True
+
+
+def _shifted(started: str, seconds: float) -> str:
+    """The start time ``ps`` would print for a start ``seconds`` later, as a clock set since."""
+    at = time.mktime(time.strptime(started, _LSTART)) + seconds
+    return time.strftime(_LSTART, time.localtime(at))
+
+
+def _ended(process: subprocess.Popen[bytes], within: float = 5.0) -> bool:
+    deadline = time.monotonic() + within
+    while time.monotonic() < deadline and process.poll() is None:
+        time.sleep(0.05)
+    return process.poll() is not None
 
 
 def _wait_gone(pids: list[int], within: float = 5.0) -> list[int]:
@@ -94,7 +119,7 @@ def _kill(pids: list[int]) -> None:
 def session(tmp_path: Path) -> Iterator[tuple[subprocess.Popen[bytes], str, list[int], Path]]:
     """A stand-in session and its two children: the process, its start, their pids, the place."""
     process = subprocess.Popen(
-        [sys.executable, "-c", LEADER, str(tmp_path), WRITER, HANDS_OVER],
+        [sys.executable, "-c", LEADER, str(tmp_path), WRITER, HANDS_OVER, "--session-id", SID],
         start_new_session=True,
     )
     children: list[int] = []
@@ -181,12 +206,56 @@ def test_a_pid_that_is_another_process_s_by_now_is_never_signalled_nor_its_group
     # The stand-in is here the unrelated process that got the dead session's pid: it runs,
     # it leads a group and a session, and its start time is not the recorded one.
     process, _started, children, _made = session
-    assert whole_tree.end_left_tree(process.pid, NEVER, 0.2) == []
+    assert whole_tree.end_left_tree(process.pid, NEVER, 0.2, "s-other") == []
     assert (
-        whole_tree.whole_tree(process.pid, lambda: whole_tree.leads_still(process.pid, NEVER)) == []
+        whole_tree.whole_tree(
+            process.pid, lambda: whole_tree.leads_still(process.pid, NEVER, "s-other")
+        )
+        == []
     )
     time.sleep(0.3)
     assert process.poll() is None and all(_runs(pid) for pid in children)
+
+
+@pytest.mark.parametrize("off", [2, 3600])
+def test_a_left_session_whose_start_the_clock_moved_since_is_still_ended_with_its_tree(
+    session: tuple[subprocess.Popen[bytes], str, list[int], Path], off: int
+) -> None:
+    # As the store's check before it, the leader is the session's by its start within the
+    # tolerance (2 s off) or, where the clock or the zone moved more, by its session id.
+    process, started, children, made = session
+    assert whole_tree.leads_still(process.pid, _shifted(started, off), SID)
+    whole_tree.end_left_tree(process.pid, _shifted(started, off), 2.0, SID)
+    assert _ended(process), "the left session was not signalled"
+    assert _wait_gone(children) == []
+    assert _never_made_again(made)
+
+
+def test_a_process_outside_the_recorded_session_s_group_and_session_is_never_signalled(
+    tmp_path: Path,
+) -> None:
+    # A record is a file: what it names reaches only the session it names, never a process
+    # that left its group and its POSIX session, however its parent pids run.
+    leader = subprocess.Popen(
+        [sys.executable, "-c", APART, str(tmp_path), "--session-id", SID], start_new_session=True
+    )
+    apart = 0
+    try:
+        deadline = time.monotonic() + 20
+        while not (tmp_path / "apart").exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        apart = int((tmp_path / "apart").read_text())
+        assert apart in {proc.pid for proc in tree(leader.pid)}
+        assert leader.pid not in (os.getpgid(apart), os.getsid(apart))
+        started = started_at(leader.pid)
+        assert started is not None
+        whole_tree.end_left_tree(leader.pid, started, 0.5, SID)
+        assert _ended(leader)
+        time.sleep(0.3)
+        assert _runs(apart), "a process outside the recorded session was signalled"
+    finally:
+        _kill([pid for pid in (apart, leader.pid) if pid])
+        leader.wait()
 
 
 def test_a_process_at_a_seen_pid_with_another_start_time_is_not_the_one_seen(

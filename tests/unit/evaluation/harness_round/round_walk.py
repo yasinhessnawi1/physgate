@@ -44,6 +44,7 @@ import random
 import shutil
 import signal
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -368,8 +369,8 @@ class Walk:
     momentary: bool = False
     #: A ledger line could not be written in the start that is running.
     write_failed: bool = False
-    #: Why the pair may rightly end without a verdict; ``None`` while nothing excuses it.
-    excused: str | None = None
+    #: Why a pair may rightly end without a verdict, by the pair; a pair not here is owed one.
+    excuses: dict[int, str] = field(default_factory=dict)
     #: A row that takes the round's own refusal at its start away asks no rule of it.
     asks_the_start_s_refusal: bool = True
     #: How many of the steps were the random walk's own, before the settling.
@@ -563,7 +564,16 @@ class Walk:
         fault.check_away = check_away
         last = there["last"] = self._run(out, runs, arm, fault, how)
         there["faulted"] = fault != Fault()
-        there["ever_faulted"] = there.get("ever_faulted", False) or there["faulted"]
+        # A fault that can rightly stop an entry: a kill never does, so it excuses nothing.
+        stops = (
+            fault.fail_at is not None
+            or fault.fail_kind is not None
+            or fault.error is not None
+            or fault.pair
+            or fault.move == "fails"
+            or fault.check_away
+        )
+        there["may_stop"] = there.get("may_stop", False) or bool(stops)
         there["done"] = done or isinstance(last, BaselineRecord)
         self.momentary = False
         why = last.context.get("refused_because") if isinstance(last, BaselineError) else None
@@ -767,7 +777,7 @@ class Walk:
                 trial = self._where(made)
                 if trial is None or trial == made.work.parent:
                     continue
-                self.excused = self.excused or "a person removed what the round kept"
+                self._excuse([made.pair], "a person removed what the round kept")
                 if what == "kept":
                     shutil.rmtree(trial)
                     made.lost = True
@@ -778,6 +788,7 @@ class Walk:
                     done = True
             return done
         there = [made for made in self.sessions if made.work.parent.is_dir()]
+        lost = {id(made) for made in self.sessions if made.lost}
         found = self._removed(works, what)
         if found and not self.settling:
             # Nothing of a trial is a person's to remove where it ran, but the whole trial
@@ -786,7 +797,13 @@ class Walk:
             # prove the session by, and it is right to give the pair no verdict then.
             gone = [made for made in there if not made.work.parent.is_dir()]
             if what != "trial" or not all(self._may_be_removed(made) for made in gone):
-                self.excused = self.excused or "a person removed what was not theirs to remove"
+                # The pairs whose sessions the removal took something of; where it names none
+                # (a record of work, process facts), every pair whose trial lay there.
+                hit = [made.pair for made in self.sessions if made.lost and id(made) not in lost]
+                self._excuse(
+                    hit or [made.pair for made in there],
+                    "a person removed what was not theirs to remove",
+                )
         return found
 
     def _may_be_removed(self, made: Session) -> bool:
@@ -861,9 +878,7 @@ class Walk:
                         # Taken out where no stop a once more is given for asked it, or
                         # before the round had read and surveyed it: a pair may rightly
                         # be left with no verdict.
-                        self.excused = (
-                            self.excused or "a person removed what was not theirs to remove"
-                        )
+                        self._excuse([made.pair], "a person removed what was not theirs to remove")
             done = True
         return done
 
@@ -920,7 +935,8 @@ class Walk:
                     made.read_chance = False
                 else:
                     made.survey_chance = False
-        self.excused = self.excused or "the ledger's proof was taken away"
+        of_it = [made.pair for made in self.sessions if made.out == out]
+        self._excuse(of_it or self._pairs_of(out), "the ledger's proof was taken away")
         return True
 
     def do_heal(self) -> bool:
@@ -1035,13 +1051,18 @@ class Walk:
         clean entry is never stalled for good.
         """
         self.walked = self.steps
-        if self.excused is None:
-            kinds = sorted({x.kind for x in self.sessions if x.kind not in OWED_A_VERDICT})
-            if kinds:
-                self.excused = f"a session of the pair was {kinds[0]}"
-        if self.excused is None and self._stopped_in_a_once_more():
-            self.excused = "an entry was stopped in a once more, and no entry runs a third time"
-        if self.excused is not None or self.verdicts():
+        for made in self.sessions:
+            if made.kind not in OWED_A_VERDICT:
+                self._excuse([made.pair], f"a session of the pair was {made.kind}")
+        if self.rig.made.version in exposure.exposed_versions(self.store, "control"):
+            # A version marked exposed runs no session of any pair again: every pair is
+            # excused, the one whose session showed it and every other.
+            self._excuse(range(len(self.runs.trials)), "the version is marked exposed")
+        self._excuse(
+            self._stopped_in_a_once_more(),
+            "an entry was stopped in a once more, and no entry runs a third time",
+        )
+        if self._settled():
             return
         said: list[str] = []
         self.settling = True
@@ -1052,7 +1073,7 @@ class Walk:
             for _ in range(starts):
                 found = self.step("start", out=out, plan=["clean", "clean", "clean"])
                 said.append(f"{out}: {_said(found)}")
-                if self.verdicts():
+                if self._settled():
                     return
                 why = (
                     found.context.get("refused_because") if isinstance(found, BaselineError) else ""
@@ -1078,30 +1099,62 @@ class Walk:
                 name = f"settled-{len(self.rounds)}"
                 found = self.step("start", out=name, plan=["clean"] * 3, only=pair)
                 said.append(f"a new round of pair {pair}: {_said(found)}")
-        if not self.verdicts() and self._stopped_in_a_once_more():
-            # Stopped there while it was settled, for a session the walk drew before it.
-            return
-        assert self.verdicts(), self.said(
-            "a pair whose sessions showed nothing and were read is stalled for good: "
+        # Stopped there while it was settled, for a session the walk drew before it.
+        self._excuse(
+            self._stopped_in_a_once_more(),
+            "an entry was stopped in a once more, and no entry runs a third time",
+        )
+        stalled = [
+            pair
+            for pair in range(len(self.runs.trials))
+            if not self.verdict(pair) and pair not in self.excuses
+        ]
+        assert not stalled, self.said(
+            f"a pair whose sessions showed nothing and were read is stalled for good {stalled}: "
             + "; ".join(said)
         )
 
-    def _stopped_in_a_once_more(self) -> bool:
-        """Whether an entry stands stopped in a once more that a fault or an unclean end touched.
+    @property
+    def excused(self) -> str | None:
+        """Why the first excused pair may end without a verdict; ``None`` while none is."""
+        return next(iter(self.excuses.values()), None)
+
+    def _excuse(self, pairs: Iterable[int], why: str) -> None:
+        """Each of ``pairs`` may rightly end without a verdict, for the first reason given."""
+        for pair in pairs:
+            self.excuses.setdefault(pair, why)
+
+    def _pairs_of(self, out: str) -> list[int]:
+        """The pairs the round ``out`` runs: its one entry's, or every pair of the run set."""
+        there = self.rounds.get(out, {})
+        return [there["pair"]] if "pair" in there else list(range(len(self.runs.trials)))
+
+    def _settled(self) -> bool:
+        """Whether every pair has a verdict or is excused from one."""
+        return all(
+            self.verdict(pair) or pair in self.excuses for pair in range(len(self.runs.trials))
+        )
+
+    def _stopped_in_a_once_more(self) -> list[int]:
+        """The pairs whose entry stands stopped in a once more that a stop's cause touched.
 
         A once more is the entry's second run and its last: an entry stopped there leaves the
-        cell without a record. A once more whose sessions all ended clean and that nothing
-        went wrong in is never excused by its own stop.
+        cell without a record. Its stop is excused only where something that can rightly stop
+        an entry came in it: a session that ended on an error, or a fault other than a kill (a
+        line that could not be written, an error of the round's own, a pair that differs, a
+        move that failed, a root away for a check). A once more that only a kill touched, or
+        whose sessions all ended clean, is never excused by its own stop.
         """
-        return any(
-            there.get("rerun_of") is not None
+        return [
+            there.get("pair", 0)
+            for out, there in self.rounds.items()
+            if there.get("rerun_of") is not None
             and any(x.get("kind") == "stopped" for x in self._ledger(out))
             and (
-                there.get("ever_faulted")
-                or any(x.out == out and x.kind != "clean" for x in self.sessions)
+                there.get("may_stop")
+                or any(x.out == out and x.kind.startswith("error") for x in self.sessions)
             )
-            for out, there in self.rounds.items()
-        )
+        ]
 
     def said(self, what: str) -> str:
         return f"{what}\nplace: {self.place}\nsteps: {json.dumps(self.trace)}"

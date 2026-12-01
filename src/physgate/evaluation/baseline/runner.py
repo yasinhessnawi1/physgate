@@ -1398,6 +1398,10 @@ class Ledger:
                 error=str(exc.strerror),
                 **where,
             ) from None
+        if line.get("kind") == "stopped":
+            # A once more's record says a second stop as soon as its line is written, not
+            # only once a refusal leaves the round: a kill between the two leaves it current.
+            _write_second_stops(self.path.parent)
 
     def of(self, index: int) -> list[dict[str, Any]]:
         """The entry's lines, in order."""
@@ -1541,6 +1545,21 @@ def second_stops(out: Path) -> dict[str, Any] | None:
     }
 
 
+def _write_second_stops(out: Path) -> bool | None:
+    """Write what a once more in ``out`` says of a second stop into its ``round.json``.
+
+    ``None`` where there is nothing to say; whether it was written otherwise.
+    """
+    found = second_stops(out)
+    if found is None:
+        return None
+    try:
+        _write_whole(out / ROUND_RECORD, canonical_json(found))
+    except OSError:
+        return False
+    return True
+
+
 def _says_a_second_stop[**A](run: Callable[A, BaselineRecord]) -> Callable[A, BaselineRecord]:
     """The round's refusal, and its record, name an entry stopped in a once more as not run.
 
@@ -1570,9 +1589,7 @@ def _says_a_second_stop[**A](run: Callable[A, BaselineRecord]) -> Callable[A, Ba
                     "this trial",
                     *refused.args[1:],
                 )
-                try:
-                    _write_whole(out / ROUND_RECORD, canonical_json(found))
-                except OSError:
+                if _write_second_stops(out) is False:
                     refused.context["round_record"] = "not_written"
             raise
 
@@ -2578,7 +2595,7 @@ def stop_own_left_sessions(store: Path, role: Role, own: frozenset[Path]) -> lis
             remove_secrets(sdir / "state", sdir / "config")
         # With its whole tree, not its group alone: what left the group (a tool's command)
         # would go on writing into a place this start is about to read and move.
-        end_left_tree(pid, started, LEFT_GRACE_S)
+        end_left_tree(pid, started, LEFT_GRACE_S, sid)
         deadline = time.monotonic() + LEFT_REAP_S
         while _session_runs(pid, started, sid) and time.monotonic() < deadline:
             time.sleep(0.05)
