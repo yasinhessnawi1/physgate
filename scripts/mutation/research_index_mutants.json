@@ -818,5 +818,25 @@
    "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
    "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
   ]
+ },
+ {
+  "name": "baseline_last",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
  }
 ]
