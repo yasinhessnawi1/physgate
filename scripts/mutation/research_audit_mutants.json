@@ -243,8 +243,47 @@
  {
   "name": "request_unexplained",
   "file": "src/physgate/orchestrator/research_audit.py",
-  "old": "            if host is None or host not in explained:",
+  "old": "            if not accounted:",
   "new": "            if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "redirect_never_explains",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            elif target := _redirect_target(line):\n                redirected.add(target)",
+  "new": "            elif target := _redirect_target(line):\n                pass",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "redirect_target_needs_no_tunnel",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "                accounted = host in tunnelled",
+  "new": "                accounted = True",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "redirect_from_any_status",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "    if line.status is None or not 300 <= line.status < 400:",
+  "new": "    if line.status is None:",
   "tests": [
    "tests/unit/orchestrator/research_audit_rig.py",
    "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"

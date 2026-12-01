@@ -35,6 +35,7 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Self, TypeVar
+from urllib.parse import urljoin
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -520,6 +521,15 @@ def _target_host(target: str) -> str | None:
     return _host(f"https://{re.split(r'[/?#]', authority, maxsplit=1)[0]}/")
 
 
+def _redirect_target(line: RequestLine) -> str | None:
+    """The host a sent request's recorded 3xx answer sends the client to, if it is one."""
+    if line.kind != "request" or line.outcome != "sent" or line.location is None:
+        return None
+    if line.status is None or not 300 <= line.status < 400:  # noqa: PLR2004 - the 3xx class
+        return None
+    return _host(urljoin(line.target, line.location))
+
+
 def _place(url: str) -> tuple[str, str, str] | None:
     """A URL's host, path and query in the normal form: the same page whatever its scheme."""
     try:
@@ -808,9 +818,17 @@ class _Audit:
         lines: list[CallLine],
         calls: dict[str, _Call] | None,
     ) -> None:
-        """Each tunnel and request judged again, and each explained by a sent fetch."""
+        """Each tunnel and request judged again, and each explained by a sent fetch.
+
+        A line is explained by the host of a sent fetch of the session, or by a redirect the
+        proxy itself recorded: a sent request answered 3xx, itself explained, whose ``Location``
+        names the line's host, recorded before the line; a request to such a host is explained
+        only once its own tunnel was judged after that redirect. Nothing else explains a line.
+        """
         sent = [line for line in lines if line.tool == FETCH_TOOL and line.outcome == "sent"]
         explained = {host for host in (_host(line.input) for line in sent) if host is not None}
+        redirected: set[str] = set()
+        tunnelled: set[str] = set()
         for line in requests:
             where = f"{line.kind} {line.seq}"
             self.scan(f"the target of {where}", line.target)
@@ -834,8 +852,16 @@ class _Audit:
                     self.void("blocked", f"{where} was connected to an address never connected to")
                 if line.kind == "request" and line.outcome == "sent" and not verdict.refused:
                     self.recorded.add(verdict.normalised)
-            if host is None or host not in explained:
+            if host is not None and host not in explained and host in redirected:
+                if line.kind == "connect":
+                    tunnelled.add(host)
+                accounted = host in tunnelled
+            else:
+                accounted = host is not None and host in explained
+            if not accounted:
                 self.void("unexplained_request", f"no sent fetch of the session explains {where}")
+            elif target := _redirect_target(line):
+                redirected.add(target)
         self._every_page_has_its_request(requests, sent, calls)
 
     def _judge_refusal(self, line: RequestLine, verdict: Verdict, where: str) -> None:

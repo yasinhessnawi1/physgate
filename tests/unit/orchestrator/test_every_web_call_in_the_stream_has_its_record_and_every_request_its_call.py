@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 
 from research_audit_rig import (
+    BLOCKED_HOST,
     OPEN_HOST,
     SESSION,
     Session,
@@ -170,3 +171,75 @@ def test_a_call_line_recorded_twice_for_one_call_is_unrecorded(tmp_path: Path) -
         session=SESSION, stream=stream, records=records, policy=built.lists, held_out=frozenset()
     )
     assert "unrecorded" in causes(outcome)
+
+
+APEX = "motors.example"
+
+
+def _redirected(target_host: str, *, record_redirect: bool = True) -> Session:
+    """A fetch of the apex whose answer is a redirect to ``target_host``, as the proxy saw it."""
+    built = Session()
+    url = f"https://{APEX}/ds"
+    call_id = built.next_id()
+    built.stream += tool_use(call_id, FETCH_TOOL, {"url": url, "prompt": "?"})
+    built.call_line(FETCH_TOOL, call_id, url)
+    built.request_line("connect", f"{APEX}:443")
+    if record_redirect:
+        built.page(url, b"", status=301, location=f"https://{target_host}/ds")
+    else:
+        built.page(url, b"<p>the page</p>")
+    built.stream.append(fetch_result(call_id, url, "an answer"))
+    return built
+
+
+def test_a_redirect_from_the_apex_to_www_the_proxy_recorded_is_explained(tmp_path: Path) -> None:
+    built = _redirected(f"www.{APEX}")
+    built.request_line("connect", f"www.{APEX}:443")
+    built.page(f"https://www.{APEX}/ds", b"<p>Stall torque 1.1 N m.</p>")
+    outcome = built.audit(tmp_path)
+    assert outcome.released, outcome.voids
+
+
+def test_a_redirect_to_a_blocked_host_is_refused_and_counted(tmp_path: Path) -> None:
+    built = _redirected(BLOCKED_HOST)
+    verdict = built.lists.judge_authority(f"{BLOCKED_HOST}:443")
+    assert verdict.rule is not None
+    built.request_line(
+        "connect",
+        f"{BLOCKED_HOST}:443",
+        outcome="refused",
+        rule=verdict.rule.value,
+        entry=verdict.entry,
+        source=verdict.source,
+        address=None,
+    )
+    outcome = built.audit(tmp_path)
+    assert outcome.released, outcome.voids
+    assert outcome.refused_requests == 1
+
+
+def test_lines_for_a_host_no_recorded_redirect_names_are_unexplained(tmp_path: Path) -> None:
+    built = _redirected(f"www.{APEX}", record_redirect=False)
+    built.request_line("connect", f"www.{APEX}:443")
+    built.page(f"https://www.{APEX}/ds", b"<p>x</p>")
+    assert "unexplained_request" in _audit(built, tmp_path)
+
+
+def test_a_redirect_target_fetched_without_its_own_tunnel_is_unexplained(tmp_path: Path) -> None:
+    built = _redirected(f"www.{APEX}")
+    built.page(f"https://www.{APEX}/ds", b"<p>x</p>")
+    assert "unexplained_request" in _audit(built, tmp_path)
+
+
+def test_lines_for_a_redirect_target_before_the_redirect_are_unexplained(tmp_path: Path) -> None:
+    built = Session()
+    url = f"https://{APEX}/ds"
+    call_id = built.next_id()
+    built.stream += tool_use(call_id, FETCH_TOOL, {"url": url, "prompt": "?"})
+    built.call_line(FETCH_TOOL, call_id, url)
+    built.request_line("connect", f"www.{APEX}:443")
+    built.page(f"https://www.{APEX}/ds", b"<p>x</p>")
+    built.request_line("connect", f"{APEX}:443")
+    built.page(url, b"", status=301, location=f"https://www.{APEX}/ds")
+    built.stream.append(fetch_result(call_id, url, "an answer"))
+    assert "unexplained_request" in _audit(built, tmp_path)
