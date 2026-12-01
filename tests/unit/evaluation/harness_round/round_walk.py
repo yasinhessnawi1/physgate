@@ -1039,19 +1039,7 @@ class Walk:
             kinds = sorted({x.kind for x in self.sessions if x.kind not in OWED_A_VERDICT})
             if kinds:
                 self.excused = f"a session of the pair was {kinds[0]}"
-        if self.excused is None and any(
-            there.get("rerun_of") is not None
-            and any(x.get("kind") == "stopped" for x in self._ledger(out))
-            and (
-                there.get("ever_faulted")
-                or any(x.out == out and x.kind != "clean" for x in self.sessions)
-            )
-            for out, there in self.rounds.items()
-        ):
-            # A once more is the entry's second run and its last: an entry stopped there, for
-            # a session that did not end clean or a fault the walk drew, leaves the cell
-            # without a record. A once more whose sessions all ended clean and that nothing
-            # went wrong in is never excused by its own stop.
+        if self.excused is None and self._stopped_in_a_once_more():
             self.excused = "an entry was stopped in a once more, and no entry runs a third time"
         if self.excused is not None or self.verdicts():
             return
@@ -1090,9 +1078,29 @@ class Walk:
                 name = f"settled-{len(self.rounds)}"
                 found = self.step("start", out=name, plan=["clean"] * 3, only=pair)
                 said.append(f"a new round of pair {pair}: {_said(found)}")
+        if not self.verdicts() and self._stopped_in_a_once_more():
+            # Stopped there while it was settled, for a session the walk drew before it.
+            return
         assert self.verdicts(), self.said(
             "a pair whose sessions showed nothing and were read is stalled for good: "
             + "; ".join(said)
+        )
+
+    def _stopped_in_a_once_more(self) -> bool:
+        """Whether an entry stands stopped in a once more that a fault or an unclean end touched.
+
+        A once more is the entry's second run and its last: an entry stopped there leaves the
+        cell without a record. A once more whose sessions all ended clean and that nothing
+        went wrong in is never excused by its own stop.
+        """
+        return any(
+            there.get("rerun_of") is not None
+            and any(x.get("kind") == "stopped" for x in self._ledger(out))
+            and (
+                there.get("ever_faulted")
+                or any(x.out == out and x.kind != "clean" for x in self.sessions)
+            )
+            for out, there in self.rounds.items()
         )
 
     def said(self, what: str) -> str:
