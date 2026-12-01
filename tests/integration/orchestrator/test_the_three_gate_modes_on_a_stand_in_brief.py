@@ -51,9 +51,11 @@ pytestmark = [
 ]
 
 SIX = {"units", "magnitude", "equilibrium", "power", "conservation", "thermal"}
-#: Every check an attempt's gate call runs: the six, and the closed-form laws check, which runs
-#: at module scope and, with the tracked law table holding no law, records that it judged nothing.
-AT_AN_ATTEMPT = SIX | {"laws"}
+#: Every check an attempt's gate call runs: the six, the closed-form laws check, which runs
+#: at module scope and, with the tracked law table holding no law, records that it judged nothing,
+#: and the firmware timing-budget check, which runs at module scope and forms nothing on a design
+#: that declares no timing figure.
+AT_AN_ATTEMPT = SIX | {"laws", "timing"}
 
 
 @pytest.fixture(scope="module")
