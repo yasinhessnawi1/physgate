@@ -1840,38 +1840,46 @@ mod tests {
     }
 
     #[test]
-    fn a_second_driver_the_harness_refuses_is_shown_in_the_harness_s_own_words() {
-        // A terminal command took the run between the app's question and its start: the
-        // harness refuses the app's command before it stops or writes anything, as its last
-        // line on standard error, and the app says exactly that.
-        let fixture = fixture("second-driver");
-        let refusal = "another command is driving this run (process 4242), and a run has one \
-                       driver at a time; nothing was removed, stopped or written: wait for that \
-                       command to end, or stop it, then ask again";
-        let log = fixture.path("second-driver.log");
-        let line = serde_json::json!({
-            "driver_pid": "4242",
-            "error": refusal,
-            "run_dir": fixture.run_dir,
-        });
-        fs::write(&log, format!("{line}\n")).unwrap();
-        let ended = Ended {
-            about: Started {
-                run_dir: fixture.run_dir.clone(),
-                run_id: "run-one".into(),
-                commit: fixture.commit.clone(),
-                account: "team-a".into(),
-                log,
-            },
-            status: ExitStatus::from_raw(2 << 8),
-            stop_asked: false,
-        };
-        let said = outcome(&ended).unwrap();
-        assert!(said.contains("Run run-one did not go on."), "{said}");
-        assert!(
-            said.contains(refusal),
-            "not shown as the harness said it: {said}"
-        );
+    fn the_harness_s_refusals_of_a_resume_are_shown_in_its_own_words() {
+        // A terminal command took the run between the app's question and its start, or the
+        // token kept in the Keychain is another account's: the harness refuses the app's
+        // command before it stops or writes anything, as its last line on standard error,
+        // and the app says exactly that.
+        let fixture = fixture("refusals");
+        let second_driver = "another command is driving this run (process 4242), and a run \
+                             has one driver at a time; nothing was removed, stopped or written: \
+                             wait for that command to end, or stop it, then ask again";
+        let other_account = "the credential is not the one account 'team-a' was recorded with \
+                             (or that a person's word put in place of a refused one); a run \
+                             continues on the account it started on, unless it halted on a \
+                             refused credential and a person says it was replaced (resume \
+                             --credential-replaced)";
+        for (name, refusal) in [("second-driver", second_driver), ("account", other_account)] {
+            let log = fixture.path(&format!("{name}.log"));
+            let line = serde_json::json!({"error": refusal, "run_dir": fixture.run_dir});
+            fs::write(&log, format!("said before\n{line}\n")).unwrap();
+            let ended = Ended {
+                about: Started {
+                    run_dir: fixture.run_dir.clone(),
+                    run_id: "run-one".into(),
+                    commit: fixture.commit.clone(),
+                    account: "team-a".into(),
+                    log,
+                },
+                status: ExitStatus::from_raw(2 << 8),
+                stop_asked: false,
+            };
+            let said = outcome(&ended).unwrap();
+            assert!(
+                said.contains("Run run-one did not go on."),
+                "{name}: {said}"
+            );
+            assert!(
+                said.contains(refusal),
+                "{name}: not shown as the harness said it: {said}"
+            );
+            assert!(!said.contains(crate::commands::LEFT_OUT), "{name}: {said}");
+        }
     }
 
     /// The source of `text` with its test module left out.
