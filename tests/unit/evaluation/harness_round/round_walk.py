@@ -596,6 +596,8 @@ class Walk:
                 shutil.rmtree(sdir)
             elif what == "stream" and os.path.lexists(sdir / "stdout.jsonl"):
                 (sdir / "stdout.jsonl").unlink()
+            elif what == "record" and os.path.lexists(trial / "harness" / "raw.json"):
+                (trial / "harness" / "raw.json").unlink()
             elif what == "facts" and os.path.lexists(sdir / "process.json"):
                 (sdir / "process.json").unlink()
                 continue

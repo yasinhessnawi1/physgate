@@ -73,7 +73,7 @@
   "name": "an_unread_record_under_an_error_leaves_the_error",
   "file": "src/physgate/evaluation/baseline/runner.py",
   "old": "            raise unread from None\n",
-  "new": "            return None\n",
+  "new": "            return None, READ_RECORD\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],

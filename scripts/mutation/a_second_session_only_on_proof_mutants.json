@@ -41,17 +41,19 @@
   "old": "        _note_unread(\n            ledger, index, session, READ_STREAM, arm_error=_kind_of(exc) if raised else None\n        )\n",
   "new": "",
   "tests": [
-   "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
+   "tests/unit/evaluation/harness_round/test_however_a_round_is_walked_no_session_follows_one_that_was_not_proven_to_show_nothing.py"
   ],
   "data": [
    "tests/unit/evaluation/baseline/baseline_fixtures.py",
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
    "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/round_walk.py",
    "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
    "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
    "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
    "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
    "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py",
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py",
    "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
@@ -72,7 +74,7 @@
   ],
   "args": [
    "-k",
-   "never_reads"
+   "stream_noted_unread_that_is_gone"
   ]
  },
  {
@@ -81,17 +83,19 @@
   "old": "        elif _noted_unread(ledger, index, session, READ_STREAM) and not os.path.lexists(",
   "new": "        elif False and not os.path.lexists(",
   "tests": [
-   "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
+   "tests/unit/evaluation/harness_round/test_however_a_round_is_walked_no_session_follows_one_that_was_not_proven_to_show_nothing.py"
   ],
   "data": [
    "tests/unit/evaluation/baseline/baseline_fixtures.py",
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
    "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/round_walk.py",
    "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
    "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
    "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
    "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
    "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py",
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py",
    "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
@@ -112,7 +116,7 @@
   ],
   "args": [
    "-k",
-   "never_reads"
+   "stream_noted_unread_that_is_gone"
   ]
  },
  {
@@ -2041,17 +2045,19 @@
   "old": "        except BaselineError as unread:\n            _note_unread(ledger, index, session)\n            unread.context.setdefault(\"entry\", str(index))\n            unread.context[\"session_started\"] = \"true\"\n            unread.context[\"under\"]",
   "new": "        except BaselineError as unread:\n            unread.context.setdefault(\"entry\", str(index))\n            unread.context[\"session_started\"] = \"true\"\n            unread.context[\"under\"]",
   "tests": [
-   "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
+   "tests/unit/evaluation/harness_round/test_however_a_round_is_walked_no_session_follows_one_that_was_not_proven_to_show_nothing.py"
   ],
   "data": [
    "tests/unit/evaluation/baseline/baseline_fixtures.py",
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
    "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/round_walk.py",
    "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
    "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
    "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
    "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
    "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+   "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py",
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py",
    "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
@@ -2072,7 +2078,7 @@
   ],
   "args": [
    "-k",
-   "will_never_read"
+   "record_noted_unread_under_an_error"
   ]
  },
  {
