@@ -18,7 +18,8 @@ again, so there is no half-written line to forgive.
 **The quote check** (:func:`quote_refusal`). An answer of the model that quotes the person names,
 for each quote, the number of the person's message and that message's sha256, and gives the
 words. The words must be in that message exactly as written, character for character, and must
-not begin or end inside a word. The check reads the record from the file each time
+not begin or end inside a word or a number (``5 A`` is no quote of ``0.5 A``). The check reads
+the record from the file each time
 (:func:`check_quotes`), never from what the process remembers. Its refusal names the quote by
 its place and never repeats the model's words.
 
@@ -32,6 +33,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -190,11 +192,16 @@ def messages(lines: Sequence[Line]) -> dict[int, str]:
     }
 
 
+#: A word of a message: a number with its decimals, or a run of letters and digits.
+_WORD = re.compile(r"\d+(?:[.,]\d+)*|\w+")
+
+
 def _inside_a_word(message: str, start: int, end: int) -> bool:
-    """Whether ``message[start:end]`` begins or ends inside a word of ``message``."""
-    begins = start > 0 and message[start - 1].isalnum() and message[start].isalnum()
-    ends = end < len(message) and message[end].isalnum() and message[end - 1].isalnum()
-    return begins or ends
+    """Whether ``message[start:end]`` begins or ends inside a word or a number of ``message``."""
+    return any(
+        word.start() < start < word.end() or word.start() < end < word.end()
+        for word in _WORD.finditer(message)
+    )
 
 
 def quote_refusal(lines: Sequence[Line], quotes: Sequence[Quote]) -> str | None:

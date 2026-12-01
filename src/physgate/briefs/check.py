@@ -200,19 +200,17 @@ def _heading_problems(lines: list[str]) -> list[str]:
         if match is not None
     ]
     levels = [(level, title if level == 2 else "") for _, level, title in headings]
-    problems = []
     if not headings or headings[0][0] != 0 or headings[0][1] != 1:
-        problems.append("the first line is the brief's title, written `# Title`")
-    if levels[1:] != [(2, _CONTEXT), (2, _CRITERIA)] or (levels and levels[0][0] != 1):
-        problems.append(
+        return ["the first line is the brief's title, written `# Title`"]
+    if levels[1:] != [(2, _CONTEXT), (2, _CRITERIA)]:
+        return [
             "the brief holds its title, then `## Context`, then `## Acceptance criteria`, "
             "and no other heading"
-        )
-        return problems
+        ]
     context = lines[headings[1][0] + 1 : headings[2][0]]
     if not any(line.strip() for line in context):
-        problems.append("`## Context` holds no words")
-    return problems
+        return ["`## Context` holds no words"]
+    return []
 
 
 def _numbering_problems(markdown: str, lines: list[str]) -> list[str]:

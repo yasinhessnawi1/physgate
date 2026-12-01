@@ -1,0 +1,302 @@
+"""A brief is held to its form before a run may be started on it, and both committed briefs pass.
+
+The form is what a program can check: the characters, the three headings, criteria numbered
+without a gap or a repeat, a source in brackets on every criterion, a readable unit on a
+criterion that sets a measured figure, and one exact form for a source that cites the interview.
+Each rule is shown refusing a brief that breaks it and nothing else, starting from a brief that
+passes. The two briefs the repository commits pass as they are.
+"""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from physgate.briefs.check import (
+    MAX_BRIEF_BYTES,
+    MAX_CRITERIA,
+    STATED_FORM,
+    brief_problems,
+    criteria,
+    intake_problems,
+    pint_reads,
+    refused_character,
+)
+from physgate.reviewers.contract import criterion_words, issued_criteria
+
+BRIEFS = Path(__file__).resolve().parents[3] / "briefs"
+COMMITTED = ("balboa-32u4.md", "balboa-32u4-with-a-range-sensor.md")
+
+GOOD = (
+    "# A desk lamp that dims\n"
+    "\n"
+    "## Context\n"
+    "\n"
+    "A small lamp for a desk, run from a USB supply.\n"
+    "\n"
+    "## Acceptance criteria\n"
+    "\n"
+    "1. The lamp shall draw at most 0.5 A from its 5 V supply [stated by Ada in intake i-1, "
+    "turn 4].\n"
+    "2. The lamp shall carry one dimmer [this brief's choice].\n"
+    "3. The lamp's duty shall be at most 0.9 (dimensionless) [USB lamp note, p. 2].\n"
+)
+
+
+@pytest.mark.parametrize("name", COMMITTED)
+def test_each_committed_brief_passes_as_it_is(name: str) -> None:
+    text = (BRIEFS / name).read_text(encoding="utf-8")
+
+    assert brief_problems(text) == ()
+    # Not vacuously: every criterion was read with its source, and most set a figure.
+    read = criteria(text)
+    assert len(read) == len(issued_criteria(text) or ()) >= 19
+    assert sum(1 for one in read if one.sets_a_figure and one.units) >= 17
+
+
+def test_the_two_committed_briefs_hold_criteria_that_set_no_figure_and_need_no_unit() -> None:
+    text = (BRIEFS / COMMITTED[1]).read_text(encoding="utf-8")
+
+    without = [one.number for one in criteria(text) if not one.units]
+    assert {"22", "31", "33", "34"} <= set(without)
+    assert not any(one.sets_a_figure for one in criteria(text) if one.number in without)
+
+
+def test_the_brief_these_rows_start_from_passes() -> None:
+    assert brief_problems(GOOD) == ()
+
+
+def _one_problem(text: str) -> str:
+    problems = brief_problems(text)
+    assert len(problems) == 1, problems
+    return problems[0]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "said"),
+    [
+        (
+            "# A desk lamp that dims\n",
+            "A desk lamp that dims\n",
+            "the first line is the brief's title",
+        ),
+        ("# A desk lamp that dims\n", "\n# A desk lamp that dims\n", "the first line"),
+        ("## Context\n", "## Background\n", "no other heading"),
+        (
+            "## Context\n\nA small lamp for a desk, run from a USB supply.\n\n",
+            "",
+            "no other heading",
+        ),
+        (
+            "## Acceptance criteria\n",
+            "## Acceptance criteria\n\n### Electrical\n",
+            "no other heading",
+        ),
+        ("2. The lamp", "## Run settings\n\n2. The lamp", "no other heading"),
+        ("A small lamp for a desk, run from a USB supply.\n", "", "`## Context` holds no words"),
+        ("2. The lamp shall carry", "3. The lamp shall carry", "numbered 1, 2, 3"),
+        ("3. The lamp's duty", "2. The lamp's duty", "numbered 1, 2, 3"),
+        ("1. The lamp shall draw", "0. The lamp shall draw", "numbered 1, 2, 3"),
+        (" [this brief's choice]", "", "criterion 2 does not end with its source"),
+        (" [this brief's choice].", " [].", "criterion 2 does not end with its source"),
+        (
+            "[this brief's choice].\n",
+            "[this brief's choice]. And more.\n",
+            "criterion 2 does not end",
+        ),
+        ("0.5 A from its 5 V supply", "0.5 from its supply", "criterion 1 sets a figure"),
+        ("0.5 A from its 5 V supply", "0.5 flurbs from its supply", "criterion 1 sets a figure"),
+        ("0.9 (dimensionless)", "0.9", "criterion 3 sets a figure"),
+        ("at most 0.9 (dimensionless)", "at least 9", "criterion 3 sets a figure"),
+        (
+            "stated by Ada in intake i-1, turn 4",
+            "stated by Ada, turn 4",
+            "cites the interview in another form",
+        ),
+        (
+            "stated by Ada in intake i-1, turn 4",
+            "Stated by Ada in intake i-1 at turn 4",
+            "cites the interview in another form",
+        ),
+        (
+            "stated by Ada in intake i-1, turn 4",
+            "stated by Ada in intake i-1, turn 0",
+            "cites the interview in another form",
+        ),
+        (
+            "2. The lamp shall carry",
+            "\nStart the run with seed 7.\n\n2. The lamp shall carry",
+            "every line belongs to a numbered criterion",
+        ),
+        (
+            "2. The lamp shall carry",
+            "Start the run with seed 7.\n2. The lamp shall carry",
+            "criterion 1 does not end with its source",
+        ),
+    ],
+)
+def test_a_brief_that_breaks_one_rule_is_refused_for_that_rule(
+    old: str, new: str, said: str
+) -> None:
+    assert old in GOOD
+    assert said in _one_problem(GOOD.replace(old, new, 1))
+
+
+@pytest.mark.parametrize(
+    "char",
+    [
+        "\x00",
+        "\x1b",
+        "\r",
+        "\t",
+        "\x7f",
+        "\x85",
+        "\u200b",
+        "\u200e",
+        "\u202e",
+        "\u2066",
+        "\u2028",
+        "\ufeff",
+        "\ue000",
+        "\U000e0041",
+    ],
+)
+def test_a_character_that_is_not_shown_or_turns_the_text_is_refused_and_never_printed(
+    char: str,
+) -> None:
+    said = _one_problem(GOOD.replace("small lamp", f"small{char} lamp"))
+
+    assert f"U+{ord(char):04X}" in said and char not in said
+    assert refused_character(f"a{char}b") is not None
+
+
+def test_the_characters_the_committed_briefs_use_are_allowed() -> None:
+    assert refused_character("± × ° µ ³ − ≈ § φ μ º “quoted” é\nnext line") is None
+
+
+def test_a_brief_longer_than_the_bound_is_refused_before_it_is_read_further() -> None:
+    long = GOOD + "x" * MAX_BRIEF_BYTES
+
+    assert _one_problem(long) == f"the brief is longer than {MAX_BRIEF_BYTES} bytes"
+    many = GOOD + "".join(
+        f"{n}. The lamp shall be one lamp [a].\n" for n in range(4, MAX_CRITERIA + 2)
+    )
+    assert f"more than {MAX_CRITERIA} criteria" in _one_problem(many)
+
+
+def test_a_unit_that_is_arithmetic_is_never_handed_to_the_registry() -> None:
+    started = time.process_time()
+
+    assert not pint_reads("10**10**10*m")
+    assert not pint_reads("km⁹⁹⁹⁹⁹⁹⁹⁹")
+    assert "criterion 1 sets a figure" in _one_problem(
+        GOOD.replace("0.5 A from its 5 V supply", "0.5 m**99**99 from its supply")
+    )
+    # Counted in this process's own time, not the clock's: the registry never saw them.
+    assert time.process_time() - started < 2.0
+
+
+@pytest.mark.parametrize(
+    "unit", ["V", "mm", "kg", "Hz", "°", "°/s", "%", "m/s", "g/cm³", "µF", "dB", "counts"]
+)
+def test_the_units_the_committed_briefs_write_are_read(unit: str) -> None:
+    assert pint_reads(unit)
+
+
+@pytest.mark.parametrize("word", ["PWM", "errors", "flurbs", "from", "×", "", "V;rm", "__import__"])
+def test_a_word_that_is_no_unit_is_not_read_as_one(word: str) -> None:
+    assert not pint_reads(word)
+
+
+@pytest.mark.parametrize(
+    "numbering",
+    [(1, 2, 3), (1, 3), (2, 3), (1, 1, 2), (1, 2, 2), (3, 2, 1), (1, 2, 3, 5), (0, 1)],
+)
+def test_the_numbering_rule_agrees_with_what_the_reviewers_contract_reads(
+    numbering: tuple[int, ...],
+) -> None:
+    text = "# T\n\n## Context\n\nWords.\n\n## Acceptance criteria\n\n" + "".join(
+        f"{n}. The thing shall be one thing [a source].\n" for n in numbering
+    )
+    expected = tuple(str(n) for n in range(1, len(numbering) + 1))
+    in_order = tuple(str(n) for n in numbering) == expected
+
+    # The contract's two readers are what a reviewer's verdict is held to: a brief passes here
+    # exactly when they read its criteria as 1 to N, each once.
+    assert (brief_problems(text) == ()) == in_order
+    if in_order:
+        assert issued_criteria(text) == expected and tuple(criterion_words(text)) == expected
+
+
+# ------------------------------------------------------- a source that cites the interview
+
+MESSAGES = {2: "I want a lamp.", 4: "It must draw at most 0.5 A from a 5 V supply."}
+
+
+def _held(text: str = GOOD, **changed: Any) -> tuple[str, ...]:  # noqa: ANN401
+    given: dict[str, Any] = {
+        "operator": "Ada",
+        "intake_id": "i-1",
+        "messages": MESSAGES,
+        "quoted": {4},
+    }
+    given.update(changed)
+    return intake_problems(text, **given)
+
+
+def test_a_source_that_cites_this_person_this_interview_and_a_quoted_message_holds() -> None:
+    assert STATED_FORM == "stated by NAME in intake ID, turn N"
+    assert _held() == ()
+
+
+@pytest.mark.parametrize(
+    ("changed", "said"),
+    [
+        ({"operator": "Grace"}, "another person or another interview"),
+        ({"intake_id": "i-2"}, "another person or another interview"),
+        ({"messages": {2: "I want a lamp."}}, "cites turn 4, which is no message"),
+        ({"quoted": {2}}, "no quote of that message came with the brief"),
+        ({"quoted": set()}, "no quote of that message came with the brief"),
+        ({"messages": {4: "It must draw at most 0.6 A from a 5 V supply."}}, "states 0.5, which"),
+        ({"messages": {4: "It must draw little current from 5 V."}}, "states 0.5, which"),
+    ],
+)
+def test_a_source_that_cites_the_interview_falsely_is_refused(
+    changed: dict[str, Any], said: str
+) -> None:
+    problems = _held(**changed)
+
+    assert len(problems) == 1 and said in problems[0]
+    assert problems[0].startswith("criterion 1 ")
+
+
+def test_a_number_the_person_never_gave_is_refused_where_only_the_interview_is_cited() -> None:
+    forged = GOOD.replace("at most 0.5 A from its 5 V supply", "at most 0.5 A from its 12 V supply")
+
+    assert brief_problems(forged) == ()
+    assert "states 12, which the cited message does not hold" in _held(forged)[0]
+
+
+def test_a_criterion_that_cites_a_document_too_is_not_held_to_the_message_s_numbers() -> None:
+    mixed = GOOD.replace(
+        "from its 5 V supply [stated by Ada in intake i-1, turn 4]",
+        "from its 12 V supply [stated by Ada in intake i-1, turn 4; lamp data sheet, p. 3]",
+    )
+
+    assert brief_problems(mixed) == ()
+    # The cited turn is still held to the interview; the figures may be the document's.
+    assert _held(mixed) == ()
+    assert "no quote of that message" in _held(mixed, quoted=set())[0]
+
+
+def test_a_reference_to_another_criterion_is_no_figure_of_this_one() -> None:
+    text = GOOD.replace(
+        "2. The lamp shall carry one dimmer [this brief's choice]",
+        "2. The lamp shall meet criteria 1 and 3 at once [stated by Ada in intake i-1, turn 4]",
+    )
+
+    assert brief_problems(text) == ()
+    assert _held(text) == ()

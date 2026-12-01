@@ -345,12 +345,15 @@ def ask(
             remove_secrets(workdir / "state", workdir / "config")
         finally:
             remove_debug_logs(workdir)
-    written = stdout.replace(credential.secret, REDACTED_TEXT).encode("utf-8")
+    # Everything read from the stream is read from it as it is written: the credential, if the
+    # stream shows it, is replaced first, so no answer taken from the stream can carry it on.
+    shown = stdout.replace(credential.secret, REDACTED_TEXT)
+    written = shown.encode("utf-8")
     write_whole(workdir / STREAM_NAME, written)
-    result, _usage, answered = decompose.read_stream(stdout)
+    result, _usage, answered = decompose.read_stream(shown)
     cause, answer, model, resets = judge(
         result,
-        stdout,
+        shown,
         model=settings.model,
         answered=answered,
         exit_code=exit_code,
