@@ -105,6 +105,62 @@ SPELLINGS: tuple[tuple[str, str, Rule, str, str], ...] = (
         "github.com physgate",
         "operator",
     ),
+    (
+        "the media host",
+        "https://media.githubusercontent.com/media/yasinhessnawi1/other/master/a.bin",
+        Rule.PREFIX,
+        "media.githubusercontent.com/media/yasinhessnawi1",
+        "operator",
+    ),
+    (
+        "the objects host",
+        "https://objects.githubusercontent.com/yasinhessnawi1/x",
+        Rule.PREFIX,
+        "githubusercontent.com/yasinhessnawi1",
+        "operator",
+    ),
+    (
+        "the gists' content host",
+        "https://gist.githubusercontent.com/yasinhessnawi1/abc/raw",
+        Rule.PREFIX,
+        "githubusercontent.com/yasinhessnawi1",
+        "operator",
+    ),
+    (
+        "the API, by number",
+        "https://api.github.com/repositories/123456/contents/x.py",
+        Rule.PREFIX,
+        "api.github.com/repositories",
+        "operator",
+    ),
+    (
+        "the pages host",
+        "https://yasinhessnawi1.github.io/physgate/",
+        Rule.HOST,
+        "yasinhessnawi1.github.io",
+        "operator",
+    ),
+    (
+        "a fork, raw",
+        "https://raw.githubusercontent.com/someone/physgate/main/a.py",
+        Rule.NAME,
+        "githubusercontent.com physgate",
+        "operator",
+    ),
+    (
+        "a fork's large file",
+        "https://media.githubusercontent.com/media/someone/physgate/main/a.bin",
+        Rule.NAME,
+        "githubusercontent.com physgate",
+        "operator",
+    ),
+    (
+        "a fork's pages",
+        "https://someone.github.io/physgate/",
+        Rule.NAME,
+        "github.io physgate",
+        "operator",
+    ),
     ("a shortener", "https://bit.ly/3abc", Rule.HOST, "bit.ly", "operator"),
     ("beneath a shortener", "https://go.t.co/x", Rule.HOST, "t.co", "operator"),
     ("the paper", "https://arxiv.org/abs/2410.19811", Rule.PREFIX, PAPER, "evaluation"),
@@ -152,7 +208,7 @@ SPELLINGS: tuple[tuple[str, str, Rule, str, str], ...] = (
         "evaluation",
     ),
     ("a host outside ASCII", "https://bücher.example/", Rule.HOST, ENCODED_HOST, "extra"),
-    ("the same in capitals", "https://BÜCHER.example/", Rule.HOST, ENCODED_HOST, "extra"),
+    ("the same in capitals", "https://BüCHER.EXAMPLE/", Rule.HOST, ENCODED_HOST, "extra"),
     ("its encoded form", "https://xn--bcher-kva.example/", Rule.HOST, ENCODED_HOST, "extra"),
     ("that in capitals", "https://XN--BCHER-KVA.example/", Rule.HOST, ENCODED_HOST, "extra"),
     ("its escaped form", "https://b%C3%BCcher.example/", Rule.HOST, ENCODED_HOST, "extra"),
@@ -188,6 +244,9 @@ OPEN: tuple[str, ...] = (
     "https://notgithub.com/yasinhessnawi1",
     "https://example.com/yasinhessnawi1",
     "https://api.github.com/repos/torvalds/linux",
+    "https://media.githubusercontent.com/media/torvalds/linux/x",
+    "https://raw.githubusercontent.com/torvalds/linux/master/README",
+    "https://someone.github.io/blog/",
     "https://arxiv.org/abs/2410.19812",
     "https://arxiv.org/abs/1706.03762",
     "https://bit.ly.example/x",
@@ -266,6 +325,7 @@ def test_the_hosts_a_search_is_told_to_leave_out_are_those_refused_whole() -> No
 
     assert domains == tuple(sorted(domains))
     assert {"bit.ly", "t.co", "s.id", ENCODED_HOST, "api.anthropic.com"} <= set(domains)
+    assert "yasinhessnawi1.github.io" in domains
     assert "gateway.corp.example" in domains
     # A host blocked by path only cannot be told to a provider's domain filter.
     assert "github.com" not in domains

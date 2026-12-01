@@ -70,7 +70,7 @@ SAME: tuple[tuple[str, tuple[str, ...]], ...] = (
         f"https://{ENCODED_HOST}/",
         (
             "https://bücher.example/",
-            "https://BÜCHER.EXAMPLE./",
+            "https://BüCHER.EXAMPLE./",
             "https://xn--bcher-kva.example",
             "https://XN--BCHER-KVA.example/",
             "https://b%C3%BCcher.example/",

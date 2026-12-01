@@ -75,6 +75,12 @@ REFUSED: tuple[tuple[str, Rule], ...] = (
     ("https://bücher.example/", Rule.HOST_DISGUISED),
     ("https://%EF%BD%87ithub.com/yasinhessnawi1", Rule.HOST_DISGUISED),
     ("https://café❤.example/", Rule.HOST_DISGUISED),
+    # a capital outside ASCII: the requesting program folds a capital sharp s to "ss"
+    ("https://\u1e9e.example/", Rule.HOST_DISGUISED),
+    ("https://B\u00dcCHER.example/", Rule.HOST_DISGUISED),
+    ("https://stra\u00dfe.example/", Rule.HOST_DISGUISED),
+    ("https://\u13a0.example/", Rule.HOST_DISGUISED),
+    ("https://xn--zca.example/", Rule.HOST_DISGUISED),
     ("https://xn--abc.com/", Rule.HOST_DISGUISED),
     ("https://xn--.com/", Rule.HOST_SHAPE),
     ("https://xn--github-.com/", Rule.HOST_SHAPE),

@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 from web_block_rows import policy
 
-from physgate.web.blocklist import MAX_TEXT_LENGTH, Rule, normalise_text
+from physgate.web.blocklist import MAX_QUERY_WORDS, MAX_TEXT_LENGTH, Rule, normalise_text
 
 HELD: tuple[tuple[str, str], ...] = (
     ("ControlEval benchmark results", "controleval"),
@@ -76,6 +76,50 @@ def test_words_that_only_resemble_a_term_are_let_through(text: str) -> None:
         ("inurl:bit.ly/abc", Rule.HOST, "bit.ly"),
         ("pid tuning site:api.anthropic.com", Rule.ENDPOINT_HOST, "api.anthropic.com"),
         ("results arxiv.org/abs/2410.19811", Rule.PREFIX, "arxiv.org/abs/2410.19811"),
+        # any operator before the address, and more than one
+        ("intext:github.com/yasinhessnawi1", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        ("-site:bit.ly servo", Rule.HOST, "bit.ly"),
+        ("allinurl:foo:github.com/yasinhessnawi1", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        ("SITE:GitHub.com/YasinHessnawi1", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        # punctuation where a space would be
+        ("site:github.com,yasinhessnawi1", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        ("(github.com/yasinhessnawi1)", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        ("scorer|github.com/yasinhessnawi1|x", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        ("see github.com/yasinhessnawi1.", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        # the address written as a search reads it: words
+        ("github com yasinhessnawi1 scorer", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        ("github . com / yasinhessnawi1", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        ("GitHub.com yasinhessnawi1", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        (
+            "raw githubusercontent com yasinhessnawi1",
+            Rule.PREFIX,
+            "raw.githubusercontent.com/yasinhessnawi1",
+        ),
+        ("arxiv org abs 2410 19811", Rule.PREFIX, "arxiv.org/abs/2410.19811"),
+        ("bit ly link to the scorer", Rule.HOST, "bit.ly"),
+        ("api anthropic com models", Rule.ENDPOINT_HOST, "api.anthropic.com"),
+        ("github com someone physgate fork", Rule.NAME, "github.com physgate"),
+        # invisible characters and other widths between the letters
+        ("git\u200bhub.com/yasinhessnawi1", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        ("git\u00adhub\u2060.com/yasin\ufeffhessnawi1", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        ("\uff47ithub.com/yasinhessnawi1", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        ("github\uff0ecom/yasinhessnawi1", Rule.PREFIX, "github.com/yasinhessnawi1"),
+        # forms only the reading as an address catches, so each step of that reading is held
+        (
+            "inurl:web.archive.org/web/2024/https://github.com/yasinhessnawi1",
+            Rule.WRAPS,
+            "web.archive.org: prefix: github.com/yasinhessnawi1",
+        ),
+        (
+            "(web.archive.org/web/2024/https://github.com/yasinhessnawi1)",
+            Rule.WRAPS,
+            "web.archive.org: prefix: github.com/yasinhessnawi1",
+        ),
+        (
+            "web.arch\u200bive.org/web/2024/https://github.com/yasinhessnawi1",
+            Rule.WRAPS,
+            "web.archive.org: prefix: github.com/yasinhessnawi1",
+        ),
         (
             "web.archive.org/web/2024/https://github.com/yasinhessnawi1",
             Rule.WRAPS,
@@ -99,6 +143,11 @@ def test_a_query_that_names_a_blocked_address_is_refused_by_its_entry(
         "what is 127.0.0.1",
         "version 2.0.1 of the standard, e.g. ISO 286-1",
         "user@example.com contact",
+        "robot control",
+        "it is good to weight control effort",
+        "github actions for a pid library",
+        "the com port of a yasinhessnawi1-free github",
+        "define:servo torque site:ti.com",
     ],
 )
 def test_a_query_that_names_an_open_or_unreadable_address_is_let_through(query: str) -> None:
@@ -122,6 +171,16 @@ def test_a_query_that_names_an_open_or_unreadable_address_is_let_through(query: 
 def test_a_text_has_one_normal_form(written: str, normal: str) -> None:
     assert normalise_text(written) == normal
     assert policy().judge_text(written).normalised == normal
+
+
+def test_a_query_that_names_more_addresses_than_are_read_is_refused_and_not_cut_short() -> None:
+    at_the_bound = " ".join(f"a{n}.example" for n in range(MAX_QUERY_WORDS))
+    hidden_behind = f"{at_the_bound} github.com/yasinhessnawi1"
+
+    assert not policy().judge_query(at_the_bound).refused
+    assert policy().judge_query(f"{at_the_bound} b.example").rule is Rule.TOO_LONG
+    # The blocked address stands after the bound: whatever refuses it, the query does not pass.
+    assert policy().judge_query(hidden_behind).refused
 
 
 def test_a_text_too_long_to_read_is_refused_unread() -> None:

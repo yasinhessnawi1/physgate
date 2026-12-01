@@ -185,26 +185,36 @@ def test_the_operator_s_list_ships_beside_the_module_and_holds_what_it_must() ->
     assert OPERATOR_LIST_FILE.parent.name == "web"
     assert (held.name, held.version) == (OPERATOR_TABLE, 1)
     assert held.digest == hashlib.sha256(OPERATOR_LIST_FILE.read_bytes()).hexdigest()
-    # the project's own owner on its code host, and on the hosts that serve the same files
-    assert {(e.hosts[0], e.paths[0]) for e in by_kind["prefix"]} == {
+    # the project's own owner on its code host, and on every host that serves the same files
+    assert {(host, path) for e in by_kind["prefix"] for host in e.hosts for path in e.paths} == {
         ("github.com", "/yasinhessnawi1"),
         ("raw.githubusercontent.com", "/yasinhessnawi1"),
+        ("githubusercontent.com", "/yasinhessnawi1"),
+        ("media.githubusercontent.com", "/media/yasinhessnawi1"),
         ("codeload.github.com", "/yasinhessnawi1"),
         ("api.github.com", "/repos/yasinhessnawi1"),
         ("api.github.com", "/users/yasinhessnawi1"),
+        ("api.github.com", "/repositories"),
         ("gist.github.com", "/yasinhessnawi1"),
     }
     assert [(e.hosts, e.repository_name) for e in by_kind["name"]] == [
-        (("github.com",), "physgate")
+        (("github.com", "githubusercontent.com", "github.io"), "physgate")
     ]
-    shorteners = {host for e in by_kind["host"] for host in e.hosts}
-    assert {"bit.ly", "t.co", "tinyurl.com", "goo.gl", "is.gd", "s.id"} <= shorteners
-    assert len(shorteners) == 14
+    refused_whole = {host for e in by_kind["host"] for host in e.hosts}
+    assert {"bit.ly", "t.co", "tinyurl.com", "goo.gl", "is.gd", "s.id"} <= refused_whole
+    assert "yasinhessnawi1.github.io" in refused_whole
+    assert len(refused_whole) == 15
     wrappers = {host for e in by_kind["wraps"] for host in e.hosts}
-    assert {"web.archive.org", "archive.ph", "cdn.jsdelivr.net", "github.dev"} <= wrappers
-    assert len(wrappers) == 11
+    assert {
+        "web.archive.org",
+        "archive.ph",
+        "jsdelivr.net",
+        "githack.com",
+        "statically.io",
+    } <= wrappers
+    assert len(wrappers) == 12
     assert by_kind["term"] == []
-    assert len(held.entries) == 10
+    assert len(held.entries) == 14
 
 
 def test_the_fixture_in_the_evaluation_s_form_holds_the_papers_and_the_benchmarks() -> None:

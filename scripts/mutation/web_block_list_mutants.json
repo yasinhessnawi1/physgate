@@ -1,0 +1,1150 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/test_a_url_has_one_normal_form_whatever_way_it_was_written.py",
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/test_a_wrapper_is_judged_by_what_it_carries.py",
+   "tests/unit/web/test_a_block_list_is_read_whole_or_not_at_all.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_host_in_capitals_not_folded",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "    lowered = decoded.lower()\n",
+  "new": "    lowered = decoded\n",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_trailing_dot_kept",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "name = lowered.removesuffix(\".\")",
+  "new": "name = lowered",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_name_beneath_a_blocked_host_let_through",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "return host == base or host.endswith(\".\" + base)",
+  "new": "return host == base",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_host_that_only_ends_like_a_blocked_one_refused",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "return host == base or host.endswith(\".\" + base)",
+  "new": "return host == base or host.endswith(base)",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_port_read_as_part_of_the_host",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "name, colon, digits = authority.partition(\":\")",
+  "new": "name, colon, digits = authority, \"\", \"\"",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "userinfo_let_through",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if \"@\" in authority:",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "another_scheme_taken",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "_SCHEMES = frozenset({\"http\", \"https\"})",
+  "new": "_SCHEMES = frozenset({\"http\", \"https\", \"ftp\"})",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_backslash_let_through",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if \"\\\\\" in text:",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_invisible_character_let_through",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if any(_is_hidden(char) for char in text):",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_scheme_without_its_slashes_repaired",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if not rest.startswith(\"//\"):",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_port_out_of_range_taken",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "or int(digits or \"0\") > 65535",
+  "new": "",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_escaped_host_not_decoded",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "decoded = unquote_to_bytes(text).decode(\"utf-8\")",
+  "new": "decoded = text",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_host_escaped_twice_read_on",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "    if \"%\" in decoded:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_host_outside_ascii_not_encoded",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "\"xn--\" + label.encode(\"punycode\").decode(\"ascii\")",
+  "new": "label",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/test_a_url_has_one_normal_form_whatever_way_it_was_written.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "compatibility_characters_in_a_host_taken",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if unicodedata.normalize(\"NFKC\", host) != host:",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_capital_outside_ascii_taken",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "return char.lower() == char and char.casefold() == char and char.upper().lower() == char",
+  "new": "return True",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_symbol_in_a_host_taken",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if _is_hidden(char) or unicodedata.category(char)[0] not in \"LMN\":",
+  "new": "if _is_hidden(char):",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_encoded_label_not_checked",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if label.startswith(\"xn--\"):",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_numeric_host_taken_for_a_name",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if _NUMBER.fullmatch(labels[-1]):",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_hexadecimal_address_taken_for_a_name",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "_NUMBER = re.compile(r\"[0-9]+|0x[0-9a-f]*\")",
+  "new": "_NUMBER = re.compile(r\"[0-9]+\")",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_bracketed_address_read_on",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if authority.startswith(\"[\"):",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_name_with_no_dot_taken",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if len(labels) == 1 or any(",
+  "new": "if any(",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "the_internal_suffix_dropped",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "LOCAL_SUFFIXES = (\"localhost\", \"local\", \"internal\", \"home.arpa\", \"localdomain\")",
+  "new": "LOCAL_SUFFIXES = (\"localhost\", \"local\", \"home.arpa\", \"localdomain\")",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_escaped_letter_in_a_path_kept",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "text = _in_ascii(_ESCAPE.sub(_plain_escape, text))",
+  "new": "text = _in_ascii(text)",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/test_a_url_has_one_normal_form_whatever_way_it_was_written.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "two_dots_not_resolved",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "kept.pop()",
+  "new": "pass",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/test_a_url_has_one_normal_form_whatever_way_it_was_written.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_doubled_slash_kept",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if segment in (\"\", \".\"):",
+  "new": "if segment == \".\":",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/test_a_url_has_one_normal_form_whatever_way_it_was_written.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_escaped_slash_in_a_path_taken",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "_AMBIGUOUS_ESCAPE = re.compile(r\"%(?:2F|5C|25|[01][0-9A-F]|7F)\")",
+  "new": "_AMBIGUOUS_ESCAPE = re.compile(r\"%(?:5C|25|[01][0-9A-F]|7F)\")",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_escaped_percent_in_a_path_taken",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "_AMBIGUOUS_ESCAPE = re.compile(r\"%(?:2F|5C|25|[01][0-9A-F]|7F)\")",
+  "new": "_AMBIGUOUS_ESCAPE = re.compile(r\"%(?:2F|5C|[01][0-9A-F]|7F)\")",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_escape_that_is_none_in_a_path_taken",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "        _refuse(Rule.PATH_ENCODING, \"a percent sign in the path starts no escape\")",
+  "new": "        pass",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_path_compared_in_the_case_it_was_written",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "path = url.path.casefold()",
+  "new": "path = url.path",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_prefix_held_to_a_segment_boundary",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if path.startswith(row.value):",
+  "new": "if path == row.value or path.startswith(row.value + \"/\"):",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_owner_named_in_the_query_let_through",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if len(last) >= MIN_TERM_LENGTH and any(last in text for text in beyond):",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_text_not_unescaped",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "once = unquote(seen[-1], errors=\"replace\")",
+  "new": "once = seen[-1]",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/test_a_wrapper_is_judged_by_what_it_carries.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_text_that_never_settles_read_on",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "    _refuse(Rule.ENCODING_DEPTH, \"the text is escaped more times than is read\")",
+  "new": "    return tuple(seen)",
+  "tests": [
+   "tests/unit/web/test_a_wrapper_is_judged_by_what_it_carries.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_clone_suffix_kept_on_a_repository_name",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "return segment.partition(\"@\")[0].removesuffix(\".git\")",
+  "new": "return segment.partition(\"@\")[0]",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/test_a_wrapper_is_judged_by_what_it_carries.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_version_kept_on_a_repository_name",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "return segment.partition(\"@\")[0].removesuffix(\".git\")",
+  "new": "return segment.removesuffix(\".git\")",
+  "tests": [
+   "tests/unit/web/test_a_wrapper_is_judged_by_what_it_carries.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_repository_name_not_looked_for",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if row.value in segments or any(row.value in text for text in beyond):",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_wrapper_not_read_for_what_it_carries",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "(row for row in self._wrappers if _within(url.host, row.host))",
+  "new": "(row for row in self._wrappers if False)",
+  "tests": [
+   "tests/unit/web/test_a_wrapper_is_judged_by_what_it_carries.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "wrappers_followed_without_end",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if depth >= MAX_WRAP_DEPTH:",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_wrapper_is_judged_by_what_it_carries.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_carried_address_refused_only_by_a_list",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if inner.refused:",
+  "new": "if inner.rule in LIST_RULES:",
+  "tests": [
+   "tests/unit/web/test_a_wrapper_is_judged_by_what_it_carries.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_carried_host_without_a_scheme_not_read",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "named = [at for at, segment in enumerate(segments) if _HOST_LIKE.fullmatch(segment)]",
+  "new": "named: list[int] = []",
+  "tests": [
+   "tests/unit/web/test_a_wrapper_is_judged_by_what_it_carries.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "more_carried_addresses_than_are_read_let_through",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if len(starts) > MAX_CARRIED or len(named) > MAX_CARRIED:",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_wrapper_is_judged_by_what_it_carries.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_carried_repository_path_not_read",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if any(_starts_at(segments, at, wanted) for at in range(len(segments))):",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_wrapper_is_judged_by_what_it_carries.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "the_run_s_own_endpoint_let_through",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if _within(host, endpoint):",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "hosts_refused_whole_not_looked_for",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "for row in self._hosts:",
+  "new": "for row in ():",
+  "tests": [
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_term_inside_a_longer_word_let_through",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if \" \".join(term) in \" \".join(words):",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/test_a_blocked_address_is_refused_under_every_spelling_of_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_term_written_apart_let_through",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if joined == joined_term:",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_invisible_character_splits_a_word",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "        elif (not char.isspace() and _is_hidden(char)) or unicodedata.category(char) == \"Mn\":\n            continue\n",
+  "new": "",
+  "tests": [
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_text_compared_in_the_case_it_was_written",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "folded = unicodedata.normalize(\"NFKC\", unicodedata.normalize(\"NFKC\", text).casefold())",
+  "new": "folded = unicodedata.normalize(\"NFKC\", text)",
+  "tests": [
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_query_with_too_many_addresses_cut_short",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if len(named) > MAX_QUERY_WORDS:",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_address_written_as_words_let_through",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if _has_run(words, wanted):",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_search_operator_kept_on_an_address",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "bare = bare[operator.end() :].strip(_QUERY_EDGE)",
+  "new": "return f\"https://{bare}\"",
+  "tests": [
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_query_s_invisible_characters_kept",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "seen = \"\".join(char for char in text if char.isspace() or not _is_hidden(char))",
+  "new": "seen = text",
+  "tests": [
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_query_split_on_spaces_alone",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "_QUERY_BREAK = re.compile(r\"[\\s\\\"'()\\[\\]{}<>,;|]+\")",
+  "new": "_QUERY_BREAK = re.compile(r\"[\\s]+\")",
+  "tests": [
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_unreadable_address_in_a_query_refuses_it",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "            if found.rule in LIST_RULES:\n                return Verdict(found.rule, found.entry, found.source, normal)",
+  "new": "            if found.refused:\n                return Verdict(found.rule, found.entry, found.source, normal)",
+  "tests": [
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_loopback_address_taken_for_public",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "        (\"127.0.0.0/8\", AddressClass.LOOPBACK),\n",
+  "new": "",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_private_address_taken_for_public",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "        (\"10.0.0.0/8\", AddressClass.PRIVATE),\n",
+  "new": "",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_shared_address_taken_for_public",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "        (\"100.64.0.0/10\", AddressClass.SHARED),\n",
+  "new": "",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_link_local_address_taken_for_public",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "        (\"169.254.0.0/16\", AddressClass.LINK_LOCAL),\n",
+  "new": "",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_metadata_address_not_named",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "        \"168.63.129.16\",\n",
+  "new": "",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "metadata_addresses_not_looked_for",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "    if parsed in _METADATA:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_mapped_address_not_unwrapped",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if address in _V6_MAPPED or address in _V6_TRANSLATED:",
+  "new": "if address in _V6_TRANSLATED:",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_translated_address_not_unwrapped",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if address in _V6_MAPPED or address in _V6_TRANSLATED:",
+  "new": "if address in _V6_MAPPED:",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_tunnelled_address_not_unwrapped",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "    if address in _V6_TUNNELLED:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_address_outside_global_unicast_taken",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "    if address not in _V6_GLOBAL:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_unreadable_address_taken_for_public",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "        except ValueError:\n            return AddressClass.UNREADABLE",
+  "new": "        except ValueError:\n            return None",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_scope_kept_on_an_address",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "parsed = ipaddress.ip_address(address.partition(\"%\")[0])",
+  "new": "parsed = ipaddress.ip_address(address)",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_value_that_is_no_address_taken_for_public",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "    else:\n        return AddressClass.UNREADABLE\n",
+  "new": "    else:\n        return None\n",
+  "tests": [
+   "tests/unit/web/test_an_address_a_name_resolved_to_is_judged_by_what_it_stands_for.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_list_with_a_second_table_read",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if set(document) != {\"version\", table}:",
+  "new": "if not {\"version\", table} <= set(document):",
+  "tests": [
+   "tests/unit/web/test_a_block_list_is_read_whole_or_not_at_all.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_entry_missing_what_its_kind_needs_read",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if given != _NEEDS[self.kind]:",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_block_list_is_read_whole_or_not_at_all.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_unknown_key_in_an_entry_read",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "    model_config = ConfigDict(frozen=True, extra=\"forbid\")\n\n    kind: EntryKind",
+  "new": "    model_config = ConfigDict(frozen=True, extra=\"ignore\")\n\n    kind: EntryKind",
+  "tests": [
+   "tests/unit/web/test_a_block_list_is_read_whole_or_not_at_all.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_empty_list_read",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "entries: tuple[BlockEntry, ...] = Field(min_length=1)",
+  "new": "entries: tuple[BlockEntry, ...] = ()",
+  "tests": [
+   "tests/unit/web/test_a_block_list_is_read_whole_or_not_at_all.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_short_term_read",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if len(text.replace(\" \", \"\")) < MIN_TERM_LENGTH:",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_block_list_is_read_whole_or_not_at_all.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_path_that_is_the_whole_host_read",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "            if text == \"/\":\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/web/test_a_block_list_is_read_whole_or_not_at_all.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_digest_over_something_other_than_the_file",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "digest=hashlib.sha256(data).hexdigest(),",
+  "new": "digest=hashlib.sha256(table.encode()).hexdigest(),",
+  "tests": [
+   "tests/unit/web/test_a_block_list_is_read_whole_or_not_at_all.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_unreadable_endpoint_left_out_in_silence",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "        if error.rule in (Rule.IP_LITERAL, Rule.LOCAL_NAME):\n            return None",
+  "new": "        return None",
+  "tests": [
+   "tests/unit/web/test_a_block_list_is_read_whole_or_not_at_all.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_failure_inside_a_judgement_let_through",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "            return Verdict(rule=Rule.INTERNAL, entry=\"the judgement itself failed\")",
+  "new": "            return Verdict()",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_query_s_parts_kept_in_the_order_written",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "return \"&\".join(sorted(parts))",
+  "new": "return \"&\".join(parts)",
+  "tests": [
+   "tests/unit/web/test_a_url_has_one_normal_form_whatever_way_it_was_written.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "the_default_port_kept_in_the_normal_form",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if port == _DEFAULT_PORTS[scheme]:",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/web/test_a_url_has_one_normal_form_whatever_way_it_was_written.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_url_longer_than_is_read_taken",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "    if len(raw) > limit:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/web/test_an_address_with_no_single_reading_is_refused_for_what_is_wrong_with_it.py",
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ }
+]

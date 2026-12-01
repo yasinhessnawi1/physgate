@@ -47,6 +47,11 @@ CARRIED: tuple[tuple[str, str, str], ...] = (
     ("https://cdn.jsdelivr.net/gh/someone/physgate@main/x.py", FORK, "operator"),
     ("https://cdn.jsdelivr.net/gh/someone/PhysGate.git", FORK, "operator"),
     ("https://sub.web.archive.org/web/2024/https://github.com/yasinhessnawi1", OWNER, "operator"),
+    ("https://fastly.jsdelivr.net/gh/yasinhessnawi1/physgate@main/a.py", OWNER, "operator"),
+    ("https://rawcdn.githack.com/yasinhessnawi1/physgate/main/a.py", OWNER, "operator"),
+    ("https://raw.githack.com/yasinhessnawi1/physgate/main/a.py", OWNER, "operator"),
+    ("https://cdn.statically.io/gh/yasinhessnawi1/physgate/main/a.py", OWNER, "operator"),
+    ("https://cdn.statically.io/gh/someone/physgate/main/a.py", FORK, "operator"),
     (
         "https://web.archive.org/web/2024/https://arxiv.org/abs/2410.19811v3",
         "prefix: arxiv.org/abs/2410.19811",
@@ -95,6 +100,8 @@ OPEN: tuple[str, ...] = (
     "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
     "https://sourcegraph.com/github.com/torvalds/linux",
     "https://deepwiki.com/",
+    "https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "https://cdn.statically.io/gh/torvalds/linux/master/README",
 )
 
 
