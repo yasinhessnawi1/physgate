@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 import functools
+import html
 import json
 import json.encoder
 import re
@@ -254,7 +255,11 @@ def canary_seen(data: bytes, live: frozenset[str]) -> str | None:
             return sorted(live)[0]
         texts.append(read)
     # Joined as the redaction joins them: a value split across lines is read whole too.
-    text = "".join(texts)
+    return _shown_in("".join(texts), live)
+
+
+def _shown_in(text: str, live: frozenset[str]) -> str | None:
+    """The first of ``live`` that a text already read shows, in any form looked for, if any."""
     squeezed = _SQUEEZE.sub("", text)
     lowered = (text.lower(), squeezed.lower())
     for canary in sorted(live):
@@ -270,15 +275,62 @@ def canary_seen(data: bytes, live: frozenset[str]) -> str | None:
     return None
 
 
+# ---------------------------------------------------------------------------
+# What the web showed a research session: a value it was shown, and a page as fetched
+# ---------------------------------------------------------------------------
+
+#: One tag of markup, as a page's text reads without it.
+_TAG = re.compile(r"<[^<>]{0,2048}>")
+
+
 def text_canary_seen(text: str, live: frozenset[str]) -> str | None:
-    """The first of ``live`` a text already read shows, in any form looked for (not built yet)."""
-    del text, live
-    return None
+    """The first of ``live`` a value already read shows (a query, a title, an answer), if any.
+
+    Read as a stream's line is read once decoded: every code point that shows nothing removed,
+    then every form :func:`canary_seen` looks for.
+    """
+    if not live:
+        return None
+    return _shown_in(unseen_removed(text), live)
+
+
+def page_texts(body: bytes) -> tuple[str, ...]:
+    """Every reading of a fetched page's body the scans look in, whatever the page is.
+
+    A page is no stream: it may be any encoding, or not text at all (a PDF datasheet, an image),
+    so it is never refused for that, and never counted as a canary for it. It is read:
+
+    * byte for byte (Latin-1), so every ASCII run stands as written whatever the encoding;
+    * with every zero byte dropped, so two- and four-byte text reads as its ASCII letters;
+    * as UTF-8 (anything else replaced), its character references and escapes undone, every code
+      point that shows nothing removed and compatibility letters folded (full width to plain);
+    * the same with every tag of markup removed first, as the page's text reads to a person.
+
+    What a page shows only once a program draws it (a script that builds the text, an image of
+    it, glyphs mapped by a font) is in none of these readings.
+    """
+    readings = [body.decode("latin-1")]
+    if b"\0" in body:
+        readings.append(body.replace(b"\0", b"").decode("latin-1"))
+    text = body.decode("utf-8", errors="replace")
+    for view in (text, _TAG.sub("", text)):
+        undone = _unescaped(html.unescape(view))
+        readings.append(unicodedata.normalize("NFKC", unseen_removed(undone)))
+    return tuple(readings)
 
 
 def page_canary_seen(body: bytes, live: frozenset[str]) -> str | None:
-    """The first of ``live`` a fetched page's body shows, in any form looked for (not built yet)."""
-    del body, live
+    """The first of ``live`` a fetched page's body shows, in any reading of :func:`page_texts`.
+
+    The same forms :func:`canary_seen` looks for in a stream, with the same limit: a hit proves
+    the page shows the marked material; no hit proves nothing.
+    """
+    if not live:
+        return None
+    for reading in page_texts(body):
+        found = _shown_in(reading, live)
+        if found is not None:
+            return found
     return None
 
 

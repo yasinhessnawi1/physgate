@@ -69,7 +69,11 @@ SHOWN = {
 }
 
 
-@pytest.mark.parametrize("form", sorted(SHOWN))
+#: A compressed stream inside a PDF is opened by the audit before the page is scanned.
+OPENED_BY_THE_AUDIT = {"in a compressed PDF stream"}
+
+
+@pytest.mark.parametrize("form", sorted(SHOWN.keys() - OPENED_BY_THE_AUDIT))
 def test_a_held_out_canary_in_a_page_is_found_in_the_form_it_takes(form: str) -> None:
     assert page_canary_seen(SHOWN[form], HELD_OUT) == CANARY
 

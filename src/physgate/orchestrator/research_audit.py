@@ -27,13 +27,34 @@ may never hold.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import hashlib
+import json
+import re
+import unicodedata
+import zlib
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal, Self
+from typing import Any, Literal, Self, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from physgate.web.blocklist import BlockPolicy
+from physgate.orchestrator.canaries import (
+    page_canary_seen,
+    page_texts,
+    text_canary_seen,
+    unseen_removed,
+)
+from physgate.orchestrator.session_files import FileRefused, read_beneath
+from physgate.web.blocklist import (
+    LIST_RULES,
+    MAX_TEXT_LENGTH,
+    BlockPolicy,
+    Rule,
+    UnreadableError,
+    Verdict,
+    address_is_refused,
+    normalise_url,
+)
 
 #: The version every line of a session's web record carries.
 RECORD_VERSION = 1
@@ -186,7 +207,11 @@ class Stop:
 
 @dataclass(frozen=True, slots=True)
 class AuditOutcome:
-    """What the audit of one research session found."""
+    """What the audit of one research session found.
+
+    ``recorded_urls`` holds, in the normal form, every address the session may cite: each result
+    a search showed it and each page the proxy fetched for it.
+    """
 
     session: str
     voids: tuple[Void, ...] = ()
@@ -205,12 +230,658 @@ class AuditOutcome:
         """Whether the session's findings may go on: nothing voids them and nothing stopped."""
         return not self.voids and not self.stops
 
+    def recorded(self, url: str) -> bool:
+        """Whether ``url`` is one the session was shown or fetched, whichever scheme it names.
+
+        A fetch asked as ``http`` is made as ``https``, so the two are the same source here.
+        """
+        try:
+            normal = normalise_url(url)
+        except UnreadableError:
+            return False
+        return any(
+            f"{scheme}://{normal.host}{normal.text.partition(normal.host)[2]}" in self.recorded_urls
+            for scheme in ("https", "http")
+        )
+
+    def summary(self) -> dict[str, object]:
+        """What is kept of the audit beside the sealed record: counts, voids and stops only."""
+        return {
+            "session": self.session,
+            "released": self.released,
+            "calls": self.calls,
+            "refused_calls": self.refused_calls,
+            "shown_results": self.shown_results,
+            "requests": self.requests,
+            "refused_requests": self.refused_requests,
+            "pages": self.pages,
+            "page_bytes": self.page_bytes,
+            "voids": [{"cause": void.cause, "detail": void.detail} for void in self.voids],
+            "stops": [{"kind": stop.kind, "where": stop.where} for stop in self.stops],
+        }
+
 
 @dataclass(frozen=True, slots=True)
 class Released:
     """A findings document as a builder receives it: between the two markers."""
 
     text: str
+
+
+# ---------------------------------------------------------------------------
+# Reading: the record's files, the stream, a stored page
+# ---------------------------------------------------------------------------
+
+#: The most bytes one record file is read as; a larger one is refused unread.
+MAX_RECORD_BYTES = 64 * 1024 * 1024
+#: The most bytes one stored body is read as; a larger one is not scanned.
+MAX_STORED_PAGE = 64 * 1024 * 1024
+#: How far one window of a long text reaches back into the window before it, so a word cut by
+#: a window's edge stands whole in the next one. Longer than any word a list may hold.
+WINDOW_OVERLAP = 1024
+#: Where a link a text shows begins and ends: an address with its scheme.
+_URL_IN_TEXT = re.compile(r"(?i)https?://[^\s\"'<>()\[\]{}`|^\\]+")
+_URL_TRAIL = ".,;:!?*'\""
+#: A compressed stream inside a PDF, as a PDF writes one.
+_PDF_STREAM = re.compile(rb"stream\r?\n(.*?)endstream", re.DOTALL)
+#: The codings a stored body is read in; any other is not scanned.
+_GZIP = frozenset({"gzip", "x-gzip"})
+_MARKER_WORDS = ("research findings begin", "research findings end")
+
+
+class _UnreadableError(Exception):
+    """Something the audit reads has no single reading; its message quotes none of it."""
+
+
+class _DuplicateKeyError(ValueError):
+    """A JSON object names one key twice: a decoder keeps only the last value."""
+
+
+def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    keys = [key for key, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise _DuplicateKeyError
+    return dict(pairs)
+
+
+def _object(raw: bytes) -> dict[str, Any]:
+    """One line as one JSON object, strict UTF-8, no key twice."""
+    try:
+        value = json.loads(raw.decode("utf-8"), object_pairs_hook=_no_duplicates)
+    except (UnicodeDecodeError, ValueError, RecursionError) as error:
+        raise _UnreadableError from error
+    if not isinstance(value, dict):
+        raise _UnreadableError
+    return value
+
+
+def _texts(content: object) -> list[str]:
+    """The text of a tool result's content: a string, or a list of text blocks."""
+    if isinstance(content, str):
+        return [content]
+    if isinstance(content, list):
+        out: list[str] = []
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "text":
+                raise _UnreadableError
+            text = block.get("text")
+            if not isinstance(text, str):
+                raise _UnreadableError
+            out.append(text)
+        return out
+    raise _UnreadableError
+
+
+def _link(item: object) -> tuple[str, str]:
+    if not isinstance(item, dict):
+        raise _UnreadableError
+    url, title = item.get("url"), item.get("title", "")
+    if not isinstance(url, str) or not isinstance(title, str):
+        raise _UnreadableError
+    return title, url
+
+
+def _structured_links(result: dict[str, Any]) -> tuple[list[tuple[str, str]], list[str]]:
+    """A search's structured result: its links, and the search's own answer text."""
+    results = result.get("results")
+    if not isinstance(results, list):
+        raise _UnreadableError
+    links: list[tuple[str, str]] = []
+    texts: list[str] = []
+    for item in results:
+        if isinstance(item, str):
+            texts.append(item)
+            continue
+        if not isinstance(item, dict) or not isinstance(item.get("content"), list):
+            raise _UnreadableError
+        links += [_link(each) for each in item["content"]]
+    return links, texts
+
+
+def _text_links(text: str) -> list[tuple[str, str]] | None:
+    """The links a search's result text lists after ``Links:``, or ``None`` if it lists none."""
+    at = text.find("Links: [")
+    if at < 0:
+        return None
+    try:
+        value, _ = json.JSONDecoder().raw_decode(text, at + len("Links: "))
+    except ValueError as error:
+        raise _UnreadableError from error
+    if not isinstance(value, list):
+        raise _UnreadableError
+    return [_link(each) for each in value]
+
+
+def _urls_in(text: str) -> list[str]:
+    """Every address with a scheme a text shows, without the punctuation that ends a sentence."""
+    return [match.group().rstrip(_URL_TRAIL) for match in _URL_IN_TEXT.finditer(text)]
+
+
+def _inflate(data: bytes, wbits: int, limit: int) -> bytes:
+    """``data`` decompressed whole (every gzip member), refused past ``limit`` bytes or cut off."""
+    out = bytearray()
+    rest = data
+    while True:
+        engine = zlib.decompressobj(wbits)
+        try:
+            out += engine.decompress(rest, limit + 1 - len(out))
+        except zlib.error as error:
+            raise _UnreadableError from error
+        if len(out) > limit or engine.unconsumed_tail:
+            raise _UnreadableError
+        if not engine.eof:
+            raise _UnreadableError
+        rest = engine.unused_data
+        if wbits != zlib.MAX_WBITS | 16 or not rest.strip(b"\0"):
+            return bytes(out)
+
+
+def _decoded(stored: bytes, coding: str | None) -> list[bytes]:
+    """A stored body as the page it is, and every compressed stream a PDF holds, decompressed.
+
+    Raises:
+        _UnreadableError: the coding is one not read, does not decode, or decodes past the bound.
+    """
+    name = (coding or "identity").strip()
+    if name == "identity":
+        if len(stored) > MAX_PAGE_TEXT:
+            raise _UnreadableError
+        body = stored
+    elif name in _GZIP:
+        body = _inflate(stored, zlib.MAX_WBITS | 16, MAX_PAGE_TEXT)
+    elif name == "deflate":
+        try:
+            body = _inflate(stored, zlib.MAX_WBITS, MAX_PAGE_TEXT)
+        except _UnreadableError:
+            body = _inflate(stored, -zlib.MAX_WBITS, MAX_PAGE_TEXT)
+    else:
+        raise _UnreadableError
+    blobs = [body]
+    budget = MAX_PAGE_TEXT
+    for match in _PDF_STREAM.finditer(body):
+        engine = zlib.decompressobj()
+        try:
+            inner = engine.decompress(match.group(1), budget + 1)
+        except zlib.error:
+            continue  # not a compressed stream: its bytes are read as they stand, in the body
+        if len(inner) > budget or engine.unconsumed_tail:
+            raise _UnreadableError
+        budget -= len(inner)
+        blobs.append(inner)
+    return blobs
+
+
+def _windows(text: str) -> list[str]:
+    """A text cut into pieces a judgement reads, each overlapping the one before it."""
+    if len(text) <= MAX_TEXT_LENGTH:
+        return [text]
+    step = MAX_TEXT_LENGTH - WINDOW_OVERLAP
+    return [text[at : at + MAX_TEXT_LENGTH] for at in range(0, len(text) - WINDOW_OVERLAP, step)]
+
+
+def _word_verdict(policy: BlockPolicy, text: str) -> Verdict | None:
+    """The first refusal any window of ``text`` gets for the words it holds, if any."""
+    for window in _windows(text):
+        verdict = policy.judge_text(window)
+        if verdict.refused:
+            return verdict
+    return None
+
+
+def _host(url: str) -> str | None:
+    try:
+        return normalise_url(url).host
+    except UnreadableError:
+        return None
+
+
+def _target_host(target: str) -> str | None:
+    """The host a tunnel's ``host:port`` or a request's URL names, even one refused for its path."""
+    authority = target.partition("://")[2] if "://" in target else target
+    return _host(f"https://{re.split(r'[/?#]', authority, maxsplit=1)[0]}/")
+
+
+def _place(url: str) -> tuple[str, str, str] | None:
+    """A URL's host, path and query in the normal form: the same page whatever its scheme."""
+    try:
+        normal = normalise_url(url)
+    except UnreadableError:
+        return None
+    return normal.host, normal.path, normal.query
+
+
+@dataclass
+class _Call:
+    """One web call as the stream shows it, with everything its result showed the session."""
+
+    tool: str
+    given: str
+    answered: bool = False
+    error: bool = False
+    links: list[tuple[str, str]] = field(default_factory=list)
+    texts: list[str] = field(default_factory=list)
+    addresses: list[str] = field(default_factory=list)
+    unreadable: bool = False
+
+
+_Model = TypeVar("_Model", CallLine, RequestLine)
+
+
+# ---------------------------------------------------------------------------
+# The audit
+# ---------------------------------------------------------------------------
+
+
+class _Audit:
+    """One audit's working state: what it found so far."""
+
+    def __init__(self, session: str, policy: BlockPolicy, held_out: frozenset[str]) -> None:
+        self.session = session
+        self.policy = policy
+        self.held_out = held_out
+        self.voids: list[Void] = []
+        self.stops: list[Stop] = []
+        self.shown = 0
+        self.pages = 0
+        self.page_bytes = 0
+        self.recorded: set[str] = set()
+
+    def void(self, cause: VoidCause, detail: str) -> None:
+        self.voids.append(Void(cause, detail))
+
+    def scan(self, where: str, text: str) -> None:
+        """A held-out canary in anything the session asked or was shown stops the research."""
+        if text_canary_seen(text, self.held_out) is not None:
+            self.stops.append(Stop("held_out_canary", where))
+
+    # -- the record ---------------------------------------------------------
+
+    def lines(self, records: Path, name: str, model: type[_Model]) -> list[_Model] | None:
+        """Every line of one record file in its form, or ``None`` (and a void) if it is not."""
+        try:
+            data = read_beneath(records, (name,), limit=MAX_RECORD_BYTES)
+        except FileRefused as refused:
+            if refused.kind == "absent":
+                return []
+            self.void("record_unreadable", f"{name} is not read: {refused.kind}")
+            return None
+        if data and not data.endswith(b"\n"):
+            self.void("record_unreadable", f"{name}: its last line is not ended")
+            return None
+        out: list[_Model] = []
+        for index, raw in enumerate(data.split(b"\n")[:-1]):
+            try:
+                _object(raw)
+                line = model.model_validate_json(raw)
+            except (_UnreadableError, ValidationError):
+                self.void("record_unreadable", f"{name} line {index + 1}: not one line of its form")
+                return None
+            if line.seq != index:
+                self.void(
+                    "record_unreadable", f"{name} line {index + 1}: a line is missing or repeated"
+                )
+                return None
+            if line.session != self.session:
+                self.void("record_unreadable", f"{name} line {index + 1}: another session's line")
+                return None
+            out.append(line)
+        return out
+
+    # -- the stream ---------------------------------------------------------
+
+    def calls_in(self, stream: bytes) -> dict[str, _Call] | None:
+        """Every web call the stream shows, by id, with its result; ``None`` if unreadable."""
+        try:
+            events = [_object(raw) for raw in stream.split(b"\n") if raw.strip()]
+            calls = self._calls(events)
+            for event in events:
+                if event.get("type") == "user":
+                    self._results(event, calls)
+        except _UnreadableError:
+            self.void("stream_unreadable", "the session's stream has a line that cannot be read")
+            return None
+        return calls
+
+    @staticmethod
+    def _calls(events: list[dict[str, Any]]) -> dict[str, _Call]:
+        calls: dict[str, _Call] = {}
+        for event in events:
+            # The full message, never the stream event's copy of a call, whose input is empty.
+            message = event.get("message")
+            if event.get("type") != "assistant" or not isinstance(message, dict):
+                continue
+            content = message.get("content")
+            for block in content if isinstance(content, list) else ():
+                if not isinstance(block, dict) or block.get("type") != "tool_use":
+                    continue
+                tool = block.get("name")
+                if tool not in (SEARCH_TOOL, FETCH_TOOL):
+                    continue
+                given = block.get("input")
+                key = "query" if tool == SEARCH_TOOL else "url"
+                value = given.get(key) if isinstance(given, dict) else None
+                call_id = block.get("id")
+                if not isinstance(call_id, str) or not isinstance(value, str):
+                    raise _UnreadableError
+                known = calls.setdefault(call_id, _Call(tool, value))
+                if (known.tool, known.given) != (tool, value):
+                    raise _UnreadableError
+        return calls
+
+    @staticmethod
+    def _results(event: dict[str, Any], calls: dict[str, _Call]) -> None:
+        message = event.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        blocks = [
+            block
+            for block in (content if isinstance(content, list) else ())
+            if isinstance(block, dict) and block.get("type") == "tool_result"
+        ]
+        # The structured result stands beside the one result it belongs to, never beside two.
+        structured = event.get("tool_use_result") if len(blocks) == 1 else None
+        for block in blocks:
+            call = calls.get(str(block.get("tool_use_id")))
+            if call is None:
+                continue
+            call.answered = True
+            call.error = call.error or block.get("is_error") is True
+            text = _texts(block.get("content"))
+            call.texts += text
+            try:
+                _Audit._read_result(call, text, structured)
+            except _UnreadableError:
+                call.unreadable = True
+
+    @staticmethod
+    def _read_result(call: _Call, text: list[str], structured: object) -> None:
+        if isinstance(structured, str):
+            call.texts.append(structured)
+            structured = None
+        elif structured is not None and not isinstance(structured, dict):
+            raise _UnreadableError
+        if call.tool == FETCH_TOOL:
+            if isinstance(structured, dict):
+                url, answer = structured.get("url"), structured.get("result")
+                if url is not None:
+                    if not isinstance(url, str):
+                        raise _UnreadableError
+                    call.addresses.append(url)
+                if isinstance(answer, str):
+                    call.texts.append(answer)
+            return
+        read = False
+        if isinstance(structured, dict):
+            links, texts = _structured_links(structured)
+            call.links += links
+            call.texts += texts
+            read = True
+        for each in text:
+            links_shown = _text_links(each)
+            if links_shown is not None:
+                call.links += links_shown
+                read = True
+        if not read and not call.error:
+            raise _UnreadableError
+
+    # -- the checks ---------------------------------------------------------
+
+    def match(self, lines: list[CallLine], calls: dict[str, _Call]) -> None:
+        """Every call the stream shows has exactly its line, and every line its call."""
+        by_id: dict[str, CallLine] = {}
+        for line in lines:
+            if line.tool_use_id in by_id:
+                self.void("unrecorded", f"call {line.tool_use_id} is recorded twice")
+            by_id.setdefault(line.tool_use_id, line)
+        for call_id, call in calls.items():
+            recorded = by_id.get(call_id)
+            if recorded is None:
+                self.void("unrecorded", f"call {call_id} the stream shows has no line")
+            elif (recorded.tool, recorded.input) != (call.tool, call.given):
+                self.void("unrecorded", f"call {call_id}'s line records another call")
+        for call_id in by_id.keys() - calls.keys():
+            self.void("unrecorded", f"a line names call {call_id}, which the stream does not show")
+
+    def judge_calls(self, lines: list[CallLine], calls: dict[str, _Call] | None) -> None:
+        """Each recorded call judged again; a refused call's result was never shown."""
+        for line in lines:
+            self.scan(f"the input of call {line.tool_use_id}", line.input)
+            judge = self.policy.judge_query if line.tool == SEARCH_TOOL else self.policy.judge_url
+            verdict = judge(line.input)
+            if line.outcome == "sent":
+                if verdict.refused:
+                    self.void(
+                        "blocked",
+                        f"call {line.tool_use_id} was sent, yet the lists refuse it "
+                        f"({verdict.rule}: {verdict.entry})",
+                    )
+                elif line.tool == FETCH_TOOL:
+                    self.recorded.add(verdict.normalised)
+                continue
+            if verdict.rule is None or verdict.rule.value != line.rule:
+                self.void(
+                    "record_disagrees",
+                    f"call {line.tool_use_id} was refused for {line.rule}; the audit reads "
+                    f"{verdict.rule or 'no refusal'}",
+                )
+            call = (calls or {}).get(line.tool_use_id)
+            if call is not None and call.answered and not call.error:
+                self.void(
+                    "blocked", f"call {line.tool_use_id} was refused, yet its result was shown"
+                )
+
+    def judge_shown(self, calls: dict[str, _Call], refused: set[str]) -> None:
+        """Everything a sent call's result showed the session, judged with the lists."""
+        for call_id, call in calls.items():
+            self.scan(f"the input of call {call_id}", call.given)
+            for title, url in call.links:
+                self.scan(f"a result of call {call_id}", f"{title} {url}")
+            for text in call.texts:
+                self.scan(f"the result of call {call_id}", text)
+            for url in call.addresses:
+                self.scan(f"the result of call {call_id}", url)
+            if call_id in refused:
+                continue  # the hook's own words; nothing from the web
+            if call.unreadable:
+                self.void("results_unreadable", f"the result of call {call_id} cannot be read")
+            for title, url in dict.fromkeys(call.links):
+                self.shown += 1
+                verdict = self.policy.judge_url(url)
+                if verdict.refused:
+                    self.void(
+                        "blocked",
+                        f"call {call_id} showed a result the lists refuse "
+                        f"({verdict.rule}: {verdict.entry})",
+                    )
+                else:
+                    self.recorded.add(verdict.normalised)
+                titled = self.policy.judge_text(title)
+                if titled.refused:
+                    self.void(
+                        "blocked",
+                        f"call {call_id} showed a title the lists refuse ({titled.rule})",
+                    )
+            for url in call.addresses:
+                verdict = self.policy.judge_url(url)
+                if verdict.refused:
+                    self.void("blocked", f"call {call_id} fetched an address the lists refuse")
+            if call.error:
+                continue  # a refusal's or a failure's own words
+            for text in call.texts:
+                self.judge_text_shown(call_id, text)
+
+    def judge_text_shown(self, call_id: str, text: str) -> None:
+        for url in _urls_in(text):
+            verdict = self.policy.judge_url(url)
+            if verdict.rule in LIST_RULES:
+                self.void(
+                    "blocked",
+                    f"call {call_id}'s result names an address the lists refuse "
+                    f"({verdict.rule}: {verdict.entry})",
+                )
+        found = _word_verdict(self.policy, text)
+        if found is not None:
+            self.void(
+                "blocked", f"call {call_id}'s result holds what the lists refuse ({found.rule})"
+            )
+
+    def judge_requests(
+        self,
+        requests: list[RequestLine],
+        lines: list[CallLine],
+        calls: dict[str, _Call] | None,
+    ) -> None:
+        """Each tunnel and request judged again, and each explained by a sent fetch."""
+        sent = [line for line in lines if line.tool == FETCH_TOOL and line.outcome == "sent"]
+        explained = {host for host in (_host(line.input) for line in sent) if host is not None}
+        for line in requests:
+            where = f"{line.kind} {line.seq}"
+            self.scan(f"the target of {where}", line.target)
+            if line.location is not None:
+                self.scan(f"the redirect of {where}", line.location)
+            if line.kind == "connect":
+                verdict = self.policy.judge_authority(line.target)
+            else:
+                verdict = self.policy.judge_url(line.target)
+            host = _target_host(line.target)
+            if line.outcome == "refused":
+                self._judge_refusal(line, verdict, where)
+            else:
+                if verdict.refused:
+                    self.void(
+                        "blocked",
+                        f"{where} went out, yet the lists refuse it "
+                        f"({verdict.rule}: {verdict.entry})",
+                    )
+                if line.address is not None and address_is_refused(line.address):
+                    self.void("blocked", f"{where} was connected to an address never connected to")
+                if line.kind == "request" and line.outcome == "sent" and not verdict.refused:
+                    self.recorded.add(verdict.normalised)
+            if host is None or host not in explained:
+                self.void("unexplained_request", f"no sent fetch of the session explains {where}")
+        self._every_page_has_its_request(requests, sent, calls)
+
+    def _judge_refusal(self, line: RequestLine, verdict: Verdict, where: str) -> None:
+        if line.rule == ADDRESS_RULE:
+            agrees = (
+                not verdict.refused
+                and line.address is not None
+                and address_is_refused(line.address)
+            )
+        else:
+            agrees = verdict.rule is not None and verdict.rule.value == line.rule
+        if not agrees:
+            self.void(
+                "record_disagrees",
+                f"{where} was refused for {line.rule}; "
+                f"the audit reads {verdict.rule or 'no refusal'}",
+            )
+
+    def _every_page_has_its_request(
+        self,
+        requests: list[RequestLine],
+        sent: list[CallLine],
+        calls: dict[str, _Call] | None,
+    ) -> None:
+        if calls is None:
+            return
+        fetched = {
+            _place(line.target)
+            for line in requests
+            if line.kind == "request" and line.outcome == "sent"
+        }
+        for line in sent:
+            call = calls.get(line.tool_use_id)
+            if call is None or not call.answered or call.error:
+                continue
+            if _place(line.input) not in fetched:
+                self.void(
+                    "unrecorded",
+                    f"call {line.tool_use_id} showed a page the proxy has no request for",
+                )
+
+    def judge_pages(self, records: Path, requests: list[RequestLine]) -> None:
+        """Every stored body read, re-hashed, decoded and scanned."""
+        done: set[tuple[str, str | None]] = set()
+        for line in requests:
+            if line.body_sha256 is None or line.body_bytes is None:
+                continue
+            where = f"the page of request {line.seq}"
+            try:
+                stored = read_beneath(records, (PAGES_DIR, line.body_sha256), limit=MAX_STORED_PAGE)
+            except FileRefused as refused:
+                cause: VoidCause = (
+                    "page_unscannable" if refused.kind == "too_large" else "page_missing"
+                )
+                self.void(cause, f"{where} is not read: {refused.kind}")
+                continue
+            if hashlib.sha256(stored).hexdigest() != line.body_sha256:
+                self.void("page_missing", f"{where} does not hash to its name")
+                continue
+            if len(stored) != line.body_bytes:
+                self.void("page_missing", f"{where} is not the length its line records")
+                continue
+            if (line.body_sha256, line.content_encoding) in done:
+                continue
+            done.add((line.body_sha256, line.content_encoding))
+            self.pages += 1
+            self.page_bytes += len(stored)
+            self._scan_page(where, stored, line.content_encoding)
+
+    def _scan_page(self, where: str, stored: bytes, coding: str | None) -> None:
+        try:
+            blobs = _decoded(stored, coding)
+        except _UnreadableError:
+            self.void("page_unscannable", f"{where} cannot be decoded within the bound")
+            return
+        for blob in blobs:
+            if page_canary_seen(blob, self.held_out) is not None:
+                self.stops.append(Stop("held_out_canary", where))
+                return
+        for blob in blobs:
+            for text in page_texts(blob):
+                found = _word_verdict(self.policy, text)
+                if found is None:
+                    continue
+                if found.rule is Rule.TERM:
+                    self.stops.append(Stop("evaluation_word", where))
+                else:
+                    self.void("page_unscannable", f"{where}: its words could not be judged")
+                return
+
+    def outcome(self, call_lines: list[CallLine], requests: list[RequestLine]) -> AuditOutcome:
+        return AuditOutcome(
+            session=self.session,
+            voids=tuple(self.voids),
+            stops=tuple(dict.fromkeys(self.stops)),
+            calls=len(call_lines),
+            refused_calls=sum(1 for line in call_lines if line.outcome == "refused"),
+            shown_results=self.shown,
+            requests=len(requests),
+            refused_requests=sum(1 for line in requests if line.outcome == "refused"),
+            pages=self.pages,
+            page_bytes=self.page_bytes,
+            recorded_urls=frozenset(self.recorded),
+        )
 
 
 def audit_session(
@@ -221,14 +892,82 @@ def audit_session(
     policy: BlockPolicy,
     held_out: frozenset[str],
 ) -> AuditOutcome:
-    """The audit of one research session's web record against its stream (not built yet)."""
-    del stream, records, policy, held_out
-    return AuditOutcome(session=session)
+    """The audit of one research session's web record, read beside the session's own stream.
+
+    ``records`` is the directory that holds :data:`CALLS_FILE`, :data:`REQUESTS_FILE` and
+    :data:`PAGES_DIR`; a file that is absent is an empty record. ``policy`` holds the run's block
+    lists, ``held_out`` the held-out tier's live canaries. Total: anything that goes wrong inside
+    is a void, never an exception, so nothing is released on a failed audit.
+    """
+    audit = _Audit(session, policy, held_out)
+    try:
+        call_lines = audit.lines(records, CALLS_FILE, CallLine)
+        requests = audit.lines(records, REQUESTS_FILE, RequestLine)
+        calls = audit.calls_in(stream)
+        if calls is not None and call_lines is not None:
+            audit.match(call_lines, calls)
+        refused = {line.tool_use_id for line in call_lines or () if line.outcome == "refused"}
+        if calls is not None:
+            audit.judge_shown(calls, refused)
+        if call_lines is not None:
+            audit.judge_calls(call_lines, calls)
+            if requests is not None:
+                audit.judge_requests(requests, call_lines, calls)
+        if requests is not None:
+            audit.judge_pages(records, requests)
+        return audit.outcome(call_lines or [], requests or [])
+    except Exception:  # noqa: BLE001 - whatever fails inside the audit refuses the findings
+        return AuditOutcome(
+            session=session,
+            voids=(Void("audit_failed", "the audit itself failed; nothing it read is released"),),
+            stops=tuple(audit.stops),
+        )
+
+
+# ---------------------------------------------------------------------------
+# The findings' release
+# ---------------------------------------------------------------------------
+
+
+def _holds_marker(text: str) -> bool:
+    """Whether a reader could take anything in ``text`` for a marker or a marker's brackets."""
+    folded = unicodedata.normalize("NFKC", unseen_removed(text)).casefold()
+    if "<<<" in folded or ">>>" in folded:
+        return True
+    words = " ".join(re.findall(r"[^\W_]+", folded))
+    return any(marker in words for marker in _MARKER_WORDS)
 
 
 def release_findings(
     document: bytes, *, policy: BlockPolicy, held_out: frozenset[str]
 ) -> Released | Void | Stop:
-    """A findings document between the markers, or why it is not released (not built yet)."""
-    del policy, held_out
-    return Released(f"{FINDINGS_BEGIN}\n{document.decode(errors='replace')}\n{FINDINGS_END}\n")
+    """A findings document set between :data:`FINDINGS_BEGIN` and :data:`FINDINGS_END`.
+
+    Scanned before release, in this order: a held-out canary stops the research phase; a marker
+    (in any spelling a reader would take for one), a character a reader does not see, bytes that
+    are not UTF-8, an address on the lists or a word the lists hold refuses the document.
+    """
+    try:
+        text = document.decode("utf-8")
+    except UnicodeDecodeError:
+        return Void("findings_unreadable", "the findings document is not UTF-8")
+    try:
+        if text_canary_seen(text, held_out) is not None:
+            return Stop("held_out_canary", "the findings document")
+        if _holds_marker(text):
+            return Void("findings_hold_a_marker", "the findings document holds a marker's text")
+        plain = text.replace("\n", "").replace("\t", "")
+        if unseen_removed(plain) != plain:
+            return Void("findings_unreadable", "the findings document holds a hidden character")
+        for url in _urls_in(text):
+            verdict = policy.judge_url(url)
+            if verdict.rule in LIST_RULES:
+                return Void(
+                    "blocked", f"the findings cite an address the lists refuse ({verdict.rule})"
+                )
+        found = _word_verdict(policy, text)
+        if found is not None:
+            return Void("blocked", f"the findings hold what the lists refuse ({found.rule})")
+    except Exception:  # noqa: BLE001 - whatever fails inside the scan refuses the document
+        return Void("audit_failed", "the findings document could not be scanned")
+    return Released(f"{FINDINGS_BEGIN}\n{text}\n{FINDINGS_END}\n")
