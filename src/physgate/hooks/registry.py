@@ -22,6 +22,7 @@ from physgate.hooks import (
     token_ceiling,
     tools,
     verdict_shape,
+    web,
 )
 
 if TYPE_CHECKING:
@@ -44,5 +45,7 @@ REGISTRY: Mapping[str, HookSpec] = {
         verdict_shape.HOOK,
         os_abort.HOOK,
         survivors.HOOK,
+        # Wired for a researcher's session alone (``settings.PROFILE_HOOKS``).
+        web.HOOK,
     )
 }
