@@ -471,12 +471,15 @@ def test_an_entry_the_round_stopped_on_for_a_cause_is_never_run_again_in_its_rou
     assert "differs from the harness run" in str(stopped)
     assert stopped.context["refused_because"] == "pair_differs"
     assert stopped.context["session_started"] == "true"
-    assert _ledger(out)[-1] == {
+    (stop,) = [line for line in _ledger(out) if line["kind"] == "stopped"]
+    assert stop == {
         "kind": "stopped",
         "index": 0,
         "session": 1,
         "because": "pair",
         "fields": ["answered_by"],
+        # Named from a record that was read: what its once more is given on.
+        "read": "record",
     }
     again = StandInArm()
     refused = _refused(store, runs, out, again, at=BEFORE, resume=True)

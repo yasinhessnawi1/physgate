@@ -702,8 +702,8 @@
  {
   "name": "an_arm_error_after_a_session_that_showed_none_is_a_canary_s_stop",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if seen is not True:\n        return None\n",
-  "new": "    if False:\n        return None\n",
+  "old": "    if read is not None:\n        return None, read\n    _name_the_canary(trial, held, session)\n",
+  "new": "    if False:\n        return None, read\n    _name_the_canary(trial, held, session)\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
@@ -737,21 +737,22 @@
  {
   "name": "an_arm_error_after_a_stream_that_cannot_be_read_is_a_canary_s_stop",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    except Exception:  # noqa: BLE001 - a stream that cannot be read leaves the error as it is\n        return None\n",
-  "new": "    except Exception:  # noqa: BLE001 - a stream that cannot be read leaves the error as it is\n        seen = True\n",
+  "old": "    except Exception as exc:  # noqa: BLE001 - whatever kept it from being read, it was not read\n",
+  "new": "    except Exception as exc:  # noqa: BLE001 - whatever kept it from being read, it was not read\n        return None\n",
   "tests": [
-   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
-   "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"
+   "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
   "data": [
    "tests/unit/evaluation/baseline/baseline_fixtures.py",
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
    "tests/unit/evaluation/harness_round/round_rig.py",
+   "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
    "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
    "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
    "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
    "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+   "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py",
    "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
    "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
    "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
@@ -767,13 +768,17 @@
   ],
   "paths": [
    "knowledge"
+  ],
+  "args": [
+   "-k",
+   "cannot_be_read"
   ]
  },
  {
   "name": "an_error_after_the_canary_s_stop_was_named_is_an_error",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if any(line.get(\"because\") == \"held_out_seen\" for line in ledger.stops(index)):\n        return session\n",
-  "new": "    if False:\n        return session\n",
+  "old": "    if any(line.get(\"because\") == \"held_out_seen\" for line in ledger.stops(index)):\n        return session, None\n",
+  "new": "    if False:\n        return session, None\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_stops_on_a_canary_in_any_session_s_stream_and_marks_the_version.py"

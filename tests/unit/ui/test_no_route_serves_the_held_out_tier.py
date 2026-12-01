@@ -24,6 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from ui_design_files_rig import plant_swept
 from ui_drawings_rig import PART as DRAWN_PART
 from ui_drawings_rig import plant_drawing
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
@@ -108,6 +109,8 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> World:
     )
     # A real drawing in the run's drawings folder, so the drawings routes have a record too.
     plant_drawing(runs / RUN)
+    # Real design files in the run's merged modules, so the design-files routes read records.
+    plant_swept(runs / RUN)
     return World(
         runs=runs,
         roots=roots,

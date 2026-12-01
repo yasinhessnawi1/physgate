@@ -1,0 +1,22 @@
+Mutants of ui_design_files_mutants.json judged equivalent and removed from it.
+
+A mutant stays in the list only if some row can tell it from the source. The entry below
+changes no behaviour a run can reach on a volume that tells letter case apart, which is where the
+list is run; it says why, from the code, and where a row does tell it. A change to the source
+named here means the argument is to be read again.
+
+a_name_is_taken_as_spelt_not_as_listed
+  file: src/physgate/ui/design_files.py, `_Module.held`, the walk from the run's directory
+  old:  `            if name not in listed:\n                return None\n            built = built / name\n            if listed[name]:`
+  new:  `            built = built / name\n            if not os.path.lexists(built):\n                return None\n            if os.path.islink(built):`
+  The source takes each name on the way to a file from its folder's own listing and goes on only
+  when the listing holds exactly that spelling. The change asks the filesystem whether the path
+  as spelt exists instead. On a volume that tells letter case apart the two answer alike: a path
+  spelt `exports` exists exactly when its folder lists the name `exports`, and a link is a link
+  either way, so every row reads the same answer. They differ only on a volume that folds case,
+  where a folder named `Exports` answers to the spelling `exports` while the listing holds only
+  `Exports`. There the row "a folder that only looks like exports by letter case is never read"
+  tells them apart: with the change, the files of `Exports` are read and shown, and the row
+  fails. So the guard is held by a row on a case-folding volume (the default on macOS) and by no
+  row on Linux. It would stop being equivalent everywhere if a row made the listing and the
+  filesystem disagree by other means, for example by planting a listing through a test seam.

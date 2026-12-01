@@ -21,6 +21,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from ui_design_files_rig import plant_swept
 from ui_drawings_rig import PART as DRAWN_PART
 from ui_drawings_rig import plant_drawing
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
@@ -129,6 +130,8 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     escalated_run(base)
     # A real drawing in the first run's drawings folder, so the drawings routes read a record.
     plant_drawing(root / RUNS[0])
+    # Real design files in the first run's merged modules, so the design-files routes read them.
+    plant_swept(root / RUNS[0])
     _replanned_run(base / "replanned", root / REPLANNED)
     held = base / "held"
     held.mkdir()

@@ -1,0 +1,93 @@
+{
+  "exports": [
+    {
+      "file": "exports/sensor_bracket.step",
+      "sha256": "3365faf179df593d3886d7f6c05c9b05573ecfbcea7afe7e82223289f2bbd14b",
+      "size": {
+        "unit": "byte",
+        "value": 30034
+      }
+    },
+    {
+      "file": "exports/sensor_bracket.stl",
+      "sha256": "f78dd2b22448006c5f098ce68d4c5ad12f803b0c9510222de9e4242d4c15687c",
+      "size": {
+        "unit": "byte",
+        "value": 102284
+      }
+    }
+  ],
+  "geometry_hash": "sha256:0eef3b71f9e223b4b85a7d9cca43f192d4bd45e5a8c91b8adddac203d8feb636",
+  "inputs": {
+    "density": {
+      "source": "6061-T6 aluminium taken at 2.70 g/cm**3, the figure the specification gives",
+      "unit": "kg/m**3",
+      "value": 2700.0
+    }
+  },
+  "kind": "geometry",
+  "libraries": {
+    "build123d": "0.13.0",
+    "cadquery-ocp-novtk": "8.0.1.1.0"
+  },
+  "part": "sensor_bracket",
+  "schema": 1,
+  "values": {
+    "bounding_box": {
+      "high_corner": {
+        "unit": "m",
+        "value": [
+          0.023,
+          0.011,
+          0.00075
+        ]
+      },
+      "low_corner": {
+        "unit": "m",
+        "value": [
+          -0.023,
+          -0.011,
+          -0.00075
+        ]
+      }
+    },
+    "centre_of_mass": {
+      "unit": "m",
+      "value": [
+        -2.6901734088674473e-05,
+        4.9537967997522556e-05,
+        2.4353970446852387e-21
+      ]
+    },
+    "inertia": {
+      "about": "the centre of mass",
+      "axes": "parallel to the x, y and z the shape was built in",
+      "unit": "kg*m**2",
+      "value": [
+        [
+          1.612630636674276e-07,
+          -6.407835363169549e-10,
+          6.066733402979863e-27
+        ],
+        [
+          -6.407835363169549e-10,
+          6.932238923186653e-07,
+          7.757753419342215e-26
+        ],
+        [
+          6.066733402979863e-27,
+          7.757753419342215e-26,
+          8.53010433279079e-07
+        ]
+      ]
+    },
+    "mass": {
+      "unit": "kg",
+      "value": 0.003937393885370021
+    },
+    "volume": {
+      "unit": "m**3",
+      "value": 1.4582940316185263e-06
+    }
+  }
+}

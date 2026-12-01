@@ -13,9 +13,11 @@ network with none requested, for the Settings view's tests (see ``SETTINGS_RUNS`
 present, so the request is enforced, and the layer absent, so it is not. The runs whose control
 sessions record simulations come after them (see ``ui_series_rig``), for the Simulation screen,
 and two runs of the scripted run on the reference brief held for their parts (see
-``ui_parts_rig``), for the parts decision's tests. Last, seven of those runs get a ``drawings``
-folder holding a real drawing, one case each (see ``ui_drawings_rig.drawing_runs``), for the
-Drawings screen.
+``ui_parts_rig``), for the parts decision's tests. Three of the first runs then get the design
+files of a mechanical and an electrical module in their merged work, one case each (see
+``ui_design_files_rig.design_file_runs``), for the Design files screen. Last, seven of the runs
+get a ``drawings`` folder holding a real drawing, one case each (see
+``ui_drawings_rig.drawing_runs``), for the Drawings screen.
 Beside the runs, never inside them, ``live/runs`` holds one run still going whose log ends in a
 line the writer has only half written, the rest of that line kept in ``live/rest-of-line``: the
 browser test that follows a running log starts a server of its own over that root and finishes
@@ -42,6 +44,7 @@ import sys
 from pathlib import Path
 
 from stand_in_roles import register
+from ui_design_files_rig import design_file_runs
 from ui_drawings_rig import drawing_runs
 from ui_evidence_rig import evidence_runs
 from ui_library_rig import build_library
@@ -180,6 +183,7 @@ def main(argv: list[str]) -> int:
     settings_runs(out, runs)
     series_runs(out, runs)
     parts_runs(out, runs)
+    design_file_runs(runs)
     drawing_runs(runs)
     evidence_runs(out / "evidence")
     live_run(out, runs)
