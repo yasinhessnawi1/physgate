@@ -1160,5 +1160,19 @@
    "tests/unit/web/evaluation_block_list.fixture.toml",
    "src/physgate/web/operator_block_list.toml"
   ]
+ },
+ {
+  "name": "the_owner_and_the_project_named_together_let_through",
+  "file": "src/physgate/web/blocklist.py",
+  "old": "if _has_run(words, _words(row.host)) or any(owner in text for owner in self._owners):",
+  "new": "if _has_run(words, _words(row.host)):",
+  "tests": [
+   "tests/unit/web/test_a_search_or_a_title_that_holds_a_blocked_term_is_refused.py",
+   "tests/unit/web/web_block_rows.py"
+  ],
+  "data": [
+   "tests/unit/web/evaluation_block_list.fixture.toml",
+   "src/physgate/web/operator_block_list.toml"
+  ]
  }
 ]

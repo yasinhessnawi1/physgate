@@ -914,6 +914,10 @@ class BlockPolicy:
             for row in prefixes
         ]
         self._written = tuple(written)
+        #: The last segment of each listed path, as a search writes it: an owner, a paper's number.
+        #: A query that holds one of these and a listed repository name names that repository.
+        owners = {" ".join(_words(row.value.rpartition("/")[2])) for row in prefixes}
+        self._owners = tuple(sorted(owner for owner in owners if len(owner) >= MIN_TERM_LENGTH))
         self._hosts = tuple(hosts)
         self._prefixes = tuple(prefixes)
         self._names = tuple(names)
@@ -1071,8 +1075,11 @@ class BlockPolicy:
         for wanted, verdict in self._written:
             if _has_run(words, wanted):
                 return verdict
+        text = " ".join(words)
         for row in self._names:
-            if row.value in words and _has_run(words, _words(row.host)):
+            if row.value not in text:
+                continue
+            if _has_run(words, _words(row.host)) or any(owner in text for owner in self._owners):
                 return Verdict(Rule.NAME, f"{row.host} {row.value}", row.source)
         return None
 
