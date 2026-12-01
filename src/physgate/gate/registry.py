@@ -28,6 +28,7 @@ from physgate.gate import (
     check_power,
     check_propagation,
     check_thermal,
+    check_timing,
     check_units,
 )
 from physgate.gate.context import CheckContext
@@ -38,13 +39,16 @@ OnFailure = Literal["block", "warn"]
 
 #: ARCH-080's "runs at" and "on failure" columns: units and magnitude per subtask;
 #: equilibrium, power, conservation and thermal per module; power, thermal and
-#: propagation per run (the system); the closed-form laws per module and per run.
+#: propagation per run (the system); the closed-form laws and the firmware timing budget per
+#: module and per run.
 #: Thermal warns at module and blocks at integration. Propagation runs only there:
 #: what changed together is known only once the attempts have been applied, and a
 #: change's cross-domain targets are other roles' nodes, which no single attempt can
 #: rewrite. A law blocks where this table says the laws check blocks and only once the
 #: law is out of probation: the runner reads that half from the law table, so a law
-#: cannot soften its own consequence either.
+#: cannot soften its own consequence either. The timing budget warns at both of its scopes
+#: until a person moves it to block (ARCH-085, proposed): it compares declared numbers, and its
+#: false positives on real designs have not been audited.
 ARCH_080: Mapping[CheckName, Mapping[Scope, OnFailure]] = MappingProxyType(
     {
         "units": MappingProxyType({"subtask": "block"}),
@@ -55,6 +59,7 @@ ARCH_080: Mapping[CheckName, Mapping[Scope, OnFailure]] = MappingProxyType(
         "thermal": MappingProxyType({"module": "warn", "system": "block"}),
         "propagation": MappingProxyType({"system": "block"}),
         "laws": MappingProxyType({"module": "block", "system": "block"}),
+        "timing": MappingProxyType({"module": "warn", "system": "warn"}),
     }
 )
 
@@ -108,4 +113,5 @@ REGISTRY: tuple[RegisteredCheck, ...] = (
     RegisteredCheck(name="thermal", run=check_thermal.run),
     RegisteredCheck(name="propagation", run=check_propagation.run),
     RegisteredCheck(name="laws", run=check_laws.run),
+    RegisteredCheck(name="timing", run=check_timing.run),
 )

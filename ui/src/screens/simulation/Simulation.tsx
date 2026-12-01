@@ -8,7 +8,9 @@
  * and what the gate's own records say about those quantities. A slot for 3D and multi-domain
  * tool views is registered and empty.
  *
- * Nothing here is a what-if, and nothing writes.
+ * A what-if is shown only in its own labelled section below the records, for a run with an
+ * exported design beside it: never in the rail and never among the records, and a run with no
+ * export shows none at all. Nothing writes.
  */
 import "./simulation.css";
 
@@ -39,6 +41,7 @@ import { chooseView, groupsOf } from "./model";
 import { Rail } from "./Rail";
 import { RecordView } from "./RecordView";
 import { TOOL_VIEWS, type ToolViewDef } from "./toolViews";
+import { WhatIfSection } from "./whatif/WhatIfSection";
 
 const AREA = "simulation";
 const SLUG = "series";
@@ -349,6 +352,7 @@ export function SimulationScreen({
       {switcher}
       {lede}
       {body}
+      {config?.ok === true && <WhatIfSection key={base} base={base} runId={config.value.runId} />}
     </div>
   );
 }

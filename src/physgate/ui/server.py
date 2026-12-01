@@ -199,6 +199,11 @@ class Handler(BaseHTTPRequestHandler):
                 served.add(route.method)
                 continue
             if route.kind == "read":
+                if route.own_page_only and not self._from_own_page():
+                    self._send(
+                        error_response(403, "this is asked for only from this server's own page")
+                    )
+                    return
                 self._send(self._run(route, params))
                 return
             refused = self._refuse_action()
@@ -239,6 +244,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def _own_origins(self) -> frozenset[str]:
         return frozenset(f"http://{host}" for host in self.hosts)
+
+    def _from_own_page(self) -> bool:
+        """Whether a read that computes may be answered: not asked for by another site's page.
+
+        A browser states where a request was made from (``Sec-Fetch-Site``). A page of this
+        server says ``same-origin``; another site's page (an image or a script tag naming the
+        route) says ``cross-site`` or ``same-site``, and an address typed or followed says
+        ``none``: each of those is refused. An ``Origin``, when sent, was already held to this
+        server's own. A client that states neither is no browser's page and is answered: any
+        local process can ask for any read.
+        """
+        sites = self.headers.get_all("Sec-Fetch-Site") or []
+        return not sites or sites == ["same-origin"]
 
     def _refuse_action(self) -> tuple[int, str] | None:
         """Why an action request is refused before its body is read, or ``None``."""

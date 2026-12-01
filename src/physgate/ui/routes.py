@@ -48,6 +48,9 @@ from physgate.ui.guard import RouteKind, require_registered
 from physgate.ui.paths import Allowlist
 from physgate.ui.views import ViewRegister
 
+_NUMBER = r"[+-]?(?:[0-9]{1,18}(?:\.[0-9]{0,18})?|\.[0-9]{1,18})(?:[eE][+-]?[0-9]{1,3})?"
+_ONE_CHANGE = rf"[a-z][a-z0-9_]{{0,63}}={_NUMBER}"
+
 #: The patterns a path parameter may take. Each excludes a separator, a NUL and a
 #: leading dot, so no parameter can name a parent directory or a hidden file.
 PARAMETERS: Mapping[str, re.Pattern[str]] = {
@@ -82,6 +85,9 @@ PARAMETERS: Mapping[str, re.Pattern[str]] = {
     # A part whose drawing a run holds, by the drawing record's own rule for a part's name (its
     # pattern, not a copy): lowercase, digits, ``_`` and ``-``, so never a separator or a dot.
     "part": re.compile(get_args(PartName)[1].pattern),
+    # The changes of one what-if: one to eight ``name=value`` by commas, each a parameter's name
+    # and a decimal number. No separator, no unit and nothing that is not a name or a number.
+    "what_if_changes": re.compile(rf"^{_ONE_CHANGE}(?:,{_ONE_CHANGE}){{0,7}}$"),
 }
 
 #: The run's configuration file, whose presence makes a directory a run directory.
@@ -159,6 +165,9 @@ class Route:
     pattern: str
     kind: RouteKind
     handler: Handler
+    #: A read that computes: answered only to this server's own page. A browser says where a
+    #: request comes from, and one that says another site, or no page at all, is refused.
+    own_page_only: bool = False
     segments: tuple[tuple[str, str | None], ...] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:

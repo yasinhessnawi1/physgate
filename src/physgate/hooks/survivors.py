@@ -23,8 +23,16 @@ gets the first and the last 5 000 characters with ``... [N characters truncated]
 between them, and no path. Up to 30 000 characters of output, that last part is the
 output's real end, and the reaper's lines are judged there. Beyond it, Claude Code had
 already kept only the first 30 000, so kept and cut together come to that cap (measured
-21.10.2026 at 20 000 to 60 000 characters): the real end is lost, and a missing ``done`` is
-logged as ``reaper_unverified``, which the orchestrator records as an incident.
+21.10.2026 at 20 000 to 60 000 characters): the real end is lost, and a missing ``done``
+cannot be told from a reaper that did not finish. The command is refused for it, with words
+of its own (``CUT_OFF``): its output was too long to check, so the session is asked for
+shorter output. A refusal halts nothing, as the refusal of a ``done`` that is surely
+missing halts nothing.
+
+A saved output whose end cannot be read (its path lies outside every protected root, or
+opening it fails) is another matter: what the hook was given cannot be trusted to be
+Claude Code's. A missing ``done`` there is logged as ``reaper_unverified``, which the
+orchestrator records as an incident and halts the run on, and that wins when both hold.
 
 The lines are the reaper's word, read from output the command shares: a command can print
 them. A printed refusal is the command's own; a printed ``done`` before the command kills its
@@ -64,7 +72,7 @@ LINE = re.compile(
 
 #: The decision a timed-out or interrupted command's reaping is logged under.
 REAPED = "reaped"
-#: The decision a missing ``done`` line is logged under when the output's end was cut off.
+#: The decision a missing ``done`` line is logged under when a saved output's end was unread.
 UNVERIFIED = "reaper_unverified"
 #: Claude Code's mark where it cut the middle out of a failed command's output.
 TRUNCATED = re.compile(r"\n\.\.\. \[([0-9]{1,12}) characters truncated\] \.\.\.\n")
@@ -86,6 +94,14 @@ NOT_FINISHED = (
     "The OS layer's survivor reaper did not finish for this command (it gave no 'done' "
     "line: it was killed, or ended with the command), so what the command started may still "
     "run. Nothing a command starts may outlive it, and its reaper may not be stopped."
+)
+CUT_OFF = (
+    "This command failed, and its output was longer than Claude Code keeps (30 000 "
+    "characters), so the end of it was cut off before it could be read: the OS layer's "
+    "survivor reaper says its last line there, and without it nobody can check that nothing "
+    "the command started still runs. Nothing a command starts may outlive it. Keep a "
+    "command's output short: read a file with the Read tool, or a part of it with head or "
+    "tail, and list or print one thing at a time."
 )
 
 
@@ -115,17 +131,21 @@ def _persisted_end(path: object, config: ConfigView) -> str | None:
         os.close(fd)
 
 
-def _told(hook_input: InputView, config: ConfigView) -> tuple[str, bool]:
-    """What the command printed, as far as it reached this hook, and whether its end is cut."""
+def _told(hook_input: InputView, config: ConfigView) -> tuple[str, bool, bool]:
+    """What the command printed, as far as it reached this hook, and why its end is missing.
+
+    The two flags: the end was cut off at Claude Code's cap (a failure's output), and a saved
+    output's end could not be read.
+    """
     response = hook_input.tool_response
     parts: list[str] = []
-    cut = False
+    truncated = unread = False
     if isinstance(response, dict):
         parts += [str(response.get(key) or "") for key in ("stdout", "stderr")]
         persisted = response.get("persistedOutputPath")
         if persisted:
             end = _persisted_end(persisted, config)
-            cut = end is None
+            unread = end is None
             parts.append(end or "")
     error = hook_input.error or ""
     marks = list(TRUNCATED.finditer(error))
@@ -134,10 +154,10 @@ def _told(hook_input: InputView, config: ConfigView) -> tuple[str, bool]:
         # output's real end unless the output had reached Claude Code's cap before the cut.
         last = marks[-1]
         whole = last.start() + int(last.group(1)) + len(error) - last.end()
-        cut = cut or whole >= KEPT_CAP
+        truncated = whole >= KEPT_CAP
         error = error[last.end() :]
     parts.append(error)
-    return "\n".join(parts), cut
+    return "\n".join(parts), truncated, unread
 
 
 def _log(hook_input: InputView, config: ConfigView, decision: str, what: str) -> None:
@@ -163,7 +183,7 @@ def after_shell(hook_input: InputView, config: ConfigView) -> Decision:
     """After a shell command: refuse it if the reaper said it left something running."""
     if hook_input.tool_name != "Bash":
         return ALLOW
-    told, cut = _told(hook_input, config)
+    told, truncated, unread = _told(hook_input, config)
     said = list(LINE.finditer(told))
     left = sum(int(m.group("count")) for m in said if m.group("count"))
     others = [
@@ -179,9 +199,12 @@ def after_shell(hook_input: InputView, config: ConfigView) -> Decision:
         if m.group("when"):
             _log(hook_input, config, REAPED, m.group("what"))
     if config.survivor_reaper and not any(m.group("done") for m in said):
-        if cut:
-            _log(hook_input, config, UNVERIFIED, "the output's end was cut off before the hook")
+        # An unread saved end is logged for the orchestrator, before a cut-off one is refused.
+        if unread:
+            _log(hook_input, config, UNVERIFIED, "the saved output's end could not be read")
             return ALLOW
+        if truncated:
+            return refuse(CUT_OFF)
         return refuse(NOT_FINISHED)
     return ALLOW
 

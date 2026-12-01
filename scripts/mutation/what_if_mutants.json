@@ -13,7 +13,9 @@
    "tests/unit/whatif/test_the_what_if_package_asks_no_model_starts_no_process_and_writes_in_one_place.py",
    "tests/unit/whatif/what_if_rig.py"
   ],
-  "data": []
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
  },
  {
   "name": "base_case_never_refused",
@@ -244,7 +246,9 @@
    "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
    "tests/unit/whatif/what_if_rig.py"
   ],
-  "data": []
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
  },
  {
   "name": "a_run_s_worktree_written_into",
@@ -255,7 +259,9 @@
    "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
    "tests/unit/whatif/what_if_rig.py"
   ],
-  "data": []
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
  },
  {
   "name": "the_graph_s_store_written_into",
@@ -266,7 +272,9 @@
    "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
    "tests/unit/whatif/what_if_rig.py"
   ],
-  "data": []
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
  },
  {
   "name": "only_out_itself_looked_at",
@@ -277,7 +285,9 @@
    "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
    "tests/unit/whatif/what_if_rig.py"
   ],
-  "data": []
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
  },
  {
   "name": "out_that_is_a_link_followed",
@@ -288,7 +298,9 @@
    "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
    "tests/unit/whatif/what_if_rig.py"
   ],
-  "data": []
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
  },
  {
   "name": "a_link_at_the_file_s_name_replaced",
@@ -299,18 +311,22 @@
    "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
    "tests/unit/whatif/what_if_rig.py"
   ],
-  "data": []
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
  },
  {
   "name": "the_place_judged_after_the_read",
   "file": "src/physgate/whatif/cli.py",
-  "old": "        require_place(out)\n",
-  "new": "        pass\n",
+  "old": "        # Judged before anything is read or computed, and again for the file's own name.\n        require_place(out)\n",
+  "new": "        # Judged before anything is read or computed, and again for the file's own name.\n        pass\n",
   "tests": [
    "tests/unit/whatif/test_a_what_if_is_written_only_into_out_and_never_into_a_run_or_the_graph.py",
    "tests/unit/whatif/what_if_rig.py"
   ],
-  "data": []
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
  },
  {
   "name": "a_process_library_imported",

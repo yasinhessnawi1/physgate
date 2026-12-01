@@ -5,6 +5,7 @@
     "old": "",
     "new": "",
     "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
       "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
       "tests/unit/bom/test_each_line_is_given_a_verdict_on_the_five_facts_and_the_two_limits.py",
       "tests/unit/bom/test_the_bom_check_command_prints_a_verdict_per_line_and_writes_nothing.py",
@@ -15,7 +16,9 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -28,7 +31,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -41,7 +45,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -54,7 +59,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -68,7 +74,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -81,7 +88,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -94,7 +102,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -107,7 +116,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -121,7 +131,9 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -134,21 +146,24 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
     "name": "a_part_not_in_the_sheet_passes",
     "file": "src/physgate/build/bom/check.py",
-    "old": "return LineResult(line, None, FACTS, (), quantity, \"incomplete\", border)",
-    "new": "return LineResult(line, None, FACTS, (), quantity, \"passes\", border)",
+    "old": "line, None, FACTS, marked, needed, \"incomplete\", border, quantity_by, compared",
+    "new": "line, None, FACTS, marked, needed, \"passes\", border, quantity_by, compared",
     "tests": [
       "tests/unit/bom/test_each_line_is_given_a_verdict_on_the_five_facts_and_the_two_limits.py",
       "tests/unit/bom/test_the_bom_check_command_prints_a_verdict_per_line_and_writes_nothing.py",
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -161,7 +176,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -174,33 +190,36 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
     "name": "a_line_had_by_a_person_is_a_line",
-    "file": "src/physgate/build/bom/check.py",
-    "old": "if held is not None and held.choice == \"find\":",
-    "new": "if held is not None and held.choice != \"make\":",
+    "file": "src/physgate/orchestrator/parts.py",
+    "old": "        if held is None or held.choice != \"find\":\n",
+    "new": "        if held is None or held.choice == \"make\":\n",
     "tests": [
       "tests/unit/bom/test_the_lines_are_the_plans_parts_a_person_answered_find.py",
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
     "name": "a_part_the_release_does_not_name_is_a_line",
-    "file": "src/physgate/build/bom/check.py",
-    "old": "if held is not None and held.choice == \"find\":",
-    "new": "if held is None or held.choice == \"find\":",
+    "file": "src/physgate/orchestrator/parts.py",
+    "old": "        if held is None or held.choice != \"find\":\n",
+    "new": "        if held is not None and held.choice != \"find\":\n",
     "tests": [
       "tests/unit/bom/test_the_lines_are_the_plans_parts_a_person_answered_find.py",
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -214,7 +233,9 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -227,7 +248,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -240,7 +262,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -253,7 +276,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -266,7 +290,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -279,7 +304,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -292,7 +318,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -305,7 +332,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -318,7 +346,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -331,7 +360,9 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -344,7 +375,9 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -358,7 +391,9 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -373,7 +408,9 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -387,20 +424,23 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
     "name": "a_price_or_lead_time_of_zero_taken",
     "file": "src/physgate/build/bom/sheet.py",
-    "old": "Positive = Annotated[float | int, Field(gt=0)]",
-    "new": "Positive = Annotated[float | int, Field(ge=0)]",
+    "old": "Positive = Annotated[float | int, Field(gt=0, le=MAX_FIGURE)]",
+    "new": "Positive = Annotated[float | int, Field(ge=0, le=MAX_FIGURE)]",
     "tests": [
       "tests/unit/bom/test_the_price_sheet_refuses_a_bare_number_and_says_it_is_an_example.py",
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -413,7 +453,9 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -426,7 +468,9 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -439,7 +483,9 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -452,20 +498,24 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
     "name": "the_quantity_s_unit_left_out",
     "file": "src/physgate/build/bom/cli.py",
-    "old": "(unit {quantity.unit}, operator's input)",
-    "new": "(operator's input)",
+    "old": "(unit {quantity.unit}, {by})",
+    "new": "({by})",
     "tests": [
       "tests/unit/bom/test_the_bom_check_command_prints_a_verdict_per_line_and_writes_nothing.py",
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -478,7 +528,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -492,7 +543,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -506,7 +558,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -519,7 +572,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -532,7 +586,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -545,7 +600,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -558,7 +614,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -572,7 +629,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -585,20 +643,22 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
     "name": "the_rule_left_out_of_the_help",
     "file": "src/physgate/build/bom/cli.py",
-    "old": "    f\"states. {BORDER_RULE}; {NO_CUSTOMS_FLAG_MEANS}. \"",
-    "new": "    \"states. \"",
+    "old": "    f\"{BORDER_RULE}; {NO_CUSTOMS_FLAG_MEANS}. \"\n",
+    "new": "    \"\"\n",
     "tests": [
       "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -611,7 +671,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -624,7 +685,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -637,7 +699,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -650,7 +713,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -665,7 +729,9 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -678,7 +744,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -691,7 +758,8 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
     ]
   },
   {
@@ -704,7 +772,188 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl"
+    ]
+  },
+  {
+    "name": "a_plan_that_counts_read_as_an_older_one",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "            planned=planned,\n",
+    "new": "            planned=False,\n",
+    "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
+    ]
+  },
+  {
+    "name": "the_plan_s_count_not_carried_on_the_line",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "            quantity=None if one.quantity is None else Count(value=one.quantity.value, unit=\"1\"),\n",
+    "new": "            quantity=None,\n",
+    "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
+    ]
+  },
+  {
+    "name": "the_plan_s_part_number_not_carried_on_the_line",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "            part_number=one.part_number,\n",
+    "new": "            part_number=None,\n",
+    "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
+    ]
+  },
+  {
+    "name": "a_line_with_no_part_number_passed",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "        return Finding(\"part_number\", \"not judged\", NOT_CHOSEN_MEANS)\n",
+    "new": "        return Finding(\"part_number\", \"met\", NOT_CHOSEN_MEANS)\n",
+    "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
+    ]
+  },
+  {
+    "name": "a_part_number_compared_without_its_case",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "    return \"same\" if held.value == line.part_number else \"another part\"\n",
+    "new": "    return \"same\" if held.value.casefold() == line.part_number.casefold() else \"another part\"\n",
+    "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
+    ]
+  },
+  {
+    "name": "a_sheet_entry_with_no_part_number_read_as_another_part",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "    if held is None:\n        return \"sheet names none\"\n",
+    "new": "    if held is None:\n        return \"another part\"\n",
+    "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
+    ]
+  },
+  {
+    "name": "another_part_s_figures_judged_for_the_line",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "    if compared == \"another part\":\n        # Another part's figures",
+    "new": "    if False:\n        # Another part's figures",
+    "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
+    ]
+  },
+  {
+    "name": "a_person_s_quantity_put_over_the_plan_s",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "    if line.quantity is not None:\n        needed, quantity_by = line.quantity, \"plan\"\n",
+    "new": "    if line.quantity is not None and quantity is None:\n        needed, quantity_by = line.quantity, \"plan\"\n",
+    "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
+    ]
+  },
+  {
+    "name": "a_line_of_an_older_run_marked_not_chosen",
+    "file": "src/physgate/build/bom/check.py",
+    "old": "    if not line.planned:\n        return None\n",
+    "new": "    if False:\n        return None\n",
+    "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
+    ]
+  },
+  {
+    "name": "a_person_s_quantity_for_a_counted_line_not_refused",
+    "file": "src/physgate/build/bom/cli.py",
+    "old": "    if counted:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
+    ]
+  },
+  {
+    "name": "the_plan_s_count_said_to_be_the_operator_s",
+    "file": "src/physgate/build/bom/cli.py",
+    "old": "\"stated_by\": result.quantity_by}",
+    "new": "\"stated_by\": \"operator\"}",
+    "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
+    ]
+  },
+  {
+    "name": "the_not_chosen_mark_left_out_of_the_table",
+    "file": "src/physgate/build/bom/cli.py",
+    "old": "    return NOT_CHOSEN.upper() if line.part_number is None else line.part_number\n",
+    "new": "    return \"-\" if line.part_number is None else line.part_number\n",
+    "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
+      "tests/unit/bom/bom_helpers.py"
+    ],
+    "data": [
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   },
   {
@@ -713,6 +962,7 @@
     "old": "",
     "new": "",
     "tests": [
+      "tests/unit/bom/test_a_line_carries_the_plan_s_count_and_part_number_and_one_with_no_part_number_is_marked_never_dropped.py",
       "tests/unit/bom/test_each_line_carries_vat_and_customs_flags_by_the_region_it_ships_from.py",
       "tests/unit/bom/test_each_line_is_given_a_verdict_on_the_five_facts_and_the_two_limits.py",
       "tests/unit/bom/test_the_bom_check_command_prints_a_verdict_per_line_and_writes_nothing.py",
@@ -723,7 +973,9 @@
       "tests/unit/bom/bom_helpers.py"
     ],
     "data": [
-      "tests/parts_bom_fixture.py"
+      "tests/parts_bom_fixture.py",
+      "tests/unit/manual/assembly_fixture/events.jsonl",
+      "tests/unit/manual/assembly_fixture/quantities.json"
     ]
   }
 ]

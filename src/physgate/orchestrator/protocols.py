@@ -433,9 +433,19 @@ class IntegrationArtefact(_Frozen):
 
 
 #: The architecture's physics checks, by name, with their numbers (ARCH-080). The eighth judges
-#: closed-form laws, each a row of a protected table rather than code (ARCH-084, proposed).
+#: closed-form laws, each a row of a protected table rather than code (ARCH-084, proposed). The
+#: ninth holds a firmware module's declared timing figures to its update period and to the
+#: budget the plan declares (ARCH-085, proposed).
 CheckName = Literal[
-    "units", "magnitude", "equilibrium", "power", "conservation", "thermal", "propagation", "laws"
+    "units",
+    "magnitude",
+    "equilibrium",
+    "power",
+    "conservation",
+    "thermal",
+    "propagation",
+    "laws",
+    "timing",
 ]
 CHECK_NUMBERS: dict[str, int] = {
     "units": 1,
@@ -446,9 +456,18 @@ CHECK_NUMBERS: dict[str, int] = {
     "thermal": 6,
     "propagation": 7,
     "laws": 8,
+    "timing": 9,
 }
 #: The highest check number a record may carry.
 LAST_CHECK = max(CHECK_NUMBERS.values())
+#: The timing-budget check's rules, by the name of the catalogue relation each judges.
+TimingRule = Literal[
+    "update_fits_period",
+    "utilisation_covers_update",
+    "utilisation_within_limit",
+    "delay_within_budget",
+    "rate_monotonic_bound",
+]
 #: A law's own state: on probation (its failure warns and blocks nothing) or out of it.
 LawStatus = Literal["warn", "block"]
 #: Where a check ran: on one attempt's own nodes, on a module, or on the whole system.
@@ -464,18 +483,22 @@ class PassDetails(_Frozen):
     For the laws check, one pass per law and scope, naming the law: its reach is stated per
     law, so a law that judged nothing is never hidden behind another that judged much. No other
     check names a law, and the field is left out of every other record entirely, so what checks
-    1 to 7 write is unchanged byte for byte.
+    1 to 7 write is unchanged byte for byte. The timing check names its rule the same way, one
+    pass per rule that formed and scope, and ``rule`` is left out of every other record.
     """
 
     form: Literal["pass"] = "pass"
     evaluated: Count
     law_id: NonEmptyStr | None = None
+    rule: TimingRule | None = None
 
     @model_serializer(mode="wrap")
     def _omit_no_law(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
         if self.law_id is None:
             data.pop("law_id", None)
+        if self.rule is None:
+            data.pop("rule", None)
         return data
 
 
@@ -483,18 +506,22 @@ class UncheckedDetails(_Frozen):
     """The quantities no check could judge beyond what the record says.
 
     For the laws check, the law that could not be judged here; absent, and left out of the
-    record, for every other check.
+    record, for every other check. For the timing check, the rule that could not be judged
+    here, absent and left out in the same way.
     """
 
     form: Literal["unchecked"] = "unchecked"
     quantities: Annotated[tuple[NonEmptyStr, ...], Field(min_length=1)]
     law_id: NonEmptyStr | None = None
+    rule: TimingRule | None = None
 
     @model_serializer(mode="wrap")
     def _omit_no_law(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
         if self.law_id is None:
             data.pop("law_id", None)
+        if self.rule is None:
+            data.pop("rule", None)
         return data
 
 
@@ -639,6 +666,31 @@ class LawDetails(_Frozen):
         return self
 
 
+class TimingDetails(_Frozen):
+    """Check 9: a declared timing figure that does not fit its period or its declared ceiling.
+
+    The rule and its source, the instance spelled over nodes, every input as declared and as
+    evaluated with the quantity's own source and writer, both sides, how far the left side is
+    past the right, and how many instances of the rule the check evaluated at this scope. The
+    numbers are the declared ones: nothing here says a figure was measured, or that it bounds
+    a worst case.
+    """
+
+    form: Literal["timing"] = "timing"
+    rule: TimingRule
+    statement: NonEmptyStr
+    source: NonEmptyStr
+    #: The instance spelled over nodes: ``computation_delay(a) <= computation_delay_budget(b)``.
+    expression: NonEmptyStr
+    inputs: Annotated[tuple[LawInput, ...], Field(min_length=1)]
+    left: NumericOutput
+    right: NumericOutput
+    comparator: Literal["<="] = "<="
+    #: The left side less the right: what the declared figure is over by. No allowance is given.
+    excess: NumericOutput
+    evaluated: Count
+
+
 CheckDetails = Annotated[
     PassDetails
     | UncheckedDetails
@@ -649,7 +701,8 @@ CheckDetails = Annotated[
     | ConservationDetails
     | ThermalDetails
     | PropagationDetails
-    | LawDetails,
+    | LawDetails
+    | TimingDetails,
     Field(discriminator="form"),
 ]
 
@@ -695,7 +748,30 @@ class CheckRecord(_Frozen):
             msg = f"a {self.outcome} record of the {self.name} check carries {self.details.form}"
             raise ValueError(msg)
         self._names_its_law()
+        self._names_its_rule()
         return self
+
+    def _names_its_rule(self) -> None:
+        """A timing record names its rule; no other check's record names one.
+
+        The one timing record without a rule is the pass of a call in which no timing
+        relation formed, which therefore evaluated nothing. A timing failure never blocks
+        while the check is on probation as a whole, which the registry's table says, not
+        this record.
+        """
+        details = self.details
+        rule = details.rule if isinstance(details, PassDetails | UncheckedDetails) else None
+        if isinstance(details, TimingDetails):
+            return
+        if self.name != "timing":
+            if rule is not None:
+                msg = "only the timing check names a rule"
+                raise ValueError(msg)
+            return
+        nothing_formed = isinstance(details, PassDetails) and details.evaluated == 0
+        if rule is None and not nothing_formed:
+            msg = "a record of the timing check names its rule"
+            raise ValueError(msg)
 
     def _names_its_law(self) -> None:
         """A laws record names its law; no other check's record names one.

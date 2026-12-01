@@ -37,7 +37,7 @@ from escalation_paths import (
 from sign_off_rig import before_the_sign_off_rule  # noqa: F401 - the fixture, by name
 from stand_in_drive_plan import DRIVE_MODULE, POWER_BUS
 
-from physgate.gate import check_laws
+from physgate.gate import check_laws, check_timing
 from physgate.gate.catalogue import catalogue_digest
 from physgate.gate.laws import load_laws
 from physgate.gate.registry import CADENCE
@@ -165,7 +165,8 @@ def _as_the_gate_now_judges(event: dict[str, Any]) -> dict[str, Any]:
     The closed-form laws check runs after propagation, at module and system scope. The test
     holds the law table empty, so at each of those scopes the gate ran at it writes one pass that
     judged nothing, after every other record: what a law writes is the laws check's tests'
-    business, and this test's is the loop.
+    business, and this test's is the loop. The timing check likewise writes one empty pass at
+    each scope it ran at, after the laws check's: the plan declares no timing figure.
     """
     if event.get("kind") not in ("gate_ran", "integration_gate_ran"):
         return event
@@ -226,6 +227,25 @@ def _as_the_gate_now_judges(event: dict[str, Any]) -> dict[str, Any]:
             details=PassDetails(evaluated=0),
         ).model_dump(mode="json")
         for scope, on_failure in CADENCE["laws"].items()
+        if scope in ran_at
+    )
+    checks.extend(
+        CheckRecord(
+            check=CHECK_NUMBERS["timing"],
+            name="timing",
+            scope=scope,
+            outcome="pass",
+            blocking=on_failure == "block",
+            node=None,
+            module=None,
+            value=None,
+            expected=None,
+            tool=check_timing.TOOL,
+            message="the timing check found nothing wrong (0 evaluated)",
+            gate_mode=result["mode"],
+            details=PassDetails(evaluated=0),
+        ).model_dump(mode="json")
+        for scope, on_failure in CADENCE["timing"].items()
         if scope in ran_at
     )
     return {**event, "result": {**result, "checks": checks}}

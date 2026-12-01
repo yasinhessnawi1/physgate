@@ -39,6 +39,8 @@ from physgate.state.vocabulary import QUANTITY_NAMES, RELATION_QUANTITY_NAMES
 #: Since check 4 gained the peak headroom relation (07.11.2026); with the rows alone, 3014ed68....
 WIDENED_DIGEST = "0ec405db80746115a88db9676f737661030b62ef6a080c8e444746a63ebd4edd"
 LAW_LIBRARY_DIGEST = "9d26cbdb61bfabf988ab6209a7acc4c25101716bfdad5f517c1e59df233f15e3"
+#: Since the firmware timing-budget check's six names and five relations (01.12.2026).
+TIMING_DIGEST = "a970f976dc5acd3cf42619fa3a6d0efc32eb4c5921fb5cdcdff6f8ed303293ec"
 
 
 def _new_kind() -> Kind:
@@ -152,4 +154,5 @@ def test_a_negative_charge_or_an_energy_is_refused_as_a_charge_capacity(
 @pytest.mark.usefixtures("no_law_table")
 def test_the_catalogue_digest_moves_off_the_widened_catalogue_s() -> None:
     assert catalogue_digest(load_laws()) != WIDENED_DIGEST
-    assert catalogue_digest(load_laws()) == LAW_LIBRARY_DIGEST
+    assert catalogue_digest(load_laws()) != LAW_LIBRARY_DIGEST
+    assert catalogue_digest(load_laws()) == TIMING_DIGEST

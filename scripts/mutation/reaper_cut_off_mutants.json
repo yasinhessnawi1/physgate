@@ -1,0 +1,77 @@
+[
+  {
+    "name": "baseline_first",
+    "file": "src/physgate/hooks/survivors.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/hooks/test_a_command_that_left_something_running_is_refused_after_it.py"
+    ],
+    "data": [
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_cut_off_end_is_told_the_reaper_did_not_finish",
+    "file": "src/physgate/hooks/survivors.py",
+    "old": "            return refuse(CUT_OFF)\n",
+    "new": "            return refuse(NOT_FINISHED)\n",
+    "tests": [
+      "tests/unit/hooks/test_a_command_that_left_something_running_is_refused_after_it.py"
+    ],
+    "data": [
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_cut_off_end_halts_and_an_unread_one_is_refused",
+    "file": "src/physgate/hooks/survivors.py",
+    "old": "        if unread:\n            _log(hook_input, config, UNVERIFIED, \"the saved output's end could not be read\")\n            return ALLOW\n        if truncated:\n            return refuse(CUT_OFF)\n",
+    "new": "        if truncated:\n            _log(hook_input, config, UNVERIFIED, \"the saved output's end could not be read\")\n            return ALLOW\n        if unread:\n            return refuse(CUT_OFF)\n",
+    "tests": [
+      "tests/unit/hooks/test_a_command_that_left_something_running_is_refused_after_it.py"
+    ],
+    "data": [
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "an_output_of_exactly_the_cap_is_judged_whole",
+    "file": "src/physgate/hooks/survivors.py",
+    "old": "        truncated = whole >= KEPT_CAP\n",
+    "new": "        truncated = whole > KEPT_CAP\n",
+    "tests": [
+      "tests/unit/hooks/test_a_command_that_left_something_running_is_refused_after_it.py"
+    ],
+    "data": [
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "baseline_last",
+    "file": "src/physgate/hooks/survivors.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/hooks/test_a_command_that_left_something_running_is_refused_after_it.py"
+    ],
+    "data": [
+      "tests/unit/hooks/hook_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  }
+]

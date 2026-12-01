@@ -129,7 +129,7 @@ def test_the_qualifier_list_is_part_of_the_catalogue_digest(
         ("sensitivity_peak_lower_bound", "modulus"),
         ("computation_delay_measured_nominal", "time"),
         # a suffix, then a qualifier
-        ("computation_delay_budget", "time"),
+        ("gyro_delay_budget", "time"),
         ("gearbox_efficiency_implied", "efficiency"),
         ("cpu_utilisation_bound", "modulus"),
         ("cpu_utilization_bound", "modulus"),
@@ -307,7 +307,10 @@ def test_the_record_names_each_reading_with_its_qualifier_words_in_order(tmp_pat
         ("computation_delay_measured_nominal", "stall_current_max")
     ]
     (record,) = qualified
-    assert "computation_delay_measured_nominal by _delay + _measured_nominal" in record.message
+    assert (
+        "computation_delay_measured_nominal by computation_delay + _measured_nominal"
+        in record.message
+    )
     assert "stall_current_max by stall_current + _max" in record.message
     assert "words that say which value of it they are" in record.message
     assert "their suffix suggests" not in record.message
@@ -323,5 +326,5 @@ def test_a_qualified_mismatch_names_the_reading_with_its_words_in_order(tmp_path
         for o in _naming(ran, "computation_delay_measured_nominal")
         if "refuses nothing" in o.message
     ]
-    assert "(_delay + _measured_nominal)" in mismatch.message
+    assert "(computation_delay + _measured_nominal)" in mismatch.message
     assert "once the words that say which value it is are taken off" in mismatch.message

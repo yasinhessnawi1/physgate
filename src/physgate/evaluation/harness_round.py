@@ -248,7 +248,7 @@ from physgate.orchestrator.run_config import (
     load_run_config,
 )
 from physgate.orchestrator.session_ends import open_sessions
-from physgate.orchestrator.stop_signals import remove_left_credentials
+from physgate.orchestrator.stop_signals import RunDrivenError, driving_alone
 from physgate.orchestrator.usage_limit import UsageLimit, resume_after, resume_refusal, stamped
 from physgate.orchestrator.waiting import EXIT_WAITING_FOR_LIMIT, limit_wait
 from physgate.reviewers.exceptions import ReviewRootError
@@ -2113,11 +2113,26 @@ def _deal_with(place: Path, index: int, attempt: int, run_dir: Path) -> bool:
     file first). What was done is written in the trial's log beneath the withheld root. Done
     again on a directory already dealt with, it finds nothing more to do. Returns whether the
     directory's plan review showed held-out material, now or before.
+
+    The directory's lock is held alone meanwhile, as the core's commands hold it: a review in a
+    directory another command holds is that command's own, running, and is not stopped.
+
+    Raises:
+        RoundError: another command holds the trial's directory; nothing was removed or stopped.
     """
     review = review_root_path(run_dir / REVIEW)
-    remove_left_credentials(run_dir, review)
     held = (os.environ.get(name, "") for name in SECRET_VARIABLE.values())
-    left = stop_left_review(run_dir, secrets=tuple(secret for secret in held if secret))
+    try:
+        with driving_alone(run_dir, review):
+            left = stop_left_review(run_dir, secrets=tuple(secret for secret in held if secret))
+    except RunDrivenError as exc:
+        msg = (
+            "another command holds the trial's directory, so nothing in it was removed or "
+            "stopped: end that command, then start the round again"
+        )
+        raise _refuse(
+            "directory_held", msg, index=str(index), attempt=str(attempt), **exc.context
+        ) from None
     if left.said is not None:
         log = _log_at(place, index, attempt, "left")
         log.parent.mkdir(mode=0o700, exist_ok=True)

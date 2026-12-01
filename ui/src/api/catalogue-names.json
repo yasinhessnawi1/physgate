@@ -3,8 +3,12 @@
   "ambient_temperature",
   "bore_diameter",
   "charge_capacity",
+  "computation_delay",
+  "computation_delay_budget",
   "counts_per_motor_revolution",
   "counts_per_wheel_revolution",
+  "cpu_utilisation",
+  "cpu_utilisation_limit",
   "current_draw",
   "current_limit",
   "delay_margin",
@@ -33,6 +37,7 @@
   "output_power",
   "overall_gear_ratio",
   "peak_stall_current",
+  "periodic_task_count",
   "phase_margin",
   "plant_mass",
   "power_draw",
@@ -55,5 +60,6 @@
   "thermal_resistance",
   "torque_constant",
   "torque_peak",
+  "update_execution_time",
   "update_rate"
 ]
