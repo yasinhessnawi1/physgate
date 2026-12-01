@@ -92,7 +92,10 @@ def _sha(text: str) -> str:
 
 def _named(plan: dict[str, Any]) -> dict[str, Any]:
     named = [{"module": m["name"], "parts": []} for m in plan["modules"]]
-    named[-1]["parts"] = ["ESP32-S3-WROOM-1", "IEC 61508-3"]
+    named[-1]["parts"] = [
+        {"kind": "part", "name": "ESP32-S3-WROOM-1"},
+        {"kind": "standard", "body": "IEC", "number": "61508-3"},
+    ]
     return {**copy.deepcopy(plan), "named_parts": named}
 
 
@@ -148,7 +151,7 @@ def test_with_research_the_endpoint_is_asked_for_the_names_and_the_answer_holds_
     api, outcome = _decompose(tmp_path, run_roles, _named(answer), research=True)
     assert outcome.ok, outcome.detail
     assert isinstance(outcome.plan, decompose.ResearchPlan)
-    assert outcome.plan.named_parts[-1].parts == ("ESP32-S3-WROOM-1", "IEC 61508-3")
+    assert outcome.plan.named_parts[-1].names() == ("ESP32-S3-WROOM-1", "IEC 61508-3")
     (request,) = api.requests
     assert request.structured_schema is not None
     assert "named_parts" in request.structured_schema["required"]

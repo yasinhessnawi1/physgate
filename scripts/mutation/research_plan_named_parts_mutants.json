@@ -85,8 +85,8 @@
   {
     "name": "a_name_given_twice_is_taken",
     "file": "src/physgate/orchestrator/plan.py",
-    "old": "            if count > 1:\n                found.append(f\"module {entry.module!r} names",
-    "new": "            if count > 2:\n                found.append(f\"module {entry.module!r} names",
+    "old": "            if count > 1:\n                found.append(f\"module {entry.module!r} names the {kind}",
+    "new": "            if count > 2:\n                found.append(f\"module {entry.module!r} names the {kind}",
     "tests": [
       "tests/unit/orchestrator/test_a_plan_that_may_research_names_each_module_s_parts.py"
     ],
@@ -149,8 +149,8 @@
   {
     "name": "a_bare_number_is_a_name",
     "file": "src/physgate/orchestrator/plan.py",
-    "old": "            if _BARE_NUMBER.fullmatch(name):\n",
-    "new": "            if _BARE_NUMBER.fullmatch(name) and False:\n",
+    "old": "        if _BARE_NUMBER.fullmatch(value):\n",
+    "new": "        if _BARE_NUMBER.fullmatch(value) and False:\n",
     "tests": [
       "tests/unit/orchestrator/test_a_plan_that_may_research_names_each_module_s_parts.py"
     ],
@@ -700,6 +700,150 @@
     ],
     "data": [
       "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_standard_s_number_needs_no_digit",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "        if not any(character.isdigit() for character in value):\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_that_may_research_names_each_module_s_parts.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/plan_call_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_standard_s_body_may_be_lower_case",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "pattern=r\"^[A-Z][A-Za-z0-9&+.-]*(?:[ /][A-Z][A-Za-z0-9&+.-]*)*$\"",
+    "new": "pattern=r\"^[A-Za-z][A-Za-z0-9&+.-]*(?:[ /][A-Za-z][A-Za-z0-9&+.-]*)*$\"",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_that_may_research_names_each_module_s_parts.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/plan_call_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_standard_s_body_may_hold_its_number",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "pattern=r\"^[A-Z][A-Za-z0-9&+.-]*(?:[ /][A-Z][A-Za-z0-9&+.-]*)*$\"",
+    "new": "pattern=r\"^[A-Z][A-Za-z0-9&+.-]*(?:[ /][A-Za-z0-9][A-Za-z0-9&+.-]*)*$\"",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_that_may_research_names_each_module_s_parts.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/plan_call_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_standard_s_body_may_be_one_longer",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "STANDARD_BODY_MAX_CHARS = 32\n",
+    "new": "STANDARD_BODY_MAX_CHARS = 33\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_that_may_research_names_each_module_s_parts.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/plan_call_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_standard_s_number_may_be_one_longer",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "STANDARD_NUMBER_MAX_CHARS = 40\n",
+    "new": "STANDARD_NUMBER_MAX_CHARS = 41\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_that_may_research_names_each_module_s_parts.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/plan_call_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_standard_s_number_may_end_in_a_separator",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "pattern=r\"^[A-Za-z0-9]+(?:[.:/ -][A-Za-z0-9]+)*$\"",
+    "new": "pattern=r\"^[A-Za-z0-9]+(?:[.:/ -][A-Za-z0-9]*)*$\"",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_that_may_research_names_each_module_s_parts.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/plan_call_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_standard_is_spelled_without_its_body",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "        return f\"{self.body} {self.number}\"\n",
+    "new": "        return self.number\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_that_may_research_names_each_module_s_parts.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/plan_call_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "the_kinds_share_one_key",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "        given = Counter((one.kind, part_key(one.spelled())) for one in entry.parts)\n",
+    "new": "        given = Counter((\"part\", part_key(one.spelled())) for one in entry.parts)\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_that_may_research_names_each_module_s_parts.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/plan_call_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
+  },
+  {
+    "name": "a_standard_s_kind_is_a_part",
+    "file": "src/physgate/orchestrator/plan.py",
+    "old": "    kind: Literal[\"standard\"]\n",
+    "new": "    kind: Literal[\"part\", \"standard\"]\n",
+    "tests": [
+      "tests/unit/orchestrator/test_a_plan_that_may_research_names_each_module_s_parts.py"
+    ],
+    "data": [
+      "tests/unit/orchestrator/plan_call_rig.py",
       "tests/unit/orchestrator/orch_helpers.py"
     ],
     "paths": [

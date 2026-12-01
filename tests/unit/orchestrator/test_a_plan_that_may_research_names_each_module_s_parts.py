@@ -4,15 +4,18 @@ ARCH-021: research is triggered where a module rests on a component or a standar
 knowledge layer does not cover, and code decides which: so the plan must name them. Only a run
 that may research is asked to, and only its plan carries the names (``named_parts``): one entry
 for every module of the plan, each with the module's name and the names it gives, each by the
-maker's part number, the product name or the standard's designation.
+maker's part number or product name (kind ``part``) or the standard's body and number (kind
+``standard``, such as ISO and 286-2).
 
 - The request grows by exactly one sentence and by the field in the schema, required, and by
   nothing else; each of the four forms a plan has gains the field and stays the form it was.
 - The answer is untrusted input: an entry for a module the plan does not have, a module with
-  no entry or two, a name given twice in one module, more names than the bounds allow, a name
-  that is empty, too long, more than one line or spaced at an end, and a name that is a bare
-  number (every quantity is a value with its unit, so a number alone is never a name) are each
-  refused before anything is dispatched.
+  no entry or two, a name given twice in one module, and more names than the bounds allow are
+  refused, and so is what each kind holds when it is wrong: a part's name that is empty, too
+  long, more than one line, spaced at an end or a bare number (every quantity is a value with
+  its unit, so a number alone is never a name), a standard's body that is not signed as a body
+  signs, a number with no digit or a stray separator, and either kind given the other's fields.
+  Each is refused before anything is dispatched.
 - The names are covered by the plan's digest, so the plan reviewed is the plan that names them.
 """
 
@@ -118,8 +121,20 @@ COMPONENTS: list[dict[str, Any]] = [
         "part_number": "MG996R",
     }
 ]
+
+
+def part(name: str) -> dict[str, str]:
+    """A named part as the answer gives it."""
+    return {"kind": "part", "name": name}
+
+
+def standard(body: str, number: str) -> dict[str, str]:
+    """A standard as the answer gives it."""
+    return {"kind": "standard", "body": body, "number": number}
+
+
 NAMED: list[dict[str, Any]] = [
-    {"module": "drive", "parts": ["DRV8833", "MG996R", "IEC 61800-5-1"]},
+    {"module": "drive", "parts": [part("DRV8833"), part("MG996R"), standard("IEC", "61800-5-1")]},
     {"module": "fw", "parts": []},
 ]
 
@@ -151,9 +166,18 @@ def _named(answer: dict[str, Any], named: list[dict[str, Any]] | None = None) ->
     }
 
 
-#: How the form refuses a name: its length, its pattern, or a number where a name goes.
+#: How the form refuses what a kind holds: a length, a pattern, a number where a name goes, a
+#: digit missing, a field of the other kind, a kind of no name, or a field left out.
 REFUSED_NAME = frozenset(
-    {"string_too_short", "string_too_long", "string_pattern_mismatch", "value_error"}
+    {
+        "string_too_short",
+        "string_too_long",
+        "string_pattern_mismatch",
+        "value_error",
+        "extra_forbidden",
+        "literal_error",
+        "missing",
+    }
 )
 
 
@@ -206,7 +230,11 @@ def test_each_form_gains_the_named_parts_and_stays_the_form_it_was(form: str) ->
     assert issubclass(model, before) and issubclass(model, ResearchPlan)
     plan = _read(form)
     assert isinstance(plan, before)
-    assert isinstance(plan, ResearchPlan) and plan.named_parts[0].parts[0] == "DRV8833"
+    assert isinstance(plan, ResearchPlan) and plan.named_parts[0].names() == (
+        "DRV8833",
+        "MG996R",
+        "IEC 61800-5-1",
+    )
 
 
 @pytest.mark.parametrize("form", sorted(FORMS))
@@ -218,14 +246,23 @@ def test_the_schema_is_the_one_without_research_and_the_one_required_field(form:
     entry = after["$defs"].pop("ModuleParts")
     after["properties"].pop("named_parts")
     after["required"].remove("named_parts")
+    one = after["$defs"].pop("NamedPart")
+    other = after["$defs"].pop("NamedStandard")
     assert after == before
     assert entry["required"] == ["module", "parts"]
     assert entry["additionalProperties"] is False
     names = entry["properties"]["parts"]
     assert names["maxItems"] == MODULE_MOST
-    assert names["items"]["type"] == "string"
-    assert names["items"]["maxLength"] == NAME_MOST
-    assert names["items"]["minLength"] == 1
+    assert names["items"] == {
+        "anyOf": [{"$ref": "#/$defs/NamedPart"}, {"$ref": "#/$defs/NamedStandard"}]
+    }
+    assert one["required"] == ["kind", "name"] and one["additionalProperties"] is False
+    assert one["properties"]["kind"]["const"] == "part"
+    assert one["properties"]["name"]["maxLength"] == NAME_MOST
+    assert one["properties"]["name"]["minLength"] == 1
+    assert other["required"] == ["kind", "body", "number"]
+    assert other["additionalProperties"] is False
+    assert other["properties"]["kind"]["const"] == "standard"
 
 
 @pytest.mark.parametrize("form", sorted(FORMS))
@@ -234,8 +271,9 @@ def test_the_names_are_names_and_hold_no_quantity(form: str) -> None:
     # the entry holds names only, so it has no number anywhere to give without a unit.
     run_roles, parts, _, _, _ = FORMS[form]
     schema = json.loads(plan_schema(run_roles, BRIEF, parts=parts, research=True))
-    entry = json.dumps(schema["$defs"]["ModuleParts"])
-    assert '"number"' not in entry and '"integer"' not in entry
+    for name in ("ModuleParts", "NamedPart", "NamedStandard"):
+        entry = json.dumps(schema["$defs"][name])
+        assert '"type": "number"' not in entry and '"type": "integer"' not in entry, name
     assert set(ModuleParts.model_fields) == {"module", "parts"}
 
 
@@ -256,7 +294,18 @@ def test_the_prompt_gains_the_one_sentence_and_nothing_else(form: str) -> None:
 
 def test_the_sentence_is_one_sentence_that_names_the_field_and_both_kinds_of_name() -> None:
     assert NAMED_PARTS_SENTENCE.count(". ") == 0 and NAMED_PARTS_SENTENCE.endswith(".")
-    for words in ("`named_parts`", "`parts`", "part number", "standard", "designation", "empty"):
+    for words in (
+        "`named_parts`",
+        "`parts`",
+        "kind `part`",
+        "part number",
+        "`name`",
+        "kind `standard`",
+        "`body`",
+        "`number`",
+        "ISO 286-2",
+        "empty",
+    ):
         assert words in NAMED_PARTS_SENTENCE, words
 
 
@@ -329,7 +378,7 @@ def test_an_answer_without_the_names_is_refused_where_research_asked_for_them(fo
 def test_the_plan_s_digest_covers_the_names(form: str) -> None:
     plan = _read(form)
     changed = copy.deepcopy(NAMED)
-    changed[0]["parts"][0] = "DRV8835"
+    changed[0]["parts"][0] = part("DRV8835")
     other = _read(form, changed)
     assert plan_sha256(plan) != plan_sha256(other)
     assert json.loads(plan_bytes(plan))["named_parts"] == NAMED
@@ -345,7 +394,10 @@ def _problems(form: str, named: list[dict[str, Any]]) -> list[str]:
 @pytest.mark.parametrize("form", sorted(FORMS))
 def test_a_valid_list_has_no_problem_and_one_name_may_serve_two_modules(form: str) -> None:
     assert _problems(form, NAMED) == []
-    both = [{"module": "drive", "parts": ["MG996R"]}, {"module": "fw", "parts": ["MG996R"]}]
+    both = [
+        {"module": "drive", "parts": [part("MG996R"), standard("ISO", "286-2")]},
+        {"module": "fw", "parts": [part("MG996R"), standard("ISO", "286-2")]},
+    ]
     assert _problems(form, both) == []
 
 
@@ -363,20 +415,41 @@ def test_a_valid_list_has_no_problem_and_one_name_may_serve_two_modules(form: st
             "module 'fw' has more than one named_parts entry",
         ),
         (
-            [{"module": "drive", "parts": ["DRV8833", "drv8833"]}, NAMED[1]],
-            "module 'drive' names 'drv8833' more than once",
+            [{"module": "drive", "parts": [part("DRV8833"), part("drv8833")]}, NAMED[1]],
+            "module 'drive' names the part 'drv8833' more than once",
         ),
         (
-            [{"module": "drive", "parts": ["IEC  61800", "iec 61800"]}, NAMED[1]],
-            "module 'drive' names 'iec 61800' more than once",
+            [{"module": "drive", "parts": [part("ESP32  S3"), part("esp32 s3")]}, NAMED[1]],
+            "module 'drive' names the part 'esp32 s3' more than once",
         ),
         (
             # The full-width form of the same letters and digits.
-            [{"module": "drive", "parts": ["DRV8833", "ＤＲＶ８８３３"]}, NAMED[1]],
-            "module 'drive' names 'drv8833' more than once",
+            [
+                {
+                    "module": "drive",
+                    "parts": [part("DRV8833"), part("\uff24\uff32\uff36\uff18\uff18\uff13\uff13")],
+                },
+                NAMED[1],
+            ],
+            "module 'drive' names the part 'drv8833' more than once",
+        ),
+        (
+            [
+                {"module": "drive", "parts": [standard("ISO", "286-2"), standard("ISO", "286-2")]},
+                NAMED[1],
+            ],
+            "module 'drive' names the standard 'iso 286-2' more than once",
         ),
     ],
-    ids=["unknown module", "module left out", "module twice", "case", "space", "width"],
+    ids=[
+        "unknown module",
+        "module left out",
+        "module twice",
+        "case",
+        "space",
+        "width",
+        "a standard twice",
+    ],
 )
 def test_a_list_that_does_not_fit_the_plan_is_refused(
     form: str, named: list[dict[str, Any]], said: str
@@ -385,7 +458,7 @@ def test_a_list_that_does_not_fit_the_plan_is_refused(
 
 
 def test_the_plan_names_no_more_than_its_bound_in_all() -> None:
-    full = [f"PART-{i:03d}" for i in range(MODULE_MOST)]
+    full = [part(f"PART-{i:03d}") for i in range(MODULE_MOST)]
     modules = [_module(f"m{i}", "control") for i in range(4)]
     answer = {"modules": modules, "interface_nodes": [NODE]}
     at_most = [{"module": f"m{i}", "parts": full[: PLAN_MOST // 4]} for i in range(4)]
@@ -435,15 +508,19 @@ def test_the_plan_names_no_more_than_its_bound_in_all() -> None:
         "a signed exponent",
     ],
 )
-def test_a_name_that_is_no_name_is_refused_by_the_form(name: str) -> None:
+def test_a_part_s_name_that_is_no_name_is_refused_by_the_form(name: str) -> None:
+    _refused(part(name), ("NamedPart", "name"))
+
+
+def _refused(given: dict[str, str], where: tuple[str, str]) -> None:
+    """``given`` is refused for the field ``where`` names of its own kind, form and plan alike."""
     with pytest.raises(ValidationError) as caught:
-        _entry({"module": "drive", "parts": [name]})
-    (error,) = caught.value.errors()
-    # A name's own bounds are held per name; a bare number by the list's check of each name.
-    assert error["loc"] in {("parts", 0), ("parts",)}
-    assert error["type"] in REFUSED_NAME, error
-    given = _named(ANSWER, [{"module": "drive", "parts": [name]}, NAMED[1]])
-    cause, _, plan = _judged("plain", given)
+        _entry({"module": "drive", "parts": [given]})
+    # Read as each kind in turn: the reason is the one against the field of its own kind.
+    found = {(e["loc"][2:], e["type"]) for e in caught.value.errors()}
+    assert any(loc == where and kind in REFUSED_NAME for loc, kind in found), found
+    answer = _named(ANSWER, [{"module": "drive", "parts": [given]}, NAMED[1]])
+    cause, _, plan = _judged("plain", answer)
     assert (cause, plan) == ("invalid_plan", None)
 
 
@@ -461,12 +538,79 @@ def test_a_name_that_is_no_name_is_refused_by_the_form(name: str) -> None:
         "2N2222",
     ],
 )
-def test_a_name_a_part_or_a_standard_is_known_by_is_taken(name: str) -> None:
-    assert _entry({"module": "drive", "parts": [name]}).parts == (name,)
+def test_a_name_a_part_is_known_by_is_taken(name: str) -> None:
+    assert _entry({"module": "drive", "parts": [part(name)]}).names() == (name,)
+
+
+@pytest.mark.parametrize(
+    ("body", "number"),
+    [
+        ("ISO", "286-2"),
+        ("IEC", "61800-5-1:2016"),
+        ("ISO/IEC", "61508-3:2010"),
+        ("DIN EN", "60204-1"),
+        ("MISRA", "C:2012"),
+        ("IEEE", "802.15.4"),
+        ("IPC", "J-STD-001"),
+        ("ISO", "61508"),
+    ],
+)
+def test_a_standard_is_taken_by_its_body_and_number(body: str, number: str) -> None:
+    entry = _entry({"module": "drive", "parts": [standard(body, number)]})
+    assert entry.names() == (f"{body} {number}",)
+
+
+@pytest.mark.parametrize(
+    ("given", "where"),
+    [
+        (standard("", "286-2"), ("NamedStandard", "body")),
+        (standard("iso", "286-2"), ("NamedStandard", "body")),
+        (standard("ISO 286", "2"), ("NamedStandard", "body")),
+        (standard("ISO  IEC", "61508"), ("NamedStandard", "body")),
+        (standard("I" * 33, "286"), ("NamedStandard", "body")),
+        (standard("ISO", ""), ("NamedStandard", "number")),
+        (standard("ISO", "abc"), ("NamedStandard", "number")),
+        (standard("ISO", "286-"), ("NamedStandard", "number")),
+        (standard("ISO", " 286"), ("NamedStandard", "number")),
+        (standard("ISO", "286  2"), ("NamedStandard", "number")),
+        (standard("ISO", "286\n2"), ("NamedStandard", "number")),
+        (standard("ISO", "1" * 41), ("NamedStandard", "number")),
+        ({"kind": "standard", "name": "ISO 286-2"}, ("NamedStandard", "name")),
+        ({**standard("ISO", "286-2"), "name": "ISO 286-2"}, ("NamedStandard", "name")),
+        ({"kind": "part", "body": "ISO", "number": "286"}, ("NamedPart", "body")),
+        ({**part("DRV8833"), "body": "TI"}, ("NamedPart", "body")),
+        ({"kind": "chip", "name": "DRV8833"}, ("NamedPart", "kind")),
+        ({"name": "DRV8833"}, ("NamedPart", "kind")),
+    ],
+    ids=[
+        "no body",
+        "a body in lower case",
+        "the number in the body",
+        "two spaces in the body",
+        "a body too long",
+        "no number",
+        "a number with no digit",
+        "a number ending in a separator",
+        "a number begun by a space",
+        "two spaces in the number",
+        "a number on two lines",
+        "a number too long",
+        "a standard by a part's field",
+        "a standard with a part's field too",
+        "a part by a standard's fields",
+        "a part with a standard's field too",
+        "a kind of no name",
+        "no kind",
+    ],
+)
+def test_what_a_kind_holds_is_held_to_that_kind(
+    given: dict[str, str], where: tuple[str, str]
+) -> None:
+    _refused(given, where)
 
 
 def test_one_module_gives_no_more_names_than_its_bound() -> None:
-    names = [f"PART-{i}" for i in range(MODULE_MOST + 1)]
+    names = [part(f"PART-{i}") for i in range(MODULE_MOST + 1)]
     with pytest.raises(ValidationError) as caught:
         _entry({"module": "drive", "parts": names})
     assert [e["type"] for e in caught.value.errors()] == ["too_long"]

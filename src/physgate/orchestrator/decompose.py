@@ -122,6 +122,8 @@ from physgate.orchestrator.plan import IntegratedPlan as IntegratedPlan
 from physgate.orchestrator.plan import IntegratedResearchPlan as IntegratedResearchPlan
 from physgate.orchestrator.plan import InterfaceConsumers as InterfaceConsumers
 from physgate.orchestrator.plan import ModuleParts as ModuleParts
+from physgate.orchestrator.plan import NamedPart as NamedPart
+from physgate.orchestrator.plan import NamedStandard as NamedStandard
 from physgate.orchestrator.plan import PartsPlan as PartsPlan
 from physgate.orchestrator.plan import PartsResearchPlan as PartsResearchPlan
 from physgate.orchestrator.plan import Plan as Plan
@@ -1002,9 +1004,10 @@ def parts_sentence(roles: Sequence[str]) -> str:
 #: names a builder would look them up by.
 NAMED_PARTS_SENTENCE = (
     "For each module give one entry in `named_parts`, with the module's name and, in `parts`, "
-    "every named part the module will use, by its maker's part number or product name, and "
-    "every standard it must meet, by its designation, each once; leave `parts` empty for a "
-    "module that names none."
+    "every named part the module will use, of kind `part` with its maker's part number or "
+    "product name as `name`, and every standard it must meet, of kind `standard` with the "
+    "body that issues it as `body` and its number as `number` (ISO and 286-2 for ISO 286-2), "
+    "each once; leave `parts` empty for a module that names none."
 )
 
 
