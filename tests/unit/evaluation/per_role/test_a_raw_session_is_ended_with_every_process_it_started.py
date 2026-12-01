@@ -199,6 +199,21 @@ def test_a_process_at_a_seen_pid_with_another_start_time_is_not_the_one_seen(
     assert process.poll() is None and all(_runs(pid) for pid in children)
 
 
+def test_a_pid_taken_by_another_between_the_look_and_the_signal_is_not_signalled(
+    session: tuple[subprocess.Popen[bytes], str, list[int], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The look said each was still the process seen; by the signal, each pid is another's.
+    # The start time is asked again at the signal itself, never trusted from the look.
+    process, _started, children, _made = session
+    reused = [Proc(pid, 1, NEVER) for pid in (process.pid, *children)]
+    looks = iter([reused])
+    monkeypatch.setattr(whole_tree, "_still_running", lambda procs: next(looks, []))
+    assert whole_tree.kill_whole_tree(process.pid, reused, lambda: False) == []
+    time.sleep(0.3)
+    assert process.poll() is None and all(_runs(pid) for pid in children)
+
+
 def test_a_leader_that_ends_between_two_looks_takes_what_the_second_found_with_it(
     session: tuple[subprocess.Popen[bytes], str, list[int], Path],
 ) -> None:
