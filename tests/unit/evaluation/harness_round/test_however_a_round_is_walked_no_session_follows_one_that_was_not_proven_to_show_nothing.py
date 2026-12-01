@@ -693,3 +693,17 @@ def test_a_check_made_again_that_the_store_refuses_says_so_where_the_door_refuse
     assert again.context["check"] == "withheld_file_unsure"
     assert "with every held-out root in place, and it refused" in str(again)
     assert len(walk.sessions) == 1
+
+
+def test_a_round_of_two_entries_gives_each_pair_its_own_sessions(rig: Rig) -> None:
+    walk = Walk(rig, "two")
+    assert len(walk.runs.trials) == 2
+    found = walk.step("start", plan=["machine", "clean", "killed_after"])
+    assert found == "killed"
+    assert [(x.index, x.number, x.kind) for x in walk.sessions] == [
+        (0, 1, "machine"),
+        (0, 2, "clean"),
+        (1, 1, "killed_after"),
+    ]
+    assert isinstance(walk.step("start", plan=["clean"]), BaselineRecord)
+    assert [(x.pair, x.number) for x in walk.sessions][-1] == (1, 2)

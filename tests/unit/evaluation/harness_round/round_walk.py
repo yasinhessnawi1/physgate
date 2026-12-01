@@ -345,8 +345,9 @@ class Walk:
     """A round rig, the rounds started on it, and what really happened in them."""
 
     rig: Rig
-    #: ``visible``, ``protected``, or ``replaced``: a visible trial whose harness trial was run
-    #: once more, so its once more names the run that re-run superseded.
+    #: ``visible``, ``protected``, ``replaced`` (a visible trial whose harness trial was run
+    #: once more, so its once more names the run that re-run superseded), or ``two``: a
+    #: visible cell's two trials in one round.
     place: str = "visible"
     sessions: list[Session] = field(default_factory=list)
     rounds: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -377,6 +378,9 @@ class Walk:
             self.runs, self.one = _superseded_and_its_re_run(self.rig)
         else:
             _visible_place(self.rig, 0)
+            if self.place == "two":
+                # Both places of the cell: a round of two entries, each a pair of its own.
+                _visible_place(self.rig, 1)
             self.runs = _cell_runs(self.rig)
         self.held_out = _held_out(self.rig)
         self.store = self.rig.made.store
@@ -513,11 +517,14 @@ class Walk:
         move_at: int = 1,
         pair_at: int = 1,
         check_away: bool = False,
+        entry: int = 0,
     ) -> Any:  # noqa: ANN401
         """Start the round ``out``, or go on with it where it has begun."""
         there = self.rounds.setdefault(out, {"rerun_of": rerun_of})
         if rerun_of is not None and "pair" not in there:
-            there["pair"] = self.rounds.get(rerun_of, {}).get("pair", 0)
+            # A once more is a round of one entry: the pair it is of is the linked round's
+            # own where that is a once more too, else the entry of the round it names.
+            there["pair"] = self.rounds.get(rerun_of, {}).get("pair", entry)
         away, began, done = bool(self.away), len(self.sessions), bool(there.get("done"))
         self.write_failed = False
         how: dict[str, Any] = {}
@@ -525,6 +532,8 @@ class Walk:
         link = there["rerun_of"]
         if link is not None:
             how["rerun_of"] = self.rig.root / link
+            if len(runs.trials) > 1:
+                runs = runs.model_copy(update={"trials": [runs.trials[there["pair"]]]})
             if self.one is not None:
                 runs = RunSet.model_validate_json(self.one.read_bytes())
                 how["replaces"] = replaced_run(self.one)
@@ -717,7 +726,7 @@ class Walk:
             self.closed.clear()
 
     def do_once_more(self, out: str, of: str = "raw", **how: Any) -> Any:  # noqa: ANN401
-        """A new round of the pair's one entry, linked to the round ``of``."""
+        """A new round of one entry (``entry`` of the round ``of``), linked to that round."""
         return self.do_start(out, rerun_of=of, **how)
 
     def _unproved(self, made: Session) -> bool:
@@ -923,14 +932,18 @@ class Walk:
     def verdict(self, pair: int = 0) -> bool:
         """Whether any round holds a record of the pair's trial."""
         for out, there in self.rounds.items():
-            index = 0 if there.get("rerun_of") is not None or len(self.runs.trials) == 1 else pair
-            if there.get("pair", pair) != pair:
+            once_more = there.get("rerun_of") is not None
+            if once_more and there.get("pair") != pair:
                 continue
-            if any(
-                x.get("kind") == "recorded" and x.get("index") == index for x in self._ledger(out)
-            ):
+            index = 0 if once_more else pair
+            lines = self._ledger(out)
+            if any(x.get("kind") == "recorded" and x.get("index") == index for x in lines):
                 return True
         return False
+
+    def verdicts(self) -> bool:
+        """Whether every pair of the walk's run set has a verdict."""
+        return all(self.verdict(pair) for pair in range(len(self.runs.trials)))
 
     def settle(self, starts: int = 3) -> None:
         """The liveness rule: a pair whose sessions showed nothing and were read gets a verdict.
@@ -949,7 +962,7 @@ class Walk:
             kinds = sorted({x.kind for x in self.sessions if x.kind not in OWED_A_VERDICT})
             if kinds:
                 self.excused = f"a session of the pair was {kinds[0]}"
-        if self.excused is not None or self.verdict():
+        if self.excused is not None or self.verdicts():
             return
         said: list[str] = []
         self.step("root_back")
@@ -958,7 +971,7 @@ class Walk:
             for _ in range(starts):
                 found = self.step("start", out=out, plan=["clean", "clean"])
                 said.append(f"{out}: {_said(found)}")
-                if self.verdict():
+                if self.verdicts():
                     return
                 if isinstance(found, BaselineError) and found.context.get("refused_because") in (
                     "entry_stopped",
@@ -967,11 +980,17 @@ class Walk:
                     "error",
                 ):
                     break
-        for of in reversed(list(self.rounds)):
-            found = self.step("once_more", out=f"settled-{len(self.rounds)}", of=of)
-            said.append(f"once more of {of}: {_said(found)}")
-            if self.verdict():
-                return
+        for pair in range(len(self.runs.trials)):
+            for of in reversed(list(self.rounds)):
+                if self.verdict(pair):
+                    break
+                if self.rounds[of].get("pair", pair) != pair:
+                    continue
+                name = f"settled-{len(self.rounds)}"
+                found = self.step("once_more", out=name, of=of, entry=pair)
+                said.append(f"once more of {of}, pair {pair}: {_said(found)}")
+        if self.verdicts():
+            return
         assert self.excused is not None, self.said(
             "a pair whose sessions showed nothing and were read is stalled for good: "
             + "; ".join(said)
@@ -1005,7 +1024,8 @@ GOES_ON = (
 def a_plan(rng: random.Random) -> list[str]:
     """What the sessions of a start do: half the first ones are such as another may follow."""
     first = rng.choice(GOES_ON) if rng.random() < 0.5 else rng.choice(BEHAVIOURS)
-    return [first, rng.choice(("clean", "clean", *BEHAVIOURS))]
+    later = [rng.choice(("clean", "clean", *BEHAVIOURS)) for _ in range(2)]
+    return [first, *later]
 
 
 def a_fault(rng: random.Random) -> dict[str, Any]:
@@ -1070,6 +1090,8 @@ def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
         return "root_back", {}
     if roll < 0.96:
         how = {"out": f"once-{len(walk.rounds)}", "of": rng.choice(names), "plan": a_plan(rng)}
+        if len(walk.runs.trials) > 1:
+            how["entry"] = rng.randrange(len(walk.runs.trials))
         return "once_more", {**how, **a_fault(rng)}
     return "start", {"out": f"plain-{len(walk.rounds)}", "plan": a_plan(rng)}
 
@@ -1087,7 +1109,7 @@ def walked(rig: Rig, seed: int, steps: int = 12) -> Walk:
     ``ERROR`` with its kind: no rule's word).
     """
     rng = random.Random(seed)  # noqa: S311 - a seeded walk, nothing secret
-    walk = Walk(rig, rng.choice(["visible", "visible", "protected", "replaced"]))
+    walk = Walk(rig, rng.choice(["visible", "visible", "protected", "replaced", "two"]))
     ended = "kept"
     try:
         for _ in range(steps):
