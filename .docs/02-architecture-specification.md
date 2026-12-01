@@ -248,7 +248,7 @@ Repair budget is **three attempts**. Attempt 1 rejection returns the finding. At
 | Mechanical | Geometry, sizing, mounting, DFM | build123d, a finite-element solver (in the recorded tool environment); an inspection tool server (later) *(amended 12.11.2026, owner-approved)* | material table, fastener rules, wall-thickness and radius minima, DFM checklist | geometric validity, sizing margin, DFM pass | sizing, integration, manufacturing | generated, **human sign-off on sizing** |
 | Electrical | Component selection, power budget, wiring, connectors | KiCad command-line checks and exports, a schematic generator (in the recorded tool environment), datasheets *(amended 12.11.2026, owner-approved)* | connector conventions, derating rules, power-budget template | schematic DRC clean, budget closes, parts sourceable | sizing, firmware, integration | automated |
 | Control | Plant model, controller, stability | python-control and MuJoCo (in the recorded tool environment); our own control and MuJoCo tool servers. *(amended 15.11.2026, owner-approved)* | plant-model templates, PID and LQR selection rules, margin thresholds | closed-loop stable in sim, margins met | sizing, firmware, simulation | automated, **human sign-off on stability margin** |
-| Firmware | Drivers, real-time loop, HAL, on-target test | PlatformIO (in the recorded tool environment), built with its own command in the session's shell; no upload and no device; a firmware tool server of our own (later). *(amended 15.11.2026, owner-approved)* | timing budget rules, HAL conventions, driver patterns | compiles, timing budget met, on-target test passes in simulation *(amended 15.11.2026, owner-approved)* | integration | automated |
+| Firmware | Drivers, real-time loop, HAL, on-target test | PlatformIO (in the recorded tool environment), built with its own command in the session's shell, and the harness's own AVR simulator, `avrsim` (the ATmega32U4 on a Pololu Balboa 32U4 board model), run the same way. No upload and no device. A firmware tool server of our own (later). *(amended 01.12.2026, owner-approved)* | timing budget rules, HAL conventions, driver patterns | compiles, timing budget met, on-target test passes in simulation *(amended 15.11.2026, owner-approved)* | integration | automated |
 
 **Depends on.** ARCH-010, ARCH-020
 **Cadence.** per module
@@ -257,6 +257,8 @@ Repair budget is **three attempts**. Attempt 1 rejection returns the finding. At
 **Amended 12.11.2026 (owner-approved).** The mechanical and electrical tool cells name what the recorded tool environment provides. TraceParts and Partuno move to the sourcing check.
 
 **Amended 15.11.2026 (owner-approved).** The control and firmware tool cells name what the recorded tool environment and the tool-server register provide. Simscape and the Arduino command-line tool are not provided. Hardware-in-the-loop is out while hardware reach is refused (ARCH-090).
+
+**Amended 01.12.2026 (owner-approved).** The firmware tool cell names the simulator the recorded tool environment provides, against which "on-target test passes in simulation" is judged.
 
 ### ARCH-051 — Cross-cutting roles
 
@@ -354,9 +356,10 @@ Each rubric also:
 | 5 | Energy and mass conservation | `sympy` | module | imbalance, terms | **block** |
 | 6 | Thermal budget | graph arithmetic | module, system | margin in K or W | warn at module, **block** at integration |
 | 7 | Cross-domain propagation | graph traversal | system | list of unwritten constrained edges | **block** |
+| 8 | Closed-form laws | the law table (ARCH-084), exact rational arithmetic, `pint` | module, system | the law and its source, the instance over its nodes, each input with its own source, both sides, the residual and the allowance | warn while the law is on probation, **block** once a person has moved it out (ARCH-084) |
 
 **Depends on.** ARCH-010, ARCH-004
-**Cadence.** per subtask (1–2), per module (3–6), per run (4, 6, 7)
+**Cadence.** per subtask (1–2), per module (3–6, 8), per run (4, 6, 7, 8)
 
 **Amended 12.11.2026 (owner-approved).** A finite-element solve is never run by the gate, which starts no process. A role may run one in its session and declare its reactions; check 3 judges the declared reactions as it judges any others, and the split of a mount on more than two supports stays recorded as unchecked. The solve's result is evidence for the reviewer.
 **Acceptance.** Each check has a unit test with a deliberately failing input and a deliberately passing input.
@@ -389,6 +392,37 @@ Each rubric also:
 **Depends on.** ARCH-080, ARCH-060
 **Cadence.** per subtask, aggregated weekly
 **Acceptance.** The quantity is queryable from the ledger in week one. **If it trends to zero, the contribution is weaker than claimed and the thesis reports that.**
+
+### ARCH-084 — Law library
+**Decision.** The physics gate holds a library of closed-form laws: textbook relations between quantities the design-state graph holds, such as electrical power, a motor's no-load and stall currents, a gear train's overall ratio and the moment a carrier reacts. They are check 8 of ARCH-080, judged deterministically in exact rational arithmetic, within a stated tolerance.
+- **A law is data, not code.** Each is a row of a protected table: its statement, its literature source, one comparison of two sums of monomials over its named inputs, its pattern, its tolerance class, its idealisation, and a worked passing and failing example from sourced numbers. The expression is read by a syntax-tree walk against an allowlist, bounded in length, size and exponent, and never evaluated as text.
+- **It binds only by exact catalogue names.** A law reads a node's own quantities, a node and the node its `constrains` edge names, or a subject and the members whose edges name it. A name the gate reads only through a suffix or a qualifier joins no law. Every name a law reads is in the set of names the hooks guard against a near-miss spelling.
+- **It judges only where its idealisation holds, read from names.** A law states names that must be present and names that excuse a node, each with its reason. An instance it cannot judge is recorded unchecked with the reason, never passed: an input or a required name missing, an excusing name present, an edge into an interface node or into no node, a subject no member names, an input the unit check refuses, or a division by a zero input.
+- **Tolerance.** An inequality is allowed nothing. An equality may miss by the propagated rounding of its terms. A law that is a model may miss by a sourced share of its right side, at most a quarter.
+- **A table that does not load stops the gate from being built.** A row is refused, naming it, if it lacks a part of its literature source or cites a data sheet as one, if no promotion line records its approval, if its two sides differ in dimension, if it restates a relation the other checks already form, if a worked example does not give its stated outcome, or if it is at `block` without a clearance that meets the bar.
+- **A person admits each law.** A law is drafted by agents kept blind to the evaluation corpus, working from the literature, and it is reviewed adversarially. Both are staged as a card that names the model that drafted it and the model that reviewed it. Promotion refuses a card its reviewer rejected, or one reviewed by the model that drafted it. A person promotes it at a terminal, by the same human gate as skills and standards (ARCH-100, ARCH-101): the row enters the table at `warn` and a line is appended to the promotion record. No session writes the table.
+- **Every law starts on probation.** A law at `warn` that fails is recorded as a warning and never changes the verdict, in `on` mode as in `observe`. A person moves a law to `block`, one law at a time, only with a clearance from a false-positive audit over enough clean designs: at least 10 distinct evaluated instances on at least 2 distinct clean designs, with no refusal left unexplained. A design graded at module and system scope, or re-gated after a repair, counts once. The move is its own promotion line. The bar was set before any audit counted anything.
+- **No model sits in the gate.** A relation proposed by any automated method, symbolic regression included, is only a candidate for the same path.
+- **Every record says what judged it.** Each law is recorded on its own at each scope, with its count of evaluated instances where it passed, failed or judged nothing. A failing record names its law, its source, its inputs with their own sources, both sides, the residual, the allowance, the law's status and the digest of the table. The catalogue version on every gate result covers the law table, so a change to any law, its status or a name changes it, and a comment does not.
+- **The planner is told the laws.** The decomposition prompt names every law the gate loads, with its statement and the names it reads, generated from the table.
+- **A warning is not a catch.** The catch accounting (ARCH-083) counts a blocking law's failure and not a warning.
+
+**Depends on.** ARCH-080, ARCH-081, ARCH-083, ARCH-090, ARCH-100, ARCH-101
+**Cadence.** per module, per run
+**Acceptance.**
+- Each law has a deliberately failing and a deliberately passing input from sourced numbers, and both run whenever the table loads.
+- A row without a source, an approval or a dimension proof stops the gate from being built.
+- Checks 1–7 write the same records, byte for byte, with and without the table.
+- A law on probation never changes the verdict. A law at `block` fails it.
+- A law reaches `block` only through a person, with a clearance that meets the bar.
+
+**Known limits.**
+- **A law judges only what the design states in its names.** A design that writes a law's input under another name is not judged by it. The count of evaluated instances, never a pass, is the law's reach. On the clean designs audited, eight of the nine laws formed no instance.
+- **A law over an edge into an interface node is never judged,** and roles join through interface nodes, so the edge-bound laws were unchecked in the real runs read.
+- **Only rational arithmetic.** A law that needs π or a root, such as a resonance, is not in the library.
+- **A warning's gate-event line names the check, not the law.** The law's name is in the gate's record.
+
+**Status.** Built. Nine laws, all at `warn`. None has been moved to `block`.
 
 ---
 
@@ -492,9 +526,12 @@ The session finds the environment's programs first on its search path, and its s
 
 - **Offline.** All network use happens at provisioning, outside every session. A role session computes and builds firmware with the environment with no network and git refused, each build in a core directory of its own in the session's temporary directory.
 - **Provisioned apart from the harness.** The environment is built from its own locks, taken a week back, by copying files and never linking them, and is left read-only. The harness's own lock and interpreter hold none of its libraries.
+- **The firmware simulator is the harness's own code in the environment.** `avrsim` runs a built firmware image on a model of the ATmega32U4 on the Pololu Balboa 32U4 board, built on the pinned `avr8js`. Its sources are the harness's, copied in at provisioning with the library installed exactly as locked, and every file is in the environment's manifest, so the environment's digest names the simulator a run used. It starts the environment's own Node, found from where the simulator lies and never from the search path, and drops Node's start-up variables, so nothing from outside the environment loads into it. The board model is fixed for each version of the environment. A session does not extend it, and a device the model lacks is not shown. A session drives it with a scenario it writes: data only, bounded, and refused whole if any part is wrong. A run reads the image and the scenario and writes a trace and a summary, nothing else. What it reports is measured from the simulated processor as it runs, never from what the firmware says of itself. The same image and scenario give the same bytes. The summary says whether its timing and behaviour figures can be read, and where the evidence stopped. A run whose parameters name it as a native tool records its version line.
 - **Build output stays out of the commit.** An attempt whose commit adds, inside its module, a file beneath a named build directory (`.pio`, `.pioenvs`, `build`, at any depth) or a file with a named built-file suffix (`.elf`, `.axf`, `.hex`, `.bin`, `.uf2`, `.eep`, `.o`, `.a`, `.map`, `.lst`), each matched in any case, is out of scope: refused before the gate with the paths named, at no gate run and no review. A module's own data under one of these names is refused with them; it goes under another name. A build's output under a name not listed is not refused.
 
 **Known limits.** The scan before each session reads metadata, not content: a rewrite of the same size within one tick of the file clock after the file's last write is not seen. No session can make one, since the environment is denied to its writes and written only at provisioning.
+
+The simulator runs the firmware open loop: the sensors, encoders and buttons follow the scenario, not a model of the robot, so balancing and recovery from a push are not shown. Bus timing and the sensors are the harness's models from the datasheets, and nothing cross-checks them with a second simulator.
 
 ### ARCH-093 — Tool servers
 **Decision.** A role session and the raw agent may be offered tool servers, and only those a register names. The register names, for each server, its tools, every argument each may be given and how the server starts. It names our own control and MuJoCo servers.
@@ -791,6 +828,7 @@ The outbox cannot be protected by hooks alone: any program a session runs can wr
 **Known limits.**
 - **The tolerance holds only for values read off the role's own samples.** The check proves that the reported number is the one the recorded samples give, not that the samples resolve the system: on analytic loops a sampled sensitivity peak sat past the tolerance in 3 of 12 cases, by up to 28 % on a loop that was closed-loop unstable. Recording densely around resonances is the skill's instruction, judgement-only.
 - **A record proves which committed code it names, not that the code produced the curve.** The writer runs in the role's own process and can be bypassed or misled. Re-running the recorded script in isolation and comparing with the seal closes this, and is the what-if runner's mechanism.
+- **A record made from the simulator's output names the script that ran it, not the simulator's code.** That code is held by the environment's digest, which the run records and holds before each session (ARCH-092).
 - **Whether a role records a simulation at all** is judgement-only. A quantity that names no record is not checked.
 
 **Amended 12.11.2026 (owner-approved; not yet built, it takes effect with the design tools' sealed-result step). A result record holds single numbers.** A computation whose output is a set of single values, and not a curve, is recorded as a *result record*: up to 64 named values, each a value with its unit under the same bounded unit spelling as a series; the inputs it was computed from, each a value with its unit or the digest of a file in the module; and, like a series, the script that produced it and every file of code that script loaded, by digest. Mass properties of a part and the reactions, peak stress and displacement of a load case are result records.

@@ -127,7 +127,7 @@ export const EVIDENCE_COPY = {
   allChecks: "All checks",
   gapsTab: "Gaps",
   gapsLead:
-    "The two gaps, measured each time on one batch of runs: how much more often the visible tasks pass than the held-out tasks, and how much more often the validation tasks pass than the held-out tasks. Every figure is copied from the gap trend, the record of every such measurement, as it was when it was last published; this page works none of them out.",
+    "The two gaps, measured each time on one batch of runs: the difference between how often the visible tasks pass and how often the held-out tasks pass, and the difference between how often the validation tasks pass and how often the held-out tasks pass. Every figure is copied from the gap trend, the record of every such measurement, as it was when it was last published; this page works none of them out.",
   readingGaps: "the gap trend",
   gapsRefused: "The gap trend could not be read",
   roleTitle: (role: string) => `${role.charAt(0).toUpperCase()}${role.slice(1)} role`,
