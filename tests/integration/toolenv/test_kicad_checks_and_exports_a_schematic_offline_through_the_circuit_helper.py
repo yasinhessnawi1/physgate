@@ -13,7 +13,9 @@ taken away. Read here, on the pinned release:
   anew with its module at another path (each set's time printed: a measurement);
 - a SKiDL script generates a schematic from the pinned libraries with tags set, and the rules
   check runs on it and its findings are reported, not judged (two runs place the parts apart
-  even with a seed and fixed hashing: no repeat is held);
+  even with a placement seed: the router orders its objects by their addresses in memory, so
+  no repeat is held; the generator is given enough routing attempts that a placement the first
+  attempts cannot route never fails the row, and how many it needed is printed);
 - nothing is written into either root, and in the test's own folder nothing outside the
   session's temporary directory, its home and the module.
 - at commit, the three exports are regenerated from the committed schematic inside the tool
@@ -273,10 +275,21 @@ def test_a_session_wired_anew_elsewhere_gives_the_same_bytes_for_the_three_text_
         assert made[0][suffix] == made[1][suffix], (suffix, made[0][suffix], made[1][suffix])
 
 
-SKIDL = """
+#: Routing attempts the generator is given. Its default is two, and each failed attempt widens
+#: the area by half again. Measured on macOS with the pinned SKiDL 3.0.0 and schematizer 0.2.0,
+#: 120 runs at the default: 2 failed both attempts and exited 1, the same failure CI's Linux job
+#: showed on runs that touched nothing here. Given eight, 280 runs all routed: 88 needed a
+#: second attempt and 5 a third, and those 5 are the runs the default would have failed.
+ROUTING_ATTEMPTS = 8
+#: What the generator's logger writes when an attempt fails to route.
+FAILED_ATTEMPT = "Routing failed on attempt"
+
+SKIDL = f"""
+import logging
 import sys
 import time
 from skidl import KICAD10, Net, Part, generate_schematic, set_default_tool
+logging.basicConfig()  # the generator's failed attempts reach stderr, where the row counts them
 set_default_tool(KICAD10)
 resistor = "Resistor_SMD:R_0603_1608Metric"
 r1 = Part("Device", "R", value="10k", footprint=resistor, tag="r1")
@@ -287,38 +300,45 @@ vin, out, gnd = Net("VIN"), Net("OUT"), Net("GND")
 vin += j1[1], r1[1]
 out += r1[2], r2[1], j1[2]
 gnd += r2[2], j1[3]
-generate_schematic(filepath=sys.argv[1], top_name="divider", title="divider", seed=1)
+generate_schematic(filepath=sys.argv[1], top_name="divider", title="divider", seed=1,
+                   retries={ROUTING_ATTEMPTS})
 """
 
 
-def _generated(session: Session, script: Path, out: Path, more: dict[str, str]) -> bytes:
+def _generated(session: Session, script: Path, out: Path) -> tuple[bytes, int]:
+    """The generated schematic's bytes, and how many routing attempts failed before one routed."""
     out.mkdir()
     done = subprocess.run(
         [*session.prefix, "python3", "-I", str(script), str(out)],
         cwd=session.module,
-        env=session.env | more,
+        env=session.env,
         capture_output=True,
         text=True,
         timeout=900,
         check=False,
     )
-    assert done.returncode == 0, done.stderr[-3000:]
+    # The last line names the exception; the tail alone can open inside an unrelated warning.
+    last = done.stderr.strip().splitlines()[-1:]
+    assert done.returncode == 0, (last, done.stderr[-3000:])
     schematics = sorted(out.rglob("*.kicad_sch"))
     assert len(schematics) == 1, schematics
-    return schematics[0].read_bytes()
+    return schematics[0].read_bytes(), done.stderr.count(FAILED_ATTEMPT)
 
 
 def test_a_skidl_script_generates_a_schematic_from_the_pinned_libraries_that_is_checked(
-    session: Session,
+    session: Session, capsys: pytest.CaptureFixture[str]
 ) -> None:
     script = session.module / "divider.py"
     script.write_text(SKIDL, encoding="utf-8")
-    # Measured on CI (Linux): two runs place the parts apart even with tags, the placement seed
-    # and the interpreter's string hashing all fixed, so no repeat of a generated file is held
-    # here; the committed schematic is the record. Each run's file is read by the check.
-    fixed = {"PYTHONHASHSEED": "0"}
+    # Two runs place the parts apart even with tags and the placement seed fixed: the router
+    # orders its objects by their addresses in memory, which no seed fixes (and the interpreter
+    # runs isolated, so a hash seed in the environment would never reach it). No repeat of a
+    # generated file is held here; the committed schematic is the record. Each run's file is
+    # read by the check.
     for n in (1, 2):
-        body = _generated(session, script, session.module / f"gen{n}", fixed)
+        body, failed = _generated(session, script, session.module / f"gen{n}")
+        with capsys.disabled():
+            print(f"\n[measure] gen{n}: {failed} routing attempt(s) failed before one routed")
         for ref in (b'"R1"', b'"R2"', b'"J1"'):
             assert ref in body, (n, ref)
         schematic = next((session.module / f"gen{n}").rglob("*.kicad_sch"))
