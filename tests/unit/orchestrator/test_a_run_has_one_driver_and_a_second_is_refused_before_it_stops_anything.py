@@ -19,6 +19,7 @@ import errno
 import fcntl
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -74,13 +75,15 @@ def _args(run_dir: Path) -> argparse.Namespace:
 class Driver:
     """A ``resume`` in a process of its own, let in by the door and waiting where it would drive."""
 
-    def __init__(self, base: Path, run_dir: Path, *, go: Path | None = None) -> None:
+    def __init__(
+        self, base: Path, run_dir: Path, *, go: Path | None = None, stubborn: bool = False
+    ) -> None:
         self.ready = base / f"ready-{uuid.uuid4().hex}"
         self.err_path = base / f"{self.ready.name}.err"
         with self.err_path.open("wb") as err:
             self.process = subprocess.Popen(
                 [sys.executable, str(CHILD), str(run_dir), str(self.ready)]
-                + ([] if go is None else [str(go)]),
+                + (["stubborn"] if stubborn else [] if go is None else [str(go)]),
                 stdout=subprocess.DEVNULL,
                 stderr=err,
             )
@@ -434,6 +437,57 @@ def test_a_driver_killed_outright_leaves_the_run_resumable_and_nothing_that_says
     assert session.stops() == [(session.session_id, session.process.pid)]
     session.process.wait(timeout=30)
     assert not session.running()
+
+
+def test_a_resume_while_the_driver_is_still_stopping_is_told_so_and_let_in_once_it_has_ended(
+    base: Path,
+    drivers: list[Driver],
+    let_in: list[Path],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir = base / "run"
+    (run_dir / stop_signals.STOPPING_AT).mkdir(parents=True)
+    before = _tree(run_dir)
+    first = Driver(base, run_dir, stubborn=True)
+    drivers.append(first)
+    first.wait_inside()
+    # While it drives, a second is told it is driven.
+    assert cli._drive(_args(run_dir), resume=True, registrations=None) == 2  # noqa: SLF001
+    assert REFUSAL in _refused(capsys)["error"]
+    # Told to stop, it ends its session first, which ignores it for the stop's whole grace.
+    first.process.send_signal(signal.SIGTERM)
+    assert cli._drive(_args(run_dir), resume=True, registrations=None) == 2  # noqa: SLF001
+    said = _refused(capsys)
+    assert first.process.poll() is None, "the driver's stop was over before the second asked"
+    assert "the run is still being stopped" in said["error"], said
+    assert "try again in a few seconds" in said["error"]
+    assert REFUSAL not in said["error"]
+    assert said.get("run_dir") == str(run_dir)
+    assert let_in == []
+    first.process.wait(timeout=60)
+    assert cli._drive(_args(run_dir), resume=True, registrations=None) == 0  # noqa: SLF001
+    assert let_in == [run_dir]
+    assert _tree(run_dir) == before, "saying it is stopping wrote in the run directory"
+
+
+@pytest.mark.parametrize("there", [False, True], ids=["not yet made", "there"])
+def test_each_door_tells_its_command_whether_the_directory_was_there_when_it_began(
+    base: Path, monkeypatch: pytest.MonkeyPatch, there: bool
+) -> None:
+    run_dir = base / "run"
+    if there:
+        run_dir.mkdir()
+    told: list[object] = []
+
+    def behind(*_args: object, **kwargs: object) -> int:
+        told.append(kwargs.get("was_there"))
+        return 0
+
+    monkeypatch.setattr(cli, "_drive_run", behind)
+    monkeypatch.setattr(cli, "_decompose_run", behind)
+    assert cli._drive(_args(run_dir), resume=False, registrations=None) == 0  # noqa: SLF001
+    assert _decompose(base, run_dir) == 0
+    assert told == [there, there]
 
 
 def test_a_session_that_outlives_its_driver_does_not_hold_the_driver_s_lock(base: Path) -> None:

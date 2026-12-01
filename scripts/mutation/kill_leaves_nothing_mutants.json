@@ -168,8 +168,8 @@
   {
     "name": "decompose_sweeps_nothing_first",
     "file": "src/physgate/orchestrator/stop_signals.py",
-    "old": "            else:\n                alone = _identity(fd)\n                _alone.add(alone)\n                _sweep(run_dir, review_root)\n",
-    "new": "            else:\n                alone = _identity(fd)\n                _alone.add(alone)\n",
+    "old": "                _driven.append(run_dir)\n                _sweep(run_dir, review_root)\n",
+    "new": "                _driven.append(run_dir)\n",
     "tests": [
       "tests/unit/orchestrator/test_every_place_a_session_s_credential_is_written_is_cleared_after_a_kill.py"
     ],

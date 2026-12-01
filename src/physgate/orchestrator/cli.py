@@ -828,18 +828,21 @@ def _decompose(args: argparse.Namespace, *, registrations: Registrations | None 
     # killed decompose left is, there, a live decompose's own. Then, a decomposition killed
     # outright having left its calls' and its review's credential files: those no process runs
     # as any more are removed, before anything else, any other refusal included, as ``run`` does.
-    # A directory not yet made holds nothing to stop or remove, and is locked once it is made.
+    # A directory not yet made holds nothing to stop or remove: the command stops no review in
+    # it, and locks it once it has made it.
     review_root = getattr(args, "review_root", None)
     swept = None if review_root is None else review_root_path(review_root)
     try:
         # Its call and its plan's review put a credential on disk too: a stop signal removes it.
-        with driving_alone(args.run_dir.resolve(), swept), on_stop_signals():
-            return _decompose_run(args, registrations=registrations)
+        with driving_alone(args.run_dir.resolve(), swept) as there, on_stop_signals():
+            return _decompose_run(args, registrations=registrations, was_there=there)
     except RunDrivenError as exc:
         return _fail(str(exc), **exc.context)
 
 
-def _decompose_run(args: argparse.Namespace, *, registrations: Registrations | None) -> int:
+def _decompose_run(
+    args: argparse.Namespace, *, registrations: Registrations | None, was_there: bool = True
+) -> int:
     try:
         # The credential first, from the mode the parameters name: a run whose mode
         # has no secret in the environment is refused before anything else happens.
@@ -882,7 +885,9 @@ def _decompose_run(args: argparse.Namespace, *, registrations: Registrations | N
         except OrchestratorError as exc:
             return _fail(str(exc), **exc.context)
     run_dir = args.run_dir.resolve()
-    if (left_exposed := _stop_left_review(run_dir)) is not None:
+    # A directory that was not there when the command began holds no review a killed decompose
+    # left: one in it now is a live decompose's, made since, and is not this command's to stop.
+    if was_there and (left_exposed := _stop_left_review(run_dir)) is not None:
         return left_exposed
     try:
         # Every role the run can plan must be in the role register and have its curated
@@ -1050,14 +1055,18 @@ def _drive(args: argparse.Namespace, *, resume: bool, registrations: Registratio
     try:
         # Held alone for as long as this command drives the run: no second driver takes its
         # sessions for leftovers, and no other command's sweep removes a file.
-        with driving_alone(run_dir, swept), on_stop_signals():
-            return _drive_run(args, resume=resume, registrations=registrations)
+        with driving_alone(run_dir, swept) as there, on_stop_signals():
+            return _drive_run(args, resume=resume, registrations=registrations, was_there=there)
     except RunDrivenError as exc:
         return _fail(str(exc), **exc.context)
 
 
 def _drive_run(
-    args: argparse.Namespace, *, resume: bool, registrations: Registrations | None
+    args: argparse.Namespace,
+    *,
+    resume: bool,
+    registrations: Registrations | None,
+    was_there: bool = True,
 ) -> int:
     limit_reset = bool(getattr(args, "limit_reset", False))
     replaced_word = bool(getattr(args, "credential_replaced", False))
@@ -1079,7 +1088,8 @@ def _drive_run(
         require_recorded_review_root(run_dir, args.review_root)
     except OrchestratorError as exc:
         return _fail(str(exc), **exc.context)
-    if (left_exposed := _stop_left_review(run_dir)) is not None:
+    # As a decompose: nothing was left in a directory that was not there when this began.
+    if was_there and (left_exposed := _stop_left_review(run_dir)) is not None:
         return left_exposed
     try:
         config = load_run_config(run_dir / "run.json")

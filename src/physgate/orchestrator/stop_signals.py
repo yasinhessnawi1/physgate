@@ -100,16 +100,25 @@ MAY_BE_WRITTEN_AGAIN = (
     "removes the files of every session no process runs as"
 )
 
-#: How long ``run`` and ``resume`` ask for a run directory's lock before they are refused. A
-#: driver holds it for as long as it drives; any other command holds it for a look or a sweep,
-#: which this outlasts, so only a driver refuses a second one.
+#: How long ``run``, ``resume`` and ``decompose`` ask for a run directory's lock before they are
+#: refused. A driver holds it for as long as it drives; any other command holds it for a look or
+#: a sweep, which this outlasts, so only a driver refuses a second one. The one sweep that can
+#: last longer is one that has to stop a planner a killed decompose left running (its stop has a
+#: grace of its own): a command started during it is refused in a driver's name.
 DRIVER_WAIT_S = 2.0
+#: The directory in a run's directory whose lock says the run's driver is stopping: held, shared,
+#: by a driver from its stop signal to its end. Nothing else locks it, and no file is written.
+STOPPING_AT = "sessions"
 #: Where the kernel lists the locks it holds, and who took each, where it does (Linux).
 KERNEL_LOCKS = Path("/proc/locks")
 
 #: The directories this process holds alone now (:func:`driving_alone`), each by its device and
 #: inode: a shared hold asked for inside one is already held, and would wait on it for good.
 _alone: set[tuple[int, int]] = set()
+#: The run directories this process drives alone now, for its stop to say it is stopping them.
+_driven: list[Path] = []
+#: The descriptors that say so, held to the process's end.
+_stopping: list[int] = []
 
 _Handler = Callable[[int, FrameType | None], object] | int | signal.Handlers | None
 
@@ -237,6 +246,7 @@ def end_live_sessions(grace_s: float = GRACE_S) -> Ended:
 
 def _on_stop(signum: int, _frame: FrameType | None) -> None:
     # Nothing here returns to the run. A second signal runs this again, inside, to the same end.
+    _say_stopping()
     remove_held_secrets()
     ended = end_live_sessions()
     failed = remove_held_secrets()
@@ -259,6 +269,40 @@ def _on_stop(signum: int, _frame: FrameType | None) -> None:
     signal.signal(signum, signal.SIG_DFL)
     os.kill(os.getpid(), signum)
     os._exit(128 + signum)  # only if the signal was not delivered: the run ends either way
+
+
+def _say_stopping() -> None:
+    """Say, to a command refused meanwhile, that each run this process drives is being stopped.
+
+    By a lock of the kernel's, shared, on :data:`STOPPING_AT` in the run's directory, held to
+    this process's end. A run with no such directory has no session to end, and stops at once.
+    """
+    for run_dir in _driven:
+        try:
+            fd = os.open(run_dir / STOPPING_AT, os.O_RDONLY | os.O_DIRECTORY)
+        except OSError:
+            continue
+        _stopping.append(fd)
+        with contextlib.suppress(OSError):
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+
+
+def _being_stopped(run_dir: Path) -> bool:
+    """Whether the command that holds ``run_dir`` has said it is stopping it."""
+    try:
+        fd = os.open(run_dir / STOPPING_AT, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+    else:
+        return False
+    finally:
+        os.close(fd)
 
 
 @contextmanager
@@ -367,7 +411,7 @@ def _lock_holder(fd: int, listed: Path) -> int | None:
 
 
 @contextmanager
-def driving_alone(run_dir: Path, review_root: Path | None = None) -> Iterator[None]:
+def driving_alone(run_dir: Path, review_root: Path | None = None) -> Iterator[bool]:
     """Inside, this process alone drives the run: it holds the run directory's lock, exclusively.
 
     For ``run``, ``resume`` and ``decompose``, around everything they do. The lock is asked for
@@ -381,14 +425,21 @@ def driving_alone(run_dir: Path, review_root: Path | None = None) -> Iterator[No
     A run directory that cannot be opened, or a filesystem that refuses the lock, leaves the run
     unlocked, as :func:`driving` does (the refusal said once on stderr), and nothing is swept.
 
+    Yields whether the directory was there when the command began. One that was not holds
+    nothing an earlier command left: whatever is in it later is another command's, made since,
+    and this command, which holds no lock on it, stops none of it.
+
     Raises:
         RunDrivenError: another command holds the lock for the whole wait, so it drives the
-            run. Nothing was removed, stopped or written.
+            run, or is still stopping it. Nothing was removed, stopped or written.
     """
     try:
         fd = os.open(run_dir, os.O_RDONLY | os.O_DIRECTORY)
+    except FileNotFoundError:
+        yield False
+        return
     except OSError:
-        yield
+        yield True
         return
     alone: tuple[int, int] | None = None
     try:
@@ -402,11 +453,18 @@ def driving_alone(run_dir: Path, review_root: Path | None = None) -> Iterator[No
                     continue
                 holder = _lock_holder(fd, KERNEL_LOCKS)
                 named = "" if holder is None else f" (process {holder})"
-                msg = (
-                    f"another command is driving this run{named}, and a run has one driver at a "
-                    "time; nothing was removed, stopped or written: wait for that command to "
-                    "end, or stop it, then ask again"
-                )
+                if _being_stopped(run_dir):
+                    msg = (
+                        f"the run is still being stopped{named}: the command that drove it is "
+                        "ending its sessions; nothing was removed, stopped or written: try "
+                        "again in a few seconds"
+                    )
+                else:
+                    msg = (
+                        f"another command is driving this run{named}, and a run has one driver "
+                        "at a time; nothing was removed, stopped or written: wait for that "
+                        "command to end, or stop it, then ask again"
+                    )
                 context = {"run_dir": str(run_dir)}
                 if holder is not None:
                     context["driver_pid"] = str(holder)
@@ -416,12 +474,14 @@ def driving_alone(run_dir: Path, review_root: Path | None = None) -> Iterator[No
             else:
                 alone = _identity(fd)
                 _alone.add(alone)
+                _driven.append(run_dir)
                 _sweep(run_dir, review_root)
             break
-        yield
+        yield True
     finally:
         if alone is not None:
             _alone.discard(alone)
+            _driven.remove(run_dir)
         os.close(fd)
 
 
