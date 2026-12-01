@@ -166,7 +166,6 @@ ALLOWED_MODULES = {
     # library and pydantic alone, bytes in and a record out. It opens no file, writes nothing
     # and starts nothing; its one read is the frozen plant's file, when it is loaded. Never the
     # package's command or its module that writes a what-if into a folder.
-    "physgate.whatif",
     "physgate.whatif.whole_design",
     "physgate.whatif.exceptions",
 }
@@ -265,6 +264,27 @@ def test_the_design_files_routes_read_a_module_s_files_and_import_no_tool_that_m
         "planted.py: imports physgate.build.bom.check"
     ]
     assert _problems_of("import subprocess\n") == ["planted.py: imports subprocess"]
+
+
+def test_the_what_if_routes_import_the_model_and_never_the_command_or_the_writer() -> None:
+    """The what-if package's command and its place module write a file; the server names neither."""
+    named = {m for m in ALLOWED_MODULES if m.startswith("physgate.whatif")}
+    assert named == {"physgate.whatif.whole_design", "physgate.whatif.exceptions"}
+    routes = PACKAGE / "whatif.py"
+    assert _problems(routes) == []
+    source = routes.read_text()
+    for refused in ("whatif.place", "whatif.cli", "whatif.runner", "import place", "subprocess"):
+        assert refused not in source, refused
+    # The package's other modules, reached any way an import can spell them, are caught.
+    assert _problems_of("from physgate.whatif import place\n") == [
+        "planted.py: imports physgate.whatif"
+    ]
+    assert _problems_of("import physgate.whatif.cli\n") == [
+        "planted.py: imports physgate.whatif.cli"
+    ]
+    assert _problems_of("from physgate.whatif.place import write\n") == [
+        "planted.py: imports physgate.whatif.place"
+    ]
 
 
 def _problems_of(source: str) -> list[str]:

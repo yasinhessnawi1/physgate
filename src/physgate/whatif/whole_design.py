@@ -153,12 +153,13 @@ TAYLOR_TERMS: Final = 18
 #: The most halvings of a segment's block: past it the plant's numbers are not a plant's.
 MAX_HALVINGS: Final = 60
 #: What one cut of a period costs an update, and what setting one cut up costs, in the units
-#: of one term of the law (measured on a laptop: a term is about 0.2 microseconds of a run).
+#: of one term of the law (measured on a laptop: a term is about 0.4 microseconds of a run).
 SEGMENT_WEIGHT: Final = 8
 SETUP_WEIGHT: Final = 4_000
 #: The most work one run may do (the base and the changed run are each one): updates times
 #: the law's size and the cuts' weight, and the cuts' set-up. The recorded design's law on a
-#: 10 ms period is about 170,000; the bound is some twenty times that.
+#: 10 ms period is about 185,000 (0.03 s a run on a laptop); the bound is some twenty times
+#: that, and a law at the bound took 1.5 s a run there, 3 s a what-if.
 MAX_WORK: Final = 4_000_000
 #: The most samples a what-if's axis holds: a longer run is thinned to every n-th update.
 MAX_SAMPLES: Final = 1201

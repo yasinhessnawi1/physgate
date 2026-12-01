@@ -46,11 +46,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+import physgate.whatif.whole_design as whole_design
 from physgate.orchestrator.events import Merged, read_events
 from physgate.ui.exceptions import NotFoundError, PathRefusedError, UIError
 from physgate.ui.readers import EVENTS, run_dir_of
 from physgate.ui.routes import JSON_TYPE, PARAMETERS, Context, Response, json_response
-from physgate.whatif import whole_design
 from physgate.whatif.exceptions import NOT_A_CHANGE, NOT_THE_SEALED_BYTES, WhatIfRefusedError
 
 #: What the folder of a run's export is named with, after the run directory's own name.
