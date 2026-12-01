@@ -8,6 +8,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -32,6 +37,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -58,6 +68,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -82,6 +97,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -108,6 +128,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -132,6 +157,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -158,6 +188,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -182,6 +217,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -208,6 +248,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -232,6 +277,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -258,6 +308,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -282,6 +337,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -308,6 +368,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -332,6 +397,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -358,6 +428,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -382,6 +457,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -408,6 +488,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -432,6 +517,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -458,6 +548,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -482,6 +577,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -508,6 +608,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -532,6 +637,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -558,6 +668,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -582,6 +697,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -608,6 +728,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -632,6 +757,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -658,6 +788,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -682,6 +817,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -708,6 +848,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -732,6 +877,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -758,6 +908,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -782,6 +937,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -808,6 +968,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -832,6 +997,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -858,6 +1028,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -882,6 +1057,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -908,6 +1088,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -932,6 +1117,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -958,6 +1148,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -982,6 +1177,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -1008,6 +1208,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -1032,6 +1237,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -1058,6 +1268,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -1082,6 +1297,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -1108,6 +1328,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -1132,6 +1357,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -1158,6 +1388,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -1182,6 +1417,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -1208,6 +1448,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -1232,6 +1477,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
@@ -1258,6 +1508,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -1283,6 +1538,11 @@
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
   ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
+  ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
@@ -1307,6 +1567,11 @@
   "tests": [
    "tests/unit/ui/test_a_run_s_design_files_are_read_from_its_modules_folders_alone_and_a_changed_file_is_said_to_be_changed.py",
    "tests/unit/evaluation/observe_rig.py"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py",
+   "toolenv/helpers/geometry.py",
+   "ui/src/api/designFiles.ts"
   ],
   "data": [
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
