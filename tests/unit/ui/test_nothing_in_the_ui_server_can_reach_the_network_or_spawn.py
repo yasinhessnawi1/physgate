@@ -63,6 +63,11 @@ ALLOWED_MODULES = {
     "physgate.orchestrator.credentials",
     "physgate.orchestrator.exceptions",
     "physgate.orchestrator.run_config",
+    # The concept alternatives' record: its closed schema and its one strict loader, so a set is
+    # shown only as the command that wrote it would read it back. The record's module imports
+    # the decomposition's plan models, and through them the module that makes the call; the
+    # server calls the loader alone, and inside a request the guard refuses a spawn.
+    "physgate.concepts.record",
     # The guard's action kind admits the approval queue's decision function and nothing
     # else, by its code; the decisions file's name is bound from it.
     "physgate.orchestrator.queue",
@@ -140,6 +145,23 @@ ALLOWED_MODULES = {
     # The bounds tables as the gate loads them, and the catalogue's energy-store classes.
     "physgate.gate.bounds_table",
     "physgate.gate.catalogue",
+    # The drawings routes. The drawing record's own reader and its rule for a part's name, and
+    # the checker, whose lines the screen shows: both read files and run nothing. Never the
+    # package's command or its kernel module, which start the CAD kernel's interpreter.
+    "physgate.build.drawings.record",
+    "physgate.build.drawings.check",
+    # The reader of a run's parts as they lie now in its merged modules, which a drawing is held
+    # to for stale, and the reader of a release file, whose claim is handed to the queue. Both
+    # read files; the server calls neither module's writer, and a read route can write nothing.
+    "physgate.build.drawings.stale",
+    "physgate.build.drawings.release",
+    # The design-files routes. A parts list is a table of quoted fields: the standard library's
+    # reader parses text it is handed and opens nothing. The XML parser holds an image of a
+    # schematic, and a run's drawing, to plain shapes and text before a browser is handed it;
+    # it fetches nothing, and a file that declares a document type or an entity is refused
+    # before it is parsed.
+    "csv",
+    "xml.etree",
 }
 #: Names that load or evaluate code however they are reached.
 FORBIDDEN_NAMES = {"eval", "exec", "compile", "__import__", "import_module", "breakpoint"}
@@ -194,6 +216,58 @@ def test_the_fence_reaches_the_module_of_every_route_the_root_registers() -> Non
 
     assert _registered() == [Path(str(evidence.__file__))]
     assert set(_registered()) <= set(_sources())
+
+
+def test_the_drawings_routes_import_the_reader_and_the_checker_and_never_the_kernel() -> None:
+    """The drawings package's command and kernel start a process; the server names neither."""
+    readers = {
+        "physgate.build.drawings.record",
+        "physgate.build.drawings.check",
+        "physgate.build.drawings.stale",
+        "physgate.build.drawings.release",
+    }
+    assert readers <= ALLOWED_MODULES
+    assert not {m for m in ALLOWED_MODULES if m.startswith("physgate.build")} - readers
+    planted = PACKAGE / "drawings.py"
+    assert _problems(planted) == []
+    source = planted.read_text()
+    for refused in ("drawings.kernel", "drawings.cli", "drawings.sheet", "subprocess"):
+        assert refused not in source, refused
+
+
+def test_the_design_files_routes_read_a_module_s_files_and_import_no_tool_that_made_them() -> None:
+    """The helpers and the build packages start programs; the reader names none of them."""
+    reader = PACKAGE / "design_files.py"
+    assert _problems(reader) == []
+    tree = ast.parse(reader.read_text())
+    imported = {
+        alias.name if isinstance(node, ast.Import) else node.module or ""
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import | ast.ImportFrom)
+        for alias in node.names
+    }
+    assert {m for m in imported if m.startswith("physgate")} == {
+        "physgate.orchestrator.events",
+        "physgate.ui.exceptions",
+        "physgate.ui.readers",
+        "physgate.ui.routes",
+    }
+    assert not imported & {"subprocess", "shutil", "tempfile", "socket", "importlib", "io"}
+    # A planted import of a tool that made the files is caught by the fence itself.
+    assert _problems_of("from physgate.build.bom.check import check_lines\n") == [
+        "planted.py: imports physgate.build.bom.check"
+    ]
+    assert _problems_of("import subprocess\n") == ["planted.py: imports subprocess"]
+
+
+def _problems_of(source: str) -> list[str]:
+    """What the fence says of ``source`` as a file of the package."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as folder:
+        planted = Path(folder) / "planted.py"
+        planted.write_text(source)
+        return _problems(planted)
 
 
 def test_the_fence_catches_a_planted_outbound_import(tmp_path: Path) -> None:

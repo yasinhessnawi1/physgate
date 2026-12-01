@@ -1,0 +1,83 @@
+{
+  "sets": [
+    {
+      "error": "the set's record is refused: alternatives.0.proposed: plan_sha256 is the digest of the plan recorded beside it",
+      "name": "balancer-doctored"
+    },
+    {
+      "asked": {
+        "unit": "1",
+        "value": 2
+      },
+      "calls": {
+        "unit": "1",
+        "value": 2
+      },
+      "model": "claude-opus-5-5",
+      "name": "balancer-earlier",
+      "parts": false,
+      "roles": ["control", "firmware"],
+      "set_id": "balancer-earlier",
+      "shown": true,
+      "statuses": ["proposed", "proposed"],
+      "stopped_on": null
+    },
+    {
+      "asked": {
+        "unit": "1",
+        "value": 3
+      },
+      "calls": {
+        "unit": "1",
+        "value": 3
+      },
+      "model": "claude-opus-5-5",
+      "name": "balancer-integrated",
+      "parts": false,
+      "roles": ["control", "firmware", "integration"],
+      "set_id": "balancer-integrated",
+      "shown": true,
+      "statuses": ["proposed", "proposed", "failed"],
+      "stopped_on": null
+    },
+    {
+      "asked": {
+        "unit": "1",
+        "value": 2
+      },
+      "calls": {
+        "unit": "1",
+        "value": 2
+      },
+      "model": "claude-opus-5-5",
+      "name": "balancer-plain",
+      "parts": false,
+      "roles": ["control", "firmware"],
+      "set_id": "balancer-plain",
+      "shown": true,
+      "statuses": ["proposed", "proposed"],
+      "stopped_on": null
+    },
+    {
+      "asked": {
+        "unit": "1",
+        "value": 3
+      },
+      "calls": {
+        "unit": "1",
+        "value": 2
+      },
+      "model": "claude-opus-5-5",
+      "name": "balancer-stopped",
+      "parts": false,
+      "roles": ["control", "firmware", "integration"],
+      "set_id": "balancer-stopped",
+      "shown": false,
+      "stopped_on": "canary_seen"
+    },
+    {
+      "error": "the set's record is refused: the record: Invalid JSON: expected ident at line 1 column 2",
+      "name": "balancer-unreadable"
+    }
+  ]
+}

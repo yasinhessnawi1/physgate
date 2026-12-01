@@ -70,11 +70,27 @@ export const VIEWS: readonly ViewDef[] = [
   },
   {
     group: "run",
+    area: "orchestration",
+    slug: "design-files",
+    title: "Design files",
+    icon: "package",
+    component: lazy(() => import("./design-files/DesignFiles")),
+  },
+  {
+    group: "run",
     area: "home",
     slug: "run-records",
     title: "Run records",
     icon: "file-text",
     component: lazy(() => import("./run-records/RunRecords")),
+  },
+  {
+    group: "run",
+    area: "orchestration",
+    slug: "drawings",
+    title: "Drawings",
+    icon: "pencil",
+    component: lazy(() => import("./drawings/Drawings")),
   },
   {
     group: "reference",
@@ -104,6 +120,16 @@ export const VIEWS: readonly ViewDef[] = [
   // The thesis-only views, from the build's slot: none when the build has no thesis folder. The
   // slot's list is the thesis folder's, typed there as views of this registry.
   ...(THESIS_VIEWS as readonly ViewDef[]),
+  // Concept alternatives, shown side by side and never measured: read-only, at the address
+  // area kept for the concept stage; listed last under Analyse, after the slot's views.
+  {
+    group: "analyse",
+    area: "concept",
+    slug: "alternatives",
+    title: "Concepts",
+    icon: "git-compare-arrows",
+    component: lazy(() => import("./concepts/Concepts")),
+  },
   // How this app is set up, at the navigation's foot.
   {
     group: "settings",

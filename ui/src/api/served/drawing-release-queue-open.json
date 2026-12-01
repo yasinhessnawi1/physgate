@@ -1,0 +1,35 @@
+{
+  "decided": [],
+  "open": [
+    {
+      "artefact_diff": "The drawing's record plate.drawing.json, sha256 fa7ca1b6b1552c9c474864a11693ec0d7e03b2a0df636cf36c9528160cdd5d1d, of part plate, drawn from the geometry sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151. The record names the sheet and every other file of the drawing by its sha256.",
+      "consequence": {
+        "attempt": null,
+        "attempt_commit": null,
+        "confirmed_indicators": [],
+        "on_approve": "record_only",
+        "on_reject": "record_only",
+        "scan_hits": [],
+        "why_record_only": "source"
+      },
+      "decision_required": "The drawing of part plate was made after the run ended and is not released. Approve to sign it off as the bytes of its record are (sha256 fa7ca1b6b1552c9c474864a11693ec0d7e03b2a0df636cf36c9528160cdd5d1d): the release command then releases this drawing and no other, and a drawing made again is a new item. Reject, saying why in your note, to record that it is not released. Neither changes anything in the run.",
+      "drawing": {
+        "geometry_hash": "sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151",
+        "part": "plate",
+        "record": "plate.drawing.json",
+        "record_sha256": "fa7ca1b6b1552c9c474864a11693ec0d7e03b2a0df636cf36c9528160cdd5d1d"
+      },
+      "item_id": "run-1-DRAWING-plate-fa7ca1b6b1552c9c",
+      "item_sha256": "edb9fc4445e610c925a02c7dc419da2117c40dcadec893f92275cdbade900726",
+      "kind": "item",
+      "quantities": [],
+      "run_id": "run-1",
+      "source": "drawing_release",
+      "subtask_id": "integration",
+      "trajectories": [],
+      "trajectory_statuses": [],
+      "triggering_finding": "A drawing is not released without a person's signature (ARCH-110). The drawing's checker holds its form and its agreement with the part's record, and redraws nothing: what it does not hold is a person's to look at before signing.",
+      "ts": "2026-11-30T19:18:19.039464Z"
+    }
+  ]
+}

@@ -1,0 +1,915 @@
+/**
+ * Design files: what a run's mechanical and electrical modules made, read only.
+ *
+ * The list names each module that holds a part or a schematic. One module shows each part's
+ * result record (every quantity with its unit, as recorded), its exported files by name, size
+ * and sha256 against what the record names, and each schematic's rules-check report, netlist and
+ * parts list. A file whose bytes are not the ones its record names is marked as changed, in the
+ * list, at the module's head and on its own line.
+ *
+ * Everything is as the module recorded it, and the screen says so: nothing here is a check of
+ * the harness. A schematic's source is never drawn here. A picture of it is shown only when a
+ * person had KiCad make one after the run and the server serves it through its record, and
+ * then only as an image, where a browser runs no script and loads nothing; the screen says
+ * what made it, and says "changed since recorded" in its place when its bytes or the
+ * schematic's are not the ones the record names.
+ */
+import "./design-files.css";
+
+import { type ReactNode, useEffect } from "react";
+
+import {
+  type Circuit,
+  designFilesRoute,
+  type ExportState,
+  type FileRow,
+  type ModuleDetail,
+  moduleDetail,
+  type ModuleRow,
+  moduleRoute,
+  modulesListing,
+  type Part,
+  type RecordedQuantity,
+  schematicImageRoute,
+} from "../../api/designFiles";
+import type { RunConfig } from "../../api/records";
+import { Id } from "../../design/components/data/Id";
+import { Quantity } from "../../design/components/data/Quantity";
+import { sourceAttribute } from "../../design/components/data/source";
+import { SourceChip } from "../../design/components/data/SourceChip";
+import { Icon } from "../../design/components/icons/Icon";
+import { StateBanner } from "../../design/components/status/StateBanner";
+import { EmptyState, ErrorState, LoadingState } from "../../design/components/status/States";
+import type { ViewProps } from "../../shell/header";
+import { hrefFor } from "../../shell/route";
+import { useJson } from "../common/read";
+import { RunSwitcher } from "../common/RunSwitcher";
+import { phaseOfResult, runKey, runSource, useChosenRun } from "../common/runs";
+import {
+  DESIGN_FILES_COPY as COPY,
+  fileKind,
+  QUANTITY_NAMES,
+  spaced,
+  standingWords,
+} from "./words";
+
+const AREA = "orchestration";
+const SLUG = "design-files";
+/** The Drawings view, in this screen's area: it is linked by its route alone, never imported. */
+const DRAWINGS_SLUG = "drawings";
+
+/** This screen's address over ``run``, at one module. */
+function moduleAddress(run: string, subtask: string): string {
+  return hrefFor(AREA, SLUG, new URLSearchParams({ run, module: subtask }));
+}
+
+/** A neutral state word with its icon: a state is not a verdict. */
+function State({
+  icon,
+  children,
+  strong = false,
+}: {
+  readonly icon: "minus" | "ban" | "circle-dot" | "git-compare";
+  readonly children: string;
+  readonly strong?: boolean;
+}) {
+  return (
+    <span className={strong ? "pg-status pg-status-strong" : "pg-status"}>
+      <Icon name={icon} size={12} />
+      {children}
+    </span>
+  );
+}
+
+/** How many of something a report holds: a count, in the figures' face. */
+function Count({ n }: { readonly n: number }) {
+  return <span className="pg-design-number">{String(n)}</span>;
+}
+
+/** How a file stands against its record: only a match reads as the recorded file. */
+function Standing({ state }: { readonly state: string }) {
+  if (state === "matches") return <State icon="circle-dot">{standingWords(state)}</State>;
+  if (state === "changed" || state === "conflict")
+    return (
+      <State icon="git-compare" strong>
+        {standingWords(state)}
+      </State>
+    );
+  if (state === "missing" || state === "refused")
+    return <State icon="ban">{standingWords(state)}</State>;
+  return <State icon="minus">{standingWords(state)}</State>;
+}
+
+function Facts({ facts }: { readonly facts: readonly (readonly [string, ReactNode])[] }) {
+  return (
+    <dl className="pg-design-facts">
+      {facts.map(([name, value]) => (
+        <div key={name} className="pg-design-fact">
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Panel({
+  title,
+  aside,
+  children,
+}: {
+  readonly title: string;
+  readonly aside?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section className="pg-card pg-panel" aria-label={title}>
+      <header className="pg-panel-head">
+        <h3 className="pg-panel-title">{title}</h3>
+        {aside}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function Row({
+  row,
+  run,
+  chosen,
+}: {
+  readonly row: ModuleRow;
+  readonly run: string;
+  readonly chosen: string | null;
+}) {
+  if (row.kind === "unread")
+    return (
+      <li className="pg-design-row">
+        <span className="pg-design-row-name">{COPY.rowUnread}</span>
+        <span className="pg-muted">{row.error}</span>
+      </li>
+    );
+  const on = row.subtask === chosen;
+  return (
+    <li className="pg-design-row">
+      <a
+        className={on ? "pg-run-link pg-run-link-on pg-hit" : "pg-run-link pg-hit"}
+        aria-current={on ? "page" : undefined}
+        href={moduleAddress(run, row.subtask)}
+      >
+        <span className="pg-design-row-name">{COPY.moduleOf(row.name)}</span>
+      </a>
+      <span className="pg-muted">{row.role}</span>
+      {row.kind === "refused" ? (
+        <span className="pg-muted">
+          {COPY.rowRefused}: {row.reason}
+        </span>
+      ) : (
+        <span className="pg-design-row-states">
+          {row.parts.map((part) => (
+            <State key={`part-${part}`} icon="minus">
+              {COPY.partOf(part)}
+            </State>
+          ))}
+          {row.circuits.map((name) => (
+            <State key={`circuit-${name}`} icon="minus">
+              {COPY.schematicOf(name)}
+            </State>
+          ))}
+          {row.changed > 0 && <Standing state="changed" />}
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** One recorded value with its unit: a number, three of them, or rows of them. */
+function Recorded({ quantity }: { readonly quantity: RecordedQuantity }) {
+  const { value, unit } = quantity;
+  if (typeof value === "number") return <Quantity value={value} unit={unit} />;
+  if (value.every((one) => typeof one === "number"))
+    return (
+      <span className="pg-design-vector">
+        {value.map((one, i) => (
+          // A recorded list has no keys of its own: its place is its name.
+          <Quantity key={i} value={one} unit={unit} />
+        ))}
+      </span>
+    );
+  return (
+    <span className="pg-design-matrix">
+      {value.map((line, i) => (
+        <span key={i} className="pg-design-matrix-row">
+          {line.map((one, j) => (
+            <Quantity key={j} value={one} unit={unit} />
+          ))}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Quantities({
+  title,
+  quantities,
+}: {
+  readonly title: string;
+  readonly quantities: readonly RecordedQuantity[];
+}) {
+  return (
+    <div className="pg-design-scroll">
+      <table className="pg-design-table" aria-label={title}>
+        <thead>
+          <tr>
+            <th scope="col">{COPY.quantity}</th>
+            <th scope="col">{COPY.value}</th>
+            <th scope="col">{COPY.note}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {quantities.map((quantity) => (
+            <tr key={quantity.name} data-quantity={quantity.name}>
+              <th scope="row">{QUANTITY_NAMES[quantity.name] ?? spaced(quantity.name)}</th>
+              <td>
+                <Recorded quantity={quantity} />
+              </td>
+              <td className="pg-design-found">
+                {quantity.notes.map(([name, note]) => (
+                  <span key={name} className="pg-design-note">
+                    <span className="pg-label">{spaced(name)}</span> {note}
+                  </span>
+                ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Files({ title, rows }: { readonly title: string; readonly rows: readonly FileRow[] }) {
+  return (
+    <div className="pg-design-scroll">
+      <table className="pg-design-table" aria-label={title}>
+        <thead>
+          <tr>
+            <th scope="col">{COPY.kind}</th>
+            <th scope="col">{COPY.file}</th>
+            <th scope="col">{COPY.size}</th>
+            <th scope="col">{COPY.sha256}</th>
+            <th scope="col">{COPY.standing}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.file} data-file={row.file} data-standing={row.state}>
+              <th scope="row">{fileKind(row.file)}</th>
+              <td>
+                <Id value={row.file} copy={false} />
+              </td>
+              <td>
+                {row.size !== null && <Quantity value={row.size.value} unit={row.size.unit} />}
+              </td>
+              <td>
+                {row.sha256 !== null && (
+                  <Id value={row.sha256} short={12} name={`sha256 of ${row.file}`} />
+                )}
+              </td>
+              <td>
+                <span className="pg-design-standing">
+                  <Standing state={row.state} />
+                  {row.reason !== null && <span className="pg-muted">{row.reason}</span>}
+                  {row.state === "changed" && row.recorded !== null && (
+                    <span className="pg-muted pg-figure-line">
+                      {COPY.recordedAs}{" "}
+                      <Quantity value={row.recorded.size.value} unit={row.recorded.size.unit} />{" "}
+                      <Id
+                        value={row.recorded.sha256}
+                        short={12}
+                        name={`sha256 the record names for ${row.file}`}
+                      />
+                    </span>
+                  )}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function PartPanel({
+  part,
+  files,
+  run,
+}: {
+  readonly part: Part;
+  readonly files: readonly FileRow[];
+  readonly run: string;
+}) {
+  if (part.kind === "refused")
+    return (
+      <Panel title={COPY.partOf(part.part)}>
+        <StateBanner kind="error" title={COPY.partRefused}>
+          {part.reason}
+        </StateBanner>
+        <p className="pg-panel-note pg-figure-line">
+          {COPY.record} <Id value={part.recordFile} copy={false} />
+        </p>
+      </Panel>
+    );
+  const exported = files.filter((row) => part.exports.includes(row.file));
+  return (
+    <Panel title={COPY.partOf(part.part)} aside={<State icon="minus">{COPY.asRecorded}</State>}>
+      <Facts
+        facts={[
+          [
+            COPY.geometryHash,
+            <Id key="hash" value={part.geometryHash} short={19} name="geometry hash" />,
+          ],
+          [
+            COPY.record,
+            <span key="record" className="pg-figure-line">
+              <Id value={part.recordFile} copy={false} />{" "}
+              <Quantity value={part.recordSize.value} unit={part.recordSize.unit} />{" "}
+              <Id value={part.recordSha256} short={12} name="result record's sha256" />
+            </span>,
+          ],
+          ...(part.libraries.length === 0
+            ? []
+            : [
+                [
+                  COPY.libraries,
+                  part.libraries.map((one) => `${one.name} ${one.version}`).join(", "),
+                ] as const,
+              ]),
+        ]}
+      />
+      <h4 className="pg-design-subtitle">{COPY.valuesTitle}</h4>
+      <Quantities title={COPY.valuesTitle} quantities={part.values} />
+      {part.inputs.length > 0 && (
+        <>
+          <h4 className="pg-design-subtitle">{COPY.inputsTitle}</h4>
+          <Quantities title={COPY.inputsTitle} quantities={part.inputs} />
+        </>
+      )}
+      <h4 className="pg-design-subtitle">{COPY.filesTitle}</h4>
+      <Files title={`${COPY.filesTitle} of ${part.part}`} rows={exported} />
+      <p className="pg-design-line">
+        {part.drawn ? (
+          <a
+            className="pg-hit"
+            href={hrefFor(AREA, DRAWINGS_SLUG, new URLSearchParams({ run, part: part.part }))}
+          >
+            {COPY.drawingLink}
+          </a>
+        ) : (
+          COPY.noDrawing
+        )}
+      </p>
+    </Panel>
+  );
+}
+
+/** An export that was not read: that the module holds none, or why it is not shown. */
+function NotRead({ found, none }: { readonly found: ExportState; readonly none: string }) {
+  if (found.state === "none") return <p className="pg-panel-empty">{none}</p>;
+  return (
+    <StateBanner kind="error" title={COPY.exportRefused}>
+      {found.reason ?? spaced(found.state)}
+    </StateBanner>
+  );
+}
+
+/** The line under an export: its file, and how it stands against its record. */
+function FileLine({ row }: { readonly row: FileRow | undefined }) {
+  if (row === undefined) return null;
+  return (
+    <p className="pg-panel-note pg-figure-line" data-file={row.file} data-standing={row.state}>
+      {COPY.file} <Id value={row.file} copy={false} />{" "}
+      {row.size !== null && <Quantity value={row.size.value} unit={row.size.unit} />}{" "}
+      {row.sha256 !== null && <Id value={row.sha256} short={12} name={`sha256 of ${row.file}`} />}{" "}
+      <Standing state={row.state} />
+    </p>
+  );
+}
+
+function DateFact({
+  date,
+  fixed,
+}: {
+  readonly date: string | null;
+  readonly fixed: boolean;
+}): readonly (readonly [string, ReactNode])[] {
+  if (date === null) return [];
+  return [
+    [
+      COPY.reportDate,
+      <span key="date">
+        <span className="pg-design-number">{date}</span>
+        {fixed && <span className="pg-muted">: {COPY.fixedDate}</span>}
+      </span>,
+    ],
+  ];
+}
+
+function RulesCheck({
+  circuit,
+  row,
+}: {
+  readonly circuit: Circuit;
+  readonly row: FileRow | undefined;
+}) {
+  const { read } = circuit.rulesCheck;
+  if (read === null)
+    return (
+      <Panel title={COPY.rulesTitle}>
+        <NotRead found={circuit.rulesCheck} none={COPY.rulesNone} />
+        <FileLine row={row} />
+      </Panel>
+    );
+  return (
+    <Panel title={COPY.rulesTitle} aside={<State icon="minus">{COPY.asRecorded}</State>}>
+      <Facts
+        facts={[
+          [COPY.errors, <Count key="errors" n={read.errors} />],
+          [COPY.warnings, <Count key="warnings" n={read.warnings} />],
+          [COPY.exclusions, <Count key="excl" n={read.exclusions.length} />],
+          ...DateFact({ date: read.date, fixed: read.dateIsFixed }),
+          [COPY.tool, read.toolVersion],
+          [COPY.sheets, <Count key="sheets" n={read.sheets} />],
+        ]}
+      />
+      <h4 className="pg-design-subtitle">{COPY.findingsTitle}</h4>
+      {read.findings.length === 0 ? (
+        <p className="pg-panel-empty">{COPY.noFindings}</p>
+      ) : (
+        <div className="pg-design-scroll">
+          <table className="pg-design-table" aria-label={COPY.findingsTitle}>
+            <thead>
+              <tr>
+                <th scope="col">{COPY.severity}</th>
+                <th scope="col">{COPY.finding}</th>
+                <th scope="col">{COPY.where}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {read.findings.map((found, i) => (
+                // The report gives a finding no id: its place in the report is its key.
+                <tr key={i} data-severity={found.severity}>
+                  <th scope="row">{spaced(found.severity)}</th>
+                  <td>{found.description || spaced(found.type)}</td>
+                  <td className="pg-design-found">{found.items.join("; ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <h4 className="pg-design-subtitle">{COPY.exclusionsTitle}</h4>
+      {read.exclusions.length === 0 ? (
+        <p className="pg-panel-empty">{COPY.noExclusions}</p>
+      ) : (
+        <div className="pg-design-scroll">
+          <table className="pg-design-table" aria-label={COPY.exclusionsTitle}>
+            <thead>
+              <tr>
+                <th scope="col">{COPY.finding}</th>
+                <th scope="col">{COPY.where}</th>
+                <th scope="col">{COPY.reason}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {read.exclusions.map((found, i) => (
+                <tr key={i} data-reasoned={found.reason === null ? "no" : "yes"}>
+                  <th scope="row">{found.description || spaced(found.type)}</th>
+                  <td className="pg-design-found">{found.items.join("; ")}</td>
+                  <td>{found.reason ?? <State icon="minus">{COPY.noReason}</State>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {read.ignoredChecks.length > 0 && (
+        <>
+          <h4 className="pg-design-subtitle">{COPY.ignoredTitle}</h4>
+          <ul className="pg-design-list">
+            {read.ignoredChecks.map((check) => (
+              <li key={check.key}>{check.description || spaced(check.key)}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <FileLine row={row} />
+    </Panel>
+  );
+}
+
+function NetlistPanel({
+  circuit,
+  row,
+}: {
+  readonly circuit: Circuit;
+  readonly row: FileRow | undefined;
+}) {
+  const { read } = circuit.netlist;
+  if (read === null)
+    return (
+      <Panel title={COPY.netlistTitle}>
+        <NotRead found={circuit.netlist} none={COPY.netlistNone} />
+        <FileLine row={row} />
+      </Panel>
+    );
+  return (
+    <Panel title={COPY.netlistTitle} aside={<State icon="minus">{COPY.asRecorded}</State>}>
+      <p className="pg-design-line">{COPY.netlistCounts(read.netsTotal, read.components)}.</p>
+      <div className="pg-design-scroll">
+        <table className="pg-design-table" aria-label={COPY.netlistTitle}>
+          <thead>
+            <tr>
+              <th scope="col">{COPY.net}</th>
+              <th scope="col">{COPY.reference}</th>
+              <th scope="col">{COPY.pin}</th>
+              <th scope="col">{COPY.pinFunction}</th>
+              <th scope="col">{COPY.pinType}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {read.nets.flatMap((net) =>
+              net.connections.map((joined, i) => (
+                <tr
+                  // A net's connections have no id of their own: the net and the place name one.
+                  key={`${net.code}-${net.name}-${String(i)}`}
+                  data-net={net.name}
+                >
+                  <th scope="row">
+                    <span className="pg-visually-hidden">Net </span>
+                    <span className="pg-design-number">{net.name}</span>
+                  </th>
+                  <td className="pg-design-number">{joined.reference}</td>
+                  <td className="pg-design-number">{joined.pin}</td>
+                  <td>{joined.function}</td>
+                  <td>{joined.type}</td>
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+      </div>
+      {read.nets.length < read.netsTotal && (
+        <p className="pg-panel-note">{COPY.moreRows(read.nets.length, read.netsTotal)}</p>
+      )}
+      <Facts
+        facts={[[COPY.tool, read.tool], ...DateFact({ date: read.date, fixed: read.dateIsFixed })]}
+      />
+      <FileLine row={row} />
+    </Panel>
+  );
+}
+
+function PartsListPanel({
+  circuit,
+  row,
+}: {
+  readonly circuit: Circuit;
+  readonly row: FileRow | undefined;
+}) {
+  const { read } = circuit.partsList;
+  if (read === null)
+    return (
+      <Panel title={COPY.partsTitle}>
+        <NotRead found={circuit.partsList} none={COPY.partsNone} />
+        <FileLine row={row} />
+      </Panel>
+    );
+  return (
+    <Panel title={COPY.partsTitle} aside={<State icon="minus">{COPY.asRecorded}</State>}>
+      <div className="pg-design-scroll">
+        <table className="pg-design-table" aria-label={COPY.partsTitle}>
+          <thead>
+            <tr>
+              {read.columns.map((column, i) => (
+                // The list's own header, in its own order.
+                <th key={i} scope="col">
+                  {column}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {read.rows.map((cells, r) => (
+              <tr key={r}>
+                {cells.map((cell, c) =>
+                  c === 0 ? (
+                    <th key={c} scope="row">
+                      <span className="pg-visually-hidden">{read.columns[0]} </span>
+                      <span className="pg-design-number">{cell}</span>
+                    </th>
+                  ) : (
+                    <td key={c} className="pg-design-cell">
+                      {cell}
+                    </td>
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {read.rows.length < read.rowsTotal && (
+        <p className="pg-panel-note">{COPY.moreRows(read.rows.length, read.rowsTotal)}</p>
+      )}
+      <p className="pg-design-line">
+        {read.partNumberColumn === null
+          ? COPY.noPartNumber
+          : COPY.partNumberIn(read.partNumberColumn)}
+      </p>
+      <p className="pg-panel-note" data-bill-of-materials={read.billOfMaterials.state}>
+        <span className="pg-label">{COPY.bomTitle}</span> {read.billOfMaterials.reason}.
+      </p>
+      <FileLine row={row} />
+    </Panel>
+  );
+}
+
+function CircuitPanels({
+  circuit,
+  module,
+  base,
+}: {
+  readonly circuit: Circuit;
+  readonly module: ModuleDetail;
+  readonly base: string;
+}) {
+  const rows = new Map(module.files.map((row) => [row.file, row]));
+  const { image } = circuit;
+  return (
+    <>
+      <Panel
+        title={COPY.schematicOf(circuit.name)}
+        aside={<State icon="minus">{COPY.asRecorded}</State>}
+      >
+        {image.state === "served" && image.kicadVersion !== null ? (
+          <figure className="pg-design-sheet">
+            {/* Only ever an image: a browser runs no script in an image and loads nothing. */}
+            <img
+              className="pg-design-sheet-image"
+              src={schematicImageRoute(base, module.subtask)}
+              alt={COPY.imageAlt(circuit.name)}
+            />
+            <figcaption className="pg-design-sheet-caption" data-image="served">
+              {COPY.pictureMade(image.kicadVersion)} {COPY.pictureNotOfTheRun}
+            </figcaption>
+          </figure>
+        ) : image.state === "none" ? (
+          <p className="pg-design-line" data-image="none">
+            {COPY.noImage}
+          </p>
+        ) : (
+          <StateBanner
+            kind="error"
+            title={image.state === "changed" ? COPY.imageChanged : COPY.imageRefused}
+          >
+            {image.reason ?? spaced(image.state)}
+          </StateBanner>
+        )}
+        {image.state !== "none" && (
+          <p className="pg-panel-note pg-figure-line" data-file={image.file} data-image-line>
+            {COPY.pictureFile} <Id value={image.file} copy={false} />{" "}
+            {image.sha256 !== null && (
+              <Id value={image.sha256} short={12} name={`sha256 of ${image.file}`} />
+            )}{" "}
+            {image.commit !== null && (
+              <>
+                {COPY.pictureCommit}{" "}
+                <Id value={image.commit} short={12} name="the commit the picture was made from" />
+              </>
+            )}
+          </p>
+        )}
+        <FileLine row={rows.get(circuit.schematic)} />
+      </Panel>
+      <RulesCheck circuit={circuit} row={rows.get(circuit.rulesCheck.file)} />
+      <NetlistPanel circuit={circuit} row={rows.get(circuit.netlist.file)} />
+      <PartsListPanel circuit={circuit} row={rows.get(circuit.partsList.file)} />
+    </>
+  );
+}
+
+function Detail({
+  module,
+  base,
+  run,
+  config,
+}: {
+  readonly module: ModuleDetail;
+  readonly base: string;
+  readonly run: string;
+  readonly config: RunConfig;
+}) {
+  const source = runSource(config);
+  const changed = module.files.filter((row) => row.state === "changed");
+  return (
+    <article
+      className="pg-design"
+      aria-label={COPY.moduleOf(module.name)}
+      data-source={sourceAttribute(source)}
+    >
+      <header className="pg-design-head">
+        <h2 className="pg-screen-title">{COPY.moduleOf(module.name)}</h2>
+        <State icon="minus">{COPY.notCheckedTitle}</State>
+        <SourceChip {...source} />
+      </header>
+      <p className="pg-design-line" data-as-recorded="yes">
+        {COPY.notCheckedBody}{" "}
+        <a
+          className="pg-hit"
+          href={hrefFor("orchestration", "gate-checks", new URLSearchParams({ run }))}
+        >
+          {COPY.openGateChecks}
+        </a>
+      </p>
+      {changed.length > 0 && (
+        <StateBanner kind="error" title={COPY.changedTitle}>
+          {COPY.changedBody(changed.length)}
+        </StateBanner>
+      )}
+      <Facts
+        facts={[
+          [COPY.role, module.role],
+          [COPY.folder, <Id key="folder" value={module.folder} copy={false} />],
+          [
+            COPY.merged,
+            module.merge === null ? (
+              COPY.notMerged
+            ) : (
+              <span key="merge" className="pg-figure-line">
+                {COPY.mergedAt(module.merge.attempt)}{" "}
+                <Id value={module.merge.commit} short={12} name="merge commit" />
+              </span>
+            ),
+          ],
+        ]}
+      />
+      {module.parts.map((part) => (
+        <PartPanel key={part.part} part={part} files={module.files} run={run} />
+      ))}
+      {module.circuits.map((circuit) => (
+        <CircuitPanels key={circuit.name} circuit={circuit} module={module} base={base} />
+      ))}
+      <Panel title={COPY.otherFilesTitle}>
+        <Files title={COPY.otherFilesTitle} rows={module.files} />
+      </Panel>
+    </article>
+  );
+}
+
+function Body({
+  rows,
+  base,
+  run,
+  config,
+  wanted,
+}: {
+  readonly rows: readonly ModuleRow[];
+  readonly base: string;
+  readonly run: string;
+  readonly config: RunConfig;
+  readonly wanted: string | null;
+}) {
+  const listed = rows.flatMap((row) => (row.kind === "unread" ? [] : [row.subtask]));
+  const subtask = listed.find((one) => one === wanted) ?? listed[0] ?? null;
+  const detail = useJson(subtask === null ? null : moduleRoute(base, subtask), moduleDetail);
+  return (
+    <div className="pg-designs">
+      <nav className="pg-card pg-panel" aria-label={COPY.listTitle}>
+        <h2 className="pg-panel-title">{COPY.listTitle}</h2>
+        <ul className="pg-design-rows">
+          {rows.map((row, i) => (
+            <Row
+              key={row.kind === "unread" ? `unread-${String(i)}` : row.subtask}
+              row={row}
+              run={run}
+              chosen={subtask}
+            />
+          ))}
+        </ul>
+      </nav>
+      {subtask === null ? null : detail.result === null ? (
+        <LoadingState reading={COPY.readingModule} />
+      ) : !detail.result.ok ? (
+        <ErrorState
+          title={COPY.moduleError}
+          {...detail.result.refusal}
+          route={detail.route}
+          onRetry={detail.again}
+        />
+      ) : (
+        <Detail module={detail.result.value} base={base} run={run} config={config} />
+      )}
+    </div>
+  );
+}
+
+export default function DesignFiles({ setHeader, query }: ViewProps) {
+  const chosen = useChosenRun(query);
+  const { runs, config, status, base, label } = chosen;
+  const listing = useJson(base === null ? null : designFilesRoute(base), modulesListing);
+  const configValue = config?.ok === true ? config.value : undefined;
+  const phase = phaseOfResult(status);
+  const going = phase === "going";
+  useEffect(() => {
+    if (runs?.ok === true && runs.value.length === 0)
+      setHeader({ title: COPY.title, runState: "none" });
+    else if (config?.ok === false || runs?.ok === false || listing.result?.ok === false)
+      setHeader({ title: COPY.title, runState: "unread" });
+    else if (configValue !== undefined)
+      setHeader({
+        title: COPY.title,
+        source: runSource(configValue),
+        gateMode: configValue.gateMode,
+        osLayer: configValue.osLayer,
+        inProgress: going,
+        phase,
+        standing: chosen.standing,
+        ...(label === undefined ? {} : { run: label }),
+      });
+  }, [runs, config, configValue, going, phase, chosen.standing, label, setHeader, listing.result]);
+  const lede = <p className="pg-screen-lead">{COPY.lede}</p>;
+  if (runs === null)
+    return (
+      <div className="pg-screen">
+        {lede}
+        <LoadingState reading="the run list" />
+      </div>
+    );
+  if (!runs.ok)
+    return (
+      <div className="pg-screen">
+        {lede}
+        <ErrorState title="The run list could not be read" {...runs.refusal} route="/api/runs" />
+      </div>
+    );
+  if (chosen.chosen === undefined || base === null)
+    return (
+      <div className="pg-screen">
+        {lede}
+        <EmptyState title={COPY.noRunTitle}>{COPY.noRunBody}</EmptyState>
+      </div>
+    );
+  const run = runKey(chosen.chosen);
+  let body;
+  if (config === null || listing.result === null) body = <LoadingState reading={COPY.readingRun} />;
+  else if (!config.ok)
+    body = (
+      <ErrorState
+        title="The run's configuration could not be read"
+        {...config.refusal}
+        onRetry={chosen.again}
+      />
+    );
+  else if (!listing.result.ok)
+    body = (
+      <ErrorState
+        title={COPY.listError}
+        {...listing.result.refusal}
+        route={listing.route}
+        onRetry={listing.again}
+      />
+    );
+  else if (listing.result.value.length === 0)
+    body = (
+      <EmptyState title={COPY.noneTitle} icon="package">
+        {COPY.noneBody}
+      </EmptyState>
+    );
+  else
+    body = (
+      <Body
+        rows={listing.result.value}
+        base={base}
+        run={run}
+        config={config.value}
+        wanted={query.get("module")}
+      />
+    );
+  return (
+    <div className="pg-screen">
+      <RunSwitcher
+        runs={runs.value}
+        chosen={chosen.chosen}
+        labels={chosen.labels}
+        area={AREA}
+        slug={SLUG}
+        allShown={chosen.allShown}
+        showAll={chosen.showAll}
+      />
+      {lede}
+      {body}
+    </div>
+  );
+}

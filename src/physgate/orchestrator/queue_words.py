@@ -73,6 +73,18 @@ NOTE = (
     "operator confirms it."
 )
 
+#: What each verb does to a drawing's release item: the run is over, and the signature is read
+#: by the release of the drawing, never by the run.
+_DRAWING_APPROVE = (
+    "Approving signs off this drawing as the bytes of its record are, by the sha256 this item "
+    "shows: the release command then releases exactly that drawing. A drawing made again has "
+    "another sha256 and is a new item. Nothing in the run changes."
+)
+_DRAWING_REJECT = (
+    "Rejecting records, with your note, that this drawing is not released: the release command "
+    "refuses it. Nothing in the run changes; a drawing made again is a new item."
+)
+
 #: A part's choices by position: the record says declare or find, not which of the three.
 _PART: dict[str, str] = {
     "have": "the part is one you have, and what you stated of it is fixed.",
@@ -156,6 +168,8 @@ def decision_sentences(
     consequence = item.consequence
     if consequence is None:
         return None
+    if item.source == "drawing_release":
+        return {"approve": _DRAWING_APPROVE, "reject": _DRAWING_REJECT, "note": NOTE}
     if consequence.on_approve == "release":
         approve = "Approving releases the hold, and the plan runs as it stands."
     elif consequence.on_approve == "sign":

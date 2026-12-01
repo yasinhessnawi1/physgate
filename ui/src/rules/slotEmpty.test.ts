@@ -13,12 +13,18 @@ describe("with the thesis slot empty", () => {
       "run-timeline",
       "design-graph",
       "gate-checks",
+      "design-files",
       "run-records",
+      "drawings",
       "library",
       "glossary",
       "series",
+      "alternatives",
       "settings",
     ]);
-    expect(VIEWS.filter((v) => v.group === "analyse").map((v) => v.slug)).toEqual(["series"]);
+    expect(VIEWS.filter((v) => v.group === "analyse").map((v) => v.slug)).toEqual([
+      "series",
+      "alternatives",
+    ]);
   });
 });

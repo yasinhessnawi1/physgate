@@ -24,6 +24,10 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from ui_concepts_rig import INTEGRATED_SET, build_sets
+from ui_design_files_rig import plant_swept
+from ui_drawings_rig import PART as DRAWN_PART
+from ui_drawings_rig import plant_drawing
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
 from ui_rig import context_over, evaluation_rig, fake_ui, sealed_session, serving, swept
 
@@ -69,6 +73,8 @@ class World:
     ui: Path
     #: The fixture library, so the library's routes have a record to serve too.
     library: Path
+    #: The folder of concept alternatives, so the concept routes have a record to serve too.
+    concepts: Path
 
 
 @pytest.fixture(scope="module")
@@ -104,12 +110,17 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> World:
             "withheld_whole": tuple(str(r) for r in whole),
         },
     )
+    # A real drawing in the run's drawings folder, so the drawings routes have a record too.
+    plant_drawing(runs / RUN)
+    # Real design files in the run's merged modules, so the design-files routes read records.
+    plant_swept(runs / RUN)
     return World(
         runs=runs,
         roots=roots,
         whole=whole,
         ui=fake_ui(base / "checkout"),
         library=build_library(base / "checkout").root,
+        concepts=build_sets(base),
     )
 
 
@@ -128,7 +139,13 @@ def _tier_strings(world: World) -> list[str]:
 def _serve(world: World, *targets: str) -> list[tuple[str, int, bytes]]:
     held_out = tuple(str(r) for r in world.roots)
     answers = []
-    context = context_over(world.runs, ui_root=world.ui, held_out=held_out, library=world.library)
+    context = context_over(
+        world.runs,
+        ui_root=world.ui,
+        held_out=held_out,
+        library=world.library,
+        concepts=world.concepts,
+    )
     context = replace(context, engines=engines.load(REPO, context.allowlist))
     with serving(context) as live:
         for target in targets:
@@ -168,6 +185,7 @@ def _valid(world: World) -> dict[str, str]:
     return {
         "index": "0",
         "name": RUN,
+        "concept_set": INTEGRATED_SET,
         "asset": "app.js",
         "session": sealed_session(run_dir),
         "date": PRICES,
@@ -188,6 +206,8 @@ def _valid(world: World) -> dict[str, str]:
         ),
         "attempt": "1",
         "record": "step_nominal",
+        # The drawings routes: the part whose drawing the run's drawings folder holds.
+        "part": DRAWN_PART,
     }
 
 

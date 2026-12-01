@@ -1,0 +1,199 @@
+/* The Drawings screen: the run's drawings as a list, and one drawing's sheet, title block, checks
+   and release. Every colour and size is a token. */
+
+.pg-drawings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.pg-drawing-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-drawing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pg-drawing-row-name {
+  font-weight: 600;
+}
+
+.pg-drawing-row-states {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pg-drawing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.pg-drawing-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pg-drawing-why {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.pg-drawing-why ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.pg-drawing-line {
+  margin: 0;
+}
+
+.pg-drawing-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+
+/* The sheet is drawn in the text colour's opposite: the file's lines are one dark ink on no
+   ground, so the frame gives it the surface, and the dark theme inverts the image so the ink
+   reads on the dark surface too. Nothing of the file is changed; only how it is shown. */
+.pg-drawing-sheet {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  overflow-x: auto;
+}
+
+.pg-drawing-sheet-image {
+  display: block;
+  width: 100%;
+  min-width: 640px;
+  height: auto;
+}
+
+:root[data-theme="dark"] .pg-drawing-sheet-image {
+  filter: invert(1);
+}
+
+.pg-drawing-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+}
+
+.pg-drawing-fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pg-drawing-fact > dt {
+  flex: 0 0 auto;
+  min-width: 160px;
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+}
+
+.pg-drawing-fact > dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pg-drawing-figures {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.pg-drawing-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.pg-drawing-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pg-drawing-table th,
+.pg-drawing-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.pg-drawing-table thead th {
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+  font-weight: 600;
+}
+
+.pg-drawing-table tbody th {
+  font-weight: 600;
+}
+
+.pg-drawing-value {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.pg-drawing-found {
+  color: var(--color-text-2);
+  overflow-wrap: anywhere;
+}
+
+.pg-drawing-later {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pg-drawing-later-title {
+  margin: 0;
+  font-size: var(--type-label-size);
+  font-weight: 600;
+}
+
+.pg-drawing-later-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.pg-drawing-word {
+  overflow-wrap: anywhere;
+}

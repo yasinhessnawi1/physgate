@@ -19,10 +19,9 @@
 
 The printed values are one maker's, "guidance only": *typical values*, not allowables (std §3).
 The catalogue gives recommended print settings (PLA and PET: nozzle 210–230 °C, nozzle ≥ 0.4 mm,
-40–80 mm/s) but not the settings of the test specimens. Its comparison table labels the second
-modulus XZ while its PLA and PET pages put it under ZX, so that direction is uncertain. The maker
-names the grade "PET"; do not read it as another maker's PETG. MPa
-here is this draft's conversion at 1 ksi = 6.894757 MPa [NIST SP 811, App. B.9]. A metal with no
+40–80 mm/s), not the test specimens'. Its comparison table labels the second modulus XZ, its PLA
+and PET pages ZX: that direction is uncertain. The maker's "PET" is not to be read as PETG. MPa
+is this draft's conversion at 1 ksi = 6.894757 MPa [NIST SP 811, App. B.9]. A metal with no
 published shear or bearing allowable: F_su ≈ 0.6 F_tu (carbon and alloy steel), 0.55 F_tu
 (stainless); F_bu ≈ 1.5 F_tu, F_by ≈ 1.5 F_ty [RP-1228, p. 21] (*rules of thumb*, metals only).
 
@@ -49,7 +48,7 @@ All are a service's guidelines (*rules of thumb*, std §14); web pages read 16.1
 
 1. List every case of std §1 from the specification; record each limit load as value, unit, source.
 2. For the stall case take the stall torque at the voltage the design runs at; a figure rated at
-   another voltage does not transfer without a stated basis.
+   another voltage needs a stated basis.
 3. Resolve each case into forces and moments at every part and joint (free-body diagram).
 4. Compute each part's margin in each case; the lowest margin governs. Record which case governs.
 
@@ -107,18 +106,18 @@ All are a service's guidelines (*rules of thumb*, std §14); web pages read 16.1
 2. Available: usable gearmotor torque × external ratio, below stall and within the maker's limits
    (std §12).
 3. Traction: wheel torque / wheel radius ≤ μ_s × normal load; say whether slip or the motor governs.
-4. Worked example, an example only (this draft's arithmetic): Balboa with 50:1 HPCB 6 V gearmotors,
+4. An example only (this draft's arithmetic): Balboa with 50:1 HPCB 6 V gearmotors,
    stall 0.74 kgf·cm = 0.0726 N·m and 1.5 A at 6 V [Pololu product 3073], and the kit's largest
    external ratio 2.88:1 (49:17 teeth) [Pololu guide §1.1, p. 5; §1.2, p. 9]: stall bound at the
    axle 0.209 N·m per wheel, 5.2 N on an 80 mm wheel (§1.2, p. 9). The kit runs at 7.2 V nominal on
-   NiMH [§3.6, p. 21], not the rating's 6 V, so that bound needs a stated basis there. The 25 % rule
+   NiMH [§3.6, p. 21], not the rating's 6 V, so that bound needs a stated basis. The 25 % rule
    gives 0.375 A per motor. Mass: 200 g assembled with motors, 80 mm wheels and bumper cage; it
    "does not include batteries" [Pololu product 3575, specs]. Six AA NiMH cells at a typical 27 g
-   each (one maker's cell, as an example) [Energizer NH15-2300 datasheet] make 362 g, a weight of
-   3.55 N at 9.80665 m/s² (the standard gravity in NIST's kgf factor), 1.78 N per wheel upright,
-   weight shared equally. If tyre and floor behave like the rubber-on-concrete values of std §12,
-   traction per wheel is 1.78 N at μ_s = 1.0 and 0.89 N at μ_s = 0.5, against a 5.2 N stall bound:
-   traction, not the motor, governs, by about 3 to 6 times.
+   each (one maker's, as an example) [Energizer NH15-2300 datasheet] make 362 g: 3.55 N at
+   9.80665 m/s² (the standard gravity in NIST's kgf factor), 1.78 N per wheel upright, shared
+   equally. With tyre and floor like std §12's rubber on concrete, traction per wheel is 1.78 N at
+   μ_s = 1.0 and 0.89 N at μ_s = 0.5, against the 5.2 N stall bound: traction, not the motor,
+   governs, by about 3 to 6 times.
 
 ## Procedure: load split on a statically indeterminate mount
 
@@ -128,6 +127,15 @@ All are a service's guidelines (*rules of thumb*, std §14); web pages read 16.1
    [Roylance, *Beam Displacements*, Example 2].
 4. Size each support for its own reaction; record method and stiffnesses (std §13). Uncertain
    stiffness: bound the split with a stiff and a soft case.
+
+## Procedure: a part with the geometry helper
+
+1. Write and run each part script at the module's top level: `python3 -B <script>.py` (`-B`: no bytecode in the module). No command names the tool environment's path; the script finds the helpers beside its interpreter: `sys.path.insert(0, os.path.join(os.path.dirname(sys.prefix), "helpers"))`, then `import geometry, result_file`.
+2. Build in millimetres with build123d, from planar faces and cylindrical holes and bosses: another face (a countersink's or chamfered hole's cone, a sphere, torus or spline) or an edge not a line or circle gets no geometry hash, result record or drawing. A straight chamfer or a fillet along one straight edge is hashed; fillets meeting at a corner are not, so a build-plate edge takes the 45° chamfer. Leave out only a feature changing no clearance, fit, fastener seat or load path; a note in the module names each: part, feature, size, and what the numbers and exports lack. A needed seat takes a hashed form (a counterbore, not a countersink), or the note says the part has no result record.
+3. Per part (`name`: at most 64 lower-case letters, digits, `-` or `_`, a letter or digit first): `files = geometry.export(shape, ".", name)` writes `exports/<name>.step` and `.stl`; `r = geometry.geometry_result(name, shape, density={"value": ..., "unit": "kg/m**3"}, density_source="...", exports=files)`; `result_file.write(f"{name}.result.json", r)` beside the script, never in `exports/`. It carries the STEP by size and sha256, and the `geometry_hash`. Declare each functional hole in `<name>.fits.json` beside the record, only `schema` and `holes`: `{"schema": 1, "holes": [{"tag": "press_fit", "diameter": {"value": 8, "unit": "mm"}, "centre": {"value": [20, 15, 0], "unit": "mm"}}]}` (modelled diameter; a point on the axis, in the part's own coordinates). Tags: `screw_clearance`, `sliding`, `locating_clearance`, `locating_transition`, `press_fit`; `"holes": []` declares no fit. Fits are looked up at the declared diameter, above 3 up to 50 mm only. Nothing reads the file at commit; the drawing, made after the run, fails its fits line on a part with holes and no file, or an entry matching no hole or two; an undeclared hole gets "no fit declared".
+4. Results are SI: mass kg, centre of mass m, inertia kg*m**2 about the centre of mass along the x, y and z the shape sits in (the assembly frame, once placed).
+5. Assembly: place parts with `Pos` and `Rot` in one frame, origin on the wheel axle; `geometry.mass_properties(placed, density=..., density_source=...)` gives a placed part's centre of mass there; combine them and the pitch inertia by std §11 and hand them to sizing (mass properties procedure, step 4). Per pair in the balancing pose, `geometry.pair_result([a, b], placed_a, placed_b)` gives shared volume (m**3) and shortest distance (m). A part moved from where it was built hashes differently.
+6. Never write, edit or rename a file in `exports/` yourself, or put another `.step` or `.stl` in the module (std §16). Never edit a `.result.json`: rerun the script. Your own table takes `.tsv` or `.txt`, never `.csv`, `.net` or `.erc.json` (the circuit helper's exports). Never call build123d's `export_to_pcbway`: it uploads the file.
 
 ## Design-for-manufacture checklist
 

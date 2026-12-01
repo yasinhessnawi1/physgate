@@ -122,9 +122,39 @@ lockout is at 1.7 V [SLVSBA4F, Table 7-4, p. 16].
 1. Check each symbol's pin electrical types against the datasheet, then run the ERC (§12).
 2. Give each power net a power-output pin or a PWR_FLAG, and each intentionally open pin a
    no-connect flag [KiCad *Schematic Editor* manual, 9.0].
-3. Clear every error and warning, or exclude it with a written reason; save the report (steps 3–4
-   are this library's choice, §12).
+3. Clear every error and warning, or exclude it in `<name>.erc-exclusions.txt` beside the
+   schematic, one entry per finding: its type and items as KiCad words them, then its own reason; a
+   reason covering a whole type or class excludes nothing. A KiCad exclusion does not reach the
+   helper's report, which the helper saves (steps 3–4 are this library's choice, §12).
 4. Record per part: manufacturer part number, datasheet and revision, ratings used with conditions.
+
+## Procedure: the schematic with the circuit helper
+
+1. Draw each board as one sheet (a sub-sheet is refused) in `<name>.kicad_sch` at the module's top
+   level, outside `exports/`; `<name>` is lower-case letters, digits, `-` and `_`, a letter or
+   digit first, at most 64 characters. Write it by hand from the release's symbols, or generate it
+   with SKiDL's `generate_schematic(top_name="<name>", retries=8)` (the default of 2 routing
+   attempts fails now and then); two generations differ, so the committed `.kicad_sch` is the
+   record.
+2. From a script at the module's top level, run there with `python3 -B <script>.py`, find the
+   helpers beside the interpreter (a command never names the tool environment's path):
+   `sys.path.insert(0, os.path.join(os.path.dirname(sys.prefix), "helpers"))`, `import circuit, json`.
+   With `m = os.getcwd()` (the module as an absolute path; `"."` writes nothing), call
+   `circuit.rules_check("<name>.kicad_sch", m, "<name>")` and
+   `circuit.exports("<name>.kicad_sch", m, "<name>")`. The last argument is the schematic's own
+   name: the exports are paired with it by that name. Print each result (`json.dumps`), so the
+   run shows what the helper returned.
+3. They write `exports/<name>.erc.json` (KiCad's report, all severities), `<name>.net` and
+   `<name>.csv` (Reference, Value, Footprint, Quantity, DNP), and a PDF into the session's
+   temporary directory, to read; it stays out of the module. The result gives the program's exit
+   code, the findings counted by severity and type, and each as KiCad words it.
+4. After any change to the schematic, run both again and commit the schematic with all three
+   exports as written; never edit one. At commit they are made again from the committed schematic,
+   and a byte difference or a missing one refuses the attempt (§12).
+5. `.erc.json`, `.net` and `.csv` are kept for these exports: a table of your own, such as the power
+   budget, takes another suffix (`.tsv`, `.txt`).
+6. The parts list holds no maker part number, datasheet or rating: record them per part as in
+   "ERC and part records", step 4.
 
 ## Connector conventions
 

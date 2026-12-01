@@ -19,6 +19,16 @@ from typing import Any
 from physgate.build.drawings.check import Finding, check_drawing
 
 FIXTURE = Path(__file__).resolve().parent / "plate_drawing"
+#: The same plate as ``physgate drawing make`` writes it now, with its holes declared no
+#: function, made on a provisioned tool environment; and what the kernel said while making it.
+LAYOUT_2 = Path(__file__).resolve().parent / "plate_drawing_layout_2"
+LAYOUT_2_FILES = (
+    "plate.drawing.json",
+    "plate.features.json",
+    "plate.pmi.step",
+    "plate.projection.json",
+    "plate.svg",
+)
 FILES = ("plate.result.json", "plate.svg", "plate.drawing.json", "plate.projection.json")
 PLATE_HASH = "sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151"
 
@@ -114,7 +124,10 @@ def stand_in_tree(root: Path, said: str) -> Path:
 
     It holds what a provisioned environment is recognised by (``provisioned.json``,
     ``venv/bin/python`` and ``helpers/geometry.py``); its interpreter is a shell script that
-    prints the text and ignores the script it is handed. No kernel is needed.
+    prints the text and ignores the script it is handed. Handed the three arguments the script
+    that writes a STEP file with manufacturing information takes (the part's STEP file, where
+    to write, what to write), it also puts the committed plate's file there, as that script
+    would. No kernel is needed.
     """
     tree = root / "stand-in-tree"
     (tree / "venv" / "bin").mkdir(parents=True)
@@ -124,7 +137,13 @@ def stand_in_tree(root: Path, said: str) -> Path:
     told = tree / "said.txt"
     told.write_text(said + "\n", encoding="utf-8")
     interpreter = tree / "venv" / "bin" / "python"
-    interpreter.write_text(f"#!/bin/sh\nexec /bin/cat '{told}'\n", encoding="utf-8")
+    # ``-I -c SCRIPT HELPERS`` and then the script's own arguments.
+    interpreter.write_text(
+        "#!/bin/sh\n"
+        f"[ $# -eq 7 ] && /bin/cp '{LAYOUT_2 / 'plate.pmi.step'}' \"$6\"\n"
+        f"exec /bin/cat '{told}'\n",
+        encoding="utf-8",
+    )
     interpreter.chmod(interpreter.stat().st_mode | stat.S_IXUSR)
     return tree
 
@@ -132,6 +151,22 @@ def stand_in_tree(root: Path, said: str) -> Path:
 def projection_said() -> str:
     """What the kernel prints for the committed plate: its projection, after its marker."""
     return "PROJECTION " + (FIXTURE / "plate.projection.json").read_text(encoding="utf-8").strip()
+
+
+def kernel_said() -> str:
+    """What the kernel's three scripts print for the committed plate, each after its marker.
+
+    Its projection, its faces as read back, and what the script that writes its STEP file with
+    manufacturing information said of the file it wrote for the plate with no hole declared.
+    """
+    return "\n".join(
+        (
+            "PROJECTION "
+            + (LAYOUT_2 / "plate.projection.json").read_text(encoding="utf-8").strip(),
+            "FEATURES " + (LAYOUT_2 / "plate.features.json").read_text(encoding="utf-8").strip(),
+            "PMI " + (LAYOUT_2 / "plate.pmi.said.json").read_text(encoding="utf-8").strip(),
+        )
+    )
 
 
 def all_pass_but(**changed: str) -> dict[str, str]:

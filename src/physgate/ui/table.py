@@ -14,7 +14,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from physgate.ui import actions, library, readers, simulation
+import physgate.ui.design_files as design_files
+from physgate.ui import actions, concepts, drawings, library, readers, simulation
 from physgate.ui.guard import require_registered
 from physgate.ui.routes import Route, asset, engine_catalogue, index, runs
 
@@ -33,6 +34,9 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/library/staged", "read", library.staged),
     Route("GET", "/api/library/staged/{candidate:candidate}", "read", library.candidate),
     Route("GET", "/api/library/ratings", "read", library.ratings),
+    # Sets of concept alternatives, shown side by side: two reads, and nothing that chooses one.
+    Route("GET", "/api/concepts", "read", concepts.listing),
+    Route("GET", "/api/concepts/{set:concept_set}", "read", concepts.one),
     Route("GET", f"{RUN}/config", "read", readers.config),
     Route("GET", f"{RUN}/events", "read", readers.events),
     # The same log from a line on, for a page that follows a running run's log as it grows.
@@ -56,6 +60,16 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", f"{RUN}/graph/at/{{revision:revision}}", "read", readers.graph_at_revision),
     Route("GET", f"{RUN}/graph/history/{{node:node}}", "read", readers.history),
     Route("GET", f"{RUN}/graph/diff/{{from:revision}}/{{to:revision}}", "read", readers.diff),
+    # The design files a run's modules made, read from each module's folder in the run's merged
+    # work alone: the modules that hold any, one module's files, and its schematic's image.
+    Route("GET", f"{RUN}/design-files", "read", design_files.listing),
+    Route("GET", f"{RUN}/design-files/{{subtask:subtask}}", "read", design_files.module_files),
+    Route(
+        "GET",
+        f"{RUN}/design-files/{{subtask:subtask}}/schematic",
+        "read",
+        design_files.schematic_image,
+    ),
     Route("GET", f"{RUN}/queue", "read", readers.queue),
     Route("GET", f"{RUN}/queue/items/{{position:index}}", "read", readers.queue_item),
     # The run's simulation records: what each attempt sealed, read from the event log alone.
@@ -69,6 +83,11 @@ ROUTES: tuple[Route, ...] = (
         "read",
         simulation.record,
     ),
+    # The run's drawings, read from its drawings folder alone: the list, one part's drawing with
+    # the checker's lines, and its SVG as the bytes its record names.
+    Route("GET", f"{RUN}/drawings", "read", drawings.listing),
+    Route("GET", f"{RUN}/drawings/{{part:part}}", "read", drawings.drawing),
+    Route("GET", f"{RUN}/drawings/{{part:part}}/svg", "read", drawings.svg),
     # The one route that acts: a decision, through the approval queue's own function.
     Route("POST", f"{RUN}/queue/decisions", "act", actions.decide),
 )

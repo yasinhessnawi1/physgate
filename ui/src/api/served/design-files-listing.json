@@ -1,0 +1,37 @@
+{
+  "folder": "worktrees/_integration",
+  "modules": [
+    {
+      "changed": 0,
+      "circuits": [],
+      "folder": "worktrees/_integration/modules/bracket",
+      "merge": {
+        "attempt": 1,
+        "commit": "1111111111111111111111111111111111111111"
+      },
+      "module_dir": "modules/bracket",
+      "name": "bracket",
+      "parts": ["sensor_bracket"],
+      "reason": null,
+      "role": "mechanical",
+      "state": "read",
+      "subtask": "bracket-a93072"
+    },
+    {
+      "changed": 0,
+      "circuits": ["sensor_wiring"],
+      "folder": "worktrees/_integration/modules/sensor-wiring",
+      "merge": {
+        "attempt": 1,
+        "commit": "1111111111111111111111111111111111111111"
+      },
+      "module_dir": "modules/sensor-wiring",
+      "name": "sensor-wiring",
+      "parts": [],
+      "reason": null,
+      "role": "electrical",
+      "state": "read",
+      "subtask": "sensor-wiring-cb9c76"
+    }
+  ]
+}
