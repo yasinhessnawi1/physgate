@@ -1,4 +1,4 @@
-"""``physgate collaborate intake --operator NAME --out DIR``: an interview that ends in a brief.
+"""``physgate collaborate intake --operator NAME --out DIR --params FILE``: an interview, a brief.
 
 One person, at a terminal, is interviewed by a model about what is to be designed. Each line
 the person types is recorded and answered by one call of the model, whose answer is one action
@@ -19,41 +19,49 @@ nowhere else: the model can ask for a start, and only the person's line makes on
 
 **What the person is shown.** Every line of text the model wrote (a question, a draft, a
 proposed brief) begins with a mark no line of this command's own begins with
-(:data:`FROM_THE_MODEL`). A proposal's sha256 and the words to confirm it are this command's
-lines, so text of the model's that imitates them is still marked as the model's.
+(:data:`FROM_THE_MODEL`), and is cut to the terminal's width, so no line of it wraps to a line of
+the terminal that lacks the mark. A proposal's sha256, its first line and the words to confirm
+it are this command's lines, so text of the model's that imitates them is still marked as the
+model's.
 
 **What is written.** Only the interview's own folder, which must be absent or empty, be named
 as an interview's id is (letters, digits, ``_`` and ``-``), and lie neither in nor beside a
 run's folder nor in a tier store or a held-out root (the rule a set of concept alternatives is
 held to). In it: the record (``conversation.jsonl``, appended), each call's folder
 (``calls/NNNN``), each proposed brief (``proposals/<sha256>.md``, written beside its name and
-renamed into place) and the frozen brief. No path is made from anything the model wrote: a
+renamed into place) and the frozen brief. Outside it, one line naming the folder is added to
+the list of interviews' folders (:func:`intakes_list`), for the sweep after a kill. No path is
+made from anything the model wrote: a
 proposal is named by the digest this command computed, and a digest the model or the person
 gives is only compared.
 
 **What is read.** The person's input, the environment's credential, the interview's own folder,
-the canaries the harness's rubric promotions recorded, and, where the person names one with
-``--params``, a run's parameters file for its held-out canaries and roots. Nothing of a run, a
-tier store, a held-out set or a review is opened.
+the canaries the harness's rubric promotions recorded, the list of interviews' folders, and
+the parameters file the run will be started with (``--params``), built into a run's
+configuration as a set of concept alternatives builds one and read for its held-out canaries and
+roots. A file that is not a run's parameters, or names no held-out canary, refuses the command
+before any call. Nothing of a run, a tier store, a held-out set or a review is opened.
 
 **Canaries.** Every prompt before it is sent, every call's stream, every proposed brief and the
 brief at its freeze are held to the canaries (the check a person's words are held to before
 they reach a role session). One shown ends the interview with status 1 and words for a person;
-the stream is left where the call wrote it. Without ``--params`` the held-out tier's canaries
-are not known here and only the reviewers' material is looked for: the record's first line says
-which were.
+the stream is left where the call wrote it. The record's first line says how many of each
+were looked for.
 
 **The credential.** A call puts it in its own folder while it runs and removes it when it ends.
 This command removes it again, with every debug log a call's folder holds, at each end it can
-catch: its end, an error and each stop signal. A kill is not caught, so every command first
-removes what a killed one left in any interview's folder beside the one it is given
-(:func:`sweep`): only in a folder that holds what an interview writes and nothing else, only in
-its calls' folders, and only while no command holds that interview.
+catch: its end, an error and each stop signal. A kill is not caught, so every command, at its
+start and at its end, removes what a killed one left in any interview's folder beside the one it
+is given (:func:`sweep`) and in every folder the list of interviews names
+(:func:`sweep_listed`): only in a folder that holds what an interview writes and nothing else,
+only in its calls' folders, and only while no command holds that interview.
 
 The exit status is 0 when the interview ended; 1 when it stopped on a canary; the waiting
 status a run halted on the account's usage limit ends with when a call stopped on that; and 2
-when the command was refused before any call, the record could not be written, or a call's
-credential files could not all be removed.
+when the command was refused before any call, the record could not be written, a call's
+credential files could not all be removed, or an error ended it (named by its kind alone). An
+interview's every end but an error writes the record's closing line
+(:func:`~physgate.collaborator.record.read_ended_record`).
 """
 
 from __future__ import annotations
@@ -68,12 +76,15 @@ import re
 import signal
 import sys
 import threading
+import unicodedata
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import FrameType
 from typing import Any
+
+from pydantic import ValidationError
 
 from physgate.briefs.check import brief_problems, intake_problems, refused_character
 from physgate.collaborator import call
@@ -104,9 +115,10 @@ from physgate.collaborator.record import (
 from physgate.collaborator.schema import answer_schema, schema_sha256
 from physgate.collaborator.start import BRIEF_NAME, frozen_sha256, request_start
 from physgate.concepts.brief import brief_refusal, run_refusal
+from physgate.concepts.settings import call_config
 from physgate.knowledge.promote import KNOWLEDGE_ROOT, PROMOTIONS_NAME, canaries
 from physgate.orchestrator.canaries import CanaryCheck
-from physgate.orchestrator.common import utc_now, utc_stamp
+from physgate.orchestrator.common import first_problem, utc_now, utc_stamp
 from physgate.orchestrator.credentials import (
     DEBUG_LOG_PREFIX,
     KEY_FILE,
@@ -120,7 +132,7 @@ from physgate.orchestrator.credentials import (
 )
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.processes import processes_naming, started_at, stop_tree
-from physgate.orchestrator.run_config import endpoint_of, harness_root
+from physgate.orchestrator.run_config import RunConfig, endpoint_of, harness_root
 from physgate.orchestrator.stop_signals import STOP_SIGNALS, driving, on_stop_signals
 from physgate.orchestrator.trajectory import read_sealed
 from physgate.orchestrator.waiting import EXIT_WAITING_FOR_LIMIT
@@ -145,6 +157,10 @@ MAX_CALLS = 200
 #: How every line of text the model wrote begins when it is shown. No line of the command's own
 #: begins so.
 FROM_THE_MODEL = "  model | "
+#: The width a terminal is taken to have when standard output is none.
+DEFAULT_COLUMNS = 80
+#: What ends a line of the command's that was cut to fit the terminal.
+_CUT = "…"
 CONFIRM, START, END = "/confirm", "/start", "/end"
 #: What a person does after an interview stopped on a canary.
 CANARY_SEEN = (
@@ -177,6 +193,84 @@ def operator_refusal(name: str) -> str | None:
     if any(not (char.isalnum() or char in " ._-'") for char in name):
         return "the person's name holds letters, digits, spaces and . _ - ' only"
     return refused_character(name)
+
+
+# ------------------------------------------------------------------- what the person is shown
+
+
+def terminal_columns() -> int:
+    """How many columns the terminal standard output writes to has, now; 80 where it is none.
+
+    Asked of the terminal itself each time text is shown, never of ``COLUMNS``: a variable that
+    says the terminal is wider than it is would let a line of the model's wrap unmarked.
+    """
+    try:
+        return os.get_terminal_size(sys.stdout.fileno()).columns
+    except (OSError, ValueError, AttributeError):
+        return DEFAULT_COLUMNS
+
+
+def _cells(char: str) -> int:
+    """The columns ``char`` may take on a terminal: two for a wide one and an ambiguous one."""
+    return 2 if unicodedata.east_asian_width(char) in ("W", "F", "A") else 1
+
+
+def _breaks(char: str) -> bool:
+    """Whether ``char`` ends a piece of the model's text.
+
+    A line break, a control character, one that changes the direction text is read in, or one
+    that is not shown.
+    """
+    return char == "\n" or refused_character(char) is not None
+
+
+def model_pieces(text: str, columns: int) -> list[str]:
+    """``text`` cut into the pieces it is shown in, each after :data:`FROM_THE_MODEL`.
+
+    A piece ends at every line break, at every character that is refused anywhere else
+    (:func:`~physgate.briefs.check.refused_character`), which is dropped, and before the
+    character that would make the mark and the piece fill the terminal's width: so no piece
+    wraps, and nothing the model wrote begins a line of the terminal. A wide character counts
+    as two columns. On a terminal narrower than the mark and one column, nothing is held.
+    """
+    room = max(columns - len(FROM_THE_MODEL) - 1, 1)
+    pieces: list[str] = []
+    piece: list[str] = []
+    used = 0
+    for char in text:
+        if _breaks(char):
+            pieces.append("".join(piece))
+            piece, used = [], 0
+            continue
+        cells = _cells(char)
+        if piece and used + cells > room:
+            pieces.append("".join(piece))
+            piece, used = [], 0
+        piece.append(char)
+        used += cells
+    pieces.append("".join(piece))
+    return pieces
+
+
+def fitted(head: str, text: str, columns: int) -> str:
+    """One line of this command's: ``head``, then ``text`` up to its first break, cut to fit.
+
+    For a line of the command's own that shows words of the model's (a proposal's first line):
+    the line never fills the terminal's width, so none of the model's words wrap to a line of
+    their own.
+    """
+    room = max(columns - len(head) - 1, 1)
+    shown: list[str] = []
+    used = 0
+    for char in text:
+        if _breaks(char):
+            break
+        if used + _cells(char) > room - _cells(_CUT):
+            shown.append(_CUT)
+            break
+        shown.append(char)
+        used += _cells(char)
+    return head + "".join(shown)
 
 
 # --------------------------------------------- the credential's files, at an end and after a kill
@@ -465,9 +559,18 @@ class Interview:
         of this command's own (a proposal's digest, the words to confirm it). So each of its
         lines begins with :data:`FROM_THE_MODEL`, and no line of this command's ever does: what
         the person confirms by is always a line the model could not have written.
+
+        A line of the model's is also cut to the terminal's width, read now (:func:`model_pieces`):
+        a line padded to wrap would otherwise put the rest of it at the start of a line of the
+        terminal, unmarked.
         """
-        for line in text.split("\n"):
-            self.say(FROM_THE_MODEL + line)
+        for piece in model_pieces(text, terminal_columns()):
+            self.say(FROM_THE_MODEL + piece)
+
+    def _first_line(self, digest: str, text: str) -> None:
+        """Show the first line of the brief with ``digest``, beside its digest, cut to fit."""
+        first = text.split("\n", 1)[0]
+        self.say(fitted(f"[first line of {digest[:12]}] ", first, terminal_columns()))
 
     def _stop_on_canary(self, seen: str, where: str) -> None:
         self._by_the_harness("stop_on_canary", "carried_out", canary=seen, where=where)
@@ -558,6 +661,7 @@ class Interview:
             os.unlink(part)
         self._by_the_harness("freeze", "carried_out", brief_sha256=digest, path=BRIEF_NAME)
         self.say(f"[frozen] {frozen} sha256 {digest}")
+        self._first_line(digest, text)
 
     def _start(self, digest: str) -> None:
         refusal = request_start(self.folder, digest, self.check)
@@ -580,6 +684,15 @@ class Interview:
         seen = self.check.seen(prompt)
         if seen is not None:
             self._stop_on_canary(seen, RECORD_NAME)
+            return
+        size = len(prompt.encode("utf-8"))
+        if size > call.MAX_PROMPT_BYTES:
+            # Not an end: what was proposed and shown can still be confirmed, and the person
+            # still ends the interview.
+            too_long = "the interview is longer than one call can be sent"
+            length = Quantity(value=size, unit="byte")
+            self._by_the_harness("not_sent", "refused", too_long, length=length)
+            self.say(f"[not sent] {too_long}; {CONFIRM} a proposal shown above, or {END}")
             return
         name = f"{made + 1:04d}"
         workdir = self.folder / CALLS_DIR / name
@@ -632,6 +745,7 @@ class Interview:
         if answered.cause is not None:
             recorded("no_answer", "failed", answered.cause)
             if answered.cause == "usage_limit":
+                self._by_the_harness("end", "carried_out", "the account's usage limit was reached")
                 self.say(
                     "[no answer] the account's usage limit was reached"
                     + (f"; it resets {answered.resets}" if answered.resets else "")
@@ -721,6 +835,7 @@ class Interview:
         self.say("[proposed brief]")
         self._from_the_model(action.markdown)
         self.say(f"[proposal] {path} sha256 {digest}")
+        self._first_line(digest, action.markdown)
         self.say(f"to confirm exactly these bytes: {CONFIRM} {digest}")
 
 
@@ -741,32 +856,126 @@ def _claimed(answer: object) -> str | None:
 # ----------------------------------------------------------------------------------- the command
 
 
-def _material(params: Mapping[str, Any] | None) -> CanaryCheck:
-    """The canaries an interview is held to: the reviewers' material, and a run's held-out ones.
+#: The interview's stand-ins for what a run's configuration names and an interview has not: it
+#: has no seed and no brief yet. The configuration is read for its held-out canaries and roots and
+#: is never recorded, so neither is read by anything.
+NO_SEED = 0
+NO_BRIEF = "0" * 64
+
+
+def _material(config: RunConfig) -> CanaryCheck:
+    """The canaries an interview is held to: the reviewers' material, and the run's held-out ones.
 
     The reviewers' are every canary the harness's rubric promotions recorded, as a run's check
-    reads them. The held-out tier's are known only from a run's parameters, so they are looked
-    for only where the person named a parameters file.
+    reads them; the held-out tier's are the ones the run's parameters name.
     """
     harness = harness_root()
     rubric = canaries(harness / KNOWLEDGE_ROOT / PROMOTIONS_NAME) if harness else frozenset()
-    named = (params or {}).get("held_out_canaries")
-    held_out = (
-        frozenset(one for one in named if isinstance(one, str) and one)
-        if isinstance(named, list)
-        else frozenset()
-    )
-    return CanaryCheck(held_out=held_out, review_material=rubric)
+    return CanaryCheck(held_out=frozenset(config.held_out_canaries), review_material=rubric)
 
 
-def _roots(params: Mapping[str, Any] | None) -> list[str]:
-    """The roots the parameters name as held out and as withheld whole, as far as they are text."""
-    found: list[str] = []
-    for key in ("held_out", "withheld_whole"):
-        named = (params or {}).get(key)
-        if isinstance(named, list):
-            found += [root for root in named if isinstance(root, str) and os.path.isabs(root)]
-    return found
+def _roots(config: RunConfig) -> list[str]:
+    """The roots the run's parameters name as held out and as withheld whole."""
+    return [*config.held_out, *config.withheld_whole]
+
+
+def _configuration(
+    args: argparse.Namespace, folder: Path, credential: Credential, base_url: str | None
+) -> tuple[RunConfig, bytes] | str:
+    """The run's configuration the parameters file makes, and the file's bytes; or why not.
+
+    Built as a set of concept alternatives builds one (:func:`~physgate.concepts.settings.
+    call_config`): the parameters file a run will be started with, validated whole with what
+    is measured here. A file that names no held-out canary is refused: nothing would then hold
+    the interview to the held-out tier.
+    """
+    if args.params is None:
+        return "--params names the parameters file the run will be started with"
+    try:
+        raw = args.params.read_bytes()
+        params = json.loads(raw)
+    except (OSError, ValueError) as exc:
+        return f"the parameters file cannot be read ({type(exc).__name__})"
+    if not isinstance(params, dict):
+        return "the parameters file holds no object"
+    try:
+        config = call_config(
+            params,
+            set_id=folder.name,
+            seed=NO_SEED,
+            brief_sha256=NO_BRIEF,
+            credential=credential,
+            base_url=base_url,
+        )
+    except OrchestratorError as exc:
+        return f"the parameters are not a run's: {exc}"
+    except ValidationError as exc:
+        return "the parameters are not a complete configuration: " + first_problem(exc)
+    if not config.held_out_canaries:
+        return (
+            "the parameters name no held-out canary, so nothing would hold the interview to "
+            "the held-out tier"
+        )
+    return config, raw
+
+
+# ------------------------------------------------- every interview's folder, for the sweep
+
+
+#: The list of every interview's folder this account opened, one JSON string a line: what the
+#: sweep after a kill reads, so a killed interview is cleared by the next one wherever it is.
+INTAKES_NAME = "intakes.jsonl"
+
+
+def intakes_list() -> Path:
+    """Where the list of interviews' folders is kept: the account's own state folder."""
+    state = os.environ.get("XDG_STATE_HOME") or os.path.join(Path.home(), ".local", "state")
+    return Path(state) / "physgate" / INTAKES_NAME
+
+
+def listed(folder: Path) -> None:
+    """Add ``folder`` to the list of interviews' folders, owner-only, through no link."""
+    where = intakes_list()
+    where.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(where, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        os.write(fd, (json.dumps(str(folder)) + "\n").encode("utf-8"))
+    finally:
+        os.close(fd)
+
+
+def sweep_listed(but: Path | None = None) -> int:
+    """Remove what killed interviews left of the credential in every folder the list names.
+
+    Each folder is judged as a folder beside the interview's is (:func:`remove_left_secrets`):
+    one that is gone, or is no interview's, is left as it is. ``but`` is not visited. Returns
+    how many calls' folders, or listed folders, could not be cleared; never raises.
+    """
+    try:
+        fd = os.open(intakes_list(), os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return 0
+    except OSError:
+        return 1
+    with os.fdopen(fd, "rb") as handle:
+        data = handle.read()
+    named: list[str] = []
+    for raw in data.splitlines():
+        try:
+            one = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(one, str) and os.path.isabs(one) and one not in named:
+            named.append(one)
+    failed = 0
+    for one in named:
+        if but is not None and os.path.abspath(one) == str(but):
+            continue
+        try:
+            failed += remove_left_secrets(Path(one))
+        except OSError:
+            failed += 1
+    return failed
 
 
 def intake(
@@ -775,7 +984,24 @@ def intake(
     typed: Iterable[str],
     say: Say,
 ) -> int:
-    """Hold one interview: ``typed`` is what the person types, line by line; ``say`` shows them."""
+    """Hold one interview: ``typed`` is what the person types, line by line; ``say`` shows them.
+
+    An error this command does not name ends it with :data:`EXIT_REFUSED` and the error's kind
+    alone, never with the status a canary ends it with, and never with the error's words, which
+    may hold the model's.
+    """
+    try:
+        return _held(args, environ, typed, say)
+    except Exception as exc:  # noqa: BLE001 - every error not named below ends the same way
+        return _fail("the interview ended on an error", kind=type(exc).__name__)
+
+
+def _held(
+    args: argparse.Namespace,
+    environ: Mapping[str, str],
+    typed: Iterable[str],
+    say: Say,
+) -> int:
     refused = operator_refusal(args.operator)
     if refused is not None:
         return _fail(refused)
@@ -784,20 +1010,20 @@ def intake(
         return _fail(
             "the interview's folder is named as its id: letters, digits, _ and -, 64 at most"
         )
-    params: dict[str, Any] | None = None
-    raw = b""
-    if args.params is not None:
-        try:
-            raw = args.params.read_bytes()
-            loaded = json.loads(raw)
-        except (OSError, ValueError) as exc:
-            return _fail("the parameters file cannot be read", reason=type(exc).__name__)
-        if not isinstance(loaded, dict):
-            return _fail("the parameters file holds no object")
-        params = loaded
+    try:
+        credential = credential_for(call.AUTH_MODE, environ)
+        base_url = environ.get(BASE_URL_VARIABLE)
+        endpoint = endpoint_of(base_url)
+        version = call.binary_and_version()[1]
+    except OrchestratorError as exc:
+        return _fail(str(exc), **exc.context)
+    made = _configuration(args, folder, credential, base_url)
+    if isinstance(made, str):
+        return _fail(made)
+    config, raw = made
     # Judged by where the frozen brief will lie, before anything is made: the rule a brief is
     # held to before it is shown to a model, which refuses a run's folder and a tier's too.
-    placed = brief_refusal(folder / BRIEF_NAME, _roots(params))
+    placed = brief_refusal(folder / BRIEF_NAME, _roots(config))
     if placed is not None:
         return _fail("the interview's folder is refused as a brief's place is: " + placed)
     # A link above the folder is followed by the disk itself when its ancestors are asked, and
@@ -806,7 +1032,7 @@ def intake(
     if beside is not None:
         return _fail(beside + "; an interview is held in a folder of its own, under no run root")
     try:
-        left = sweep(folder.parent)
+        left = sweep(folder.parent) + sweep_listed()
     except OSError as exc:
         return _fail(
             "the folders beside the interview's cannot be looked into for what a killed one left",
@@ -814,17 +1040,11 @@ def intake(
         )
     if left:
         return _fail(
-            "what a killed interview left of its credential, in a folder beside this one or in "
-            "it, could not all be removed: a person looks at those folders",
+            "what a killed interview left of its credential, in a folder beside this one, in "
+            "it or in one the list of interviews names, could not all be removed: a person "
+            "looks at those folders",
             calls_not_cleared=str(left),
         )
-    try:
-        credential = credential_for(call.AUTH_MODE, environ)
-        base_url = environ.get(BASE_URL_VARIABLE)
-        endpoint = endpoint_of(base_url)
-        version = call.binary_and_version()[1]
-    except OrchestratorError as exc:
-        return _fail(str(exc), **exc.context)
     settings = call.CallSettings(
         model=call.MODEL,
         effort=call.EFFORT,
@@ -833,9 +1053,10 @@ def intake(
         max_retries=call.BINARY_MAX_RETRIES,
         wall_clock_s=call.WALL_CLOCK_S,
     )
-    check = _material(params)
+    check = _material(config)
     try:
         open_folder(folder)
+        listed(folder)
     except OSError as exc:
         return _fail(str(exc) or "the interview's folder cannot be made")
     held = Interview(folder, args.operator, settings, credential, base_url, check, say)
@@ -865,9 +1086,7 @@ def intake(
                         ),
                         "schema_sha256": schema_sha256(),
                         "rules_sha256": call.rules_sha256(),
-                        "params_sha256": hashlib.sha256(raw).hexdigest()
-                        if params is not None
-                        else "",
+                        "params_sha256": hashlib.sha256(raw).hexdigest(),
                         "held_out_canaries": Quantity(value=len(check.held_out), unit="1"),
                         "review_canaries": Quantity(value=len(check.review_material), unit="1"),
                     },
@@ -889,6 +1108,23 @@ def intake(
         if uncleared:
             context = {**context, "calls_not_cleared": str(uncleared)}
         return _fail(str(exc) or type(exc).__name__, **context)
+    finally:
+        # What a killed interview left elsewhere is cleared at this end too, not only when
+        # another interview starts beside it.
+        elsewhere = sweep_listed(but=folder)
+        if elsewhere:
+            print(
+                json.dumps(
+                    {
+                        "warning": "what a killed interview left of its credential in a folder "
+                        "the list of interviews names could not all be removed: a person looks "
+                        "at those folders",
+                        "calls_not_cleared": str(elsewhere),
+                    },
+                    sort_keys=True,
+                ),
+                file=sys.stderr,
+            )
     if uncleared:
         return _fail(
             "the interview ended, but a call's credential files could not all be removed: a "
@@ -928,9 +1164,10 @@ def add_parser(subparsers: Any) -> None:  # noqa: ANN401 - argparse's private su
     made.add_argument(
         "--params",
         type=Path,
+        required=True,
         help=(
-            "the parameters file the run will be started with: read only for its held-out "
-            "canaries and roots, so the interview is held to them too"
+            "the parameters file the run will be started with, validated as a run's: read for "
+            "its held-out canaries and roots, so the interview is held to them too"
         ),
     )
     made.set_defaults(func=_intake)

@@ -124,11 +124,13 @@ The form of a brief:
 - Then `## Acceptance criteria`, a list numbered 1, 2, 3 and so on, one criterion on one line.
 - No other heading.
 - Each criterion is one statement of one thing, with "shall", and ends with its source in \
-square brackets. A criterion that sets a figure writes it with its unit and tolerance.
+square brackets. Every figure it sets carries its own unit, written right after the number \
+("at most 0.5 A", "12 ± 0.1 mm"), or "(dimensionless)" right after it.
 - Where the person gave a value in this interview, the criterion's source is written exactly \
 `{STATED_FORM}`, with the person's name and the interview's id as given below and the turn of \
 the message that holds the value; a quote of that message comes with the brief; and where a \
-criterion cites nothing else, every number in it is one that message holds.
+criterion cites nothing else, every figure in it is written as that message writes it: the \
+same number, the same unit and the same bound ("at most", "at least") before it.
 - Where a value comes from a document (a datasheet, a standard), cite the document and the \
 place in it, and only one the person named or you are certain of. Ask rather than guess.
 - Only plain characters: no control characters, and none that are not shown.

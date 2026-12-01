@@ -35,6 +35,10 @@ ALLOWED = {
     "physgate.collaborator.schema": "itself",
     "physgate.collaborator.start": "itself",
     "physgate.concepts.brief": "where a brief may lie: judged by its path, nothing read",
+    "physgate.concepts.settings": (
+        "the run's parameters file built into its configuration as a set's is, read for its "
+        "held-out canaries and roots and never recorded"
+    ),
     "physgate.gate.units": "the unit registry",
     "physgate.hooks.settings": "the web tools' names, denied in a call's settings",
     "physgate.knowledge.promote": "the canaries the rubric promotions recorded",

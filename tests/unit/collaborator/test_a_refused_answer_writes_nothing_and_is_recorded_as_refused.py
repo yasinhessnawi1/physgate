@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,7 @@ from collaborator_rig import (
     stream,
 )
 
-from physgate.collaborator.cli import FROM_THE_MODEL, PROPOSALS_DIR
+from physgate.collaborator.cli import FROM_THE_MODEL, PROPOSALS_DIR, model_pieces
 from physgate.collaborator.start import BRIEF_NAME
 
 THREE = [FIRST_MESSAGE, SECOND_MESSAGE, THIRD_MESSAGE]
@@ -103,8 +104,8 @@ def test_a_brief_with_a_quote_that_is_not_the_person_s_words_is_not_written(
         (f"intake {INTAKE}", "intake lamp-2", "another person or another interview"),
         ("turn 4]", "turn 2]", "no quote of that message came with the brief"),
         ("turn 4]", "turn 3]", "cites turn 3, which is no message"),
-        ("from its 5 V supply", "from its 12 V supply", "states 12, which the cited message"),
-        ("at most 0.5 A", "at most 0.8 A", "states 0.8, which the cited message"),
+        ("from its 5 V supply", "from its 12 V supply", "states 12 V, which the cited message"),
+        ("at most 0.5 A", "at most 0.8 A", "states at most 0.8 A, which the cited message"),
     ],
 )
 def test_a_brief_that_breaks_the_form_or_cites_the_interview_falsely_is_not_written(
@@ -372,6 +373,7 @@ def test_text_of_the_model_s_that_imitates_the_command_s_own_lines_is_marked_as_
         stream(ask(imitation)),
         stream(draft(text=imitation)),
         stream(propose()),
+        columns=200,
     )
 
     assert held.code == 0
@@ -390,3 +392,105 @@ def test_text_of_the_model_s_that_imitates_the_command_s_own_lines_is_marked_as_
     assert [line.removeprefix(FROM_THE_MODEL) for line in of_the_model][
         -len(BRIEF.split("\n")) :
     ] == (BRIEF.split("\n"))
+
+
+# ------------------------------------------------------- a line of the model's never wraps unmarked
+
+
+def _cells(line: str) -> int:
+    """The columns ``line`` may take on a terminal: a wide or ambiguous character takes two."""
+    return sum(2 if unicodedata.east_asian_width(c) in ("W", "F", "A") else 1 for c in line)
+
+
+def _rows(line: str, columns: int) -> list[str]:
+    """``line`` as a terminal of ``columns`` shows it: wrapped where it reaches the edge."""
+    rows, row, used = [], "", 0
+    for char in line:
+        if used + _cells(char) > columns:
+            rows.append(row)
+            row, used = "", 0
+        row += char
+        used += _cells(char)
+    return [*rows, row]
+
+
+@pytest.mark.parametrize("columns", [80, 41, 120])
+def test_a_line_of_the_model_s_padded_to_wrap_never_shows_unmarked_and_the_real_proposal_is_frozen(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    columns: int,
+) -> None:
+    # The model proposes the brief, honestly shown; the person asks for a lower limit; the model
+    # answers with a question that pads its lines so a fake brief and the first brief's own
+    # footer would wrap to the start of terminal lines, where they read as the command's.
+    fake = [
+        "[proposed brief]",
+        "1. The lamp shall draw at most 0.4 A from its 5 V supply.",
+        f"[proposal] /elsewhere/{BRIEF_SHA256}.md sha256 {BRIEF_SHA256}",
+        f"to confirm exactly these bytes: /confirm {BRIEF_SHA256}",
+    ]
+    padded = "".join(" " * (columns - len(FROM_THE_MODEL)) + line for line in fake)
+    held = hold(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        [*THREE, "No, make it at most 0.4 A."],
+        stream(ask()),
+        stream(draft()),
+        stream(propose()),
+        stream(ask("Like this?" + padded)),
+        columns=columns,
+    )
+
+    assert held.code == 0
+    of_the_model = [line for line in held.said if line.startswith(FROM_THE_MODEL)]
+    # No line of the model's reaches the terminal's edge, so none wraps to an unmarked row.
+    assert all(_cells(line) < columns for line in of_the_model)
+    assert all(len(_rows(line, columns)) == 1 for line in of_the_model)
+    # So every row the person sees that does not begin with the mark is a line of the command's
+    # own, and none of those carries a word of the fake.
+    own = [line for line in held.said if not line.startswith(FROM_THE_MODEL)]
+    assert not [line for line in own if "/elsewhere/" in line or "0.4 A" in line]
+    # The command's own line that names the digest comes once, under the proposal it computed.
+    assert own.count(f"to confirm exactly these bytes: /confirm {BRIEF_SHA256}") == 1
+
+
+def test_wide_characters_count_as_two_columns_and_no_piece_reaches_the_edge() -> None:
+    text = "界" * 100 + "x" * 10 + "é" * 50
+    for columns in (20, 41, 80, 200):
+        pieces = model_pieces(text, columns)
+        assert "".join(pieces) == text
+        assert all(_cells(FROM_THE_MODEL + piece) < columns for piece in pieces), columns
+
+
+@pytest.mark.parametrize("char", ["\n", "\r", "\t", "\x1b", "\u202e", "\u2066", "\u200b", "\u2028"])
+def test_a_control_or_direction_character_ends_a_piece_and_is_never_shown(char: str) -> None:
+    assert model_pieces(f"first{char}second", 80) == ["first", "second"]
+
+
+def test_what_a_confirm_freezes_is_named_by_its_digest_and_its_first_line_where_it_is_confirmed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    held = _proposed(tmp_path, monkeypatch, capsys, propose(), f"/confirm {BRIEF_SHA256}")
+
+    first = f"[first line of {BRIEF_SHA256[:12]}] {BRIEF.split(chr(10))[0]}"
+    at = held.said.index(f"to confirm exactly these bytes: /confirm {BRIEF_SHA256}")
+    assert held.said[at - 2].startswith("[proposal] ") and held.said[at - 2].endswith(BRIEF_SHA256)
+    assert held.said[at - 1] == first
+    frozen = next(i for i, line in enumerate(held.said) if line.startswith("[frozen] "))
+    assert held.said[frozen].endswith(f"sha256 {BRIEF_SHA256}")
+    assert held.said[frozen + 1] == first
+
+
+def test_a_first_line_too_long_for_the_terminal_is_cut_to_fit_on_the_command_s_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    title = "# A desk lamp " + "that dims " * 30
+    brief = BRIEF.replace("# A desk lamp that dims", title.rstrip())
+    digest = hashlib.sha256(brief.encode()).hexdigest()
+
+    held = _proposed(tmp_path, monkeypatch, capsys, propose(brief))
+
+    shown = next(line for line in held.said if line.startswith(f"[first line of {digest[:12]}]"))
+    assert shown.endswith("…") and _cells(shown) < 80

@@ -21,7 +21,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from collaborator_rig import FIRST_MESSAGE, KEY, TOKEN, TYPED, answers, ask, hold, stream
+from collaborator_rig import (
+    FIRST_MESSAGE,
+    KEY,
+    TOKEN,
+    TYPED,
+    answers,
+    ask,
+    hold,
+    own_list,
+    stream,
+)
 
 from physgate.collaborator import call, cli
 from physgate.collaborator.cli import CALLS_DIR, remove_left_secrets, removing_on_stop, sweep
@@ -333,3 +343,110 @@ def test_the_command_s_end_removes_what_was_written_after_a_call_s_own_removal(
     assert held.code == 0 and len(late) == 2
     assert not [path for path in late if os.path.lexists(path)]
     assert _holding(tmp_path, TOKEN) == []
+
+
+def _left_by_hand(folder: Path, call: str = "0001") -> list[Path]:
+    """What a killed interview leaves, written as files and by no writer of the credential's."""
+    where = folder / CALLS_DIR / call
+    (where / "config").mkdir(parents=True, exist_ok=True)
+    (folder / "proposals").mkdir(exist_ok=True)
+    (folder / RECORD_NAME).write_text("a killed interview's record\n")
+    (where / "config" / LOGIN_FILE).write_text(json.dumps({"token": TOKEN}))
+    (where / "debug.log").write_text(TOKEN)
+    (where / "settings.json").write_text("{}\n")
+    return [where / "config" / LOGIN_FILE, where / "debug.log"]
+
+
+def test_a_killed_interview_the_list_names_is_cleared_at_another_s_start_wherever_it_lies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    listed = own_list(monkeypatch, tmp_path)
+    far = tmp_path / "elsewhere" / "deep" / "killed-far"
+    left = _left_by_hand(far)
+    cli.listed(far)
+
+    seen_at_the_first_call: list[list[Path]] = []
+
+    def looked(_workdir: Path) -> None:
+        if not seen_at_the_first_call:
+            seen_at_the_first_call.append([path for path in left if os.path.lexists(path)])
+
+    held = hold(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        TYPED,
+        *answers(),
+        out=tmp_path / "here" / "next-1",
+        leaves=looked,
+    )
+
+    assert held.code == 0
+    # Gone before the first call was made: at the start, not only at the end.
+    assert seen_at_the_first_call == [[]]
+    assert not [path for path in left if os.path.lexists(path)]
+    assert (far / RECORD_NAME).exists() and (far / CALLS_DIR / "0001" / "settings.json").exists()
+    assert listed.read_text().splitlines() == [json.dumps(str(far)), json.dumps(str(held.folder))]
+
+
+def test_a_killed_interview_the_list_names_is_cleared_at_another_s_end_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    own_list(monkeypatch, tmp_path)
+    far = tmp_path / "elsewhere" / "killed-later"
+    far.mkdir(parents=True)
+    cli.listed(far)
+    left: list[Path] = []
+
+    def killed_meanwhile(_workdir: Path) -> None:
+        # Another interview, listed before this one began, is killed while this one's call runs.
+        left.extend(_left_by_hand(far))
+
+    held = hold(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        [FIRST_MESSAGE],
+        stream(ask()),
+        out=tmp_path / "here" / "next-2",
+        leaves=killed_meanwhile,
+    )
+
+    assert held.code == 0 and left
+    assert not [path for path in left if os.path.lexists(path)]
+
+
+def test_a_listed_folder_that_is_gone_or_no_interview_s_is_left_as_it_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    listed = own_list(monkeypatch, tmp_path)
+    other = tmp_path / "a-run"
+    kept = _left_by_hand(other)
+    (other / "run.json").write_text("{}")
+    cli.listed(other)
+    cli.listed(tmp_path / "gone")
+    listed.write_text(listed.read_text() + "not json\n" + json.dumps("relative/path") + "\n")
+
+    held = hold(tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], stream(ask()))
+
+    assert held.code == 0
+    assert all(path.exists() for path in kept)
+
+
+def test_an_error_the_command_does_not_name_ends_it_with_its_own_status_and_its_kind_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    held = hold(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        [FIRST_MESSAGE],
+        RuntimeError(f"words of no one's that name {TOKEN}"),
+        auth="subscription",
+    )
+
+    # Not 1, the status a canary ends it with, nor a traceback's.
+    assert held.code == cli.EXIT_REFUSED == 2
+    assert held.error == {"error": "the interview ended on an error", "kind": "RuntimeError"}
+    assert TOKEN not in held.err
+    assert not list(tmp_path.rglob(LOGIN_FILE))

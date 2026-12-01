@@ -147,8 +147,8 @@
   {
     "name": "a_figure_needs_no_unit",
     "file": "src/physgate/briefs/check.py",
-    "old": "if one.sets_a_figure and not one.units and _DIMENSIONLESS",
-    "new": "if False and _DIMENSIONLESS",
+    "old": "        for figure in one.unsaid:\n",
+    "new": "        for figure in ():\n",
     "tests": [
       "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
     ],
@@ -160,8 +160,8 @@
   {
     "name": "a_bound_in_words_sets_no_figure",
     "file": "src/physgate/briefs/check.py",
-    "old": "            or _BOUND.search(said) is not None",
-    "new": "            or False",
+    "old": "        bounded = _BOUND.search(said, max(0, start - _BOUND_REACH), start)\n",
+    "new": "        bounded = None\n",
     "tests": [
       "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
     ],
@@ -234,8 +234,8 @@
   {
     "name": "a_number_the_person_never_gave_is_taken",
     "file": "src/physgate/briefs/check.py",
-    "old": "        missing = sorted(set(one.numbers) - held)",
-    "new": "        missing = sorted(set())",
+    "old": "            if (figure.number, figure.unit, figure.bound) not in held\n",
+    "new": "            if False\n",
     "tests": [
       "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py",
       "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
@@ -1201,8 +1201,8 @@
   {
     "name": "the_held_out_canaries_are_never_known",
     "file": "src/physgate/collaborator/cli.py",
-    "old": "frozenset(one for one in named if isinstance(one, str) and one)",
-    "new": "frozenset()",
+    "old": "held_out=frozenset(config.held_out_canaries)",
+    "new": "held_out=frozenset()",
     "tests": [
       "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py"
     ],
@@ -1219,8 +1219,8 @@
   {
     "name": "the_model_s_text_is_shown_unmarked",
     "file": "src/physgate/collaborator/cli.py",
-    "old": "            self.say(FROM_THE_MODEL + line)",
-    "new": "            self.say(line)",
+    "old": "            self.say(FROM_THE_MODEL + piece)",
+    "new": "            self.say(piece)",
     "tests": [
       "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
     ],
@@ -1312,6 +1312,348 @@
     "tests": [
       "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py",
       "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_model_line_is_not_cut_to_the_terminal",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "for piece in model_pieces(text, terminal_columns()):",
+    "new": "for piece in text.split(\"\\n\"):",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_wide_character_counts_one_column",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    return 2 if unicodedata.east_asian_width(char) in (\"W\", \"F\", \"A\") else 1",
+    "new": "    return 1",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_control_character_does_not_end_a_piece",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    return char == \"\\n\" or refused_character(char) is not None",
+    "new": "    return char == \"\\n\"",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_proposal_s_first_line_is_not_shown",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        self._first_line(digest, action.markdown)\n",
+    "new": "",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_frozen_brief_s_first_line_is_not_shown",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        self._first_line(digest, text)\n",
+    "new": "",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "parameters_with_no_held_out_canary_are_taken",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    if not config.held_out_canaries:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_interview_starts_without_parameters",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    if args.params is None:\n        return \"--params names",
+    "new": "    if False:\n        return \"--params names",
+    "tests": [
+      "tests/unit/collaborator/test_the_interview_s_folder_is_its_own_and_nothing_is_written_outside_it.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_word_of_prose_is_a_unit",
+    "file": "src/physgate/briefs/check.py",
+    "old": "return bool(word) and word not in NO_UNITS and pint_reads(word)",
+    "new": "return bool(word) and pint_reads(word)",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "one_figure_s_unit_stands_for_every_figure",
+    "file": "src/physgate/briefs/check.py",
+    "old": "unit = units[at] or (units[at + 1] if left else \"\")",
+    "new": "unit = units[at] or next((u for u in units if u), \"\")",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "dimensionless_anywhere_says_every_figure_has_no_unit",
+    "file": "src/physgate/briefs/check.py",
+    "old": "free and decimal and anywhere",
+    "new": "anywhere",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_stated_figure_is_held_by_its_number_alone",
+    "file": "src/physgate/briefs/check.py",
+    "old": "            (figure.number, figure.unit, figure.bound)\n            for turn in cited",
+    "new": "            (figure.number, \"\", \"\")\n            for turn in cited",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_unended_record_is_read_as_ended",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "    if last is None or last.actor != \"deterministic\" or last.action not in CLOSING:",
+    "new": "    if last is None:",
+    "tests": [
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_line_follows_the_end",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "    if last.actor == \"deterministic\" and last.action in CLOSING:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_usage_limit_end_writes_no_closing_line",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "                self._by_the_harness(\"end\", \"carried_out\", \"the account's usage limit was reached\")\n",
+    "new": "",
+    "tests": [
+      "tests/unit/collaborator/test_a_call_is_one_turn_with_no_tool_and_gives_an_answer_only_from_a_finished_call.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_interview_past_the_prompt_bound_ends",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        if size > call.MAX_PROMPT_BYTES:",
+    "new": "        if False:",
+    "tests": [
+      "tests/unit/collaborator/test_an_interview_ends_in_a_brief_the_person_confirmed_by_its_digest.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_listed_interviews_are_not_swept_at_the_start",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        left = sweep(folder.parent) + sweep_listed()",
+    "new": "        left = sweep(folder.parent)",
+    "tests": [
+      "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_listed_interviews_are_not_swept_at_the_end",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        elsewhere = sweep_listed(but=folder)",
+    "new": "        elsewhere = 0",
+    "tests": [
+      "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_unnamed_error_escapes_the_command",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    except Exception as exc:  # noqa: BLE001",
+    "new": "    except ZeroDivisionError as exc:  # noqa: BLE001",
+    "tests": [
+      "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_freeze_does_not_check_the_form_again",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "            problems = brief_problems(text)\n",
+    "new": "            problems = ()\n",
+    "tests": [
+      "tests/unit/collaborator/test_an_interview_ends_in_a_brief_the_person_confirmed_by_its_digest.py"
     ],
     "data": [
       "tests/unit/collaborator/collaborator_rig.py",

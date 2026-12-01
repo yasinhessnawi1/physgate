@@ -303,8 +303,22 @@ def test_a_source_that_cites_this_person_this_interview_and_a_quoted_message_hol
         ({"messages": {2: "I want a lamp."}}, "cites turn 4, which is no message"),
         ({"quoted": {2}}, "no quote of that message came with the brief"),
         ({"quoted": set()}, "no quote of that message came with the brief"),
-        ({"messages": {4: "It must draw at most 0.6 A from a 5 V supply."}}, "states 0.5, which"),
-        ({"messages": {4: "It must draw little current from 5 V."}}, "states 0.5, which"),
+        (
+            {"messages": {4: "It must draw at most 0.6 A from a 5 V supply."}},
+            "states at most 0.5 A, which",
+        ),
+        ({"messages": {4: "It must draw little current from 5 V."}}, "states at most 0.5 A, which"),
+        # The same numbers in another unit, or under another bound, are not the person's figure.
+        (
+            {"messages": {4: "It must draw at most 0.5 mA from a 5 V supply."}},
+            "states at most 0.5 A, which",
+        ),
+        (
+            {"messages": {4: "It must draw at least 0.5 A from a 5 V supply."}},
+            "states at most 0.5 A, which",
+        ),
+        ({"messages": {4: "It must draw at most 0.5 A from a 5 kV supply."}}, "states 5 V, which"),
+        ({"messages": {4: "It must draw 0.5 A from a 5 V supply."}}, "states at most 0.5 A, which"),
     ],
 )
 def test_a_source_that_cites_the_interview_falsely_is_refused(
@@ -320,7 +334,7 @@ def test_a_number_the_person_never_gave_is_refused_where_only_the_interview_is_c
     forged = GOOD.replace("at most 0.5 A from its 5 V supply", "at most 0.5 A from its 12 V supply")
 
     assert brief_problems(forged) == ()
-    assert "states 12, which the cited message does not hold" in _held(forged)[0]
+    assert "states 12 V, which the cited message does not hold" in _held(forged)[0]
 
 
 def test_a_criterion_that_cites_a_document_too_is_not_held_to_the_message_s_numbers() -> None:
@@ -343,3 +357,89 @@ def test_a_reference_to_another_criterion_is_no_figure_of_this_one() -> None:
 
     assert brief_problems(text) == ()
     assert _held(text) == ()
+
+
+def test_a_criterion_that_changes_the_person_s_unit_or_bound_is_refused_though_numbers_hold() -> (
+    None
+):
+    for written in (
+        "at most 0.5 mA from its 5 kV supply",
+        "at least 0.5 A from its 5 V supply",
+        "at most 0.5 A from its 5 mV supply",
+    ):
+        changed = GOOD.replace("at most 0.5 A from its 5 V supply", written)
+        assert brief_problems(changed) == ()
+        problems = _held(changed)
+        assert len(problems) == 1 and "with that unit and that bound" in problems[0], written
+
+
+# ------------------------------------------------------------------- each figure, its own unit
+
+
+@pytest.mark.parametrize(
+    ("written", "figure"),
+    [
+        # A word of prose the registry reads as a unit (inch, technical atmosphere, year,
+        # attosecond) is no unit of the figure it follows.
+        ("shall last at least 4 in normal use", "4"),
+        ("shall turn at least 30 at the shaft", "30"),
+        ("shall be lit at least 12 a day", "12"),
+        ("shall dim at most 5 as the knob turns", "5"),
+        # One figure's unit does not stand for another's.
+        ("shall weigh 12.5 and its motor draw 3 A", "12.5"),
+        ("shall hold 12 ± 0.1 for a 5 kg load", "12"),
+        ("shall reach at most 3 within 2 s", "3"),
+        # "dimensionless" anywhere does not stand for a figure's unit.
+        ("shall draw at most 3.5, not dimensionless volts", "3.5"),
+        # A "(dimensionless)" that names one quantity is no bound's unit elsewhere in it.
+        ("shall run at a duty (dimensionless) and draw at most 3.5 from its supply", "3.5"),
+        ("shall run at a duty (dimensionless) within 2 ± 0.5 of its setting", "2"),
+        # A bound in brackets is still a bound.
+        ("shall draw at most (0.5) from its supply", "0.5"),
+    ],
+)
+def test_each_figure_a_criterion_sets_carries_its_own_unit(written: str, figure: str) -> None:
+    problems = brief_problems(GOOD.replace("shall carry one dimmer", written))
+
+    assert any(f"criterion 2 sets a figure ({figure})" in one for one in problems), problems
+    assert all(one.startswith("criterion 2 sets a figure") for one in problems)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "shall be 12 ± 0.1 mm long",
+        "shall draw at most 0.5 A",
+        "shall turn at least 30°",
+        "shall have a gain of at least 2 (6 dB)",
+        "shall have a gain of at most 0.5 (−6 dB)",
+        "shall have a duty of at most 0.9 (dimensionless)",
+        "shall have a ratio of 110.25 ± 0.5 % (dimensionless)",
+        "shall be dimmed as a duty (dimensionless), by default a duty of 0.75",
+        "shall carry 4 screws (2.5 from the kit's count)",
+        "shall be lit 12 h a day",
+        "shall answer within 10 us",
+    ],
+)
+def test_a_figure_with_its_own_unit_or_said_to_have_none_is_taken(written: str) -> None:
+    assert brief_problems(GOOD.replace("shall carry one dimmer", written)) == ()
+
+
+@pytest.mark.parametrize("word", ["in", "at", "a", "as", "am", "are"])
+def test_a_word_of_prose_the_registry_reads_is_no_figure_s_unit(word: str) -> None:
+    assert pint_reads(word)
+    assert word in check.NO_UNITS and not check.unit_word(word)
+
+
+def test_the_ampere_is_still_a_unit_though_the_article_is_not() -> None:
+    assert check.unit_word("A") and not check.unit_word("a")
+
+
+def test_reading_a_brief_s_figures_costs_no_square_of_its_length() -> None:
+    import time
+
+    many = "shall be " + " and ".join("1.5 mm" for _ in range(3000))
+    started = time.perf_counter()
+    figures = check.figures(many)
+    assert len(figures) == 3000 and all(one.unit == "mm" for one in figures)
+    assert time.perf_counter() - started < 5.0

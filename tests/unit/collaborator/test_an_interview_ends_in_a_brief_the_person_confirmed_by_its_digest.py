@@ -16,7 +16,9 @@ import json
 import shlex
 import stat
 import sys
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from collaborator_rig import (
@@ -32,15 +34,18 @@ from collaborator_rig import (
     VERSION,
     answers,
     hold,
+    measured_here,
     no_canaries,
+    own_list,
+    params_file,
     stand_in_binary,
 )
 
 from physgate.briefs.check import brief_problems
 from physgate.cli import main
-from physgate.collaborator import call
+from physgate.collaborator import call, cli
 from physgate.collaborator.cli import OWN
-from physgate.collaborator.record import RECORD_NAME, read_record
+from physgate.collaborator.record import RECORD_NAME, read_ended_record, read_record
 from physgate.collaborator.schema import answer_schema, schema_sha256
 from physgate.collaborator.start import BRIEF_NAME, NOT_AVAILABLE, SUPPLIED
 from physgate.orchestrator import cli as orchestrator_cli
@@ -55,9 +60,13 @@ def test_the_command_holds_a_whole_interview_and_freezes_the_confirmed_bytes(
     monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
     monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
     monkeypatch.setattr(sys, "stdin", io.StringIO("".join(line + "\n" for line in TYPED)))
+    measured_here(monkeypatch, tmp_path)
+    listed = own_list(monkeypatch, tmp_path)
+    params = params_file(tmp_path)
     folder = tmp_path / "interviews" / INTAKE
 
-    code = main(["collaborate", "intake", "--operator", OPERATOR, "--out", str(folder)])
+    argv = ["collaborate", "intake", "--operator", OPERATOR, "--out", str(folder)]
+    code = main([*argv, "--params", str(params)])
 
     out = capsys.readouterr().out
     assert code == 0
@@ -107,6 +116,25 @@ def test_the_command_holds_a_whole_interview_and_freezes_the_confirmed_bytes(
             assert hashlib.sha256(sealed).hexdigest() == line.stream.sha256
             assert line.stream.length.value == len(sealed) and line.stream.length.unit == "byte"
     assert len({line.session_id for line in lines if line.actor == "collaborator"}) == 4
+    assert opened["params_sha256"] == hashlib.sha256(params.read_bytes()).hexdigest()
+    assert opened["held_out_canaries"].value == 1  # type: ignore[union-attr]
+    # The one thing written outside the folder: its name, on the list the sweep reads.
+    assert listed.read_text() == json.dumps(str(folder)) + "\n"
+
+
+def test_the_command_is_refused_without_a_parameters_file_before_any_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    binary = stand_in_binary(monkeypatch, *answers())
+    monkeypatch.setattr(sys, "stdin", io.StringIO("".join(line + "\n" for line in TYPED)))
+    folder = tmp_path / "interviews" / INTAKE
+
+    with pytest.raises(SystemExit) as ended:
+        main(["collaborate", "intake", "--operator", OPERATOR, "--out", str(folder)])
+
+    assert ended.value.code == 2
+    assert "--params" in capsys.readouterr().err
+    assert binary.spawns == [] and not folder.exists()
 
 
 def test_each_turn_is_one_call_sent_the_whole_interview_so_far(
@@ -182,3 +210,75 @@ def test_the_input_s_end_ends_the_interview_as_the_harness_s_line_not_the_person
         "the person's input ended",
     )
     assert [line.action for line in held.lines if line.actor == "human"] == ["message"]
+
+
+def test_every_end_of_an_interview_is_its_record_s_closing_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    by_the_person = hold(tmp_path, monkeypatch, capsys, TYPED, *answers(), out=tmp_path / "a" / "x")
+    by_the_input = hold(
+        tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], answers()[0], out=tmp_path / "a" / "y"
+    )
+
+    for held in (by_the_person, by_the_input):
+        assert held.code == 0
+        assert read_ended_record(held.folder / RECORD_NAME)[-1].action == "end"
+
+
+THREE = [FIRST_MESSAGE, SECOND_MESSAGE, "Yes, write the brief."]
+
+
+def test_an_interview_grown_past_one_call_s_bound_sends_nothing_and_can_still_confirm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    held_open: list[int] = []
+
+    def typed() -> Iterator[str]:
+        yield from THREE
+        # The interview now holds a proposal; its next prompt is larger than one call may send.
+        monkeypatch.setattr(call, "MAX_PROMPT_BYTES", 10)
+        yield "One more change, please."
+        held_open.append(1)
+        yield f"/confirm {BRIEF_SHA256}"
+        yield "/end"
+
+    held = _hold_typed(tmp_path, monkeypatch, capsys, typed())
+
+    assert held.code == 0 and held_open == [1]
+    assert len(held.binary.spawns) == 3
+    refused = [line for line in held.lines if line.action == "not_sent"]
+    assert len(refused) == 1 and refused[0].outcome == "refused"
+    assert refused[0].reason == "the interview is longer than one call can be sent"
+    assert "[not sent] the interview is longer than one call can be sent" in held.shown
+    # The proposal shown before is still the person's to confirm, and is frozen.
+    assert (held.folder / BRIEF_NAME).read_bytes() == BRIEF.encode()
+    assert read_ended_record(held.folder / RECORD_NAME)[-1].action == "end"
+
+
+def test_a_proposal_that_no_longer_holds_to_the_brief_s_form_at_its_confirmation_is_not_frozen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def typed() -> Iterator[str]:
+        yield from THREE
+        # The form a brief is held to tightens between the proposal and its confirmation.
+        monkeypatch.setattr(cli, "brief_problems", lambda _text: ("a rule added since",))
+        yield f"/confirm {BRIEF_SHA256}"
+
+    held = _hold_typed(tmp_path, monkeypatch, capsys, typed())
+
+    assert held.code == 0
+    assert not (held.folder / BRIEF_NAME).exists()
+    froze = [line for line in held.lines if line.action == "freeze"]
+    assert [(line.outcome, line.reason) for line in froze] == [
+        ("refused", "the proposal is not in a brief's form: a rule added since")
+    ]
+
+
+def _hold_typed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    typed: Iterator[str],
+) -> Any:  # noqa: ANN401 - the rig's own record of the run
+    """Hold an interview whose person types what ``typed`` yields: asked, drafted, proposed."""
+    return hold(tmp_path, monkeypatch, capsys, typed, *answers()[:3])

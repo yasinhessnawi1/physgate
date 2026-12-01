@@ -21,6 +21,7 @@ import pytest
 from physgate.collaborator.actions import ALLOWED_ACTIONS
 from physgate.collaborator.record import (
     ACTIONS,
+    CLOSING,
     FIRST,
     QUOTING,
     RECORD_NAME,
@@ -30,6 +31,7 @@ from physgate.collaborator.record import (
     StreamRef,
     append,
     messages,
+    read_ended_record,
     read_record,
     sha256_of,
     write_whole,
@@ -374,3 +376,45 @@ def test_a_file_written_whole_is_renamed_into_place_and_goes_through_no_link(
     assert target.read_bytes() == b"the bytes" and not target.is_symlink()
     assert outside.read_bytes() == b"untouched"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["a.md", "outside"]
+
+
+# ------------------------------------------------------------------- a record cut short at its end
+
+
+def _ended(path: Path, action: str = "end") -> None:
+    append(path, at=AT, actor="deterministic", action=action, outcome="carried_out", arguments={})
+
+
+@pytest.mark.parametrize("closing", CLOSING)
+def test_an_ended_record_is_read_whole_and_one_cut_short_by_whole_lines_is_refused(
+    tmp_path: Path, closing: str
+) -> None:
+    path = _record(tmp_path)
+    _message(path, "And a dimmer.")
+    _ended(path, closing)
+    whole = path.read_bytes()
+    assert len(read_ended_record(path)) == 5
+
+    for kept in range(1, 5):
+        # Whole lines cut from the end leave a chain that holds: the plain reader takes it.
+        path.write_bytes(b"".join(line + b"\n" for line in whole.split(b"\n")[:kept]))
+        assert len(read_record(path)) == kept
+        with pytest.raises(RecordError, match="not end, or the record was cut short"):
+            read_ended_record(path)
+    path.write_bytes(b"")
+    with pytest.raises(RecordError, match="cut short"):
+        read_ended_record(path)
+
+
+def test_no_line_follows_the_line_that_ended_the_interview(tmp_path: Path) -> None:
+    path = _record(tmp_path)
+    _ended(path)
+
+    with pytest.raises(RecordError, match="no line follows"):
+        _message(path, "One more thing.")
+    # Nor is one read that someone wrote there, chained as the writer chains.
+    lines = [json.loads(raw) for raw in _raw(path)]
+    extra = {**lines[1], "arguments": {"text": "x", "text_sha256": sha256_of("x")}}
+    path.write_bytes(_rechained([*lines, extra]))
+    with pytest.raises(RecordError, match="no line follows"):
+        read_record(path)

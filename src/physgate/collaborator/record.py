@@ -30,6 +30,12 @@ leaves it a line the writer could have written, is not seen until another line f
 acted on is therefore never the last line alone: a brief is frozen and a start is asked for only
 by the digest of bytes that are read again and held to it.
 
+**A record cut short.** Whole lines cut from the end leave a chain that holds. So every end of an
+interview but an error writes a closing line (:data:`CLOSING`), after which no line is written,
+and a reader of an interview that is over reads it with :func:`read_ended_record`, which refuses
+a record whose last line is not one: the interview did not end, or the record was cut short.
+While the interview goes on its own command reads it with :func:`read_record`.
+
 An append is written through to the disk before it returns (``fsync``), and the file is opened
 without following a link at its name.
 """
@@ -68,8 +74,19 @@ Actor = Literal["human", "collaborator", "deterministic"]
 ACTIONS: Mapping[str, tuple[str, ...]] = {
     "human": ("message", "confirm", "start", "end"),
     "collaborator": ("ask", "draft", "propose_brief", "request_start", "no_answer"),
-    "deterministic": ("open", "write_proposal", "freeze", "start", "stop_on_canary", "end"),
+    "deterministic": (
+        "open",
+        "write_proposal",
+        "freeze",
+        "start",
+        "not_sent",
+        "stop_on_canary",
+        "end",
+    ),
 }
+#: The harness's lines that end an interview: one of them is its record's last line, and no line
+#: follows it.
+CLOSING = ("end", "stop_on_canary")
 #: The answers that carry quotes of the person.
 QUOTING = ("draft", "propose_brief")
 Outcome = Literal["recorded", "accepted", "carried_out", "refused", "failed"]
@@ -255,6 +272,9 @@ def _follows(line: Line, before: Sequence[Line]) -> str | None:
         return "the first line, and no other, opens the interview"
     if not before:
         return None
+    last = before[-1]
+    if last.actor == "deterministic" and last.action in CLOSING:
+        return "no line follows the line that ended the interview"
     if line.actor == "human" and line.operator != before[0].arguments.get("operator"):
         return "a person's line names another person than the interview was opened for"
     if line.quotes:
@@ -317,6 +337,25 @@ def read_record(path: Path) -> tuple[Line, ...]:
             written: see the module's own words.
     """
     return _read(path)[0]
+
+
+def read_ended_record(path: Path) -> tuple[Line, ...]:
+    """:func:`read_record`, for an interview that is over: its last line is its closing line.
+
+    Raises:
+        RecordError: as :func:`read_record`; or the last line is not one that ends an
+            interview (:data:`CLOSING`), so the interview did not end or the record was cut
+            short, whole lines and all.
+    """
+    lines = read_record(path)
+    last = lines[-1] if lines else None
+    if last is None or last.actor != "deterministic" or last.action not in CLOSING:
+        msg = (
+            "the record does not end with the line that ends an interview: the interview did "
+            "not end, or the record was cut short"
+        )
+        raise RecordError(msg, path=str(path))
+    return lines
 
 
 def append(

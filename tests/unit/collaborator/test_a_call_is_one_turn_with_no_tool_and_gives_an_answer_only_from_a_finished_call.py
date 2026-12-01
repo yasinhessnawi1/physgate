@@ -32,6 +32,7 @@ from collaborator_rig import (
 
 from physgate.collaborator import call
 from physgate.collaborator.call import CAUSES, CallSettings
+from physgate.collaborator.record import RECORD_NAME, read_ended_record
 from physgate.collaborator.schema import answer_schema
 from physgate.orchestrator.credentials import Credential
 from physgate.orchestrator.exceptions import InvocationError
@@ -238,6 +239,9 @@ def test_the_account_s_usage_limit_ends_the_interview_with_the_waiting_status(
     assert held.lines[2].reason == "usage_limit"
     assert "it resets 1:20pm (Europe/Oslo)" in held.shown
     assert held.code == 75 and len(held.binary.spawns) == 1
+    # An end the account's limit makes is written as the record's closing line.
+    last = read_ended_record(held.folder / RECORD_NAME)[-1]
+    assert (last.action, last.reason) == ("end", "the account's usage limit was reached")
 
 
 def test_a_refused_answer_is_shown_to_the_model_by_its_reason_and_never_by_its_content(

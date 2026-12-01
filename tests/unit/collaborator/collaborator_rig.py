@@ -13,18 +13,20 @@ import argparse
 import hashlib
 import json
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
+import physgate.concepts.settings as settings
 import physgate.orchestrator.decompose as decompose
 from physgate.collaborator import call, cli
 from physgate.collaborator.record import RECORD_NAME, Line, read_record
 from physgate.orchestrator.canaries import CanaryCheck
 from physgate.orchestrator.credentials import LOGIN_FILE
+from physgate.oslayer.probe import Absent
 
 BINARY = "/nonexistent/claude"
 #: A pin the stand-in reports; the call only holds the binary to the version the interview saw.
@@ -34,6 +36,8 @@ KEY = "sk-ant-test-dummy-not-a-credential"
 TOKEN = "sk-ant-oat01-test-dummy-not-a-token"
 OPERATOR = "Ada Lovelace"
 INTAKE = "lamp-1"
+#: The held-out canary the default parameters file names.
+HELD_OUT_CANARY = "0123456789abcdef0123456789abcdef"
 
 #: What the person types, in order; each is recorded at the turn beside it.
 FIRST_MESSAGE = "I want a small desk lamp that dims."  # turn 2
@@ -182,6 +186,92 @@ def stand_in_binary(
     return binary
 
 
+def beside(tmp_path: Path) -> Path:
+    """A folder of the row's own beside ``tmp_path``: what the rig writes that is no interview's.
+
+    The parameters file, the stand-in for the binary's bytes and the list of interviews'
+    folders lie here, so a row that holds ``tmp_path`` byte for byte sees only the interview.
+    """
+    rig = tmp_path.with_name(tmp_path.name + "-rig")
+    rig.mkdir(exist_ok=True)
+    return rig
+
+
+def params_of(**changed: Any) -> dict[str, Any]:  # noqa: ANN401 - a parameters file's values
+    """A complete run's parameters file's content, naming one held-out canary, with ``changed``."""
+    given: dict[str, Any] = {
+        "auth": "api_key",
+        "account": "seat-1",
+        "gate_mode": "on",
+        "models": {
+            "decomposition": MODEL,
+            "roles": {"control": MODEL},
+            "reviewers": {"control": "claude-sonnet-5"},
+        },
+        "bounds": {
+            "binary_max_retries": 0,
+            "session_wall_clock_s": 1800.0,
+            "session_max_turns": 150,
+            "infra_retry_delays_s": [60.0, 300.0],
+        },
+        "token_ceiling": 2000000,
+        "reportable": False,
+        "effort": "high",
+        "max_output_tokens": 64000,
+        "thinking_display": "summarized",
+        "role_python": None,
+        "tool_environment": None,
+        "escalation_backend": "rules",
+        "queue_decisions": "record",
+        "os_layer_absent": "refuse",
+        "reviewers": "paired",
+        "skills": "on",
+        "hooks": "on",
+        "ablation": False,
+        "design_review": "off",
+        "parts_on_hand": "off",
+        "review_compaction": "off",
+        "held_out": [],
+        "held_out_canaries": [HELD_OUT_CANARY],
+        "held_out_sha256": [],
+        "withheld_whole": [],
+        "network": "open",
+    }
+    given.update(changed)
+    return given
+
+
+def params_file(tmp_path: Path, **changed: Any) -> Path:  # noqa: ANN401 - as for params_of
+    """A parameters file beside ``tmp_path`` (:func:`beside`) holding :func:`params_of`."""
+    path = beside(tmp_path) / "params.json"
+    path.write_text(json.dumps(params_of(**changed)))
+    return path
+
+
+def measured_here(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Stand in for what only the pinned binary on this machine can be measured for.
+
+    The configuration is built as a run's is (the checkout and git are measured for real); the
+    binary's bytes, its version and the OS layer's probe are stood in for, as a set of concept
+    alternatives' rows stand in for them.
+    """
+    binary = beside(tmp_path) / "claude"
+    if not binary.exists():
+        binary.write_bytes(b"a stand-in for the binary's bytes\n")
+    monkeypatch.setattr(settings, "claude_binary", lambda: str(binary))
+    monkeypatch.setattr(settings, "binary_version", lambda found=None: VERSION)
+    monkeypatch.setattr(
+        settings, "judge_here", lambda **_: Absent(reason="no layer is probed in a unit row")
+    )
+
+
+def own_list(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Keep the list of interviews' folders beside the row's folder, never in the account's."""
+    listed = beside(tmp_path) / "state" / cli.INTAKES_NAME
+    monkeypatch.setattr(cli, "intakes_list", lambda: listed)
+    return listed
+
+
 def no_canaries(monkeypatch: pytest.MonkeyPatch, *review: str) -> None:
     """Hold the interview to ``review`` as the reviewers' canaries, not the checkout's own."""
     monkeypatch.setattr(cli, "canaries", lambda *_: frozenset(review))
@@ -227,20 +317,31 @@ def hold(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    typed: list[str],
+    typed: Iterable[str],
     *answers: Any,  # noqa: ANN401 - as for the stand-in binary
     out: Path | None = None,
     operator: str = OPERATOR,
-    params: Path | None = None,
+    params: Path | None | Literal["written"] = "written",
     auth: str = "api_key",
     environ: dict[str, str] | None = None,
     review_canaries: tuple[str, ...] = (),
     leaves: Callable[[Path], None] | None = None,
     versions: tuple[str, ...] = (VERSION,),
+    columns: int = 80,
 ) -> Held:
-    """Hold one interview: the person types ``typed``, the binary gives ``answers`` in order."""
+    """Hold one interview: the person types ``typed``, the binary gives ``answers`` in order.
+
+    ``params`` is the parameters file named with ``--params``: by default a complete one beside
+    the row's folder (:func:`params_file`); ``None`` names none. ``columns`` is the terminal's
+    width.
+    """
     binary = stand_in_binary(monkeypatch, *answers, leaves=leaves, versions=versions)
     no_canaries(monkeypatch, *review_canaries)
+    measured_here(monkeypatch, tmp_path)
+    own_list(monkeypatch, tmp_path)
+    monkeypatch.setattr(cli, "terminal_columns", lambda: columns)
+    if params == "written":
+        params = params_file(tmp_path)
     monkeypatch.setattr(call, "AUTH_MODE", auth)
     folder = tmp_path / "interviews" / INTAKE if out is None else out
     if environ is None:
@@ -252,7 +353,8 @@ def hold(
     code = cli.intake(
         argparse.Namespace(operator=operator, out=folder, params=params),
         environ,
-        [line + "\n" for line in typed],
+        # Read as the person types, one line at a time: a row may change the world between two.
+        (line + "\n" for line in typed),
         said.append,
     )
     return Held(code, said, capsys.readouterr().err, folder, binary)

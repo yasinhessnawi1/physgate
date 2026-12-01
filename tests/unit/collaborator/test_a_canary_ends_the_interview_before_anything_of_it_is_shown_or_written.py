@@ -2,7 +2,8 @@
 
 Every prompt before it is sent, every call's stream, and the brief at its freeze are held to the
 canaries: the reviewers' material's, which the harness's rubric promotions recorded, and the
-held-out tier's, where the person named the parameters file that lists them. One shown stops the
+held-out tier's, which the run's parameters file names; a file that names none refuses the
+interview before any call. One shown stops the
 interview with status 1 and words for a person; the answer in that stream is shown to nobody and
 written nowhere, and the stream is left where the call wrote it.
 
@@ -11,7 +12,6 @@ Every canary here is made up for the test.
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
@@ -20,12 +20,14 @@ from collaborator_rig import (
     BRIEF,
     BRIEF_SHA256,
     FIRST_MESSAGE,
+    HELD_OUT_CANARY,
     SECOND_MESSAGE,
     THIRD_MESSAGE,
     ask,
     draft,
     hold,
     no_check,
+    params_file,
     propose,
     stream,
 )
@@ -36,16 +38,8 @@ from physgate.collaborator.start import BRIEF_NAME, request_start
 from physgate.orchestrator.canaries import CanaryCheck
 
 REVIEW = "canary-of-the-reviewers-material-7f3a"
-HELD_OUT = "canary-of-the-held-out-tier-91bc"
+HELD_OUT = HELD_OUT_CANARY
 THREE = [FIRST_MESSAGE, SECOND_MESSAGE, THIRD_MESSAGE]
-
-
-def _params(tmp_path: Path) -> Path:
-    path = tmp_path / "params.json"
-    path.write_text(
-        json.dumps({"held_out_canaries": [HELD_OUT], "held_out": [], "withheld_whole": []})
-    )
-    return path
 
 
 def test_a_canary_in_a_call_s_stream_withholds_the_answer_and_stops_the_interview(
@@ -104,31 +98,28 @@ def test_a_canary_the_person_s_own_words_show_is_never_sent(
     assert held.lines[-1].arguments == {"canary": "review_material", "where": "conversation.jsonl"}
 
 
-def test_the_held_out_tier_s_canaries_are_looked_for_where_the_person_names_the_parameters(
+def test_the_held_out_tier_s_canaries_the_parameters_name_are_looked_for(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     answer = stream(ask(f"Do you mean {HELD_OUT}?"))
 
-    named = hold(
-        tmp_path,
-        monkeypatch,
-        capsys,
-        [FIRST_MESSAGE],
-        answer,
-        params=_params(tmp_path),
-        out=tmp_path / "i" / "named",
-    )
+    named = hold(tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], answer)
+
     assert named.code == 1 and HELD_OUT not in named.shown
     assert named.lines[-1].arguments["canary"] == "held_out"
     assert named.lines[0].arguments["held_out_canaries"].value == 1  # type: ignore[union-attr]
 
-    # Without the parameters the tier's canaries are not known here, and the record says so.
-    unnamed = hold(
-        tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], answer, out=tmp_path / "i" / "unnamed"
-    )
-    assert unnamed.code == 0
-    assert unnamed.lines[0].arguments["held_out_canaries"].value == 0  # type: ignore[union-attr]
-    assert unnamed.lines[0].arguments["params_sha256"] == ""
+
+def test_parameters_that_name_no_held_out_canary_refuse_the_interview_before_any_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    none = params_file(tmp_path, held_out_canaries=[])
+
+    held = hold(tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], stream(ask()), params=none)
+
+    assert held.code == 2 and held.binary.spawns == []
+    assert "no held-out canary" in held.error["error"]
+    assert not held.folder.exists()
 
 
 def test_the_frozen_brief_is_held_to_the_canaries_again_before_any_start(

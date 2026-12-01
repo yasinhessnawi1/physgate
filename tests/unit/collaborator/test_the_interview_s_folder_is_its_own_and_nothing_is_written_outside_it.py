@@ -4,7 +4,8 @@ An interview is held in a folder that is absent or empty, named as an interview'
 lies neither in nor beside a run's folder nor in a tier store or a held-out root: its record
 and its frozen brief must never be found by what walks a run root, and a brief must never be
 written where a tier keeps its own. Every refusal comes before a call is made or a file
-written. And a whole interview leaves the disk outside its folder exactly as it was.
+written. And a whole interview leaves the disk outside its folder exactly as it was, but for one
+line naming the folder on the list of interviews' folders the sweep after a kill reads.
 """
 
 from __future__ import annotations
@@ -15,9 +16,10 @@ import stat
 from pathlib import Path
 
 import pytest
-from collaborator_rig import FIRST_MESSAGE, TYPED, answers, ask, hold, stream
+from collaborator_rig import FIRST_MESSAGE, TYPED, answers, ask, hold, params_file, stream
+from collaborator_rig import beside as of_the_rig
 
-from physgate.collaborator.cli import OWN, operator_refusal
+from physgate.collaborator.cli import INTAKES_NAME, OWN, operator_refusal
 
 
 def _tree(top: Path) -> dict[str, bytes | None]:
@@ -47,6 +49,9 @@ def test_a_whole_interview_writes_only_beneath_its_own_folder_and_owner_only(
     # Nothing is left half-written, and nothing in the folder is a link.
     assert not [name for name in held.files() if name.endswith(".part")]
     assert not [p for p in held.folder.rglob("*") if p.is_symlink()]
+    listed = of_the_rig(tmp_path) / "state" / INTAKES_NAME
+    assert listed.read_text() == json.dumps(str(held.folder)) + "\n"
+    assert stat.S_IMODE(listed.stat().st_mode) == 0o600
 
 
 def _refused(held: object) -> str:
@@ -141,8 +146,7 @@ def test_a_folder_under_a_root_the_named_parameters_hold_out_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root = tmp_path / "kept-apart"
-    params = tmp_path / "params.json"
-    params.write_text(json.dumps({"held_out": [str(root)], "withheld_whole": []}))
+    params = params_file(tmp_path, held_out=[str(root)], held_out_sha256=["0" * 64])
 
     held = hold(
         tmp_path,
@@ -155,25 +159,50 @@ def test_a_folder_under_a_root_the_named_parameters_hold_out_is_refused(
     )
 
     assert "held out or withheld" in _refused(held)
-    # Without the parameters the root is not known here, and the same folder is taken.
+    # A root withheld whole is refused as one held out is; and a root neither names is taken.
+    whole = params_file(tmp_path, withheld_whole=[str(root)])
+    held = hold(
+        tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], stream(ask()), out=root / "i2", params=whole
+    )
+    assert "held out or withheld" in _refused(held)
     taken = hold(tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], stream(ask()), out=root / "intake")
     assert taken.code == 0
 
 
-@pytest.mark.parametrize("params", ["not json", "[1, 2]", None])
-def test_a_parameters_file_that_cannot_be_read_refuses_the_interview(
+@pytest.mark.parametrize(
+    ("params", "said"),
+    [
+        ("not json", "parameters file cannot be read"),
+        ("[1, 2]", "parameters file holds no object"),
+        (None, "parameters file cannot be read"),
+        ('{"held_out_canaries": ["0123456789abcdef0123456789abcdef"]}', "not a complete"),
+        ("misspelt", "not a complete"),
+        ("not a canary", "not a complete"),
+        ("named none", "--params"),
+    ],
+)
+def test_a_parameters_file_that_is_not_a_run_s_refuses_the_interview_before_any_call(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     params: str | None,
+    said: str,
 ) -> None:
-    named = tmp_path / "params.json"
-    if params is not None:
+    named: Path | None = of_the_rig(tmp_path) / "params.json"
+    if params == "misspelt":
+        # The key a reader of canaries looks for, spelt otherwise: a run's validation refuses it.
+        named = params_file(tmp_path, held_out_canary=["0123456789abcdef0123456789abcdef"])
+    elif params == "not a canary":
+        named = params_file(tmp_path, held_out_canaries=["not-a-canary"])
+    elif params == "named none":
+        named = None
+    elif params is not None:
+        assert named is not None
         named.write_text(params)
 
     held = hold(tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], stream(ask()), params=named)
 
-    assert "parameters file" in _refused(held)
+    assert said in _refused(held)
     assert not held.folder.exists()
 
 

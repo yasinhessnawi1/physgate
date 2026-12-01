@@ -16,23 +16,33 @@ whether a brief is a good one: the checks are the ones a program can make.
   :func:`~physgate.reviewers.contract.criterion_words`), and nothing beneath the heading but
   criteria.
 - **Each criterion's source.** Every criterion ends with its source in square brackets.
-- **Each criterion's unit.** A criterion that sets a measured figure (a decimal number, a ``±``
-  tolerance, or a bound such as "at least 30") writes at least one figure with a unit pint
-  reads, or says it is dimensionless. A criterion that sets no such figure (a part to carry, a
-  file to deliver, a count of errors) needs none: both committed briefs hold such criteria.
+- **Each figure's unit.** Every figure a criterion sets carries a unit of its own: the word
+  written right after its number (``0.5 A``, ``30°``) and read by pint, never a word of prose the
+  registry happens to read as one (:data:`NO_UNITS`: ``in``, ``at``, ``a``, ``as`` and their
+  like). A figure set is one after a bound in words ("at least 30", "at most (0.5)"), each side
+  of a ``±`` (the unit written after the pair counts for both sides: ``12 ± 0.1 mm``), and every
+  other decimal outside round brackets. A figure says it has no unit by
+  ``(dimensionless)`` written right after it (or after its pair), or restates itself in a unit
+  in brackets right after it (``at least 2 (6 dB)``); a decimal that is neither a bound nor a
+  side of a ``±`` may lean on a ``(dimensionless)`` elsewhere in its criterion, which names the
+  quantity it is a value of (``stated as a duty (dimensionless) ... a duty of 0.75``). A whole
+  number with no bound before it (a count of parts, a pin, a sheet) and a figure in round
+  brackets that is no bound (a derivation, an aside) are not held. Both committed briefs pass.
 - **A source that cites the interview.** A source part that begins "stated by" has exactly the
   form :data:`STATED_FORM`. :func:`intake_problems` then holds each to the interview it names:
   this person, this intake, a message of the person's at that turn that a quote was checked
-  against, and, where a criterion cites nothing but the interview, every number the criterion
-  states is a number that message holds.
+  against, and, where a criterion cites nothing but the interview, every figure the criterion
+  states is a figure that message states: the same number, the same unit and the same bound
+  in words (``at most 0.5 A`` is not held by ``at most 0.5 mA``, nor by ``at least 0.5 A``).
 
 **What it cannot see.** Whether a source that is not the interview exists or says what the
 criterion says; whether a figure's unit is the right one; a criterion that states a bound in
-words ("five updates") or as a bare whole number with no bound word before it; and a criterion
-that cites a document where the interview was the source. A person reads the brief before
-confirming it, and the plan's review reads it again.
+words ("five updates") or as a bare whole number with no bound word before it; a figure in
+brackets with no bound before it; a decimal that leans on a ``(dimensionless)`` that names
+another quantity; and a criterion that cites a document where the interview was the source. A
+person reads the brief before confirming it, and the plan's review reads it again.
 
-The unit of a figure is the word after it, read through the shared spelling guard
+The unit of a figure is the word right after it, read through the shared spelling guard
 (:mod:`physgate.unit_spelling`) before the registry sees it: the registry evaluates arithmetic in
 a unit exactly, at no bounded cost, and this text is a model's.
 """
@@ -76,18 +86,33 @@ _CRITERIA = "acceptance criteria"
 
 #: A reference to other criteria by number: its numbers are no figures of this criterion.
 _REFERENCE = re.compile(r"\bcriteri(?:on|a)\s+\d+(?:(?:\s*,\s*|\s+(?:to|and)\s+)\d+)*", re.I)
-#: A number, and the word after it: the figure's unit, if it is one.
-_FIGURE = re.compile(r"(?<![\w.])(?P<number>\d+(?:\.\d+)?)(?:\s?(?P<unit>[^\s\d,;:()\[\]]+))?")
-_NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?")
-_DECIMAL = re.compile(r"(?<![\w.])\d+\.\d+")
-#: A bound in words before a number: the criterion sets a threshold.
+#: A number, and the word written right after it: the figure's unit, if it is one.
+_FIGURE = re.compile(r"(?<![\w.])(?P<number>\d+(?:\.\d+)?)(?:\s?(?P<unit>[^\s\d,;:()\[\]±]+))?")
+#: A bound in words, right before a figure (a sign and an opening bracket may stand between).
 _BOUND = re.compile(
-    r"\b(?:at least|at most|not exceed|no more than|no less than|more than|less than|"
-    r"greater than|within|up to)\s+[±+−-]?\d",
+    r"\b(?P<bound>at least|at most|not exceed|no more than|no less than|more than|less than|"
+    r"greater than|within|up to)\s+\(?\s*[±+−-]?$",
     re.I,
 )
-_TOLERANCE = "±"
-_DIMENSIONLESS = "dimensionless"
+#: How far before a figure its bound is looked for, in characters: the longest bound and room.
+_BOUND_REACH = 32
+#: What stands between the two sides of a ``±`` pair.
+_PLUS_MINUS = re.compile(r"\s*±\s*")
+_SAID_DIMENSIONLESS = "(dimensionless)"
+_DIMENSIONLESS_AFTER = re.compile(r"\s*\(dimensionless\)")
+#: A restatement in brackets right after a figure: a sign, a number and its unit.
+_RESTATED = re.compile(r"\s*\(\s*[±+−-]?\d+(?:\.\d+)?\s?(?P<unit>[^\s\d,;:()\[\]±]+)")
+#: Words of prose the registry reads as units (inch, technical atmosphere, year, attosecond and
+#: their like) and a brief never means as one: a figure's word that is one of them is no unit.
+#: Matched as written, so ``A`` (the ampere) is still read.
+NO_UNITS = frozenset(
+    {
+        "a", "am", "an", "and", "are", "as", "at", "be", "but", "by", "do", "each", "for",
+        "from", "if", "in", "into", "is", "it", "its", "no", "nor", "of", "on", "or", "out",
+        "over", "per", "so", "than", "that", "the", "then", "to", "up", "was", "we",
+        "were", "with",
+    }
+)  # fmt: skip
 #: How a unit sign of prose is spelt for the registry.
 _SPELT = (("°", "deg"), ("%", "percent"), ("³", "**3"), ("²", "**2"))
 
@@ -135,6 +160,85 @@ def pint_reads(unit: str) -> bool:
     return True
 
 
+def unit_word(word: str) -> bool:
+    """Whether ``word``, written right after a number, is that figure's unit.
+
+    A unit pint reads (:func:`pint_reads`) that is no word of prose (:data:`NO_UNITS`); a full
+    stop that ends the sentence is not part of it.
+    """
+    word = word.removesuffix(".")
+    return bool(word) and word not in NO_UNITS and pint_reads(word)
+
+
+@dataclass(frozen=True)
+class Figure:
+    """One figure of a text: its number, the unit it carries, and the bound in words before it.
+
+    ``unit`` is the figure's own unit, or the unit written after its ``±`` pair; empty where it
+    carries none. ``held`` is whether the figure is one the unit rule holds, and ``said`` whether
+    it carries a unit, says it is dimensionless or restates itself in a unit.
+    """
+
+    number: str
+    unit: str
+    bound: str
+    held: bool
+    said: bool
+
+    @property
+    def shown(self) -> str:
+        """The figure as words: its bound, its number and its unit."""
+        return " ".join(part for part in (self.bound, self.number, self.unit) if part)
+
+
+def _blanked(text: str) -> str:
+    """``text`` with every reference to other criteria by number blanked, place for place."""
+    return _REFERENCE.sub(lambda found: " " * len(found.group()), text)
+
+
+def figures(text: str) -> tuple[Figure, ...]:
+    """Every figure of ``text``, in order, with the unit and bound each carries.
+
+    Each figure is judged from what stands right beside it, so the cost grows with the text's
+    length and not with its square.
+    """
+    said = _blanked(text)
+    found = list(_FIGURE.finditer(said))
+    units = [
+        (match["unit"] or "").removesuffix(".") if unit_word(match["unit"] or "") else ""
+        for match in found
+    ]
+    anywhere = _SAID_DIMENSIONLESS in said
+    pairs = [
+        _PLUS_MINUS.fullmatch(said, one.end(), two.start()) is not None
+        for one, two in zip(found, found[1:], strict=False)
+    ]
+    shown: list[Figure] = []
+    depth, counted = 0, 0
+    for at, match in enumerate(found):
+        start, end = match.start(), match.end()
+        depth += said.count("(", counted, start) - said.count(")", counted, start)
+        counted = start
+        # The left side of a ``±`` pair, whose other side is the next figure; the right side.
+        left = at < len(pairs) and pairs[at]
+        right = at > 0 and pairs[at - 1]
+        unit = units[at] or (units[at + 1] if left else "")
+        tail = found[at + 1].end() if left else end
+        bounded = _BOUND.search(said, max(0, start - _BOUND_REACH), start)
+        bound = " ".join(bounded["bound"].casefold().split()) if bounded else ""
+        decimal = "." in match["number"]
+        free = not bound and not left and not right
+        held = not free or (decimal and depth <= 0)
+        restated = _RESTATED.match(said, end)
+        dimensionless = _DIMENSIONLESS_AFTER.match(said, tail) is not None or (
+            free and decimal and anywhere
+        )
+        restates = restated is not None and unit_word(restated["unit"])
+        figure_said = bool(unit) or dimensionless or restates
+        shown.append(Figure(match["number"], unit, bound, held, figure_said))
+    return tuple(shown)
+
+
 @dataclass(frozen=True)
 class Criterion:
     """One acceptance criterion: its number, its statement and the parts of its source."""
@@ -150,29 +254,29 @@ class Criterion:
         return tuple(match for match in found if match is not None)
 
     @property
+    def figures(self) -> tuple[Figure, ...]:
+        """Every figure the statement states, but the numbers that name other criteria."""
+        return figures(self.statement)
+
+    @property
     def numbers(self) -> tuple[str, ...]:
         """Every number the statement states, but those that name other criteria."""
-        return tuple(_NUMBER.findall(_REFERENCE.sub(" ", self.statement)))
+        return tuple(one.number for one in self.figures)
 
     @property
     def units(self) -> tuple[str, ...]:
-        """The word after each figure of the statement that the registry reads as a unit."""
-        found = []
-        for figure in _FIGURE.finditer(_REFERENCE.sub(" ", self.statement)):
-            unit = (figure["unit"] or "").rstrip(".")
-            if unit and pint_reads(unit):
-                found.append(unit)
-        return tuple(found)
+        """The unit each figure of the statement carries, where it carries one."""
+        return tuple(one.unit for one in self.figures if one.unit)
 
     @property
     def sets_a_figure(self) -> bool:
-        """Whether the statement sets a measured figure: a decimal, a tolerance or a bound."""
-        said = _REFERENCE.sub(" ", self.statement)
-        return (
-            _TOLERANCE in said
-            or _DECIMAL.search(said) is not None
-            or _BOUND.search(said) is not None
-        )
+        """Whether the statement sets a figure the unit rule holds."""
+        return any(one.held for one in self.figures)
+
+    @property
+    def unsaid(self) -> tuple[Figure, ...]:
+        """The figures the statement sets with no unit, no "dimensionless" and no restatement."""
+        return tuple(one for one in self.figures if one.held and not one.said)
 
 
 def _split(words: str) -> tuple[str, tuple[str, ...]] | None:
@@ -264,10 +368,10 @@ def _criterion_problems(markdown: str) -> list[str]:
             continue
         if not one.statement:
             problems.append(f"criterion {number} states nothing before its source")
-        if one.sets_a_figure and not one.units and _DIMENSIONLESS not in one.statement.casefold():
+        for figure in one.unsaid:
             problems.append(
-                f"criterion {number} sets a figure and writes none with a unit that can be "
-                "read, and does not say it is dimensionless"
+                f"criterion {number} sets a figure ({figure.number}) with no unit of its own "
+                "that can be read, and does not say it is dimensionless"
             )
         for part in one.sources:
             if part.casefold().startswith(_STATED_HEAD) and _STATED.fullmatch(part) is None:
@@ -313,8 +417,9 @@ def intake_problems(
     ``messages`` are the person's recorded messages by their number in the interview's record,
     and ``quoted`` the numbers of those a quote of this brief was checked against. A source in
     :data:`STATED_FORM` must name ``operator`` and ``intake_id`` and a message that is in both.
-    Where a criterion cites nothing but the interview, each number it states must be a number
-    one of the messages it cites holds: the value is the person's, not the writer's.
+    Where a criterion cites nothing but the interview, each figure it states must be one a
+    message it cites states, with the same number, the same unit and the same bound in words
+    before it (:func:`figures`): the value is the person's, not the writer's.
     """
     problems = []
     for one in criteria(markdown):
@@ -340,11 +445,20 @@ def intake_problems(
                 cited.append(turn)
         if not cited or len(one.stated) != len(one.sources) or len(cited) != len(one.stated):
             continue
-        held = {number for turn in cited for number in _NUMBER.findall(messages[turn])}
-        missing = sorted(set(one.numbers) - held)
+        held = {
+            (figure.number, figure.unit, figure.bound)
+            for turn in cited
+            for figure in figures(messages[turn])
+        }
+        missing = [
+            figure.shown
+            for figure in one.figures
+            if (figure.number, figure.unit, figure.bound) not in held
+        ]
         if missing:
             problems.append(
                 f"criterion {one.number} cites only the interview and states "
-                f"{', '.join(missing)}, which the cited message does not hold"
+                f"{'; '.join(dict.fromkeys(missing))}, which the cited message does not hold "
+                "with that unit and that bound"
             )
     return tuple(problems)
