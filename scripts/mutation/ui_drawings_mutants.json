@@ -26,6 +26,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -55,6 +58,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -84,6 +90,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -113,6 +122,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -142,6 +154,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -171,6 +186,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -200,6 +218,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -229,6 +250,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -258,6 +282,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -287,6 +314,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -316,6 +346,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -345,6 +378,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -374,6 +410,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -403,6 +442,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -432,6 +474,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -461,6 +506,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -490,6 +538,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -519,6 +570,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -548,6 +602,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -577,6 +634,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -606,6 +666,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -635,6 +698,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -664,6 +730,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -693,6 +762,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -722,6 +794,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -751,6 +826,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  },
  {
@@ -780,6 +858,9 @@
    "tests/unit/drawings/bracket_drawing/bracket.projection.json",
    "tests/unit/drawings/bracket_drawing/bracket.result.json",
    "tests/unit/drawings/bracket_drawing/bracket.svg"
+  ],
+  "paths": [
+   "ui/src/api/drawings.ts"
   ]
  }
 ]

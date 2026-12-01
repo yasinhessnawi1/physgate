@@ -67,6 +67,12 @@ def _brief(at: Path) -> Path:
         "store/control/.version-ab12/visible/task-1/brief.md",
         "store/control/author.working/task-1/brief.md",
         "store/control/Check.Working/brief.md",
+        # A version's folder and a store's work in progress, refused by their own names where
+        # no folder named as a role is above them to refuse them as a role root's.
+        f"anywhere/{VERSION}/visible/task-1/brief.md",
+        f"anywhere/{VERSION.upper()}/brief.md",
+        "anywhere/author.working/task-1/brief.md",
+        "anywhere/Check.Working/brief.md",
         "anywhere/held-out/brief.md",
         "anywhere/Held_Out/brief.md",
         "checkout/corpora/injected/brief.md",

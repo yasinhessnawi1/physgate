@@ -24,8 +24,11 @@ from physgate.build.drawings.fits import (
     DIAMETER_MATCH_MM,
     TABLE_FILE,
     FitError,
+    HoleMatchError,
+    PartFits,
     load_part_fits,
     lookup,
+    match_holes,
     recorded_fit,
     recorded_fit_table,
     shipped_table,
@@ -80,7 +83,7 @@ def hole(number: int, size: float, tag: str | None, at: float | None = None) -> 
     }
 
 
-def as_layout_2(record: dict[str, Any]) -> None:
+def as_layout_2(record: dict[str, Any], holes: list[dict[str, Any]] | None = None) -> None:
     record["schema"] = 2
     # The fits line reads no features file: the entry is filled as a record's must be.
     record["files"]["features"] = {
@@ -90,7 +93,9 @@ def as_layout_2(record: dict[str, Any]) -> None:
     }
     record["datum"] = DATUM
     record["pmi"] = None
-    record["holes"] = [hole(i, size, tag) for i, (size, tag) in enumerate(HOLES, start=1)]
+    if holes is None:
+        holes = [hole(i, size, tag) for i, (size, tag) in enumerate(HOLES, start=1)]
+    record["holes"] = holes
     record["fit_table"] = recorded_fit_table(shipped_table()).model_dump(mode="json")
 
 
@@ -280,6 +285,72 @@ def test_a_size_outside_the_table_fails_naming_it_and_is_not_defaulted(drawing: 
     verdict, message = drawing.fits_line()
     assert verdict == "fails"
     assert "hole h1: a hole of 3 mm is outside the fit table" in message
+
+
+#: The table's fits for holes declared at a range's upper edge, written out as ISO 286 gives
+#: them, so that the row looks nothing up itself and the check alone does: 6 mm is in the range
+#: above 3 up to and including 6 mm (H7 +12/0 um), 18 mm in the range above 10 up to and
+#: including 18 mm (H7 +18/0 um), not in the ranges above them (+15/0 and +21/0 um).
+ON_AN_UPPER_EDGE: dict[float, tuple[str, dict[str, Any]]] = {
+    6.0: (
+        "locating_transition",
+        {
+            "designation": "H7",
+            "letter": "H",
+            "grade": "IT7",
+            "upper": {"value": 12.0, "unit": "um"},
+            "lower": {"value": 0.0, "unit": "um"},
+        },
+    ),
+    18.0: (
+        "sliding",
+        {
+            "designation": "H7",
+            "letter": "H",
+            "grade": "IT7",
+            "upper": {"value": 18.0, "unit": "um"},
+            "lower": {"value": 0.0, "unit": "um"},
+        },
+    ),
+}
+
+
+def test_a_hole_declared_at_a_range_s_upper_edge_passes_with_that_range_s_fit(
+    tmp_path: Path,
+) -> None:
+    held = Copy(tmp_path / "d")
+    edges = list(ON_AN_UPPER_EDGE.items())
+    holes = []
+    for number, (size, (tag, fit)) in enumerate(edges, start=1):
+        written = hole(number, size, None)
+        written.update(tag=tag, fit=fit, nominal={"value": size, "unit": "mm"})
+        holes.append(written)
+    held.record(lambda record: as_layout_2(record, holes))
+    check_fits.fits_file(held.part, "plate").write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "holes": [
+                    declared(size, tag, 5.0 * number)
+                    for number, (size, (tag, _)) in enumerate(edges, start=1)
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    [finding] = [f for f in held.check() if f.check == "fits"]
+    assert finding.verdict == "passes", finding.message
+    assert "h1 H7, h2 H7" in finding.message
+
+
+def test_a_declaration_with_no_datum_to_place_it_by_is_refused_for_that_alone() -> None:
+    # A drawing with no datum and no hole: the declaration is refused because nothing places
+    # it, not because each declared hole then matches nothing.
+    with pytest.raises(HoleMatchError) as refused:
+        match_holes(PartFits.model_validate_json(json.dumps(declaration())), (), None)
+    assert str(refused.value) == (
+        "the drawing has no datum, so its holes have no place to match the declaration to"
+    )
 
 
 def test_an_unmatched_hole_passes_only_with_no_tag_and_no_fit(drawing: Drawing) -> None:

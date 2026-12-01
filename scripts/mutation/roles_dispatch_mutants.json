@@ -27,6 +27,9 @@
    "tests/unit/orchestrator/test_a_run_s_tool_environment_is_measured_recorded_and_held_before_every_session.py",
    "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -50,6 +53,9 @@
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -73,6 +79,9 @@
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -94,6 +103,9 @@
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -115,6 +127,9 @@
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -136,6 +151,9 @@
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -157,6 +175,9 @@
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -178,13 +199,16 @@
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
   "name": "a_role_without_a_reviewer_is_accepted",
   "file": "src/physgate/orchestrator/loop.py",
   "old": "        if reviewer is None or pinned is None or reviewer.model != pinned:\n",
-  "new": "        if reviewer is not None and (pinned is None or reviewer.model != pinned):\n",
+  "new": "        if reviewer is None:\n            continue\n        if pinned is None or reviewer.model != pinned:\n",
   "tests": [
    "tests/unit/orchestrator/test_mechanical_and_electrical_are_dispatched_and_a_role_for_planning_only_still_halts.py"
   ],
@@ -199,6 +223,9 @@
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -220,6 +247,9 @@
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_decompose_reviews_the_plan_before_it_writes_anything.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -232,6 +262,9 @@
   ],
   "data": [
    "tests/unit/hooks/hook_helpers.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -244,6 +277,9 @@
   ],
   "data": [
    "tests/unit/hooks/hook_helpers.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -256,6 +292,9 @@
   ],
   "data": [
    "tests/unit/hooks/hook_helpers.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -268,6 +307,9 @@
   ],
   "data": [
    "tests/unit/hooks/hook_helpers.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -288,6 +330,9 @@
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_a_run_s_tool_environment_is_measured_recorded_and_held_before_every_session.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  },
  {
@@ -308,6 +353,9 @@
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_a_run_s_tool_environment_is_measured_recorded_and_held_before_every_session.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py"
+  ],
+  "paths": [
+   "knowledge"
   ]
  }
 ]

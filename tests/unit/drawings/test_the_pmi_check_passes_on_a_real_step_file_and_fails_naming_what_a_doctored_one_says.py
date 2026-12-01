@@ -9,6 +9,7 @@ and sha256), unless the row is about the digest, so that only the thing changed 
 
 from __future__ import annotations
 
+import copy
 import hashlib
 from collections.abc import Callable
 from pathlib import Path
@@ -34,6 +35,7 @@ from physgate.build.drawings.check_pmi import (
     FILE_SCHEMA,
     expected_entities,
     grade_text,
+    hole_point,
     scan,
 )
 from physgate.build.drawings.record import PmiEntity
@@ -112,6 +114,33 @@ def test_a_hole_of_two_faces_is_read_through_its_composite_aspect() -> None:
     assert one_face != data
     problems = scan(one_face, file_schema=FILE_SCHEMA, datum=datum, holes=holes, entities=entities)
     assert "DIMENSIONAL_SIZE #849 is tied to only some of the faces of hole h1" in problems
+
+
+def test_a_hole_is_found_along_both_of_the_datum_s_directions_whichever_axes_they_are() -> None:
+    # The plate's datum with its two directions taken the other way round: u along y and v
+    # along x, and each hole's two distances swapped with them. The holes are where they were,
+    # so the file still holds each one; a hole placed without its distance along v (here x)
+    # would be looked for at the corner's x and found nowhere.
+    turned = copy.deepcopy(PLATE_DATUM)
+    turned["u"]["value"], turned["v"]["value"] = [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]
+    holes_turned = copy.deepcopy(PLATE_HOLES)
+    for hole in holes_turned:
+        hole["position"]["u"], hole["position"]["v"] = hole["position"]["v"], hole["position"]["u"]
+    datum, holes = models(turned, holes_turned)
+    plain_datum, plain_holes = models(PLATE_DATUM, PLATE_HOLES)
+    assert [hole_point(datum, h) for h in holes] == [
+        hole_point(plain_datum, h) for h in plain_holes
+    ]
+    assert hole_point(datum, holes[2]) == (49.0, -24.0, -1.5)
+    entities = [PmiEntity(entity=e, about=a) for e, a in expected_entities(datum, holes)]
+    found = scan(
+        PLATE_STEP.read_bytes(),
+        file_schema=FILE_SCHEMA,
+        datum=datum,
+        holes=holes,
+        entities=entities,
+    )
+    assert found == ()
 
 
 FAILS: list[tuple[str, Callable[[str], str], tuple[str, ...]]] = [
@@ -210,6 +239,16 @@ FAILS: list[tuple[str, Callable[[str], str], tuple[str, ...]]] = [
             "#711 = LIMITS_AND_FITS('h','shaft','11','');",
         ),
         ("h3: the file's fit is 'h' of a 'shaft', the record's 'H' of a hole",),
+    ),
+    (
+        "the hole's letter given to a shaft",
+        # The letter is the record's; only what it is the class of is not: a hole's fit is
+        # read as a hole's, never taken from a shaft's class that happens to share its letter.
+        _swap(
+            "#711 = LIMITS_AND_FITS('H','hole','11','');",
+            "#711 = LIMITS_AND_FITS('H','shaft','11','');",
+        ),
+        ("h3: the file's fit is 'H' of a 'shaft', the record's 'H' of a hole",),
     ),
     (
         "a fit on the wrong hole",
@@ -458,6 +497,18 @@ RECORDS: list[tuple[str, Edit, tuple[str, ...]]] = [
             r["datum"]["face"]["centre"].update(value=[0.0, 0.0, 1.5]),
         ),
         ("DATUM_FEATURE #687 is tied to #435", "normal (0, 0, 1) through (0, 0, 1.5)"),
+    ),
+    (
+        # The face's plane passes through the record's centre; only the way it faces differs.
+        "the datum facing the other way on its own plane",
+        lambda r: r["datum"]["face"]["normal"].update(value=[0.0, 0.0, 1.0]),
+        ("DATUM_FEATURE #687 is tied to #435", "normal (0, 0, 1) through (0, 0, -1.5)"),
+    ),
+    (
+        # The face faces the record's way; only its plane is another, 3 mm off.
+        "the datum's plane moved and its normal kept",
+        lambda r: r["datum"]["face"]["centre"].update(value=[0.0, 0.0, 1.5]),
+        ("DATUM_FEATURE #687 is tied to #435", "normal (0, 0, -1) through (0, 0, 1.5)"),
     ),
     (
         "another schema",

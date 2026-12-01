@@ -14,12 +14,14 @@ for stat.
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import pytest
 from ui_rig import RECORDER, context_over, fake_ui, opened_outside, serving, write_run
 
+import physgate
 from physgate.ui import paths
 from physgate.ui.routes import Context, Response, Route, json_response
 from physgate.ui.table import ROUTES
@@ -91,6 +93,80 @@ def test_a_corpus_or_a_secret_under_the_interpreter_is_still_refused(
     target.write_text(MARKER + "\n")
     status, _, body = _careless(world, target.read_text)
     assert status == 500
+    assert MARKER.encode() not in body
+
+
+# -- a compiled cache kept in a folder of its own -------------------------------------------------
+
+
+def _mirror_of_the_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """A cache folder named as Python's, the server's mirrors taken from it, and the package's."""
+    cache = tmp_path / "caches"
+    cache.mkdir()
+    package = os.path.dirname(physgate.__file__)
+    monkeypatch.setattr(paths, "CACHE_MIRRORS", paths._cache_mirrors(str(cache)))
+    return cache, Path(os.path.realpath(cache), package.lstrip(os.sep))
+
+
+def test_a_late_import_s_compiled_cache_kept_apart_is_readable_and_the_cache_folder_is_not(
+    world: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Python told to keep compiled caches beneath one folder (PYTHONPYCACHEPREFIX) reads a
+    # module imported late from a mirror of the module's own folder there: that mirror is the
+    # interpreter's own, and nothing else in the cache folder is.
+    cache, mirror = _mirror_of_the_package(tmp_path, monkeypatch)
+    compiled = mirror / "late.pyc"
+    compiled.parent.mkdir(parents=True)
+    compiled.write_bytes(b"compiled\n")
+    beside = cache / "elsewhere.pyc"
+    beside.write_bytes(b"compiled elsewhere\n")
+    status, _, body = _careless(world, compiled.read_bytes)
+    assert status == 200, body
+    status, _, body = _careless(world, beside.read_bytes)
+    assert status == 500
+    assert b"outside the roots it may read" in body
+    # With no cache folder named there is no mirror, and the own folders are not changed by one.
+    assert paths._cache_mirrors(None) == ()
+    package = os.path.dirname(physgate.__file__)
+    own = (sys.prefix, sys.base_prefix, sys.exec_prefix, sys.base_exec_prefix, package)
+    assert tuple(sorted({os.path.realpath(p) for p in own})) == paths.INTERPRETER_PATHS
+
+
+def test_a_link_planted_where_a_cache_mirror_would_be_admits_nothing_it_leads_to(
+    world: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Planted before the server starts, by anyone who can write in the cache folder: the mirror
+    # is a link to a folder outside every root. A mirror is named, never resolved, so what the
+    # link leads to is not the interpreter's.
+    away = tmp_path / "away"
+    away.mkdir()
+    (away / "target").write_text(MARKER + "\n")
+    cache = tmp_path / "caches"
+    package = os.path.dirname(physgate.__file__)
+    planted = Path(os.path.realpath(tmp_path), "caches", package.lstrip(os.sep))
+    planted.parent.mkdir(parents=True)
+    planted.symlink_to(away, target_is_directory=True)
+    monkeypatch.setattr(paths, "CACHE_MIRRORS", paths._cache_mirrors(str(cache)))
+    for reach in ((planted / "target").read_text, (away / "target").read_text):
+        status, _, body = _careless(world, reach)
+        assert status == 500
+        assert b"outside the roots it may read" in body
+        assert MARKER.encode() not in body
+
+
+def test_a_file_in_a_cache_mirror_with_a_second_name_is_refused(
+    world: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A compiled cache is a file of one name. A second name for a file outside every root, made
+    # inside a mirror, would carry that file's bytes in; it is refused as the allowlist refuses.
+    _, mirror = _mirror_of_the_package(tmp_path, monkeypatch)
+    mirror.mkdir(parents=True)
+    outside = tmp_path / "outside.pyc"
+    outside.write_text(MARKER + "\n")
+    os.link(outside, mirror / "late.pyc")
+    status, _, body = _careless(world, (mirror / "late.pyc").read_text)
+    assert status == 500
+    assert b"outside the roots it may read" in body
     assert MARKER.encode() not in body
 
 

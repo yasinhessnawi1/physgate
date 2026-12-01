@@ -15,6 +15,7 @@ dispatched, and refuse a role no row names.
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -92,6 +93,31 @@ def test_decomposition_refuses_before_its_model_call(
         pytest.fail("decomposition made its model call for a run it should refuse")
 
     monkeypatch.setattr("physgate.orchestrator.cli.call", no_call)
+    # A target of the row's own: a git repository with one commit, so the row does not depend
+    # on the checkout it runs in being one (a copy of the tree made for a mutant is not).
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "README.md").write_text("a target\n")
+    for args in (
+        ["init", "-q", "-b", "master"],
+        ["add", "README.md"],
+        ["commit", "-q", "-m", "a target"],
+    ):
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.email=row@example.invalid",
+                "-c",
+                "user.name=row",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            cwd=target,
+            check=True,
+            capture_output=True,
+        )
     code = main(
         [
             "decompose",
@@ -103,7 +129,7 @@ def test_decomposition_refuses_before_its_model_call(
             "--params",
             str(tmp_path / "params.json"),
             "--target",
-            str(Path(__file__).resolve().parents[3]),
+            str(target),
             "--run-dir",
             str(tmp_path / "run"),
         ]

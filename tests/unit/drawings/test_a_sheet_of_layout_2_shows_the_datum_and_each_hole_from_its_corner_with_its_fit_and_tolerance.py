@@ -199,6 +199,26 @@ def test_a_fit_is_looked_up_and_shown_at_the_declared_size_with_the_measured_one
         sheet.drawn(_with_holes(made, holes), made.projection)
 
 
+def test_the_checker_draws_a_hole_measured_past_its_range_at_its_declared_size(
+    tmp_path: Path,
+) -> None:
+    # Declared 6.0 mm and modelled 6.005 mm, in the record of a copy of the bracket's drawing:
+    # the checker draws the sheet again at the declared size's fit, so the file line fails only
+    # because the committed sheet shows the old size, never because no sheet can be drawn.
+    made = Made("bracket")
+    folder = tmp_path / "bracket_drawing"
+    shutil.copytree(made.folder, folder)
+    holes = json.loads(render(made.record))["holes"]
+    holes[2]["diameter"]["value"], holes[2]["nominal"]["value"] = 6.005, 6.0
+    record = folder / "bracket.drawing.json"
+    record.write_text(render(_with_holes(made, holes)), encoding="utf-8")
+    found = {f.check: f for f in check_drawing(record, folder / "bracket.result.json")}
+    said = found["file"].message
+    assert found["file"].verdict == "fails"
+    assert "no sheet can be drawn again" not in said, said
+    assert "bracket.svg is not the sheet this version draws from the record" in said
+
+
 def test_the_bracket_s_rows_say_each_hole_s_fit_its_mate_and_play_and_whose_tolerance_it_is() -> (
     None
 ):

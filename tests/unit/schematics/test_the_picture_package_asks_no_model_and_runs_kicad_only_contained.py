@@ -121,7 +121,9 @@ def test_the_runner_is_the_tool_containment_s_withheld_nothing_more(
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
     assert kicad.default_runner() == "the contained runner"  # type: ignore[comparison-overlap]
     # A runner given no places to withhold refuses every call; an empty answer withholds none.
-    assert asked["withheld"]() == ()
+    withheld = asked["withheld"]
+    assert withheld is not None and callable(withheld), withheld
+    assert withheld() == ()
     assert asked["bwrap"] == regeneration.wrapper_on("/usr/bin:/bin")
     assert set(asked) == {"withheld", "bwrap"}
 
@@ -261,6 +263,12 @@ def test_the_configuration_is_made_in_the_call_s_own_folder_and_the_root_only_li
         ),
         (
             {"directories": ["c"], "links": {"elsewhere/table": "app/share/template"}},
+            "is not beneath a folder it makes",
+        ),
+        (
+            # In the call's temporary directory itself, which no entry names as a folder made:
+            # a link there could be made, and is refused all the same.
+            {"directories": ["c"], "links": {"table": "app/share/template"}},
             "is not beneath a folder it makes",
         ),
         ({"variables": {"PATH": "/somewhere"}}, "one the call's start is built on"),

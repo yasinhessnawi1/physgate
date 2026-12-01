@@ -82,22 +82,58 @@ LIBRARY_NAME = "knowledge"
 #: The folder inside the library that only reviewers read, withheld from every request.
 REVIEWERS_DIR = "reviewers"
 
+
+#: The interpreter's own folders and this package's, as written.
+_OWN_FOLDERS = (
+    sys.prefix,
+    sys.base_prefix,
+    sys.exec_prefix,
+    sys.base_exec_prefix,
+    os.path.dirname(physgate.__file__),
+)
+
 #: Files a request may open besides the roots: the interpreter's own (a module imported late)
 #: and this package's (its recorded price sheets). Nothing in a run directory is among them.
-INTERPRETER_PATHS = tuple(
-    sorted(
-        {
-            os.path.realpath(p)
-            for p in (
-                sys.prefix,
-                sys.base_prefix,
-                sys.exec_prefix,
-                sys.base_exec_prefix,
-                os.path.dirname(physgate.__file__),
-            )
-        }
-    )
-)
+INTERPRETER_PATHS = tuple(sorted({os.path.realpath(p) for p in _OWN_FOLDERS}))
+
+
+def _cache_mirrors(cache_prefix: str | None) -> tuple[str, ...]:
+    """Where the compiled caches of the interpreter's and this package's own folders lie.
+
+    Where Python is told to keep compiled caches beneath one folder of their own
+    (``PYTHONPYCACHEPREFIX``, ``sys.pycache_prefix``), a module imported late is read back from
+    a mirror of its own folder beneath that one, not from a ``__pycache__`` beside its source.
+    Each mirror is named as Python makes it, real directories beneath the resolved cache folder,
+    and is never resolved itself: a link planted where a mirror would be, before the server
+    starts, leads elsewhere and what it leads to is judged as any other path. The cache folder
+    itself is never one; with no cache folder there are none.
+    """
+    if not cache_prefix:
+        return ()
+    cache = os.path.realpath(cache_prefix)
+    found: set[str] = set()
+    for p in _OWN_FOLDERS:
+        # The mirror follows the folder as the import spelt it, and as it resolves.
+        for spelt in {os.path.abspath(p), os.path.realpath(p)}:
+            found.add(os.path.join(cache, spelt.lstrip(os.sep)))
+    return tuple(sorted(found))
+
+
+#: The compiled caches of the interpreter's own folders, where Python keeps them apart.
+CACHE_MIRRORS = _cache_mirrors(sys.pycache_prefix)
+
+
+def _beneath(real: str, bases: Sequence[str]) -> bool:
+    return any(real == base or real.startswith(base + os.sep) for base in bases)
+
+
+def _second_name(real: str) -> bool:
+    """Whether ``real`` is a file with more than one name on disk."""
+    try:
+        st = os.stat(real)
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode) and st.st_nlink > 1
 
 
 def _has_nul(text: str) -> bool:
@@ -261,8 +297,14 @@ class Allowlist:
             return False
         if refused:
             return False
-        if any(real == base or real.startswith(base + os.sep) for base in INTERPRETER_PATHS):
+        if _beneath(real, INTERPRETER_PATHS):
             return True
+        if _beneath(real, CACHE_MIRRORS):
+            # A compiled cache is written by the interpreter as a file of one name. One with a
+            # second name may be another file's, so it is refused as the allowlist refuses one.
+            # (The interpreter's own folders are not held to this: an installer may link its
+            # packages' files into a shared store, as uv does on Linux.)
+            return not _second_name(real)
         try:
             self.resolve(path)
         except PathRefusedError:
