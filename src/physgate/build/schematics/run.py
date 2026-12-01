@@ -75,7 +75,8 @@ from physgate.build.schematics.record import (
 )
 from physgate.orchestrator.exceptions import GitError
 from physgate.orchestrator.git import git, git_blob
-from physgate.ui.design_files import MAX_SVG_BYTES, svg_refusal
+from physgate.ui.design_files import MAX_SVG_BYTES as MAX_SVG_BYTES  # noqa: PLC0414 - the bound
+from physgate.ui.design_files import svg_refusal
 
 #: The run's event log, the most of it that is read, and where its merged modules lie.
 EVENTS = "events.jsonl"
