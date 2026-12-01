@@ -308,10 +308,9 @@ def test_a_process_that_started_before_the_leader_is_never_taken_for_its_child(
     process, started, _children, _made = session
     older_start = started_at(older.pid)
     assert older_start is not None
-    real_tree = whole_tree.tree
 
     def tree_with_the_older(root: int) -> list[Proc]:
-        found = real_tree(root)
+        found = tree(root)
         return [*found, Proc(older.pid, root, older_start)] if root == process.pid else found
 
     monkeypatch.setattr(whole_tree, "tree", tree_with_the_older)
