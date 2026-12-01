@@ -1,17 +1,19 @@
-# `physgate.whatif`: a model run again with changed parameters
+# `physgate.evaluation.whole.whatif`: a what-if of a finished run's own design
 
-A what-if is a harness model run again with some of its parameters changed. It is always
-labelled a what-if, it is never a result of the design and never a record of the run, and it is
-written only where its caller says, never into a run or into the graph's store.
+A run's whole-design export states its control law as lines. This package steps that law in
+time on the evaluation's frozen plant, once as exported and once with parameters of a closed
+list changed, and makes a record that is always labelled a what-if: it is never a result of the
+design and never a record of the run, and it is written only where its caller says, never into a
+run or into the graph's store.
 
-Two models are run:
+It lives in the evaluation's package because it runs only on the evaluation's frozen plant, with
+the evaluation's own law and plant modules. It shares the what-if package's label, refusal kinds
+and place rule (`physgate.whatif`, whose own model runs a recorded simulation again).
 
-- a record that states a code model is run again with changed parameters
-  (`python -m physgate.whatif ...`);
-- a finished run's own design, by its whole-design export: the exported control law is stepped
-  in time on the evaluation's frozen plant, once as exported and once with the changes
-  (`python -m physgate.whatif whole-design ANSWER --set NAME=VALUE ... --out DIR`). The operator
-  UI's Simulation screen offers the same what-if for a run whose export lies beside it.
+- The command: `python -m physgate.evaluation.whole.whatif ANSWER --set NAME=VALUE ... --out DIR`
+  (`--plant FILE` takes a copy of a frozen plant's file; any other is refused).
+- The operator UI's Simulation screen offers the same what-if for a run whose export lies beside
+  it, computed in the server's process.
 
 ## Making a run's whole-design export
 

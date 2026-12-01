@@ -38,8 +38,8 @@ from physgate.evaluation.whole import loop as loop_module
 from physgate.evaluation.whole.answer import parse_answer
 from physgate.evaluation.whole.export import record_path
 from physgate.evaluation.whole.plant import LOOP_INPUTS, corners, nominal, parse_plant
+from physgate.evaluation.whole.whatif import cli, whole_design
 from physgate.ui import whatif as ui_whatif
-from physgate.whatif import cli, whole_design
 from physgate.whatif.exceptions import WhatIfRefusedError
 
 _TESTS = Path(__file__).resolve().parents[1]

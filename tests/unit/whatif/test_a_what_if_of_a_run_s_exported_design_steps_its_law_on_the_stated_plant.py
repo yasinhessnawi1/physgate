@@ -27,7 +27,7 @@ import pytest
 from whole_design_rig import ANSWER, RECORD, Ask, design, doctored, what_if
 
 from physgate.evaluation.whole import plant as plant_module
-from physgate.whatif import whole_design
+from physgate.evaluation.whole.whatif import whole_design
 from physgate.whatif.exceptions import OUTSIDE_THE_DOMAIN, WhatIfRefusedError
 
 #: What the evaluation's linear time run gave on this export, at the frozen plant's values.

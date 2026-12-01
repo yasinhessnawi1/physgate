@@ -350,7 +350,8 @@ let held: { path: string; release: () => void } | null = null;
 const NO_EXPORT =
   "No whole-design export lies beside this run, so there is no model of its design to step. " +
   "Nothing makes one by itself: a person makes it at the terminal after the run has finished, " +
-  'as the README of the package physgate.whatif says, under "Making a run\'s whole-design export".';
+  "as the README of the package physgate.evaluation.whole.whatif says, under \"Making a run's " +
+  'whole-design export".';
 
 function serve(over: Record<string, Answer> = {}) {
   answers = {

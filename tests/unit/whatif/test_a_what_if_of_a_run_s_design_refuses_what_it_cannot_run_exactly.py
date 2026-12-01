@@ -22,8 +22,8 @@ import pytest
 from whole_design_rig import ANSWER, ANSWER_NAME, RECORD, Ask, design, doctored, place, what_if
 
 from physgate.evaluation.whole import plant as plant_module
-from physgate.whatif import whole_design
-from physgate.whatif.cli import main
+from physgate.evaluation.whole.whatif import whole_design
+from physgate.evaluation.whole.whatif.cli import main
 from physgate.whatif.exceptions import (
     CHANGES_NOTHING,
     KINDS,
@@ -380,7 +380,7 @@ def test_the_command_refuses_each_with_its_kind_and_writes_nothing(
     answer = place(tmp_path / "export")
     out = tmp_path / "out"
     sets = [part for setting in settings for part in ("--set", setting)]
-    status, said = _command(capsys, "whole-design", str(answer), *sets, "--out", str(out))
+    status, said = _command(capsys, str(answer), *sets, "--out", str(out))
     assert status == 2
     assert said is not None and said["kind"] == kind and said["error"]
     assert not out.exists()
@@ -408,19 +408,17 @@ def test_the_command_refuses_an_export_it_cannot_read_as_one(
     unfinished = place(tmp_path / "unfinished", record=b'{"status": "unfinished"}')
     cases.append((unfinished, NOT_A_RECORD))
     for answer, kind in cases:
-        status, said = _command(
-            capsys, "whole-design", str(answer), "--set", "k_theta=-1.2", "--out", str(out)
-        )
+        status, said = _command(capsys, str(answer), "--set", "k_theta=-1.2", "--out", str(out))
         assert (status, said and said["kind"]) == (2, kind), answer
     plant = tmp_path / "plant.json"
     plant.write_text("{}")
     status, said = _command(
-        capsys, "whole-design", str(real), "--plant", str(plant),
+        capsys, str(real), "--plant", str(plant),
         "--set", "k_theta=-1.2", "--out", str(out),
     )  # fmt: skip
     assert (status, said and said["kind"]) == (2, NOT_A_RECORD)
     status, said = _command(
-        capsys, "whole-design", str(real), "--plant", str(tmp_path / "no-plant.json"),
+        capsys, str(real), "--plant", str(tmp_path / "no-plant.json"),
         "--set", "k_theta=-1.2", "--out", str(out),
     )  # fmt: skip
     assert (status, said and said["kind"]) == (2, NOT_THE_SEALED_BYTES)
@@ -441,9 +439,7 @@ def test_no_odd_input_ends_the_command_in_anything_but_written_or_refused(
     ]  # fmt: skip
     endings = set()
     for setting in odd:
-        status, said = _command(
-            capsys, "whole-design", str(answer), "--set", setting, "--out", str(out)
-        )
+        status, said = _command(capsys, str(answer), "--set", setting, "--out", str(out))
         assert status in (0, 2), setting
         assert (said is None) == (status == 0), setting
         endings.add(status)

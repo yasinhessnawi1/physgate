@@ -165,11 +165,13 @@ ALLOWED_MODULES = {
     # before it is parsed.
     "csv",
     "xml.etree",
-    # The what-if routes. The model of a run's exported design and its refusal: the standard
-    # library and pydantic alone, bytes in and a record out. It opens no file, writes nothing
-    # and starts nothing; its one read is the frozen plant's file, when it is loaded. Never the
-    # package's command or its module that writes a what-if into a folder.
-    "physgate.whatif.whole_design",
+    # The what-if routes. The model of a run's exported design is the evaluation's (it runs only
+    # on the evaluation's frozen plant), imported by the readers alone, by its module's name
+    # from its package, and the what-if package's refusal: the standard library and pydantic
+    # alone, bytes in and a record out. It opens no file, writes nothing and starts nothing; its
+    # one read is the frozen plant's file, when it is loaded. Never either package's command or
+    # the module that writes a what-if into a folder.
+    "physgate.evaluation.whole.whatif",
     "physgate.whatif.exceptions",
     # The bill-of-materials check's verdicts, shown beside a parts list. Its rules and its
     # sheet's schema and loader: they read a parsed log and one sheet file, write nothing and
@@ -299,13 +301,29 @@ def test_the_design_files_routes_read_a_module_s_files_and_import_no_tool_that_m
 
 def test_the_what_if_routes_import_the_model_and_never_the_command_or_the_writer() -> None:
     """The what-if package's command and its place module write a file; the server names neither."""
-    named = {m for m in ALLOWED_MODULES if m.startswith("physgate.whatif")}
-    assert named == {"physgate.whatif.whole_design", "physgate.whatif.exceptions"}
+    named = {m for m in ALLOWED_MODULES if "whatif" in m}
+    assert named == {"physgate.evaluation.whole.whatif", "physgate.whatif.exceptions"}
     routes = PACKAGE / "whatif.py"
     assert _problems(routes) == []
-    source = routes.read_text()
-    for refused in ("whatif.place", "whatif.cli", "whatif.runner", "import place", "subprocess"):
-        assert refused not in source, refused
+    # The evaluation's package is named by one import, of its model alone, in the readers.
+    model = "from physgate.evaluation.whole.whatif import whole_design as whole_design\n"
+    importing = [p.name for p in _sources() if _imports_the_model(p)]
+    assert importing == ["readers.py"]
+    assert _imports_the_model(PACKAGE / "readers.py") == [
+        ("physgate.evaluation.whole.whatif", "whole_design")
+    ]
+    assert model in (PACKAGE / "readers.py").read_text()
+    for path in _sources():
+        source = path.read_text()
+        for refused in (
+            "whatif.place",
+            "whatif.cli",
+            "whatif.runner",
+            "import place",
+            "import cli",
+        ):
+            assert refused not in source, (path.name, refused)
+    assert "subprocess" not in routes.read_text()
     # The package's other modules, reached any way an import can spell them, are caught.
     assert _problems_of("from physgate.whatif import place\n") == [
         "planted.py: imports physgate.whatif"
@@ -316,6 +334,23 @@ def test_the_what_if_routes_import_the_model_and_never_the_command_or_the_writer
     assert _problems_of("from physgate.whatif.place import write\n") == [
         "planted.py: imports physgate.whatif.place"
     ]
+    assert _problems_of("import physgate.evaluation.whole.whatif.cli\n") == [
+        "planted.py: imports physgate.evaluation.whole.whatif.cli"
+    ]
+    assert _problems_of("from physgate.evaluation.whole.whatif.cli import main\n") == [
+        "planted.py: imports physgate.evaluation.whole.whatif.cli"
+    ]
+
+
+def _imports_the_model(path: Path) -> list[tuple[str, str]]:
+    """Each import of the evaluation's what-if package in ``path``: its module, and the name."""
+    found: list[tuple[str, str]] = []
+    for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+        if isinstance(node, ast.Import):
+            found += [(a.name, "") for a in node.names if "evaluation.whole.whatif" in a.name]
+        elif isinstance(node, ast.ImportFrom) and "evaluation.whole.whatif" in (node.module or ""):
+            found += [(node.module or "", a.name) for a in node.names]
+    return found
 
 
 def _problems_of(source: str) -> list[str]:

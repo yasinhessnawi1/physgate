@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from physgate.whatif import whole_design
+from physgate.evaluation.whole.whatif import whole_design
 
 EXPORT = Path(__file__).resolve().parent / "whole_design_export"
 ANSWER_NAME = "answer.json"

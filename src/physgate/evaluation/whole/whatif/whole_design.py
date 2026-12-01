@@ -1,11 +1,16 @@
 """A what-if over a finished run's own design: its exported law on a stated plant, in time.
 
-A series record of a real run names the session's script and no model, so the first model of
-this package cannot run it again. A finished run's design does have a code model: the
-whole-design export writes the run's control law as lines (a version 3 answer whose controller
-is a ``sampled_law``) with a record beside it that names the answer's digest. This module steps
-a linear plant in time under that law, with one or more parameters changed, and makes a record
-that is always labelled a what-if.
+A series record of a real run names the session's script and no model, so the what-if
+package's first model (:mod:`physgate.whatif`) cannot run it again. A finished run's design
+does have a code model: the whole-design export writes the run's control law as lines (a
+version 3 answer whose controller is a ``sampled_law``) with a record beside it that names the
+answer's digest. This module steps a linear plant in time under that law, with one or more
+parameters changed, and makes a record that is always labelled a what-if.
+
+**Where it lives.** In the evaluation's package, because it runs only on the evaluation's frozen
+plant and on the evaluation's own law and plant modules: it is the evaluation's model, and the
+harness's core reaches it only through the operator UI's readers. It shares the what-if
+package's label, refusal kinds and place rule (:mod:`physgate.whatif`).
 
 **What is run.** The export's law, as its lines, with the limit and the rounding to whole
 counts, on the linear plant of one plant parameter file at its stated values: the same loop the
@@ -200,7 +205,7 @@ FROZEN_PLANT: Final = (Path(plant_module.__file__).parent / FROZEN_PLANT_NAME).r
 #: The files that can change a what-if's numbers or its bytes: this module, and the two of the
 #: evaluation's it computes with, each named from the package's root.
 CODE_FILES: Final = (
-    "whatif/whole_design.py",
+    "evaluation/whole/whatif/whole_design.py",
     "evaluation/whole/law.py",
     "evaluation/whole/plant.py",
 )
@@ -212,7 +217,7 @@ def code_digest() -> str:
     A line ending of carriage return and line feed is hashed as a line feed, so a checkout
     that rewrites line endings gives the same digest.
     """
-    root = Path(__file__).parent.parent
+    root = Path(__file__).parents[3]
     digest = hashlib.sha256()
     for name in CODE_FILES:
         data = root.joinpath(*name.split("/")).read_bytes().replace(b"\r\n", b"\n")

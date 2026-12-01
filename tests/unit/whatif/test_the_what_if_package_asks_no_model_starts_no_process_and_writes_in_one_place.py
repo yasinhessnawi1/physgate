@@ -14,13 +14,6 @@ loads, and fails when that graph holds a model client's library or one of the ha
 modules that start a model's session or call one. The other loads the command in a fresh
 interpreter and holds what was really loaded to the same, and to lying within that graph.
 
-**The evaluation's two modules.** The what-if of a run's exported design computes with the
-evaluation's law module (a law's shape, its unit check, its one evaluator) and its plant module
-(the plant file's reader and two derivations). Both are the standard library and pydantic
-alone. They are the only modules of the evaluation the package imports or loads, by name, and
-the rows hold that neither leads anywhere else in the evaluation: not to its tier code, not to
-its numerical libraries.
-
 **Not held.** A module of the harness beyond this package that imports a launcher inside one of
 its functions (the orchestrator's repair module does) is not followed, since nothing is loaded
 until that function is called; this package calls of the harness only the series reader's
@@ -43,15 +36,8 @@ MODEL_OR_NETWORK = (
     "ftplib", "smtplib", "asyncio",
 )  # fmt: skip
 PROCESS = ("subprocess", "multiprocessing", "pty", "concurrent", "threading")
-#: The two modules of the evaluation the package computes with, and nothing else of it.
-EVALUATION = ("physgate.evaluation.whole.law", "physgate.evaluation.whole.plant")
-#: What loading those two loads of the evaluation: themselves and the packages above them.
-EVALUATION_LOADED = ("physgate.evaluation", "physgate.evaluation.whole", *EVALUATION)
-#: Numerical libraries the harness's environment never has, and no module here may ask for.
-NUMERICAL = ("numpy", "scipy", "control", "matplotlib")
 #: Every module of the harness the package may import, by its full name.
 HARNESS = (
-    "physgate.evaluation.whole",
     "physgate.gate",
     "physgate.orchestrator.trajectory",
     "physgate.series.exceptions",
@@ -88,16 +74,6 @@ def _imports(path: Path) -> list[str]:
     return found
 
 
-def _from_imports(path: Path) -> list[tuple[str, str]]:
-    """Every ``from module import name`` of the file, as the module and the name."""
-    return [
-        (node.module or "", alias.name)
-        for node in ast.walk(_tree(path))
-        if isinstance(node, ast.ImportFrom)
-        for alias in node.names
-    ]
-
-
 def _writes(path: Path) -> list[str]:
     """Every call in the file that creates, replaces or removes a file, by how it is spelt."""
     found: list[str] = []
@@ -131,7 +107,6 @@ def _os_process_uses(path: Path) -> list[str]:
 
 def test_the_package_s_files_are_the_ones_listed() -> None:
     assert sorted(p.name for p in ROOT.rglob("*") if p.is_file() and p.suffix != ".pyc") == [
-        "README.md",
         "__init__.py",
         "__main__.py",
         "cli.py",
@@ -140,7 +115,6 @@ def test_the_package_s_files_are_the_ones_listed() -> None:
         "place.py",
         "record.py",
         "runner.py",
-        "whole_design.py",
     ]
 
 
@@ -161,20 +135,9 @@ def test_of_the_harness_the_package_imports_only_the_listed_modules() -> None:
     assert sorted(found) == sorted(HARNESS)
     for name in HARNESS:
         assert not name.startswith(
-            ("physgate.reviewers", "physgate.roles", "physgate.hooks", "physgate.ui",
-             "physgate.oslayer", "physgate.knowledge")
+            ("physgate.reviewers", "physgate.roles", "physgate.hooks", "physgate.evaluation",
+             "physgate.ui", "physgate.oslayer", "physgate.knowledge")
         )  # fmt: skip
-    # Of the evaluation: its law module and its plant module, from one file, and nothing else.
-    of_evaluation = {
-        (path.name, name, alias)
-        for path in sorted(ROOT.glob("*.py"))
-        for name, alias in _from_imports(path)
-        if name.startswith("physgate.evaluation")
-    }
-    assert of_evaluation == {
-        ("whole_design.py", "physgate.evaluation.whole", "law"),
-        ("whole_design.py", "physgate.evaluation.whole", "plant"),
-    }
     assert [name for name in HARNESS if name.startswith("physgate.orchestrator")] == [
         "physgate.orchestrator.trajectory"
     ]
@@ -296,10 +259,7 @@ def test_nothing_the_package_imports_however_far_reaches_a_model() -> None:
     assert "physgate.orchestrator.trajectory" in harness
     assert sorted(harness & set(LAUNCHERS)) == []
     assert sorted(other & set(CLIENTS)) == []
-    assert sorted(other & set(NUMERICAL)) == []
-    assert sorted(name for name in harness if name.startswith("physgate.evaluation")) == sorted(
-        EVALUATION_LOADED
-    )
+    assert sorted(name for name in harness if name.startswith("physgate.evaluation")) == []
 
 
 def test_the_graph_finds_a_client_and_a_launcher_where_one_is_imported(tmp_path: Path) -> None:
@@ -340,12 +300,8 @@ def test_a_process_that_loads_the_command_has_loaded_nothing_that_reaches_a_mode
     assert done.returncode == 0, done.stderr
     loaded = set(json.loads(done.stdout))
     assert "physgate.whatif.runner" in loaded
-    assert "physgate.whatif.whole_design" in loaded
     assert sorted(loaded & set(LAUNCHERS)) == []
-    assert sorted(name for name in loaded if name.startswith("physgate.evaluation")) == sorted(
-        EVALUATION_LOADED
-    )
-    assert sorted({name.split(".")[0] for name in loaded} & set(NUMERICAL)) == []
+    assert sorted(name for name in loaded if name.startswith("physgate.evaluation")) == []
     assert sorted({name.split(".")[0] for name in loaded} & set(CLIENTS)) == []
     # What a process loads lies within what the source's import graph says it can.
     harness, _ = _import_graph(_own_modules())

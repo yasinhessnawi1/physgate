@@ -23,10 +23,10 @@ import what_if_rig
 from whole_design_rig import ANSWER, ANSWER_NAME, RECORD, RECORD_NAME, Ask, place, what_if
 
 from physgate.evaluation.whole import plant as plant_module
+from physgate.evaluation.whole.whatif import cli, whole_design
 from physgate.series.exceptions import RecordRefusedError
 from physgate.series.record import parse_record
 from physgate.state.store import Store
-from physgate.whatif import cli, whole_design
 from physgate.whatif.exceptions import NOT_A_PLACE_TO_WRITE
 from physgate.whatif.record import LABEL, WhatIfFormatError, parse_what_if, render
 from physgate.whatif.runner import parse_setting, run_what_if
@@ -45,7 +45,7 @@ def _files(root: Path) -> dict[str, str]:
 def _write(answer: Path, out: Path, *settings: str, plant: Path | None = None) -> int:
     sets = [part for setting in settings for part in ("--set", setting)]
     named = [] if plant is None else ["--plant", str(plant)]
-    return cli.main(["whole-design", str(answer), *named, *sets, "--out", str(out)])
+    return cli.main([str(answer), *named, *sets, "--out", str(out)])
 
 
 # ── the label and what the base rests on ─────────────────────────────────────────────────────
@@ -235,8 +235,7 @@ def test_a_second_process_with_another_hash_seed_writes_the_same_bytes(tmp_path:
             [
                 sys.executable,
                 "-m",
-                "physgate.whatif",
-                "whole-design",
+                "physgate.evaluation.whole.whatif",
                 str(answer),
                 "--set",
                 "k_theta=-1.2",
@@ -309,11 +308,11 @@ def test_the_code_digest_covers_this_module_and_the_two_of_the_evaluation_it_com
     None
 ):
     assert whole_design.CODE_FILES == (
-        "whatif/whole_design.py",
+        "evaluation/whole/whatif/whole_design.py",
         "evaluation/whole/law.py",
         "evaluation/whole/plant.py",
     )
-    root = Path(whole_design.__file__).parent.parent
+    root = Path(whole_design.__file__).parents[3]
     digest = hashlib.sha256()
     for name in whole_design.CODE_FILES:
         data = (root / name).read_bytes()

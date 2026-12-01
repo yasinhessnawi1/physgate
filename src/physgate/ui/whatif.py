@@ -1,8 +1,9 @@
 """The operator UI's what-if of a run's own design: two reads that compute, and write nothing.
 
 A finished run's design has one code model: the control law the whole-design export wrote as
-lines, stepped in time on a stated plant (:mod:`physgate.whatif.whole_design`). These routes
-show the operator what that model gives with other parameters, always labelled a what-if.
+lines, stepped in time on the evaluation's frozen plant by the evaluation's own what-if model,
+which these routes reach through :mod:`.readers` alone. These routes show the operator what
+that model gives with other parameters, always labelled a what-if.
 
 - the form: whether the run's export lies where this server looks, and if so the closed list
   of parameters that may be changed, each with its value, its unit and its domain;
@@ -60,10 +61,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-import physgate.whatif.whole_design as whole_design
 from physgate.orchestrator.events import Merged, read_events
 from physgate.ui.exceptions import NotFoundError, PathRefusedError, UIError
-from physgate.ui.readers import EVENTS, run_dir_of
+from physgate.ui.readers import EVENTS, run_dir_of, whole_design
 from physgate.ui.routes import JSON_TYPE, PARAMETERS, Context, Response, json_response
 from physgate.whatif.exceptions import (
     NOT_A_CHANGE,
@@ -82,8 +82,8 @@ RECORD_NAME = f"{ANSWER_NAME}.record.json"
 NO_EXPORT = (
     "No whole-design export lies beside this run, so there is no model of its design to step. "
     "Nothing makes one by itself: a person makes it at the terminal after the run has finished, "
-    "as the README of the package physgate.whatif says, under \"Making a run's whole-design "
-    'export".'
+    "as the README of the package physgate.evaluation.whole.whatif says, under \"Making a run's "
+    'whole-design export".'
 )
 #: What the form says of the plant, of what is stepped, and of the numbers' figures.
 PLANT = (

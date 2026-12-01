@@ -28,11 +28,11 @@ import pytest
 from ui_rig import Live, context_over, fake_ui, real_runs, serving, snapshot
 from ui_what_if_rig import EXPORT, export_folder, exported_run, place_export
 
+from physgate.evaluation.whole.whatif import cli, whole_design
 from physgate.ui import whatif as ui_whatif
 from physgate.ui.readers import EVENTS
 from physgate.ui.routes import PARAMETERS
 from physgate.ui.table import ROUTES, RUN
-from physgate.whatif import cli, whole_design
 from physgate.whatif.exceptions import (
     CHANGES_NOTHING,
     NOT_A_CHANGE,
@@ -136,7 +136,6 @@ def test_a_what_if_is_answered_as_the_bytes_the_command_writes_for_the_same_chan
     assert (
         cli.main(
             [
-                "whole-design",
                 str(answer),
                 "--set",
                 "plant_wheel_radius=0.045",
