@@ -133,9 +133,9 @@ KEPT: dict[str, tuple[int, ...]] = {
     "nothing asks for the earlier round's proof": (25, 29, 64),
     "only its process facts say a session ran": (38, 39, 83),
     "the arm is not given the round's word that a session left its hold": (38, 39, 83),
-    "the door asks nothing": (7, 72, 88),
+    "the door asks nothing": (7, 31, 72),
     "the door passes over the earlier round's proof": (166, 189),
-    "the round's own proof is passed over": (7, 72, 88),
+    "the round's own proof is passed over": (7, 31, 72),
     "what was read is enough, surveyed or not": (25, 29, 53),
     "what was surveyed is enough, read or not": (47, 164),
 }
