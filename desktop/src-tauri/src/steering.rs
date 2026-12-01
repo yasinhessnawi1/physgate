@@ -58,12 +58,10 @@ const MOST_OFFERED: usize = 20;
 /// The most folders looked at in one served folder.
 const MOST_LISTED: usize = 500;
 
-/// The variables a run reads a credential from: neither is inherited by any child started here.
+/// The variables a run reads a credential from: neither is inherited by any child started here,
+/// as neither is by the operator server.
 fn credential_variables() -> [&'static str; 2] {
-    [
-        Secret::SubscriptionToken.account(),
-        Secret::ApiKey.account(),
-    ]
+    crate::server::secret_variables()
 }
 
 /// `command` without either credential variable in what it inherits.
@@ -385,9 +383,12 @@ pub fn candidates(folders: &[PathBuf]) -> Vec<Candidate> {
 
 /// Whether a command drives the run in `run_dir` now.
 ///
-/// Every driving command holds a shared lock on the run's folder for as long as it drives.
-/// An exclusive lock is tried without waiting and given back at once: if it cannot be had,
-/// the run is driven.
+/// `run`, `resume` and `decompose` hold the run folder's lock alone for as long as they drive,
+/// and other commands hold it shared for a look or a sweep. An exclusive lock is tried without
+/// waiting and given back at once: if it cannot be had, the run is driven. A driver that asks
+/// for its lock in that instant asks again for a moment before it refuses, so the question
+/// never turns a start away; and a driver started between this question and the app's own
+/// start is not raced: the harness refuses the second one itself, and the app shows that.
 pub fn driven(run_dir: &Path) -> io::Result<bool> {
     let folder = OpenOptions::new()
         .read(true)
@@ -931,6 +932,9 @@ mod tests {
     const PLANTED: &str = "made-up-value-planted-by-a-test";
     const INJECTED: &str = "made-up-value-read-for-this-start";
 
+    /// A change to a run's configuration a row makes.
+    type Change = fn(&mut serde_json::Value);
+
     fn git(folder: &Path, words: &[&str]) -> String {
         let out = Command::new("git")
             .arg("-C")
@@ -1026,7 +1030,11 @@ mod tests {
         }
 
         fn write_events(&self, lines: &[serde_json::Value]) {
-            let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+            let mut text = String::new();
+            for line in lines {
+                text.push_str(&line.to_string());
+                text.push('\n');
+            }
             fs::write(self.run_dir.join(EVENTS), text).unwrap();
         }
 
@@ -1110,6 +1118,7 @@ mod tests {
         }
     }
 
+    #[allow(clippy::unnecessary_wraps)] // the shape of the Keychain reader a start is given
     fn injected(secret: Secret) -> Result<String, String> {
         assert_eq!(secret, Secret::SubscriptionToken, "only this one is read");
         Ok(INJECTED.into())
@@ -1219,7 +1228,7 @@ mod tests {
     #[test]
     fn a_record_in_another_shape_is_refused_before_it_reaches_anything() {
         let fixture = fixture("shapes");
-        let changes: [(&str, fn(&mut serde_json::Value)); 9] = [
+        let changes: [(&str, Change); 9] = [
             ("a flag for a commit", |c| {
                 c["harness"]["commit"] = "--upload-pack=x".into();
             }),
@@ -1319,13 +1328,29 @@ mod tests {
         assert!(candidates(&[fixture.path("absent")]).is_empty());
     }
 
-    /// Hold the lock a driving command holds on `run_dir`, until the returned file is dropped.
-    fn drive(run_dir: &Path) -> File {
+    /// A lock on a run folder this test holds, given back when it is dropped.
+    struct Held(File);
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            // Given back by name, not only by closing: a child another test forks in parallel
+            // holds a copy of this descriptor until its program starts, and the lock would
+            // outlive the close for that moment.
+            // SAFETY: `flock` on a descriptor this test owns.
+            unsafe {
+                libc::flock(self.0.as_raw_fd(), libc::LOCK_UN);
+            }
+        }
+    }
+
+    /// Hold the run folder's lock as `how` says (alone, as a driver does, or shared, as a look
+    /// or a sweep does), until the returned hold is dropped.
+    fn drive(run_dir: &Path, how: i32) -> Held {
         let folder = File::open(run_dir).unwrap();
         // SAFETY: `flock` on a descriptor this test owns.
-        let taken = unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) };
-        assert_eq!(taken, 0, "the shared lock was taken");
-        folder
+        let taken = unsafe { libc::flock(folder.as_raw_fd(), how | libc::LOCK_NB) };
+        assert_eq!(taken, 0, "the lock was taken");
+        Held(folder)
     }
 
     #[test]
@@ -1333,7 +1358,13 @@ mod tests {
         let fixture = fixture("driven");
         assert!(!driven(&fixture.run_dir).unwrap());
         assert!(require_undriven(&fixture.run_dir).is_ok());
-        let driver = drive(&fixture.run_dir);
+        // Held shared, as another command's look holds it: not taken for free either.
+        let looking = drive(&fixture.run_dir, libc::LOCK_SH);
+        assert!(driven(&fixture.run_dir).unwrap());
+        drop(looking);
+        assert!(!driven(&fixture.run_dir).unwrap());
+        // Held alone, as `run`, `resume` and `decompose` hold it while they drive.
+        let driver = drive(&fixture.run_dir, libc::LOCK_EX);
         assert!(driven(&fixture.run_dir).unwrap());
         assert_eq!(
             require_undriven(&fixture.run_dir),
@@ -1373,7 +1404,7 @@ mod tests {
             Ok(fixture.checkout.clone())
         );
         // No checkout at the commit: refused, naming the commit.
-        let refused = checkout_for(&fixture.commit, &[other.clone()]).unwrap_err();
+        let refused = checkout_for(&fixture.commit, std::slice::from_ref(&other)).unwrap_err();
         assert!(refused.contains(&fixture.commit), "{refused}");
         assert!(refused.contains("no checkout"), "{refused}");
         // At the commit, with no environment.
@@ -1547,7 +1578,7 @@ mod tests {
         let plan = fixture.plan();
         let started = steering.start(&claim, &plan, &logs, injected).unwrap();
         drop(claim);
-        assert_eq!(steering.started(), [started.clone()]);
+        assert_eq!(steering.started(), std::slice::from_ref(&started));
         let ended = ended(&steering, &fixture.run_dir);
         assert!(ended.status.success());
         assert!(
@@ -1806,6 +1837,41 @@ mod tests {
         let said = outcome(&named).unwrap();
         assert!(!crate::commands::names_a_command(&said), "{said}");
         assert!(said.contains(crate::commands::LEFT_OUT), "{said}");
+    }
+
+    #[test]
+    fn a_second_driver_the_harness_refuses_is_shown_in_the_harness_s_own_words() {
+        // A terminal command took the run between the app's question and its start: the
+        // harness refuses the app's command before it stops or writes anything, as its last
+        // line on standard error, and the app says exactly that.
+        let fixture = fixture("second-driver");
+        let refusal = "another command is driving this run (process 4242), and a run has one \
+                       driver at a time; nothing was removed, stopped or written: wait for that \
+                       command to end, or stop it, then ask again";
+        let log = fixture.path("second-driver.log");
+        let line = serde_json::json!({
+            "driver_pid": "4242",
+            "error": refusal,
+            "run_dir": fixture.run_dir,
+        });
+        fs::write(&log, format!("{line}\n")).unwrap();
+        let ended = Ended {
+            about: Started {
+                run_dir: fixture.run_dir.clone(),
+                run_id: "run-one".into(),
+                commit: fixture.commit.clone(),
+                account: "team-a".into(),
+                log,
+            },
+            status: ExitStatus::from_raw(2 << 8),
+            stop_asked: false,
+        };
+        let said = outcome(&ended).unwrap();
+        assert!(said.contains("Run run-one did not go on."), "{said}");
+        assert!(
+            said.contains(refusal),
+            "not shown as the harness said it: {said}"
+        );
     }
 
     /// The source of `text` with its test module left out.

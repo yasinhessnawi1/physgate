@@ -96,7 +96,13 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
   (`harness.commit`), with nothing uncommitted and with its `.venv`. Without one it
   refuses and names the commit.
 - **One driver per run.** The app refuses a run that a command is driving already, here
-  or in a terminal, and it starts one run only once at a time.
+  or in a terminal, and it starts one run only once at a time. If a terminal command takes
+  the run between the app's question and its start, the harness itself refuses the app's
+  command before it stops or writes anything, and the app shows that refusal as the
+  harness worded it. Nothing races.
+- **The account named is the one used.** The dialog names the account the run recorded;
+  if the token kept in the Keychain belongs to another account, the harness refuses the
+  resume, and the app shows why.
 - **Only runs on a Claude subscription** (`auth: subscription`). A run on an API key is
   resumed from Terminal. A run that has recorded no hooks folder or review folder yet
   (decomposed without a plan review, never started) gets its first start from Terminal.
