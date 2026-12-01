@@ -101,7 +101,7 @@ CUT_OFF = (
     "survivor reaper says its last line there, and without it nobody can check that nothing "
     "the command started still runs. Nothing a command starts may outlive it. Keep a "
     "command's output short: read a file with the Read tool, or a part of it with head or "
-    "sed -n, and list or print one thing at a time."
+    "tail, and list or print one thing at a time."
 )
 
 
@@ -201,7 +201,7 @@ def after_shell(hook_input: InputView, config: ConfigView) -> Decision:
     if config.survivor_reaper and not any(m.group("done") for m in said):
         # An unread saved end is logged for the orchestrator, before a cut-off one is refused.
         if unread:
-            _log(hook_input, config, UNVERIFIED, "the output's end was cut off before the hook")
+            _log(hook_input, config, UNVERIFIED, "the saved output's end could not be read")
             return ALLOW
         if truncated:
             return refuse(CUT_OFF)

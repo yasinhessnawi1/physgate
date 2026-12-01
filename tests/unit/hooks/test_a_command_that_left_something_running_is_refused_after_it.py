@@ -211,7 +211,7 @@ CUT_OFF_WORDS = (
     "longer than Claude Code keeps",
     "Nothing a command starts may outlive it",
     "the Read tool",
-    "sed -n",
+    "head or tail",
 )
 
 
