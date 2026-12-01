@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
+import json
 import socket
 import ssl
 import subprocess
@@ -22,10 +23,21 @@ from pathlib import Path
 from typing import Any
 
 from physgate.web.blocklist import BlockList, read_block_list
-from physgate.web.proxy import Fixture, RecordingProxy, SessionGrant, read_records
+from physgate.web.proxy import (
+    PAGES_DIR,
+    REQUESTS_FILE,
+    Fixture,
+    RecordingProxy,
+    SessionGrant,
+    read_records,
+)
 
 #: The name the rows fetch: the stand-in web server, through the proxy's fixture table.
 HOST = "fixture.test"
+#: A second name the stand-in's certificate holds, for a row that needs two fixture hosts.
+SECOND_HOST = "second.test"
+#: The session most rows open.
+SESSION = "researcher-1"
 #: What a run itself talks to: the model's own host, and a gateway named as a base URL.
 ENDPOINTS = ("https://api.anthropic.com", "https://gateway.corp.example/anthropic/v1")
 #: A list for the rows: a host refused whole, and one owner's paths on the fetched host itself.
@@ -68,7 +80,7 @@ def _server_certificate(root: Path) -> tuple[Path, ssl.SSLContext]:
         "subjectKeyIdentifier=hash\n"
     )
     extensions.write_text(
-        f"subjectAltName=DNS:{HOST}\nbasicConstraints=critical,CA:FALSE\n"
+        f"subjectAltName=DNS:{HOST},DNS:{SECOND_HOST}\nbasicConstraints=critical,CA:FALSE\n"
         "keyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n"
     )
     for path in (ca_key, key):
@@ -211,8 +223,8 @@ class Web:
         with self.server.lock:
             self.server.seen.clear()
 
-    def fixtures(self) -> dict[str, Fixture]:
-        return {HOST: Fixture(port=self.port, ca_file=self.ca_file)}
+    def fixtures(self, *names: str) -> dict[str, Fixture]:
+        return {name: Fixture(port=self.port, ca_file=self.ca_file) for name in names or (HOST,)}
 
 
 @contextmanager
@@ -247,14 +259,14 @@ class Names:
         return answer
 
 
-def ticking_clock() -> Callable[[], str]:
-    """A clock for the records: ``t1``, ``t2`` and so on."""
+def ticking_clock() -> Callable[[], float]:
+    """A clock for the records: ``1.5``, ``2.5`` and so on, one tick per line."""
     count = iter(range(1, 1_000_000))
     lock = threading.Lock()
 
-    def clock() -> str:
+    def clock() -> float:
         with lock:
-            return f"t{next(count)}"
+            return next(count) + 0.5
 
     return clock
 
@@ -284,8 +296,24 @@ def running_proxy(
 
 
 def lines(proxy: RecordingProxy) -> list[dict[str, Any]]:
-    """Every record line the proxy has written."""
+    """Every line of the proxy's own journal."""
     return list(read_records(proxy.record_file))
+
+
+def session_directory(proxy: RecordingProxy, session: str = SESSION) -> Path:
+    """Where a session opened with no directory of its own has its record."""
+    return proxy.records / "sessions" / session
+
+
+def session_lines(proxy: RecordingProxy, session: str = SESSION) -> list[dict[str, Any]]:
+    """Every line of one session's own record, as the research audit reads it."""
+    raw = (session_directory(proxy, session) / REQUESTS_FILE).read_bytes()
+    return [json.loads(text) for text in raw.decode("ascii").splitlines()]
+
+
+def pages(proxy: RecordingProxy, session: str = SESSION) -> Path:
+    """The directory one session's relayed bodies are kept in."""
+    return session_directory(proxy, session) / PAGES_DIR
 
 
 def everything_kept(proxy: RecordingProxy) -> bytes:

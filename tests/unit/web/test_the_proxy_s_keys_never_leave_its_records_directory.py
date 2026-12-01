@@ -21,6 +21,7 @@ import pytest
 from web_proxy_rig import (
     ENDPOINTS,
     HOST,
+    SECOND_HOST,
     Web,
     ask_for_tunnel,
     basic,
@@ -73,7 +74,40 @@ def test_the_keys_are_files_of_their_owner_alone_in_a_directory_of_its_owner_alo
     assert {path.parent for path in keys} == {proxy.records / "authority"}
     assert _mode(proxy.records) == 0o700
     assert _mode(proxy.records / "authority") == 0o700
-    assert _mode(proxy.records / "bodies") == 0o700
+    assert _mode(proxy.records / "sessions") == 0o700
+    assert _mode(grant.records) == 0o700
+    assert _mode(grant.records / "web_pages") == 0o700
+    assert _mode(grant.records / "web_requests.jsonl") == 0o600
+
+
+def test_a_session_s_record_kept_elsewhere_holds_no_key_and_points_to_none(
+    proxy: RecordingProxy, tmp_path: Path
+) -> None:
+    elsewhere = tmp_path / "the-session-s-records"
+    grant = proxy.open_session("researcher-1", elsewhere)
+    fetch(proxy, grant, "/page")
+    assert grant.records == elsewhere
+    assert sorted(path.name for path in elsewhere.rglob("*")) == sorted(
+        [
+            "web_pages",
+            "web_requests.jsonl",
+            *(path.name for path in (elsewhere / "web_pages").iterdir()),
+        ]
+    )
+    kept = b"".join(path.read_bytes() for path in elsewhere.rglob("*") if path.is_file())
+    assert PRIVATE_KEY_MARK not in kept
+    assert b"authority" not in (elsewhere / "web_requests.jsonl").read_bytes()
+    assert [path.name for path in _key_files(proxy)] == ["authority.key", "leaf.key"]
+
+
+@pytest.mark.parametrize("where", ["authority", "authority/leaves", "authority/inner"])
+def test_a_session_s_record_is_never_kept_beside_the_keys(
+    proxy: RecordingProxy, where: str
+) -> None:
+    before = sorted(path.name for path in (proxy.records / "authority").rglob("*"))
+    with pytest.raises(ProxyError):
+        proxy.open_session("researcher-1", proxy.records / where)
+    assert sorted(path.name for path in (proxy.records / "authority").rglob("*")) == before
 
 
 def test_no_key_is_in_a_record_a_kept_body_or_anything_the_proxy_says_of_itself(
@@ -123,16 +157,18 @@ def test_a_tunnel_s_certificate_names_the_tunnel_s_host_and_no_other(
         tunnel(proxy, grant, trusting="other.test")
 
 
-def test_each_host_is_presented_a_certificate_of_its_own(proxy: RecordingProxy) -> None:
-    grant = proxy.open_session("researcher-1")
-    named = []
-    for host in (HOST, "pages.example", HOST):
-        with tunnel(proxy, grant, host) as secure:
-            presented = secure.getpeercert()
-        assert presented is not None
-        named.append(presented["subjectAltName"])
-    assert named == [(("DNS", HOST),), (("DNS", "pages.example"),), (("DNS", HOST),)]
-    assert len(list((proxy.records / "authority" / "leaves").glob("*.pem"))) == 2
+def test_each_host_is_presented_a_certificate_of_its_own(tmp_path: Path, web: Web) -> None:
+    with running_proxy(tmp_path, web, fixtures=web.fixtures(HOST, SECOND_HOST)) as proxy:
+        grant = proxy.open_session("researcher-1")
+        named = []
+        for host in (HOST, SECOND_HOST, HOST):
+            with tunnel(proxy, grant, host) as secure:
+                presented = secure.getpeercert()
+            assert presented is not None
+            named.append(presented["subjectAltName"])
+        leaves = list((proxy.records / "authority" / "leaves").glob("*.pem"))
+    assert named == [(("DNS", HOST),), (("DNS", SECOND_HOST),), (("DNS", HOST),)]
+    assert len(leaves) == 2
 
 
 def test_a_caller_that_does_not_trust_the_authority_gets_no_tunnel_content(

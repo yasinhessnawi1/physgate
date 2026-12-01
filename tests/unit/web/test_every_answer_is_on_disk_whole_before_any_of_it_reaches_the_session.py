@@ -2,7 +2,8 @@
 
 What the session read from the web is evidence: the page a finding cites must be the page that
 was kept, and a scan for planted marks reads the kept pages. So the proxy keeps the body under
-its digest and writes the record line first, and relays only then, the same bytes. An answer
+its digest in the session's pages, writes its journal line and the session's own line first,
+and relays only then, the same bytes. An answer
 it cannot keep whole (larger than the bound, compressed, cut short, framed two ways, or the
 disk refuses) is not relayed at all, and after a record could not be written nothing more is.
 """
@@ -22,13 +23,16 @@ from web_proxy_rig import (
     HOST,
     PAGE,
     PAGE_SHA256,
+    SESSION,
     Web,
     ask_for_tunnel,
     basic,
     fetch,
     get,
     lines,
+    pages,
     running_proxy,
+    session_lines,
     ticking_clock,
     tunnel,
     web_server,
@@ -52,11 +56,11 @@ def proxy(tmp_path: Path, web: Web) -> Iterator[RecordingProxy]:
 
 @pytest.fixture
 def grant(proxy: RecordingProxy) -> SessionGrant:
-    return proxy.open_session("researcher-1")
+    return proxy.open_session(SESSION)
 
 
 def _kept_bodies(proxy: RecordingProxy) -> list[str]:
-    return sorted(path.name for path in (proxy.records / "bodies").iterdir())
+    return sorted(path.name for path in pages(proxy).iterdir())
 
 
 def test_a_fetched_page_is_kept_under_its_digest_and_its_record_says_everything(
@@ -66,18 +70,20 @@ def test_a_fetched_page_is_kept_under_its_digest_and_its_record_says_everything(
     assert (answer.status, answer.body) == (200, PAGE)
     opened, line = lines(proxy)
     assert opened == {
-        **dict.fromkeys(("reason", "rule", "entry", "source", "detail", "asked"), ""),
-        **dict.fromkeys(("location", "location_rule", "sha256", "body", "connected"), ""),
+        **dict.fromkeys(("reason", "rule", "entry", "source", "detail"), ""),
+        **dict.fromkeys(("location", "location_rule", "sha256", "refused_address"), ""),
         "form": 1,
         "seq": 1,
-        "time": "t1",
-        "session": "researcher-1",
+        "time": 1.5,
+        "session": SESSION,
         "kind": "tunnel",
         "outcome": "opened",
         "method": "CONNECT",
+        "asked": f"{HOST}:443",
         "url": HOST,
-        "fixture": False,
-        "addresses": [],
+        "fixture": True,
+        "addresses": ["127.0.0.1"],
+        "connected": "127.0.0.1",
         "status": None,
         "headers": [],
         "size": None,
@@ -85,11 +91,11 @@ def test_a_fetched_page_is_kept_under_its_digest_and_its_record_says_everything(
     headers = line.pop("headers")
     assert line == {
         **dict.fromkeys(("reason", "rule", "entry", "source", "detail"), ""),
-        **dict.fromkeys(("location", "location_rule"), ""),
+        **dict.fromkeys(("location", "location_rule", "refused_address"), ""),
         "form": 1,
         "seq": 2,
-        "time": "t2",
-        "session": "researcher-1",
+        "time": 2.5,
+        "session": SESSION,
         "kind": "request",
         "outcome": "relayed",
         "method": "GET",
@@ -101,12 +107,11 @@ def test_a_fetched_page_is_kept_under_its_digest_and_its_record_says_everything(
         "status": 200,
         "size": len(PAGE),
         "sha256": PAGE_SHA256,
-        "body": f"bodies/{PAGE_SHA256}",
     }
     assert ["Content-Type", "text/html; charset=utf-8"] in headers
     assert ["Set-Cookie", "visitor=1"] in headers
     assert ["X-Served-By", "the stand-in"] in headers
-    kept = proxy.records / "bodies" / PAGE_SHA256
+    kept = pages(proxy) / PAGE_SHA256
     assert kept.read_bytes() == PAGE
     assert hashlib.sha256(kept.read_bytes()).hexdigest() == kept.name
     assert stat.S_IMODE(kept.stat().st_mode) == 0o600
@@ -132,15 +137,21 @@ def test_the_body_and_its_record_are_on_disk_when_the_first_byte_is_relayed(
     relay = RecordingProxy._relay
 
     def watched(self: RecordingProxy, *arguments: Any) -> bool:
-        last = lines(self)[-1]
+        last, own = lines(self)[-1], session_lines(self)[-1]
         seen_at_relay.append(
-            (last["outcome"], last["sha256"], (self.records / last["body"]).read_bytes() == PAGE)
+            (
+                last["outcome"],
+                last["sha256"],
+                own["outcome"],
+                own["body_sha256"],
+                (pages(self) / own["body_sha256"]).read_bytes() == PAGE,
+            )
         )
         return relay(self, *arguments)
 
     monkeypatch.setattr(RecordingProxy, "_relay", watched)
     assert fetch(proxy, grant, "/page").body == PAGE
-    assert seen_at_relay == [("relayed", PAGE_SHA256, True)]
+    assert seen_at_relay == [("relayed", PAGE_SHA256, "sent", PAGE_SHA256, True)]
 
 
 def test_a_redirect_is_relayed_and_recorded_and_never_followed_by_the_proxy(
@@ -201,7 +212,7 @@ def test_an_answer_larger_than_the_bound_is_not_relayed_at_all(
 ) -> None:
     web.forget()
     with running_proxy(tmp_path, web, max_body_bytes=len(PAGE) - 1) as proxy:
-        grant = proxy.open_session("researcher-1")
+        grant = proxy.open_session(SESSION)
         answer = fetch(proxy, grant, target)
         line = lines(proxy)[-1]
         assert _kept_bodies(proxy) == []
@@ -209,7 +220,7 @@ def test_an_answer_larger_than_the_bound_is_not_relayed_at_all(
     assert answer.body == b"recording proxy: refused (too_large)\n"
     assert (line["outcome"], line["reason"], line["status"]) == ("failed", "too_large", 200)
     assert line["size"] >= len(PAGE)
-    assert (line["sha256"], line["body"]) == ("", "")
+    assert line["sha256"] == ""
     assert len(web.seen) == 1
 
 
@@ -217,7 +228,7 @@ def test_an_answer_exactly_as_large_as_the_bound_is_kept_and_relayed(
     tmp_path: Path, web: Web
 ) -> None:
     with running_proxy(tmp_path, web, max_body_bytes=len(PAGE)) as proxy:
-        grant = proxy.open_session("researcher-1")
+        grant = proxy.open_session(SESSION)
         for target in ("/page", "/chunked", "/until-close"):
             assert fetch(proxy, grant, target).body == PAGE
 
@@ -269,13 +280,13 @@ def test_once_a_record_cannot_be_written_nothing_is_relayed_any_more(
     ticks = ticking_clock()
     failing = False
 
-    def clock() -> str:
+    def clock() -> float:
         if failing:
             raise OSError("the disk refuses")
         return ticks()
 
     with running_proxy(tmp_path, web, clock=clock) as proxy:
-        grant = proxy.open_session("researcher-1")
+        grant = proxy.open_session(SESSION)
         with tunnel(proxy, grant) as secure:
             assert get(secure, "/page").body == PAGE
             failing = True
@@ -296,7 +307,7 @@ def test_once_a_record_cannot_be_written_nothing_is_relayed_any_more(
 def test_a_body_that_cannot_be_kept_is_not_relayed(
     proxy: RecordingProxy, grant: SessionGrant
 ) -> None:
-    bodies = proxy.records / "bodies"
+    bodies = pages(proxy)
     with tunnel(proxy, grant) as secure:
         bodies.chmod(0o500)
         try:
@@ -341,7 +352,7 @@ def test_every_line_is_numbered_and_timed_in_order_refusals_among_them(
         get(secure, "/secret-owner/answers")
     kept = lines(proxy)
     assert [line["seq"] for line in kept] == [1, 2, 3, 4, 5]
-    assert [line["time"] for line in kept] == ["t1", "t2", "t3", "t4", "t5"]
+    assert [line["time"] for line in kept] == [1.5, 2.5, 3.5, 4.5, 5.5]
     assert [(line["kind"], line["outcome"]) for line in kept] == [
         ("caller", "refused"),
         ("tunnel", "refused"),

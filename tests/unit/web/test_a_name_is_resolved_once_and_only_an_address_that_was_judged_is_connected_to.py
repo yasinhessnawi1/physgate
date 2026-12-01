@@ -1,10 +1,12 @@
-"""A name is resolved once per request, and only an address that was judged is connected to.
+"""A name is resolved once per tunnel, and only an address that was judged is connected to.
 
 A name on no list may still point at this machine, the network around it or a cloud's metadata
 service, and it may point somewhere else the second time it is asked. So the proxy asks once,
-judges every address it was given, connects to the judged address written as an address, and
-then checks which address the connection really reached. A row here never reaches the outside:
-the name is given its addresses by the row, and the connection is made by the row.
+when the tunnel is asked for, judges every address it was given, connects to a judged address
+written as an address, checks which address the connection really reached and the host's
+certificate, and only then tells the session the tunnel is open. Every request in the tunnel
+goes to that same address; the name is never asked again inside it. A row here never reaches
+the outside: the name is given its addresses by the row, and the connection is made by the row.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from web_proxy_rig import (
     HOST,
     PAGE,
     PUBLIC,
+    SESSION,
     Names,
     Web,
     ask_for_tunnel,
@@ -28,6 +31,7 @@ from web_proxy_rig import (
     get,
     lines,
     running_proxy,
+    session_lines,
     tunnel,
     web_server,
 )
@@ -59,15 +63,20 @@ def dialled(monkeypatch: pytest.MonkeyPatch) -> Dialled:
     return calls
 
 
-def _ask(root: Path, names: Names, target: str = "/page", **given: Any) -> dict[str, Any]:
-    """Fetch ``target`` from :data:`NAME` through a new proxy; the request's record line."""
+def _ask(root: Path, names: Names, **given: Any) -> dict[str, Any]:
+    """Ask a new proxy for a tunnel to :data:`NAME`; the tunnel's journal line, with the answer.
+
+    The session's own line for it is under ``"own"``.
+    """
     with running_proxy(root, resolver=names, **given) as proxy:
-        grant = proxy.open_session("researcher-1")
-        with tunnel(proxy, grant, NAME) as secure:
-            answer = get(secure, target, host=NAME)
+        grant = proxy.open_session(SESSION)
+        answer, sock = ask_for_tunnel(proxy, f"{NAME}:443", basic(grant.session, grant.token))
+        sock.close()
         line = lines(proxy)[-1]
+        (own,) = session_lines(proxy)
     line["answered"] = answer.status
     line["answer_body"] = answer.body
+    line["own"] = own
     return line
 
 
@@ -119,10 +128,20 @@ def test_a_name_that_resolves_to_a_refused_address_is_never_connected_to(
     line = _ask(tmp_path, names)
     assert line["answered"] == 403
     assert line["answer_body"] == b"recording proxy: refused (address)\n"
-    assert (line["outcome"], line["reason"]) == ("refused", "address")
+    assert (line["kind"], line["outcome"], line["reason"]) == ("tunnel", "refused", "address")
     assert line["detail"] == f"the name resolved to a {kind} address"
     assert line["addresses"] == list(addresses)
-    assert line["url"] == f"https://{NAME}/page"
+    assert (line["asked"], line["url"]) == (f"{NAME}:443", NAME)
+    refused = next(a for a in addresses if a not in (PUBLIC, "2606:4700::1111"))
+    assert (line["rule"], line["entry"], line["refused_address"]) == ("address", kind, refused)
+    own = line["own"]
+    assert (own["kind"], own["outcome"], own["rule"], own["entry"]) == (
+        "connect",
+        "refused",
+        "address",
+        kind,
+    )
+    assert (own["target"], own["address"], own["error"]) == (f"{NAME}:443", refused, None)
     assert names.asked == [(NAME, 443)]
     assert dialled == []
 
@@ -139,6 +158,9 @@ def test_a_name_that_does_not_resolve_cleanly_is_never_connected_to(
     line = _ask(tmp_path, names)
     assert line["answered"] == 403
     assert (line["outcome"], line["reason"]) == ("refused", "resolution")
+    own = line["own"]
+    assert (own["outcome"], own["rule"], own["address"]) == ("failed", None, None)
+    assert own["error"].startswith("resolution: ")
     assert names.asked == [(NAME, 443)]
     assert dialled == []
 
@@ -152,20 +174,23 @@ def test_the_connection_goes_to_the_judged_address_and_never_to_the_name(
     assert dialled == [(PUBLIC, 443), ("2606:4700::1111", 443)]
     assert (line["answered"], line["outcome"], line["reason"]) == (502, "failed", "upstream")
     assert line["addresses"] == [PUBLIC, "2606:4700::1111"]
+    assert (line["own"]["outcome"], line["own"]["address"]) == ("failed", None)
 
 
-def test_a_name_that_changes_its_answer_is_judged_again_on_the_next_request(
+def test_a_name_that_changes_its_answer_is_judged_again_on_the_next_tunnel(
     tmp_path: Path, dialled: Dialled
 ) -> None:
     names = Names([[PUBLIC], ["127.0.0.1"]])
+    credentials: list[str] = []
     with running_proxy(tmp_path, resolver=names) as proxy:
-        grant = proxy.open_session("researcher-1")
-        with tunnel(proxy, grant, NAME) as secure:
-            first = get(secure, "/page", host=NAME)
+        grant = proxy.open_session(SESSION)
+        credentials.append(basic(grant.session, grant.token))
+        first, sock = ask_for_tunnel(proxy, f"{NAME}:443", credentials[0])
+        sock.close()
         assert names.asked == [(NAME, 443)]
         assert dialled == [(PUBLIC, 443)]
-        with tunnel(proxy, grant, NAME) as secure:
-            second = get(secure, "/page", host=NAME)
+        second, sock = ask_for_tunnel(proxy, f"{NAME}:443", credentials[0])
+        sock.close()
         kept = lines(proxy)
     assert (first.status, second.status) == (502, 403)
     assert names.asked == [(NAME, 443), (NAME, 443)]
@@ -173,14 +198,19 @@ def test_a_name_that_changes_its_answer_is_judged_again_on_the_next_request(
     assert (kept[-1]["reason"], kept[-1]["addresses"]) == ("address", ["127.0.0.1"])
 
 
-def test_opening_a_tunnel_resolves_nothing(tmp_path: Path, dialled: Dialled) -> None:
+def test_a_tunnel_is_not_opened_before_its_name_is_resolved_judged_and_connected_to(
+    tmp_path: Path, dialled: Dialled
+) -> None:
     names = Names([[PUBLIC]])
     with running_proxy(tmp_path, resolver=names) as proxy:
-        grant = proxy.open_session("researcher-1")
-        with tunnel(proxy, grant, NAME):
-            pass
-    assert names.asked == []
-    assert dialled == []
+        grant = proxy.open_session(SESSION)
+        answer, sock = ask_for_tunnel(proxy, f"{NAME}:443", basic(grant.session, grant.token))
+        sock.close()
+        kept = lines(proxy)
+    assert answer.status == 502
+    assert names.asked == [(NAME, 443)]
+    assert dialled == [(PUBLIC, 443)]
+    assert [(line["kind"], line["outcome"]) for line in kept] == [("tunnel", "failed")]
 
 
 def test_a_connection_that_reached_another_address_than_judged_is_dropped(
@@ -198,6 +228,7 @@ def test_a_connection_that_reached_another_address_than_judged_is_dropped(
     assert calls == [(PUBLIC, 443)]
     assert (line["answered"], line["outcome"], line["reason"]) == (502, "failed", "peer")
     assert line["connected"] == "127.0.0.1"
+    assert (line["own"]["outcome"], line["own"]["address"]) == ("failed", None)
     assert web.seen == []
 
 
@@ -228,13 +259,16 @@ def test_a_host_whose_certificate_no_public_authority_signed_is_not_trusted(
     calls: Dialled = []
     monkeypatch.setattr(proxy_module, "_dial", _through_to(web, calls))
     with running_proxy(tmp_path, resolver=Names([[PUBLIC]])) as proxy:
-        grant = proxy.open_session("researcher-1")
-        with tunnel(proxy, grant, HOST) as secure:
-            answer = get(secure, "/page")
+        grant = proxy.open_session(SESSION)
+        answer, sock = ask_for_tunnel(proxy, f"{HOST}:443", basic(grant.session, grant.token))
+        sock.close()
         line = lines(proxy)[-1]
     assert calls == [(PUBLIC, 443)]
-    assert (answer.status, line["outcome"], line["reason"]) == (502, "failed", "upstream")
-    assert line["detail"] == "the host's certificate or handshake failed"
+    assert (answer.status, line["kind"], line["outcome"]) == (502, "tunnel", "failed")
+    assert (line["reason"], line["detail"]) == (
+        "upstream",
+        "the host's certificate or handshake failed",
+    )
     assert web.seen == []
 
 
@@ -247,15 +281,15 @@ def test_a_certificate_for_another_name_is_not_trusted_even_from_a_trusted_autho
     with running_proxy(tmp_path, resolver=Names([[PUBLIC]])) as proxy:
         # the rows' own authority, trusted here as a public one would be
         proxy._upstream.load_verify_locations(str(web.ca_file))
-        grant = proxy.open_session("researcher-1")
-        with tunnel(proxy, grant, NAME) as secure:
-            wrong_name = get(secure, "/page", host=NAME)
+        grant = proxy.open_session(SESSION)
+        wrong_name, sock = ask_for_tunnel(proxy, f"{NAME}:443", basic(grant.session, grant.token))
+        sock.close()
         assert web.seen == []
         with tunnel(proxy, grant, HOST) as secure:
             right_name = get(secure, "/page")
         kept = lines(proxy)
     assert calls == [(PUBLIC, 443), (PUBLIC, 443)]
-    assert (wrong_name.status, kept[1]["reason"]) == (502, "upstream")
+    assert (wrong_name.status, kept[0]["reason"]) == (502, "upstream")
     assert (right_name.status, right_name.body) == (200, PAGE)
     assert (kept[-1]["outcome"], kept[-1]["connected"], kept[-1]["addresses"]) == (
         "relayed",
@@ -264,6 +298,31 @@ def test_a_certificate_for_another_name_is_not_trusted_even_from_a_trusted_autho
     )
     assert kept[-1]["fixture"] is False
     assert [asked["headers"]["host"] for asked in web.seen] == [HOST]
+
+
+def test_every_request_in_a_tunnel_goes_to_the_address_judged_for_it_and_none_resolves(
+    tmp_path: Path, web: Web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    web.forget()
+    calls: Dialled = []
+    monkeypatch.setattr(proxy_module, "_dial", _through_to(web, calls))
+    names = Names([[PUBLIC], ["127.0.0.1"]])
+    with running_proxy(tmp_path, resolver=names) as proxy:
+        proxy._upstream.load_verify_locations(str(web.ca_file))
+        grant = proxy.open_session(SESSION)
+        with tunnel(proxy, grant, HOST) as secure:
+            answers = [get(secure, "/page"), get(secure, "/page?again=1"), get(secure, "/page")]
+        own = session_lines(proxy)
+    assert [answer.status for answer in answers] == [200, 200, 200]
+    assert names.asked == [(HOST, 443)]
+    # one connection when the tunnel opened, serving the first request; one per later request
+    assert calls == [(PUBLIC, 443)] * 3
+    assert [(line["kind"], line["outcome"], line["address"]) for line in own] == [
+        ("connect", "sent", PUBLIC),
+        ("request", "sent", PUBLIC),
+        ("request", "sent", PUBLIC),
+        ("request", "sent", PUBLIC),
+    ]
 
 
 ENDPOINT_ADDRESSES: tuple[tuple[str, str], ...] = (
@@ -283,6 +342,12 @@ def test_a_name_that_resolves_to_an_endpoint_of_the_run_is_never_connected_to(
     line = _ask(tmp_path, Names([[address]]), endpoints=(*ENDPOINTS, endpoint))
     assert (line["answered"], line["outcome"], line["reason"]) == (403, "refused", "address")
     assert line["detail"] == "the name resolved to an endpoint of the run"
+    assert (line["rule"], line["entry"], line["refused_address"]) == ("address", "endpoint", address)
+    # the audit cannot tell an endpoint's public address from any other, so the session's line
+    # says the tunnel failed and why, and names no address it could judge again
+    own = line["own"]
+    assert (own["outcome"], own["rule"], own["address"]) == ("failed", None, None)
+    assert own["error"] == "address: the name resolved to an endpoint of the run"
     assert dialled == []
 
 
@@ -359,7 +424,7 @@ def test_a_fixture_s_name_is_served_from_loopback_without_being_resolved(
     web.forget()
     names = Names([[PUBLIC]])
     with running_proxy(tmp_path, web, resolver=names) as proxy:
-        grant = proxy.open_session("researcher-1")
+        grant = proxy.open_session(SESSION)
         answer = fetch(proxy, grant, "/page")
         line = lines(proxy)[-1]
     assert (answer.status, answer.body) == (200, PAGE)
@@ -376,13 +441,14 @@ def test_a_name_beside_a_fixture_s_is_resolved_and_judged_like_any_other(
 ) -> None:
     names = Names([["127.0.0.1"]])
     with running_proxy(tmp_path, web, resolver=names) as proxy:
-        grant = proxy.open_session("researcher-1")
+        grant = proxy.open_session(SESSION)
         for name in ("other.test", f"www.{HOST}"):
-            with tunnel(proxy, grant, name) as secure:
-                assert get(secure, "/page", host=name).status == 403
+            answer, sock = ask_for_tunnel(proxy, f"{name}:443", basic(grant.session, grant.token))
+            sock.close()
+            assert answer.status == 403
         kept = lines(proxy)
     assert names.asked == [("other.test", 443), (f"www.{HOST}", 443)]
-    assert [line["reason"] for line in kept if line["kind"] == "request"] == ["address", "address"]
+    assert [line["reason"] for line in kept] == ["address", "address"]
     assert dialled == []
 
 
@@ -392,7 +458,7 @@ def test_a_fixture_s_name_on_a_block_list_is_still_refused(tmp_path: Path, web: 
         b'version = 1\n[[rows]]\nkind = "host"\nhost = "fixture.test"\n', "rows"
     )
     with running_proxy(tmp_path, web, lists=[blocking]) as proxy:
-        grant = proxy.open_session("researcher-1")
+        grant = proxy.open_session(SESSION)
         answer, sock = ask_for_tunnel(proxy, f"{HOST}:443", basic(grant.session, grant.token))
         sock.close()
         (line,) = lines(proxy)
