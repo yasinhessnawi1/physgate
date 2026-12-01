@@ -257,7 +257,7 @@ def _padded(terms: int, factors: int) -> Any:
 
 #: Two laws either side of the bound, by their cost: the export's law on a 2 ms period (12,000
 #: updates a run) with four and with five more terms of four factors. Stated, not found: a bound
-#: moved by more than 3 % below or 4 % above its value turns this row red.
+#: moved by more than 3.5 % below or 2.9 % above its value turns this row red.
 UNDER_THE_BOUND = 1_448_000
 OVER_THE_BOUND = 1_544_000
 UNDER, OVER = doctored(_padded(4, 4)), doctored(_padded(5, 4))

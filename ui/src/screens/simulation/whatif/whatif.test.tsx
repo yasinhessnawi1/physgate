@@ -330,6 +330,8 @@ function type(host: Element, name: string, value: string) {
   const input = option(host, name)?.querySelector<HTMLInputElement>(".pg-field input");
   expect(input ?? null, `the new-value field of ${name}`).not.toBeNull();
   if (input === null || input === undefined) return;
+  // React reads a field's value through the prototype's setter, so a test types through it.
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- called with the field below
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   act(() => {
     set?.call(input, value);
