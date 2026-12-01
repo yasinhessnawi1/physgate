@@ -24,6 +24,11 @@ host = "whole-site-madeup.example"
 reason = "a made-up site refused whole"
 
 [[madeup]]
+kind = "host"
+host = "bench.lab-madeup.example"
+reason = "a made-up site refused whole, beneath a domain that is not"
+
+[[madeup]]
 kind = "prefix"
 host = "code.example"
 path = "/MadeUpSuite"
@@ -37,7 +42,15 @@ reason = "the made-up names"
 #: The table that list is read under.
 RUN_TABLE = "madeup"
 #: Every text of the run-named list's entries: none of it may be written where a session reads.
-RUN_ENTRIES = ("whole-site-madeup.example", "code.example", "MadeUpSuite", "0000.33333")
+RUN_ENTRIES = (
+    "whole-site-madeup.example",
+    "bench.lab-madeup.example",
+    "code.example",
+    "MadeUpSuite",
+    "0000.33333",
+)
+#: The hosts that list refuses whole.
+RUN_WHOLE_HOSTS = ("bench.lab-madeup.example", "whole-site-madeup.example")
 
 
 def write_run_list(tmp: Path, data: bytes = RUN_LIST) -> Path:

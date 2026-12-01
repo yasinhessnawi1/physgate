@@ -3,10 +3,11 @@
 A fetch is judged on its address against the operator's list, the lists the run names and the
 run's own endpoints, in every spelling the normaliser knows; a search on its words, and when it
 may leave the provider is told every host the lists refuse whole (never the run's endpoints).
-A search held to its own domains has each judged as an address and is passed as asked. Before
-any of that the hook holds the session to what it was installed with: the binary's proxy
-variables name the session's proxy, its one exempt host and its certificate authority, and each
-list is the file it was. Every failure is a refusal, and no refusal names the entry or the list
+A search held to its own domains is refused when one of them is no plain host a fetch may
+reach, lies beneath a host a list names or an endpoint, or has one beneath it; otherwise it is
+passed as asked. Before any of that the hook holds the session to what it was installed with:
+the binary's proxy variables name the session's proxy, its one exempt host and its certificate
+authority, and each list is the file it was. Every failure is a refusal, and no refusal names the entry or the list
 that matched; the hooks' own log, which no session reads, keeps the rule and the list's table.
 """
 
@@ -25,6 +26,7 @@ from researcher_rows import (
     PROXY,
     RUN_ENTRIES,
     RUN_LIST,
+    RUN_WHOLE_HOSTS,
     proxy_environment,
     researcher_request,
 )
@@ -258,7 +260,7 @@ def test_a_fetch_without_an_address_is_refused(
 
 
 def _lists_hosts() -> list[str]:
-    return sorted({*BlockPolicy([load_operator_list()]).blocked_domains(), RUN_ENTRIES[0]})
+    return sorted({*BlockPolicy([load_operator_list()]).blocked_domains(), *RUN_WHOLE_HOSTS})
 
 
 def test_a_search_leaves_with_every_host_the_lists_refuse_whole_and_no_endpoint(
@@ -302,11 +304,38 @@ def test_a_search_that_names_what_a_list_refuses_is_refused(
     _names_nothing(said.reason)
 
 
+@pytest.mark.parametrize(
+    "domains",
+    [
+        ["docs.python.org"],
+        ["DOCS.Python.org."],
+        ["docs.python.org", "www.ti.com"],
+        # Names that only end with a listed host's letters, or hold them, reach none of them.
+        ["notcode.example"],
+        ["lab-madeup.example.org"],
+        ["xlab-madeup.example"],
+    ],
+)
 def test_a_search_held_to_open_domains_is_passed_as_it_was_asked(
+    config: SessionConfig, through_the_proxy: dict[str, str], domains: list[str]
+) -> None:
+    said = _call(config, "WebSearch", query="servo torque", allowed_domains=domains)
+    assert said == ALLOW
+
+
+def test_a_refused_held_domain_is_logged_with_its_rule_and_list_and_named_in_no_refusal(
     config: SessionConfig, through_the_proxy: dict[str, str]
 ) -> None:
-    said = _call(config, "WebSearch", query="servo torque", allowed_domains=["docs.python.org"])
-    assert said == ALLOW
+    said = _call(config, "WebSearch", query="servo torque", allowed_domains=["lab-madeup.example"])
+    assert not said.allow
+    _names_nothing(said.reason)
+    logged = _log(config)[-1]
+    assert (logged["rule"], logged["source"]) == ("listed_host_beneath_the_domain", "madeup")
+    said = _call(config, "WebSearch", query="servo torque", allowed_domains=["corp.example"])
+    assert (_log(config)[-1]["rule"], _log(config)[-1]["source"]) == (
+        "listed_host_beneath_the_domain",
+        "run",
+    )
 
 
 @pytest.mark.parametrize(
@@ -317,6 +346,24 @@ def test_a_search_held_to_open_domains_is_passed_as_it_was_asked(
         [GATEWAY],
         ["api.anthropic.com"],
         ["127.0.0.1"],
+        # A parent of a host a list refuses whole: the provider would return pages from it.
+        ["lab-madeup.example"],
+        ["LAB-MADEUP.Example."],
+        # A domain a list refuses a path of, and a name beneath it.
+        ["code.example"],
+        ["Code.Example."],
+        ["www.code.example"],
+        # A parent of the run's endpoint, and of the provider's API host.
+        ["corp.example"],
+        ["anthropic.com"],
+        # A parent of a host the operator's list names, and a domain it refuses paths of.
+        ["github.com"],
+        ["docs.github.com"],
+        # What is no plain domain.
+        ["https://docs.python.org"],
+        ["docs.python.org:443"],
+        ["docs.python.org/3/"],
+        ["localhost"],
     ],
 )
 def test_a_search_held_to_a_refused_domain_is_refused(

@@ -25,13 +25,13 @@ from __future__ import annotations
 
 import os
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from physgate.hooks.runtime import ALLOW, Decision, HookSpec, refuse
 from physgate.hooks.state import append_log
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from typing import Any
 
     from physgate.hooks.views import ConfigView, InputView, WebView
@@ -113,11 +113,23 @@ def environment_refusal(web: WebView, environ: Mapping[str, str]) -> str | None:
     return None
 
 
-def load_policies(web: WebView) -> tuple[BlockPolicy, BlockPolicy]:
-    """The policy the session's web calls are judged by, and the same without the endpoints.
+class Policies(NamedTuple):
+    """What a session's web calls are judged by, read once per call."""
 
-    Each list is read where it lies and held to the digest taken at the install. The second
-    policy names only what the lists refuse: what a search provider may be told.
+    #: The lists and the run's endpoints.
+    policy: BlockPolicy
+    #: The lists alone: what a search provider may be told.
+    lists_only: BlockPolicy
+    #: Every host a list names, of any kind of entry, and every endpoint host, each with the
+    #: list it came from (``run`` for an endpoint): the places a search held to its own domains
+    #: may not reach, above or beneath.
+    places: tuple[tuple[str, str], ...]
+
+
+def load_policies(web: WebView) -> Policies:
+    """The policies the session's web calls are judged by, and every place the lists name.
+
+    Each list is read where it lies and held to the digest taken at the install.
 
     Raises:
         ValueError: a list is not the file it was when the session was installed.
@@ -126,7 +138,12 @@ def load_policies(web: WebView) -> tuple[BlockPolicy, BlockPolicy]:
     """
     import hashlib  # noqa: PLC0415 - only a web call pays for these
 
-    from physgate.web.blocklist import BlockPolicy, read_block_list  # noqa: PLC0415
+    from physgate.web.blocklist import (  # noqa: PLC0415
+        BlockPolicy,
+        UnreadableError,
+        normalise_host,
+        read_block_list,
+    )
 
     lists = []
     for held in web.block_lists:
@@ -139,7 +156,50 @@ def load_policies(web: WebView) -> tuple[BlockPolicy, BlockPolicy]:
     if not lists:
         msg = "the session's web rules name no block list"
         raise ValueError(msg)
-    return BlockPolicy(lists, endpoints=(API_HOST, *web.endpoints)), BlockPolicy(lists)
+    places = {(host, held.name) for held in lists for entry in held.entries for host in entry.hosts}
+    for endpoint in (API_HOST, *web.endpoints):
+        try:
+            places.add((normalise_host(endpoint), "run"))
+        except UnreadableError:
+            # An address or a local name: every URL to one is refused whatever it is.
+            continue
+    return Policies(
+        BlockPolicy(lists, endpoints=(API_HOST, *web.endpoints)),
+        BlockPolicy(lists),
+        tuple(sorted(places)),
+    )
+
+
+def _within(host: str, base: str) -> bool:
+    """Whether ``host`` is ``base`` or a name beneath it, on a label boundary."""
+    return host == base or host.endswith("." + base)
+
+
+def held_domain_refusal(
+    domain: str, policy: BlockPolicy, places: Sequence[tuple[str, str]]
+) -> tuple[str, str] | None:
+    """Why a search may not be held to ``domain``, as a rule and a list; ``None`` if it may.
+
+    A search held to a domain returns pages from it and from every name beneath it, on any
+    path. So a domain is refused when it is not a plain host name, when a fetch of it would be
+    refused, when it lies beneath a host a list names (an entry of any kind, which holds the
+    names beneath it too) or an endpoint, and when such a host lies beneath it.
+    """
+    from physgate.web.blocklist import UnreadableError, normalise_host  # noqa: PLC0415
+
+    try:
+        host = normalise_host(domain)
+    except UnreadableError as error:
+        return str(error.rule), ""
+    verdict = policy.judge_url(f"https://{host}/")
+    if verdict.refused:
+        return str(verdict.rule), verdict.source
+    for place, source in places:
+        if _within(host, place):
+            return "domain_beneath_a_listed_host", source
+        if _within(place, host):
+            return "listed_host_beneath_the_domain", source
+    return None
 
 
 def _note(config: ConfigView, hook_input: InputView, what: str, **more: object) -> None:
@@ -179,32 +239,28 @@ def _fetch(
     return refuse(text.format(tool=WEB_FETCH))
 
 
-def _search(
-    hook_input: InputView,
-    config: ConfigView,
-    policy: BlockPolicy,
-    lists_only: BlockPolicy,
-) -> Decision:
+def _search(hook_input: InputView, config: ConfigView, policies: Policies) -> Decision:
     given = dict(hook_input.tool_input or {})
     query = given.get("query")
     if not isinstance(query, str) or not query:
         return refuse(MALFORMED.format(tool=WEB_SEARCH, what="a query"))
-    verdict = policy.judge_query(query)
+    verdict = policies.policy.judge_query(query)
     if verdict.refused:
         _note(config, hook_input, "web_refused", rule=str(verdict.rule), source=verdict.source)
         return refuse(SEARCH_NOT_OPEN)
     allowed, blocked = given.get("allowed_domains"), given.get("blocked_domains")
     if allowed:
-        # A search held to named domains: each is judged as an address, and the search is
-        # passed as it was asked. The provider takes one of the two lists, never both, so the
-        # hosts the lists refuse cannot be added to it; none of the named domains is one.
+        # A search held to named domains: each is judged with every name beneath it, and the
+        # search is passed as it was asked. The provider takes one of the two lists, never both,
+        # so the hosts the lists refuse cannot be added to it; no named domain reaches one.
         named = _strings(allowed)
         if named is None or blocked:
             return refuse(MALFORMED.format(tool=WEB_SEARCH, what="one well-formed domain list"))
         for domain in named:
-            found = policy.judge_url(domain if "://" in domain else f"https://{domain}")
-            if found.refused:
-                _note(config, hook_input, "web_refused", rule=str(found.rule), source=found.source)
+            found = held_domain_refusal(domain, policies.policy, policies.places)
+            if found is not None:
+                rule, source = found
+                _note(config, hook_input, "web_refused", rule=rule, source=source)
                 return refuse(SEARCH_NOT_OPEN)
         _note(config, hook_input, "web_search_passed_with_its_own_domains", domains=len(named))
         return ALLOW
@@ -215,7 +271,7 @@ def _search(
     # leaves out. Never the run's own endpoints: a search provider is not told where a run's
     # model traffic goes.
     given.pop("allowed_domains", None)
-    given["blocked_domains"] = sorted({*own, *lists_only.blocked_domains()})
+    given["blocked_domains"] = sorted({*own, *policies.lists_only.blocked_domains()})
     return Decision(allow=True, updated_input=given)
 
 
@@ -234,13 +290,13 @@ def pre_tool_use(hook_input: InputView, config: ConfigView) -> Decision:
     try:
         from physgate.web.blocklist import LIST_RULES  # noqa: PLC0415 - only a web call pays
 
-        policy, lists_only = load_policies(web)
+        policies = load_policies(web)
     except Exception as exc:  # noqa: BLE001 - an unread list is a refusal that names nothing of it
         _note(config, hook_input, "web_lists_unread", error=type(exc).__name__)
         return refuse(NOT_CHECKED.format(tool=tool))
     if tool == WEB_FETCH:
-        return _fetch(hook_input, config, policy, LIST_RULES)
-    return _search(hook_input, config, policy, lists_only)
+        return _fetch(hook_input, config, policies.policy, LIST_RULES)
+    return _search(hook_input, config, policies)
 
 
 HOOK = HookSpec("web", {"PreToolUse": pre_tool_use})
