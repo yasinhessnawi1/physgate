@@ -342,7 +342,8 @@ def test_a_name_that_resolves_to_an_endpoint_of_the_run_is_never_connected_to(
     line = _ask(tmp_path, Names([[address]]), endpoints=(*ENDPOINTS, endpoint))
     assert (line["answered"], line["outcome"], line["reason"]) == (403, "refused", "address")
     assert line["detail"] == "the name resolved to an endpoint of the run"
-    assert (line["rule"], line["entry"], line["refused_address"]) == ("address", "endpoint", address)
+    assert (line["rule"], line["entry"]) == ("address", "endpoint")
+    assert line["refused_address"] == address
     # the audit cannot tell an endpoint's public address from any other, so the session's line
     # says the tunnel failed and why, and names no address it could judge again
     own = line["own"]
