@@ -24,6 +24,10 @@ curve gives for other parameters, and nothing about the design.
 - :mod:`.cli`: ``python -m physgate.whatif run RECORD --sha256 HEX --set NAME=VALUE[UNIT] ...
   --out DIR``.
 
+A finished run's exported design has a what-if model of its own, in the evaluation's package
+(:mod:`physgate.evaluation.whole.whatif`), because it runs only on the evaluation's frozen
+plant; it shares this package's label, refusal kinds and place rule.
+
 No module here imports a model client, a network library or anything that starts a process.
 """
 

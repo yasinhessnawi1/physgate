@@ -22,6 +22,8 @@ Beside the runs, never inside them, ``live/runs`` holds one run still going whos
 line the writer has only half written, the rest of that line kept in ``live/rest-of-line``: the
 browser test that follows a running log starts a server of its own over that root and finishes
 the line itself, so no other screen's test sees the run (see ``live_run``).
+One run, ``run-series-observe``, has a whole-design export beside it (see ``ui_what_if_rig``),
+for the Simulation screen's what-if form; no other run has one.
 Beside the runs, never inside them, ``knowledge`` is a curated library holding every state a
 library file can be in (see ``ui_library_rig``), with two files a reader refuses: a skill file
 that is a link inside the library, and a staged file not named as staging names a candidate. The
@@ -52,6 +54,7 @@ from ui_parts_rig import parts_runs
 from ui_rig import contract_run, escalated_run, evaluation_rig, real_runs, unavailable_run
 from ui_series_rig import series_runs
 from ui_three_mode_rig import cut_after_first_gate_stage, three_mode_runs, two_domain_run
+from ui_what_if_rig import export_beside
 
 from physgate.orchestrator import record
 
@@ -187,6 +190,8 @@ def main(argv: list[str]) -> int:
     drawing_runs(runs)
     evidence_runs(out / "evidence")
     live_run(out, runs)
+    # One run with a whole-design export beside it, never in it, for the what-if form.
+    export_beside(runs / "run-series-observe")
     library(out)
     print(runs, flush=True)
     return 0

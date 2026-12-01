@@ -5,3 +5,5 @@ test-results
 playwright-report
 # Copied byte for byte from the design; never reformatted here.
 src/design/tokens.json
+# One what-if as the route sends it: the record's own canonical bytes, on one line.
+src/api/served/what-if-run.json

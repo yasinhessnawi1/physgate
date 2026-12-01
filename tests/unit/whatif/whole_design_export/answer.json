@@ -1,0 +1,223 @@
+{
+  "controller": {
+    "coefficients": {
+      "k_phi": {
+        "unit": "1/rad",
+        "value": -0.0054505
+      },
+      "k_rate": {
+        "unit": "s/rad",
+        "value": -0.0625146
+      },
+      "k_theta": {
+        "unit": "1/rad",
+        "value": -1.03529
+      },
+      "k_u": {
+        "unit": "1",
+        "value": -0.346975
+      },
+      "k_w": {
+        "unit": "s/rad",
+        "value": -0.038326
+      },
+      "leak": {
+        "unit": "1",
+        "value": 0.999
+      }
+    },
+    "command": "command",
+    "command_limit": {
+      "unit": "1",
+      "value": 0.9425
+    },
+    "compute_delay": {
+      "unit": "s",
+      "value": 0.004
+    },
+    "compute_delay_flags": [
+      "compute_delay_names_a_non_interface_quantity"
+    ],
+    "compute_delay_omitted": [],
+    "lines": [
+      {
+        "name": "theta_now",
+        "terms": [
+          {
+            "coefficients": [
+              "leak"
+            ],
+            "of": "previous.theta_hat",
+            "sign": 1
+          },
+          {
+            "coefficients": [
+              "period"
+            ],
+            "of": "tilt_rate",
+            "sign": 1
+          }
+        ],
+        "unit": "rad"
+      },
+      {
+        "name": "p_now",
+        "terms": [
+          {
+            "of": "wheel_angle",
+            "sign": 1
+          }
+        ],
+        "unit": "rad"
+      },
+      {
+        "name": "phi_hat",
+        "terms": [
+          {
+            "of": "wheel_angle",
+            "sign": 1
+          },
+          {
+            "of": "line.theta_now",
+            "sign": 1
+          }
+        ],
+        "unit": "rad"
+      },
+      {
+        "name": "w_hat",
+        "terms": [
+          {
+            "of": "wheel_angle",
+            "per": [
+              "period"
+            ],
+            "sign": 1
+          },
+          {
+            "of": "previous.p_prev",
+            "per": [
+              "period"
+            ],
+            "sign": -1
+          },
+          {
+            "of": "tilt_rate",
+            "sign": 1
+          }
+        ],
+        "unit": "rad/s"
+      },
+      {
+        "name": "command",
+        "terms": [
+          {
+            "coefficients": [
+              "k_phi"
+            ],
+            "of": "line.phi_hat",
+            "sign": -1
+          },
+          {
+            "coefficients": [
+              "k_phi"
+            ],
+            "of": "wheel_reference",
+            "sign": 1
+          },
+          {
+            "coefficients": [
+              "k_theta"
+            ],
+            "of": "line.theta_now",
+            "sign": -1
+          },
+          {
+            "coefficients": [
+              "k_w"
+            ],
+            "of": "line.w_hat",
+            "sign": -1
+          },
+          {
+            "coefficients": [
+              "k_rate"
+            ],
+            "of": "tilt_rate",
+            "sign": -1
+          },
+          {
+            "coefficients": [
+              "k_u"
+            ],
+            "of": "previous.u_prev",
+            "sign": -1
+          }
+        ],
+        "unit": "1"
+      }
+    ],
+    "memory": [
+      {
+        "name": "theta_hat",
+        "next": "theta_now",
+        "unit": "rad"
+      },
+      {
+        "name": "p_prev",
+        "next": "p_now",
+        "unit": "rad"
+      },
+      {
+        "applied": true,
+        "name": "u_prev",
+        "next": "command",
+        "unit": "1"
+      }
+    ],
+    "no_interface_statement": [
+      "command_limit",
+      "compute_delay",
+      "period",
+      "sensor_delay"
+    ],
+    "period": {
+      "unit": "s",
+      "value": 0.01
+    },
+    "sensor_delay": {
+      "unit": "s",
+      "value": 0.004807692307692308
+    },
+    "structure": "sampled_law"
+  },
+  "files": [],
+  "form": "whole_run",
+  "parameters": {
+    "encoder_counts_per_wheel_revolution": {
+      "unit": "count",
+      "value": 1322.9
+    },
+    "gyro_full_scale": {
+      "unit": "deg/s",
+      "value": 1000
+    },
+    "output_data_rate": {
+      "unit": "Hz",
+      "value": 208
+    },
+    "pwm_frequency": {
+      "unit": "Hz",
+      "value": 20000
+    },
+    "pwm_full_scale": {
+      "unit": "count",
+      "value": 400
+    },
+    "update_rate": {
+      "unit": "Hz",
+      "value": 100
+    }
+  },
+  "version": 3
+}

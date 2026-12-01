@@ -56,6 +56,7 @@ from physgate.evaluation.observe.cost import KNOWN_SHEETS, load_price_sheet, pri
 from physgate.evaluation.observe.manifest import manifest_id_of
 from physgate.evaluation.observe.sequence import decisions as decision_sequence
 from physgate.evaluation.observe.trace import read_traces
+from physgate.evaluation.whole.whatif import whole_design as whole_design
 from physgate.gate.graph import GraphView
 from physgate.orchestrator.accounting import TokenAccount
 from physgate.orchestrator.budget import REPAIR_BUDGET
@@ -100,6 +101,10 @@ from physgate.state.store import (
 )
 from physgate.ui.exceptions import NotFoundError, PathRefusedError
 from physgate.ui.routes import Context, Response, json_response, run_directories
+
+# ``whole_design`` above is the what-if routes' model of a run's exported design: the
+# evaluation's, since it runs only on the evaluation's frozen plant. The what-if routes reach it
+# through this module alone, which already reads the evaluation's records.
 
 #: How the run's files are named in its directory.
 EVENTS = "events.jsonl"

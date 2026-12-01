@@ -18,16 +18,21 @@ import {
  * record collected and sealed by the real collector and judged by the real gate. In both themes
  * and at both widths the screen passes axe, scrolls nowhere sideways but inside a plot's own data
  * region, leads every row and heading with words, keeps every value whole with its unit and its
- * source, draws no what-if and nothing that acts, asks the server only for its own routes and
- * the run's, and makes no outbound request. Then each fixture run shows its own case: a broken
- * seal, an attempt refused before the gate, a failing range, observe, off, a retried session, a
- * record at the sample bound, and the node links both ways.
+ * source, draws no what-if for a run with no export beside it and nothing that acts, asks the
+ * server only for its own routes and the run's, and makes no outbound request. Then each fixture
+ * run shows its own case: a broken seal, an attempt refused before the gate, a failing range,
+ * observe, off, a retried session, a record at the sample bound, and the node links both ways.
+ * The one run with a whole-design export beside it shows the what-if form: a what-if is asked
+ * for by a read, drawn in its own section under the server's label, and never among the records.
  */
 
 const WIDTHS = [1440, 1280] as const;
 const S1 = "s1-af41ca";
 
-/** The routes this screen may read: the run list, the run's own, and its three series routes. */
+/**
+ * The routes this screen may read: the run list, the run's own, its three series routes, and
+ * the two what-if reads (the form, and one what-if whose changes are one path segment).
+ */
 const ROUTES: readonly RegExp[] = [
   /^\/api\/runs$/,
   /^\/api\/runs\/0\/[^/]+\/events$/,
@@ -36,6 +41,9 @@ const ROUTES: readonly RegExp[] = [
   /^\/api\/runs\/0\/[^/]+\/series$/,
   /^\/api\/runs\/0\/[^/]+\/series\/[A-Za-z0-9][A-Za-z0-9_-]*\/[1-9]$/,
   /^\/api\/runs\/0\/[^/]+\/series\/[A-Za-z0-9][A-Za-z0-9_-]*\/[1-9]\/[a-z][a-z0-9_]*$/,
+  /^\/api\/runs\/0\/[^/]+\/what-if$/,
+  // The changes as the browser sends them: `=` and `,` percent-encoded, one segment.
+  /^\/api\/runs\/0\/[^/]+\/what-if\/[a-z][a-z0-9_]*%3D[0-9A-Za-z_.+%-]+$/,
 ];
 
 /** The paths a page asked for that are not this screen's routes. */
@@ -91,6 +99,14 @@ const table = (page: Page) =>
 const row = (page: Page, quantity: string) =>
   table(page).locator("tbody tr", { hasText: quantity });
 
+/** The what-if section: drawn only for a run with a whole-design export beside it. */
+const whatIf = (page: Page) => page.locator("section.pg-wi");
+/** Every element that marks a what-if. */
+const WHAT_IF_MARKS = ".pg-whatif, .pg-banner-whatif, .pg-plot-whatif, .pg-quantity-whatif";
+/** The label every what-if is shown under, exactly as the server writes it. */
+const WHAT_IF_LABEL =
+  "WHAT-IF: a harness model run again with changed parameters. Not a result of the design, and not a record of the run.";
+
 /**
  * Nothing scrolls sideways: not the page, the content, the rail, the record or the table of what
  * was read off a record. A plot's own data region may, and takes the keyboard for it.
@@ -101,7 +117,7 @@ async function noSidewaysScroll(page: Page) {
     const root = document.scrollingElement;
     if (root !== null && root.scrollWidth > root.clientWidth + 1) found.push("the page");
     for (const el of document.querySelectorAll<HTMLElement>(
-      ".pg-content, .pg-sim, .pg-sim-rail, .pg-sim-main, .pg-sim-record, .pg-sim-bound .pg-table-wrap",
+      ".pg-content, .pg-sim, .pg-sim-rail, .pg-sim-main, .pg-sim-record, .pg-sim-bound .pg-table-wrap, .pg-wi, .pg-wi-result",
     ))
       if (el.scrollWidth > el.clientWidth + 1) found.push(el.className);
     return found;
@@ -109,8 +125,12 @@ async function noSidewaysScroll(page: Page) {
   expect(wide).toEqual([]);
 }
 
-/** What the screen holds to, in every theme and at every width. */
-async function holds(page: Page, seen: Watch, where: string) {
+/**
+ * What the screen holds to, in every theme and at every width. ``asked`` is whether a what-if
+ * was asked for on this page: without one the page holds no what-if element at all, and with one
+ * every such element lies inside the what-if section.
+ */
+async function holds(page: Page, seen: Watch, where: string, asked = false) {
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(
@@ -128,7 +148,7 @@ async function holds(page: Page, seen: Watch, where: string) {
   expect(
     await hitAreasShort(
       page,
-      ".pg-btn, .pg-run-link, .pg-seg button, .pg-sim-attempt, .pg-sim-record-link",
+      ".pg-btn, .pg-run-link, .pg-seg button, .pg-sim-attempt, .pg-sim-record-link, .pg-wi-pick",
     ),
     where,
   ).toEqual([]);
@@ -140,6 +160,10 @@ async function holds(page: Page, seen: Watch, where: string) {
     ".pg-plot-title",
     ".pg-sim-key",
     'table[aria-label="What was read off a record, and what the gate said"] tbody tr',
+    // The what-if's own rows, where one was asked for.
+    ...(asked
+      ? [".pg-wi-option", ".pg-wi-changed", ".pg-wi-key", "table.pg-wi-numbers tbody tr"]
+      : []),
   ])
     expect(await idsLead(page, selector), `${where}: ${selector}`).toEqual([]);
   // The chart is hidden from assistive tech, which reads the summary and the table instead.
@@ -149,12 +173,18 @@ async function holds(page: Page, seen: Watch, where: string) {
     plots,
   );
   await expect(page.locator("figure.pg-plot .pg-plot-summary")).toHaveCount(plots);
-  // No what-if and nothing that acts.
-  await expect(
-    page.locator(
-      ".pg-whatif, .pg-banner-whatif, .pg-plot-whatif, .pg-quantity-whatif, .pg-btn-act",
-    ),
-  ).toHaveCount(0);
+  // No what-if where none was asked for; where one was, nothing of it outside its own section.
+  if (asked) {
+    const outside = await page
+      .locator(WHAT_IF_MARKS)
+      .evaluateAll((all) => all.filter((el) => el.closest("section.pg-wi") === null).length);
+    expect(outside, where).toBe(0);
+  } else {
+    await expect(page.locator(WHAT_IF_MARKS)).toHaveCount(0);
+    await expect(page.locator(".pg-wi-result")).toHaveCount(0);
+  }
+  // Nothing that acts.
+  await expect(page.locator(".pg-btn-act")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Run as/ })).toHaveCount(0);
   expect(seen.outbound, where).toEqual([]);
   expect(await cspViolations(page), where).toEqual([]);
@@ -388,6 +418,99 @@ test("the node links go both ways, and the keyboard reaches a record and moves f
   await expect(page.locator(".pg-sim-record-heading")).toContainText("broken at the plant input");
   expect(seen.outbound).toEqual([]);
 });
+
+test("a run with no export beside it shows the route's sentence, and no form and no what-if element", async ({
+  page,
+}) => {
+  const seen = await watch(page);
+  await open(page, "run-series", `&subtask=${S1}&attempt=1`);
+  await expect(page.locator('section[aria-label="This run\'s exported design"]')).toContainText(
+    "No whole-design export lies beside this run",
+  );
+  await expect(whatIf(page)).toHaveCount(0);
+  await expect(page.locator(`.pg-wi-form, .pg-wi-option, ${WHAT_IF_MARKS}`)).toHaveCount(0);
+  await expect(page.locator(".pg-screen")).not.toContainText(/what-if/i);
+  // Only the form was read: with no export there is nothing to ask a what-if of.
+  expect([...seen.api].filter((path) => path.includes("/what-if"))).toEqual([
+    "/api/runs/0/run-series/what-if",
+  ]);
+});
+
+for (const theme of THEMES) {
+  test(`a what-if on a run's exported design: asked for by a read, drawn in its own section under the server's label, never among the records (${theme})`, async ({
+    page,
+  }) => {
+    const seen = await watch(page);
+    const notReads: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "GET") notReads.push(`${request.method()} ${request.url()}`);
+    });
+    await open(page, "run-series-observe", `&subtask=${S1}&attempt=1`, theme);
+    const section = whatIf(page);
+    await expect(section.locator("h2")).toHaveText("What-if on this run's exported design");
+    // The form alone holds no what-if element: nothing is one until one is asked for.
+    await expect(page.locator(WHAT_IF_MARKS)).toHaveCount(0);
+    // The rail has listed the attempt's records before they are counted.
+    await expect(rail(page).locator(".pg-sim-record-link").first()).toBeVisible();
+    await settle(page);
+    const listed = await rail(page).locator(".pg-sim-record-link").count();
+    expect(listed).toBeGreaterThan(0);
+
+    // Pick the law's coefficient on the tilt, as exported -1.03529 1/rad, and give it -1.2.
+    const option = section.locator('.pg-wi-option[data-parameter="k_theta"]');
+    await expect(option.locator(".pg-quantity-value")).toHaveText("-1.03529");
+    await expect(option.locator(".pg-quantity-unit")).toHaveText("1/rad");
+    await option.locator('input[type="checkbox"]').check();
+    await option.getByLabel("New value of k theta, in 1/rad").fill("-1.2");
+    await section.getByRole("button", { name: "Compute this what-if" }).click();
+    const result = section.locator(".pg-wi-result");
+    await expect(result).toBeVisible({ timeout: 60_000 });
+    await settle(page);
+
+    // Under the server's label, as sent, with the marker and the words that it is no result.
+    const answer = await page.evaluate(async (path) => {
+      const response = await fetch(path);
+      return (await response.json()) as { readonly label: string; readonly rests_on: string };
+    }, "/api/runs/0/run-series-observe/what-if");
+    expect(answer.label).toBe(WHAT_IF_LABEL);
+    await expect(result.locator(".pg-banner-whatif .pg-banner-title")).toHaveText(WHAT_IF_LABEL);
+    await expect(result.locator(".pg-whatif")).toHaveText("What-if");
+    await expect(result).toContainText("what-if, not a result of the design");
+
+    // One plot per trace, each dashed as a what-if, each drawn.
+    const plots = result.locator("figure.pg-plot.pg-plot-whatif");
+    await expect(plots.locator(".pg-plot-title")).toHaveText(["Tilt", "Ground speed", "Command"]);
+    await expect(plots.locator(".pg-plot-canvas canvas")).toHaveCount(3);
+    await expect(result.locator("figure.pg-plot")).toHaveCount(3);
+
+    // The changed parameter, from its exported value to the new one, each with its unit.
+    const changed = result.locator(".pg-wi-changed");
+    await expect(changed).toHaveCount(1);
+    await expect(changed).toHaveAttribute("data-parameter", "k_theta");
+    await expect(changed.locator(".pg-quantity-value")).toHaveText(["-1.03529", "-1.2"]);
+    await expect(changed.locator(".pg-quantity-unit")).toHaveText(["1/rad", "1/rad"]);
+
+    // What the base rests on, in full, and that the base is computed and not recorded.
+    await expect(result.locator(".pg-wi-rests")).toHaveText(answer.rests_on);
+    await expect(result).toContainText("The base is computed, not recorded");
+    await expect(result.locator("table.pg-wi-numbers tbody tr")).toHaveCount(4);
+
+    // The rail lists the run's records as before, and nothing of the what-if.
+    await expect(rail(page).locator(".pg-sim-record-link")).toHaveCount(listed);
+    await expect(rail(page)).not.toContainText(/what-if/i);
+    await expect(rail(page).locator(WHAT_IF_MARKS)).toHaveCount(0);
+    // Nothing of it is a verdict.
+    await expect(section.locator('[class*="pg-verdict"]')).toHaveCount(0);
+
+    await holds(page, seen, `run-series-observe-what-if-${theme}`, true);
+    // Every request was a read, and the what-if was asked for at its own route.
+    expect(notReads).toEqual([]);
+    expect([...seen.api].filter((path) => path.includes("/what-if")).sort()).toEqual([
+      "/api/runs/0/run-series-observe/what-if",
+      "/api/runs/0/run-series-observe/what-if/k_theta%3D-1.2",
+    ]);
+  });
+}
 
 test("the route watch catches a path this screen does not read", async ({ page }) => {
   const seen = await watch(page);
