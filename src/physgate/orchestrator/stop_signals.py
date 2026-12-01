@@ -21,6 +21,14 @@ session nothing runs as any more before anything else (:func:`remove_left_creden
 reviewers' too, and leaves a running one's alone: the leftovers' stop ends it and removes its
 file, as before. It does so only while no other command drives the run (:func:`driving`).
 
+A run has one driver at a time. ``run`` and ``resume`` hold the run directory's lock alone
+(:func:`driving_alone`), from before their first look at the run to their end: a second one
+started on a run that is being driven is refused there (:class:`RunDrivenError`), before it
+removes a file, stops a session or writes a line, since the first thing a resume does with the
+sessions it finds running is stop them as a dead driver's leftovers. The lock is the kernel's,
+on a descriptor of the driver's own: a driver that dies, however it dies, holds it no longer,
+and no file is left to say otherwise.
+
 Where a credential may lie after a kill is found by one function (:func:`credential_places`),
 every kind of place a writer names (``credentials.CredentialPlace``) by the place functions the
 writers write through: a role session's directory, a review session's (a module's review and the
@@ -58,7 +66,7 @@ from physgate.orchestrator.credentials import (
     remove_held_secrets,
     remove_secrets,
 )
-from physgate.orchestrator.exceptions import InvocationError
+from physgate.orchestrator.exceptions import InvocationError, RunStateError
 from physgate.orchestrator.processes import (
     Proc,
     processes_naming,
@@ -91,7 +99,22 @@ MAY_BE_WRITTEN_AGAIN = (
     "removes the files of every session no process runs as"
 )
 
+#: How long ``run`` and ``resume`` ask for a run directory's lock before they are refused. A
+#: driver holds it for as long as it drives; any other command holds it for a look or a sweep,
+#: which this outlasts, so only a driver refuses a second one.
+DRIVER_WAIT_S = 2.0
+#: Where the kernel lists the locks it holds, and who took each, where it does (Linux).
+KERNEL_LOCKS = Path("/proc/locks")
+
 _Handler = Callable[[int, FrameType | None], object] | int | signal.Handlers | None
+
+
+class RunDrivenError(RunStateError):
+    """A ``run`` or ``resume`` of a run another command is driving now.
+
+    Nothing was removed, stopped or written. ``driver_pid`` in the context names the process
+    that holds the run directory's lock, where the kernel says which.
+    """
 
 
 class _Child(Protocol):
@@ -295,6 +318,87 @@ def driving(run_dir: Path) -> Iterator[None]:
             fcntl.flock(fd, fcntl.LOCK_SH)
         except OSError:
             _say_unlocked()
+        yield
+    finally:
+        os.close(fd)
+
+
+def _lock_holder(fd: int, listed: Path) -> int | None:
+    """The process holding a lock on the file ``fd`` names, as the kernel lists it; else None.
+
+    Each line of the kernel's list names a lock's kind, the process that took it and the file by
+    its device and inode. A list that is missing (any system but Linux), unreadable or shaped
+    otherwise names no one, and so does a lock held by no one process.
+    """
+    try:
+        held = os.fstat(fd)
+        lines = listed.read_text().splitlines()
+    except (OSError, ValueError):
+        return None
+    for line in lines:
+        words = line.split()
+        if len(words) < 6 or words[1] != "FLOCK":
+            continue  # another kind of lock, or a waiter for one (its second word is an arrow)
+        try:
+            major, minor, inode = words[5].split(":")
+            where = (int(major, 16), int(minor, 16), int(inode))
+            pid = int(words[4])
+        except ValueError:
+            continue
+        if where == (os.major(held.st_dev), os.minor(held.st_dev), held.st_ino) and pid > 0:
+            return pid
+    return None
+
+
+@contextmanager
+def driving_alone(run_dir: Path, review_root: Path | None = None) -> Iterator[None]:
+    """Inside, this process alone drives the run: it holds the run directory's lock, exclusively.
+
+    For ``run`` and ``resume``, around everything they do. The lock is asked for without waiting,
+    again and again for :data:`DRIVER_WAIT_S` (another command's look or sweep holds it for a
+    moment), and held on a descriptor of this process's own, which no session it spawns
+    inherits: the kernel gives it back when this process ends, however it ends. Once it is held,
+    and before anything else, the credential files a kill left are removed, as
+    :func:`remove_left_credentials` removes them, under this same hold: between that sweep and
+    the drive no other command gets in.
+
+    A run directory that cannot be opened, or a filesystem that refuses the lock, leaves the run
+    unlocked, as :func:`driving` does (the refusal said once on stderr), and nothing is swept.
+
+    Raises:
+        RunDrivenError: another command holds the lock for the whole wait, so it drives the
+            run. Nothing was removed, stopped or written.
+    """
+    try:
+        fd = os.open(run_dir, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        yield
+        return
+    try:
+        deadline = time.monotonic() + DRIVER_WAIT_S
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if time.monotonic() < deadline:
+                    time.sleep(_WAIT_S)
+                    continue
+                holder = _lock_holder(fd, KERNEL_LOCKS)
+                named = "" if holder is None else f" (process {holder})"
+                msg = (
+                    f"another command is driving this run{named}, and a run has one driver at a "
+                    "time; nothing was removed, stopped or written: wait for that command to "
+                    "end, or stop it, then ask again"
+                )
+                context = {"run_dir": str(run_dir)}
+                if holder is not None:
+                    context["driver_pid"] = str(holder)
+                raise RunDrivenError(msg, **context) from None
+            except OSError:
+                _say_unlocked()
+            else:
+                _sweep(run_dir, review_root)
+            break
         yield
     finally:
         os.close(fd)

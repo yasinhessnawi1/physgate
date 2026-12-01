@@ -139,7 +139,9 @@ from physgate.orchestrator.run_config import (
     require_same_account,
 )
 from physgate.orchestrator.stop_signals import (
+    RunDrivenError,
     driving,
+    driving_alone,
     on_stop_signals,
     remove_left_credentials,
 )
@@ -1029,18 +1031,25 @@ def _waiting(said: Mapping[str, object]) -> int:
 
 
 def _drive(args: argparse.Namespace, *, resume: bool, registrations: Registrations | None) -> int:
-    """``run`` and ``resume``, under the stop-signal guard (``stop_signals``).
+    """``run`` and ``resume``, as the run's one driver, under the stop-signal guard.
 
-    A run killed mid-session left its sessions' credential files: those of the sessions no
-    longer running, its reviewers' included, are removed first, before anything else, a refusal
-    included, unless another command drives the run.
+    A run that another command is driving is refused first, by name, before anything of it is
+    removed, stopped or written: the sessions a resume finds running are stopped as a dead
+    driver's leftovers, and here they are a live driver's own. Then, a run killed mid-session
+    having left its sessions' credential files: those of the sessions no longer running, its
+    reviewers' included, are removed, before anything else, any other refusal included
+    (``stop_signals``).
     """
     run_dir = args.run_dir.resolve()
     review_root = getattr(args, "review_root", None)
-    remove_left_credentials(run_dir, None if review_root is None else review_root_path(review_root))
-    # Held for as long as this command drives the run: no other command's sweep removes a file.
-    with driving(run_dir), on_stop_signals():
-        return _drive_run(args, resume=resume, registrations=registrations)
+    swept = None if review_root is None else review_root_path(review_root)
+    try:
+        # Held alone for as long as this command drives the run: no second driver takes its
+        # sessions for leftovers, and no other command's sweep removes a file.
+        with driving_alone(run_dir, swept), on_stop_signals():
+            return _drive_run(args, resume=resume, registrations=registrations)
+    except RunDrivenError as exc:
+        return _fail(str(exc), **exc.context)
 
 
 def _drive_run(
