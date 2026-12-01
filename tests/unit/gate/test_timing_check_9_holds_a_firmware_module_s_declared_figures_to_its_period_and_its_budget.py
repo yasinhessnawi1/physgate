@@ -140,7 +140,9 @@ def test_a_computation_delay_past_the_plan_s_budget_fails_naming_both_numbers_an
     assert "0.0025 s <= 0.002 s is false, by 0.0005 s" in record.message
     assert f"computation_delay of {MODULE} is declared as 0.0025 s" in record.message
     assert f"computation_delay_budget of {BUDGET} is declared as 0.002 s" in record.message
-    # The ceiling is the plan's: the module's figure is what is repaired, and it is named first.
+    # The ceiling's node and writer are read from the record, and the module's figure is what is
+    # repaired, named first.
+    assert f"The ceiling is held on {BUDGET} and was written by planner;" in record.message
     assert f"{MODULE}, which declares the figure, repairs it" in record.message
     assert record.quantities[0].node_id == MODULE
     assert record.quantities[0].name == "computation_delay"
@@ -238,6 +240,11 @@ def test_a_ceiling_on_the_module_s_own_node_is_judged_beside_the_plan_s(tmp_path
         f"computation_delay({MODULE}) <= computation_delay_budget({MODULE})"
     )
     assert record.details.evaluated == 2
+    # A ceiling the module wrote on its own node is said to be that, never called the plan's.
+    assert "The ceiling is held on the figure's own node and was written by firmware;" in (
+        record.message
+    )
+    assert "plan" not in record.message
 
 
 # The rate-monotonic bound, in exact form.
@@ -427,6 +434,22 @@ def test_a_negative_time_is_unchecked_and_never_passed_as_under_its_limit(
     assert counts(run)[rule] == 0
 
 
+@pytest.mark.parametrize("rule", ["update_fits_period", "utilisation_covers_update"])
+@pytest.mark.parametrize("rate", [(0, "Hz"), (0.0, "kHz")])
+def test_an_update_rate_of_zero_is_unchecked_and_never_passed_as_fitting(
+    tmp_path: Path, rule: str, rate: tuple[float | int, str]
+) -> None:
+    # A rate of zero makes the update's share zero, which would pass both rules on a loop that
+    # never runs: the update has no period, so there is nothing to fit.
+    run = ran(view_of(tmp_path / "g", payloads(with_values(update_rate=rate))))
+    record = one(of_rule(run, rule))
+    assert record.outcome == "unchecked"
+    assert "update_rate is 0, so the update has no period" in record.message
+    assert isinstance(record.details, UncheckedDetails)
+    assert record.details.quantities == ("update_rate",)
+    assert counts(run)[rule] == 0
+
+
 def test_a_negative_budget_is_unchecked(tmp_path: Path) -> None:
     planned = {"computation_delay_budget": (-0.002, "s")}
     run = ran(view_of(tmp_path / "g", payloads(planned=planned)))
@@ -509,6 +532,23 @@ def test_at_module_scope_an_attempt_that_rewrote_only_the_ceiling_is_held_to_the
     assert view.own() == (BUDGET,)
     run = ran(view, "module")
     assert one(of_rule(run, "delay_within_budget")).outcome == "fail"
+
+
+def test_at_module_scope_a_rewrite_of_only_the_node_the_module_s_edge_names_judges_its_update(
+    tmp_path: Path,
+) -> None:
+    # The attempt writes only the node the module's edge names, which holds no ceiling. The
+    # module's update rule reads its own node alone, so it reads no node the attempt affected;
+    # it is judged because its anchor's edge names one.
+    budget, module = payloads(with_values(update_execution_time=(0.011, "s")), planned={})
+    budget["kind"] = "component"
+    rewritten = {**budget, "updated": "2026-09-27T12:00:00Z"}
+    view = view_of(tmp_path / "g", [budget, module, rewritten], attempt_from=2)
+    assert view.own() == (BUDGET,)
+    assert MODULE not in view.affected()
+    run = ran(view, "module")
+    assert counts(run)["update_fits_period"] == 1
+    assert one(of_rule(run, "update_fits_period")).outcome == "fail"
 
 
 def test_the_same_graph_gives_the_same_records_every_time(tmp_path: Path) -> None:

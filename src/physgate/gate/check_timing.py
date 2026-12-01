@@ -12,8 +12,8 @@ with no allowance:
   ``cpu_utilisation <= cpu_utilisation_limit`` and ``computation_delay <=
   computation_delay_budget``, the ceiling read on the same node and on every node its
   ``constrains`` edges name. A ceiling on an interface node is judged like any other: that is
-  where a plan writes one. The ceiling is the plan's and the figure is the module's, so the
-  figure is what a finding asks to be repaired;
+  where a plan writes one. The figure is what a finding asks to be repaired; the finding says
+  which node holds the ceiling and who wrote it, as recorded, never assuming it is the plan's;
 - **the rate-monotonic bound**, where a node declares ``periodic_task_count`` n beside its
   utilisation U: U above 1 fails; ``(1 + U/n)**n <= 2``, which is the bound
   ``U <= n(2**(1/n) - 1)`` with no root taken, passes; anything between is recorded as
@@ -23,8 +23,9 @@ with no allowance:
 passed:** an input the graph does not give, a ceiling nothing is held to, a figure no ceiling
 bounds, an input in a unit the unit check refuses, a negative time (the catalogue reads these
 names as times, which it holds to no sign, and no execution time, delay or budget is below
-zero), a task count that is not a whole number of at least 1 or is above :data:`MAX_TASKS`,
-and a utilisation the bound does not decide.
+zero), an update rate of zero (an update that never runs has no period to fit), a task count
+that is not a whole number of at least 1 or is above :data:`MAX_TASKS`, and a utilisation the
+bound does not decide.
 
 **What a pass means.** The declared numbers fit the declared budget, and nothing more. The
 gate runs no program and reads only the journal: it does not read a simulator, it does not
@@ -335,6 +336,12 @@ def _judge(view: GraphView, instance: TimingInstance) -> Observation | _Sides:
     if negative:
         why = f"{', '.join(negative)} is negative, which no such figure is"
         return _unchecked(view, instance, why, negative)
+    if instance.rule in ("update_fits_period", "utilisation_covers_update"):
+        # A rate of zero would make the update's share zero and pass both rules on a loop that
+        # never runs: like a negative time, a figure no running update has.
+        if values[instance.inputs[1]] == 0:
+            why = f"{RATE} is 0, so the update has no period"
+            return _unchecked(view, instance, why, (RATE,))
     sides = _sides(instance, values)
     if isinstance(sides, str):
         return _unchecked(view, instance, sides, instance.names())
@@ -352,12 +359,14 @@ def _failure(view: GraphView, instance: TimingInstance, sides: _Sides, judged: i
         f"{i.name} of {i.node_id} is declared as {i.declared.value} {i.declared.unit}"
         for i in inputs
     )
-    ceiling = instance.rule in ("utilisation_within_limit", "delay_within_budget")
-    repair = (
-        f" The ceiling is the plan's: {instance.anchor}, which declares the figure, repairs it."
-        if ceiling
-        else ""
-    )
+    repair = ""
+    if instance.rule in ("utilisation_within_limit", "delay_within_budget"):
+        held = inputs[1]
+        where = "the figure's own node" if held.node_id == instance.anchor else held.node_id
+        repair = (
+            f" The ceiling is held on {where} and was written by {held.written_by}; "
+            f"{instance.anchor}, which declares the figure, repairs it."
+        )
     return Observation(
         outcome="fail",
         node=instance.anchor,

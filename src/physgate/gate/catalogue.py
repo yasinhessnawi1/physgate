@@ -358,9 +358,9 @@ UPDATE_EXECUTION_TIME = (
 )
 CPU_UTILISATION = (
     "the fraction of the processor's time a firmware's periodic tasks and interrupt handlers are "
-    "declared to use: the sum, over every one of them, of its execution time over its period, a "
-    f"quantity of dimension one in which 1 is the whole processor (the utilisation factor: "
-    f"{LIU_LAYLAND})"
+    "declared to use: the sum, over every one of them, of its worst-case execution time over its "
+    "period, never an average load measured over a run; a quantity of dimension one in which 1 "
+    f"is the whole processor (the utilisation factor: {LIU_LAYLAND})"
 )
 CPU_UTILISATION_LIMIT = (
     "the ceiling a plan sets for cpu_utilisation, held on the node that declares the utilisation "
@@ -375,9 +375,10 @@ COMPUTATION_DELAY_BUDGET = (
     "on a node its constrains edges name; a ceiling, never a measured figure"
 )
 PERIODIC_TASK_COUNT = (
-    "the number of independent periodic tasks, each interrupt source counted as one, whose "
-    "execution times over their periods cpu_utilisation on the same node sums: a whole number of "
-    f"at least 1 (the n of the rate-monotonic bound: {LIU_LAYLAND})"
+    "the number of independent periodic tasks, each interrupt source counted as one at its "
+    "shortest time between arrivals, whose execution times over their periods cpu_utilisation on "
+    "the same node sums: a whole number of at least 1; where interrupt priorities are not in rate "
+    f"order the bound does not apply (the n of the rate-monotonic bound: {LIU_LAYLAND})"
 )
 
 QUANTITIES: Mapping[str, Entry] = _entries(
@@ -776,13 +777,15 @@ RELATIONS: Mapping[str, Relation] = MappingProxyType(
                 name="update_fits_period",
                 statement=(
                     "a firmware node's update execution time times its update rate, on the same "
-                    "node, is at most 1: one update ends before the next is due"
+                    "node, is at most 1: the declared execution time of one update is at most "
+                    "its period"
                 ),
                 judged_by=9,
                 source=(
-                    "a periodic task whose execution time exceeds its period has not finished "
-                    "one release when the next arrives, so its own utilisation C/T is at most 1 "
-                    f"({LIU_LAYLAND})"
+                    "the period T of a task run at rate f is 1/f, so C * f <= 1 is C <= T; a "
+                    "periodic task that finishes each release before the next arrives has "
+                    "C <= T, so this is necessary for that and not sufficient, since other "
+                    f"tasks and interrupts preempt it ({LIU_LAYLAND})"
                 ),
             ),
             Relation(
@@ -829,7 +832,11 @@ RELATIONS: Mapping[str, Relation] = MappingProxyType(
                     "where a firmware node declares its periodic task count n beside its "
                     "processor utilisation U, U is at most 1, and the declared numbers are "
                     "within the rate-monotonic bound only where (1 + U/n)**n is at most 2; "
-                    "between that bound and 1 it is recorded as unchecked"
+                    "between that bound and 1 it is recorded as unchecked; the bound assumes "
+                    "independent periodic tasks at fixed priorities in rate order (shortest "
+                    "period first), deadlines equal to periods, and an interrupt source counted "
+                    "as a task runs at its hardware priority, which may break that order, in "
+                    "which case the bound's pass says nothing"
                 ),
                 judged_by=9,
                 source=(

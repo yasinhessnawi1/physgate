@@ -190,10 +190,32 @@
   "data": []
  },
  {
+  "name": "module_scope_drops_the_anchor_s_edges",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    return bool(near & instance.nodes()) or bool(near & set(view.nodes[instance.anchor].constrains))",
+  "new": "    return bool(near & instance.nodes())",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
   "name": "a_negative_time_is_judged",
   "file": "src/physgate/gate/check_timing.py",
   "old": "    negative = tuple(dict.fromkeys(ref.name for ref in instance.inputs if values[ref] < 0))",
   "new": "    negative = tuple(dict.fromkeys(ref.name for ref in instance.inputs if values[ref] < -1))",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_rate_of_zero_is_judged",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "        if values[instance.inputs[1]] == 0:",
+  "new": "        if values[instance.inputs[1]] < 0:",
   "tests": [
    "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
    "tests/unit/gate/timing_fixtures.py"
