@@ -20,7 +20,7 @@ import pytest
 from parts_rig import BRACKET, IMU, MOTOR, decide, find_all, rig, started
 from plan_hold_rig import again
 
-from physgate.build.bom.sheet import EXAMPLE_SHEET
+from physgate.build.bom.sheet import EXAMPLE_SHEET, MAX_FIGURE
 from physgate.orchestrator import bom_return
 from physgate.orchestrator import queue as queue_module
 from physgate.orchestrator.plan import Component, PieceCount
@@ -311,14 +311,25 @@ def test_a_line_whose_sheet_entry_states_no_part_number_is_said_to_be_judged_for
 _HUGE = "1" + "0" * 5000
 
 
+_MOQ = {"unit": "1", "source": EXAMPLE}
+
+
 @pytest.mark.parametrize(
     "motor",
     [
-        {"minimum_order_quantity": {"value": 10**420, "unit": "1", "source": EXAMPLE}},
+        {"minimum_order_quantity": {**_MOQ, "value": MAX_FIGURE + 1}},
+        {"lead_time_to_norway": {**LATE, "value": MAX_FIGURE + 1}},
+        {"minimum_order_quantity": {**_MOQ, "value": 10**420}},
         {"lead_time_to_norway": {**LATE, "value": 10**420}},
-        {"minimum_order_quantity": {"value": 123456789123, "unit": "1", "source": EXAMPLE}},
+        {"minimum_order_quantity": {**_MOQ, "value": 123456789123}},
     ],
-    ids=["minimum_order_420_digits", "lead_time_420_digits", "minimum_order_5001_digits"],
+    ids=[
+        "minimum_order_past_the_bound",
+        "lead_time_past_the_bound",
+        "minimum_order_420_digits",
+        "lead_time_420_digits",
+        "minimum_order_5001_digits",
+    ],
 )
 def test_a_sheet_with_a_figure_too_large_to_be_one_is_refused_with_words_and_nothing_is_written(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, run: Path, motor: dict[str, Any]
@@ -333,14 +344,33 @@ def test_a_sheet_with_a_figure_too_large_to_be_one_is_refused_with_words_and_not
     assert _files(run) == before
 
 
+@pytest.mark.parametrize(
+    "motor",
+    [
+        {"minimum_order_quantity": {**_MOQ, "value": MAX_FIGURE}},
+        {"lead_time_to_norway": {**LATE, "value": MAX_FIGURE}},
+    ],
+    ids=["minimum_order_at_the_bound", "lead_time_at_the_bound"],
+)
+def test_a_figure_at_the_bound_is_read_and_judged(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, run: Path, motor: dict[str, Any]
+) -> None:
+    sheet = _sheet(tmp_path / "sheet.json", motor=motor)
+    status, said, refused = _command(capsys, "raise", str(run), "--sheet", str(sheet))
+    assert status == 0, refused
+    motor_line = next(one for one in said["listed"] if one["binds"]["node"] == "control.motor_left")
+    failed = motor_line["binds"]["failed"]
+    assert any(str(MAX_FIGURE) in one["message"] for one in failed), failed
+
+
 def test_the_example_sheet_is_labelled_example_prices_however_its_path_is_spelled(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, run: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     status, said, _ = _command(capsys, "raise", str(run))
-    assert status == 0 and said["prices"] == bom_return.EXAMPLE_PRICES
+    assert status == 0 and said.get("prices") == bom_return.EXAMPLE_PRICES
     monkeypatch.chdir(EXAMPLE_SHEET.parent)
     status, said, _ = _command(capsys, "raise", str(run), "--sheet", EXAMPLE_SHEET.name)
-    assert status == 0 and said["prices"] == bom_return.EXAMPLE_PRICES
+    assert status == 0 and said.get("prices") == bom_return.EXAMPLE_PRICES
     # Another sheet is not called the example, whatever it says of itself.
     status, said, _ = _command(capsys, "raise", str(run), "--sheet", str(_sheet(tmp_path / "s")))
     assert status == 0 and "prices" not in said
