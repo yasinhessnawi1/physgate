@@ -21,11 +21,12 @@ session nothing runs as any more before anything else (:func:`remove_left_creden
 reviewers' too, and leaves a running one's alone: the leftovers' stop ends it and removes its
 file, as before. It does so only while no other command drives the run (:func:`driving`).
 
-A run has one driver at a time. ``run`` and ``resume`` hold the run directory's lock alone
-(:func:`driving_alone`), from before their first look at the run to their end: a second one
-started on a run that is being driven is refused there (:class:`RunDrivenError`), before it
-removes a file, stops a session or writes a line, since the first thing a resume does with the
-sessions it finds running is stop them as a dead driver's leftovers. The lock is the kernel's,
+A run has one driver at a time. ``run``, ``resume`` and ``decompose`` hold the run directory's
+lock alone (:func:`driving_alone`), from before their first look at the run to their end: a
+second one started on a run that is being driven or decomposed is refused there
+(:class:`RunDrivenError`), before it removes a file, stops a session or writes a line, since the
+first thing a resume does with the sessions it finds running is stop them as a dead driver's
+leftovers, and a decompose does the same with the plan's review it finds. The lock is the kernel's,
 on a descriptor of the driver's own: a driver that dies, however it dies, holds it no longer,
 and no file is left to say otherwise.
 
@@ -106,11 +107,15 @@ DRIVER_WAIT_S = 2.0
 #: Where the kernel lists the locks it holds, and who took each, where it does (Linux).
 KERNEL_LOCKS = Path("/proc/locks")
 
+#: The directories this process holds alone now (:func:`driving_alone`), each by its device and
+#: inode: a shared hold asked for inside one is already held, and would wait on it for good.
+_alone: set[tuple[int, int]] = set()
+
 _Handler = Callable[[int, FrameType | None], object] | int | signal.Handlers | None
 
 
 class RunDrivenError(RunStateError):
-    """A ``run`` or ``resume`` of a run another command is driving now.
+    """A ``run``, ``resume`` or ``decompose`` of a run another command is driving now.
 
     Nothing was removed, stopped or written. ``driver_pid`` in the context names the process
     that holds the run directory's lock, where the kernel says which.
@@ -302,7 +307,8 @@ def driving(run_dir: Path) -> Iterator[None]:
     """Inside, this process holds the run directory's lock, shared, as a ``decompose`` does.
 
     ``run`` and ``resume`` hold it alone instead (:func:`driving_alone`), and are not let in
-    beside this hold either.
+    beside this hold either. Inside a hold this process already has alone, nothing more is
+    taken: the directory is held.
 
     No other command's sweep (:func:`remove_left_credentials`) removes a file while it is held,
     so a session's login file written before its spawn, which no process names yet, is never
@@ -318,12 +324,19 @@ def driving(run_dir: Path) -> Iterator[None]:
         return
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_SH)
+            if _identity(fd) not in _alone:
+                fcntl.flock(fd, fcntl.LOCK_SH)
         except OSError:
             _say_unlocked()
         yield
     finally:
         os.close(fd)
+
+
+def _identity(fd: int) -> tuple[int, int]:
+    """The directory ``fd`` names, by its device and inode."""
+    held = os.fstat(fd)
+    return held.st_dev, held.st_ino
 
 
 def _lock_holder(fd: int, listed: Path) -> int | None:
@@ -357,11 +370,11 @@ def _lock_holder(fd: int, listed: Path) -> int | None:
 def driving_alone(run_dir: Path, review_root: Path | None = None) -> Iterator[None]:
     """Inside, this process alone drives the run: it holds the run directory's lock, exclusively.
 
-    For ``run`` and ``resume``, around everything they do. The lock is asked for without waiting,
-    again and again for :data:`DRIVER_WAIT_S` (another command's look or sweep holds it for a
-    moment), and held on a descriptor of this process's own, which no session it spawns
-    inherits: the kernel gives it back when this process ends, however it ends. Once it is held,
-    and before anything else, the credential files a kill left are removed, as
+    For ``run``, ``resume`` and ``decompose``, around everything they do. The lock is asked for
+    without waiting, again and again for :data:`DRIVER_WAIT_S` (another command's look or sweep
+    holds it for a moment), and held on a descriptor of this process's own, which no session it
+    spawns inherits: the kernel gives it back when this process ends, however it ends. Once it
+    is held, and before anything else, the credential files a kill left are removed, as
     :func:`remove_left_credentials` removes them, under this same hold: between that sweep and
     the drive no other command gets in.
 
@@ -377,6 +390,7 @@ def driving_alone(run_dir: Path, review_root: Path | None = None) -> Iterator[No
     except OSError:
         yield
         return
+    alone: tuple[int, int] | None = None
     try:
         deadline = time.monotonic() + DRIVER_WAIT_S
         while True:
@@ -400,10 +414,14 @@ def driving_alone(run_dir: Path, review_root: Path | None = None) -> Iterator[No
             except OSError:
                 _say_unlocked()
             else:
+                alone = _identity(fd)
+                _alone.add(alone)
                 _sweep(run_dir, review_root)
             break
         yield
     finally:
+        if alone is not None:
+            _alone.discard(alone)
         os.close(fd)
 
 

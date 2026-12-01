@@ -93,8 +93,8 @@
  {
   "name": "the_driver_sweeps_nothing",
   "file": "src/physgate/orchestrator/stop_signals.py",
-  "old": "            else:\n                _sweep(run_dir, review_root)\n",
-  "new": "            else:\n                pass\n",
+  "old": "                _alone.add(alone)\n                _sweep(run_dir, review_root)\n",
+  "new": "                _alone.add(alone)\n",
   "tests": [
    "tests/unit/orchestrator/test_a_run_has_one_driver_and_a_second_is_refused_before_it_stops_anything.py",
    "tests/unit/orchestrator/test_a_run_stopped_or_killed_mid_session_leaves_no_credential_file.py"
@@ -112,8 +112,8 @@
  {
   "name": "a_driver_without_a_lock_sweeps",
   "file": "src/physgate/orchestrator/stop_signals.py",
-  "old": "            except OSError:\n                _say_unlocked()\n            else:\n                _sweep(run_dir, review_root)\n",
-  "new": "            except OSError:\n                _say_unlocked()\n                _sweep(run_dir, review_root)\n            else:\n                _sweep(run_dir, review_root)\n",
+  "old": "            except OSError:\n                _say_unlocked()\n            else:\n                alone = _identity(fd)\n",
+  "new": "            except OSError:\n                _say_unlocked()\n                _sweep(run_dir, review_root)\n            else:\n                alone = _identity(fd)\n",
   "tests": [
    "tests/unit/orchestrator/test_a_run_has_one_driver_and_a_second_is_refused_before_it_stops_anything.py"
   ],
@@ -220,8 +220,8 @@
  {
   "name": "the_refusal_is_not_printed_as_a_refusal",
   "file": "src/physgate/orchestrator/cli.py",
-  "old": "    except RunDrivenError as exc:\n        return _fail(str(exc), **exc.context)\n",
-  "new": "    except RunDrivenError as exc:\n        return _fail(str(exc))\n",
+  "old": "            return _drive_run(args, resume=resume, registrations=registrations)\n    except RunDrivenError as exc:\n        return _fail(str(exc), **exc.context)\n",
+  "new": "            return _drive_run(args, resume=resume, registrations=registrations)\n    except RunDrivenError as exc:\n        return _fail(str(exc))\n",
   "tests": [
    "tests/unit/orchestrator/test_a_run_has_one_driver_and_a_second_is_refused_before_it_stops_anything.py"
   ],
@@ -238,8 +238,8 @@
  {
   "name": "a_refused_driver_exits_as_a_run_that_went_on",
   "file": "src/physgate/orchestrator/cli.py",
-  "old": "    except RunDrivenError as exc:\n        return _fail(str(exc), **exc.context)\n",
-  "new": "    except RunDrivenError as exc:\n        _fail(str(exc), **exc.context)\n        return 0\n",
+  "old": "            return _drive_run(args, resume=resume, registrations=registrations)\n    except RunDrivenError as exc:\n        return _fail(str(exc), **exc.context)\n",
+  "new": "            return _drive_run(args, resume=resume, registrations=registrations)\n    except RunDrivenError as exc:\n        _fail(str(exc), **exc.context)\n        return 0\n",
   "tests": [
    "tests/unit/orchestrator/test_a_run_has_one_driver_and_a_second_is_refused_before_it_stops_anything.py"
   ],
@@ -330,6 +330,78 @@
   "file": "src/physgate/orchestrator/stop_signals.py",
   "old": "        deadline = time.monotonic() + DRIVER_WAIT_S\n",
   "new": "        os.set_inheritable(fd, True)\n        deadline = time.monotonic() + DRIVER_WAIT_S\n",
+  "tests": [
+   "tests/unit/orchestrator/test_a_run_has_one_driver_and_a_second_is_refused_before_it_stops_anything.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/credential_stop_child.py",
+   "tests/unit/orchestrator/left_session.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/one_driver_child.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": []
+ },
+ {
+  "name": "decompose_takes_no_hold_at_its_door",
+  "file": "src/physgate/orchestrator/cli.py",
+  "old": "        with driving_alone(args.run_dir.resolve(), swept), on_stop_signals():\n",
+  "new": "        with on_stop_signals():\n",
+  "tests": [
+   "tests/unit/orchestrator/test_a_run_has_one_driver_and_a_second_is_refused_before_it_stops_anything.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/credential_stop_child.py",
+   "tests/unit/orchestrator/left_session.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/one_driver_child.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": []
+ },
+ {
+  "name": "a_decompose_refused_at_its_door_exits_as_one_that_went_on",
+  "file": "src/physgate/orchestrator/cli.py",
+  "old": "            return _decompose_run(args, registrations=registrations)\n    except RunDrivenError as exc:\n        return _fail(str(exc), **exc.context)\n",
+  "new": "            return _decompose_run(args, registrations=registrations)\n    except RunDrivenError as exc:\n        _fail(str(exc), **exc.context)\n        return 0\n",
+  "tests": [
+   "tests/unit/orchestrator/test_a_run_has_one_driver_and_a_second_is_refused_before_it_stops_anything.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/credential_stop_child.py",
+   "tests/unit/orchestrator/left_session.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/one_driver_child.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": []
+ },
+ {
+  "name": "a_shared_hold_inside_one_held_alone_is_asked_of_the_kernel",
+  "file": "src/physgate/orchestrator/stop_signals.py",
+  "old": "            if _identity(fd) not in _alone:\n                fcntl.flock(fd, fcntl.LOCK_SH)\n",
+  "new": "            if True:\n                fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)\n",
+  "tests": [
+   "tests/unit/orchestrator/test_a_run_has_one_driver_and_a_second_is_refused_before_it_stops_anything.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/credential_stop_child.py",
+   "tests/unit/orchestrator/left_session.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/one_driver_child.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "paths": []
+ },
+ {
+  "name": "a_hold_given_back_is_still_counted_as_held",
+  "file": "src/physgate/orchestrator/stop_signals.py",
+  "old": "        if alone is not None:\n            _alone.discard(alone)\n",
+  "new": "",
   "tests": [
    "tests/unit/orchestrator/test_a_run_has_one_driver_and_a_second_is_refused_before_it_stops_anything.py"
   ],

@@ -308,6 +308,106 @@ def test_a_refused_driver_removes_no_credential_file_of_the_driven_run(
     assert let_in == [run_dir]
 
 
+# --- a decompose is a driver too ---------------------------------------------------------------
+
+
+@pytest.fixture
+def decomposes(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """The decompose behind its door does nothing; each directory one was let into is listed."""
+    runs: list[Path] = []
+
+    def decompose(args: argparse.Namespace, **_kwargs: object) -> int:
+        runs.append(args.run_dir)
+        return 0
+
+    monkeypatch.setattr(cli, "_decompose_run", decompose)
+    return runs
+
+
+def _decompose(base: Path, run_dir: Path) -> int:
+    argv = ["decompose", str(base / "brief.md"), "--seed", "1", "--run-id", "r"]
+    argv += ["--params", str(base / "p.json"), "--target", str(base / "t")]
+    return main([*argv, "--run-dir", str(run_dir)], Registrations())
+
+
+@pytest.mark.parametrize("held", ["driving_alone", "driving"], ids=["driven", "decomposing"])
+def test_a_decompose_of_a_run_being_driven_or_decomposed_is_refused_before_it_stops_anything(
+    base: Path,
+    held: str,
+    decomposes: list[Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(credentials, "_held", {})
+    run_dir = base / "run"
+    config = run_dir / "sessions" / str(uuid.uuid4()) / "config"
+    config.mkdir(parents=True)
+    with getattr(stop_signals, held)(run_dir):
+        # Written by the command that holds the directory, for a session it has yet to start.
+        write_login(config, DUMMY, place="role_session")
+        before = _tree(run_dir)
+        assert _decompose(base, run_dir) == 2
+        # The stop of the plan's review a killed decompose left lies behind the door.
+        assert decomposes == [], "a decompose was let in beside the command that holds the run"
+        assert _tree(run_dir) == before
+    said = _refused(capsys)
+    assert REFUSAL in said["error"], said
+    assert said.get("run_dir") == str(run_dir)
+    # Nothing holds it now: the next decompose is let in, and sweeps first, as it always did.
+    assert _decompose(base, run_dir) == 0
+    assert decomposes == [run_dir]
+    assert not (config / LOGIN_FILE).exists()
+
+
+def test_a_decompose_let_into_a_directory_holds_it_alone_and_its_own_shared_hold_asks_no_more(
+    base: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(stop_signals, "_said_unlocked", False, raising=False)
+    run_dir = base / "run"
+    run_dir.mkdir()
+    seen: list[str] = []
+
+    def probe() -> str:
+        fd = os.open(run_dir, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return "alone"
+        else:
+            return "shared or free"
+        finally:
+            os.close(fd)
+
+    def decompose(*_args: object, **_kwargs: object) -> int:
+        seen.append(probe())
+        # What the command holds around its calls and its plan's review.
+        with stop_signals.driving(run_dir):
+            seen.append(probe())
+        seen.append(probe())
+        return 0
+
+    monkeypatch.setattr(cli, "_decompose_run", decompose)
+    assert _decompose(base, run_dir) == 0
+    assert seen == ["alone", "alone", "alone"]
+    assert "lock" not in capfd.readouterr().err, "the hold inside was asked of the kernel again"
+    # Given back at the command's end, and no longer counted as held: a shared hold is real again.
+    with stop_signals.driving(run_dir):
+        fd = os.open(run_dir, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        finally:
+            os.close(fd)
+
+
+def test_a_decompose_into_a_directory_not_yet_made_is_let_in(
+    base: Path, decomposes: list[Path]
+) -> None:
+    assert _decompose(base, base / "run") == 0
+    assert decomposes == [base / "run"]
+
+
 # --- a driver that died ------------------------------------------------------------------------
 
 

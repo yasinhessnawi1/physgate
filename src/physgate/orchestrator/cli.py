@@ -143,7 +143,6 @@ from physgate.orchestrator.stop_signals import (
     driving,
     driving_alone,
     on_stop_signals,
-    remove_left_credentials,
 )
 from physgate.orchestrator.tool_environment import (
     forbidden_places,
@@ -824,16 +823,20 @@ def _plan_reviewer(
 
 
 def _decompose(args: argparse.Namespace, *, registrations: Registrations | None = None) -> int:
-    # A decomposition killed outright left its calls' and its review's credential files: those no
-    # process runs as any more are removed first, before anything else, a refusal included, as
-    # ``run`` does, unless another command drives the directory.
+    # A directory another command is driving or decomposing is refused first, by name, before
+    # anything of it is removed or stopped: the plan's review this command would stop as what a
+    # killed decompose left is, there, a live decompose's own. Then, a decomposition killed
+    # outright having left its calls' and its review's credential files: those no process runs
+    # as any more are removed, before anything else, any other refusal included, as ``run`` does.
+    # A directory not yet made holds nothing to stop or remove, and is locked once it is made.
     review_root = getattr(args, "review_root", None)
-    remove_left_credentials(
-        args.run_dir.resolve(), None if review_root is None else review_root_path(review_root)
-    )
-    # Its call and its plan's review put a credential on disk too: a stop signal removes it.
-    with on_stop_signals():
-        return _decompose_run(args, registrations=registrations)
+    swept = None if review_root is None else review_root_path(review_root)
+    try:
+        # Its call and its plan's review put a credential on disk too: a stop signal removes it.
+        with driving_alone(args.run_dir.resolve(), swept), on_stop_signals():
+            return _decompose_run(args, registrations=registrations)
+    except RunDrivenError as exc:
+        return _fail(str(exc), **exc.context)
 
 
 def _decompose_run(args: argparse.Namespace, *, registrations: Registrations | None) -> int:
@@ -901,7 +904,8 @@ def _decompose_run(args: argparse.Namespace, *, registrations: Registrations | N
             run_dir, params=args.params, target=args.target, brief=args.brief, review_root=named
         )
         # Held while the calls and the review run: no other command's sweep takes a planner that
-        # runs for one a kill left, nor removes a login file written before its call starts.
+        # runs for one a kill left, nor removes a login file written before its call starts. A
+        # directory that was there when the command began is held alone already.
         with driving(run_dir):
             reviewing = _plan_reviewer(args, config, credential, registrations)
             # The root the reviewer runs under, as every reader takes it: recorded before the

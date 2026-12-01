@@ -2688,7 +2688,8 @@ def _decide(dir_fd: int, run_dir: Path, record: QueueResolution, shown: ShownIte
 def _undriven(run_dir: Path, so: str) -> Iterator[None]:
     """Inside, no command drives the run: its directory's lock is held here, exclusively.
 
-    A driving command holds the lock shared for as long as it drives, and holds the run's write
+    A driving command holds the lock for as long as it drives (``run`` and ``resume`` alone, a
+    ``decompose`` alone or shared), and holds the run's write
     account open at the size it made it: a line another process appended there would refuse the
     driver's own next write. So the lock is asked for without waiting, on a descriptor of this
     call's own, and given back at the end. A directory that cannot be opened, or a filesystem
