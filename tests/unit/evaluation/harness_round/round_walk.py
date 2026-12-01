@@ -1205,18 +1205,25 @@ def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
     if roll < 0.76:
         return "root_back", {}
     if roll < 0.96:
-        how: dict[str, Any] = {
-            "out": f"once-{len(walk.rounds)}",
-            "of": rng.choice(names),
-            "plan": a_plan(rng),
-        }
+        # Mostly of a round that stands stopped for a cause a once more is given for: a once
+        # more of any other is refused at its link, and never comes as far as its door.
+        given = [
+            name
+            for name in names
+            if any(
+                x.get("kind") == "stopped" and x.get("because") in ("error", "pair", "pins")
+                for x in walk._ledger(name)
+            )
+        ]
+        of = rng.choice(given) if given and rng.random() < 0.7 else rng.choice(names)
+        how: dict[str, Any] = {"out": f"once-{len(walk.rounds)}", "of": of, "plan": a_plan(rng)}
         if len(walk.runs.trials) > 1:
             how["entry"] = rng.randrange(len(walk.runs.trials))
         if rng.random() < 0.5:
             # Half the time a person first does what the earlier round's refusal asks
             # before its once more: its trials are taken out of the work root.
             how["taken_out"] = True
-        if rng.random() < 0.25:
+        if rng.random() < 0.4:
             # Killed once the round is made on the link's proof, before its session's line.
             return "once_more", {**how, "kill_kind": "started", "after": False}
         return "once_more", {**how, **a_fault(rng)}
