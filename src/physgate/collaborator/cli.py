@@ -17,6 +17,11 @@ Any other line that begins with ``/`` is refused and sent nowhere, so a mistyped
 never a message. A confirmation and a start are read from the person's own input and from
 nowhere else: the model can ask for a start, and only the person's line makes one.
 
+**What the person is shown.** Every line of text the model wrote (a question, a draft, a
+proposed brief) begins with a mark no line of this command's own begins with
+(:data:`FROM_THE_MODEL`). A proposal's sha256 and the words to confirm it are this command's
+lines, so text of the model's that imitates them is still marked as the model's.
+
 **What is written.** Only the interview's own folder, which must be absent or empty, be named
 as an interview's id is (letters, digits, ``_`` and ``-``), and lie neither in nor beside a
 run's folder nor in a tier store or a held-out root (the rule a set of concept alternatives is
@@ -137,6 +142,9 @@ MAX_OPERATOR = 64
 #: The most calls one interview makes.
 MAX_CALLS = 200
 
+#: How every line of text the model wrote begins when it is shown. No line of the command's own
+#: begins so.
+FROM_THE_MODEL = "  model | "
 CONFIRM, START, END = "/confirm", "/start", "/end"
 #: What a person does after an interview stopped on a canary.
 CANARY_SEEN = (
@@ -450,6 +458,17 @@ class Interview:
             "deterministic", action, outcome, reason=reason[:MAX_REASON], arguments=arguments
         )
 
+    def _from_the_model(self, text: str) -> None:
+        """Show text the model wrote, every line of it marked as the model's.
+
+        The model's text may hold line breaks, and a line of it may be written to look like one
+        of this command's own (a proposal's digest, the words to confirm it). So each of its
+        lines begins with :data:`FROM_THE_MODEL`, and no line of this command's ever does: what
+        the person confirms by is always a line the model could not have written.
+        """
+        for line in text.split("\n"):
+            self.say(FROM_THE_MODEL + line)
+
     def _stop_on_canary(self, seen: str, where: str) -> None:
         self._by_the_harness("stop_on_canary", "carried_out", canary=seen, where=where)
         print(
@@ -635,7 +654,7 @@ class Interview:
             return
         if isinstance(action, Ask):
             recorded("ask", "accepted", arguments={"question": action.question})
-            self.say(action.question)
+            self._from_the_model(action.question)
         elif isinstance(action, Draft):
             why = check_quotes(self.record, action.quotes)
             if why is not None:
@@ -648,7 +667,8 @@ class Interview:
                 arguments={"section": action.section, "text": action.text},
                 quotes=action.quotes,
             )
-            self.say(f"[draft of {action.section}]\n{action.text}")
+            self.say(f"[draft of {action.section}]")
+            self._from_the_model(action.text)
         elif isinstance(action, ProposeBrief):
             self._proposed(action, recorded)
         elif isinstance(action, RequestStart):
@@ -698,7 +718,8 @@ class Interview:
             brief_sha256=digest,
             path=f"{PROPOSALS_DIR}/{digest}.md",
         )
-        self.say(f"[proposed brief]\n{action.markdown}")
+        self.say("[proposed brief]")
+        self._from_the_model(action.markdown)
         self.say(f"[proposal] {path} sha256 {digest}")
         self.say(f"to confirm exactly these bytes: {CONFIRM} {digest}")
 

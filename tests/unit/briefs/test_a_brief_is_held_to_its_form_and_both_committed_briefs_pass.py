@@ -9,15 +9,16 @@ passes. The two briefs the repository commits pass as they are.
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from physgate.briefs import check
 from physgate.briefs.check import (
     MAX_BRIEF_BYTES,
     MAX_CRITERIA,
+    MAX_LINE,
     STATED_FORM,
     brief_problems,
     criteria,
@@ -25,6 +26,7 @@ from physgate.briefs.check import (
     pint_reads,
     refused_character,
 )
+from physgate.gate import units
 from physgate.reviewers.contract import criterion_words, issued_criteria
 
 BRIEFS = Path(__file__).resolve().parents[3] / "briefs"
@@ -193,16 +195,51 @@ def test_a_brief_longer_than_the_bound_is_refused_before_it_is_read_further() ->
     assert f"more than {MAX_CRITERIA} criteria" in _one_problem(many)
 
 
-def test_a_unit_that_is_arithmetic_is_never_handed_to_the_registry() -> None:
-    started = time.process_time()
+def test_a_unit_that_is_arithmetic_is_never_handed_to_the_registry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    handed: list[str] = []
+    real = units.UREG
+
+    class Registry:
+        """The real registry, which says what it was handed."""
+
+        def Unit(self, unit: str) -> object:  # noqa: N802 - the registry's own name
+            handed.append(unit)
+            return real.Unit(unit)
+
+    monkeypatch.setattr(check, "UREG", Registry())
 
     assert not pint_reads("10**10**10*m")
-    assert not pint_reads("km⁹⁹⁹⁹⁹⁹⁹⁹")
+    assert not pint_reads("km\u2079\u2079\u2079\u2079\u2079\u2079\u2079\u2079")
     assert "criterion 1 sets a figure" in _one_problem(
         GOOD.replace("0.5 A from its 5 V supply", "0.5 m**99**99 from its supply")
     )
-    # Counted in this process's own time, not the clock's: the registry never saw them.
-    assert time.process_time() - started < 2.0
+    # The spelling guard refused each before the registry was asked: it was handed none of them.
+    assert not [unit for unit in handed if "10" in unit or "99" in unit or "\u2079" in unit]
+    # And it was asked at all, so the row saw the path it guards.
+    assert pint_reads("mm") and handed[-1] == "mm"
+
+
+def test_a_line_long_enough_to_make_a_pattern_slow_is_refused_before_any_pattern_reads_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read: list[int] = []
+
+    def headings(lines: list[str]) -> list[str]:
+        read.append(len(lines))
+        return []
+
+    monkeypatch.setattr(check, "_heading_problems", headings)
+    slow = "# x" + " " * (MAX_LINE + 1) + "y\n" + GOOD.split("\n", 1)[1]
+
+    assert brief_problems(slow) == (f"a line of the brief is longer than {MAX_LINE} characters",)
+    assert read == []
+    # The longest line of a committed brief is well inside the bound.
+    longest = max(
+        len(line) for name in COMMITTED for line in (BRIEFS / name).read_text().split("\n")
+    )
+    assert longest * 2 < MAX_LINE
 
 
 @pytest.mark.parametrize(

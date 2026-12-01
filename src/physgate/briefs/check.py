@@ -4,8 +4,9 @@ A brief becomes the decomposition's prompt and is shown to every reviewer, so on
 model's help is held to a form before a person is asked to confirm it. Nothing here judges
 whether a brief is a good one: the checks are the ones a program can make.
 
-- **Its characters.** At most :data:`MAX_BRIEF_BYTES` of UTF-8; no control character but the
-  line break, and no character that shows nothing or changes the direction text is read in
+- **Its characters.** At most :data:`MAX_BRIEF_BYTES` of UTF-8, no line longer than
+  :data:`MAX_LINE`; no control character but the line break, and no character that shows
+  nothing or changes the direction text is read in
   (:func:`refused_character`): what a person confirms is what they saw.
 - **Its headings.** The first line is its title (``# ...``); then ``## Context`` with words
   beneath it; then ``## Acceptance criteria``; and no other heading, so nothing a reader of the
@@ -50,6 +51,11 @@ from physgate.unit_spelling import UnitSpellingError, require_bounded_spelling
 
 #: The most a brief may hold, in bytes of UTF-8: several times the longest committed brief.
 MAX_BRIEF_BYTES = 65_536
+#: The longest line a brief may hold, in characters: several times the longest of a committed
+#: brief. The patterns a brief's lines are read with, here and by the reviewers' contract, cost
+#: the square of a line's length on a line written to make them, so a line is bounded before any
+#: pattern reads it.
+MAX_LINE = 4_000
 #: The most criteria a brief may number.
 MAX_CRITERIA = 200
 
@@ -283,6 +289,8 @@ def brief_problems(markdown: str) -> tuple[str, ...]:
     if refused is not None:
         return (f"the brief's {refused}",)
     lines = markdown.split("\n")
+    if any(len(line) > MAX_LINE for line in lines):
+        return (f"a line of the brief is longer than {MAX_LINE} characters",)
     headings = _heading_problems(lines)
     if headings:
         return tuple(headings)

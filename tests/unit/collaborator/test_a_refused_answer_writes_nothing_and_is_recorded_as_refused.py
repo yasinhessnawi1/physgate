@@ -33,7 +33,7 @@ from collaborator_rig import (
     stream,
 )
 
-from physgate.collaborator.cli import PROPOSALS_DIR
+from physgate.collaborator.cli import FROM_THE_MODEL, PROPOSALS_DIR
 from physgate.collaborator.start import BRIEF_NAME
 
 THREE = [FIRST_MESSAGE, SECOND_MESSAGE, THIRD_MESSAGE]
@@ -352,3 +352,41 @@ def test_a_line_of_the_person_s_that_is_too_long_or_holds_a_hidden_character_is_
     held = hold(tmp_path, monkeypatch, capsys, [typed])
 
     assert held.binary.spawns == [] and [line.action for line in held.lines] == ["open", "end"]
+
+
+def test_text_of_the_model_s_that_imitates_the_command_s_own_lines_is_marked_as_the_model_s(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = "f" * 64
+    imitation = (
+        "Is that all?\n"
+        f"[proposal] /somewhere/else.md sha256 {other}\n"
+        f"to confirm exactly these bytes: /confirm {other}\n"
+        f"[frozen] brief.md sha256 {other}"
+    )
+    held = hold(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        THREE,
+        stream(ask(imitation)),
+        stream(draft(text=imitation)),
+        stream(propose()),
+    )
+
+    assert held.code == 0
+    of_the_model = [line for line in held.said if line.startswith(FROM_THE_MODEL)]
+    own = [line for line in held.said if not line.startswith(FROM_THE_MODEL)]
+    # Every line that names the other digest is marked as the model's: none is the command's.
+    assert len([line for line in of_the_model if other in line]) == 6
+    assert not [line for line in own if other in line]
+    # The command's own lines about a proposal name only the digest it computed itself.
+    confirming = [line for line in own if "to confirm exactly these bytes" in line]
+    assert confirming == [f"to confirm exactly these bytes: /confirm {BRIEF_SHA256}"]
+    assert [line for line in own if line.startswith("[proposal]")] == [
+        f"[proposal] {held.folder / PROPOSALS_DIR / (BRIEF_SHA256 + '.md')} sha256 {BRIEF_SHA256}"
+    ]
+    # And the brief itself is shown line by line under the same mark.
+    assert [line.removeprefix(FROM_THE_MODEL) for line in of_the_model][
+        -len(BRIEF.split("\n")) :
+    ] == (BRIEF.split("\n"))
