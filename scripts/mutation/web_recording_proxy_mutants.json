@@ -10,11 +10,13 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -24,11 +26,13 @@
   "new": "LISTEN_ADDRESS = \"0.0.0.0\"",
   "tests": [
    "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -38,11 +42,13 @@
   "new": "return session if expected is not None else None",
   "tests": [
    "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -52,11 +58,13 @@
   "new": "            pass\n",
   "tests": [
    "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -66,11 +74,13 @@
   "new": "            pass\n",
   "tests": [
    "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -80,11 +90,13 @@
   "new": "        if not shown:\n",
   "tests": [
    "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -94,11 +106,13 @@
   "new": "        token = secrets.token_urlsafe(8)\n",
   "tests": [
    "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -108,11 +122,13 @@
   "new": "    token: str\n",
   "tests": [
    "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -122,11 +138,13 @@
   "new": "        if False:\n",
   "tests": [
    "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -136,11 +154,13 @@
   "new": "            if False:\n",
   "tests": [
    "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -150,11 +170,13 @@
   "new": "        verdict = self._policy.judge_authority(target)\n        if False:\n            raise _StopError(Reason.BLOCKED, verdict=verdict)\n",
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -164,11 +186,13 @@
   "new": "        if False:\n",
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -178,11 +202,13 @@
   "new": "        if False:\n",
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -192,11 +218,13 @@
   "new": "        if False:\n",
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -206,11 +234,13 @@
   "new": "        if not named:\n",
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -220,11 +250,13 @@
   "new": "        if False:\n",
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -234,11 +266,13 @@
   "new": "        if False:\n",
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -248,11 +282,13 @@
   "new": "        if False:\n",
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -262,11 +298,13 @@
   "new": "        if False:\n            raise _StopError(Reason.SHAPE, detail=\"bytes followed the request\")\n",
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -276,11 +314,13 @@
   "new": "        verdict = self._policy.judge_url(known[\"asked\"])\n        if False:\n            raise _StopError(Reason.BLOCKED, verdict=verdict)\n",
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -290,11 +330,13 @@
   "new": "    if False:\n",
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -304,11 +346,13 @@
   "new": "_FORWARDED_HEADERS = (\"user-agent\", \"accept\", \"accept-language\", \"cookie\")",
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -319,11 +363,13 @@
   "tests": [
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -333,11 +379,13 @@
   "new": "            if False:\n",
   "tests": [
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -347,11 +395,13 @@
   "new": "        for address in found[:1]:\n            kind = classify_address(address)\n",
   "tests": [
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -361,11 +411,13 @@
   "new": "            if False:\n",
   "tests": [
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -375,11 +427,13 @@
   "new": "        if not found:\n",
   "tests": [
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -389,11 +443,13 @@
   "new": "        if len(found) > MAX_ADDRESSES:\n",
   "tests": [
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -403,11 +459,13 @@
   "new": "        if False:\n",
   "tests": [
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -417,11 +475,13 @@
   "new": "        self._upstream = ssl._create_unverified_context()\n",
   "tests": [
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -431,11 +491,13 @@
   "new": "            if plain != name:\n",
   "tests": [
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -445,11 +507,13 @@
   "new": "            if not name.endswith(FIXTURE_SUFFIX):\n",
   "tests": [
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -459,11 +523,13 @@
   "new": "            except ValueError:\n                continue\n",
   "tests": [
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -473,11 +539,13 @@
   "new": "            if False:\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -487,11 +555,13 @@
   "new": "            if False:\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -501,11 +571,13 @@
   "new": "        return status, headers, reader.to_the_end(1 << 62)\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -515,11 +587,13 @@
   "new": "        if False:\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -529,11 +603,13 @@
   "new": "            if [value.lower() for value in framings] != [\"chunked\"]:\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -543,11 +619,13 @@
   "new": "            if _LENGTH.fullmatch(lengths[0]) is None:\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -557,11 +635,13 @@
   "new": "        if False:\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -571,11 +651,13 @@
   "new": "                break\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -585,25 +667,29 @@
   "new": "                    pass\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
   "name": "a_failed_record_does_not_stop_the_proxy",
   "file": "src/physgate/web/proxy.py",
-  "old": "                self._broken = True\n                raise\n",
-  "new": "                raise\n",
+  "old": "                    self._write_own(own)\n            except Exception:\n                self._broken = True\n                raise\n",
+  "new": "                    self._write_own(own)\n            except Exception:\n                raise\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -613,11 +699,13 @@
   "new": "            if False:\n                return\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -627,11 +715,13 @@
   "new": "        rule = None\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -641,11 +731,13 @@
   "new": "_RELAYED_HEADERS = (\n    \"set-cookie\",\n    \"content-type\",\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -655,11 +747,13 @@
   "new": "        known[\"url\"] = known[\"asked\"]\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -669,11 +763,13 @@
   "new": "            if not isinstance(line, dict):\n",
   "tests": [
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -683,11 +779,13 @@
   "new": "        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644))\n",
   "tests": [
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -697,11 +795,13 @@
   "new": "            records.mkdir(mode=0o755)\n",
   "tests": [
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -711,11 +811,13 @@
   "new": "        directory.mkdir(mode=0o755)\n",
   "tests": [
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -725,11 +827,13 @@
   "new": "            records.mkdir(mode=0o700, exist_ok=True)\n",
   "tests": [
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -739,11 +843,13 @@
   "new": "        if False:\n",
   "tests": [
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -753,11 +859,13 @@
   "new": "basicConstraints=critical,CA:TRUE\\n",
   "tests": [
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -767,11 +875,13 @@
   "new": "CA:TRUE",
   "tests": [
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -781,11 +891,13 @@
   "new": "                env=None,\n",
   "tests": [
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -795,11 +907,13 @@
   "new": "            held = next(iter(self._contexts.values()), None)\n",
   "tests": [
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -809,11 +923,13 @@
   "new": "        if False:\n",
   "tests": [
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
@@ -827,22 +943,26 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
  {
   "name": "a_session_s_lines_are_numbered_once",
   "file": "src/physgate/web/proxy.py",
-  "old": "                    record.seq += 1\n",
-  "new": "                    pass\n",
+  "old": "        record.seq += 1\n",
+  "new": "        pass\n",
   "tests": [
    "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
    "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -857,7 +977,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -872,7 +994,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -887,7 +1011,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -902,7 +1028,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -917,7 +1045,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -932,7 +1062,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -947,7 +1079,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -962,7 +1096,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -977,7 +1113,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -992,7 +1130,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -1007,7 +1147,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -1022,7 +1164,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -1037,7 +1181,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -1052,7 +1198,9 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -1067,7 +1215,77 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
+  ]
+ },
+ {
+  "name": "a_tunnel_reaches_its_host_before_its_first_request_is_judged",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        state = _Tunnel(host=host, asked=known[\"asked\"])\n",
+  "new": "        state = _Tunnel(host=host, asked=known[\"asked\"], upstream=self._open_upstream(host, known))\n",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
+  ]
+ },
+ {
+  "name": "a_tunnel_s_line_is_written_only_when_it_ends",
+  "file": "src/physgate/web/proxy.py",
+  "old": "                    if tunnel is not None and not tunnel.announced:\n",
+  "new": "                    if False:\n",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
+  ]
+ },
+ {
+  "name": "a_tunnel_that_reached_nothing_leaves_no_line",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            with contextlib.suppress(Exception):\n                self._announce(session, state)\n",
+  "new": "            pass\n",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
+  ]
+ },
+ {
+  "name": "a_tunnel_that_reached_nothing_is_written_as_sent",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        \"outcome\": \"failed\" if reached is None else \"sent\",\n",
+  "new": "        \"outcome\": \"sent\",\n",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
+  ],
+  "paths": [
    "tests/unit/web/web_proxy_rig.py"
   ]
  },
@@ -1082,11 +1300,13 @@
    "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
    "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
    "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
-   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py",
-   "tests/unit/web/web_proxy_rig.py"
+   "tests/unit/web/test_each_session_s_record_is_in_the_one_form_the_research_audit_reads.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
+  ],
+  "paths": [
+   "tests/unit/web/web_proxy_rig.py"
   ]
  }
 ]

@@ -192,9 +192,12 @@ class _Listening(ThreadingHTTPServer):
         self.context = context
         self.lock = threading.Lock()
         self.seen: list[dict[str, Any]] = []
+        self.connections = 0
 
     def get_request(self) -> tuple[socket.socket, Any]:
         plain, peer = self.socket.accept()
+        with self.lock:
+            self.connections += 1
         plain.settimeout(10)
         try:
             return self.context.wrap_socket(plain, server_side=True), peer
@@ -219,9 +222,16 @@ class Web:
         with self.server.lock:
             return list(self.server.seen)
 
+    @property
+    def connections(self) -> int:
+        """How many connections the stand-in accepted, whatever was sent on them."""
+        with self.server.lock:
+            return self.server.connections
+
     def forget(self) -> None:
         with self.server.lock:
             self.server.seen.clear()
+            self.server.connections = 0
 
     def fixtures(self, *names: str) -> dict[str, Fixture]:
         return {name: Fixture(port=self.port, ca_file=self.ca_file) for name in names or (HOST,)}

@@ -176,7 +176,8 @@ def test_every_line_of_a_mixed_session_is_in_the_form(
         ("request", "sent"),
         ("request", "sent"),
         ("request", "refused"),
-        ("connect", "sent"),
+        # a tunnel whose only request was refused reached no host
+        ("connect", "failed"),
         ("request", "failed"),
         ("connect", "sent"),
         ("request", "failed"),
@@ -192,7 +193,8 @@ def test_a_sent_tunnel_and_request_name_what_was_reached_and_kept(
         "v": 1,
         "seq": 0,
         "session": SESSION,
-        "at": 1.5,
+        # written with the tunnel's first request, once that request reached the host
+        "at": 2.5,
         "kind": "connect",
         "method": "CONNECT",
         "target": f"{HOST}:443",
@@ -376,7 +378,8 @@ def test_once_a_session_s_line_cannot_be_written_nothing_is_relayed_any_more(
     assert answer.status == 502
     assert PAGE[:64] not in answer.body
     assert _refused_tunnel(proxy, grant, f"{HOST}:443") == 502
-    assert [line["outcome"] for line in session_lines(proxy)] == ["sent"]
+    # the tunnel's own line goes with its first request's, so neither could be written
+    assert session_lines(proxy) == []
     assert len(web.seen) == 1
 
 

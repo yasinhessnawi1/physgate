@@ -71,7 +71,9 @@ def test_a_fetched_page_is_kept_under_its_digest_and_its_record_says_everything(
     opened, line = lines(proxy)
     assert opened == {
         **dict.fromkeys(("reason", "rule", "entry", "source", "detail"), ""),
-        **dict.fromkeys(("location", "location_rule", "sha256", "refused_address"), ""),
+        **dict.fromkeys(
+            ("location", "location_rule", "sha256", "refused_address", "connected"), ""
+        ),
         "form": 1,
         "seq": 1,
         "time": 1.5,
@@ -81,9 +83,9 @@ def test_a_fetched_page_is_kept_under_its_digest_and_its_record_says_everything(
         "method": "CONNECT",
         "asked": f"{HOST}:443",
         "url": HOST,
-        "fixture": True,
-        "addresses": ["127.0.0.1"],
-        "connected": "127.0.0.1",
+        # nothing is asked of the outside when a tunnel opens
+        "fixture": False,
+        "addresses": [],
         "status": None,
         "headers": [],
         "size": None,

@@ -9,13 +9,13 @@ the harness's own process, outside every session, and holds four things:
   learns nothing but that it was refused.
 * **What may be reached.** Only a tunnel to a host name on port 443, and only ``GET`` requests
   without a body inside it. The tunnel's host is judged on the one reading and the block lists
-  of :mod:`.blocklist` before anything is asked of the outside; the run's own model endpoints
-  are refused like any blocked host. Only then is the name resolved, once for the tunnel; every
-  address it resolved to is judged, the connection goes to a judged address itself (never to
-  the name again), the address actually reached is checked, and the host's certificate is
-  verified, all before the session is told the tunnel is open. Every request inside the tunnel
-  is judged as a whole URL before it is sent, and goes to that same judged address: no name is
-  resolved twice in one tunnel. A redirect is relayed, never followed.
+  of :mod:`.blocklist`; the run's own model endpoints are refused like any blocked host.
+  Nothing is asked of the outside when a tunnel opens. Only once the tunnel's first request has
+  been read and its whole URL judged is the name resolved, once for the tunnel; every address
+  it resolved to is judged, the connection goes to a judged address itself (never to the name
+  again), the address actually reached is checked, and the host's certificate is verified.
+  Every later request is judged as a whole URL before it is sent, and goes to that same judged
+  address: no name is resolved twice in one tunnel. A redirect is relayed, never followed.
 * **What is kept.** Two records, both on disk before the first byte of a response reaches the
   session. The proxy's own journal holds one line for every caller refused, every tunnel and
   every request, with everything the proxy knew (the reason in its own words, every address,
@@ -568,6 +568,21 @@ class _Upstream:
                 held.close()
 
 
+@dataclass(slots=True)
+class _Tunnel:
+    """One tunnel a session opened: its host as asked, and the far side once a request reached it.
+
+    ``announced`` says whether the tunnel's own line is in the session's record yet; ``why``
+    is what the line says when no request of the tunnel reached the host.
+    """
+
+    host: str
+    asked: str
+    upstream: _Upstream | None = None
+    announced: bool = False
+    why: str = "no request of the tunnel reached the host"
+
+
 class _Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
     allow_reuse_address = False
@@ -850,10 +865,14 @@ class RecordingProxy:
 
     # -- the records ---------------------------------------------------------
 
-    def _record(self, *, to_session: bool = True, **known: Any) -> None:
+    def _record(
+        self, *, to_session: bool = True, tunnel: _Tunnel | None = None, **known: Any
+    ) -> None:
         """One journal line, and the session's own line, both on disk before this returns.
 
-        A line that cannot be written stops the proxy relaying anything more.
+        The first line a tunnel's request leaves in the session's record is preceded by the
+        tunnel's own line, so the session's record names each tunnel before its requests. A line
+        that cannot be written stops the proxy relaying anything more.
         """
         line: dict[str, Any] = {
             "form": RECORD_FORM,
@@ -896,11 +915,30 @@ class RecordingProxy:
                 _write_all(self._record_fd, text.encode("ascii"))
                 own = _session_line(line) if to_session else None
                 if own is not None:
-                    record = self._session_records[line["session"]]
-                    own["seq"] = record.seq
-                    text = json.dumps(own, ensure_ascii=True, separators=(",", ":")) + "\n"
-                    _write_all(record.descriptor, text.encode("ascii"))
-                    record.seq += 1
+                    if tunnel is not None and not tunnel.announced:
+                        self._write_own(_connect_line(line["session"], tunnel, line["time"]))
+                        tunnel.announced = True
+                    self._write_own(own)
+            except Exception:
+                self._broken = True
+                raise
+
+    def _write_own(self, own: dict[str, Any]) -> None:
+        """One line in its session's record, numbered there. The caller holds the lock."""
+        record = self._session_records[own["session"]]
+        own["seq"] = record.seq
+        text = json.dumps(own, ensure_ascii=True, separators=(",", ":")) + "\n"
+        _write_all(record.descriptor, text.encode("ascii"))
+        record.seq += 1
+
+    def _announce(self, session: str, tunnel: _Tunnel) -> None:
+        """A tunnel whose requests left no line in the session's record still leaves its own."""
+        with self._lock:
+            if tunnel.announced or self._closed:
+                return
+            try:
+                self._write_own(_connect_line(session, tunnel, float(self._clock())))
+                tunnel.announced = True
             except Exception:
                 self._broken = True
                 raise
@@ -961,7 +999,14 @@ class RecordingProxy:
         with contextlib.suppress(OSError):
             connection.sendall("\r\n".join(head).encode("ascii") + b"\r\n\r\n" + text)
 
-    def _stopped(self, stop: _StopError, *, to_session: bool = True, **known: Any) -> None:
+    def _stopped(
+        self,
+        stop: _StopError,
+        *,
+        to_session: bool = True,
+        tunnel: _Tunnel | None = None,
+        **known: Any,
+    ) -> None:
         """Record an exchange that ended without a relay."""
         verdict = stop.verdict or Verdict()
         fields: dict[str, Any] = {
@@ -976,7 +1021,7 @@ class RecordingProxy:
             fields["url"] = verdict.normalised
         fields.update(known)
         fields.update(stop.known)
-        self._record(to_session=to_session, **fields)
+        self._record(to_session=to_session, tunnel=tunnel, **fields)
 
     def _caller(self, head: _Head) -> str | None:
         """The open session whose token the caller shows, or ``None``."""
@@ -1023,28 +1068,32 @@ class RecordingProxy:
                 raise _StopError(
                     Reason.CERTIFICATE, detail="no certificate could be issued"
                 ) from error
-            upstream = self._open_upstream(host, known)
         except _StopError as stop:
             with contextlib.suppress(Exception):
                 self._stopped(stop, **known)
             self._answer(connection, stop.reason)
             return
-        with contextlib.closing(upstream):
+        state = _Tunnel(host=host, asked=known["asked"])
+        try:
             try:
-                self._record(**known, outcome="opened")
+                self._record(**known, outcome="opened", to_session=False)
                 connection.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
                 tunnel = context.wrap_socket(connection, server_side=True)
             except (OSError, ssl.SSLError):
-                ended = _StopError(
-                    Reason.HANDSHAKE, detail="the caller did not complete the handshake"
-                )
+                state.why = "handshake: the caller did not complete the handshake"
+                ended = _StopError(Reason.HANDSHAKE, detail="the caller did not complete it")
                 with contextlib.suppress(Exception):
                     self._stopped(ended, to_session=False, **known)
                 return
             with contextlib.closing(tunnel):
                 for _ in range(MAX_REQUESTS_PER_TUNNEL):
-                    if not self._serve_request(tunnel, session, upstream):
+                    if not self._serve_request(tunnel, session, state):
                         return
+        finally:
+            if state.upstream is not None:
+                state.upstream.close()
+            with contextlib.suppress(Exception):
+                self._announce(session, state)
 
     def _tunnel_host(self, head: _Head, reader: _Reader, known: dict[str, Any]) -> str:
         """The host a tunnel is asked for, once every check on the tunnel itself has passed."""
@@ -1070,10 +1119,16 @@ class RecordingProxy:
 
     # -- one request inside a tunnel ---------------------------------------------
 
-    def _serve_request(self, tunnel: ssl.SSLSocket, session: str, upstream: _Upstream) -> bool:
-        """Serve one request; whether the tunnel may carry another."""
+    def _serve_request(self, tunnel: ssl.SSLSocket, session: str, state: _Tunnel) -> bool:
+        """Serve one request; whether the tunnel may carry another.
+
+        Nothing is asked of the outside for the tunnel until its first request has been read and
+        its whole URL judged: only then is the name resolved, its addresses judged and one of
+        them connected to. Every later request is judged the same way before it is sent, to the
+        same address.
+        """
         known: dict[str, Any] = {"session": session, "kind": "request"}
-        host = upstream.host
+        host = state.host
         try:
             tunnel.settimeout(SOCKET_TIMEOUT_S)
             reader = _Reader(tunnel, time.monotonic() + EXCHANGE_DEADLINE_S)
@@ -1091,10 +1146,13 @@ class RecordingProxy:
                 still_open = session in self._sessions
             if not still_open:
                 raise _StopError(Reason.CALLER, detail="the session was closed")
-            status, headers, body = self._fetch(upstream, target, forwarded, known)
+            if state.upstream is None:
+                state.upstream = self._open_upstream(host, known)
+            status, headers, body = self._fetch(state.upstream, target, forwarded, known)
             digest = self._keep(session, body)
             location = "".join(value for name, value in headers if name.lower() == "location")
             self._record(
+                tunnel=state,
                 **known,
                 outcome="relayed",
                 location=location,
@@ -1104,13 +1162,13 @@ class RecordingProxy:
             )
         except _StopError as stop:
             with contextlib.suppress(Exception):
-                self._stopped(stop, **known)
+                self._stopped(stop, tunnel=state, **known)
             self._answer(tunnel, stop.reason)
             return False
         except Exception:
             ended = _StopError(Reason.INTERNAL, detail="the exchange failed inside the proxy")
             with contextlib.suppress(Exception):
-                self._stopped(ended, **known)
+                self._stopped(ended, tunnel=state, **known)
             self._answer(tunnel, ended.reason)
             return False
         return self._relay(tunnel, status, headers, body) and not closing
@@ -1388,6 +1446,36 @@ def _secure(plain: socket.socket, context: ssl.SSLContext, host: str) -> ssl.SSL
         ) from error
 
 
+def _connect_line(session: str, tunnel: _Tunnel, at: float) -> dict[str, Any]:
+    """A tunnel's own line in the session's record.
+
+    Sent, with the address its requests reached, once one of them reached the host; otherwise
+    failed, saying so. Never ``refused``: a tunnel the lists refuse is refused before it opens,
+    and that line comes from its stop.
+    """
+    reached = tunnel.upstream
+    return {
+        "v": SESSION_RECORD_VERSION,
+        "seq": 0,
+        "session": session,
+        "at": at,
+        "kind": "connect",
+        "method": "CONNECT",
+        "target": tunnel.asked,
+        "outcome": "failed" if reached is None else "sent",
+        "rule": None,
+        "entry": "",
+        "source": "",
+        "address": None if reached is None else reached.address,
+        "status": None,
+        "location": None,
+        "content_encoding": None,
+        "body_sha256": None,
+        "body_bytes": None,
+        "error": f"tunnel: {tunnel.why}" if reached is None else None,
+    }
+
+
 def _session_line(line: Mapping[str, Any]) -> dict[str, Any] | None:
     """The session's own line for one journal line, in the form the research audit reads.
 
@@ -1399,6 +1487,8 @@ def _session_line(line: Mapping[str, Any]) -> dict[str, Any] | None:
     """
     session, method, target = line["session"], line["method"], line["asked"]
     if not session or not method or not target or line["kind"] == "caller":
+        return None
+    if line["kind"] == "tunnel" and line["outcome"] == "opened":
         return None
     own: dict[str, Any] = {
         "v": SESSION_RECORD_VERSION,
