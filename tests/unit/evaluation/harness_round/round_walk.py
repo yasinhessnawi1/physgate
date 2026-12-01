@@ -1177,7 +1177,7 @@ def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
     if not walk.rounds:
         return "start", {"out": "raw", "plan": a_plan(rng), **a_fault(rng)}
     # A once more whose round is made and whose session has not started stands between the
-    # link's question and the door's: half the time the next step is there, at what the
+    # link's question and the door's: most of the time the next step is there, at what the
     # earlier round's ledger says, or at the round itself.
     waiting = [
         out
@@ -1186,9 +1186,9 @@ def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
         and walk._ledger(out)
         and not any(made.out == out for made in walk.sessions)
     ]
-    if waiting and rng.random() < 0.5:
+    if waiting and rng.random() < 0.8:
         out = rng.choice(waiting)
-        if rng.random() < 0.5:
+        if rng.random() < 0.6:
             of = walk.rounds[out]["rerun_of"]
             return "strip_proof", {"what": rng.choice(["read", "survey"]), "out": of}
         return "start", {"out": out, "plan": a_plan(rng)}
@@ -1219,9 +1219,9 @@ def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
         how: dict[str, Any] = {"out": f"once-{len(walk.rounds)}", "of": of, "plan": a_plan(rng)}
         if len(walk.runs.trials) > 1:
             how["entry"] = rng.randrange(len(walk.runs.trials))
-        if rng.random() < 0.5:
-            # Half the time a person first does what the earlier round's refusal asks
-            # before its once more: its trials are taken out of the work root.
+        if rng.random() < 0.8:
+            # Mostly, a person first does what the earlier round's refusal asks before its
+            # once more: its trials are taken out of the work root.
             how["taken_out"] = True
         if rng.random() < 0.4:
             # Killed once the round is made on the link's proof, before its session's line.
