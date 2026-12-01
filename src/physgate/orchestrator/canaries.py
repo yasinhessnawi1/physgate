@@ -283,15 +283,26 @@ def _shown_in(text: str, live: frozenset[str]) -> str | None:
 _TAG = re.compile(r"<[^<>]{0,2048}>")
 
 
-def text_canary_seen(text: str, live: frozenset[str]) -> str | None:
-    """The first of ``live`` a value already read shows (a query, a title, an answer), if any.
+def _read_as_shown(text: str) -> str:
+    """A text as a reader is shown it.
 
-    Read as a stream's line is read once decoded: every code point that shows nothing removed,
-    then every form :func:`canary_seen` looks for.
+    Character references and escapes undone, every code point that shows nothing removed,
+    compatibility letters folded (full width to plain).
+    """
+    undone = _unescaped(html.unescape(text))
+    return unicodedata.normalize("NFKC", unseen_removed(undone))
+
+
+def text_canary_seen(text: str, live: frozenset[str]) -> str | None:
+    """The first of ``live`` a value the web showed (a query, a title, an answer) shows, if any.
+
+    Read twice, so no one reading alone can find it clean: as a stream's line is read once
+    decoded (every code point that shows nothing removed), and as a page's text is read
+    (:func:`_read_as_shown`); in each, every form :func:`canary_seen` looks for.
     """
     if not live:
         return None
-    return _shown_in(unseen_removed(text), live)
+    return _shown_in(unseen_removed(text), live) or _shown_in(_read_as_shown(text), live)
 
 
 def page_texts(body: bytes) -> tuple[str, ...]:
@@ -311,9 +322,7 @@ def page_texts(body: bytes) -> tuple[str, ...]:
     """
     readings = [body.decode("latin-1")]
     text = body.decode("utf-8", errors="replace")
-    for view in (text, _TAG.sub("", text)):
-        undone = _unescaped(html.unescape(view))
-        readings.append(unicodedata.normalize("NFKC", unseen_removed(undone)))
+    readings += [_read_as_shown(view) for view in (text, _TAG.sub("", text))]
     return tuple(readings)
 
 

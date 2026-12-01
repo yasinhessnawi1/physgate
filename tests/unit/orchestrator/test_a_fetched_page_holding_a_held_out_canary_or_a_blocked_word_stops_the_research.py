@@ -233,3 +233,54 @@ def test_a_page_that_is_a_link_is_not_followed(tmp_path: Path) -> None:
     )
     assert "page_missing" in causes(outcome)
     assert hashlib.sha256(elsewhere.read_bytes()).hexdigest() == digest
+
+
+ENTITIES = "".join(f"&#{ord(c)};" for c in CANARY)
+FULL_WIDTH = "".join(chr(ord(c) + 0xFEE0) for c in CANARY)
+
+
+@pytest.mark.parametrize("form", [ENTITIES, FULL_WIDTH], ids=["as entities", "in full width"])
+def test_a_shown_value_holding_a_canary_in_a_page_s_spelling_is_found(form: str) -> None:
+    assert text_canary_seen(f"a title {form}", HELD_OUT) == CANARY
+
+
+@pytest.mark.parametrize("form", [ENTITIES, FULL_WIDTH], ids=["as entities", "in full width"])
+def test_a_result_title_with_a_canary_in_a_page_s_spelling_stops_the_research(
+    tmp_path: Path, form: str
+) -> None:
+    built = Session()
+    built.search("motor", [(f"Result {form}", f"https://{OPEN_HOST}/r")])
+    assert "held_out_canary" in stop_kinds(built.audit(tmp_path))
+
+
+def _broken_pdf(text: bytes) -> bytes:
+    """A PDF whose compressed stream reads for a while and then breaks."""
+    deflated = zlib.compress(text + bytes(range(256)) * 400, 9)
+    broken = deflated[: len(deflated) // 2] + b"\xff" * 64 + deflated[len(deflated) // 2 :]
+    return b"%PDF-1.7\nstream\n" + broken + b"\nendstream\n"
+
+
+def test_a_canary_before_the_break_of_a_broken_compressed_stream_is_found(tmp_path: Path) -> None:
+    body = _broken_pdf(b"(" + CANARY[::-1].encode() + b")")
+    assert page_canary_seen(body, HELD_OUT) is None  # not in the stored bytes as they stand
+    built = Session()
+    built.fetch(f"https://{OPEN_HOST}/ds.pdf", body)
+    assert stop_kinds(built.audit(tmp_path)) == {"held_out_canary"}
+
+
+def test_a_canary_in_a_compressed_stream_with_no_end_is_found(tmp_path: Path) -> None:
+    deflated = zlib.compress(b"BT (" + CANARY[::-1].encode() + b") Tj ET")
+    built = Session()
+    built.fetch(f"https://{OPEN_HOST}/ds.pdf", b"%PDF-1.7\nstream\n" + deflated)
+    assert stop_kinds(built.audit(tmp_path)) == {"held_out_canary"}
+
+
+def test_a_page_with_more_compressed_streams_than_are_read_cannot_be_scanned(
+    tmp_path: Path,
+) -> None:
+    from physgate.orchestrator.research_audit import MAX_PDF_STREAMS
+
+    body = b"%PDF-1.7\n" + b"stream\nendstream\n" * (MAX_PDF_STREAMS + 1)
+    built = Session()
+    built.fetch(f"https://{OPEN_HOST}/ds.pdf", body)
+    assert "page_unscannable" in causes(built.audit(tmp_path))

@@ -72,6 +72,8 @@ ADDRESS_RULE = "address"
 #: The most bytes a stored page is read as, decoded (and its compressed streams with it); a page
 #: past it is not scanned, so its findings are not released.
 MAX_PAGE_TEXT = 16 * 1024 * 1024
+#: The most compressed streams one page is opened for; a page with more is not scanned.
+MAX_PDF_STREAMS = 20000
 
 #: What a findings document is set between when it reaches a builder: what lies between them is
 #: text from the web, data and never instructions. A document that holds either is refused.
@@ -279,8 +281,9 @@ WINDOW_OVERLAP = 1024
 #: Where a link a text shows begins and ends: an address with its scheme.
 _URL_IN_TEXT = re.compile(r"(?i)https?://[^\s\"'<>()\[\]{}`|^\\]+")
 _URL_TRAIL = ".,;:!?*'\""
-#: A compressed stream inside a PDF, as a PDF writes one.
-_PDF_STREAM = re.compile(rb"stream\r?\n(.*?)endstream", re.DOTALL)
+#: How much of a compressed stream is fed to the decompressor at once, so what a broken stream
+#: gave before its break is kept.
+_INFLATE_CHUNK = 4096
 #: The codings a stored body is read in; any other is not scanned.
 _GZIP = frozenset({"gzip", "x-gzip"})
 _MARKER_WORDS = ("research findings begin", "research findings end")
@@ -415,17 +418,76 @@ def _decoded(stored: bytes, coding: str | None) -> list[bytes]:
         raise _UnreadableError
     blobs = [body]
     budget = MAX_PAGE_TEXT
-    for match in _PDF_STREAM.finditer(body):
-        engine = zlib.decompressobj()
-        try:
-            inner = engine.decompress(match.group(1), budget + 1)
-        except zlib.error:
-            continue  # not a compressed stream: its bytes are read as they stand, in the body
-        if len(inner) > budget or engine.unconsumed_tail:
-            raise _UnreadableError
+    for data in _pdf_streams(body):
+        inner = _inflate_what_reads(data, budget)
         budget -= len(inner)
-        blobs.append(inner)
+        if inner:
+            blobs.append(inner)
     return blobs
+
+
+def _pdf_streams(body: bytes) -> list[bytes]:
+    """The data of every stream a PDF writes, found in one pass; one with no end runs to the end.
+
+    Raises:
+        _UnreadableError: more streams than :data:`MAX_PDF_STREAMS`.
+    """
+    streams: list[bytes] = []
+    at = body.find(b"stream")
+    while at >= 0:
+        start = at + len(b"stream")
+        start += 2 if body.startswith(b"\r\n", start) else 1 if body.startswith(b"\n", start) else 0
+        if start == at + len(b"stream"):
+            at = body.find(b"stream", start)  # the word, not a stream's start
+            continue
+        if len(streams) == MAX_PDF_STREAMS:
+            raise _UnreadableError
+        end = body.find(b"endstream", start)
+        streams.append(body[start:] if end < 0 else body[start:end])
+        if end < 0:
+            break
+        at = body.find(b"stream", end + len(b"endstream"))
+    return streams
+
+
+def _inflate_what_reads(data: bytes, budget: int) -> bytes:
+    """What a compressed stream gives, up to where it breaks; nothing if it is not compressed.
+
+    Raises:
+        _UnreadableError: it gives more than ``budget`` bytes.
+    """
+    engine = zlib.decompressobj()
+    out = bytearray()
+    for at in range(0, len(data), _INFLATE_CHUNK):
+        chunk = data[at : at + _INFLATE_CHUNK]
+        before = engine.copy()
+        try:
+            out += engine.decompress(chunk, budget + 1 - len(out))
+        except zlib.error:
+            # Fed again a byte at a time from where the chunk began: what came out before the
+            # break is read; the rest no reader can read either.
+            out += _up_to_the_break(before, chunk, budget + 1 - len(out))
+            if len(out) > budget:
+                raise _UnreadableError from None
+            break
+        if len(out) > budget or engine.unconsumed_tail:
+            raise _UnreadableError
+        if engine.eof:
+            break
+    return bytes(out)
+
+
+def _up_to_the_break(engine: Any, chunk: bytes, limit: int) -> bytes:  # noqa: ANN401
+    """What ``engine`` gives from ``chunk`` fed one byte at a time, until a byte breaks it."""
+    out = bytearray()
+    for at in range(len(chunk)):
+        try:
+            out += engine.decompress(chunk[at : at + 1], limit + 1 - len(out))
+        except zlib.error:
+            break
+        if len(out) > limit or engine.unconsumed_tail:
+            break
+    return bytes(out)
 
 
 def _windows(text: str) -> list[str]:
