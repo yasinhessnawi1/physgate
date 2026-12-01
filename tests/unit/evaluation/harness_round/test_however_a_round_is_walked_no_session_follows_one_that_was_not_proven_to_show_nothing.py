@@ -23,6 +23,7 @@ import os
 import pytest
 from round_rig import Rig, make_rig
 from round_walk import Walk, walked
+from walk_weakenings import KEPT_SEEDS
 
 from physgate.evaluation.baseline import runner
 from physgate.evaluation.baseline.record import BaselineRecord
@@ -34,15 +35,24 @@ STEPS = int(os.environ.get("PHYSGATE_WALK_STEPS", "12"))
 FIRST = int(os.environ.get("PHYSGATE_WALK_FIRST", "0"))
 
 
+def _seeds() -> list[int]:
+    """The seeds this run walks: a list where one is named, else the range and the kept seeds."""
+    named = os.environ.get("PHYSGATE_WALK_SEEDLIST")
+    if named is not None:
+        return [int(seed) for seed in named.split(",") if seed]
+    walked_always = set(KEPT_SEEDS) if "PHYSGATE_WALK_SEEDS" not in os.environ else set()
+    return sorted(set(range(FIRST, FIRST + SEEDS)) | walked_always)
+
+
 @pytest.fixture
 def rig(tmp_path_factory: pytest.TempPathFactory) -> Rig:
     return make_rig(tmp_path_factory.mktemp("rig"))
 
 
-@pytest.mark.parametrize("seed", range(FIRST, FIRST + SEEDS))
+@pytest.mark.parametrize("seed", _seeds())
 def test_a_walk_from_any_seed_keeps_the_three_rules_at_every_step(rig: Rig, seed: int) -> None:
     walk = walked(rig, seed, STEPS)
-    assert walk.steps == STEPS
+    assert walk.walked == STEPS
 
 
 # ------------------------------------------------------------------ what the walk found, by name
@@ -211,6 +221,7 @@ def test_the_survey_itself_takes_none_over_a_withheld_root_a_start_made_again_em
     # With the round's own refusal at its start taken away, the survey still knows.
     monkeypatch.setattr(runner, "_require_roots_there", lambda _runs, _roots: None)
     walk = Walk(rig)
+    walk.asks_the_start_s_refusal = False
     walk.step("start", plan=["error_after_planted_closed"])
     walk.step("root_away", which=0)
     away = walk.step("start")
@@ -525,7 +536,7 @@ def test_a_recorded_trial_whose_harness_trial_was_run_once_more_keeps_its_once_m
     assert len(walk.sessions) == 2
 
 
-# ------------------------------------------------------------------ a resume cut short, a place made again
+# ------------------------------------------------- a resume cut short, a place made again
 
 
 @pytest.mark.parametrize("kind", ["killed_after_planted", "killed_after"])

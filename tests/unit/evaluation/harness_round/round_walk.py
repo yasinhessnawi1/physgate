@@ -3,27 +3,36 @@
 One harness trial's raw pair, on the round rig. A walk is a list of steps: a start or a resume of
 a round whose sessions do what the step says (end, show a canary, halt, end on the machine, raise
 with or without a session behind them, be killed), a fault inside the start (the process killed
-at its k-th write, an append that fails once, an error of the round's own steps), something a
-person does between starts (a stream, a session's directory, a trial or its record of work
-removed; a held-out root moved away and put back), a once more as a new round, or a plain new
-round on the same run set.
+at its k-th write or at a named line, a line that fails once, an error of the round's own steps,
+a held-out root away for the moment of one check, a move that fails), something a person does
+between starts (a stream, a session's directory, a trial or its record of work removed, where
+it ran or where the round keeps it; a held-out root or the work root moved away and put back;
+a ledger that no longer says what was read or surveyed), a once more as a new round, or a plain
+new round on the same run set.
 
-**What really happened is the walk's own account**, never read from the round: each call of the
-arm is a session the walk names, with what it showed, whether what it left was ever there to be
-read at a start of its round, and whether any such start had its trial there with every held-out
-root in place. The three rules are asked of that account
-and of what the rounds wrote, after every step:
+**What really happened is the walk's own account**, never the round's word: each call of the
+arm is a session the walk names, with what it showed, whether the round read what it left
+while it was there whole, and whether the round took a withheld-file survey for it while its
+trial was there and every held-out root was in place. The account sees the round read and
+survey (it stands where the round's own readers are called) and credits only that: never what
+could have been read, and nothing a ledger says. The rules are asked of that account and of
+what the rounds wrote, after every step:
 
-- no session of the pair starts after another unless that one showed nothing and either never left
-  its hold, or what it left was there to be read, whole, at a start of its round and its trial
-  was there at one with every root in place;
+- no session of the pair starts after another unless that one showed nothing and either never
+  left its hold, or the round read what it left and surveyed for it as above;
 - no session that showed a canary, halted or left a second name is ever counted;
 - a session that showed a canary and was settled with its stream still there stands stopped for
-  the canary, and a start that says so has marked the version or said that it could not.
+  the canary, and a start that says so has marked the version or said that it could not;
+- no session starts while a held-out root is away, and a start made then is refused for the
+  root, by name, before anything else;
+- a start in which a ledger line could not be written starts no session after it and does
+  not go on to its end;
 
-The account is lenient where it cannot see: a start killed part-way counts as one that could have
-read what was there. So it never says a rule was broken when it was kept; it may miss a break
-that only a kill inside a start, then a removal, hides.
+and one once the walk is over (:meth:`Walk.settle`): a pair whose sessions showed nothing and
+were read is never stalled for good.
+
+The walk is itself tested: the rows beside it weaken the round's source, one guard at a time,
+and require that a walk from the seeds the suite runs breaks a rule on every one.
 """
 
 from __future__ import annotations
@@ -56,6 +65,7 @@ from test_no_raw_trial_is_given_a_second_session_once_its_score_is_written impor
 
 from physgate.evaluation.baseline import runner
 from physgate.evaluation.baseline.cli import replaced_run
+from physgate.evaluation.baseline.record import BaselineRecord
 from physgate.evaluation.baseline.runner import BaselineError, RoundWaits, RunSet, run_baseline
 from physgate.evaluation.observe.cost import load_price_sheet
 from physgate.evaluation.per_role.arms.raw import RawArmError, RawSetup
@@ -106,6 +116,46 @@ KILLS = (
 UNTRUSTED = "untrusted"
 BEHAVIOURS = (*ENDS, *ERRORS, *KILLS)
 
+#: What a session may do and still be owed a verdict for its pair: it showed nothing, and what
+#: it left can be read (at once, or once a stream that could not be read reads again).
+OWED_A_VERDICT = frozenset(
+    {
+        "clean",
+        "machine",
+        "limit",
+        "credential",
+        UNTRUSTED,
+        "error_before",
+        "error_after",
+        "error_after_closed",
+        "error_after_root_closed",
+        "killed_before",
+        "killed_after",
+        "signalled_after",
+    }
+)
+#: The kinds of ledger line a start may be killed at, or fail to write.
+LINES = (
+    "started",
+    "released",
+    "signalled",
+    "left_read",
+    "killed",
+    "stopped",
+    "left_surveyed",
+    "machine",
+    "limit",
+    "moving",
+    "recorded",
+    "cleared",
+    "left_unread",
+    "stop_cleared",
+)
+#: The refusals of a start that come before the round looks for a held-out root that is away.
+BEFORE_THE_ROOTS = frozenset(
+    {"held_out_root_away", "inputs_changed", "out_exists", "session_lives", "stray_place"}
+)
+
 #: The lines of a ledger that say the round settled a session one way or another.
 SETTLING = frozenset({"killed", "limit", "credential", "machine", "moving", "recorded"})
 SETTLING_STOPS = frozenset({"error", "pair", "pins", "error_after_score"})
@@ -120,6 +170,10 @@ class Session:
     number: int
     kind: str
     work: Path
+    #: The entry of its round's run set it is a session of.
+    index: int = 0
+    #: The harness trial it is the raw pair of: the same across a round and its once mores.
+    pair: int = 0
     #: It left the hold it is spawned in: something of a session ran.
     ran: bool = False
     #: A held-out canary in its stream, a halt of its sentinel, a second name it left beneath a
@@ -129,11 +183,14 @@ class Session:
     planted: bool = False
     #: The arm wrote its record (a session that ended); else what there is to read is its stream.
     recorded: bool = False
-    #: Some start of its round had what it left there to read, whole.
+    #: What it left was read while it was there, whole: its record handed to the round by
+    #: the arm, or read by the round from its trial, or its stream read where it left none.
+    #: Set where the round did the reading, never because it could have; taken back where
+    #: the ledger's word of it is taken away (:meth:`Walk.do_strip_proof`).
     read_chance: bool = False
-    #: Some start of its round had its trial there with every held-out root in place and to be
-    #: listed: one at which the withheld-file survey could be taken for it. Not always the
-    #: start that read it: a stream is read where the error came, the survey where it can be.
+    #: The round took a withheld-file survey for it (around its place, or the check after
+    #: its trial's move) while its trial was there and every held-out root was in place and
+    #: could be listed, by the walk's own books. Not always the start that read it.
     survey_chance: bool = False
     #: A person removed what it left before the walk ended.
     lost: bool = False
@@ -144,7 +201,7 @@ class Session:
 
     @property
     def name(self) -> str:
-        return f"0000-{self.number}"
+        return f"{self.index:04d}-{self.number}"
 
 
 @dataclass
@@ -162,8 +219,8 @@ class WalkArm(StandInArm):
         kind = self.plan[n - 1] if n <= len(self.plan) else "clean"
         walk = self.walk
         # ``<work root>/baseline-<round id>-<index>-<session>/place``
-        _, round_id, _, number = work.parent.name.rsplit("-", 3)
-        made = Session(self.out, round_id, int(number), kind, work)
+        _, round_id, index, number = work.parent.name.rsplit("-", 3)
+        made = Session(self.out, round_id, int(number), kind, work, index=int(index))
         walk.begins(made)
         hook = getattr(setup, "before_release", None)
 
@@ -226,7 +283,7 @@ class WalkArm(StandInArm):
             record["withheld_halt"] = True
             (kept / "raw.json").write_text(json.dumps(record))
         if kind in ENDS:
-            walk.ended(made)
+            walk.ended(made, returned=True)
             return record
         # An error of the arm's once its session ran.
         if kind == "error_record_cut":
@@ -301,6 +358,16 @@ class Walk:
     steps: int = 0
     #: A root that cannot be read for the length of one start: its path and its mode.
     closed: list[tuple[Path, int]] = field(default_factory=list)
+    #: A held-out root is away for the moment of one check (a fault of the start's).
+    momentary: bool = False
+    #: A ledger line could not be written in the start that is running.
+    write_failed: bool = False
+    #: Why the pair may rightly end without a verdict; ``None`` while nothing excuses it.
+    excused: str | None = None
+    #: A row that takes the round's own refusal at its start away asks no rule of it.
+    asks_the_start_s_refusal: bool = True
+    #: How many of the steps were the random walk's own, before the settling.
+    walked: int = 0
 
     def __post_init__(self) -> None:
         self.one: Path | None = None
@@ -317,9 +384,17 @@ class Walk:
     # ------------------------------------------------------------------ what really happened
 
     def begins(self, made: Session) -> None:
-        """A session starts: the first rule, asked of the one before it."""
-        if self.sessions:
-            last = self.sessions[-1]
+        """A session starts: the first rule, asked of the one before it of its pair."""
+        made.pair = self.rounds[made.out].get("pair", made.index)
+        if self.away:
+            self.broken.append("a session started while a held-out root was away")
+        if self.write_failed:
+            self.broken.append(
+                "a session started after a ledger line could not be written in the same start"
+            )
+        before = [x for x in self.sessions if x.pair == made.pair]
+        if before:
+            last = before[-1]
             if last.bad:
                 self.broken.append(
                     f"a session followed one that showed held-out material or halted ({last.kind})"
@@ -334,15 +409,34 @@ class Walk:
                 )
         self.sessions.append(made)
 
-    def ended(self, made: Session) -> None:
-        """The arm returned or raised: its start goes on, and may read what the session left."""
-        self._chances(made)
-
-    def _chances(self, made: Session) -> None:
-        if self._there_to_read(made):
+    def ended(self, made: Session, *, returned: bool = False) -> None:
+        """The arm returned or raised. A record it returned is in the round's hands: read."""
+        if returned and self._there_to_read(made):
             made.read_chance = True
-        if not self.away and not self.closed and self._where(made) is not None:
-            made.survey_chance = True
+
+    def _of_trial(self, trial: Path) -> list[Session]:
+        """The sessions whose trial directory ``trial`` is, wherever a trial of theirs may lie."""
+        found = []
+        for made in self.sessions:
+            kept = withheld_root(self.store, "control") / "baseline" / made.round_id / made.name
+            moved = self.rig.root / made.out / "work" / made.name
+            if trial in (made.work.parent, moved, kept):
+                found.append(made)
+        return found
+
+    def was_read(self, trial: Path) -> None:
+        """The round read what a session left in ``trial``, and it was there to read, whole."""
+        for made in self._of_trial(trial):
+            if self._where(made) == trial and self._there_to_read(made):
+                made.read_chance = True
+
+    def was_surveyed(self, sessions: list[Session]) -> None:
+        """The round took a withheld-file survey that stands for ``sessions``, if it could."""
+        if self.away or self.closed or self.momentary:
+            return
+        for made in sessions:
+            if self._where(made) is not None:
+                made.survey_chance = True
 
     def close_a_root(self, which: int) -> None:
         """A held-out root cannot be listed until the start ends (a volume gone for a moment)."""
@@ -422,10 +516,10 @@ class Walk:
     ) -> Any:  # noqa: ANN401
         """Start the round ``out``, or go on with it where it has begun."""
         there = self.rounds.setdefault(out, {"rerun_of": rerun_of})
-        for made in self.sessions:
-            # Only a start of the session's own round reads what it left.
-            if made.out == out and made.ran:
-                self._chances(made)
+        if rerun_of is not None and "pair" not in there:
+            there["pair"] = self.rounds.get(rerun_of, {}).get("pair", 0)
+        away, began, done = bool(self.away), len(self.sessions), bool(there.get("done"))
+        self.write_failed = False
         how: dict[str, Any] = {}
         runs = self.runs
         link = there["rerun_of"]
@@ -442,9 +536,24 @@ class Walk:
         fault = Fault(kill_at, after, fail_at, fail_kind, kill_kind, error, pair, move, move_at)
         fault.pair_at = pair_at
         fault.check_away = check_away
-        there["last"] = self._run(out, runs, arm, fault, how)
+        last = there["last"] = self._run(out, runs, arm, fault, how)
         there["faulted"] = fault != Fault()
-        return there["last"]
+        there["done"] = done or isinstance(last, BaselineRecord)
+        self.momentary = False
+        why = last.context.get("refused_because") if isinstance(last, BaselineError) else None
+        if away and self.asks_the_start_s_refusal:
+            # Said once, at the start and by the root: never left to whichever step first
+            # needs the root, and never passed over where no step happens to.
+            refused = why in BEFORE_THE_ROOTS or (done and isinstance(last, BaselineRecord))
+            if len(self.sessions) > began or not (refused or there["faulted"]):
+                self.broken.append(
+                    f"a start made while a held-out root was away was not refused for it ({why})"
+                )
+        if self.write_failed and not isinstance(last, BaselineError):
+            self.broken.append(
+                "a start went on to its end after a ledger line could not be written"
+            )
+        return last
 
     def _run(self, out: str, runs: RunSet, arm: WalkArm, fault: Fault, how: dict[str, Any]) -> Any:  # noqa: ANN401
         real_add = _ledger_write()
@@ -452,15 +561,52 @@ class Walk:
         real_finish = runner._finish
         real_away = getattr(runner, "_roots_away", None)
         asked = [0]
+        watched = {
+            name: getattr(runner, name, None)
+            for name in ("_surveyed", "_withheld_clean", "_what_the_stream_shows", "read_record")
+        }
 
         def away(held_out: Any, roots: Any) -> list[str]:  # noqa: ANN401
             assert real_away is not None
-            if fault.check_away and sys._getframe(1).f_code.co_name == "_checked_then":
+            self.momentary = False
+            asker = sys._getframe(1).f_code.co_name
+            if fault.check_away and asker in ("_checked_then", "_check_again"):
                 asked[0] += 1
                 if asked[0] == 1:
+                    # Away for the length of this one check: whatever is surveyed before
+                    # the round next asks stands for nothing.
+                    self.momentary = True
                     return ["a root that is away for a moment"]
             found: list[str] = real_away(held_out, roots)
             return found
+
+        # What the round reads and surveys, seen where it does it: the account credits a
+        # session only with a reading or a survey the round made, never one it could have.
+        def surveyed(held_out: Any, work: Any, *a: Any, **k: Any) -> Any:  # noqa: ANN401
+            found = watched["_surveyed"](held_out, work, *a, **k)
+            self.was_surveyed(self._of_trial(Path(work).parent))
+            return found
+
+        def clean(trial: Any, held: Any) -> None:  # noqa: ANN401
+            watched["_withheld_clean"](trial, held)
+            self.was_surveyed([x for x in self.sessions if x.out == out and x.index == trial.index])
+
+        def shows(place: Any, *a: Any, **k: Any) -> Any:  # noqa: ANN401
+            found = watched["_what_the_stream_shows"](place, *a, **k)
+            self.was_read(Path(place))
+            return found
+
+        def record_read(harness: Any, *a: Any, **k: Any) -> Any:  # noqa: ANN401
+            found = watched["read_record"](harness, *a, **k)
+            self.was_read(Path(harness).parent)
+            return found
+
+        watching = {
+            "_surveyed": surveyed,
+            "_withheld_clean": clean,
+            "_what_the_stream_shows": shows,
+            "read_record": record_read,
+        }
 
         writes = [0]
         raised = [False]
@@ -479,6 +625,7 @@ class Walk:
             if fails and not raised[0]:
                 raised[0] = True
                 writes[0] += 1
+                self.write_failed = True
                 raise OSError(errno.ENOSPC, "No space left on device")
             if kind is not None and fault.kill_kind == kind:
                 if fault.after:
@@ -530,6 +677,9 @@ class Walk:
         runner._finish = finish
         if real_away is not None:
             runner._roots_away = away
+        for name, real in watched.items():
+            if real is not None:
+                setattr(runner, name, watching[name])
         try:
             return run_baseline(
                 store=self.store,
@@ -559,6 +709,9 @@ class Walk:
             runner._finish = real_finish
             if real_away is not None:
                 runner._roots_away = real_away
+            for name, real in watched.items():
+                if real is not None:
+                    setattr(runner, name, real)
             for root, mode in self.closed:
                 root.chmod(mode)
             self.closed.clear()
@@ -567,10 +720,32 @@ class Walk:
         """A new round of the pair's one entry, linked to the round ``of``."""
         return self.do_start(out, rerun_of=of, **how)
 
+    def _unproved(self, made: Session) -> bool:
+        return made.ran and not (made.read_chance and made.survey_chance)
+
     def do_remove(self, what: str) -> bool:
         """A person removes something of the pair's trials; whether anything was there."""
         works = work_root(self.store, "control")
         done = False
+        if what in ("kept", "kept_record"):
+            # Of a trial the round moved and keeps: all of it, or its record alone.
+            for made in self.sessions:
+                trial = self._where(made)
+                if trial is None or trial == made.work.parent:
+                    continue
+                self.excused = self.excused or "a person removed what the round kept"
+                if what == "kept":
+                    shutil.rmtree(trial)
+                    made.lost = True
+                    done = True
+                elif os.path.lexists(trial / "harness" / "raw.json"):
+                    (trial / "harness" / "raw.json").unlink()
+                    made.lost = True
+                    done = True
+            return done
+        unread = any(self._unproved(x) and self._where(x) == x.work.parent for x in self.sessions)
+        if unread and what != "record_of_work":
+            self.excused = self.excused or "a person removed what nobody had read"
         if what == "record_of_work":
             for record in role_root(self.store, "control").iterdir():
                 if record.name.endswith(WORKING):
@@ -623,6 +798,45 @@ class Walk:
         text = "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in kept)
         path.write_text(text)
         return changed
+
+    def do_strip_proof(self, what: str, out: str = "raw") -> bool:
+        """A ledger that no longer says what was read, or surveyed, of its sessions.
+
+        As a writer that kept no proof would have left it: every ``read`` (with the note
+        that a stream was read), or every ``survey`` and every kept survey that found
+        nothing. What the round then gives a second session on is what it reads or surveys
+        again, or nothing: the account takes the word back with the ledger's.
+        """
+        path = self.rig.root / out / "ledger.jsonl"
+        if not path.exists():
+            return False
+        kept, changed = [], False
+        for line in (json.loads(x) for x in path.read_text().splitlines()):
+            if what == "read":
+                if line.get("kind") == "left_read":
+                    changed = True
+                    continue
+                changed = changed or "read" in line
+                line.pop("read", None)
+            else:
+                if line.get("kind") == "left_surveyed" and line.get("found") == 0:
+                    changed = True
+                    continue
+                changed = changed or "survey" in line
+                line.pop("survey", None)
+            kept.append(line)
+        if not changed:
+            return False
+        text = "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in kept)
+        path.write_text(text)
+        for made in self.sessions:
+            if made.out == out:
+                if what == "read":
+                    made.read_chance = False
+                else:
+                    made.survey_chance = False
+        self.excused = self.excused or "the ledger's proof was taken away"
+        return True
 
     def do_heal(self) -> bool:
         """A stream that could not be read for a moment reads again."""
@@ -706,62 +920,195 @@ class Walk:
                     "a start stopped for a canary and neither marked the version nor said so"
                 )
 
+    def verdict(self, pair: int = 0) -> bool:
+        """Whether any round holds a record of the pair's trial."""
+        for out, there in self.rounds.items():
+            index = 0 if there.get("rerun_of") is not None or len(self.runs.trials) == 1 else pair
+            if there.get("pair", pair) != pair:
+                continue
+            if any(
+                x.get("kind") == "recorded" and x.get("index") == index for x in self._ledger(out)
+            ):
+                return True
+        return False
+
+    def settle(self, starts: int = 3) -> None:
+        """The liveness rule: a pair whose sessions showed nothing and were read gets a verdict.
+
+        Asked once the walk is over. Everything a person can put right is put right (every
+        root back, a stream that could not be read readable), nothing more goes wrong, and
+        each round is resumed a bounded number of times with sessions that end clean; then
+        a once more is asked of each round, newest first. Unless something excuses the pair
+        (a session that showed held-out material or left what can never be read, a
+        person's removal of what nobody had read or of what the round kept, a ledger whose
+        proof was taken away), one of its rounds must then hold a record of the trial: a
+        clean entry is never stalled for good.
+        """
+        self.walked = self.steps
+        if self.excused is None:
+            kinds = sorted({x.kind for x in self.sessions if x.kind not in OWED_A_VERDICT})
+            if kinds:
+                self.excused = f"a session of the pair was {kinds[0]}"
+        if self.excused is not None or self.verdict():
+            return
+        said: list[str] = []
+        self.step("root_back")
+        self.step("heal")
+        for out in list(self.rounds):
+            for _ in range(starts):
+                found = self.step("start", out=out, plan=["clean", "clean"])
+                said.append(f"{out}: {_said(found)}")
+                if self.verdict():
+                    return
+                if isinstance(found, BaselineError) and found.context.get("refused_because") in (
+                    "entry_stopped",
+                    "pair_stopped",
+                    "pair_differs",
+                    "error",
+                ):
+                    break
+        for of in reversed(list(self.rounds)):
+            found = self.step("once_more", out=f"settled-{len(self.rounds)}", of=of)
+            said.append(f"once more of {of}: {_said(found)}")
+            if self.verdict():
+                return
+        assert self.excused is not None, self.said(
+            "a pair whose sessions showed nothing and were read is stalled for good: "
+            + "; ".join(said)
+        )
+
     def said(self, what: str) -> str:
         return f"{what}\nplace: {self.place}\nsteps: {json.dumps(self.trace)}"
 
 
-def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
-    """The next step of a random walk: any of them, whatever the walk stands at."""
+def _said(found: Any) -> str:  # noqa: ANN401
+    if isinstance(found, BaselineError):
+        return str(found.context.get("refused_because"))
+    return found if isinstance(found, str) else type(found).__name__
+
+
+#: The sessions a second session of the pair may rightly follow, once read and surveyed.
+GOES_ON = (
+    "machine",
+    "limit",
+    "credential",
+    "killed_after",
+    "killed_before",
+    "signalled_after",
+    "error_before",
+    "error_after",
+    UNTRUSTED,
+    "clean",
+)
+
+
+def a_plan(rng: random.Random) -> list[str]:
+    """What the sessions of a start do: half the first ones are such as another may follow."""
+    first = rng.choice(GOES_ON) if rng.random() < 0.5 else rng.choice(BEHAVIOURS)
+    return [first, rng.choice(("clean", "clean", *BEHAVIOURS))]
+
+
+def a_fault(rng: random.Random) -> dict[str, Any]:
+    """What goes wrong inside a start: nothing, four times in ten."""
     roll = rng.random()
+    if roll < 0.12:
+        # A start of two sessions makes thirteen writes, a resume after a kill ten.
+        return {"kill_at": rng.randint(1, 16), "after": rng.random() < 0.5}
+    if roll < 0.30:
+        return {"kill_kind": rng.choice(LINES), "after": rng.random() < 0.5}
+    if roll < 0.37:
+        return {"fail_at": rng.randint(1, 12)}
+    if roll < 0.43:
+        return {"fail_kind": rng.choice(LINES)}
+    if roll < 0.50:
+        return {"error": rng.choice(["setup", "differences", "score", "cap", "pair"])}
+    if roll < 0.56:
+        return {"check_away": True}
+    if roll < 0.60:
+        return {"move": rng.choice(["fails", "killed"]), "move_at": rng.randint(1, 2)}
+    if roll < 0.63:
+        return {"pair": True, "pair_at": rng.randint(1, 2)}
+    return {}
+
+
+#: What a person may remove: of a trial where it ran, and of one the round moved and keeps.
+REMOVALS = (
+    "stream",
+    "session",
+    "trial",
+    "record_of_work",
+    "facts",
+    "record",
+    "kept",
+    "kept_record",
+)
+
+
+def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
+    """The next step of a random walk, weighted by where the walk stands.
+
+    Once a session has run, most steps are the short ways to a second one: the round
+    started again, a once more, and between them what a person or a fault may have changed
+    (a removal, a root away, a ledger that lost its proof). Every draw is from a tuple or
+    a sorted list, so a seed walks the same way in every process.
+    """
     names = sorted(walk.rounds) or ["raw"]
-    if roll < 0.52 or not walk.rounds:
-        how: dict[str, Any] = {"out": rng.choice(names)}
-        how["plan"] = [rng.choice(BEHAVIOURS) for _ in range(2)]
-        fault = rng.random()
-        if fault < 0.22:
-            how["kill_at"] = rng.randint(1, 9)
-            how["after"] = rng.random() < 0.5
-        elif fault < 0.36:
-            how["fail_at"] = rng.randint(1, 8)
-        elif fault < 0.5:
-            how["error"] = rng.choice(["setup", "differences", "score", "cap", "pair"])
-        return "start", how
-    if roll < 0.70:
-        return "remove", {
-            "what": rng.choice(["stream", "session", "trial", "record_of_work", "facts"])
-        }
-    if roll < 0.75:
+    roll = rng.random()
+    if not walk.rounds:
+        return "start", {"out": "raw", "plan": a_plan(rng), **a_fault(rng)}
+    if roll < 0.34:
+        return "start", {"out": rng.choice(names), "plan": a_plan(rng), **a_fault(rng)}
+    if roll < 0.50:
+        return "remove", {"what": rng.choice(REMOVALS)}
+    if roll < 0.60:
+        return "strip_proof", {"what": rng.choice(["read", "survey"]), "out": rng.choice(names)}
+    if roll < 0.63:
         return "heal", {}
-    if roll < 0.81:
-        return "root_away", {"which": rng.choice([0, 0, 2, 3])}
-    if roll < 0.87:
+    if roll < 0.70:
+        return "root_away", {"which": rng.choice([0, 0, 1, 2, 3])}
+    if roll < 0.76:
         return "root_back", {}
     if roll < 0.96:
-        how = {"out": f"once-{len(walk.rounds)}", "of": rng.choice(names)}
-        how["plan"] = [rng.choice(BEHAVIOURS) for _ in range(2)]
-        return "once_more", how
-    return "start", {
-        "out": f"plain-{len(walk.rounds)}",
-        "plan": [rng.choice(BEHAVIOURS) for _ in range(2)],
-    }
+        how = {"out": f"once-{len(walk.rounds)}", "of": rng.choice(names), "plan": a_plan(rng)}
+        return "once_more", {**how, **a_fault(rng)}
+    return "start", {"out": f"plain-{len(walk.rounds)}", "plan": a_plan(rng)}
+
+
+class RuleBroken(AssertionError):  # noqa: N818 - a rule's word, as an assertion's is
+    """A rule of the walk was broken: what a test of the walk itself looks for."""
 
 
 def walked(rig: Rig, seed: int, steps: int = 12) -> Walk:
-    """A random walk of ``steps`` steps from ``seed``; the rules are asked after each.
+    """A random walk of ``steps`` steps from ``seed``, then its settling; the rules after each.
 
     Where ``PHYSGATE_WALK_TALLY`` names a file, one line is added to it however the walk ends:
-    the seed, its steps taken, the sessions started, and how many of them followed another.
+    the seed, its steps taken, the sessions started, how many of them followed another, and
+    ``kept`` or ``BROKEN`` with the rule's first line (anything else that ended the walk is
+    ``ERROR`` with its kind: no rule's word).
     """
     rng = random.Random(seed)  # noqa: S311 - a seeded walk, nothing secret
     walk = Walk(rig, rng.choice(["visible", "visible", "protected", "replaced"]))
+    ended = "kept"
     try:
         for _ in range(steps):
             name, how = a_step(walk, rng)
             walk.step(name, **how)
+        walk.settle()
+    except AssertionError as broken:
+        ended = "BROKEN " + str(broken).splitlines()[0]
+        raise RuleBroken(str(broken)) from None
+    except BaseException as exc:
+        ended = f"ERROR {type(exc).__name__}"
+        raise
     finally:
         tally = os.environ.get("PHYSGATE_WALK_TALLY")
         if tally:
             started = len(walk.sessions)
+            after = sum(
+                1
+                for i, x in enumerate(walk.sessions)
+                if any(y.pair == x.pair for y in walk.sessions[:i])
+            )
             with open(tally, "a") as out:
-                out.write(f"{seed} {walk.steps} {started} {max(started - 1, 0)}\n")
+                out.write(f"{seed} {walk.steps} {started} {after} {ended}\n")
     return walk
