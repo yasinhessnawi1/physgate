@@ -208,7 +208,7 @@
   "name": "a_role_without_a_reviewer_is_accepted",
   "file": "src/physgate/orchestrator/loop.py",
   "old": "        if reviewer is None or pinned is None or reviewer.model != pinned:\n",
-  "new": "        if reviewer is not None and (pinned is None or reviewer.model != pinned):\n",
+  "new": "        if reviewer is None:\n            continue\n        if pinned is None or reviewer.model != pinned:\n",
   "tests": [
    "tests/unit/orchestrator/test_mechanical_and_electrical_are_dispatched_and_a_role_for_planning_only_still_halts.py"
   ],

@@ -1099,6 +1099,8 @@ HOSTILE: dict[str, bytes] = {
     "a drawing's element name in another namespace": _with(
         f'<g xmlns="http://www.w3.org/1999/xhtml">{M}</g>'.encode()
     ),
+    # Taken out of every namespace: the name alone is a drawing's, the element is no SVG one.
+    "a drawing's element name in no namespace": _with(f'<g xmlns="">{M}</g>'.encode()),
     "an animation": _with(f'<set attributeName="href" to="javascript:{M}"/>'.encode()),
     "a style attribute": _with(
         f'<rect width="1" height="1" style="fill:url(https://example.invalid/{M})"/>'.encode()
@@ -1151,6 +1153,26 @@ def test_an_svg_that_is_more_than_a_plain_drawing_is_refused_whole_though_its_re
     assert shown["sheet"]["state"] == "refused"
     assert "its drawing file is not served" in shown["why_not_for_manufacture"]
     assert _json(live, BASE)["drawings"][0]["sheet"] == "refused"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "another encoding",
+        "a document type with an entity",
+        "a style sheet by processing instruction",
+    ],
+)
+def test_a_file_no_parser_is_given_is_not_handed_to_the_checker_either(
+    run_dir: Path, live: Live, name: str
+) -> None:
+    # Held before the checker parses it, as before the route serves it: no codec is loaded and
+    # no entity expanded for a check, so nothing is checked and the reason says so.
+    reseal_svg(_folder(run_dir), HOSTILE[name])
+    shown = _json(live, f"{BASE}/{PART}")
+    assert shown["checks"] is None, shown["checks"]
+    assert shown["stale"]["state"] == "unknown"
+    assert "the drawing file is not handed to the checker" in shown["stale"]["reason"]
 
 
 @pytest.mark.parametrize(
