@@ -15,9 +15,12 @@ component of it carries a count or a part number. Then:
 - a line whose component has no part number is still a line, marked "part number not chosen".
   Which part would be bought is then not decided, so the line is not passed: the sheet's part
   for the line is shown as a candidate, and a rule that fails on it still fails the line;
-- a line whose part number is not, character for character, the one the sheet's entry holds is
+- a line whose part number is not, character for character, the one the sheet's entry states is
   read as not found in the sheet: the sheet's figures are of another part, and no rule is judged
-  on them.
+  on them;
+- where the sheet's entry states no part number at all, there is nothing to compare: the entry
+  is the sheet's answer for the line's node, as it is for a run recorded before, the rules are
+  judged on it, and the output says the plan's part number was not compared.
 
 A run recorded before a plan said either gives the same lines without a count or a part number,
 read exactly as before: nothing is marked, and the minimum-order rule is judged only with a
@@ -155,6 +158,19 @@ _REGION_SAID: dict[RegionName, str] = {
 }
 
 
+#: How the plan's part number for a line stands against the sheet's entry for its node: the
+#: same number; the sheet's entry states none, so nothing is compared; another number, so the
+#: sheet's figures are of another part; the plan chose none; or the sheet has no entry.
+PartNumberStanding = Literal[
+    "same", "sheet names none", "another part", "not chosen", "not in sheet"
+]
+
+#: Said where the sheet's entry states no part number for a line the plan numbers.
+NOT_COMPARED = (
+    "the sheet states no part number for this line, so the plan's is not compared: the figures "
+    "are the sheet's for the line's node"
+)
+
 #: Who gave a line's quantity needed: the run's plan, or a person, to this check.
 QuantityBy = Literal["plan", "operator"]
 
@@ -208,6 +224,9 @@ class LineResult:
     border: Border
     #: Who gave ``quantity``; ``None`` where there is none.
     quantity_by: QuantityBy | None = None
+    #: How the plan's part number stands against the sheet's; ``None`` for a line of a run
+    #: whose plan gives neither a count nor a part number.
+    part_number: PartNumberStanding | None = None
 
 
 def lines_of(state: RunState) -> tuple[Line, ...]:
@@ -302,8 +321,8 @@ def _verdict(entry: Entry | None, missing: tuple[str, ...], found: tuple[Finding
     return "passes"
 
 
-def _part_number(line: Line, entry: Entry | None) -> Finding | None:
-    """What the plan's part number says of ``line`` against the sheet's entry for its node.
+def _compared(line: Line, entry: Entry | None) -> PartNumberStanding | None:
+    """How the plan's part number for ``line`` stands against the sheet's entry for its node.
 
     ``None`` for a line of a run whose plan says neither a count nor a part number: nothing is
     marked there. The comparison is exact, character for character: no case folding, no
@@ -312,30 +331,40 @@ def _part_number(line: Line, entry: Entry | None) -> Finding | None:
     if not line.planned:
         return None
     if line.part_number is None:
-        return Finding("part_number", "not judged", NOT_CHOSEN_MEANS)
+        return "not chosen"
     if entry is None:
-        return None
+        return "not in sheet"
     held = entry.maker_part_number
-    if held is None or held.value != line.part_number:
-        other = "no part number" if held is None else f"{held.value!r}"
+    if held is None:
+        return "sheet names none"
+    return "same" if held.value == line.part_number else "another part"
+
+
+def _part_number(line: Line, entry: Entry | None) -> Finding | None:
+    """What the part-number rule found, where it found anything that bears on the verdict."""
+    standing = _compared(line, entry)
+    if standing == "not chosen":
+        return Finding("part_number", "not judged", NOT_CHOSEN_MEANS)
+    if standing == "another part":
+        held = None if entry is None else entry.maker_part_number
+        stated = "none" if held is None else repr(held.value)
         return Finding(
             "part_number",
             "not judged",
-            f"the plan's part number {line.part_number!r} is not the one the sheet holds for "
-            f"this line ({other}): the sheet's figures are of another part, and none is judged",
+            f"the plan's part number {line.part_number!r} is not the one the sheet states for "
+            f"this line ({stated}): the sheet's figures are of another part, and none is judged",
         )
-    return Finding(
-        "part_number", "met", f"the plan's part number {line.part_number!r} is the sheet's"
-    )
+    if standing == "same":
+        return Finding(
+            "part_number", "met", f"the plan's part number {line.part_number!r} is the sheet's"
+        )
+    # Not in the sheet, or the sheet names no number: nothing to compare, and no finding.
+    return None
 
 
 def is_another_part(result: LineResult) -> bool:
     """Whether the sheet answered the line's node with another part than the plan's."""
-    return (
-        result.entry is None
-        and result.line.part_number is not None
-        and any(one.rule == "part_number" for one in result.findings)
-    )
+    return result.part_number == "another part"
 
 
 def check_line(line: Line, sheet: Sheet, quantity: Count | None) -> LineResult:
@@ -349,14 +378,17 @@ def check_line(line: Line, sheet: Sheet, quantity: Count | None) -> LineResult:
     if line.quantity is not None:
         needed, quantity_by = line.quantity, "plan"
     entry = sheet.entry_for(line.node)
+    compared = _compared(line, entry)
     numbered = _part_number(line, entry)
     marked = () if numbered is None else (numbered,)
-    if line.part_number is not None and numbered is not None and numbered.outcome != "met":
+    if compared == "another part":
         # Another part's figures: the line reads as one the sheet does not hold.
         entry = None
     border = border_of(entry)
     if entry is None:
-        return LineResult(line, None, FACTS, marked, needed, "incomplete", border, quantity_by)
+        return LineResult(
+            line, None, FACTS, marked, needed, "incomplete", border, quantity_by, compared
+        )
     missing = tuple(name for name in FACTS if getattr(entry.facts, name) is None)
     availability = _availability(entry)
     found = (
@@ -367,7 +399,7 @@ def check_line(line: Line, sheet: Sheet, quantity: Count | None) -> LineResult:
         _region(border),
     )
     verdict = _verdict(entry, missing, found)
-    return LineResult(line, entry, missing, found, needed, verdict, border, quantity_by)
+    return LineResult(line, entry, missing, found, needed, verdict, border, quantity_by, compared)
 
 
 def check_lines(

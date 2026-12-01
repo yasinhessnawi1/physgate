@@ -31,12 +31,12 @@ import {
   modulesListing,
   schematicImageRoute,
 } from "../../api/designFiles";
-import bomJoined from "../../api/served/design-files-wiring-bom-joined.json";
-import bomUnmatched from "../../api/served/design-files-wiring-bom-unmatched.json";
 import bracketChanged from "../../api/served/design-files-bracket-changed.json";
 import bracket from "../../api/served/design-files-bracket.json";
 import listingChanged from "../../api/served/design-files-listing-changed.json";
 import listing from "../../api/served/design-files-listing.json";
+import bomJoined from "../../api/served/design-files-wiring-bom-joined.json";
+import bomUnmatched from "../../api/served/design-files-wiring-bom-unmatched.json";
 import wiringDoctored from "../../api/served/design-files-wiring-doctored.json";
 import wiringRefused from "../../api/served/design-files-wiring-image-refused.json";
 import wiring from "../../api/served/design-files-wiring.json";

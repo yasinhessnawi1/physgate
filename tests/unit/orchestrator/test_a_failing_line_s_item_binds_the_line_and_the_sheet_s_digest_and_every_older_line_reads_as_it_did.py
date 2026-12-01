@@ -440,6 +440,26 @@ def test_no_other_source_s_item_binds_a_line(source: QueueSource) -> None:
 
 
 @pytest.mark.parametrize("source", RUN_SOURCES)
+def test_an_item_of_every_source_a_run_raises_is_written_with_no_key_of_a_failing_line(
+    source: QueueSource,
+) -> None:
+    written = json.loads(QueueItem(**older_item(source)).model_dump_json())
+    assert "bom_line" not in written and "drawing" not in written
+    assert list(written)[:10] == [
+        "item_id",
+        "ts",
+        "kind",
+        "run_id",
+        "subtask_id",
+        "source",
+        "decision_required",
+        "artefact_diff",
+        "triggering_finding",
+        "quantities",
+    ]
+
+
+@pytest.mark.parametrize("source", RUN_SOURCES)
 def test_every_source_a_run_raises_links_a_trajectory_as_it_always_did(
     source: QueueSource,
 ) -> None:

@@ -20,6 +20,7 @@ from typing import Any, cast
 import pytest
 from loop_fakes import FakeDispatcher, FakeReviewer, Rig, plan
 
+from physgate.orchestrator import queue as queue_module
 from physgate.orchestrator.events import (
     DecisionTaken,
     Event,
@@ -198,13 +199,54 @@ def test_a_run_with_no_failing_line_is_left_byte_for_byte_as_it_was(
     assert (run / DECISIONS_NAME).read_bytes() == before[DECISIONS_NAME]
 
 
-def test_reading_the_returns_of_a_run_with_no_failing_line_never_opens_its_account(
-    tmp_path: Path,
+def test_reading_the_returns_of_a_run_with_no_failing_line_never_reads_its_account(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = tmp_path / "run"
     _over(run, act=False)
-    (run / ACCOUNT_NAME).unlink()
+
+    def never(path: Path) -> Any:  # noqa: ANN401 - never returns
+        raise AssertionError(f"the write account was read: {path}")
+
+    monkeypatch.setattr(queue_module, "read_account", never)
     assert bom_line_returns(run) == ()
+    # With an item listed it is read: the same reader, held to the account.
+    monkeypatch.undo()
+    _raise(run)
+    monkeypatch.setattr(queue_module, "read_account", never)
+    with pytest.raises(AssertionError, match="the write account was read"):
+        bom_line_returns(run)
+
+
+def test_a_raise_that_lists_nothing_new_opens_neither_the_queue_nor_its_account(
+    tmp_path: Path,
+) -> None:
+    # A run whose account is gone refuses a new item; a raise with nothing new to list never
+    # gets that far, with no line named and with a line already listed.
+    run = tmp_path / "run"
+    _over(run, act=False)
+    listed = _raise(run)
+    (run / ACCOUNT_NAME).unlink()
+    before = _bytes(run)
+    assert raise_bom_lines(run, []) == ()
+    assert raise_bom_lines(run, [BOUND]) == (listed,)
+    assert _bytes(run) == before and not (run / ACCOUNT_NAME).exists()
+    with pytest.raises(QueueError, match="write account cannot name a failing line's item"):
+        _raise(run, SECOND)
+
+
+def test_a_raise_that_names_no_line_is_still_held_to_a_run_that_is_over(tmp_path: Path) -> None:
+    run = tmp_path / "run"
+    rig = _rig(run, act=False)
+    loop = rig.open()
+    loop.start(plan("s1"))
+    loop.close()
+    before = _bytes(run)
+    with pytest.raises(QueueError, match="once its run is over"):
+        raise_bom_lines(run, [])
+    assert _bytes(run) == before
+    with pytest.raises(QueueError, match="this is no run"):
+        raise_bom_lines(tmp_path / "nowhere", [])
 
 
 # -- listed and decided as every item is ---------------------------------------------------------

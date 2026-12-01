@@ -21,6 +21,7 @@ from physgate.build.bom.check import (
     EXIT_REFUSED,
     NO_CUSTOMS_FLAG_MEANS,
     NOT_CHOSEN,
+    NOT_COMPARED,
     NOT_FOUND,
     LineResult,
     check_lines,
@@ -63,7 +64,8 @@ PLAN_GIVES = (
     "the run's plan says how many of each component the design needs: each line carries the "
     "plan's count, which is the quantity needed, and the plan's maker's part number, or the mark "
     f"'{NOT_CHOSEN}' where the plan gave none; such a line is not passed, and neither is one "
-    "whose part number is not exactly the sheet's"
+    "whose part number is not exactly the one the sheet states; where the sheet states none, "
+    "the plan's is not compared"
 )
 PLAN_GIVES_NEITHER = (
     "the run's plan was recorded before plans said how many of a component or its part number: "
@@ -94,7 +96,9 @@ DESCRIPTION = (
     "says how many of each component the design needs, that count is the quantity needed and "
     "each line carries the plan's maker's part number: a line with none is marked "
     f"'{NOT_CHOSEN}' and is not passed, and a line whose part number is not exactly the sheet's "
-    "is read as not found in the sheet. A run recorded before plans said either records no "
+    "is read as not found in the sheet; where the sheet states no part number for a line, the "
+    "plan's is not compared and the output says so. A run recorded before plans said either "
+    "records no "
     "quantity needed, so the minimum-order rule is judged only for the quantities --quantities "
     "states; --quantities is refused for a line the plan already counts. "
     f"{BORDER_RULE}; {NO_CUSTOMS_FLAG_MEANS}. "
@@ -220,6 +224,7 @@ def _result_data(result: LineResult) -> dict[str, object]:
                 else line.quantity.model_dump(mode="json"),
                 "part_number": line.part_number,
                 "part_number_state": "chosen" if line.part_number is not None else NOT_CHOSEN,
+                "compared_with_sheet": result.part_number,
             }
         ),
         "found_in_sheet": entry is not None,
@@ -421,6 +426,8 @@ def _reasons(result: LineResult) -> list[str]:
     if result.line.planned:
         number = result.line.part_number
         said.append(f"  plan's part number: {NOT_CHOSEN if number is None else number}")
+        if result.part_number == "sheet names none":
+            said.append(f"  part number: not compared: {NOT_COMPARED}")
     if result.quantity is not None:
         quantity = result.quantity
         by = "the plan's count" if result.quantity_by == "plan" else "operator's input"

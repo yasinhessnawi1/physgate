@@ -3410,11 +3410,13 @@ def raise_bom_lines(
     own items file through the queue's one writer, named in the run's write account before it
     is written, so a later opening of the run finds it an orchestrator's write. A line already
     listed for the same verdict on the same sheet is the item already there, and nothing is
-    written for it. With no line to list, nothing is opened and nothing written.
+    written for it. With no new line to list, the run's queue and its write account are not
+    opened, and nothing is written.
 
     Refused, before anything is written, unless the run is over (:func:`why_not_over`): while a
     run can still go on, its loop holds the items file, and an open item would change what a
-    waiting run does next.
+    waiting run does next. That holds where ``bounds`` is empty too: whether a run has a failing
+    line is asked once it is over, so the answer is the same however often it is asked.
 
     Raises:
         QueueError: the run has no log or is not over, a command is driving it, it is open in
@@ -3423,8 +3425,6 @@ def raise_bom_lines(
         CorruptEventLogError: the run's log does not replay.
     """
     run_dir = Path(run_dir)
-    if not bounds:
-        return ()
     # Held to the end, as a drawing's raise holds it: a command that started driving the run
     # meanwhile would find lines in its queue and its account that it did not write.
     with _undriven(run_dir, "no failing line's item is listed in its queue"):

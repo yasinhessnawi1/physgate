@@ -1659,5 +1659,29 @@
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
   ]
+ },
+ {
+  "name": "the_check_asked_for_the_list_of_modules",
+  "file": "src/physgate/ui/design_files.py",
+  "old": "            shown = _shown(context, run_dir, planned, verdicts=False)\n",
+  "new": "            shown = _shown(context, run_dir, planned, verdicts=True)\n",
+  "tests": [
+   "tests/unit/ui/test_a_parts_list_s_line_shows_the_bom_check_s_verdict_and_flags_where_its_part_number_is_the_plan_s.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+   "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
+   "tests/unit/schematics/fixtures/sensor_wiring.svg",
+   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.step",
+   "tests/unit/ui/design_files_slice/bracket/exports/sensor_bracket.stl",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.csv",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.net",
+   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ]
  }
 ]

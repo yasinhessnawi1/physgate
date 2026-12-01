@@ -429,6 +429,17 @@ def test_the_sheet_read_by_default_is_the_committed_example_and_showing_it_write
     assert (row["line"]["import_vat"], row["line"]["customs"]) == ("unknown", "unknown")
 
 
+def test_the_list_of_modules_shows_no_parts_list_and_so_reads_no_sheet(live: Live) -> None:
+    with RECORDER.recording():
+        listed = live.request("GET", f"/api/runs/0/{RUN}/design-files")
+    assert listed[0] == 200 and json.loads(listed[2])["modules"]
+    assert [p for p in RECORDER.opened if p.endswith(".fixture.json")] == []
+    # The module's own answer, which shows the list, does read it.
+    with RECORDER.recording():
+        _bom(live)
+    assert [p for p in RECORDER.opened if p.endswith(".fixture.json")] == [str(EXAMPLE_SHEET)]
+
+
 def test_showing_the_verdicts_never_opens_the_run_s_queue_and_no_request_names_a_sheet(
     live: Live, run_dir: Path
 ) -> None:

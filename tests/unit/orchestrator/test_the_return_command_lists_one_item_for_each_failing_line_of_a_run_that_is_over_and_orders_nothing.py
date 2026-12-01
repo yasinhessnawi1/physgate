@@ -243,6 +243,12 @@ def test_a_run_that_is_not_over_is_refused_and_nothing_is_written(
     assert status == 2 and said is None
     assert "once its run is over" in refused["error"]
     assert _files(waiting) == before
+    # And where no line fails: the question is asked of a run that is over, or not answered.
+    passing = _sheet(tmp_path / "passing.json", motor_late=False, bracket_gone=False)
+    status, said, refused = _command(capsys, "raise", str(waiting), "--sheet", str(passing))
+    assert status == 2 and said is None
+    assert "once its run is over" in refused["error"]
+    assert _files(waiting) == before
 
 
 def test_a_run_whose_parts_are_not_released_no_run_and_a_bad_sheet_are_each_refused(

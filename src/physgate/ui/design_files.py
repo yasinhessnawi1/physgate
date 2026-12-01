@@ -196,6 +196,8 @@ EXAMPLE_PRICES_MEAN = (
     "the verdicts are the bill-of-materials check's against the example price sheet committed "
     "with the code: not live distributor data, not measured, and nothing is ordered"
 )
+#: The reason held where the check was not asked: the listing shows no parts list.
+NOT_ASKED = "the bill-of-materials check is not asked where no parts list is shown"
 #: The most lines of the check listed beside one parts list.
 MAX_BOM_LINES = 64
 
@@ -1337,8 +1339,14 @@ def _merge_commit(planned: _Planned) -> str | None:
     return None if planned.merge is None else str(planned.merge["commit"])
 
 
-def _shown(context: Context, run_dir: Path, planned: _Planned) -> dict[str, Any] | None:
-    """Everything the routes say about one module, or ``None`` when it holds no design file."""
+def _shown(
+    context: Context, run_dir: Path, planned: _Planned, *, verdicts: bool = True
+) -> dict[str, Any] | None:
+    """Everything the routes say about one module, or ``None`` when it holds no design file.
+
+    Without ``verdicts`` the bill-of-materials check is not asked, for a caller that shows no
+    parts list: the run's log is then not replayed and no sheet is read.
+    """
     module = _Module(context, run_dir, planned.module_dir)
     named, parts = _recorded(module)
     files = _files(module, named)
@@ -1351,7 +1359,8 @@ def _shown(context: Context, run_dir: Path, planned: _Planned) -> dict[str, Any]
     if not parts and not stems:
         return None
     # Asked only where a parts list may be shown: a module with no schematic reads no line.
-    checked = _checked(context, run_dir) if stems else _Checked((), None)
+    asked = verdicts and bool(stems)
+    checked = _checked(context, run_dir) if asked else _Checked((), NOT_ASKED)
     return {
         **_head(planned, module),
         "files": files,
@@ -1374,7 +1383,7 @@ def listing(context: Context, params: Mapping[str, str]) -> Response:
     for planned in _planned(context, run_dir):
         module = _Module(context, run_dir, planned.module_dir)
         try:
-            shown = _shown(context, run_dir, planned)
+            shown = _shown(context, run_dir, planned, verdicts=False)
         except GuardRefusedError:
             raise
         except UIError as exc:

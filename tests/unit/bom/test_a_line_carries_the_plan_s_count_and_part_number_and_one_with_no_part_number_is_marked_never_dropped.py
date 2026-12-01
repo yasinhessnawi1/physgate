@@ -21,7 +21,9 @@ from parts_bom_fixture import EVENT_LOG
 
 from physgate.build.bom.check import (
     NOT_CHOSEN,
+    NOT_COMPARED,
     Line,
+    LineResult,
     check_line,
     check_lines,
     check_log,
@@ -30,6 +32,7 @@ from physgate.build.bom.check import (
     lines_of_log,
 )
 from physgate.build.bom.cli import PLAN_GIVES, PLAN_GIVES_NEITHER
+from physgate.build.bom.sheet import EXAMPLE_SHEET, load_sheet
 from physgate.cli import main
 from physgate.orchestrator.events import Event, parse_events
 from physgate.orchestrator.replay import replay
@@ -165,12 +168,85 @@ def test_a_part_number_that_is_not_exactly_the_sheet_s_reads_as_not_found(number
     assert is_another_part(result)
 
 
-def test_a_sheet_entry_with_no_part_number_is_not_the_plan_s_part() -> None:
+def test_a_sheet_entry_that_states_no_part_number_is_not_compared_and_is_judged_for_its_node() -> (
+    None
+):
     held = entry([ENCODER])
     held["maker_part_number"] = None
     result = check_line(_line(part_number="PN-1"), sheet(held), None)
-    assert result.entry is None and result.verdict == "incomplete"
-    assert "no part number" in result.findings[0].message
+    # Nothing to compare: the entry is the sheet's answer for the node, and its rules are judged.
+    assert result.part_number == "sheet names none" and not is_another_part(result)
+    assert result.entry is not None and result.verdict == "passes"
+    assert [one.rule for one in result.findings] == [
+        "availability",
+        "lead_time",
+        "minimum_order",
+        "region",
+    ]
+    gone = {"status": "not_purchasable", "source": {"kind": "example"}}
+    failing = entry([ENCODER], availability=gone)
+    failing["maker_part_number"] = None
+    assert check_line(_line(part_number="PN-1"), sheet(failing), None).verdict == "fails"
+
+
+def test_how_the_plan_s_part_number_stands_is_said_for_every_line_of_a_plan_that_counts() -> None:
+    held = sheet(entry([ENCODER]))
+    assert check_line(_line(part_number="PN-1"), held, None).part_number == "same"
+    assert check_line(_line(part_number="PN-2"), held, None).part_number == "another part"
+    assert check_line(_line(part_number=None), held, None).part_number == "not chosen"
+    other = sheet(entry(["another.node"]))
+    assert check_line(_line(part_number="PN-1"), other, None).part_number == "not in sheet"
+    assert check_line(_old_line(), held, None).part_number is None
+
+
+# --- the committed example sheet, against lines of a plan that counts ---------------------------
+
+
+def _shipped(node: str, part_number: str | None, quantity: int = 2) -> LineResult:
+    line = Line(
+        node=node,
+        domain="electrical",
+        label="a part",
+        quantity=count(quantity),
+        part_number=part_number,
+        planned=True,
+    )
+    return check_line(line, load_sheet(EXAMPLE_SHEET), None)
+
+
+def test_the_shipped_sheet_passes_the_one_part_it_numbers_under_that_number_and_no_other() -> None:
+    same = _shipped("part.gearmotor", "3073")
+    assert (same.part_number, same.verdict) == ("same", "passes")
+    other = _shipped("part.gearmotor", "3074")
+    assert (other.part_number, other.verdict, other.entry) == ("another part", "incomplete", None)
+
+
+def test_the_shipped_sheet_still_fails_a_numbered_line_whose_entry_states_no_number() -> None:
+    # Four of the sheet's five entries state no part number. A plan that numbers such a part
+    # is judged on the sheet's entry for the node, so a line can still fail and be returned.
+    wheel = _shipped("part.wheel", "POLOLU-1420")
+    assert (wheel.part_number, wheel.verdict) == ("sheet names none", "fails")
+    assert [one.message for one in wheel.findings if one.outcome == "fails"] == [
+        "6 week to Norway is above the four-week limit"
+    ]
+    # The number changes no verdict there: each such line reads as the same node does for a run
+    # recorded before plans counted, with the same quantity stated by a person.
+    for node in ("part.wheel", "part.gear_stage", "part.control_board", "part.encoders"):
+        numbered = _shipped(node, "A-NUMBER")
+        older = check_line(
+            Line(node=node, domain="electrical", label="a part"),
+            load_sheet(EXAMPLE_SHEET),
+            count(2),
+        )
+        assert numbered.part_number == "sheet names none"
+        assert (numbered.verdict, numbered.missing) == (older.verdict, older.missing), node
+        assert [(one.rule, one.outcome) for one in numbered.findings] == [
+            (one.rule, one.outcome) for one in older.findings
+        ]
+    # And one the plan gave no number is marked, not passed, and still fails by its fact.
+    bare = _shipped("part.wheel", None)
+    assert (bare.part_number, bare.verdict) == ("not chosen", "fails")
+    assert _shipped("part.gearmotor", None).verdict == "incomplete"
 
 
 def test_a_line_the_sheet_does_not_name_is_not_found_and_still_marked_where_none_is_chosen() -> (
@@ -233,6 +309,7 @@ def test_the_data_names_the_plan_s_count_with_its_unit_and_who_gave_it(
         "quantity": {"value": 2, "unit": "1"},
         "part_number": None,
         "part_number_state": NOT_CHOSEN,
+        "compared_with_sheet": "not chosen",
     }
     assert only["quantity_needed"] == {"value": 2, "unit": "1", "stated_by": "plan"}
     assert only["sheet_holds_another_part"] is False
@@ -249,7 +326,23 @@ def test_the_data_says_when_the_sheet_holds_another_part_for_the_line(
         only["plan"]["part_number"] == "OTHER-9" and only["plan"]["part_number_state"] == "chosen"
     )
     assert (only["found_in_sheet"], only["sheet_holds_another_part"]) == (False, True)
+    assert only["plan"]["compared_with_sheet"] == "another part"
     assert only["facts"] is None and only["verdict"] == "incomplete"
+
+
+def test_the_table_says_when_the_sheet_states_no_part_number_and_the_plan_s_is_not_compared(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    run_dir = write_run(tmp_path / "run", planned(part_number="PN-1"))
+    held = entry([ENCODER])
+    held["maker_part_number"] = None
+    path = write_json(tmp_path / "sheet.json", sheet_data(held))
+    assert main(["bom", "check", str(run_dir), "--sheet", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert f"  part number: not compared: {NOT_COMPARED}" in out
+    assert main(["bom", "check", str(run_dir), "--sheet", str(path), "--json"]) == 0
+    (only,) = json.loads(capsys.readouterr().out)["lines"]
+    assert only["plan"]["compared_with_sheet"] == "sheet names none"
 
 
 def test_a_person_s_quantity_for_a_line_the_plan_counts_is_refused_and_nothing_is_printed(
