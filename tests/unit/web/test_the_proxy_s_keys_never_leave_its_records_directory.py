@@ -160,10 +160,14 @@ def test_a_tunnel_s_certificate_names_the_tunnel_s_host_and_no_other(
 def test_each_host_is_presented_a_certificate_of_its_own(tmp_path: Path, web: Web) -> None:
     with running_proxy(tmp_path, web, fixtures=web.fixtures(HOST, SECOND_HOST)) as proxy:
         grant = proxy.open_session("researcher-1")
-        named = []
+        named: list[object] = []
         for host in (HOST, SECOND_HOST, HOST):
-            with tunnel(proxy, grant, host) as secure:
-                presented = secure.getpeercert()
+            try:
+                with tunnel(proxy, grant, host) as secure:
+                    presented = secure.getpeercert()
+            except ssl.SSLError as refused:
+                named.append(f"not trusted for {host}: {refused.__class__.__name__}")
+                continue
             assert presented is not None
             named.append(presented["subjectAltName"])
         leaves = list((proxy.records / "authority" / "leaves").glob("*.pem"))

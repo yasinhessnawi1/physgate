@@ -171,6 +171,13 @@ class _Pages(BaseHTTPRequestHandler):
                 b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n"
                 b"4\r\npage\r\n0\r\n\r\n"
             )
+        elif path == "/odd-status":
+            self._raw(b"HTTP/1.1 799 Odd\r\nContent-Length: 4\r\n\r\npage")
+        elif path == "/two-locations":
+            self._raw(
+                b"HTTP/1.1 302 Found\r\nLocation: /page\r\nLocation: /other\r\n"
+                b"Content-Length: 0\r\n\r\n"
+            )
         elif path == "/interim":
             self._raw(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: other\r\n\r\n")
         else:
@@ -315,10 +322,18 @@ def session_directory(proxy: RecordingProxy, session: str = SESSION) -> Path:
     return proxy.records / "sessions" / session
 
 
-def session_lines(proxy: RecordingProxy, session: str = SESSION) -> list[dict[str, Any]]:
-    """Every line of one session's own record, as the research audit reads it."""
+def session_lines(
+    proxy: RecordingProxy, session: str = SESSION, *, count: int | None = None
+) -> list[dict[str, Any]]:
+    """Every line of one session's own record, as the research audit reads it.
+
+    With ``count``, the record must hold exactly that many lines.
+    """
     raw = (session_directory(proxy, session) / REQUESTS_FILE).read_bytes()
-    return [json.loads(text) for text in raw.decode("ascii").splitlines()]
+    found = [json.loads(text) for text in raw.decode("ascii").splitlines()]
+    if count is not None:
+        assert len(found) == count, f"the record holds {len(found)} lines, not {count}"
+    return found
 
 
 def pages(proxy: RecordingProxy, session: str = SESSION) -> Path:

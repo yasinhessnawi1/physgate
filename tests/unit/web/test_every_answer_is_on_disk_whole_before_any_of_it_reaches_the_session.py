@@ -262,6 +262,8 @@ def test_a_compressed_answer_is_not_relayed_and_none_is_asked_for(
         ("/two-lengths", "the answer's length has no single reading"),
         ("/length-and-chunks", "the answer's framing has no single reading"),
         ("/interim", "the host answered with an interim status"),
+        ("/odd-status", "the status is not one HTTP knows"),
+        ("/two-locations", "the answer points to more than one place"),
     ],
 )
 def test_an_answer_with_no_single_reading_is_not_relayed(

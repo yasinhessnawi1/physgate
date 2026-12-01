@@ -106,14 +106,21 @@ def assert_in_the_form(line: dict[str, Any], session: str) -> None:
         assert (line["address"] is not None) == (line["rule"] == "address")
 
 
-def assert_a_whole_record(directory: Path, session: str) -> list[dict[str, Any]]:
-    """The session's file read as the audit reads it; its lines, each in the form."""
+def assert_a_whole_record(
+    directory: Path, session: str, count: int | None = None
+) -> list[dict[str, Any]]:
+    """The session's file read as the audit reads it; its lines, each in the form.
+
+    With ``count``, the record must hold exactly that many lines.
+    """
     raw = (directory / REQUESTS_FILE).read_bytes()
     assert raw.isascii()
     assert raw == b"" or raw.endswith(b"\n")
     texts = raw.decode("ascii").split("\n")[:-1]
     assert all(texts)
     found = [json.loads(text) for text in texts]
+    if count is not None:
+        assert len(found) == count
     assert [line["seq"] for line in found] == list(range(len(found)))
     for line in found:
         assert_in_the_form(line, session)
@@ -188,7 +195,7 @@ def test_a_sent_tunnel_and_request_name_what_was_reached_and_kept(
     proxy: RecordingProxy, grant: SessionGrant
 ) -> None:
     fetch(proxy, grant, "/page?b=2&a=1")
-    opened, fetched = assert_a_whole_record(grant.records, SESSION)
+    opened, fetched = assert_a_whole_record(grant.records, SESSION, 2)
     assert opened == {
         "v": 1,
         "seq": 0,
@@ -234,7 +241,7 @@ def test_a_redirect_s_line_carries_where_it_points_as_received(
     proxy: RecordingProxy, grant: SessionGrant
 ) -> None:
     fetch(proxy, grant, "/redirect-away")
-    _, hop = assert_a_whole_record(grant.records, SESSION)
+    _, hop = assert_a_whole_record(grant.records, SESSION, 2)
     assert (hop["status"], hop["location"]) == (302, "https://www.blocked.example/answers")
     assert (hop["body_sha256"], hop["body_bytes"]) == (hashlib.sha256(b"").hexdigest(), 0)
     assert (pages(proxy) / hop["body_sha256"]).read_bytes() == b""
@@ -246,7 +253,7 @@ def test_a_refusal_by_the_lists_names_its_rule_its_entry_and_its_list(
     _refused_tunnel(proxy, grant, "www.Blocked.Example:443")
     with tunnel(proxy, grant) as secure:
         get(secure, "/secret-owner/answers")
-    tunnel_refused, _, request_refused = assert_a_whole_record(grant.records, SESSION)
+    tunnel_refused, _, request_refused = assert_a_whole_record(grant.records, SESSION, 3)
     assert {key: tunnel_refused[key] for key in ("kind", "target", "rule", "entry", "source")} == {
         "kind": "connect",
         "target": "www.Blocked.Example:443",
@@ -268,7 +275,7 @@ def test_a_tunnel_to_the_run_s_own_api_host_is_a_refused_line_of_its_own(
     proxy: RecordingProxy, grant: SessionGrant
 ) -> None:
     assert _refused_tunnel(proxy, grant, "api.anthropic.com:443") == 403
-    (line,) = assert_a_whole_record(grant.records, SESSION)
+    (line,) = assert_a_whole_record(grant.records, SESSION, 1)
     assert (line["kind"], line["target"], line["outcome"], line["rule"]) == (
         "connect",
         "api.anthropic.com:443",
@@ -293,7 +300,7 @@ def test_a_refusal_the_lists_do_not_make_is_a_failure_with_its_reason_and_no_add
     )
     sock.close()
     assert answer.status in (403, 405)
-    (line,) = assert_a_whole_record(grant.records, SESSION)
+    (line,) = assert_a_whole_record(grant.records, SESSION, 1)
     assert (line["kind"], line["method"], line["outcome"], line["address"]) == (
         kind,
         method,
@@ -309,7 +316,7 @@ def test_a_request_the_proxy_refuses_inside_a_tunnel_is_a_failure_with_its_reaso
     with tunnel(proxy, grant) as secure:
         answer = send(secure, b"GET /page HTTP/1.1\r\nHost: other.test\r\n\r\n")
     assert answer.status == 403
-    _, line = assert_a_whole_record(grant.records, SESSION)
+    _, line = assert_a_whole_record(grant.records, SESSION, 2)
     assert (line["kind"], line["outcome"], line["target"]) == (
         "request",
         "failed",

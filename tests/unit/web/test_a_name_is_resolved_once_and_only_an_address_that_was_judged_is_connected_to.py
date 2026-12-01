@@ -75,7 +75,7 @@ def _ask(root: Path, names: Names, **given: Any) -> dict[str, Any]:
         with tunnel(proxy, grant, NAME) as secure:
             answer = get(secure, "/page", host=NAME)
         line = lines(proxy)[-1]
-        own_tunnel, own = session_lines(proxy)
+        own_tunnel, own = session_lines(proxy, count=2)
     line["answered"] = answer.status
     line["answer_body"] = answer.body
     line["own_tunnel"] = own_tunnel
@@ -216,7 +216,7 @@ def test_opening_a_tunnel_asks_nothing_of_the_outside(tmp_path: Path, dialled: D
             assert names.asked == []
             assert dialled == []
         proxy.stop()
-        (own_tunnel,) = session_lines(proxy)
+        (own_tunnel,) = session_lines(proxy, count=1)
     assert names.asked == []
     assert dialled == []
     assert (own_tunnel["outcome"], own_tunnel["address"]) == ("failed", None)
@@ -234,7 +234,7 @@ def test_a_blocked_path_on_an_allowed_host_never_causes_a_connection(
         grant = proxy.open_session(SESSION)
         with tunnel(proxy, grant) as secure:
             answer = get(secure, target)
-        own_tunnel, own = session_lines(proxy)
+        own_tunnel, own = session_lines(proxy, count=2)
     assert answer.status in (400, 403)
     assert web.connections == 0
     assert web.seen == []
@@ -360,12 +360,18 @@ def test_every_request_in_a_tunnel_goes_to_the_address_judged_for_it_and_none_re
     with running_proxy(tmp_path, resolver=names) as proxy:
         proxy._upstream.load_verify_locations(str(web.ca_file))
         grant = proxy.open_session(SESSION)
+        statuses: list[int | None] = []
         with tunnel(proxy, grant, HOST) as secure:
-            answers = [get(secure, "/page"), get(secure, "/page?again=1"), get(secure, "/page")]
+            for target in ("/page", "/page?again=1", "/page"):
+                try:
+                    statuses.append(get(secure, target).status)
+                except (OSError, AssertionError):
+                    statuses.append(None)
+                    break
         own = session_lines(proxy)
-    assert [answer.status for answer in answers] == [200, 200, 200]
     assert names.asked == [(HOST, 443)]
-    # one connection when the tunnel opened, serving the first request; one per later request
+    assert statuses == [200, 200, 200]
+    # one connection for the first request, then one more per later request, to the same address
     assert calls == [(PUBLIC, 443)] * 3
     assert [(line["kind"], line["outcome"], line["address"]) for line in own] == [
         ("connect", "sent", PUBLIC),
