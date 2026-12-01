@@ -19,11 +19,13 @@ mod keychain;
 mod menu;
 mod navigation;
 mod onboarding;
+mod run_arguments;
 mod runs;
 mod server;
 mod shell;
 mod signals;
 mod status;
+mod steering;
 mod terminal;
 #[cfg(test)]
 mod testdir;
@@ -197,6 +199,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Shell::new(paths, tour))
         .manage(engine::SignIn::default())
+        .manage(steering::Steering::default())
         .invoke_handler(tauri::generate_handler![
             onboarding::onboarding_state,
             onboarding::claude_code_detect,
