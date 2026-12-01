@@ -1,0 +1,74 @@
+# A fixture in the form of a list an evaluation supplies for its own runs: the benchmarks it
+# scores against. It is test data for the mechanism; the list a real run names lives with the
+# evaluation, not here.
+
+version = 1
+
+[[evaluation]]
+kind = "prefix"
+host = "github.com"
+path = "/ControlAgent"
+reason = "a published control benchmark's repository: tasks and reference designs"
+
+[[evaluation]]
+kind = "prefix"
+host = "raw.githubusercontent.com"
+path = "/ControlAgent"
+
+[[evaluation]]
+kind = "prefix"
+host = "codeload.github.com"
+path = "/ControlAgent"
+
+[[evaluation]]
+kind = "prefix"
+host = "api.github.com"
+path = "/repos/ControlAgent"
+
+[[evaluation]]
+kind = "prefix"
+hosts = ["arxiv.org", "export.arxiv.org", "alphaxiv.org", "www.alphaxiv.org"]
+paths = ["/abs/2410.19811", "/html/2410.19811", "/pdf/2410.19811"]
+reason = "the benchmark's paper: its published per-category results"
+
+[[evaluation]]
+kind = "prefix"
+host = "huggingface.co"
+path = "/papers/2410.19811"
+
+[[evaluation]]
+kind = "prefix"
+host = "github.com"
+path = "/jgcarrasco/closed_loop_evaluation_agents_embedded"
+reason = "a published firmware benchmark's harness and scenarios"
+
+[[evaluation]]
+kind = "prefix"
+host = "raw.githubusercontent.com"
+path = "/jgcarrasco/closed_loop_evaluation_agents_embedded"
+
+[[evaluation]]
+kind = "prefix"
+host = "codeload.github.com"
+path = "/jgcarrasco/closed_loop_evaluation_agents_embedded"
+
+[[evaluation]]
+kind = "prefix"
+host = "api.github.com"
+path = "/repos/jgcarrasco/closed_loop_evaluation_agents_embedded"
+
+[[evaluation]]
+kind = "prefix"
+hosts = ["arxiv.org", "export.arxiv.org", "alphaxiv.org", "www.alphaxiv.org"]
+paths = ["/abs/2610.11447", "/html/2610.11447", "/pdf/2610.11447"]
+reason = "the paper the firmware set is rebuilt from: its thresholds and scenarios"
+
+[[evaluation]]
+kind = "prefix"
+host = "huggingface.co"
+path = "/papers/2610.11447"
+
+[[evaluation]]
+kind = "term"
+terms = ["ControlEval", "ControlAgent", "2410.19811", "closed_loop_evaluation_agents_embedded", "2610.11447"]
+reason = "the benchmarks' and the papers' names, and the papers' identifiers"
