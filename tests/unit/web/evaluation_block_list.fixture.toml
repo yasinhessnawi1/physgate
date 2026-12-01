@@ -1,0 +1,74 @@
+# A fixture in the form of a list an evaluation supplies for its own runs. Every entry is made
+# up: no host, path or term here names anything an evaluation scores against. The list a real
+# run names is read from a file outside the repository, whose path the run's parameters give.
+
+version = 1
+
+[[evaluation]]
+kind = "prefix"
+host = "github.com"
+path = "/ExampleBench"
+reason = "a made-up benchmark's repository"
+
+[[evaluation]]
+kind = "prefix"
+host = "raw.githubusercontent.com"
+path = "/ExampleBench"
+
+[[evaluation]]
+kind = "prefix"
+host = "codeload.github.com"
+path = "/ExampleBench"
+
+[[evaluation]]
+kind = "prefix"
+host = "api.github.com"
+path = "/repos/ExampleBench"
+
+[[evaluation]]
+kind = "prefix"
+hosts = ["preprints.example", "export.preprints.example", "altpreprints.example", "www.altpreprints.example"]
+paths = ["/abs/0000.11111", "/html/0000.11111", "/pdf/0000.11111"]
+reason = "a made-up paper"
+
+[[evaluation]]
+kind = "prefix"
+host = "cards.example"
+path = "/papers/0000.11111"
+
+[[evaluation]]
+kind = "prefix"
+host = "github.com"
+path = "/someauthor/made_up_benchmark_suite"
+reason = "a second made-up benchmark's repository"
+
+[[evaluation]]
+kind = "prefix"
+host = "raw.githubusercontent.com"
+path = "/someauthor/made_up_benchmark_suite"
+
+[[evaluation]]
+kind = "prefix"
+host = "codeload.github.com"
+path = "/someauthor/made_up_benchmark_suite"
+
+[[evaluation]]
+kind = "prefix"
+host = "api.github.com"
+path = "/repos/someauthor/made_up_benchmark_suite"
+
+[[evaluation]]
+kind = "prefix"
+hosts = ["preprints.example", "export.preprints.example", "altpreprints.example", "www.altpreprints.example"]
+paths = ["/abs/0000.22222", "/html/0000.22222", "/pdf/0000.22222"]
+reason = "a second made-up paper"
+
+[[evaluation]]
+kind = "prefix"
+host = "cards.example"
+path = "/papers/0000.22222"
+
+[[evaluation]]
+kind = "term"
+terms = ["BenchEval", "ExampleBench", "0000.11111", "made_up_benchmark_suite", "0000.22222"]
+reason = "the made-up names and identifiers"

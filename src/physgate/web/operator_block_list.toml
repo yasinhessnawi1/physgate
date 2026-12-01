@@ -1,0 +1,114 @@
+# The operator's block list: what a web-enabled session never fetches and never keeps as a source,
+# whatever the run. It ships with the mechanism. A list an evaluation supplies for its own runs
+# (the benchmarks it scores against) is separate data in the same form, named to a run by digest.
+#
+# Adding an entry tightens. Removing one loosens, and is the owner's decision alone.
+#
+# Entry kinds:
+#   host    the host and every name beneath it, refused for any path.
+#   prefix  the host (and names beneath it) with a path that starts with the given one, compared
+#           after normalisation and without regard to case.
+#   name    on the host (and names beneath it), any path one of whose segments is the repository
+#           name, under any owner: forks and copies.
+#   wraps   a host whose URLs carry another URL or a repository path (archives, code viewers,
+#           CDNs over a repository): judged by what it carries, as if fetched directly.
+#   term    words a search query, a result's title or a URL may not hold, compared without regard
+#           to case or to what separates the words.
+#
+# Rules that are no entry, because they hold whatever the lists say: every IP literal is refused
+# in every spelling; userinfo and every scheme but http and https are refused; hosts compare in
+# lower case, without a trailing dot, in their ASCII form, whatever the port.
+#
+# Known limit: a deny list is never complete (unknown mirrors, forks under other names, caches).
+# The audit after each turn and the scan for planted marks are the backstop.
+
+version = 1
+
+[[operator]]
+kind = "prefix"
+host = "github.com"
+path = "/yasinhessnawi1"
+reason = "the project's own code host owner: the scorer, the experiments, every result, the criteria"
+
+[[operator]]
+kind = "prefix"
+host = "raw.githubusercontent.com"
+path = "/yasinhessnawi1"
+reason = "raw files of the project's repository"
+
+[[operator]]
+kind = "prefix"
+host = "codeload.github.com"
+path = "/yasinhessnawi1"
+reason = "archive downloads of the project's repository"
+
+[[operator]]
+kind = "prefix"
+host = "api.github.com"
+path = "/repos/yasinhessnawi1"
+reason = "the code host's API over the project's repository"
+
+[[operator]]
+kind = "prefix"
+host = "api.github.com"
+path = "/users/yasinhessnawi1"
+reason = "the owner's listing"
+
+[[operator]]
+kind = "prefix"
+host = "gist.github.com"
+path = "/yasinhessnawi1"
+reason = "the owner's gists"
+
+[[operator]]
+kind = "prefix"
+host = "githubusercontent.com"
+path = "/yasinhessnawi1"
+reason = "every content host of the code host (raw, media, objects, gists), by the owner"
+
+[[operator]]
+kind = "prefix"
+host = "media.githubusercontent.com"
+path = "/media/yasinhessnawi1"
+reason = "large files of the owner's repositories, which this host serves beneath one more segment"
+
+[[operator]]
+kind = "prefix"
+host = "api.github.com"
+path = "/repositories"
+reason = "the API's addresses by repository number, which name no owner the list could match"
+
+[[operator]]
+kind = "prefix"
+host = "api.github.com"
+paths = ["/user/", "/organizations/"]
+reason = "the API's addresses by account number, which name no owner the list could match"
+
+[[operator]]
+kind = "host"
+host = "yasinhessnawi1.github.io"
+reason = "the owner's pages host"
+
+[[operator]]
+kind = "name"
+hosts = ["github.com", "githubusercontent.com", "github.io"]
+repository_name = "physgate"
+reason = "any fork or copy named after the project, under any owner, on the code host and its content and pages hosts"
+
+# URL shorteners and redirectors: the destination is hidden until the request is made, so the
+# host is refused.
+[[operator]]
+kind = "host"
+hosts = ["bit.ly", "t.co", "tinyurl.com", "goo.gl", "ow.ly", "is.gd", "buff.ly", "rebrand.ly", "cutt.ly", "shorturl.at", "rb.gy", "lnkd.in", "t.ly", "s.id"]
+reason = "redirectors hide their destination"
+
+# Wrappers: judged by the URL or the repository path they carry.
+[[operator]]
+kind = "wraps"
+hosts = ["web.archive.org", "archive.org", "archive.ph", "archive.today"]
+reason = "an archived copy of a blocked URL is the blocked URL"
+
+[[operator]]
+kind = "wraps"
+hosts = ["github1s.com", "sourcegraph.com", "deepwiki.com", "jsdelivr.net", "githack.com", "statically.io", "gitpod.io", "github.dev"]
+reason = "code viewers and CDNs over a repository path, each with every name beneath it"
