@@ -331,6 +331,20 @@ def test_the_run_s_own_pictures_folder_is_written_however_the_run_is_spelt(
     assert _picture(made).read_bytes() == PICTURE
 
 
+def test_the_run_s_own_pictures_folder_spelt_in_another_case_is_not_refused(made: Run) -> None:
+    """Where the volume folds letter case, the run's own folder is told by what it is."""
+    shouted = made.run_dir.parent.parent / "RUNS" / "RUN-1"
+    if not shouted.is_dir() or not os.path.samefile(shouted, made.run_dir):
+        pytest.skip(
+            "this volume tells letter case apart: the folder spelt in capitals is another "
+            "folder, so the run's own pictures folder has no second spelling to be judged by"
+        )
+    (made.run_dir / "schematics").mkdir()
+    # Both spellings resolve to texts that differ only in case, and are one directory.
+    assert str((shouted / "SCHEMATICS").resolve()) != str((made.run_dir / "schematics").resolve())
+    assert run.out_refusal(made.run_dir, shouted / "SCHEMATICS") is None
+
+
 def test_a_folder_reached_through_a_link_into_the_run_is_refused(
     made: Run, kicad: Kicad, tmp_path: Path
 ) -> None:

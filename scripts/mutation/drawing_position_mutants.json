@@ -73,7 +73,7 @@
     "name": "a_fitted_hole_with_no_declared_value_not_said_so",
     "file": "src/physgate/build/drawings/position.py",
     "old": "    if declared is None:\n        return _not_declared(",
-    "new": "    if declared is None:\n        return Given(tag=fit.tag, basis=\"none\", tolerance=None)\n    if False:\n        return _not_declared(",
+    "new": "    if declared is None:\n        return Given(tag=fit.tag, basis=\"not_declared\", tolerance=None)\n    if False:\n        return _not_declared(",
     "tests": [
       "tests/unit/drawings/test_a_hole_s_position_tolerance_is_computed_for_a_screw_declared_for_a_fit_and_none_without_a_tag.py"
     ],
