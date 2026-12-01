@@ -634,6 +634,25 @@ def test_a_work_root_set_aside_and_resumed_twice_stops_no_entry_and_runs_no_sess
     assert [made.kind for made in walk.sessions] == [first, "clean"]
 
 
+@pytest.mark.parametrize("first", ["killed_after", "machine"])
+def test_a_work_root_a_person_made_again_empty_stops_no_entry_and_runs_no_session(
+    rig: Rig, first: str
+) -> None:
+    # Made again by a person, not by a start: no start knows it for one it made, so only the
+    # directory its sessions' lines name tells it from the work root the trial lies in.
+    walk = Walk(rig)
+    walk.step("start", plan=[first], kill_kind="machine" if first == "machine" else None, after=1)
+    walk.step("root_away", which=1)
+    os.mkdir(walk.held_out[1], 0o700)
+    for _ in range(2):
+        away = walk.step("start", plan=["clean"])
+        assert _why(away) == "held_out_root_away" and walk.held_out[1] in str(away)
+    assert len(walk.sessions) == 1 and not _of_kind(walk, "stopped")
+    walk.step("root_back")
+    assert isinstance(walk.step("start", plan=["clean"]), BaselineRecord)
+    assert [made.kind for made in walk.sessions] == [first, "clean"]
+
+
 def _kept_files(walk: Walk, number: int) -> list[str]:
     from physgate.evaluation.tiers.store import withheld_root
 
@@ -720,7 +739,7 @@ def test_a_check_made_again_that_the_store_refuses_says_so_where_the_door_refuse
     monkeypatch.setattr(runner, "_withheld_clean", unclean_the_second_time)
     again = walk.step("start", plan=["machine", "clean"], check_away=True)
     assert _why(again) == "left_survey_not_taken", again
-    assert again.context["check"] == "withheld_file_unsure"
+    assert again.context.get("check") == "withheld_file_unsure"
     assert "with every held-out root in place, and it refused" in str(again)
     assert len(walk.sessions) == 1
 

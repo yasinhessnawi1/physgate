@@ -43,15 +43,17 @@ def test_the_second_stop_s_own_refusal_says_stopped_twice_and_not_run(rig: Rig) 
     stopped = walk.outcomes[-1]
     assert isinstance(stopped, BaselineError)
     assert stopped.context["refused_because"] == "error"
-    assert (stopped.context["stopped_twice"], stopped.context["not_run"]) == ("1", "true")
+    assert (stopped.context.get("stopped_twice"), stopped.context.get("not_run")) == ("1", "true")
     assert "stopped twice, not run" in str(stopped)
     said = json.loads(refused_line(stopped.context))
-    assert (said["stopped_twice"], said["not_run"]) == (1, True)
+    assert (said.get("stopped_twice"), said.get("not_run")) == (1, True)
 
 
 def test_the_once_more_s_record_names_the_entry_stopped_twice(rig: Rig) -> None:
     walk = _stopped_twice(rig)
-    record = json.loads((rig.root / "once" / ROUND_RECORD).read_text())
+    path = rig.root / "once" / ROUND_RECORD
+    assert path.is_file(), "the once more's round.json is not written"
+    record = json.loads(path.read_text())
     raw = walk._ledger("raw")[0]["round"]
     assert record == {
         "format": 1,
@@ -71,8 +73,8 @@ def test_every_later_start_of_the_once_more_says_it_again(rig: Rig) -> None:
         later = walk.step("start", out="once", plan=["clean"])
         assert isinstance(later, BaselineError)
         assert later.context["refused_because"] == "entry_stopped"
-        assert later.context["stopped_twice"] == "1"
-        assert json.loads(refused_line(later.context))["not_run"] is True
+        assert later.context.get("stopped_twice") == "1"
+        assert json.loads(refused_line(later.context)).get("not_run") is True
     assert len(walk.sessions) == 2
 
 

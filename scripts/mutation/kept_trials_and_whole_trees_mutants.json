@@ -76,7 +76,8 @@
    "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
   ],
   "data": [
-   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py"
+   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py"
   ]
  },
  {
@@ -396,7 +397,7 @@
   ],
   "args": [
    "-k",
-   "set_aside_and_resumed_twice"
+   "set_aside_and_resumed_twice or person_made_again"
   ]
  },
  {
@@ -436,7 +437,7 @@
   ],
   "args": [
    "-k",
-   "set_aside_and_resumed_twice"
+   "set_aside_and_resumed_twice or person_made_again"
   ]
  },
  {
@@ -610,7 +611,8 @@
    "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
   ],
   "data": [
-   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py"
+   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py"
   ]
  },
  {
@@ -622,7 +624,8 @@
    "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
   ],
   "data": [
-   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py"
+   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py"
   ]
  },
  {
@@ -634,7 +637,8 @@
    "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
   ],
   "data": [
-   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py"
+   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py"
   ]
  },
  {
@@ -646,7 +650,8 @@
    "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
   ],
   "data": [
-   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py"
+   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py"
   ]
  },
  {
@@ -658,7 +663,8 @@
    "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
   ],
   "data": [
-   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py"
+   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py"
   ]
  },
  {
@@ -670,7 +676,8 @@
    "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
   ],
   "data": [
-   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py"
+   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py"
   ]
  },
  {
@@ -682,7 +689,8 @@
    "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
   ],
   "data": [
-   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py"
+   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py"
   ]
  },
  {

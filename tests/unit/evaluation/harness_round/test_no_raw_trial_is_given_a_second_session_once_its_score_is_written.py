@@ -571,7 +571,7 @@ def test_a_copy_a_kill_cut_short_is_never_removed_on_resume_and_is_refused_by_wh
     _recorded_once(rig, arm, runs)
 
 
-@pytest.mark.parametrize("differs", [None, "kept", "source", "added"])
+@pytest.mark.parametrize("differs", [None, "kept", "source", "added", "no_manifest"])
 def test_two_copies_a_kill_left_are_one_trial_only_where_both_are_what_the_manifest_says(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, differs: str | None
 ) -> None:
@@ -592,6 +592,11 @@ def test_two_copies_a_kill_left_are_one_trial_only_where_both_are_what_the_manif
         (left / PLACE / "worktree" / "notes.txt").write_text("the session's 0wn")
     elif differs == "added":
         (left / PLACE / "worktree" / "made-since.txt").write_text("x")
+    elif differs == "no_manifest":
+        # As a writer that kept no manifest before the copy would have left the ledger.
+        ledger = rig.root / "raw" / "ledger.jsonl"
+        kept_lines = [x for x in ledger.read_text().splitlines() if '"kind":"copying"' not in x]
+        ledger.write_text("\n".join(kept_lines) + "\n")
     kept, source = _files(_kept_visible(rig)), _files(left)
     again = _run(rig, runs, arm, score=score, resume=True)
     if differs is None:
@@ -603,8 +608,11 @@ def test_two_copies_a_kill_left_are_one_trial_only_where_both_are_what_the_manif
         _recorded_once(rig, arm, runs)
         return
     assert _why(again) == "stray_place", getattr(again, "context", again)
+    if differs == "no_manifest":
+        assert "kept no manifest" in str(again)
     assert _files(_kept_visible(rig)) == kept and _files(left) == source
-    assert _kinds(rig) == ["started", "moving", "copying"]
+    copying = [] if differs == "no_manifest" else ["copying"]
+    assert _kinds(rig) == ["started", "moving", *copying]
     assert score.calls == 1 and len(arm.calls) == 1
 
 
