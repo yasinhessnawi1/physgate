@@ -587,7 +587,7 @@ class Walk:
         real_finish = runner._finish
         real_away = getattr(runner, "_roots_away", None)
         asked = [0]
-        watched = {
+        watched: dict[str, Any] = {
             name: getattr(runner, name, None)
             for name in ("_surveyed", "_withheld_clean", "_what_the_stream_shows", "read_record")
         }
@@ -1205,7 +1205,11 @@ def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
     if roll < 0.76:
         return "root_back", {}
     if roll < 0.96:
-        how = {"out": f"once-{len(walk.rounds)}", "of": rng.choice(names), "plan": a_plan(rng)}
+        how: dict[str, Any] = {
+            "out": f"once-{len(walk.rounds)}",
+            "of": rng.choice(names),
+            "plan": a_plan(rng),
+        }
         if len(walk.runs.trials) > 1:
             how["entry"] = rng.randrange(len(walk.runs.trials))
         if rng.random() < 0.5:

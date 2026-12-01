@@ -180,8 +180,8 @@ def test_a_stop_signal_ends_a_real_raw_session_and_the_next_start_goes_on() -> N
             assert not _group_alive(int(facts["pid"])), "the session's process group lives on"
             # Nor anything it started that left its group: the tool's command runs in a group
             # of its own, in the session's POSIX session.
-            left = [proc.pid for proc in session_members(int(facts["pid"]))]
-            assert left == [], f"processes the session started live on: {left}"
+            living = [proc.pid for proc in session_members(int(facts["pid"]))]
+            assert living == [], f"processes the session started live on: {living}"
             for left in ("state/key", "state/key-helper.sh", "config/.credentials.json"):
                 assert not (session / left).exists(), f"{left} is left in the session's place"
             record = start(resume=True, arm=StandInArm())
