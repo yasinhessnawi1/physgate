@@ -14,13 +14,11 @@
       "tests/unit/hooks/test_every_kind_of_session_that_existed_is_started_as_it_was.py",
       "tests/unit/hooks/test_a_researcher_session_is_given_the_web_and_nothing_else.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py",
       "tests/unit/web/web_proxy_rig.py",
-      "tests/unit/hooks/spawn_kind_rows.py"
-    ],
-    "data": [
+      "tests/unit/hooks/spawn_kind_rows.py",
       "tests/unit/hooks/spawn_kinds_before_the_researcher.json"
     ]
   },
@@ -32,7 +30,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -45,7 +43,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -58,7 +56,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -71,7 +69,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -84,7 +82,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -97,7 +95,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -110,7 +108,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -123,7 +121,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -137,7 +135,7 @@
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py",
       "tests/unit/web/test_a_research_session_s_hook_proxy_and_audit_read_one_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py",
       "tests/unit/web/web_proxy_rig.py"
@@ -152,7 +150,7 @@
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py",
       "tests/unit/web/test_a_research_session_s_hook_proxy_and_audit_read_one_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py",
       "tests/unit/web/web_proxy_rig.py"
@@ -166,7 +164,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -179,7 +177,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -192,7 +190,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -206,7 +204,7 @@
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py",
       "tests/unit/web/test_a_research_session_s_hook_proxy_and_audit_read_one_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py",
       "tests/unit/web/web_proxy_rig.py"
@@ -221,7 +219,7 @@
       "tests/unit/hooks/test_every_web_call_of_a_researcher_is_judged_before_it_leaves.py",
       "tests/unit/orchestrator/test_a_researcher_session_is_started_through_the_recording_proxy.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -234,7 +232,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_is_judged_before_it_leaves.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -257,10 +255,8 @@
       "tests/unit/orchestrator/test_a_researcher_session_is_started_through_the_recording_proxy.py",
       "tests/unit/web/test_a_research_session_s_hook_proxy_and_audit_read_one_record.py"
     ],
-    "paths": [
-      "tests/unit/web/web_proxy_rig.py",
-      "tests/unit/hooks/hook_helpers.py",
-      "tests/unit/hooks/researcher_rows.py"
+    "data": [
+      "tests/unit/web/web_proxy_rig.py"
     ]
   },
   {
@@ -280,7 +276,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -293,7 +289,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -306,7 +302,7 @@
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -318,6 +314,10 @@
     "new": "self.record: str = _string(data[\"record\"], f\"{where}.record\")",
     "tests": [
       "tests/unit/hooks/test_the_lean_validators_agree_with_the_schema.py"
+    ],
+    "data": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
     ]
   },
   {
@@ -328,7 +328,7 @@
     "tests": [
       "tests/unit/hooks/test_a_profile_not_named_is_refused_the_held_out_tier.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -342,13 +342,10 @@
       "tests/unit/hooks/test_every_kind_of_session_that_existed_is_started_as_it_was.py",
       "tests/unit/hooks/test_a_researcher_session_is_given_the_web_and_nothing_else.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py",
-      "tests/unit/web/web_proxy_rig.py",
-      "tests/unit/hooks/spawn_kind_rows.py"
-    ],
-    "data": [
+      "tests/unit/hooks/spawn_kind_rows.py",
       "tests/unit/hooks/spawn_kinds_before_the_researcher.json"
     ]
   },
@@ -360,7 +357,7 @@
     "tests": [
       "tests/unit/hooks/test_a_researcher_session_is_given_the_web_and_nothing_else.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py"
     ]
@@ -380,13 +377,11 @@
       "tests/unit/hooks/test_every_kind_of_session_that_existed_is_started_as_it_was.py",
       "tests/unit/hooks/test_a_researcher_session_is_given_the_web_and_nothing_else.py"
     ],
-    "paths": [
+    "data": [
       "tests/unit/hooks/hook_helpers.py",
       "tests/unit/hooks/researcher_rows.py",
       "tests/unit/web/web_proxy_rig.py",
-      "tests/unit/hooks/spawn_kind_rows.py"
-    ],
-    "data": [
+      "tests/unit/hooks/spawn_kind_rows.py",
       "tests/unit/hooks/spawn_kinds_before_the_researcher.json"
     ]
   }

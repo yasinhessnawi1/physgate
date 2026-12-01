@@ -85,10 +85,12 @@ def test_its_settings_deny_the_shell_the_editors_and_the_search_for_tools_by_nam
     assert PROFILE_DENIED["researcher"] == ("ToolSearch", "Bash", "Edit", "NotebookEdit")
     config = _config(tmp_path)
     settings = render_settings(config, "/outside/config.json", "0" * 64, REGISTRY)
-    deny = settings["permissions"]["deny"]
+    permissions = settings["permissions"]
+    assert isinstance(permissions, dict)
+    deny = permissions["deny"]
     assert deny[:4] == ["ToolSearch", "Bash", "Edit", "NotebookEdit"]
     assert "WebFetch" not in deny and "WebSearch" not in deny
-    assert "allow" not in settings["permissions"]
+    assert "allow" not in permissions
 
 
 def test_its_settings_switch_off_the_binary_s_own_check_of_a_fetched_domain(
@@ -104,7 +106,9 @@ def test_its_settings_refuse_a_fetch_of_each_whole_host_the_operator_refuses_and
 ) -> None:
     config = _config(tmp_path, web_endpoint="https://gateway.corp.example/v1")
     settings = render_settings(config, "/outside/config.json", "0" * 64, REGISTRY)
-    by_domain = [rule for rule in settings["permissions"]["deny"] if rule.startswith("WebFetch(")]
+    permissions = settings["permissions"]
+    assert isinstance(permissions, dict)
+    by_domain = [rule for rule in permissions["deny"] if rule.startswith("WebFetch(")]
     operator_hosts = BlockPolicy([load_operator_list()]).blocked_domains()
     expected = sorted({*operator_hosts, "gateway.corp.example", API_HOST})
     assert operator_hosts, "the operator's list refuses no host whole: the row would prove nothing"

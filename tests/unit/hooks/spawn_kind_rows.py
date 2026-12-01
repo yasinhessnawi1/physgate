@@ -22,6 +22,7 @@ from physgate.hooks.config import Installation, digest
 from physgate.hooks.registry import REGISTRY
 from physgate.hooks.settings import InstallRequest
 from physgate.orchestrator import invocation
+from physgate.oslayer import reaper_install
 from physgate.oslayer.policy import sandbox_policy
 
 BASE = "/pg-rows"
@@ -127,7 +128,7 @@ def _on(platform: str) -> Iterator[None]:
     named = SimpleNamespace(platform=platform)
     with (
         mock.patch.object(settings, "sys", named),
-        mock.patch.object(settings.reaper_install, "wanted", lambda: platform == "darwin"),
+        mock.patch.object(reaper_install, "wanted", lambda: platform == "darwin"),
     ):
         yield
 

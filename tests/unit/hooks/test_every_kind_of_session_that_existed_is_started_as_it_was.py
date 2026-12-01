@@ -126,7 +126,8 @@ def test_the_plan_call_writes_its_own_settings_which_deny_the_web_tools_and_wire
     line = 'settings.write_text(json.dumps({"permissions": {"deny": list(WEB_TOOLS)}}) + "\\n")'
     assert source.count(line) == 1
     assert source.count("write_text(") == 1
-    assert decompose.WEB_TOOLS is settings.WEB_TOOLS
+    # Imported there by name, not one of its own: read from its namespace.
+    assert vars(decompose)["WEB_TOOLS"] is settings.WEB_TOOLS
     assert settings.WEB_TOOLS == ("WebFetch", "WebSearch")
 
 
