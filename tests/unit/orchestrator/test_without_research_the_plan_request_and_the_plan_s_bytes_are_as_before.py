@@ -35,7 +35,6 @@ from physgate.orchestrator.decompose import (
     Plan,
     ReplanFindings,
     judge,
-    plan_bytes,
     plan_model,
     plan_schema,
     plan_sha256,
@@ -44,6 +43,7 @@ from physgate.orchestrator.decompose import (
     replan_prompt,
     retry_prompt,
 )
+from physgate.orchestrator.plan import plan_bytes
 
 #: The bytes pinned here are the prompt with no law in the table, as every pin of it is.
 pytestmark = pytest.mark.usefixtures("no_law_table")
@@ -218,14 +218,14 @@ def library(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return build_fixture_library(tmp_path_factory.mktemp("library") / "library")
 
 
-def _read(answer: dict[str, Any], run_roles: tuple[str, ...], parts: bool, **switch: bool) -> Plan:
+def _read(answer: dict[str, Any], run_roles: tuple[str, ...], parts: bool, **switch: Any) -> Plan:
     return plan_model(run_roles, parts=parts, **switch).model_validate_json(json.dumps(answer))
 
 
 @pytest.mark.parametrize("switch", [{}, {"research": False}], ids=["left out", "off"])
 @pytest.mark.parametrize(("run_roles", "parts"), sorted(SENT), ids=str)
 def test_the_prompt_the_schema_and_the_prompt_a_run_sends_are_master_s(
-    run_roles: tuple[str, ...], parts: bool, switch: dict[str, bool], library: Path
+    run_roles: tuple[str, ...], parts: bool, switch: dict[str, Any], library: Path
 ) -> None:
     template, schema, sent = SENT[(run_roles, parts)]
     assert _sha(prompt_for(BRIEF, list(run_roles), parts=parts, **switch)) == template
@@ -245,7 +245,7 @@ def test_the_prompt_the_schema_and_the_prompt_a_run_sends_are_master_s(
 @pytest.mark.parametrize("switch", [{}, {"research": False}], ids=["left out", "off"])
 @pytest.mark.parametrize("form", sorted(FORMS))
 def test_a_plan_of_each_form_reads_writes_and_is_digested_as_on_master(
-    form: str, switch: dict[str, bool]
+    form: str, switch: dict[str, Any]
 ) -> None:
     run_roles, parts, answer, model, digest, _, _ = FORMS[form]
     assert plan_model(run_roles, parts=parts, **switch) is model
@@ -257,9 +257,7 @@ def test_a_plan_of_each_form_reads_writes_and_is_digested_as_on_master(
 
 @pytest.mark.parametrize("switch", [{}, {"research": False}], ids=["left out", "off"])
 @pytest.mark.parametrize("form", sorted(FORMS))
-def test_a_re_plan_and_a_retry_are_sent_master_s_prompts(
-    form: str, switch: dict[str, bool]
-) -> None:
+def test_a_re_plan_and_a_retry_are_sent_master_s_prompts(form: str, switch: dict[str, Any]) -> None:
     run_roles, parts, answer, _, _, replanned, retried = FORMS[form]
     plan = _read(answer, run_roles, parts)
     told = replan_prompt(NUMBERED_BRIEF, list(run_roles), plan, FINDINGS, parts=parts, **switch)
@@ -326,7 +324,7 @@ def test_an_answer_that_names_parts_in_a_run_that_does_not_research_is_refused(f
 def test_the_call_gives_the_binary_master_s_prompt_and_schema(
     run_roles: tuple[str, ...],
     parts: bool,
-    switch: dict[str, bool],
+    switch: dict[str, Any],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

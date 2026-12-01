@@ -44,7 +44,6 @@ from physgate.orchestrator.decompose import (
     ReplanFindings,
     ResearchPlan,
     judge,
-    plan_bytes,
     plan_model,
     plan_problems,
     plan_schema,
@@ -57,6 +56,7 @@ from physgate.orchestrator.decompose import (
 from physgate.orchestrator.plan import (
     named_part_problems,
     part_key,
+    plan_bytes,
 )
 
 pytestmark = pytest.mark.usefixtures("no_law_table")

@@ -102,7 +102,7 @@ def sizing_registered(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _decompose(
-    root: Path, run_roles: tuple[str, ...], answer: dict[str, Any], **switch: bool
+    root: Path, run_roles: tuple[str, ...], answer: dict[str, Any], **switch: Any
 ) -> tuple[Any, decompose.Outcome]:
     repo = target_repo(root)
     base = config()
@@ -127,7 +127,7 @@ def _decompose(
 @pytest.mark.parametrize("switch", [{}, {"research": False}], ids=["left out", "off"])
 @pytest.mark.parametrize("run_roles", sorted(RUNS), ids=", ".join)
 def test_without_research_the_endpoint_receives_what_it_received_before(
-    tmp_path: Path, run_roles: tuple[str, ...], switch: dict[str, bool]
+    tmp_path: Path, run_roles: tuple[str, ...], switch: dict[str, Any]
 ) -> None:
     answer, prompt, schema = RUNS[run_roles]
     api, outcome = _decompose(tmp_path, run_roles, answer, **switch)

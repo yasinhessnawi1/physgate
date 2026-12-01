@@ -70,7 +70,7 @@ def call(
     answer: dict[str, Any],
     *,
     parts: bool = False,
-    **switch: bool,
+    **switch: Any,  # noqa: ANN401 - the call's own keywords, passed on as given
 ) -> Called:
     """Make the run's call for a run of ``run_roles``, the binary answering ``answer``."""
     spawned: list[dict[str, Any]] = []
