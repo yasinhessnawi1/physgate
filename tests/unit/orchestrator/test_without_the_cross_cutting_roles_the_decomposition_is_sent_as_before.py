@@ -106,14 +106,14 @@ SCHEMA_SHA256 = "fae5d012d4633b0f2650310ffbe62ad712a16bf7764dc7757e54aa72b21f335
 #: 121035d07f4c78d5b47aebe20b28a0f757f0760778c651a5e74462c3d70139d2 and
 #: 19d1f93164e4c3c5c54da49c8941499f96527bcd52c919d06a59eed9905bf790, in this order.
 PROMPT_SHA256 = {
-    ("control", "firmware"): "9de231029b9cfcf2c2509b4b40eb43ff8605652cb69d4950e53bb291124a1e58",
-    ("electrical",): "f278fce953e86f5ef5e5c39bbb97178bb2738a6cf4dbf2e8e2bc3d399750e71f",
+    ("control", "firmware"): "a0c30809f5747721180d63a0348a006d7966cb20c2f9e7099690f78025170504",
+    ("electrical",): "9e3d72ff9f192b5c44424b3d91adac006968d49b7ba079e2ae74aa74644b3dc9",
     (
         "control",
         "electrical",
         "firmware",
         "mechanical",
-    ): "999dd76b04b5c9546a3cf7b70da460b827f8a1b22775ffd513554c3e6b6471d7",
+    ): "7dd43d5fb441cf46d20d79282dc4885780ff7ad571a01663387b6d758ade72cb",
 }
 
 #: The prompt for ``BRIEF`` and the control and firmware roles, as it was sent before.

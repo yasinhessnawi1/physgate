@@ -40,7 +40,7 @@ from physgate.state.vocabulary import QUANTITY_NAMES, RELATION_QUANTITY_NAMES
 WIDENED_DIGEST = "0ec405db80746115a88db9676f737661030b62ef6a080c8e444746a63ebd4edd"
 LAW_LIBRARY_DIGEST = "9d26cbdb61bfabf988ab6209a7acc4c25101716bfdad5f517c1e59df233f15e3"
 #: Since the firmware timing-budget check's six names and five relations (01.12.2026).
-TIMING_DIGEST = "3f763767cbe58714baf01da69232d5eae2ba161cb818c73abb4ee6fefa05fb7d"
+TIMING_DIGEST = "a970f976dc5acd3cf42619fa3a6d0efc32eb4c5921fb5cdcdff6f8ed303293ec"
 
 
 def _new_kind() -> Kind:
