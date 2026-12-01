@@ -4,6 +4,10 @@ Claude Code hands the hook a command's output with its standard error in it (mea
 2.1.301: ``tool_response.stdout`` after a success, ``error`` after a failure). The reaper's
 line there is a refusal. Its two other lines (no fence proven, a process still running) are
 refusals too. A mention elsewhere in a line, another tool, or no line at all is allowed.
+
+A failed command whose output passed Claude Code's cap lost its end, where the reaper's
+``done`` stands: it is refused with words of its own, and nothing is logged for the
+orchestrator to halt on. A saved output whose end cannot be read is still logged unverified.
 """
 
 from __future__ import annotations
@@ -12,12 +16,13 @@ import json
 from pathlib import Path
 from typing import Any
 
-from hook_helpers import event, write_config
+from hook_helpers import SESSION, event, write_config
 
 from physgate.hooks import survivors
 from physgate.hooks.config import HookInput, SessionConfig
 from physgate.hooks.registry import REGISTRY
 from physgate.hooks.runtime import dispatch
+from physgate.orchestrator.dispatch import ClaudeDispatcher
 from physgate.oslayer import reaper
 
 STOPPED = "physgate-reaper: stopped 2 process(es) this command left running"
@@ -39,9 +44,9 @@ def _success(stdout: str, tool: str = "Bash") -> HookInput:
     )
 
 
-def _failure(error: str) -> HookInput:
+def _failure(error: str, command: str = "x") -> HookInput:
     return HookInput.model_validate(
-        event("PostToolUseFailure", tool_name="Bash", tool_input={"command": "x"}, error=error)
+        event("PostToolUseFailure", tool_name="Bash", tool_input={"command": command}, error=error)
     )
 
 
@@ -127,6 +132,15 @@ def test_with_the_reaper_off_a_missing_done_line_is_nothing(tmp_path: Path) -> N
     assert dispatch([survivors.HOOK], _failure("Exit code 1"), config).allow
 
 
+def test_with_the_reaper_off_a_failure_cut_off_at_the_cap_is_allowed_and_logs_nothing(
+    tmp_path: Path,
+) -> None:
+    config = _config(tmp_path)
+    assert not config.survivor_reaper
+    assert dispatch([survivors.HOOK], _failure(_cut(5000, 41_237, "y" * 5000)), config).allow
+    assert _log(config) == []
+
+
 def test_a_stopped_command_s_reaping_is_logged_and_allowed(tmp_path: Path) -> None:
     config = _reaper_on(tmp_path)
     told = f"Exit code 143\nCommand timed out after 2s\n{WHEN}\n{DONE}"
@@ -136,7 +150,9 @@ def test_a_stopped_command_s_reaping_is_logged_and_allowed(tmp_path: Path) -> No
     assert line["told"].startswith("stopped 3 process(es) when the command was stopped")
 
 
-def _persisted(tmp: Path, inside: bool, end: str) -> tuple[SessionConfig, HookInput]:
+def _persisted(
+    tmp: Path, inside: bool, end: str, error: str | None = None
+) -> tuple[SessionConfig, HookInput]:
     config_dir = tmp / "claude-config"
     roots = [{"path": str(config_dir), "reason": "Claude Code's", "watch": "none"}]
     _, _, config = write_config(tmp, survivor_reaper=True, protected_roots=roots)
@@ -151,8 +167,11 @@ def _persisted(tmp: Path, inside: bool, end: str) -> tuple[SessionConfig, HookIn
         "persistedOutputPath": str(where),
         "persistedOutputSize": 50_000,
     }
+    # With ``error``, a failure that carries both: no such event was measured, but which of
+    # the two reasons wins is this hook's to decide.
+    name, more = ("PostToolUse", {}) if error is None else ("PostToolUseFailure", {"error": error})
     return config, HookInput.model_validate(
-        event("PostToolUse", tool_name="Bash", tool_input={"command": "x"}, tool_response=response)
+        event(name, tool_name="Bash", tool_input={"command": "x"}, tool_response=response, **more)
     )
 
 
@@ -174,23 +193,100 @@ def test_a_persisted_output_outside_every_protected_root_is_not_read(tmp_path: P
     assert dispatch([survivors.HOOK], hook_input, config).allow
     (line,) = _log(config)
     assert line["decision"] == survivors.UNVERIFIED
+    # The orchestrator reads that line as the session's unverified reaping (and halts on it).
+    unverified = ClaudeDispatcher._reaper_unverified(Path(config.state_dir), SESSION)
+    assert unverified == ('{"command": "x"}',)
 
 
-def test_a_failure_whose_end_was_cut_off_is_logged_unverified_not_refused(tmp_path: Path) -> None:
-    # After a failure Claude Code keeps about 10 000 characters and marks the cut.
+def test_an_unread_saved_end_outweighs_a_cut_off_one(tmp_path: Path) -> None:
+    # Both reasons at once: the saved output's end could not be read, which is logged
+    # unverified and halts, and is never lowered to the refusal of a cut-off end.
+    config, hook_input = _persisted(tmp_path, False, "\n", error=_cut(5000, 41_237, "y" * 5000))
+    assert dispatch([survivors.HOOK], hook_input, config).allow
+    assert [line["decision"] for line in _log(config)] == [survivors.UNVERIFIED]
+
+
+#: Words only the refusal of a cut-off end says.
+CUT_OFF_WORDS = (
+    "longer than Claude Code keeps",
+    "Nothing a command starts may outlive it",
+    "the Read tool",
+    "sed -n",
+)
+
+
+def _refused_as_cut_off(decision_reason: str) -> None:
+    for words in CUT_OFF_WORDS:
+        assert words in decision_reason, words
+    assert "did not finish" not in decision_reason
+
+
+def test_a_failure_whose_end_was_cut_off_is_refused_as_cut_off_and_not_logged_unverified(
+    tmp_path: Path,
+) -> None:
+    # After a failure Claude Code keeps about 10 000 characters and marks the cut. Past its
+    # cap the reaper's last line is lost: the command is refused, which halts nothing.
     config = _reaper_on(tmp_path)
     told = (
         "Exit code 3\n" + "y" * 5000 + "\n\n... [20012 characters truncated] ...\n\n" + "y" * 5000
     )
-    assert dispatch([survivors.HOOK], _failure(told), config).allow
+    decision = dispatch([survivors.HOOK], _failure(told), config)
+    assert not decision.allow
+    _refused_as_cut_off(decision.reason)
     (line,) = _log(config)
-    assert line["decision"] == survivors.UNVERIFIED
-    assert not dispatch([survivors.HOOK], _failure("Exit code 3\n" + "y" * 9000), config).allow
+    assert (line["hook"], line["decision"]) == ("survivors", "refuse")
+    decision = dispatch([survivors.HOOK], _failure("Exit code 3\n" + "y" * 9000), config)
+    assert not decision.allow and "did not finish" in decision.reason
 
 
-def _cut(head: int, cut: int, tail: str) -> str:
+def _cut(head: int, cut: int, tail: str, code: int = 3) -> str:
     # As Claude Code hands a failed command's long output to the hook (measured 2.1.301).
-    return f"Exit code 3\n{'y' * head}\n\n... [{cut} characters truncated] ...\n\n{tail}"
+    # The hook counts the whole output as the 12 characters before the kept head, the head,
+    # one newline either side of the mark, the cut and the tail: head + cut + tail + 14.
+    return f"Exit code {code}\n{'y' * head}\n\n... [{cut} characters truncated] ...\n\n{tail}"
+
+
+#: The command of a run that was halted, though it had started nothing: a long ``cat`` and
+#: an ``ls`` that failed.
+INCIDENT = "cat .physgate/lib/series_writer.py; cat README.md; ls -la .physgate; ls modules 2>&1"
+#: Its output's last 5 000 characters, as they reached the hook: no ``done`` among them.
+INCIDENT_TAIL = "y" * 4961 + "\nls: modules: No such file or directory"
+
+
+def test_the_halted_run_s_long_failure_is_refused_as_cut_off(tmp_path: Path) -> None:
+    config = _reaper_on(tmp_path)
+    assert len(INCIDENT_TAIL) == 5000
+    told = _cut(5000, 41_237, INCIDENT_TAIL, code=1)
+    decision = dispatch([survivors.HOOK], _failure(told, command=INCIDENT), config)
+    assert not decision.allow
+    _refused_as_cut_off(decision.reason)
+    assert [line["decision"] for line in _log(config)] == ["refuse"]
+
+
+def test_the_orchestrator_finds_no_unverified_reaping_after_a_cut_off_failure(
+    tmp_path: Path,
+) -> None:
+    # Across the layers: the line the dispatcher halts the run on is not written.
+    config = _reaper_on(tmp_path)
+    told = _cut(5000, 41_237, INCIDENT_TAIL, code=1)
+    assert not dispatch([survivors.HOOK], _failure(told, command=INCIDENT), config).allow
+    (line,) = _log(config)
+    assert (line["session"], line["decision"]) == (SESSION, "refuse")
+    assert ClaudeDispatcher._reaper_unverified(Path(config.state_dir), SESSION) == ()
+
+
+def test_a_failure_is_cut_off_from_exactly_claude_code_s_cap(tmp_path: Path) -> None:
+    config = _reaper_on(tmp_path)
+    assert survivors.KEPT_CAP == 30_000
+    at_the_cap = _cut(5000, 19_986, "y" * 5000)  # 5000 + 19 986 + 5000 + 14 = 30 000
+    decision = dispatch([survivors.HOOK], _failure(at_the_cap), config)
+    assert not decision.allow
+    _refused_as_cut_off(decision.reason)
+    # One character under it, what follows the mark is the output's real end.
+    under = _cut(5000, 19_985, "y" * 5000)
+    decision = dispatch([survivors.HOOK], _failure(under), config)
+    assert not decision.allow and "did not finish" in decision.reason
+    assert [line["decision"] for line in _log(config)] == ["refuse", "refuse"]
 
 
 def test_a_long_failure_whose_real_end_reached_the_hook_is_judged_there(tmp_path: Path) -> None:
