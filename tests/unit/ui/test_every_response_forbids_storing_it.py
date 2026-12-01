@@ -73,6 +73,8 @@ def _targets(world: dict[str, Path]) -> list[str]:
         # A record id a control session records; this run recorded none, so it is refused.
         "record": "step_nominal",
         "library_file": "standards",
+        # A what-if's changes, as one path segment: one coefficient of an exported law.
+        "what_if_changes": "k_theta=-1.2",
         "role": "control",
         "candidate": STANDARDS_CANDIDATE,
         # The drawings routes: the part whose drawing the run's drawings folder holds.

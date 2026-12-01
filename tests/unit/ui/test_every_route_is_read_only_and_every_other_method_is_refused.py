@@ -39,6 +39,7 @@ from ui_rig import (
     snapshot,
     swept,
 )
+from ui_what_if_rig import export_beside
 
 from physgate.orchestrator.events import SessionEnded, read_events
 from physgate.state.store import journal_records_after
@@ -88,6 +89,8 @@ def _valid(world: dict[str, Path], run: str) -> dict[str, str]:
         "attempt": "1",
         "record": "step_nominal",
         "library_file": "standards",
+        # A what-if's changes, as one path segment: one coefficient of an exported law.
+        "what_if_changes": "k_theta=-1.2",
         "role": "control",
         "candidate": STANDARDS_CANDIDATE,
         # The drawings routes: the part whose drawing the escalated run's drawings folder holds.
@@ -135,6 +138,8 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     plant_drawing(root / RUNS[0])
     # Real design files in the first run's merged modules, so the design-files routes read them.
     plant_swept(root / RUNS[0])
+    # A whole-design export beside the run, so the what-if routes step a law and answer.
+    export_beside(root / RUNS[0])
     _replanned_run(base / "replanned", root / REPLANNED)
     held = base / "held"
     held.mkdir()

@@ -309,3 +309,20 @@ def test_only_the_composition_root_registers_routes_and_no_ui_module_names_the_e
         or "from physgate.evaluation import evidence" in path.read_text()
     ]
     assert naming == []
+
+
+def test_the_table_reads_a_run_s_what_if_in_two_routes_and_still_acts_in_one_place() -> None:
+    """The what-if routes are the product's own reads: they compute, and the table acts once."""
+    run = "/api/runs/{root:index}/{name:name}"
+    patterns = [route.pattern for route in ROUTES]
+    wanted = [f"{run}/what-if", f"{run}/what-if/{{changes:what_if_changes}}"]
+    first = patterns.index(wanted[0])
+    assert patterns[first : first + 2] == wanted
+    stepped = ROUTES[first : first + 2]
+    assert {(route.method, route.kind) for route in stepped} == {("GET", "read")}
+    assert [route.handler.__module__ for route in stepped] == ["physgate.ui.whatif"] * 2
+    acting = [(route.method, route.pattern) for route in ROUTES if route.kind != "read"]
+    assert acting == [("POST", f"{run}/queue/decisions")]
+    compose()
+    assert [r.pattern for r in table.registered() if "/what-if" in r.pattern] == []
+    assert [route.kind for route in served()].count("act") == 1
