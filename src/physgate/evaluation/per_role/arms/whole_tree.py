@@ -99,6 +99,15 @@ def _linux_strings(path: str) -> list[str] | None:
 def _darwin_procargs(pid: int) -> bytes | None:
     """``KERN_PROCARGS2`` for ``pid`` (macOS): its argument count, path, arguments, environment."""
     libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    libc.sysctl.argtypes = [
+        ctypes.POINTER(ctypes.c_int),
+        ctypes.c_uint,
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_size_t),
+        ctypes.c_void_p,
+        ctypes.c_size_t,
+    ]
+    libc.sysctl.restype = ctypes.c_int
     ctl_kern, kern_argmax, kern_procargs2 = 1, 8, 49
     argmax = ctypes.c_int(0)
     size = ctypes.c_size_t(ctypes.sizeof(argmax))

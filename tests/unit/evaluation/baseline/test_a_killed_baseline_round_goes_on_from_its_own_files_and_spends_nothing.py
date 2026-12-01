@@ -21,7 +21,9 @@ facts of a process that has ended, and a stream cut short.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -64,6 +66,8 @@ from physgate.evaluation.per_role.arms.raw import RawSetup
 from physgate.evaluation.tiers.store import role_root, withheld_root, work_root
 from physgate.evaluation.tiers.task import Role, Task
 from physgate.orchestrator.credentials import Credential, fingerprint
+from physgate.orchestrator.dispatch import _LSTART
+from physgate.orchestrator.processes import started_at
 from physgate.orchestrator.role_python import RolePython
 from physgate.orchestrator.run_config import HarnessState, RunConfig
 
@@ -157,6 +161,9 @@ class KilledInTheSession(StandInArm):
     kill_at: int = 1
     #: What the session's stream holds when the kill comes.
     said: str = "tool output"
+    #: The held process's facts the arm gives the round and writes in the place, as the raw arm
+    #: does; ``None``: an ended process's, given to no one (as a runner before them gave none).
+    facts: dict[str, Any] | None = None
 
     def __call__(
         self, task: Task, setup: RawSetup, work: Path, *, cap: int, harness: Path | None = None
@@ -164,7 +171,10 @@ class KilledInTheSession(StandInArm):
         if len(self.calls) + 1 != self.kill_at:
             return super().__call__(task, setup, work, cap=cap, harness=harness)
         self.calls.append((task.id, cap, work))
-        leaves_its_hold(setup)
+        if self.facts is None:
+            leaves_its_hold(setup)
+        elif setup.before_release is not None:
+            setup.before_release(**self.facts)
         session = work / "session"
         (work / "worktree").mkdir(parents=True)
         (session / "config").mkdir(parents=True)
@@ -174,7 +184,8 @@ class KilledInTheSession(StandInArm):
         sentinel = session / "state" / "sessions" / "s-1" / "sentinel" / "baseline.json"
         sentinel.write_text(json.dumps({"paths": ["a protected task's directory"]}))
         # A process that has ended: no such pid runs, and no process runs in its group.
-        facts = {"pid": 2**22 + 7, "started": "Thu Jan  1 00:00:00 1970", "session_id": "s-1"}
+        ended = {"pid": 2**22 + 7, "started": "Thu Jan  1 00:00:00 1970", "session_id": "s-1"}
+        facts = self.facts if self.facts is not None else ended
         (session / "process.json").write_text(json.dumps(facts))
         line = {"type": "user", "message": {"content": f"{self.said} {SECRET}"}}
         (session / "stdout.jsonl").write_text(json.dumps(line) + "\n" + '{"type": "assi')
@@ -669,33 +680,38 @@ def test_a_start_beside_a_runner_that_still_holds_the_work_root_settles_nothing(
     assert _kinds(out) == ["round", "started"]
 
 
-def test_a_session_left_running_by_a_runner_killed_outright_is_stopped_at_the_next_start(
-    tmp_path: Path, store: StandInStore
-) -> None:
-    import subprocess
-
-    from physgate.orchestrator.processes import started_at
-
-    out, runs = tmp_path / "round", _one(tmp_path, store)
-    with pytest.raises(Killed):
-        _outcome(store, runs, out, KilledInTheSession())
-    (place,) = work_root(store.store, "control").iterdir()
-    session = place / "place" / "session"
-    # A session names its id after its flag among its own arguments, as a spawned one does.
+def _left_running() -> tuple[subprocess.Popen[bytes], dict[str, Any]]:
+    """A stand-in left session that names its id among its own arguments, and its facts."""
     left = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(120)", "--session-id", "s-left"],
         start_new_session=True,
     )
+    started = None
+    deadline = time.monotonic() + 20
+    while started is None and time.monotonic() < deadline:
+        started = started_at(left.pid)
+    assert started is not None
+    return left, {"pid": left.pid, "started": started, "session_id": "s-left"}
+
+
+def _shifted(started: str, seconds: float) -> str:
+    """The start ``ps`` would print ``seconds`` later: one a clock set since has moved."""
+    at = time.mktime(time.strptime(started, _LSTART)) + seconds
+    return time.strftime(_LSTART, time.localtime(at))
+
+
+def test_a_session_left_running_by_a_runner_killed_outright_is_stopped_at_the_next_start(
+    tmp_path: Path, store: StandInStore
+) -> None:
+    # The arm gives the round the held process's facts, which it keeps on its ledger; the
+    # resume signals the left session by those.
+    out, runs = tmp_path / "round", _one(tmp_path, store)
+    left, facts = _left_running()
     try:
-        facts = {"pid": left.pid, "started": started_at(left.pid), "session_id": "s-left"}
-        (session / "process.json").write_text(json.dumps(facts))
-        # The round signals it by the facts it kept on its own ledger's release line, as the
-        # arm gives them while the process is held; never by the file in the session's place.
-        lines = [json.loads(line) for line in (out / LEDGER).read_text().splitlines()]
-        for line in lines:
-            if line.get("kind") == runner.RELEASED and line.get("index") == 0:
-                line.update(facts)
-        (out / LEDGER).write_text("".join(json.dumps(line) + "\n" for line in lines))
+        with pytest.raises(Killed):
+            _outcome(store, runs, out, KilledInTheSession(facts=facts))
+        released = [line for line in Ledger.read(out).of(0) if line["kind"] == runner.RELEASED]
+        assert [{key: line.get(key) for key in facts} for line in released] == [facts]
         record = _done(store, runs, out, StandInArm(), resume=True)
         assert left.wait(timeout=15) is not None, "the left session was stopped"
     finally:
@@ -707,6 +723,33 @@ def test_a_session_left_running_by_a_runner_killed_outright_is_stopped_at_the_ne
     assert not (
         out / WORK / "0000-1" / "place" / "session" / "config" / ".credentials.json"
     ).exists()
+
+
+@pytest.mark.parametrize("how", ["its_start_moved", "no_facts_kept"])
+def test_a_left_session_without_the_strict_proof_is_not_signalled_and_refuses_the_round(
+    tmp_path: Path, store: StandInStore, how: str
+) -> None:
+    # Its start an hour off the kept one (its id still on its command line), or a release line
+    # that kept no facts: the round refuses on a session that lives, which is never signalled;
+    # its credential's files are removed all the same.
+    out, runs = tmp_path / "round", _one(tmp_path, store)
+    left, facts = _left_running()
+    try:
+        moved = {**facts, "started": _shifted(facts["started"], 3600)}
+        arm = KilledInTheSession(facts=moved if how == "its_start_moved" else None)
+        with pytest.raises(Killed):
+            _outcome(store, runs, out, arm)
+        (place,) = work_root(store.store, "control").iterdir()
+        if how == "no_facts_kept":
+            (place / "place" / "session" / "process.json").write_text(json.dumps(facts))
+        refused = _refused(store, runs, out, StandInArm(), resume=True)
+        assert refused.context["refused_because"] == "session_lives"
+        assert left.poll() is None, "a left session without the strict proof was signalled"
+        assert not (place / "place" / "session" / "config" / ".credentials.json").exists()
+    finally:
+        if left.poll() is None:
+            left.kill()
+        left.wait()
 
 
 def test_a_session_killed_then_one_the_machine_ended_is_given_its_one_more_go(

@@ -2575,7 +2575,7 @@ def _released_facts(ledger: Ledger, name: str) -> tuple[int, str, str] | None:
     session's directory, which lies in the session's place.
     """
     _, index, session = name.rsplit("-", 2)
-    if not (index.isdigit() and session.isdigit()):
+    if not (index.isascii() and index.isdigit() and session.isascii() and session.isdigit()):
         return None
     for line in ledger.of(int(index)):
         if line.get("kind") != RELEASED or line.get("session") != int(session):
@@ -2600,23 +2600,37 @@ def stop_own_left_sessions(
     the strict proof (exactly its start time and its id among its own arguments), and the files
     are removed once more, since a session may write its own while it runs. A place whose
     session the ledger kept no facts of (one never released, or one a runner before these facts
-    were kept released) is not signalled: what of it runs refuses the round. Returns the places
+    were kept released) is not signalled: its credential's files are removed where the facts in
+    its place say it runs (the store's test, as the refusal reads them), and it refuses the
+    round. Returns the places
     looked at, by name; one still alive after the wait is left, and refuses the round as it does.
     """
-    from physgate.evaluation.tiers.store import _session_runs
+    from physgate.evaluation.tiers.store import _facts, _session_runs
 
     stopped: list[str] = []
     works = work_root(store, role)
     for place in sorted(p for p in own if p.parent == works):
-        facts = _released_facts(ledger, place.name)
-        if facts is None:
-            continue
-        pid, started, sid = facts
+        kept = _released_facts(ledger, place.name)
+        # Whether the credential's files are removed is no signal: where the ledger kept no
+        # facts, the place's own say so (the store's test, as the refusal reads them).
+        pid: int
+        started: str
+        sid: str
+        if kept is not None:
+            pid, started, sid = kept
+        else:
+            there = _facts(works, (place.name, PLACE))
+            if isinstance(there, str):
+                continue
+            pid, started, sid = there["pid"], there["started"], there["session_id"]
         if not _session_runs(pid, started, sid):
             continue
         sdir = place / PLACE / "session"
         with contextlib.suppress(Exception):
             remove_secrets(sdir / "state", sdir / "config")
+        if kept is None:
+            # Nothing is signalled on facts the session's place holds: it refuses the round.
+            continue
         # With its whole tree, not its group alone: what left the group (a tool's command)
         # would go on writing into a place this start is about to read and move.
         end_left_tree(pid, started, LEFT_GRACE_S, sid, sdir / "config")
