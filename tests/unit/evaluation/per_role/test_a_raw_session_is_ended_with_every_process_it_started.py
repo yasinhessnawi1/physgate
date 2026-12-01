@@ -5,7 +5,8 @@ group of its own, so a kill of the session's group leaves it running, handed to 
 session is dead, and free to make a place again by its full path after the round has read and
 moved the trial. These rows spawn a stand-in session whose children do exactly that (one in a
 group of its own, one in the session's group, each writing a file by its full path, making
-its directory again when it is gone) and end it both ways the arm does: as the process's own
+its directory again when it is gone; a third whose parent has ended, so that it is init's
+child in a group that is not the session's) and end it both ways the arm does: as the process's own
 unreaped child, and as a session an earlier runner left.
 
 The other half: a resume holds no child, so the session's pid may be another process's by
@@ -16,6 +17,7 @@ signalled, each by its own start time.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import signal
@@ -26,9 +28,14 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from task_fixtures import own_task
+from test_the_raw_arm_s_credential_is_handled_as_a_role_session_s import _script, _setup
 
+from physgate.evaluation.baseline import runner
 from physgate.evaluation.per_role.arms import raw
-from physgate.orchestrator.processes import Proc, started_at
+from physgate.evaluation.tiers.store import PLACE, work_root
+from physgate.evaluation.tiers.task import parse_task
+from physgate.orchestrator.processes import Proc, started_at, tree
 
 WRITER = (
     "import os, sys, time\n"
@@ -37,16 +44,27 @@ WRITER = (
     "    open(sys.argv[1], 'w').write('x')\n"
     "    time.sleep(0.02)\n"
 )
+#: Starts a writer and ends: the writer is handed to init, in a group that is not the session's.
+HANDS_OVER = (
+    "import subprocess, sys\n"
+    "child = subprocess.Popen([sys.executable, '-c', sys.argv[2], sys.argv[1]])\n"
+    "open(sys.argv[1] + '.pid', 'w').write(str(child.pid))\n"
+)
 LEADER = (
-    "import subprocess, sys, time\n"
-    "out, writer = sys.argv[1], sys.argv[2]\n"
+    "import os, subprocess, sys, time\n"
+    "out, writer, hands_over = sys.argv[1], sys.argv[2], sys.argv[3]\n"
     "own = subprocess.Popen([sys.executable, '-c', writer, out + '/made/own-group'],"
     " process_group=0)\n"
     "same = subprocess.Popen([sys.executable, '-c', writer, out + '/made/same-group'])\n"
-    "open(out + '/pids.tmp', 'w').write(f'{own.pid} {same.pid}')\n"
-    "import os; os.rename(out + '/pids.tmp', out + '/pids')\n"
+    "os.makedirs(out + '/made', exist_ok=True)\n"
+    "subprocess.run([sys.executable, '-c', hands_over, out + '/made/orphan', writer],"
+    " process_group=0, check=True)\n"
+    "orphan = open(out + '/made/orphan.pid').read()\n"
+    "open(out + '/pids.tmp', 'w').write(f'{own.pid} {same.pid} {orphan}')\n"
+    "os.rename(out + '/pids.tmp', out + '/pids')\n"
     "time.sleep(300)\n"
 )
+TASK = parse_task(json.dumps(own_task()).encode())
 NEVER = "Thu Jan  1 00:00:00 1970"
 
 
@@ -76,7 +94,8 @@ def _kill(pids: list[int]) -> None:
 def session(tmp_path: Path) -> Iterator[tuple[subprocess.Popen[bytes], str, list[int], Path]]:
     """A stand-in session and its two children: the process, its start, their pids, the place."""
     process = subprocess.Popen(
-        [sys.executable, "-c", LEADER, str(tmp_path), WRITER], start_new_session=True
+        [sys.executable, "-c", LEADER, str(tmp_path), WRITER, HANDS_OVER],
+        start_new_session=True,
     )
     children: list[int] = []
     try:
@@ -85,7 +104,7 @@ def session(tmp_path: Path) -> Iterator[tuple[subprocess.Popen[bytes], str, list
             time.sleep(0.02)
         children = [int(pid) for pid in (tmp_path / "pids").read_text().split()]
         while time.monotonic() < deadline and not all(
-            (tmp_path / "made" / name).exists() for name in ("own-group", "same-group")
+            (tmp_path / "made" / name).exists() for name in ("own-group", "same-group", "orphan")
         ):
             time.sleep(0.02)
         started = started_at(process.pid)
@@ -107,6 +126,9 @@ def test_the_session_s_own_end_leaves_no_child_that_left_its_group_to_write_agai
 ) -> None:
     process, started, children, made = session
     assert os.getpgid(children[0]) != process.pid and os.getsid(children[0]) == process.pid
+    # And one no walk by parent pid finds: its parent ended, and its group is not the session's.
+    assert children[2] not in {proc.pid for proc in tree(process.pid)}
+    assert os.getpgid(children[2]) != process.pid and os.getsid(children[2]) == process.pid
     raw.end_with_its_tree(process, started)
     assert process.returncode is not None
     assert _wait_gone(children) == []
@@ -181,3 +203,48 @@ def test_a_leader_that_ends_between_two_looks_takes_what_the_second_found_with_i
     # since the id it was found through may have been another's by then.
     answers = iter([True, False])
     assert raw.whole_tree(process.pid, lambda: next(answers, False)) == []
+
+
+def test_the_arm_s_own_way_out_of_a_session_that_still_runs_ends_its_whole_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    leader = tmp_path / "leader.py"
+    argv = ["leader", str(out), WRITER, HANDS_OVER]
+    leader.write_text(f"import sys\nsys.argv = {argv!r}\n{LEADER}")
+    binary = _script(tmp_path / "claude", f"exec {sys.executable} {leader}\n")
+
+    def interrupted(process: subprocess.Popen[bytes], *_a: object, **_k: object) -> None:
+        # The wait for the session is left while it runs: a stop signal, an interrupt.
+        deadline = time.monotonic() + 20
+        while not (out / "pids").exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(raw, "await_session", interrupted)
+    children: list[int] = []
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            raw.run_raw(TASK, _setup(tmp_path, binary), tmp_path / "w", cap=10**9)
+        children = [int(pid) for pid in (out / "pids").read_text().split()]
+        assert _wait_gone(children) == []
+        assert _never_made_again(out / "made")
+    finally:
+        _kill(children)
+
+
+def test_a_resume_stops_a_session_its_round_left_with_everything_the_session_started(
+    session: tuple[subprocess.Popen[bytes], str, list[int], Path], tmp_path: Path
+) -> None:
+    process, started, children, made = session
+    store = tmp_path / "store"
+    place = work_root(store, "control") / "baseline-0123456789abcdef-0000-1"
+    sdir = place / PLACE / "session"
+    sdir.mkdir(parents=True)
+    facts = {"pid": process.pid, "started": started, "session_id": "s-1", "kind": "raw"}
+    (sdir / "process.json").write_text(json.dumps(facts))
+    assert runner.stop_own_left_sessions(store, "control", frozenset({place})) == [place.name]
+    process.wait()
+    assert _wait_gone(children) == []
+    assert _never_made_again(made)

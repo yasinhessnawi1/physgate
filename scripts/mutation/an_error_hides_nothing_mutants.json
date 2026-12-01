@@ -387,8 +387,8 @@
  {
   "name": "the_once_more_is_given_over_a_finding_not_yet_named",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if _kept_survey(earlier, index, session):\n        # Found, and the round has yet to come to the entry and name it.",
-  "new": "    if False:\n        # Found, and the round has yet to come to the entry and name it.",
+  "old": "    if _survey_found_something(earlier, index, session):\n        # Found, at any start",
+  "new": "    if False:\n        # Found, at any start",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],

@@ -676,17 +676,20 @@ def test_a_check_made_again_that_the_store_refuses_says_so_where_the_door_refuse
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     walk = Walk(rig)
-    # The machine ends the first session, and the round is killed before the check after its
-    # move is kept; at the resume the store does not read clean.
-    assert walk.step("start", plan=["machine"], kill_kind="left_surveyed") == "killed"
+    # The machine ends the first session, and the check after its move keeps nothing (a
+    # root away for that moment). The door makes the check again with every root in place,
+    # and by then the store does not read clean.
+    real, calls = runner._withheld_clean, [0]
 
-    def unclean(_trial: object, _held: object) -> None:
-        raise BaselineError("the store holds an entry", refused_because="withheld_file_unsure")
+    def unclean_the_second_time(trial: object, held: object) -> None:
+        calls[0] += 1
+        if calls[0] > 1:
+            raise BaselineError("the store holds an entry", refused_because="withheld_file_unsure")
+        real(trial, held)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(runner, "_withheld_clean", unclean)
-    again = walk.step("start", plan=["clean"])
-    assert _why(again) in ("left_survey_not_taken", "withheld_file_unsure"), again
-    if _why(again) == "left_survey_not_taken":
-        assert again.context["check"] == "withheld_file_unsure"
-        assert "with every held-out root in place, and it refused" in str(again)
+    monkeypatch.setattr(runner, "_withheld_clean", unclean_the_second_time)
+    again = walk.step("start", plan=["machine", "clean"], check_away=True)
+    assert _why(again) == "left_survey_not_taken", again
+    assert again.context["check"] == "withheld_file_unsure"
+    assert "with every held-out root in place, and it refused" in str(again)
     assert len(walk.sessions) == 1

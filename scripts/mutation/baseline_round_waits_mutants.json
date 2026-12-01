@@ -191,7 +191,7 @@
   {
     "name": "a_stopped_entry_is_run_again",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "        stopped_entry_refusal(index, barred, _once_more_words(ledger, index))\n",
+    "old": "        stopped_entry_refusal(index, barred, _once_more_words(ledger, index, gone=gone))\n",
     "new": "",
     "tests": [
       "tests/unit/evaluation/baseline/test_the_usage_limit_and_a_refused_credential_stop_the_round_and_spend_nothing.py",
