@@ -58,6 +58,7 @@ ALLOWED = {
     "physgate.orchestrator.usage_limit": "the account's limit, read from a stream",
     "physgate.orchestrator.waiting": "the waiting exit status",
     "physgate.reviewers.contract": "how a brief's criteria are numbered: text in, text out",
+    "physgate.roles": "the register of roles a run's parameters may name",
     "physgate.unit_spelling": "the unit spelling guard",
 }
 #: What no module of the collaborator may import, whatever else changes.

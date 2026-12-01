@@ -50,11 +50,12 @@ were looked for.
 
 **The credential.** A call puts it in its own folder while it runs and removes it when it ends.
 This command removes it again, with every debug log a call's folder holds, at each end it can
-catch: its end, an error and each stop signal. A kill is not caught, so every command, at its
-start and at its end, removes what a killed one left in any interview's folder beside the one it
-is given (:func:`sweep`) and in every folder the list of interviews names
-(:func:`sweep_listed`): only in a folder that holds what an interview writes and nothing else,
-only in its calls' folders, and only while no command holds that interview.
+catch: its end, an error and each stop signal. A kill is not caught, so every command first
+removes what a killed one left in every folder the list of interviews names
+(:func:`sweep_listed`), before anything can refuse it, and again at its end once it opened its
+folder; and, once its folder's place is judged, in any interview's folder beside it
+(:func:`sweep`): only in a folder that holds what an interview writes and nothing else, only in
+its calls' folders, and only while no command holds that interview.
 
 The exit status is 0 when the interview ended; 1 when it stopped on a canary; the waiting
 status a run halted on the account's usage limit ends with when a call stopped on that; and 2
@@ -136,6 +137,7 @@ from physgate.orchestrator.run_config import RunConfig, endpoint_of, harness_roo
 from physgate.orchestrator.stop_signals import STOP_SIGNALS, driving, on_stop_signals
 from physgate.orchestrator.trajectory import read_sealed
 from physgate.orchestrator.waiting import EXIT_WAITING_FOR_LIMIT
+from physgate.roles import require_registered
 
 EXIT_REFUSED = 2
 EXIT_STOPPED_ON_A_CANARY = 1
@@ -907,6 +909,7 @@ def _configuration(
             credential=credential,
             base_url=base_url,
         )
+        require_registered(config.models.roles)
     except OrchestratorError as exc:
         return f"the parameters are not a run's: {exc}"
     except ValidationError as exc:
@@ -1010,6 +1013,15 @@ def _held(
         return _fail(
             "the interview's folder is named as its id: letters, digits, _ and -, 64 at most"
         )
+    # What a killed interview left anywhere the list names goes first, whatever refuses this one
+    # after: the list names folders this account made, and only interviews' are touched.
+    listed_left = sweep_listed()
+    if listed_left:
+        return _fail(
+            "what a killed interview left of its credential, in a folder the list of interviews "
+            "names, could not all be removed: a person looks at those folders",
+            calls_not_cleared=str(listed_left),
+        )
     try:
         credential = credential_for(call.AUTH_MODE, environ)
         base_url = environ.get(BASE_URL_VARIABLE)
@@ -1032,7 +1044,7 @@ def _held(
     if beside is not None:
         return _fail(beside + "; an interview is held in a folder of its own, under no run root")
     try:
-        left = sweep(folder.parent) + sweep_listed()
+        left = sweep(folder.parent)
     except OSError as exc:
         return _fail(
             "the folders beside the interview's cannot be looked into for what a killed one left",
@@ -1040,9 +1052,8 @@ def _held(
         )
     if left:
         return _fail(
-            "what a killed interview left of its credential, in a folder beside this one, in "
-            "it or in one the list of interviews names, could not all be removed: a person "
-            "looks at those folders",
+            "what a killed interview left of its credential, in a folder beside this one or in "
+            "it, could not all be removed: a person looks at those folders",
             calls_not_cleared=str(left),
         )
     settings = call.CallSettings(

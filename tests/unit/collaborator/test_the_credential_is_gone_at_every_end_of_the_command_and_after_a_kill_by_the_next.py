@@ -436,17 +436,42 @@ def test_a_listed_folder_that_is_gone_or_no_interview_s_is_left_as_it_is(
 def test_an_error_the_command_does_not_name_ends_it_with_its_own_status_and_its_kind_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    held = hold(
-        tmp_path,
-        monkeypatch,
-        capsys,
-        [FIRST_MESSAGE],
-        RuntimeError(f"words of no one's that name {TOKEN}"),
-        auth="subscription",
-    )
+    try:
+        held = hold(
+            tmp_path,
+            monkeypatch,
+            capsys,
+            [FIRST_MESSAGE],
+            RuntimeError(f"words of no one's that name {TOKEN}"),
+            auth="subscription",
+        )
+    except RuntimeError:
+        pytest.fail("an error the command does not name escaped it")
 
     # Not 1, the status a canary ends it with, nor a traceback's.
     assert held.code == cli.EXIT_REFUSED == 2
     assert held.error == {"error": "the interview ended on an error", "kind": "RuntimeError"}
     assert TOKEN not in held.err
     assert not list(tmp_path.rglob(LOGIN_FILE))
+
+
+def test_a_killed_interview_the_list_names_is_cleared_though_this_one_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    own_list(monkeypatch, tmp_path)
+    far = tmp_path / "elsewhere" / "killed-before"
+    left = _left_by_hand(far)
+    cli.listed(far)
+
+    held = hold(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        [FIRST_MESSAGE],
+        stream(ask()),
+        auth="subscription",
+        environ={},
+    )
+
+    assert held.code == 2 and "CLAUDE_CODE_OAUTH_TOKEN is not set" in held.error["error"]
+    assert not [path for path in left if os.path.lexists(path)]

@@ -477,10 +477,10 @@ def test_what_a_confirm_freezes_is_named_by_its_digest_and_its_first_line_where_
     first = f"[first line of {BRIEF_SHA256[:12]}] {BRIEF.split(chr(10))[0]}"
     at = held.said.index(f"to confirm exactly these bytes: /confirm {BRIEF_SHA256}")
     assert held.said[at - 2].startswith("[proposal] ") and held.said[at - 2].endswith(BRIEF_SHA256)
-    assert held.said[at - 1] == first
+    assert held.said[at - 1 : at] == [first]
     frozen = next(i for i, line in enumerate(held.said) if line.startswith("[frozen] "))
     assert held.said[frozen].endswith(f"sha256 {BRIEF_SHA256}")
-    assert held.said[frozen + 1] == first
+    assert held.said[frozen + 1 : frozen + 2] == [first]
 
 
 def test_a_first_line_too_long_for_the_terminal_is_cut_to_fit_on_the_command_s_line(

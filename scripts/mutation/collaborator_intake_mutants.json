@@ -1596,8 +1596,8 @@
   {
     "name": "the_listed_interviews_are_not_swept_at_the_start",
     "file": "src/physgate/collaborator/cli.py",
-    "old": "        left = sweep(folder.parent) + sweep_listed()",
-    "new": "        left = sweep(folder.parent)",
+    "old": "    listed_left = sweep_listed()\n",
+    "new": "    listed_left = 0\n",
     "tests": [
       "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
     ],
