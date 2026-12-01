@@ -19,7 +19,8 @@ import pytest
 from collaborator_rig import FIRST_MESSAGE, TYPED, answers, ask, hold, params_file, stream
 from collaborator_rig import beside as of_the_rig
 
-from physgate.collaborator.cli import INTAKES_NAME, OWN, operator_refusal
+from physgate.collaborator.cli import INTAKES_NAME, OWN, operator_refusal, write_new
+from physgate.collaborator.start import BRIEF_NAME
 
 
 def _tree(top: Path) -> dict[str, bytes | None]:
@@ -235,3 +236,37 @@ def test_a_name_that_could_end_a_source_or_hide_in_one_is_refused(
 @pytest.mark.parametrize("name", ["Ada", "Ada Lovelace", "Åse Ødegård", "J. O'Neil-2"])
 def test_a_person_s_ordinary_name_is_taken(name: str) -> None:
     assert operator_refusal(name) is None
+
+
+def test_the_frozen_brief_is_one_new_file_with_one_name_and_read_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    held = hold(tmp_path, monkeypatch, capsys, TYPED, *answers())
+
+    frozen = (held.folder / BRIEF_NAME).stat()
+    # One name only: a second name for a file is what the withheld-file check halts a session
+    # for, so the harness never makes one.
+    assert frozen.st_nlink == 1
+    assert stat.S_IMODE(frozen.st_mode) == 0o400
+
+
+def test_a_new_file_is_never_written_over_what_stands_at_its_name_nor_through_a_link(
+    tmp_path: Path,
+) -> None:
+    standing = tmp_path / "brief.md"
+    standing.write_bytes(b"what stood here")
+    with pytest.raises(FileExistsError):
+        write_new(standing, b"the confirmed bytes")
+    assert standing.read_bytes() == b"what stood here"
+
+    target = tmp_path / "elsewhere.md"
+    target.write_bytes(b"not the brief")
+    linked = tmp_path / "linked.md"
+    linked.symlink_to(target)
+    with pytest.raises(OSError):
+        write_new(linked, b"the confirmed bytes")
+    assert target.read_bytes() == b"not the brief"
+
+    made = tmp_path / "new.md"
+    write_new(made, b"the confirmed bytes")
+    assert made.read_bytes() == b"the confirmed bytes" and made.stat().st_nlink == 1

@@ -1682,5 +1682,20 @@
     "paths": [
       "briefs"
     ]
+  },
+  {
+    "name": "a_new_file_is_written_over_what_stands",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o400)",
+    "new": "    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o400)",
+    "tests": [
+      "tests/unit/collaborator/test_the_interview_s_folder_is_its_own_and_nothing_is_written_outside_it.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
   }
 ]

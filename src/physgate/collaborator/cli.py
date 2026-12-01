@@ -489,6 +489,27 @@ def _read_inside(folder: Path, *names: str) -> bytes | None:
         return handle.read()
 
 
+def write_new(path: Path, data: bytes) -> None:
+    """Write ``data`` as a new file at ``path``, read-only, through no link, synced.
+
+    Made only if nothing stands at that name (``O_EXCL``), so what stands there is never
+    written over, and given no second name: the harness never links a file, since a second
+    name is what the check on withheld files halts a session for. A write cut short leaves the
+    name taken, and no freeze is recorded for it.
+
+    Raises:
+        OSError: something stands at ``path``, or it cannot be written.
+    """
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o400)
+    try:
+        written = 0
+        while written < len(data):
+            written += os.write(fd, data[written:])
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def proposals_of(folder: Path, lines: Iterable[Line]) -> dict[str, str]:
     """The briefs the interview's proposals hold, by sha256: each held to its digest as read.
 
@@ -653,14 +674,7 @@ class Interview:
             self.say(f"[refused] {why}")
             return
         frozen = self.folder / BRIEF_NAME
-        part = self.folder / PROPOSALS_DIR / f".{BRIEF_NAME}.part"
-        write_whole(part, text.encode("utf-8"))
-        os.chmod(part, 0o400)
-        try:
-            # A rename that never writes over what stands at the brief's name.
-            os.link(part, frozen, follow_symlinks=False)
-        finally:
-            os.unlink(part)
+        write_new(frozen, text.encode("utf-8"))
         self._by_the_harness("freeze", "carried_out", brief_sha256=digest, path=BRIEF_NAME)
         self.say(f"[frozen] {frozen} sha256 {digest}")
         self._first_line(digest, text)
