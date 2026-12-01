@@ -3,7 +3,10 @@
  *
  * **Everything is as the module recorded it.** A part's quantities are the record's own, each a
  * value with its unit; a value that arrives without a unit refuses the answer. A report's, a
- * netlist's and a parts list's texts are shown as written.
+ * netlist's and a parts list's texts are shown as written. Beside a parts list the server sends
+ * the bill-of-materials check's verdict for each line it could join by the maker's part number,
+ * and every line of the check it could join to none: the check's own answers against example
+ * prices, read here and never computed.
  *
  * **Open words stay open.** A file's standing against its record, an export's state and an
  * image's state are shown as written when the screen has no words for them: never refused, and
@@ -274,6 +277,49 @@ export interface Netlist extends ExportState {
   } | null;
 }
 
+/** One line of the bill-of-materials check, as the server says it. Its words stay open. */
+export interface BomLine {
+  /** The plan's node id of the part. */
+  readonly node: string;
+  readonly label: string;
+  /** The plan's maker's part number; ``null`` where the plan chose none. */
+  readonly partNumber: string | null;
+  /** ``passes``, ``incomplete`` or ``fails``; another word is shown as written. */
+  readonly verdict: string;
+  /** The region the part ships from: ``norway``, ``eea``, ``non_eea`` or ``unknown``. */
+  readonly shipsFrom: string;
+  /** ``flagged``, ``not flagged`` or ``unknown``: never cleared where the region is unknown. */
+  readonly importVat: string;
+  readonly customs: string;
+  /** What each failing rule found, in the check's words. */
+  readonly failed: readonly string[];
+}
+
+/** What one line of a parts list is joined to: a line of the check, or why none. */
+export interface BomRow {
+  /** ``matched``, ``no_part_number``, ``no_line`` or ``ambiguous``. */
+  readonly state: string;
+  readonly line: BomLine | null;
+}
+
+/** The bill-of-materials check beside a parts list. */
+export interface BillOfMaterials {
+  /** ``joined`` or ``not_joined``. */
+  readonly state: string;
+  /** Why no line is joined, or how the lines are joined, as the server says it. */
+  readonly reason: string;
+  /** What every verdict is labelled: example prices. */
+  readonly label: string;
+  readonly labelMeans: string;
+  /** How a line of the list is joined to a line of the check. */
+  readonly key: string;
+  readonly linesTotal: number;
+  /** One for each line of the list shown, in its order; none where nothing is joined. */
+  readonly rows: readonly BomRow[];
+  /** Every line of the check no line of the list is joined to. */
+  readonly unmatched: readonly BomLine[];
+}
+
 export interface PartsList extends ExportState {
   readonly read: {
     readonly columns: readonly string[];
@@ -281,8 +327,8 @@ export interface PartsList extends ExportState {
     readonly rowsTotal: number;
     /** The column that holds a part number; ``null`` when the list records none. */
     readonly partNumberColumn: string | null;
-    /** Why no line carries the bill-of-materials check's verdict, as the server says it. */
-    readonly billOfMaterials: { readonly state: string; readonly reason: string };
+    /** The bill-of-materials check's verdicts for this list, or why none is shown. */
+    readonly billOfMaterials: BillOfMaterials;
   } | null;
 }
 
@@ -489,28 +535,75 @@ function netlist(raw: unknown): Netlist {
   };
 }
 
+function bomLine(raw: unknown): BomLine {
+  const found = object(raw, "a line of the bill-of-materials check");
+  return {
+    node: nonEmpty(found.node, "a bill-of-materials line's node"),
+    label: text(found.label, "a bill-of-materials line's label"),
+    partNumber: optionalText(found.part_number, "a bill-of-materials line's part number"),
+    verdict: nonEmpty(found.verdict, "a bill-of-materials line's verdict"),
+    shipsFrom: nonEmpty(found.ships_from, "where a bill-of-materials line ships from"),
+    importVat: nonEmpty(found.import_vat, "a bill-of-materials line's import VAT flag"),
+    customs: nonEmpty(found.customs, "a bill-of-materials line's customs flag"),
+    failed: list(found.failed, "what a bill-of-materials line failed").map((one) =>
+      text(one, "what a bill-of-materials line failed"),
+    ),
+  };
+}
+
+function bomRow(raw: unknown): BomRow {
+  const found = object(raw, "a parts list line's bill-of-materials answer");
+  const state = nonEmpty(found.state, "a parts list line's bill-of-materials state");
+  const line = found.line === null ? null : bomLine(found.line);
+  // A line said to be matched carries its line, and no other state carries one: a verdict is
+  // never drawn on a line the server did not join.
+  if ((state === "matched") !== (line !== null))
+    throw new ShapeError("a parts list line's bill-of-materials answer");
+  return { state, line };
+}
+
+function billOfMaterials(raw: unknown, lines: number): BillOfMaterials {
+  const bom = object(raw, "the bill-of-materials note");
+  const state = nonEmpty(bom.state, "the bill-of-materials note's state");
+  const rows = list(bom.rows, "the bill-of-materials answers of the lines").map((row) =>
+    bomRow(row),
+  );
+  // Joined, there is one answer for each line shown, so no verdict can sit on another line.
+  if (state === "joined" ? rows.length !== lines : rows.length !== 0)
+    throw new ShapeError("the bill-of-materials answers, one for each line");
+  return {
+    state,
+    reason: nonEmpty(bom.reason, "why no bill-of-materials verdict is shown"),
+    label: nonEmpty(bom.label, "what the bill-of-materials verdicts are labelled"),
+    labelMeans: nonEmpty(bom.label_means, "what the bill-of-materials label means"),
+    key: nonEmpty(bom.key, "how a parts list line is joined to the bill of materials"),
+    linesTotal: count(bom.lines_total, "how many lines the bill-of-materials check has"),
+    rows,
+    unmatched: list(bom.unmatched, "the bill-of-materials lines joined to no line").map((line) =>
+      bomLine(line),
+    ),
+  };
+}
+
 function partsList(raw: unknown): PartsList {
   const [state, found] = exportState(raw, "the parts list");
   if (state.state !== "read") return { ...state, read: null };
   const columns = list(found.columns, "the parts list's columns").map((c) =>
     text(c, "a parts list column"),
   );
-  const bom = object(found.bill_of_materials, "the bill-of-materials note");
+  const rows = list(found.rows, "the parts list's lines").map((row) => {
+    const cells = list(row, "a parts list line").map((c) => text(c, "a parts list cell"));
+    if (cells.length !== columns.length) throw new ShapeError("a parts list line, as wide");
+    return cells;
+  });
   return {
     ...state,
     read: {
       columns,
-      rows: list(found.rows, "the parts list's lines").map((row) => {
-        const cells = list(row, "a parts list line").map((c) => text(c, "a parts list cell"));
-        if (cells.length !== columns.length) throw new ShapeError("a parts list line, as wide");
-        return cells;
-      }),
+      rows,
       rowsTotal: count(found.rows_total, "how many lines the parts list holds"),
       partNumberColumn: optionalText(found.part_number_column, "the part number's column"),
-      billOfMaterials: {
-        state: nonEmpty(bom.state, "the bill-of-materials note's state"),
-        reason: nonEmpty(bom.reason, "why no bill-of-materials verdict is shown"),
-      },
+      billOfMaterials: billOfMaterials(found.bill_of_materials, rows.length),
     },
   };
 }

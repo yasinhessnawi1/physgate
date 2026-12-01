@@ -100,11 +100,72 @@ export const DESIGN_FILES_COPY = {
   noPartNumber: "The parts list records no part number.",
   partNumberIn: (column: string) => `Part numbers are recorded in the column ${column}.`,
   bomTitle: "No purchasing verdict:",
+  bomJoinedTitle: "Purchasing verdicts, example prices:",
+  bomVerdict: "Verdict (example prices)",
+  bomImportVat: "Import VAT",
+  bomCustoms: "Customs",
+  bomShipsFrom: "Ships from",
+  bomLine: "Line of the plan",
+  bomPartNumber: "Part number",
+  bomNotChosen: "part number not chosen",
+  bomFailed: "What failed",
+  bomNothingFailed: "nothing",
+  bomUnmatchedTitle:
+    "Lines of the bill-of-materials check that no line of this list is joined to (example prices)",
   moreRows: (shown: number, total: number) =>
     `The first ${String(shown)} of ${String(total)} lines are shown.`,
   exportRefused: "This file is not shown",
   otherFilesTitle: "Every file of this module's design",
 } as const;
+
+/** A verdict of the bill-of-materials check in words; another word is shown as written. */
+const BOM_VERDICTS: Readonly<Record<string, string>> = {
+  passes: "Passes",
+  incomplete: "Incomplete",
+  fails: "Fails",
+};
+
+/** An import VAT or customs flag in words; another word is shown as written. */
+const BOM_FLAGS: Readonly<Record<string, string>> = {
+  flagged: "Flagged",
+  "not flagged": "Not flagged",
+  unknown: "Unknown",
+};
+
+/** The region a part ships from in words; another word is shown as written. */
+const BOM_REGIONS: Readonly<Record<string, string>> = {
+  norway: "Norway",
+  eea: "EEA",
+  non_eea: "Outside the EEA",
+  unknown: "Unknown",
+};
+
+/** Why a line of a parts list carries no verdict; another word is shown as written. */
+const BOM_ROW_STATES: Readonly<Record<string, string>> = {
+  no_part_number: "No part number on this line",
+  no_line: "No line of the check has this part number",
+  ambiguous: "Two lines of the check have this part number",
+};
+
+function worded(words: Readonly<Record<string, string>>, word: string): string {
+  return Object.hasOwn(words, word) ? (words[word] ?? word) : word;
+}
+
+export function bomVerdict(word: string): string {
+  return worded(BOM_VERDICTS, word);
+}
+
+export function bomFlag(word: string): string {
+  return worded(BOM_FLAGS, word);
+}
+
+export function bomRegion(word: string): string {
+  return worded(BOM_REGIONS, word);
+}
+
+export function bomRowState(word: string): string {
+  return worded(BOM_ROW_STATES, word);
+}
 
 /** What a file is, by the end of its name; another file reads "Other file". */
 export function fileKind(file: string): string {

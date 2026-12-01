@@ -42,7 +42,10 @@
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/manual/assembly_fixture/price_sheet.json",
-   "tests/unit/manual/assembly_fixture/quantities.json"
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -79,7 +82,9 @@
    "tests/unit/drawings/pmi_files/plate.pmi.said.json",
    "tests/unit/drawings/pmi_files/plate.pmi.step",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -116,7 +121,9 @@
    "tests/unit/drawings/pmi_files/plate.pmi.said.json",
    "tests/unit/drawings/pmi_files/plate.pmi.step",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -153,7 +160,9 @@
    "tests/unit/drawings/pmi_files/plate.pmi.said.json",
    "tests/unit/drawings/pmi_files/plate.pmi.step",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -190,7 +199,9 @@
    "tests/unit/drawings/pmi_files/plate.pmi.said.json",
    "tests/unit/drawings/pmi_files/plate.pmi.step",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -227,7 +238,9 @@
    "tests/unit/drawings/pmi_files/plate.pmi.said.json",
    "tests/unit/drawings/pmi_files/plate.pmi.step",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -264,7 +277,9 @@
    "tests/unit/drawings/pmi_files/plate.pmi.said.json",
    "tests/unit/drawings/pmi_files/plate.pmi.step",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -301,7 +316,9 @@
    "tests/unit/drawings/pmi_files/plate.pmi.said.json",
    "tests/unit/drawings/pmi_files/plate.pmi.step",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -338,7 +355,9 @@
    "tests/unit/drawings/pmi_files/plate.pmi.said.json",
    "tests/unit/drawings/pmi_files/plate.pmi.step",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -375,7 +394,9 @@
    "tests/unit/drawings/pmi_files/plate.pmi.said.json",
    "tests/unit/drawings/pmi_files/plate.pmi.step",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -445,7 +466,10 @@
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/manual/assembly_fixture/price_sheet.json",
-   "tests/unit/manual/assembly_fixture/quantities.json"
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -475,7 +499,9 @@
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/manual/assembly_fixture/price_sheet.json",
-   "tests/unit/manual/assembly_fixture/quantities.json"
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json"
   ]
  },
  {
@@ -505,7 +531,9 @@
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/manual/assembly_fixture/price_sheet.json",
-   "tests/unit/manual/assembly_fixture/quantities.json"
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json"
   ]
  },
  {
@@ -535,7 +563,9 @@
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/manual/assembly_fixture/price_sheet.json",
-   "tests/unit/manual/assembly_fixture/quantities.json"
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json"
   ]
  },
  {
@@ -578,7 +608,10 @@
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/manual/assembly_fixture/price_sheet.json",
-   "tests/unit/manual/assembly_fixture/quantities.json"
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -608,7 +641,9 @@
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/manual/assembly_fixture/price_sheet.json",
-   "tests/unit/manual/assembly_fixture/quantities.json"
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json"
   ]
  },
  {
@@ -639,7 +674,9 @@
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/manual/assembly_fixture/price_sheet.json",
-   "tests/unit/manual/assembly_fixture/quantities.json"
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json"
   ]
  },
  {
@@ -683,7 +720,10 @@
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/manual/assembly_fixture/price_sheet.json",
-   "tests/unit/manual/assembly_fixture/quantities.json"
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
+   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json"
   ]
  },
  {
@@ -979,7 +1019,8 @@
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json"
   ]
  },
  {
@@ -1004,7 +1045,8 @@
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json"
   ]
  },
  {
@@ -1029,7 +1071,8 @@
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json"
   ]
  },
  {
@@ -1054,7 +1097,8 @@
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json"
   ]
  },
  {
@@ -1085,7 +1129,8 @@
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/manual/assembly_fixture/price_sheet.json",
-   "tests/unit/manual/assembly_fixture/quantities.json"
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json"
   ]
  },
  {
@@ -1110,7 +1155,8 @@
    "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
    "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
-   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json"
   ]
  },
  {
@@ -1344,7 +1390,9 @@
    "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg",
    "tests/unit/manual/assembly_fixture/events.jsonl",
    "tests/unit/manual/assembly_fixture/price_sheet.json",
-   "tests/unit/manual/assembly_fixture/quantities.json"
+   "tests/unit/manual/assembly_fixture/quantities.json",
+   "tests/unit/drawings/bracket_drawing/bracket.drawing.json",
+   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json"
   ]
  },
  {

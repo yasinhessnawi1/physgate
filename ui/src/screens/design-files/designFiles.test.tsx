@@ -9,6 +9,13 @@
  * script (refused); and ``-doctored``, whose report was given findings and exclusions by hand, a
  * parts list with a part-number column and a plain image, since the real module has none of
  * these. The screen is mounted over a stand-in ``fetch`` that answers exactly those.
+ *
+ * ``-bom-joined`` and ``-bom-unmatched`` are the module route's own answers for the wiring's
+ * files planted in a run that asked which parts a person has, whose plan counts its one part to
+ * find, with a parts list given a part-number column and a price sheet written for that run's
+ * node id put where the server loads its one sheet: in the first the plan names the part's
+ * number and a line of the list carries it; in the second the plan names none, so the failing
+ * line is joined to no line of the list. Only their parts lists are used here.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -24,6 +31,8 @@ import {
   modulesListing,
   schematicImageRoute,
 } from "../../api/designFiles";
+import bomJoined from "../../api/served/design-files-wiring-bom-joined.json";
+import bomUnmatched from "../../api/served/design-files-wiring-bom-unmatched.json";
 import bracketChanged from "../../api/served/design-files-bracket-changed.json";
 import bracket from "../../api/served/design-files-bracket.json";
 import listingChanged from "../../api/served/design-files-listing-changed.json";
@@ -32,7 +41,7 @@ import wiringDoctored from "../../api/served/design-files-wiring-doctored.json";
 import wiringRefused from "../../api/served/design-files-wiring-image-refused.json";
 import wiring from "../../api/served/design-files-wiring.json";
 import DesignFiles from "./DesignFiles";
-import { fileKind, standingWords } from "./words";
+import { bomFlag, bomRegion, bomRowState, bomVerdict, fileKind, standingWords } from "./words";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -123,6 +132,27 @@ async function mount(search = "run=0/run-7"): Promise<HTMLElement> {
 }
 
 const onWiring = `run=0/run-7&module=${WIRING}`;
+
+interface ServedParts {
+  circuits: { parts_list: unknown }[];
+}
+interface ServedBom {
+  state: string;
+  rows: { state: string; line: Record<string, unknown> | null }[];
+  unmatched: unknown[];
+}
+
+/** The wiring module's answer with the parts list of ``captured``, and that list's BOM note. */
+function withPartsOf(captured: unknown): [unknown, ServedBom] {
+  const answer = copy(wiring) as unknown as ServedParts;
+  const from = copy(captured) as ServedParts;
+  const target = answer.circuits[0];
+  const source = from.circuits[0];
+  if (target === undefined || source === undefined) throw new Error("no circuit");
+  target.parts_list = source.parts_list;
+  const bom = (source.parts_list as { bill_of_materials: ServedBom }).bill_of_materials;
+  return [answer, bom];
+}
 const text = (el: Element | null): string => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 const section = (host: Element, label: string): Element | null =>
   host.querySelector(`section[aria-label="${label}"]`);
@@ -201,6 +231,91 @@ describe("the design-files answers are read as the server sends them", () => {
     const ragged = copy(wiring) as unknown as { circuits: { parts_list: { rows: string[][] } }[] };
     ragged.circuits[0]?.parts_list.rows[0]?.pop();
     expect(() => moduleDetail(ragged)).toThrow();
+  });
+
+  it("a joined parts list carries one answer for each line, and a verdict only on a matched one", () => {
+    const [answer] = withPartsOf(bomJoined);
+    const bom = moduleDetail(answer).circuits[0]?.partsList.read?.billOfMaterials;
+    expect(bom?.state).toBe("joined");
+    expect(bom?.label).toBe("example prices");
+    expect(bom?.rows.map((row) => row.state)).toEqual(["matched", "no_line", "no_part_number"]);
+    expect(bom?.rows[0]?.line).toEqual({
+      node: "electrical.wheel_encoder",
+      label: "Wheel encoder",
+      partNumber: "AS5600-ASOM",
+      verdict: "fails",
+      shipsFrom: "non_eea",
+      importVat: "flagged",
+      customs: "flagged",
+      failed: ["6 week to Norway is above the four-week limit"],
+    });
+    expect(bom?.rows[1]?.line).toBeNull();
+    expect(bom?.unmatched).toEqual([]);
+    expect(bom?.linesTotal).toBe(1);
+  });
+
+  it("refuses a joined list whose answers are not one for each line, or put a verdict on an unmatched line", () => {
+    const [short, shortBom] = withPartsOf(bomJoined);
+    shortBom.rows.pop();
+    expect(() => moduleDetail(short)).toThrow();
+    const [planted, plantedBom] = withPartsOf(bomJoined);
+    const [matched, unmatched] = plantedBom.rows;
+    if (matched === undefined || unmatched === undefined) throw new Error("no rows");
+    unmatched.line = matched.line;
+    expect(() => moduleDetail(planted)).toThrow();
+    const [bare, bareBom] = withPartsOf(bomJoined);
+    const first = bareBom.rows[0];
+    if (first === undefined) throw new Error("no rows");
+    first.line = null;
+    expect(() => moduleDetail(bare)).toThrow();
+    // A list the server did not join carries no answer for a line at all.
+    const [stray, strayBom] = withPartsOf(bomJoined);
+    strayBom.state = "not_joined";
+    expect(() => moduleDetail(stray)).toThrow();
+  });
+
+  it("a line of the check joined to no line of the list is read with what it failed", () => {
+    const [answer] = withPartsOf(bomUnmatched);
+    const bom = moduleDetail(answer).circuits[0]?.partsList.read?.billOfMaterials;
+    expect(bom?.rows.map((row) => row.state)).toEqual(["no_line", "no_line", "no_part_number"]);
+    expect(bom?.unmatched).toEqual([
+      {
+        node: "electrical.wheel_encoder",
+        label: "Wheel encoder",
+        partNumber: null,
+        verdict: "fails",
+        shipsFrom: "non_eea",
+        importVat: "flagged",
+        customs: "flagged",
+        failed: ["6 week to Norway is above the four-week limit"],
+      },
+    ]);
+  });
+
+  it("says each word of the check in words, and shows a word it does not know as written", () => {
+    expect(["passes", "incomplete", "fails"].map((word) => bomVerdict(word))).toEqual([
+      "Passes",
+      "Incomplete",
+      "Fails",
+    ]);
+    expect(["flagged", "not flagged", "unknown"].map((word) => bomFlag(word))).toEqual([
+      "Flagged",
+      "Not flagged",
+      "Unknown",
+    ]);
+    expect(["norway", "eea", "non_eea", "unknown"].map((word) => bomRegion(word))).toEqual([
+      "Norway",
+      "EEA",
+      "Outside the EEA",
+      "Unknown",
+    ]);
+    expect(bomRowState("ambiguous")).toBe("Two lines of the check have this part number");
+    for (const word of ["cleared", "toString", "constructor"]) {
+      expect(bomVerdict(word)).toBe(word);
+      expect(bomFlag(word)).toBe(word);
+      expect(bomRegion(word)).toBe(word);
+      expect(bomRowState(word)).toBe(word);
+    }
   });
 });
 
@@ -416,6 +531,108 @@ describe("the Design files screen", () => {
     const bom = panel?.querySelector('[data-bill-of-materials="not_joined"]') ?? null;
     expect(text(bom)).toContain("No purchasing verdict");
     expect(text(bom)).toContain("no record joins the two");
+  });
+
+  it("shows a matched line's verdict and flags beside the list, labelled as example prices", async () => {
+    const [answer] = withPartsOf(bomJoined);
+    serve({ wiring: answer });
+    const host = await mount(onWiring);
+    const parts = table(host, "Parts list");
+    expect([...(parts?.querySelectorAll("thead th") ?? [])].map((th) => text(th))).toEqual([
+      "Reference",
+      "Value",
+      "MPN",
+      "Quantity",
+      "Verdict (example prices)",
+      "Import VAT",
+      "Customs",
+    ]);
+    const [matched, noLine, noNumber] = rowsOf(parts);
+    expect(matched?.querySelector("[data-bom-verdict]")?.getAttribute("data-bom-verdict")).toBe(
+      "fails",
+    );
+    expect(
+      [...(matched?.querySelectorAll("td") ?? [])].slice(-3).map((cell) => text(cell)),
+    ).toEqual(["Fails", "Flagged", "Flagged"]);
+    // A line the server joined to nothing says why, and carries no verdict and no flag.
+    expect(text(noLine ?? null)).toContain("No line of the check has this part number");
+    expect(text(noNumber ?? null)).toContain("No part number on this line");
+    for (const row of [noLine, noNumber]) {
+      expect(row?.querySelector("[data-bom-verdict]") ?? null).toBeNull();
+      expect(row?.querySelector("[data-bom-import-vat]") ?? null).toBeNull();
+      expect(row?.querySelector("[data-bom-customs]") ?? null).toBeNull();
+    }
+    const panel = section(host, "Parts list");
+    const note = panel?.querySelector('[data-bill-of-materials="joined"]') ?? null;
+    expect(text(note)).toContain("Purchasing verdicts, example prices:");
+    expect(text(note)).toContain("not live distributor data");
+    expect(text(note)).toContain("nothing is ordered");
+    expect(text(note)).toContain("maker's part number");
+    expect(panel?.querySelector('[data-bill-of-materials="not_joined"]') ?? null).toBeNull();
+  });
+
+  it("lists a failing line no line of the list is joined to, with its failing fact", async () => {
+    const [answer] = withPartsOf(bomUnmatched);
+    serve({ wiring: answer });
+    const host = await mount(onWiring);
+    const lines = rowsOf(
+      table(
+        host,
+        "Lines of the bill-of-materials check that no line of this list is joined to (example prices)",
+      ),
+    );
+    expect(lines.map((row) => row.getAttribute("data-bom-unmatched"))).toEqual([
+      "electrical.wheel_encoder",
+    ]);
+    expect([...(lines[0]?.querySelectorAll("td") ?? [])].map((cell) => text(cell))).toEqual([
+      "part number not chosen",
+      "Fails",
+      "Outside the EEA",
+      "Flagged",
+      "Flagged",
+      "6 week to Norway is above the four-week limit",
+    ]);
+    // No line of the list carries a verdict that is not its own.
+    expect(table(host, "Parts list")?.querySelector("[data-bom-verdict]") ?? null).toBeNull();
+  });
+
+  it("shows an unknown region's flags as unknown, never as not flagged", async () => {
+    const [answer, bom] = withPartsOf(bomJoined);
+    const line = bom.rows[0]?.line;
+    if (line === null || line === undefined) throw new Error("no matched line");
+    Object.assign(line, {
+      verdict: "incomplete",
+      ships_from: "unknown",
+      import_vat: "unknown",
+      customs: "unknown",
+      failed: [],
+    });
+    serve({ wiring: answer });
+    const host = await mount(onWiring);
+    const [matched] = rowsOf(table(host, "Parts list"));
+    expect(
+      [...(matched?.querySelectorAll("td") ?? [])].slice(-3).map((cell) => text(cell)),
+    ).toEqual(["Incomplete", "Unknown", "Unknown"]);
+    expect(text(matched ?? null)).not.toContain("Not flagged");
+  });
+
+  it("draws no verdict column for a list the server did not join", async () => {
+    const [answer, bom] = withPartsOf(bomJoined);
+    bom.state = "joined_in_part";
+    bom.rows = [];
+    serve({ wiring: answer });
+    const host = await mount(onWiring);
+    const parts = table(host, "Parts list");
+    expect([...(parts?.querySelectorAll("thead th") ?? [])].map((th) => text(th))).toEqual([
+      "Reference",
+      "Value",
+      "MPN",
+      "Quantity",
+    ]);
+    expect(parts?.querySelector("[data-bom-verdict]") ?? null).toBeNull();
+    expect(
+      section(host, "Parts list")?.querySelector('[data-bill-of-materials="joined_in_part"]'),
+    ).not.toBeNull();
   });
 
   it("lists findings and each exclusion with its reason, and a real date is not called fixed", async () => {
