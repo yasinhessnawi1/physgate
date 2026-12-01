@@ -465,9 +465,11 @@ def test_the_once_more_is_refused_while_the_survey_is_still_owed(rig: Rig) -> No
     words = " ".join(str(once).split())
     assert "The earlier round is resumed first" in words, words
     # With the trial's place gone the survey can no longer be taken over what it was withheld:
-    # the resume is refused, and so is every later once more.
+    # the resume does not ask again for what no start can give. It refuses the entry as
+    # stopped, says that it is so for good, and every later once more is refused.
     again = _raw(rig, runs, arm, resume=True)
-    assert _why(again) == NOT_SURVEYED, again
+    assert _why(again) == "entry_stopped", again
+    assert "can no longer be" in str(again) and "never run once more" in str(again)
     assert _lines(rig, "left_surveyed") == [] and _stops(rig) == ["error"]
     once, other = _once_more(rig, runs)
     assert _why(once) == NOT_SURVEYED and other.calls == [], once

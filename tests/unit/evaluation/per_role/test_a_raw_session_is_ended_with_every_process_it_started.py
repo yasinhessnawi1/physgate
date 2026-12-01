@@ -32,7 +32,7 @@ from task_fixtures import own_task
 from test_the_raw_arm_s_credential_is_handled_as_a_role_session_s import _script, _setup
 
 from physgate.evaluation.baseline import runner
-from physgate.evaluation.per_role.arms import raw
+from physgate.evaluation.per_role.arms import raw, whole_tree
 from physgate.evaluation.tiers.store import PLACE, work_root
 from physgate.evaluation.tiers.task import parse_task
 from physgate.orchestrator.processes import Proc, started_at, tree
@@ -129,7 +129,7 @@ def test_the_session_s_own_end_leaves_no_child_that_left_its_group_to_write_agai
     # And one no walk by parent pid finds: its parent ended, and its group is not the session's.
     assert children[2] not in {proc.pid for proc in tree(process.pid)}
     assert os.getpgid(children[2]) != process.pid and os.getsid(children[2]) == process.pid
-    raw.end_with_its_tree(process, started)
+    whole_tree.end_with_its_tree(process, started)
     assert process.returncode is not None
     assert _wait_gone(children) == []
     assert _never_made_again(made)
@@ -139,7 +139,7 @@ def test_a_session_an_earlier_runner_left_is_ended_with_its_whole_tree(
     session: tuple[subprocess.Popen[bytes], str, list[int], Path],
 ) -> None:
     process, started, children, made = session
-    left = raw.end_left_tree(process.pid, started, 2.0)
+    left = whole_tree.end_left_tree(process.pid, started, 2.0)
     assert left == []
     process.wait()
     assert _wait_gone(children) == []
@@ -151,7 +151,7 @@ def test_a_child_seen_while_the_session_lived_is_ended_by_its_own_start_once_the
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     process, started, children, made = session
-    seen = raw.whole_tree(process.pid, lambda: raw.leads_still(process.pid, started))
+    seen = whole_tree.whole_tree(process.pid, lambda: whole_tree.leads_still(process.pid, started))
     assert {proc.pid for proc in seen} >= set(children)
     process.kill()
     process.wait()
@@ -166,8 +166,10 @@ def test_a_child_seen_while_the_session_lived_is_ended_by_its_own_start_once_the
         return []
 
     monkeypatch.setattr(os, "killpg", killpg)
-    monkeypatch.setattr(raw, "session_members", members)
-    left = raw.kill_whole_tree(process.pid, seen, lambda: raw.leads_still(process.pid, started))
+    monkeypatch.setattr(whole_tree, "session_members", members)
+    left = whole_tree.kill_whole_tree(
+        process.pid, seen, lambda: whole_tree.leads_still(process.pid, started)
+    )
     assert left == [] and by_id == []
     assert _wait_gone(children) == []
     assert _never_made_again(made)
@@ -179,8 +181,10 @@ def test_a_pid_that_is_another_process_s_by_now_is_never_signalled_nor_its_group
     # The stand-in is here the unrelated process that got the dead session's pid: it runs,
     # it leads a group and a session, and its start time is not the recorded one.
     process, _started, children, _made = session
-    assert raw.end_left_tree(process.pid, NEVER, 0.2) == []
-    assert raw.whole_tree(process.pid, lambda: raw.leads_still(process.pid, NEVER)) == []
+    assert whole_tree.end_left_tree(process.pid, NEVER, 0.2) == []
+    assert (
+        whole_tree.whole_tree(process.pid, lambda: whole_tree.leads_still(process.pid, NEVER)) == []
+    )
     time.sleep(0.3)
     assert process.poll() is None and all(_runs(pid) for pid in children)
 
@@ -190,7 +194,7 @@ def test_a_process_at_a_seen_pid_with_another_start_time_is_not_the_one_seen(
 ) -> None:
     process, _started, children, _made = session
     reused = [Proc(pid, 1, NEVER) for pid in (process.pid, *children)]
-    assert raw.kill_whole_tree(process.pid, reused, lambda: False) == []
+    assert whole_tree.kill_whole_tree(process.pid, reused, lambda: False) == []
     time.sleep(0.3)
     assert process.poll() is None and all(_runs(pid) for pid in children)
 
@@ -202,7 +206,7 @@ def test_a_leader_that_ends_between_two_looks_takes_what_the_second_found_with_i
     # Confirmed before the look and no longer after it: what the look found is dropped,
     # since the id it was found through may have been another's by then.
     answers = iter([True, False])
-    assert raw.whole_tree(process.pid, lambda: next(answers, False)) == []
+    assert whole_tree.whole_tree(process.pid, lambda: next(answers, False)) == []
 
 
 def test_the_arm_s_own_way_out_of_a_session_that_still_runs_ends_its_whole_tree(

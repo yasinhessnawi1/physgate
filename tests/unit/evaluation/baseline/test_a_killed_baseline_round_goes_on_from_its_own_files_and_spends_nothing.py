@@ -594,6 +594,8 @@ def test_the_session_after_a_reset_is_named_on_a_whole_started_line(
     arm = StandInArm(limited={1: RESET_EPOCH})
     assert isinstance(_outcome(store, runs, out, arm), RoundWaits)
     _done(store, runs, out, arm, at=AFTER, resume=True)
+    # And which directory the work root was when the session's trial was made in it.
+    works = work_root(store.store, "control").stat()
     assert _ledger(out)[3] == {
         "kind": "started",
         "index": 0,
@@ -601,6 +603,7 @@ def test_the_session_after_a_reset_is_named_on_a_whole_started_line(
         "limit_reset": "waited",
         "harness": {"commit": CHECKOUT.commit, "clean": True},
         "credential": fingerprint(Credential("subscription", SECRET)),
+        "work_root": f"{works.st_dev}:{works.st_ino}",
     }
 
 

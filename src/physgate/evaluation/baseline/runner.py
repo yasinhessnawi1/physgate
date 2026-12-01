@@ -158,13 +158,13 @@ from physgate.evaluation.per_role.arms.raw import (
     RawArmError,
     RawSetup,
     clean_left_session,
-    end_left_tree,
     held_out_but,
     held_out_seen,
     hold_tools,
     run_raw,
     withheld_halt,
 )
+from physgate.evaluation.per_role.arms.whole_tree import end_left_tree
 from physgate.evaluation.per_role.assemble import (
     OWN_ENDS,
     ExcludedTrial,
@@ -2458,7 +2458,7 @@ def stop_own_left_sessions(store: Path, role: Role, own: frozenset[Path]) -> lis
     Only the round's own places are looked at, each by the process facts its arm wrote when it
     spawned the session (the session leads a process group of its own). Its credential's files
     are removed first, then its group and every process it started are stopped (SIGTERM, then
-    SIGKILL: :func:`.arms.raw.end_left_tree`) where the facts' process
+    SIGKILL: :func:`.arms.whole_tree.end_left_tree`) where the facts' process
     is still the session's own (its start time, or its id on its command line), and the files are
     removed once more, since a session may write its own while it runs. A session whose facts
     cannot be read never left the hold it is spawned in, and ran nothing. Returns the places

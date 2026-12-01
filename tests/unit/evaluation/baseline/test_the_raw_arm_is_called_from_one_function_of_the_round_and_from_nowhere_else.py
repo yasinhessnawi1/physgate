@@ -40,12 +40,12 @@ itself, and there are only so many ways to come by one; each is closed where it 
   ``__kwdefaults__`` or ``__builtins__``, or names ``vars`` other than to call it on one object
   (the package had none of these when the rule was written, and two calls of ``vars`` on a
   record). ``importlib`` and its loading parts, ``runpy``, ``builtins`` and ``sys.modules`` are
-  used by the two modules that ask where a module's file lies, and by no other. ``getattr``
+  used by the modules listed, which ask where a module's file lies, and by no other. ``getattr``
   with a computed name is left alone, as it is used some forty times on records: it needs an
   object that holds an entry, and only the two modules' objects do, which nobody has.
 
 What these rows cannot see: a caller outside the package (a script, a test, a hook); a module
-loaded by hand in the two modules allowed ``importlib``; an object's ``__dict__`` or a
+loaded by hand in the modules allowed ``importlib``; an object's ``__dict__`` or a
 ``getattr`` by a computed name on something that came to hold an entry by a way not listed
 here; and a second ``arm`` handed in by whoever calls ``run_baseline``, which is the parameter
 doing what it is for.
@@ -213,7 +213,6 @@ IMPORTED: Mapping[str, tuple[str, ...]] = {
         "RawArmError",
         "RawSetup",
         "clean_left_session",
-        "end_left_tree",
         "held_out_but",
         "held_out_seen",
         "hold_tools",
@@ -237,10 +236,11 @@ ONLY_OFF_SELF = ("_run", "_session")
 COMPUTING = ("globals", "locals", "eval", "exec", "__import__", "import_module")
 #: The attributes that hand out a function's module, or the default it was given.
 REACHING = ("__globals__", "__kwdefaults__", "__builtins__", "__import__", "import_module")
-#: The modules that load by a string, and the two modules of the package that use them, to ask
-#: where a module's file lies.
+#: The modules that load by a string, and the modules of the package that use them, each to
+#: ask where a module's file lies or whether there is one: none of them is on the evaluation
+#: path, and a module that joins them is looked at before it is listed.
 LOADERS = ("importlib", "importlib.util", "importlib.machinery", "runpy", "builtins")
-ASK_WHERE = ("hooks/sentinel.py", "series/writer.py")
+ASK_WHERE = ("build/drawings/run.py", "hooks/sentinel.py", "series/writer.py")
 
 # The words each kind of violation is said in; a row for one way in looks for its words.
 NOT_IN_THE_TABLE = "from the raw arm's module, and the table lists"

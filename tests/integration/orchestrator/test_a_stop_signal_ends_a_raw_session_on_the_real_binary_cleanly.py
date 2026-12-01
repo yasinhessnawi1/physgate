@@ -50,7 +50,8 @@ from physgate.evaluation.baseline.runner import (  # noqa: E402
     setup_from_run,
 )
 from physgate.evaluation.observe.cost import load_price_sheet  # noqa: E402
-from physgate.evaluation.per_role.arms.raw import RawSetup, session_members  # noqa: E402
+from physgate.evaluation.per_role.arms.raw import RawSetup  # noqa: E402
+from physgate.evaluation.per_role.arms.whole_tree import session_members  # noqa: E402
 from physgate.evaluation.tiers.store import work_root  # noqa: E402
 from physgate.evaluation.tiers.task import Role  # noqa: E402
 from physgate.orchestrator.binaries import measure  # noqa: E402
