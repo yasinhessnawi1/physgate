@@ -1,0 +1,778 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/web/proxy.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "the_proxy_listens_on_every_interface",
+  "file": "src/physgate/web/proxy.py",
+  "old": "LISTEN_ADDRESS = \"127.0.0.1\"",
+  "new": "LISTEN_ADDRESS = \"0.0.0.0\"",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_wrong_token_is_served",
+  "file": "src/physgate/web/proxy.py",
+  "old": "return session if expected is not None and matches else None",
+  "new": "return session if expected is not None else None",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_closed_session_s_token_still_serves",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            self._sessions.pop(session, None)\n",
+  "new": "            pass\n",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_stopped_proxy_keeps_its_sessions",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            self._sessions.clear()\n",
+  "new": "            pass\n",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "two_credential_lines_are_read_as_the_first",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if len(shown) != 1:\n",
+  "new": "        if not shown:\n",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_session_s_token_is_short",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        token = secrets.token_urlsafe(32)\n",
+  "new": "        token = secrets.token_urlsafe(8)\n",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_grant_shows_its_token",
+  "file": "src/physgate/web/proxy.py",
+  "old": "    token: str = field(repr=False)\n",
+  "new": "    token: str\n",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_session_is_served_something_other_than_a_tunnel",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if method != \"CONNECT\":\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_session_closed_mid_tunnel_is_still_served",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            if not still_open:\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_tunnel_s_host_is_not_judged",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if verdict.refused:\n            raise _StopError(Reason.BLOCKED, verdict=verdict, method=method, asked=target)\n",
+  "new": "        if False:\n            raise _StopError(Reason.BLOCKED, verdict=verdict, method=method, asked=target)\n",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_tunnel_is_opened_to_any_port",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if port != str(TUNNEL_PORT):\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "any_method_is_carried",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if method != \"GET\":\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_whole_url_is_taken_as_a_target",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if not target.startswith(\"/\") or \"#\" in target:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_request_may_name_no_host_or_several",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if len(named) != 1:\n",
+  "new": "        if not named:\n",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_request_may_name_another_host_than_its_tunnel",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if claimed.refused or claimed.normalised not in (host, f\"{host}:{TUNNEL_PORT}\"):\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_request_with_a_body_is_carried",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if any(value != \"0\" for value in lengths) or len(lengths) > 1:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_change_of_protocol_is_carried",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if any(head.values(name) for name in _BODY_HEADERS):\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_second_request_sent_with_the_first_is_read",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if reader.held:\n            raise _StopError(Reason.SHAPE, detail=\"bytes followed the request\")\n",
+  "new": "        if False:\n            raise _StopError(Reason.SHAPE, detail=\"bytes followed the request\")\n",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_request_s_url_is_not_judged",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if verdict.refused:\n            raise _StopError(Reason.BLOCKED, verdict=verdict)\n",
+  "new": "        if False:\n            raise _StopError(Reason.BLOCKED, verdict=verdict)\n",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "more_header_lines_than_are_read_are_read",
+  "file": "src/physgate/web/proxy.py",
+  "old": "    if len(lines) - 1 > MAX_HEADERS:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_session_s_cookie_is_passed_on",
+  "file": "src/physgate/web/proxy.py",
+  "old": "_FORWARDED_HEADERS = (\"user-agent\", \"accept\", \"accept-language\")",
+  "new": "_FORWARDED_HEADERS = (\"user-agent\", \"accept\", \"accept-language\", \"cookie\")",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_compressed_answer_is_asked_for",
+  "file": "src/physgate/web/proxy.py",
+  "old": "\"Accept-Encoding: identity\"",
+  "new": "\"Accept-Encoding: gzip\"",
+  "tests": [
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_resolved_address_is_not_judged",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            if kind is not None:\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "only_the_first_resolved_address_is_judged",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        for address in found:\n            kind = classify_address(address)\n",
+  "new": "        for address in found[:1]:\n            kind = classify_address(address)\n",
+  "tests": [
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_name_may_resolve_to_an_endpoint_of_the_run",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            if ipaddress.ip_address(address) in self._endpoint_addresses:\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_name_may_resolve_to_any_number_of_addresses",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if not found or len(found) > MAX_ADDRESSES:\n",
+  "new": "        if not found:\n",
+  "tests": [
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_name_with_no_address_is_connected_to",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if not found or len(found) > MAX_ADDRESSES:\n",
+  "new": "        if len(found) > MAX_ADDRESSES:\n",
+  "tests": [
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "the_address_reached_is_not_checked",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            if not judged or ipaddress.ip_address(reached) != ipaddress.ip_address(address):\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_host_s_certificate_is_not_verified",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        self._upstream = ssl.create_default_context()\n",
+  "new": "        self._upstream = ssl._create_unverified_context()\n",
+  "tests": [
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_fixture_may_carry_any_name",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            if plain != name or not name.endswith(FIXTURE_SUFFIX):\n",
+  "new": "            if plain != name:\n",
+  "tests": [
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_fixture_s_name_need_not_be_in_its_plain_form",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            if plain != name or not name.endswith(FIXTURE_SUFFIX):\n",
+  "new": "            if not name.endswith(FIXTURE_SUFFIX):\n",
+  "tests": [
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_endpoint_written_as_an_odd_address_is_let_by",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            except ValueError as unusual:\n                raise ProxyError(\n                    \"an endpoint is an address in a spelling the proxy cannot compare\"\n                ) from unusual\n",
+  "new": "            except ValueError:\n                continue\n",
+  "tests": [
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_body_longer_than_the_bound_is_read_by_its_length",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            if length > self._max_body:\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "chunks_past_the_bound_are_read",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            if len(body) + size > self._max_body:\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_answer_read_to_its_end_has_no_bound",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        return status, headers, reader.to_the_end(self._max_body)\n",
+  "new": "        return status, headers, reader.to_the_end(1 << 62)\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_compressed_answer_is_relayed",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if any(value != \"identity\" for value in encodings):\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_answer_with_a_length_and_chunks_is_read_as_chunks",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            if lengths or [value.lower() for value in framings] != [\"chunked\"]:\n",
+  "new": "            if [value.lower() for value in framings] != [\"chunked\"]:\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_answer_with_two_lengths_is_read_by_the_first",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            if len(lengths) != 1 or _LENGTH.fullmatch(lengths[0]) is None:\n",
+  "new": "            if _LENGTH.fullmatch(lengths[0]) is None:\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_interim_status_is_relayed",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if status < 200:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_answer_cut_short_is_relayed",
+  "file": "src/physgate/web/proxy.py",
+  "old": "                raise _StopError(Reason.UPSTREAM, detail=\"the answer was cut short\")\n",
+  "new": "                break\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_body_is_not_kept",
+  "file": "src/physgate/web/proxy.py",
+  "old": "                    os.replace(partial, path)\n",
+  "new": "                    pass\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_failed_record_does_not_stop_the_proxy",
+  "file": "src/physgate/web/proxy.py",
+  "old": "                self._broken = True\n                raise\n",
+  "new": "                raise\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_proxy_that_lost_a_record_opens_tunnels",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if self._broken:\n            self._answer(connection, Reason.RECORD)\n            return\n",
+  "new": "        if False:\n            return\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_redirect_s_target_is_not_marked",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        rule = self._policy.judge_url(joined).rule\n",
+  "new": "        rule = None\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_cookie_set_by_the_host_is_relayed",
+  "file": "src/physgate/web/proxy.py",
+  "old": "_RELAYED_HEADERS = (\n    \"content-type\",\n",
+  "new": "_RELAYED_HEADERS = (\n    \"set-cookie\",\n    \"content-type\",\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "the_url_is_recorded_as_asked_not_as_normalised",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        known[\"url\"] = verdict.normalised\n",
+  "new": "        known[\"url\"] = known[\"asked\"]\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_record_of_another_form_is_read",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            if not isinstance(line, dict) or line.get(\"form\") != RECORD_FORM:\n",
+  "new": "            if not isinstance(line, dict):\n",
+  "tests": [
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_key_file_others_can_read",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))\n",
+  "new": "        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644))\n",
+  "tests": [
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_records_directory_others_can_enter",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            records.mkdir(mode=0o700)\n",
+  "new": "            records.mkdir(mode=0o755)\n",
+  "tests": [
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_key_directory_others_can_enter",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        directory.mkdir(mode=0o700)\n",
+  "new": "        directory.mkdir(mode=0o755)\n",
+  "tests": [
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_existing_records_directory_is_taken_over",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            records.mkdir(mode=0o700)\n",
+  "new": "            records.mkdir(mode=0o700, exist_ok=True)\n",
+  "tests": [
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_proxy_told_no_endpoint_is_built",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if not endpoints:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "an_issued_certificate_may_sign_others",
+  "file": "src/physgate/web/proxy.py",
+  "old": "basicConstraints=critical,CA:FALSE\\n",
+  "new": "basicConstraints=critical,CA:TRUE\\n",
+  "tests": [
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "the_authority_may_make_further_authorities",
+  "file": "src/physgate/web/proxy.py",
+  "old": "CA:TRUE,pathlen:0",
+  "new": "CA:TRUE",
+  "tests": [
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "the_certificate_program_inherits_the_environment",
+  "file": "src/physgate/web/proxy.py",
+  "old": "                env={\"PATH\": _SEARCH_PATH, \"LC_ALL\": \"C\"},\n",
+  "new": "                env=None,\n",
+  "tests": [
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "every_host_is_presented_the_first_certificate",
+  "file": "src/physgate/web/proxy.py",
+  "old": "            held = self._contexts.get(host)\n",
+  "new": "            held = next(iter(self._contexts.values()), None)\n",
+  "tests": [
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "a_program_that_writes_no_key_is_accepted",
+  "file": "src/physgate/web/proxy.py",
+  "old": "        if path.stat().st_size == 0:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "baseline_last",
+  "file": "src/physgate/web/proxy.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/web/test_only_a_session_opened_on_the_proxy_and_showing_its_token_is_served.py",
+   "tests/unit/web/test_a_blocked_host_or_url_is_refused_before_anything_is_asked_of_the_outside.py",
+   "tests/unit/web/test_a_name_is_resolved_once_and_only_an_address_that_was_judged_is_connected_to.py",
+   "tests/unit/web/test_every_answer_is_on_disk_whole_before_any_of_it_reaches_the_session.py",
+   "tests/unit/web/test_the_proxy_s_keys_never_leave_its_records_directory.py",
+   "tests/unit/web/web_proxy_rig.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ }
+]
