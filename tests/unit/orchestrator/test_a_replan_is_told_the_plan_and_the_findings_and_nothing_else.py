@@ -162,7 +162,7 @@ def test_a_replan_names_no_repair_budget_and_no_round() -> None:
     prompt_of = _named("replan_prompt")
     assert prompt_of is not None, "no re-plan prompt is built"
     # A pure function of the brief, the roles, the plan and the findings, and of whether the run
-    # asks for a parts list as its first prompt did: no round, no budget.
+    # asks for a parts list and for named parts as its first prompt did: no round, no budget.
     assert list(inspect.signature(prompt_of).parameters) == [
         "brief",
         "roles",
@@ -170,6 +170,7 @@ def test_a_replan_names_no_repair_budget_and_no_round() -> None:
         "findings",
         "parts",
         "library",
+        "research",
     ]
     findings = decompose.replan_findings(_review())
     first = prompt_of(BRIEF, ROLES, _plan(), findings)
