@@ -1327,9 +1327,18 @@ def render_settings(
     registry: Mapping[str, HookSpec],
     api_key_helper: str | None = None,
 ) -> dict[str, object]:
-    """The settings file: one command per event, naming every hook module that handles it."""
+    """The settings file: one command per event, naming every hook module that handles it.
+
+    A hook wired for some profiles alone (:data:`PROFILE_HOOKS`) is named for those only,
+    whatever registry is passed, so every other session's settings keep the bytes they had.
+    """
     trampoline = str(Path(config.installation.package_dir) / "hooks" / "trampoline.sh")
     hooks: dict[str, object] = {}
+    registry = {
+        name: spec
+        for name, spec in registry.items()
+        if config.profile in PROFILE_HOOKS.get(name, (config.profile,))
+    }
     for event in EVENTS:
         names = sorted(name for name, spec in registry.items() if event in spec.handlers)
         if not names:

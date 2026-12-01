@@ -216,7 +216,7 @@ def test_the_one_profile_whose_settings_leave_it_the_web_is_the_researcher() -> 
     from physgate.hooks.settings import PROFILE_DENIED  # noqa: PLC0415
 
     assert set(get_args(Profile)) - set(NOT_THE_RESEARCHER) == {"researcher"}
-    leaves_the_web = {p for p, denied in PROFILE_DENIED.items() if not WEB_TOOLS <= set(denied)}
+    leaves_the_web = {p for p, denied in PROFILE_DENIED.items() if not set(denied) >= WEB_TOOLS}
     assert leaves_the_web == {"researcher"}
     assert "ToolSearch" in PROFILE_DENIED["researcher"]
 

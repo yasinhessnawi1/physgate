@@ -7,8 +7,9 @@ A search held to its own domains is refused when one of them is no plain host a 
 reach, lies beneath a host a list names or an endpoint, or has one beneath it; otherwise it is
 passed as asked. Before any of that the hook holds the session to what it was installed with:
 the binary's proxy variables name the session's proxy, its one exempt host and its certificate
-authority, and each list is the file it was. Every failure is a refusal, and no refusal names the entry or the list
-that matched; the hooks' own log, which no session reads, keeps the rule and the list's table.
+authority, and each list is the file it was. Every failure is a refusal, and no refusal names
+the entry or the list that matched; the hooks' own log, which no session reads, keeps the rule
+and the list's table.
 """
 
 from __future__ import annotations
@@ -293,7 +294,8 @@ def test_a_search_keeps_the_hosts_the_session_itself_left_out_and_every_other_fi
 
 
 @pytest.mark.parametrize(
-    "query", ["MadeUpSuite results", "madeupsuite", "the paper 0000.33333", "code.example/MadeUpSuite"]
+    "query",
+    ["MadeUpSuite results", "madeupsuite", "the paper 0000.33333", "code.example/MadeUpSuite"],
 )
 def test_a_search_that_names_what_a_list_refuses_is_refused(
     config: SessionConfig, through_the_proxy: dict[str, str], query: str
@@ -436,6 +438,7 @@ def test_the_generated_command_lets_a_search_through_with_the_lists_hosts_and_re
     env = {"PATH": "/usr/bin:/bin"}
     unproxied = run("WebSearch", {"query": "servo torque"})
     assert unproxied.returncode == 2
-    assert "recording proxy" in json.loads(unproxied.stdout)["hookSpecificOutput"][
-        "permissionDecisionReason"
-    ]
+    assert (
+        "recording proxy"
+        in json.loads(unproxied.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+    )
