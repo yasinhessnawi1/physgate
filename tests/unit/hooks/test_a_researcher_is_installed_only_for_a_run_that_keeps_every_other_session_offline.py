@@ -42,6 +42,7 @@ def _researcher(tmp_path: Path, *more: str) -> argparse.Namespace:
         f"--web-ca={tmp_path / 'ca.pem'}",
         "--web-endpoint=https://api.anthropic.com",
         f"--web-block-list=madeup={tmp_path / 'private' / 'list.toml'}",
+        f"--web-record={tmp_path / 'records' / 'web'}",
         *more,
     )
 
@@ -143,6 +144,7 @@ def test_the_web_options_reach_the_installer_as_given(
     assert request.web_endpoint == "https://api.anthropic.com"
     listed = str((tmp_path / "private" / "list.toml").resolve())
     assert request.web_block_lists == (BlockListFile(table="madeup", path=listed),)
+    assert request.web_record == str((tmp_path / "records" / "web").resolve())
 
 
 @pytest.mark.parametrize("named", ["list.toml", "=list.toml", "madeup=", "Bad=/x.toml"])

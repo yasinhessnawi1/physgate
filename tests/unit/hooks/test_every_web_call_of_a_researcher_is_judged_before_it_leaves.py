@@ -60,9 +60,12 @@ def through_the_proxy(config: SessionConfig, monkeypatch: pytest.MonkeyPatch) ->
     return env
 
 
+_CALLS = iter(range(1, 1_000_000))
+
+
 def _call(config: SessionConfig, tool: str, **tool_input: Any) -> Any:  # noqa: ANN401
-    hook_input = HookInput.model_validate(event(tool_name=tool, tool_input=tool_input))
-    return web.pre_tool_use(hook_input, config)
+    said = event(tool_name=tool, tool_input=tool_input, tool_use_id=f"toolu_{next(_CALLS):04d}")
+    return web.pre_tool_use(HookInput.model_validate(said), config)
 
 
 def _log(config: SessionConfig) -> list[dict[str, Any]]:
@@ -414,7 +417,12 @@ def test_the_generated_command_lets_a_search_through_with_the_lists_hosts_and_re
     }
 
     def run(tool: str, tool_input: dict[str, Any]) -> subprocess.CompletedProcess[str]:
-        said = event(cwd=str(tmp_path / "out"), tool_name=tool, tool_input=tool_input)
+        said = event(
+            cwd=str(tmp_path / "out"),
+            tool_name=tool,
+            tool_input=tool_input,
+            tool_use_id=f"toolu_{tool}",
+        )
         return subprocess.run(
             [argv[3], "-I", "-m", "physgate.hooks", *argv[7:]],
             input=json.dumps(said),

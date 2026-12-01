@@ -172,6 +172,10 @@ class WebRules(BaseModel):
     #: a fetch to one would leave without the proxy, unrecorded.
     endpoints: tuple[Annotated[str, StringConstraints(min_length=1)], ...]
     block_lists: tuple[WebBlockList, ...]
+    #: The session's web record: the directory the hook writes one line per web call into,
+    #: beside the recording proxy's lines and pages for the same session, where the research
+    #: audit reads all three. It lies where the session neither reads nor writes.
+    record: AbsolutePath
 
 
 class SessionConfig(BaseModel):
@@ -318,6 +322,9 @@ class HookInput(BaseModel):
     # hook validates the part it reads.
     tool_input: dict[str, Any] | None = None
     tool_response: Any = None
+    #: The call's own id on a tool event (the stream's ``tool_use.id``): what a recorded call is
+    #: matched to the session's stream by.
+    tool_use_id: str | None = None
     agent_id: str | None = None
     #: Why a tool call failed, on ``PostToolUseFailure``.
     error: str | None = None

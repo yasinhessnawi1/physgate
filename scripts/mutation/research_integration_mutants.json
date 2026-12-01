@@ -1,0 +1,384 @@
+[
+  {
+    "name": "baseline_first",
+    "file": "src/physgate/hooks/web.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py",
+      "tests/unit/web/test_a_research_session_s_hook_proxy_and_audit_read_one_record.py",
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_is_judged_before_it_leaves.py",
+      "tests/unit/orchestrator/test_a_researcher_session_is_started_through_the_recording_proxy.py",
+      "tests/unit/hooks/test_the_lean_validators_agree_with_the_schema.py",
+      "tests/unit/hooks/test_a_profile_not_named_is_refused_the_held_out_tier.py",
+      "tests/unit/hooks/test_every_kind_of_session_that_existed_is_started_as_it_was.py",
+      "tests/unit/hooks/test_a_researcher_session_is_given_the_web_and_nothing_else.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py",
+      "tests/unit/web/web_proxy_rig.py",
+      "tests/unit/hooks/spawn_kind_rows.py"
+    ]
+  },
+  {
+    "name": "every_line_is_numbered_zero",
+    "file": "src/physgate/hooks/web.py",
+    "old": "fields[\"seq\"] = held.count(b\"\\n\")",
+    "new": "fields[\"seq\"] = 0",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "no_lock_on_the_record",
+    "file": "src/physgate/hooks/web.py",
+    "old": "fcntl.flock(descriptor, fcntl.LOCK_EX)",
+    "new": "fcntl.flock(descriptor, fcntl.LOCK_UN)",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "the_record_file_is_followed_through_a_link",
+    "file": "src/physgate/hooks/web.py",
+    "old": "os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC",
+    "new": "os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_CLOEXEC",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "a_record_file_with_a_second_name_is_written",
+    "file": "src/physgate/hooks/web.py",
+    "old": "found.st_nlink != 1",
+    "new": "found.st_nlink < 1",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "an_unended_last_line_is_written_after",
+    "file": "src/physgate/hooks/web.py",
+    "old": " or (held and not held.endswith(b\"\\n\"))",
+    "new": "",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "the_record_directory_is_followed_through_a_link",
+    "file": "src/physgate/hooks/web.py",
+    "old": "if not stat.S_ISDIR(os.lstat(web.record).st_mode):",
+    "new": "if not os.path.isdir(web.record):",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "a_call_without_its_id_is_judged_as_any_other",
+    "file": "src/physgate/hooks/web.py",
+    "old": "    if not call_id:\n",
+    "new": "    if call_id is not None and not call_id:\n",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "a_call_whose_line_failed_is_let_through",
+    "file": "src/physgate/hooks/web.py",
+    "old": "        _note(config, hook_input, \"web_unrecorded\", error=type(exc).__name__)\n        return refuse(NOT_RECORDED.format(tool=tool))",
+    "new": "        _note(config, hook_input, \"web_unrecorded\", error=type(exc).__name__)\n        return judged.decision",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "the_line_records_the_whole_input_not_the_asked_value",
+    "file": "src/physgate/hooks/web.py",
+    "old": "\"input\": asked if isinstance(asked, str) else \"\",",
+    "new": "\"input\": json.dumps(hook_input.tool_input),",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py",
+      "tests/unit/web/test_a_research_session_s_hook_proxy_and_audit_read_one_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py",
+      "tests/unit/web/web_proxy_rig.py"
+    ]
+  },
+  {
+    "name": "the_line_names_a_fixed_session",
+    "file": "src/physgate/hooks/web.py",
+    "old": "\"session\": hook_input.session_id,\n        \"at\": time.time(),",
+    "new": "\"session\": \"researcher\",\n        \"at\": time.time(),",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py",
+      "tests/unit/web/test_a_research_session_s_hook_proxy_and_audit_read_one_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py",
+      "tests/unit/web/web_proxy_rig.py"
+    ]
+  },
+  {
+    "name": "a_sent_search_s_line_names_no_left_out_domain",
+    "file": "src/physgate/hooks/web.py",
+    "old": "blocked_domains=tuple(sent),",
+    "new": "blocked_domains=(),",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "a_listed_refusal_s_line_names_no_entry",
+    "file": "src/physgate/hooks/web.py",
+    "old": "return Judged(decision, \"refused\", rule, verdict.entry, verdict.source, verdict.normalised)",
+    "new": "return Judged(decision, \"refused\", rule)",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "an_unproxied_call_is_written_as_an_unread_list",
+    "file": "src/physgate/hooks/web.py",
+    "old": "return _refused(refuse(NOT_THROUGH_THE_PROXY.format(tool=tool)), RULE_NOT_THROUGH_THE_PROXY)",
+    "new": "return _refused(refuse(NOT_THROUGH_THE_PROXY.format(tool=tool)), RULE_LISTS_UNREAD)",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "the_line_is_written_after_a_refusal_only",
+    "file": "src/physgate/hooks/web.py",
+    "old": "    judged = _judged(hook_input, config, web, tool)\n    try:\n",
+    "new": "    judged = _judged(hook_input, config, web, tool)\n    if judged.decision.allow:\n        return judged.decision\n    try:\n",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py",
+      "tests/unit/web/test_a_research_session_s_hook_proxy_and_audit_read_one_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py",
+      "tests/unit/web/web_proxy_rig.py"
+    ]
+  },
+  {
+    "name": "the_certificate_authority_is_not_held",
+    "file": "src/physgate/hooks/web.py",
+    "old": "if environ.get(CA_VARIABLE) != web.ca_file:",
+    "new": "if environ.get(CA_VARIABLE) is None:",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_is_judged_before_it_leaves.py",
+      "tests/unit/orchestrator/test_a_researcher_session_is_started_through_the_recording_proxy.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "a_third_proxy_variable_is_let_stand",
+    "file": "src/physgate/hooks/web.py",
+    "old": "        if name in environ:\n            return f\"{name} is set\"",
+    "new": "        if name in ():\n            return f\"{name} is set\"",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_is_judged_before_it_leaves.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "the_address_may_name_another_session",
+    "file": "src/physgate/orchestrator/invocation.py",
+    "old": "if found.group(1) != session_id:",
+    "new": "if found.group(1) == '':",
+    "tests": [
+      "tests/unit/orchestrator/test_a_researcher_session_is_started_through_the_recording_proxy.py"
+    ]
+  },
+  {
+    "name": "the_address_is_rebuilt_with_a_fixed_user",
+    "file": "src/physgate/orchestrator/invocation.py",
+    "old": "through = proxy_url",
+    "new": "through = f\"http://researcher:{found.group(2)}@127.0.0.1:{port}\"",
+    "tests": [
+      "tests/unit/orchestrator/test_a_researcher_session_is_started_through_the_recording_proxy.py",
+      "tests/unit/web/test_a_research_session_s_hook_proxy_and_audit_read_one_record.py"
+    ],
+    "paths": [
+      "tests/unit/web/web_proxy_rig.py",
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "a_token_may_hold_any_character",
+    "file": "src/physgate/orchestrator/invocation.py",
+    "old": "([A-Za-z0-9_-]+)@127",
+    "new": "([^@]*)@127",
+    "tests": [
+      "tests/unit/orchestrator/test_a_researcher_session_is_started_through_the_recording_proxy.py"
+    ]
+  },
+  {
+    "name": "a_web_record_where_the_session_reads_or_writes_is_taken",
+    "file": "src/physgate/hooks/settings.py",
+    "old": "if any(_inside(record, place) or _inside(place, record) for place in own if place):",
+    "new": "if any(_inside(record, place) for place in () if place):",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "a_linked_web_record_is_taken",
+    "file": "src/physgate/hooks/settings.py",
+    "old": "if found.is_symlink() or not found.is_dir():",
+    "new": "if not found.is_dir():",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "another_profile_may_name_a_web_record",
+    "file": "src/physgate/hooks/settings.py",
+    "old": "        \"web_record\": request.web_record,\n    }",
+    "new": "    }",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "the_lean_reading_takes_a_relative_web_record",
+    "file": "src/physgate/hooks/lean.py",
+    "old": "self.record: str = _absolute(data[\"record\"], f\"{where}.record\")",
+    "new": "self.record: str = _string(data[\"record\"], f\"{where}.record\")",
+    "tests": [
+      "tests/unit/hooks/test_the_lean_validators_agree_with_the_schema.py"
+    ]
+  },
+  {
+    "name": "a_profile_not_named_reads_the_held_out_tier",
+    "file": "src/physgate/hooks/paths.py",
+    "old": "writing or config.profile not in HELD_OUT_READERS_ALLOWED",
+    "new": "writing or config.profile in HELD_OUT_READERS_REFUSED",
+    "tests": [
+      "tests/unit/hooks/test_a_profile_not_named_is_refused_the_held_out_tier.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "the_web_hook_is_wired_for_every_profile",
+    "file": "src/physgate/hooks/settings.py",
+    "old": "if name not in dropped and request.profile in PROFILE_HOOKS.get(name, (request.profile,))",
+    "new": "if name not in dropped",
+    "tests": [
+      "tests/unit/hooks/test_every_kind_of_session_that_existed_is_started_as_it_was.py",
+      "tests/unit/hooks/test_a_researcher_session_is_given_the_web_and_nothing_else.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py",
+      "tests/unit/web/web_proxy_rig.py",
+      "tests/unit/hooks/spawn_kind_rows.py"
+    ]
+  },
+  {
+    "name": "the_researcher_may_run_a_command",
+    "file": "src/physgate/hooks/settings.py",
+    "old": "\"researcher\": (TOOL_SEARCH, \"Bash\", \"Edit\", \"NotebookEdit\"),",
+    "new": "\"researcher\": (TOOL_SEARCH, \"Edit\", \"NotebookEdit\"),",
+    "tests": [
+      "tests/unit/hooks/test_a_researcher_session_is_given_the_web_and_nothing_else.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py"
+    ]
+  },
+  {
+    "name": "baseline_last",
+    "file": "src/physgate/hooks/web.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py",
+      "tests/unit/web/test_a_research_session_s_hook_proxy_and_audit_read_one_record.py",
+      "tests/unit/hooks/test_every_web_call_of_a_researcher_is_judged_before_it_leaves.py",
+      "tests/unit/orchestrator/test_a_researcher_session_is_started_through_the_recording_proxy.py",
+      "tests/unit/hooks/test_the_lean_validators_agree_with_the_schema.py",
+      "tests/unit/hooks/test_a_profile_not_named_is_refused_the_held_out_tier.py",
+      "tests/unit/hooks/test_every_kind_of_session_that_existed_is_started_as_it_was.py",
+      "tests/unit/hooks/test_a_researcher_session_is_given_the_web_and_nothing_else.py"
+    ],
+    "paths": [
+      "tests/unit/hooks/hook_helpers.py",
+      "tests/unit/hooks/researcher_rows.py",
+      "tests/unit/web/web_proxy_rig.py",
+      "tests/unit/hooks/spawn_kind_rows.py"
+    ]
+  }
+]

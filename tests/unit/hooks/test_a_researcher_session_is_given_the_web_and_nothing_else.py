@@ -239,6 +239,7 @@ def test_its_configuration_records_its_web_rules_and_no_other_session_s_does(
                 "web_ca_file": None,
                 "web_endpoint": None,
                 "web_block_lists": (),
+                "web_record": None,
             }
         ),
         REGISTRY,
@@ -249,7 +250,7 @@ def test_its_configuration_records_its_web_rules_and_no_other_session_s_does(
 # -- what it is refused at its install ----------------------------------------------------------
 
 
-@pytest.mark.parametrize("missing", ["web_proxy", "web_ca_file", "web_endpoint"])
+@pytest.mark.parametrize("missing", ["web_proxy", "web_ca_file", "web_endpoint", "web_record"])
 def test_a_researcher_without_its_proxy_its_authority_or_its_endpoint_is_not_installed(
     tmp_path: Path, missing: str
 ) -> None:

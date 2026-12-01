@@ -72,6 +72,7 @@ def researcher_fields(tmp: Path, **more: Any) -> dict[str, Any]:  # noqa: ANN401
     ca.parent.mkdir(parents=True, exist_ok=True)
     ca.write_text("not a certificate\n")
     session = tmp / "session"
+    record = web_record(tmp)
     fields: dict[str, Any] = {
         "profile": "researcher",
         "role": None,
@@ -92,9 +93,20 @@ def researcher_fields(tmp: Path, **more: Any) -> dict[str, Any]:  # noqa: ANN401
         "web_ca_file": str(ca),
         "web_endpoint": "https://api.anthropic.com",
         "web_block_lists": (BlockListFile(table=RUN_TABLE, path=str(write_run_list(tmp))),),
+        "web_record": str(record),
     }
     fields.update(more)
     return fields
+
+
+def web_record(tmp: Path) -> Path:
+    """The session's web record, apart from everything the session reads or writes.
+
+    In a run the recording proxy makes it when it opens the session, before the install.
+    """
+    record = tmp / "records" / "web"
+    record.mkdir(parents=True, exist_ok=True)
+    return record
 
 
 def researcher_request(tmp: Path, **more: Any) -> InstallRequest:  # noqa: ANN401 - request fields
@@ -104,7 +116,7 @@ def researcher_request(tmp: Path, **more: Any) -> InstallRequest:  # noqa: ANN40
 
 def proxy_environment(ca_file: str, exempt: str, proxy: str = PROXY) -> dict[str, str]:
     """The environment a researcher's binary, and so its hooks, are started with."""
-    through = f"http://researcher:token-1@{proxy}"
+    through = f"http://researcher-1:token-1@{proxy}"
     return {
         "HTTPS_PROXY": through,
         "HTTP_PROXY": through,

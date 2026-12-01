@@ -363,12 +363,15 @@ class InstallRequest(BaseModel):
     #: For a researcher, and refused for every other profile. The recording proxy its fetches
     #: go through, as ``127.0.0.1:<port>``; the certificate authority the proxy answers with;
     #: the run's model endpoint (a URL or a host), the one host its binary reaches without the
-    #: proxy and so the one a fetch is never let near; and the block lists the run names beside
-    #: the operator's, each read where it lies and never copied anywhere a session reads.
+    #: proxy and so the one a fetch is never let near; the block lists the run names beside
+    #: the operator's, each read where it lies and never copied anywhere a session reads; and
+    #: the session's web record, the directory the recording proxy was opened on for this
+    #: session, where the hook writes its line for every web call beside the proxy's.
     web_proxy: str | None = None
     web_ca_file: AbsolutePath | None = None
     web_endpoint: str | None = None
     web_block_lists: tuple[BlockListFile, ...] = ()
+    web_record: AbsolutePath | None = None
 
     @model_validator(mode="after")
     def _only_a_role_session_drops_the_discipline(self) -> InstallRequest:
@@ -750,16 +753,18 @@ def _web_rules(request: InstallRequest, installation: Installation) -> WebRules 
     """A researcher's web rules, from what its request names; ``None`` for every other session.
 
     Raises:
-        ValueError: a researcher's request lacks the proxy, the certificate authority or the
-            endpoint, or names one that cannot be used; a block list cannot be read, is named
-            twice, or lies where the session reads or writes; or another profile's request
-            names any of them.
+        ValueError: a researcher's request lacks the proxy, the certificate authority, the
+            endpoint or the web record, or names one that cannot be used; a block list cannot
+            be read, is named twice, or lies where the session reads or writes; the web record
+            lies where the session reads or writes, or is not a directory of its own; or another
+            profile's request names any of them.
     """
     named = {
         "web_proxy": request.web_proxy,
         "web_ca_file": request.web_ca_file,
         "web_endpoint": request.web_endpoint,
         "web_block_lists": request.web_block_lists or None,
+        "web_record": request.web_record,
     }
     if request.profile != "researcher":
         given = sorted(name for name, value in named.items() if value is not None)
@@ -771,11 +776,13 @@ def _web_rules(request: InstallRequest, installation: Installation) -> WebRules 
             raise ValueError(msg)
         return None
     proxy, ca_file, endpoint = request.web_proxy, request.web_ca_file, request.web_endpoint
-    if proxy is None or ca_file is None or endpoint is None:
+    record = request.web_record
+    if proxy is None or ca_file is None or endpoint is None or record is None:
         msg = (
             "a researcher's session is installed only with the recording proxy its fetches go "
-            "through (web_proxy), the proxy's certificate authority (web_ca_file) and the run's "
-            "model endpoint (web_endpoint): without them a fetch would leave unrecorded"
+            "through (web_proxy), the proxy's certificate authority (web_ca_file), the run's "
+            "model endpoint (web_endpoint) and its web record (web_record): without them a "
+            "fetch would leave unrecorded"
         )
         raise ValueError(msg)
     port = _PROXY.fullmatch(proxy)
@@ -811,6 +818,19 @@ def _web_rules(request: InstallRequest, installation: Installation) -> WebRules 
         lists.append(
             WebBlockList(path=held.path, table=held.table, sha256=hashlib.sha256(data).hexdigest())
         )
+    if any(_inside(record, place) or _inside(place, record) for place in own if place):
+        msg = (
+            "the web record lies where the session reads or writes; it is written by the hook "
+            "and the proxy alone, and read by the audit"
+        )
+        raise ValueError(msg)
+    found = Path(record)
+    if found.is_symlink() or not found.is_dir():
+        msg = (
+            "the web record is not a directory of its own: the recording proxy opens it for the "
+            "session before the session is installed"
+        )
+        raise ValueError(msg)
     host = endpoint_host(endpoint)
     return WebRules(
         proxy=proxy,
@@ -818,6 +838,7 @@ def _web_rules(request: InstallRequest, installation: Installation) -> WebRules 
         no_proxy=host,
         endpoints=tuple(sorted({host, API_HOST})),
         block_lists=tuple(lists),
+        record=record,
     )
 
 

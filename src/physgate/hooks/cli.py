@@ -219,6 +219,11 @@ def add_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) 
         help="for a researcher: a block list the run names beside the operator's, by its table "
         "and the file it lies in; read where it lies, never copied",
     )
+    p.add_argument(
+        "--web-record",
+        help="for a researcher: its web record, the directory the recording proxy was opened on "
+        "for the session, where the hook writes a line for every web call",
+    )
     p.set_defaults(func=_install)
 
 
@@ -399,6 +404,7 @@ def _install(args: argparse.Namespace) -> int:
         web_ca_file=_abs(args.web_ca) if args.web_ca else None,
         web_endpoint=args.web_endpoint,
         web_block_lists=tuple(_block_list(named) for named in args.web_block_list),
+        web_record=_abs(args.web_record) if args.web_record else None,
     )
     done = install(request, REGISTRY)
     printed: dict[str, object] = {

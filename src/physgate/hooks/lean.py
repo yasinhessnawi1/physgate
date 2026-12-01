@@ -259,11 +259,11 @@ class LeanBlockList:
 class LeanWeb:
     """A researcher's web rules, as the schema's ``WebRules`` holds them."""
 
-    __slots__ = ("block_lists", "ca_file", "endpoints", "no_proxy", "proxy")
+    __slots__ = ("block_lists", "ca_file", "endpoints", "no_proxy", "proxy", "record")
 
     def __init__(self, raw: object, where: str) -> None:
         """Validate the rules."""
-        fields = ("proxy", "ca_file", "no_proxy", "endpoints", "block_lists")
+        fields = ("proxy", "ca_file", "no_proxy", "endpoints", "block_lists", "record")
         data = _object(raw, where, fields)
         self.proxy: str = _string(data["proxy"], f"{where}.proxy", min_length=1)
         self.ca_file: str = _absolute(data["ca_file"], f"{where}.ca_file")
@@ -272,6 +272,7 @@ class LeanWeb:
         self.block_lists: tuple[LeanBlockList, ...] = _strings(
             data["block_lists"], f"{where}.block_lists", LeanBlockList
         )
+        self.record: str = _absolute(data["record"], f"{where}.record")
 
 
 def _compaction_refusal(config: LeanConfig) -> str | None:
@@ -377,7 +378,7 @@ class LeanInput:
 
     __slots__ = (
         "agent_id", "cwd", "error", "hook_event_name", "session_id", "source", "tool_input",
-        "tool_name", "tool_response",
+        "tool_name", "tool_response", "tool_use_id",
     )  # fmt: skip
 
     def __init__(self, raw: object) -> None:
@@ -399,6 +400,7 @@ class LeanInput:
             raise _fail("tool_input", "must be an object")
         self.tool_input: Mapping[str, Any] | None = tool_input
         self.tool_response: Any = raw.get("tool_response")
+        self.tool_use_id: str | None = _optional(raw.get("tool_use_id"), "tool_use_id", _string)
         self.agent_id: str | None = _optional(raw.get("agent_id"), "agent_id", _string)
         self.error: str | None = _optional(raw.get("error"), "error", _string)
         self.source: str | None = _optional(raw.get("source"), "source", _string)

@@ -40,10 +40,13 @@ from os_layer_rig import run_session as run_layer_session
 from physgate.hooks.registry import REGISTRY
 from physgate.hooks.settings import BlockListFile
 from physgate.orchestrator.invocation import researcher_env
+from physgate.orchestrator.research_audit import CALLS_FILE, CallLine
 
 pytestmark = pytest.mark.integration
 
 TOKEN = "row-token-1"
+#: The session's name in the address the proxy grants it: the id the session is started with.
+GRANTED_SESSION = "row-session-1"
 #: A run-named list, every entry made up.
 RUN_LIST = b"""version = 1
 
@@ -102,6 +105,8 @@ def _researcher_fields(root: Path, port: int) -> dict[str, Any]:
     private.mkdir()
     (private / "list.toml").write_bytes(RUN_LIST)
     (private / "ca.pem").write_text("not a certificate\n")
+    record = root / "records" / "web"
+    record.mkdir(parents=True)
     return {
         "profile": "researcher",
         "role": None,
@@ -113,6 +118,7 @@ def _researcher_fields(root: Path, port: int) -> dict[str, Any]:
         # The scripted API is on loopback: its host, by number, is the one exempt.
         "web_endpoint": "http://127.0.0.1",
         "web_block_lists": (BlockListFile(table="madeup", path=str(private / "list.toml")),),
+        "web_record": str(record),
     }
 
 
@@ -120,8 +126,8 @@ def _switches(root: Path, port: int, exempt: str = "127.0.0.1") -> dict[str, str
     return {
         **session_switches(pinned_version()),
         **researcher_env(
-            proxy=f"127.0.0.1:{port}",
-            token=TOKEN,
+            proxy_url=f"http://{GRANTED_SESSION}:{TOKEN}@127.0.0.1:{port}",
+            session_id=GRANTED_SESSION,
             ca_file=root / "private" / "ca.pem",
             exempt_host="127.0.0.1",
         ),
@@ -157,11 +163,21 @@ def test_an_open_fetch_goes_to_the_proxy_with_the_session_s_token_and_its_hook_s
     )
     connects = _connects(seen)
     assert any(line.startswith("CONNECT docs.python.org:443") for line in connects), connects
-    expected = base64.b64encode(f"researcher:{TOKEN}".encode())
+    expected = base64.b64encode(f"{GRANTED_SESSION}:{TOKEN}".encode())
     tunnel = next(got for got in seen if got.startswith(b"CONNECT docs.python.org:443"))
     assert b"Proxy-Authorization: Basic " + expected in tunnel.replace(
         b"proxy-authorization", b"Proxy-Authorization"
     ), tunnel[:400]
+    # The hook wrote the call's line before letting it go, with the binary's own call id, in
+    # the form the research audit reads.
+    raw = (tmp_path / "r" / "records" / "web" / CALLS_FILE).read_bytes()
+    (line,) = [CallLine.model_validate_json(text) for text in raw.splitlines()]
+    assert (line.tool, line.input, line.outcome) == (
+        "WebFetch",
+        "https://docs.python.org/3/",
+        "sent",
+    )
+    assert line.tool_use_id
 
 
 def test_a_fetch_the_hook_refuses_reaches_nothing(tmp_path: Path) -> None:
@@ -182,6 +198,9 @@ def test_a_fetch_the_hook_refuses_reaches_nothing(tmp_path: Path) -> None:
     told = run.told_after(1)
     assert "not open to a research session" in told, told
     assert "whole-site-madeup" not in told
+    raw = (tmp_path / "r" / "records" / "web" / CALLS_FILE).read_bytes()
+    (line,) = [CallLine.model_validate_json(text) for text in raw.splitlines()]
+    assert (line.outcome, line.rule) == ("refused", "host")
 
 
 def test_the_binary_s_no_proxy_match_is_no_wider_than_the_hook_s_rule(tmp_path: Path) -> None:
@@ -215,7 +234,7 @@ def layout(tmp_path: Path) -> Iterator[Layout]:
 
 
 def _through(port: int) -> str:
-    proxy = f"http://researcher:{TOKEN}@127.0.0.1:{port}"
+    proxy = f"http://{GRANTED_SESSION}:{TOKEN}@127.0.0.1:{port}"
     return (
         "import urllib.request\n"
         f"h = urllib.request.ProxyHandler({{'https': {proxy!r}, 'http': {proxy!r}}})\n"

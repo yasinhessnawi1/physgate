@@ -23,16 +23,25 @@ from physgate.oslayer.session_temp import session_temps_root
 from physgate.web import blocklist
 
 PROXY = "127.0.0.1:18080"
+#: The session's id, as the binary is started with it and the proxy opened it.
+SESSION = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
+#: What the proxy's grant hands the session: its name and its own token, on loopback.
+GRANTED = f"http://{SESSION}:tok_1-a@{PROXY}"
 
 
 def _env(**more: str) -> dict[str, str]:
-    given = {"proxy": PROXY, "token": "tok_1-a", "exempt_host": "api.anthropic.com", **more}
+    given = {
+        "proxy_url": GRANTED,
+        "session_id": SESSION,
+        "exempt_host": "api.anthropic.com",
+        **more,
+    }
     return invocation.researcher_env(ca_file=Path("/run/proxy/ca.pem"), **given)
 
 
 def test_every_proxy_variable_names_the_proxy_with_the_session_s_token() -> None:
     env = _env()
-    through = f"http://researcher:tok_1-a@{PROXY}"
+    through = GRANTED
     assert {name: env[name] for name in invocation.PROXY_VARIABLES} == dict.fromkeys(
         ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"), through
     )
@@ -62,13 +71,36 @@ def test_every_proxy_variable_names_the_proxy_with_the_session_s_token() -> None
 )
 def test_a_proxy_off_this_machine_s_loopback_by_number_is_refused(proxy: str) -> None:
     with pytest.raises(InvocationError):
-        _env(proxy=proxy)
+        _env(proxy_url=f"http://{SESSION}:tok_1-a@{proxy}")
 
 
 @pytest.mark.parametrize("token", ["", "a b", "a:b", "a@b", "a/b", "tök", "a%40b"])
 def test_a_token_that_could_not_stand_in_a_url_unchanged_is_refused(token: str) -> None:
-    with pytest.raises(InvocationError):
-        _env(token=token)
+    with pytest.raises(InvocationError) as refused:
+        _env(proxy_url=f"http://{SESSION}:{token}@{PROXY}")
+    if token:
+        assert token not in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    "granted",
+    [
+        # The user the proxy refuses: a fixed name, not the session's.
+        f"http://researcher:tok_1-a@{PROXY}",
+        # The token alone, as a user with no password.
+        f"http://tok_1-a@{PROXY}",
+        f"https://{SESSION}:tok_1-a@{PROXY}",
+        f"http://{SESSION}:tok_1-a@{PROXY}/",
+        f"http://{SESSION}@{PROXY}",
+        f"http://{SESSION}:@{PROXY}",
+    ],
+)
+def test_an_address_that_does_not_name_the_started_session_and_its_token_is_refused(
+    granted: str,
+) -> None:
+    with pytest.raises(InvocationError) as refused:
+        _env(proxy_url=granted)
+    assert "tok_1-a" not in str(refused.value)
 
 
 @pytest.mark.parametrize(
@@ -124,6 +156,7 @@ def test_the_environment_it_is_started_with_is_the_one_its_hook_holds_it_to(
     ca.write_text("x\n")
     (tmp_path / "given").mkdir()
     (tmp_path / "out").mkdir()
+    (tmp_path / "records" / "web").mkdir(parents=True)
     config = build_config(
         InstallRequest(
             profile="researcher",
@@ -142,12 +175,16 @@ def test_the_environment_it_is_started_with_is_the_one_its_hook_holds_it_to(
             web_proxy=PROXY,
             web_ca_file=str(ca),
             web_endpoint="https://gateway.corp.example/anthropic/v1",
+            web_record=str(tmp_path / "records" / "web"),
         ),
         current_installation(),
     )
     assert config.web is not None
     env = invocation.researcher_env(
-        proxy=config.web.proxy, token="t1", ca_file=ca, exempt_host=config.web.no_proxy
+        proxy_url=f"http://{SESSION}:t1@{config.web.proxy}",
+        session_id=SESSION,
+        ca_file=ca,
+        exempt_host=config.web.no_proxy,
     )
     assert web.environment_refusal(config.web, env) is None
     assert env["NO_PROXY"] == "gateway.corp.example"

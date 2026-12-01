@@ -14,6 +14,16 @@ session was installed with, so a session started without the proxy fetches nothi
 than fetching unrecorded. And each block list is the file it was when the session was
 installed, by its digest.
 
+Every web call, refused or let through, leaves one line in the session's web record
+(:data:`CALLS_FILE`, beside the recording proxy's lines and pages) before the decision is
+given: the call's id, its input exactly as asked, what was decided and by which rule. The
+research audit reads that file against the session's stream after the session, so a call
+whose line cannot be written is refused. A refusal for a reason the lists do not give (the
+environment, a list that cannot be read, an input that cannot be checked, a search held to a
+domain beside a listed host) is written with a rule of the hook's own, which the audit cannot
+derive again and so reads as a record that disagrees: the findings of such a session are not
+released.
+
 What a refusal says never names the entry or the list that matched: the session learns that an
 address is closed to it, not what the lists hold. Whatever fails here is a refusal.
 
@@ -24,6 +34,7 @@ process of the session imports this module, and almost none of them judges a web
 from __future__ import annotations
 
 import os
+import stat
 import time
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -35,7 +46,7 @@ if TYPE_CHECKING:
     from typing import Any
 
     from physgate.hooks.views import ConfigView, InputView, WebView
-    from physgate.web.blocklist import BlockPolicy
+    from physgate.web.blocklist import BlockPolicy, Verdict
 
 WEB_FETCH = "WebFetch"
 WEB_SEARCH = "WebSearch"
@@ -51,6 +62,17 @@ CA_VARIABLE = "NODE_EXTRA_CA_CERTS"
 #: Never set: a third proxy variable would be a second answer to where a fetch goes.
 OTHER_PROXY_VARIABLES = ("ALL_PROXY", "all_proxy")
 _PROXY_SCHEME = "http://"
+
+#: The hook's file in the session's web record, and the version of its lines: the names and the
+#: form the research audit reads (the hook imports nothing of the orchestrator; a row holds the
+#: two equal).
+CALLS_FILE = "web_calls.jsonl"
+RECORD_VERSION = 1
+#: The rules a line names for a refusal the lists do not give: the hook's own reasons.
+RULE_MALFORMED = "malformed"
+RULE_NOT_THROUGH_THE_PROXY = "not_through_the_proxy"
+RULE_LISTS_UNREAD = "lists_unread"
+RULE_HELD_DOMAIN = "held_domain"
 
 NOT_OPEN = (
     "This address is not open to a research session, in this or any other spelling. The "
@@ -76,6 +98,10 @@ NOT_THROUGH_THE_PROXY = (
 NOT_CHECKED = (
     "The run's block lists could not be read as they were when this session started, so no "
     "web call is made. The {tool} call is refused; this is the harness's fault, not the call's."
+)
+NOT_RECORDED = (
+    "This web call could not be written into the session's record, so it is not made. The "
+    "{tool} call is refused; this is the harness's fault, not the call's."
 )
 
 
@@ -225,29 +251,51 @@ def _strings(value: object) -> list[str] | None:
     return list(value)
 
 
+class Judged(NamedTuple):
+    """What the hook decided about one web call, and what its line in the record says."""
+
+    decision: Decision
+    #: ``sent`` or ``refused``.
+    outcome: str
+    #: The refusing rule (a list's, a spelling's, or one of the hook's own), ``None`` if sent.
+    rule: str | None = None
+    entry: str = ""
+    source: str = ""
+    normalised: str = ""
+    #: For a search let through, the domains it was told to leave out, as it was sent.
+    blocked_domains: tuple[str, ...] = ()
+
+
+def _refused(decision: Decision, rule: str, verdict: Verdict | None = None) -> Judged:
+    if verdict is None:
+        return Judged(decision, "refused", rule)
+    return Judged(decision, "refused", rule, verdict.entry, verdict.source, verdict.normalised)
+
+
 def _fetch(
     hook_input: InputView, config: ConfigView, policy: BlockPolicy, list_rules: frozenset[Any]
-) -> Decision:
+) -> Judged:
     url = (hook_input.tool_input or {}).get("url")
     if not isinstance(url, str) or not url:
-        return refuse(MALFORMED.format(tool=WEB_FETCH, what="an address"))
+        return _refused(refuse(MALFORMED.format(tool=WEB_FETCH, what="an address")), RULE_MALFORMED)
     verdict = policy.judge_url(url)
-    if not verdict.refused:
-        return ALLOW
+    if verdict.rule is None:
+        return Judged(ALLOW, "sent", normalised=verdict.normalised)
     _note(config, hook_input, "web_refused", rule=str(verdict.rule), source=verdict.source)
     text = NOT_OPEN if verdict.rule in list_rules else NOT_READABLE
-    return refuse(text.format(tool=WEB_FETCH))
+    return _refused(refuse(text.format(tool=WEB_FETCH)), verdict.rule.value, verdict)
 
 
-def _search(hook_input: InputView, config: ConfigView, policies: Policies) -> Decision:
+def _search(hook_input: InputView, config: ConfigView, policies: Policies) -> Judged:
     given = dict(hook_input.tool_input or {})
     query = given.get("query")
     if not isinstance(query, str) or not query:
-        return refuse(MALFORMED.format(tool=WEB_SEARCH, what="a query"))
+        return _refused(refuse(MALFORMED.format(tool=WEB_SEARCH, what="a query")), RULE_MALFORMED)
     verdict = policies.policy.judge_query(query)
-    if verdict.refused:
+    if verdict.rule is not None:
         _note(config, hook_input, "web_refused", rule=str(verdict.rule), source=verdict.source)
-        return refuse(SEARCH_NOT_OPEN)
+        return _refused(refuse(SEARCH_NOT_OPEN), verdict.rule.value, verdict)
+    malformed = refuse(MALFORMED.format(tool=WEB_SEARCH, what="one well-formed domain list"))
     allowed, blocked = given.get("allowed_domains"), given.get("blocked_domains")
     if allowed:
         # A search held to named domains: each is judged with every name beneath it, and the
@@ -255,48 +303,127 @@ def _search(hook_input: InputView, config: ConfigView, policies: Policies) -> De
         # so the hosts the lists refuse cannot be added to it; no named domain reaches one.
         named = _strings(allowed)
         if named is None or blocked:
-            return refuse(MALFORMED.format(tool=WEB_SEARCH, what="one well-formed domain list"))
+            return _refused(malformed, RULE_MALFORMED)
         for domain in named:
             found = held_domain_refusal(domain, policies.policy, policies.places)
             if found is not None:
                 rule, source = found
                 _note(config, hook_input, "web_refused", rule=rule, source=source)
-                return refuse(SEARCH_NOT_OPEN)
+                return _refused(refuse(SEARCH_NOT_OPEN), RULE_HELD_DOMAIN)
         _note(config, hook_input, "web_search_passed_with_its_own_domains", domains=len(named))
-        return ALLOW
+        return Judged(ALLOW, "sent", normalised=verdict.normalised)
     own = [] if blocked is None else _strings(blocked)
     if own is None:
-        return refuse(MALFORMED.format(tool=WEB_SEARCH, what="one well-formed domain list"))
+        return _refused(malformed, RULE_MALFORMED)
     # The provider is told every host a list refuses whole, beside what the session itself
     # leaves out. Never the run's own endpoints: a search provider is not told where a run's
     # model traffic goes.
     given.pop("allowed_domains", None)
-    given["blocked_domains"] = sorted({*own, *policies.lists_only.blocked_domains()})
-    return Decision(allow=True, updated_input=given)
+    sent = sorted({*own, *policies.lists_only.blocked_domains()})
+    given["blocked_domains"] = sent
+    return Judged(
+        Decision(allow=True, updated_input=given),
+        "sent",
+        normalised=verdict.normalised,
+        blocked_domains=tuple(sent),
+    )
 
 
-def pre_tool_use(hook_input: InputView, config: ConfigView) -> Decision:
-    """Judge a web call; say nothing of any other tool."""
-    tool = hook_input.tool_name or ""
-    if tool not in (WEB_FETCH, WEB_SEARCH):
-        return ALLOW
-    web = config.web
-    if web is None:
-        return refuse(NO_RULES.format(tool=tool))
+def _judged(hook_input: InputView, config: ConfigView, web: WebView, tool: str) -> Judged:
     why = environment_refusal(web, os.environ)
     if why is not None:
         _note(config, hook_input, "web_not_through_the_proxy", why=why)
-        return refuse(NOT_THROUGH_THE_PROXY.format(tool=tool))
+        return _refused(refuse(NOT_THROUGH_THE_PROXY.format(tool=tool)), RULE_NOT_THROUGH_THE_PROXY)
     try:
         from physgate.web.blocklist import LIST_RULES  # noqa: PLC0415 - only a web call pays
 
         policies = load_policies(web)
     except Exception as exc:  # noqa: BLE001 - an unread list is a refusal that names nothing of it
         _note(config, hook_input, "web_lists_unread", error=type(exc).__name__)
-        return refuse(NOT_CHECKED.format(tool=tool))
+        return _refused(refuse(NOT_CHECKED.format(tool=tool)), RULE_LISTS_UNREAD)
     if tool == WEB_FETCH:
         return _fetch(hook_input, config, policies.policy, LIST_RULES)
     return _search(hook_input, config, policies)
+
+
+def record_call(web: WebView, hook_input: InputView, call_id: str, judged: Judged) -> None:
+    """Write the call's one line into the session's web record, before the decision is given.
+
+    Lines are numbered in the order they are written, under a lock on the file, since a
+    session's parallel calls are judged by parallel hook processes. The directory is the one
+    the session was installed with and is never made here; the file is never followed through
+    a link, and a file whose last line is unended (a writer that died mid-line) takes no more.
+
+    Raises:
+        OSError: the directory or the file cannot be used, or the line cannot be written whole.
+        ValueError: the record is not a plain directory and file, or its last line is unended.
+    """
+    import fcntl  # noqa: PLC0415 - only a web call pays for these
+    import json  # noqa: PLC0415
+
+    tool = hook_input.tool_name or ""
+    key = "url" if tool == WEB_FETCH else "query"
+    asked = (hook_input.tool_input or {}).get(key)
+    fields: dict[str, object] = {
+        "v": RECORD_VERSION,
+        "seq": 0,
+        "session": hook_input.session_id,
+        "at": time.time(),
+        "tool": tool,
+        "tool_use_id": call_id,
+        "input": asked if isinstance(asked, str) else "",
+        "outcome": judged.outcome,
+        "rule": judged.rule,
+        "entry": judged.entry,
+        "source": judged.source,
+        "normalised": judged.normalised,
+        "blocked_domains": list(judged.blocked_domains),
+    }
+    if not stat.S_ISDIR(os.lstat(web.record).st_mode):
+        msg = "the session's web record is not a directory"
+        raise ValueError(msg)
+    flags = os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC
+    descriptor = os.open(os.path.join(web.record, CALLS_FILE), flags, 0o600)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        found = os.fstat(descriptor)
+        if not stat.S_ISREG(found.st_mode) or found.st_nlink != 1:
+            msg = "the session's call record is not a file of its own"
+            raise ValueError(msg)
+        held = os.pread(descriptor, found.st_size, 0)
+        if len(held) != found.st_size or (held and not held.endswith(b"\n")):
+            msg = "the session's call record ends in an unended line"
+            raise ValueError(msg)
+        fields["seq"] = held.count(b"\n")
+        line = (json.dumps(fields) + "\n").encode()
+        if os.write(descriptor, line) != len(line):
+            msg = "the call's line was not written whole"
+            raise OSError(msg)
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def pre_tool_use(hook_input: InputView, config: ConfigView) -> Decision:
+    """Judge a web call and write its line; say nothing of any other tool."""
+    tool = hook_input.tool_name or ""
+    if tool not in (WEB_FETCH, WEB_SEARCH):
+        return ALLOW
+    web = config.web
+    if web is None:
+        return refuse(NO_RULES.format(tool=tool))
+    call_id = hook_input.tool_use_id
+    if not call_id:
+        # Nothing to match a line to the session's stream by: the call cannot be recorded.
+        _note(config, hook_input, "web_unrecorded", why="no tool_use_id")
+        return refuse(NOT_RECORDED.format(tool=tool))
+    judged = _judged(hook_input, config, web, tool)
+    try:
+        record_call(web, hook_input, call_id, judged)
+    except Exception as exc:  # noqa: BLE001 - a call that is not recorded is not made
+        _note(config, hook_input, "web_unrecorded", error=type(exc).__name__)
+        return refuse(NOT_RECORDED.format(tool=tool))
+    return judged.decision
 
 
 HOOK = HookSpec("web", {"PreToolUse": pre_tool_use})

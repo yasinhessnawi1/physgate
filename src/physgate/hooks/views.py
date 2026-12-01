@@ -107,6 +107,9 @@ class WebView(Protocol):
     @property
     def block_lists(self) -> Sequence[BlockListView]: ...  # noqa: D102
 
+    @property
+    def record(self) -> str: ...  # noqa: D102
+
 
 class ConfigView(Protocol):
     """The session configuration."""
@@ -210,6 +213,9 @@ class InputView(Protocol):
 
     @property
     def tool_response(self) -> Any: ...  # noqa: D102, ANN401 - the tool's own shape
+
+    @property
+    def tool_use_id(self) -> str | None: ...  # noqa: D102
 
     @property
     def agent_id(self) -> str | None: ...  # noqa: D102

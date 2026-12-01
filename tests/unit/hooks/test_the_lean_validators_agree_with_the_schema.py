@@ -94,6 +94,7 @@ def _lean_config(data: bytes) -> dict[str, Any] | None:
                 {"path": held.path, "table": held.table, "sha256": held.sha256}
                 for held in config.web.block_lists
             ],
+            "record": config.web.record,
         }
     return out
 
@@ -105,6 +106,7 @@ WEB = {
     "no_proxy": "api.anthropic.com",
     "endpoints": ["api.anthropic.com"],
     "block_lists": [{"path": "/run/lists/operator.toml", "table": "operator", "sha256": "a" * 64}],
+    "record": "/run/records/web",
 }
 #: A researcher's configuration's own fields, beside :data:`WEB`.
 RESEARCHER = {
@@ -222,6 +224,8 @@ def test_a_valid_configuration_comes_out_the_same(tmp_path: Path) -> None:
         {**RESEARCHER, "web": {**WEB, "block_lists": []}},
         {**RESEARCHER, "web": {**WEB, "surprise": 1}},
         {**RESEARCHER, "web": {k: v for k, v in WEB.items() if k != "no_proxy"}},
+        {**RESEARCHER, "web": {k: v for k, v in WEB.items() if k != "record"}},
+        {**RESEARCHER, "web": {**WEB, "record": "relative/web"}},
         {
             **RESEARCHER,
             "web": {**WEB, "block_lists": [{"path": "/l", "table": "", "sha256": "a" * 64}]},
@@ -328,6 +332,7 @@ def test_thousands_of_generated_events_are_decided_the_same() -> None:
         tool_input={"command": "ls", "description": "x"},
         agent_id="a1",
         tool_response={"stdout": ""},
+        tool_use_id="toolu_1",
     )
     accepted = refused = 0
     for n in range(4000):
@@ -416,7 +421,13 @@ def test_thousands_of_documents_mutated_character_by_character_are_decided_the_s
         )
     )
     event_text = json.dumps(
-        event("PreToolUse", tool_name="Bash", tool_input={"command": "ls", "n": 1.5}, agent_id="a")
+        event(
+            "PreToolUse",
+            tool_name="Bash",
+            tool_input={"command": "ls", "n": 1.5},
+            agent_id="a",
+            tool_use_id="toolu_1",
+        )
     )
     outcomes = {"configuration": [0, 0], "event": [0, 0]}
     for n in range(6000):

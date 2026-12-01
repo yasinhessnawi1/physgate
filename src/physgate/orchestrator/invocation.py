@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -438,35 +439,49 @@ def reviewer_argv(
     ]
 
 
-def researcher_env(*, proxy: str, token: str, ca_file: Path, exempt_host: str) -> dict[str, str]:
+#: What the recording proxy hands a session to reach it (its grant's ``proxy_url``): the
+#: session's name and its token as the URL's user and password, on this machine's loopback.
+_PROXY_URL = re.compile(r"http://([A-Za-z0-9_-]{1,64}):([A-Za-z0-9_-]+)@127\.0\.0\.1:([0-9]+)")
+
+
+def researcher_env(
+    *, proxy_url: str, session_id: str, ca_file: Path, exempt_host: str
+) -> dict[str, str]:
     """What a researcher session's environment adds: every fetch through the recording proxy.
 
-    ``proxy`` is the proxy's ``127.0.0.1:<port>``; ``token`` is the session's own, which the
-    proxy admits and nothing else, carried in the proxy's address and so never on a command
-    line. ``ca_file`` is the certificate authority the proxy answers with. ``exempt_host`` is
-    the run's model endpoint's host, the one host the binary reaches directly: its model
-    requests are not web fetches, and nothing else is exempt. The hook that judges the
-    session's web calls refuses every one of them unless its own environment holds these very
-    values, and refuses a fetch to the exempt host, which the proxy would never see.
+    ``proxy_url`` is the address the proxy gave the session when it opened it (its grant's
+    ``proxy_url``): ``http://<session>:<token>@127.0.0.1:<port>``, the session's name and its
+    own token, which the proxy admits and nothing else, carried in the address and so never on
+    a command line. The name is ``session_id``, the one the binary is started with, so the
+    proxy's lines, the hook's lines and the session's stream all name one session.
+    ``ca_file`` is the certificate authority the proxy answers with. ``exempt_host`` is the
+    run's model endpoint's host, the one host the binary reaches directly: its model requests
+    are not web fetches, and nothing else is exempt. The hook that judges the session's web
+    calls refuses every one of them unless its own environment holds these very values, and
+    refuses a fetch to the exempt host, which the proxy would never see.
 
     Raises:
-        InvocationError: the proxy is not on this machine's loopback by number, the token is
-            empty or could not stand in a URL, or the exempt host is a pattern, a list or
-            carries a port.
+        InvocationError: the address is not the proxy's form on this machine's loopback by
+            number, its token is empty or could not stand in a URL unchanged, it names another
+            session than ``session_id``, or the exempt host is a pattern, a list or carries a
+            port. No refusal names the token.
     """
-    address, _, port = proxy.partition(":")
-    numbered = port.isascii() and port.isdigit() and not port.startswith("0")
-    if address != "127.0.0.1" or not numbered or not 0 < int(port) <= 65535:  # noqa: PLR2004
-        msg = "a researcher's proxy is 127.0.0.1:<port>"
-        raise InvocationError(msg, proxy=proxy)
-    if not token or not token.isascii() or not all(c.isalnum() or c in "-_" for c in token):
-        msg = "a researcher's proxy token is letters, digits, '-' and '_'"
+    found = _PROXY_URL.fullmatch(proxy_url)
+    port = found.group(3) if found is not None else "0"
+    if found is None or port.startswith("0") or int(port) > 65535:  # noqa: PLR2004
+        msg = (
+            "a researcher's proxy is http://<session>:<token>@127.0.0.1:<port>, as the proxy "
+            "gives it, with a token of letters, digits, '-' and '_'"
+        )
         raise InvocationError(msg)
+    if found.group(1) != session_id:
+        msg = "a researcher's proxy address names another session than the one started"
+        raise InvocationError(msg, session_id=session_id)
     plain = all(c.isalnum() or c in "-." for c in exempt_host) and exempt_host.isascii()
     if not exempt_host or not plain or exempt_host.startswith((".", "-")):
         msg = "the one host exempt from a researcher's proxy is one plain host name"
         raise InvocationError(msg, exempt_host=exempt_host)
-    through = f"http://researcher:{token}@{proxy}"
+    through = proxy_url
     return {
         **dict.fromkeys(PROXY_VARIABLES, through),
         **dict.fromkeys(PROXY_EXEMPT_VARIABLES, exempt_host),
