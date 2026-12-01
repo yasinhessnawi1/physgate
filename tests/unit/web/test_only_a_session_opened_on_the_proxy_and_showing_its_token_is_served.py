@@ -71,7 +71,9 @@ def test_a_caller_is_turned_away_while_no_session_is_open(proxy: RecordingProxy,
 
 def test_a_wrong_token_is_turned_away(proxy: RecordingProxy, web: Web) -> None:
     grant = proxy.open_session("researcher-1")
-    _turned_away(proxy, web, basic("researcher-1", grant.token[:-1] + "A"))
+    # one character changed, never into itself: a token's last character is often an "A"
+    other = "B" if grant.token[-1] != "B" else "C"
+    _turned_away(proxy, web, basic("researcher-1", grant.token[:-1] + other))
 
 
 def test_a_token_cut_short_or_lengthened_is_turned_away(proxy: RecordingProxy, web: Web) -> None:

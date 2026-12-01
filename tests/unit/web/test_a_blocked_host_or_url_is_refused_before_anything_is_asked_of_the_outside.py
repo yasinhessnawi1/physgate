@@ -191,9 +191,14 @@ def test_a_refused_request_ends_its_tunnel(
 ) -> None:
     with tunnel(proxy, grant) as secure:
         assert get(secure, "/secret-owner/x").status == 403
-        secure.sendall(f"GET /page HTTP/1.1\r\nHost: {HOST}\r\n\r\n".encode())
         secure.settimeout(10)
-        assert secure.recv(65536) == b""
+        # the proxy has closed the tunnel: the next request meets its end, or on some systems
+        # a reset for the bytes it was sent after closing; either way no answer comes back
+        try:
+            secure.sendall(f"GET /page HTTP/1.1\r\nHost: {HOST}\r\n\r\n".encode())
+            assert secure.recv(65536) == b""
+        except (BrokenPipeError, ConnectionResetError):
+            pass
     assert web.seen == []
 
 
