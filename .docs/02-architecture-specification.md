@@ -357,9 +357,10 @@ Each rubric also:
 | 6 | Thermal budget | graph arithmetic | module, system | margin in K or W | warn at module, **block** at integration |
 | 7 | Cross-domain propagation | graph traversal | system | list of unwritten constrained edges | **block** |
 | 8 | Closed-form laws | the law table (ARCH-084), exact rational arithmetic, `pint` | module, system | the law and its source, the instance over its nodes, each input with its own source, both sides, the residual and the allowance | warn while the law is on probation, **block** once a person has moved it out (ARCH-084) |
+| 9 | Firmware timing budget | graph arithmetic, exact rational | module, system | the rule, each input with its source, both sides | warn until a person moves it to block (ARCH-085) |
 
 **Depends on.** ARCH-010, ARCH-004
-**Cadence.** per subtask (1–2), per module (3–6, 8), per run (4, 6, 7, 8)
+**Cadence.** per subtask (1–2), per module (3–6, 8, 9), per run (4, 6, 7, 8, 9)
 
 **Amended 12.11.2026 (owner-approved).** A finite-element solve is never run by the gate, which starts no process. A role may run one in its session and declare its reactions; check 3 judges the declared reactions as it judges any others, and the split of a mount on more than two supports stays recorded as unchecked. The solve's result is evidence for the reviewer.
 **Acceptance.** Each check has a unit test with a deliberately failing input and a deliberately passing input.
@@ -423,6 +424,22 @@ Each rubric also:
 - **A warning's gate-event line names the check, not the law.** The law's name is in the gate's record.
 
 **Status.** Built. Nine laws, all at `warn`. None has been moved to `block`.
+
+### ARCH-085 — Firmware timing budget
+**Decision.** The gate compares a firmware module's declared execution time, utilisation and computation delay with its update period and with the budget the plan declares, in exact rational arithmetic with no allowance. The Liu-Layland bound is applied in an exact form; a utilisation above it and at most one is recorded unchecked, never failed. A budget held on an interface node is judged. An instance missing an input, or declaring an update rate of zero, is unchecked, never passed.
+
+**Depends on.** ARCH-080, ARCH-083, ARCH-084
+**Cadence.** per module, per run
+**Acceptance.**
+- Each rule (`update_fits_period`, `utilisation_covers_update`, `utilisation_within_limit`, `delay_within_budget`, `rate_monotonic_bound`) passes on declared numbers within their limit and fails, naming both numbers and their sources, once a number is past its limit by any amount.
+- An instance missing an input, or declaring an update rate of zero, is unchecked, never passed.
+- Checks 1–8 write the same records, byte for byte, with and without check 9.
+- A failure is a warning in `on` mode as in `observe`, and the catch accounting (ARCH-083) counts nothing for it.
+
+**Known limits.**
+- **The gate judges declared numbers.** It does not read the simulator and does not bound worst-case execution time.
+
+**Status.** Built. Five rules, all warning at module and system scope. None has been moved to block.
 
 ---
 
