@@ -243,3 +243,25 @@ in, with its tolerance basis: the reference robot's guide warns that 70×8 mm wh
 few millimeters of clearance when the robot is balancing" [Pololu guide §1.2, p. 9].
 
 **Judgement-only** — no gate check reads geometry or poses.
+
+## 16. A modelled part is a committed script, and its mass properties, hash and exports come from the geometry helper
+
+A part modelled in CAD is built by a script in the module with the run's CAD library (build123d),
+in millimetres. Its volume, mass, centre of mass and inertia are the geometry helper's numbers, in
+SI, never hand arithmetic on the model. Mass is volume × a density stated as value, unit and source
+(§11). The helper takes the part as solid: a printed part's density is the material's sourced
+density times the solid fraction from its stated infill and wall settings, its centre of mass and
+inertia are then approximate and recorded so, or the part is weighed. A density chosen to reach a
+mass is not sourced. The helper's distance between two placed parts is nominal: §15's tolerance
+basis still applies. Ground clearance in the balancing pose is the low corner of the placed parts
+other than the wheels against the ground, a wheel radius below the axle, arithmetic shown. The helper's `geometry_hash`, written in the part's record, identifies the shape and
+changes when a dimension changes; record it on the part's node too. A drawing made from another hash
+than the record holds is stale (ARCH-111). Exports are the helper's STEP and STL files, in the
+module's `exports/` folder and nowhere else.
+
+**Enforced:** the commit-time export rule refuses a `.step` or `.stl` file outside `exports/`, a
+file in `exports/` that is no export, a file over 2,000,000 bytes, exports over 16,000,000 bytes or
+more than 64 files in a module, bytes that are not their suffix's kind, and a binary STL whose
+header or attribute bytes are not the helper's writer's. Nothing makes the STEP, STL or result
+record again from the committed script, and nothing checks that a node's numbers are the helper's:
+that they are is this rule.

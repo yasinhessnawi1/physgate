@@ -221,10 +221,16 @@ purpose carries a no-connect flag [KiCad, *Schematic Editor* manual, version 9.0
 Connections" and "Electrical rules checking"]. ERC "is imperfect and cannot detect all errors", and
 "if symbols are designed incorrectly, ERC will not report accurate information" (same), so a clean
 report does not replace this file's checks, and symbol pin types are checked against the datasheet.
+Here the ERC is KiCad 10's, run by the circuit helper with the release's own rule severities: the
+helper reads no project file, so a severity or exclusion set in KiCad does not reach the report. The
+helper fixes the report's date at 2000-01-01T00:00:00 so its bytes repeat: the date says nothing
+about when the report was made, and the report is held to the committed schematic at commit (below).
 By this library's choice, the check passes only with no error or warning left unexcluded, each
-exclusion is listed with its reason, and every part gets a manufacturer part number, its datasheet
-with revision, and the ratings used (rule 1). The harness's separate sourcing step validates the
-bill of materials against real availability (ARCH-051).
+exclusion is listed, finding by finding, with its own reason in a file in the module, and every part gets a
+manufacturer part number, its datasheet with revision, and the ratings used (rule 1). The harness's
+separate sourcing step validates the bill of materials against real availability (ARCH-051).
 
-**Judgement-only** — the gate runs no ERC and reads no part record; the sourcing step checks
-availability, not whether the ratings recorded are the right ones.
+**Enforced:** at commit, in a run that records a tool environment, the change check makes the report, the netlist and the parts list again
+from the committed schematic and refuses the attempt on any byte difference, a missing export or a
+schematic with a sub-sheet. Nothing holds the findings to zero, reads the reasons or reads a part
+record; the sourcing step checks availability, not whether the ratings recorded are the right ones.
