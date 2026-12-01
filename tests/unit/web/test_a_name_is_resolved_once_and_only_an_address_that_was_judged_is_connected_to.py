@@ -447,6 +447,7 @@ def test_an_endpoint_on_loopback_is_accepted_and_stays_unreachable(
         "localhost",
         "test",
         "Fixture.Test",
+        "FIXTURE.test",
         "fixture.test.",
         "fixture.tests",
         "x.test.example",
