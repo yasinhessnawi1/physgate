@@ -269,10 +269,12 @@ def test_the_orchestrator_finds_no_unverified_reaping_after_a_cut_off_failure(
     # Across the layers: the line the dispatcher halts the run on is not written.
     config = _reaper_on(tmp_path)
     told = _cut(5000, 41_237, INCIDENT_TAIL, code=1)
-    assert not dispatch([survivors.HOOK], _failure(told, command=INCIDENT), config).allow
+    decision = dispatch([survivors.HOOK], _failure(told, command=INCIDENT), config)
+    assert ClaudeDispatcher._reaper_unverified(Path(config.state_dir), SESSION) == ()
+    # Not for want of a log: the session's one line there is the refusal.
     (line,) = _log(config)
     assert (line["session"], line["decision"]) == (SESSION, "refuse")
-    assert ClaudeDispatcher._reaper_unverified(Path(config.state_dir), SESSION) == ()
+    assert not decision.allow
 
 
 def test_a_failure_is_cut_off_from_exactly_claude_code_s_cap(tmp_path: Path) -> None:
