@@ -1,5 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { existsSync } from "node:fs";
+
+import { expect, type Locator, type Page, test, webkit } from "@playwright/test";
 
 import {
   cspViolations,
@@ -19,9 +21,11 @@ import {
  * list). In both themes the screen passes axe, scrolls nowhere sideways, leads its rows and
  * headings with words, shows every figure as a value with its unit, says that nothing shown is
  * checked by the harness, offers nothing that decides, asks the server only for the run's routes
- * and its design-files routes, and makes no outbound request. Then one run shows a STEP whose
- * bytes changed after its record was written, and one an exported image that holds a script,
- * which the server refuses and the screen does not draw.
+ * and its design-files routes, and makes no outbound request. The schematic is shown as the
+ * picture KiCad made of it after the run, loaded as an image and nothing more, with what made it
+ * said beside it. Then one run shows a STEP whose bytes changed after its record was written and,
+ * having no picture, says so; and one a picture that holds a script, which the server refuses
+ * and the screen does not draw.
  */
 
 const AS_MADE = "run-clean";
@@ -41,6 +45,31 @@ const ROUTES: readonly RegExp[] = [
 
 function unlisted(paths: Iterable<string>): string[] {
   return [...paths].filter((path) => !ROUTES.some((route) => route.test(path)));
+}
+
+/** KiCad's paper colour, as a pixel of the sheet. */
+const PAPER = [245, 244, 239, 255];
+
+/**
+ * What the browser painted of an image: a pixel of its margin, and how many pixels are red as the
+ * sheet's frame is. A picture whose paint the browser left unread is black, with no red at all.
+ */
+async function painted(image: Locator) {
+  return image.evaluate((img: HTMLImageElement) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1188;
+    canvas.height = 840;
+    const context = canvas.getContext("2d");
+    if (context === null) return null;
+    context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let red = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      if ((pixels[i] ?? 0) - (pixels[i + 1] ?? 0) > 60) red += 1;
+    // A pixel well inside the sheet's margin: an engine may blend the very edge.
+    const at = (20 * canvas.width + 20) * 4;
+    return { paper: [pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]], red };
+  });
 }
 
 async function settle(page: Page) {
@@ -148,13 +177,16 @@ for (const theme of THEMES) {
     await expect(page.locator('main [role="alert"]')).toHaveCount(0);
     await rulesHold(page, seen, `design-files-bracket-${theme}`);
 
-    // The schematic: no image exported, the KiCad file by name, and its three exports read.
+    // The schematic: KiCad's picture as an image, the KiCad file by name, its three exports read.
     await open(page, AS_MADE, wiring, theme);
     const schematic = page.locator('section[aria-label="Schematic sensor_wiring"]');
+    await expect(schematic.locator("img")).toHaveCount(1);
     await expect(schematic).toContainText(
-      "The schematic is in the module as a KiCad file; no image was exported.",
+      "Picture made after the run from the committed schematic, by KiCad 10.0.8.",
     );
-    await expect(page.locator("main img, main object, main iframe, main embed")).toHaveCount(0);
+    await expect(page.locator("main object, main iframe, main embed, main svg image")).toHaveCount(
+      0,
+    );
     await expect(schematic.locator('[data-file="sensor_wiring.kicad_sch"]')).toHaveAttribute(
       "data-standing",
       "not_recorded",
@@ -200,9 +232,106 @@ test("a STEP whose bytes changed after its record was written is marked as chang
   expect(unlisted(seen.api)).toEqual([]);
 });
 
-test("an exported image that holds a script is refused by the server and never drawn", async ({
+test("kicad's picture of the schematic is loaded as an image and a run without one says so", async ({
   page,
 }) => {
+  const seen = await watch(page);
+  const [, wiring] = await modules(page, AS_MADE);
+
+  // The route: the picture's own bytes, as an image and nothing else, under the page's policy.
+  const route = `/api/runs/0/${AS_MADE}/design-files/${wiring}/schematic`;
+  const answer = await page.request.get(route);
+  expect(answer.status()).toBe(200);
+  expect(answer.headers()["content-type"]).toBe("image/svg+xml; charset=utf-8");
+  expect(answer.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(answer.headers()["content-security-policy"]).toContain("default-src");
+  const body = await answer.text();
+  expect(body.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<svg')).toBe(true);
+  expect(body).not.toMatch(/<!DOCTYPE|<script|<image|href=|url\(|style/);
+
+  // The screen: the image really drew (it has the sheet's own size), and says what made it.
+  await open(page, AS_MADE, wiring);
+  const schematic = page.locator('section[aria-label="Schematic sensor_wiring"]');
+  const image = schematic.locator("img");
+  await expect(image).toHaveAttribute("src", route);
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+    .toBeGreaterThan(100);
+  const shape = await image.evaluate(
+    (img: HTMLImageElement) => img.naturalWidth / img.naturalHeight,
+  );
+  // An A4 sheet on its side.
+  expect(shape).toBeGreaterThan(1.3);
+  expect(shape).toBeLessThan(1.5);
+  // And it is painted: the sheet's margin is KiCad's paper, and the frame's red is drawn.
+  const drawn = await painted(image);
+  expect(drawn?.paper).toEqual(PAPER);
+  expect(drawn?.red ?? 0).toBeGreaterThan(500);
+  await expect(schematic.locator('[data-image="served"]')).toContainText(
+    "Picture made after the run from the committed schematic, by KiCad 10.0.8.",
+  );
+  await expect(schematic.locator("[data-image-line]")).toHaveAttribute(
+    "data-file",
+    /^schematics\/.+\/sensor_wiring\.svg$/,
+  );
+  // The picture sits inside the page: nothing of it is in the page's own tree.
+  await expect(page.locator('main [class="stroked-text"]')).toHaveCount(0);
+
+  // A run nobody made a picture for keeps the sentence.
+  const [, other] = await modules(page, CHANGED);
+  await open(page, CHANGED, other);
+  const bare = page.locator('section[aria-label="Schematic sensor_wiring"]');
+  await expect(bare).toContainText(
+    "The schematic is in the module as a KiCad file; no image was exported.",
+  );
+  await expect(page.locator("main img")).toHaveCount(0);
+  expect(seen.outbound).toEqual([]);
+  expect(await cspViolations(page)).toEqual([]);
+  expect(unlisted(seen.api)).toEqual([]);
+});
+
+test("the picture is painted where the page's policy is held against it: as a document, and in WebKit", async ({
+  page,
+  baseURL,
+}) => {
+  await watch(page);
+  const [, wiring] = await modules(page, AS_MADE);
+  const route = `/api/runs/0/${AS_MADE}/design-files/${wiring}/schematic`;
+
+  // Opened as a document the response's own policy governs it, and that policy forbids inline
+  // styles. The picture carries none: its paint is in attributes, so the paper is still paper.
+  await page.goto(route);
+  const paper = await page.evaluate(() => {
+    const sheet = document.querySelector("rect");
+    return sheet === null ? null : getComputedStyle(sheet).fill;
+  });
+  expect(paper).toBe("rgb(245, 244, 239)");
+  expect(await cspViolations(page)).toEqual([]);
+
+  // WebKit is the engine of the desktop app's window on macOS. Where the browser tests have it,
+  // the same screen is opened in it and the same pixels are read.
+  test.skip(
+    !existsSync(webkit.executablePath()),
+    "this machine has no WebKit for the browser tests: the picture was not seen painted in it",
+  );
+  if (baseURL === undefined) throw new Error("the browser tests name no server");
+  const browser = await webkit.launch();
+  try {
+    const other = await browser.newPage({ baseURL });
+    await open(other, AS_MADE, wiring);
+    const image = other.locator('section[aria-label="Schematic sensor_wiring"] img');
+    await expect
+      .poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+      .toBeGreaterThan(100);
+    const drawn = await painted(image);
+    expect(drawn?.paper).toEqual(PAPER);
+    expect(drawn?.red ?? 0).toBeGreaterThan(500);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a picture that holds a script is refused by the server and never drawn", async ({ page }) => {
   const seen = await watch(page);
   const dialogs: string[] = [];
   page.on("dialog", (dialog) => {
@@ -231,7 +360,7 @@ test("an exported image that holds a script is refused by the server and never d
   await open(page, HOSTILE_IMAGE, wiring);
   const schematic = page.locator('section[aria-label="Schematic sensor_wiring"]');
   await expect(schematic.locator('[role="alert"]')).toContainText(
-    "The exported image is not shown",
+    "The picture of the schematic is not shown",
   );
   await expect(schematic).toContainText("it holds the element script");
   await expect(page.locator("main img")).toHaveCount(0);

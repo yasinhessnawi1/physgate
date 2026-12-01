@@ -5,7 +5,7 @@
  * The files in ``api/served/design-files-*.json`` are those routes' own answers for the files a
  * scripted run of the real loop left when its mechanical and its electrical module merged,
  * planted in a run, with the run's module names and its merge commit made neutral: as made; with
- * the STEP's bytes changed after its record was written; with an exported image that holds a
+ * the STEP's bytes changed after its record was written; with a picture that holds a
  * script (refused); and ``-doctored``, whose report was given findings and exclusions by hand, a
  * parts list with a part-number column and a plain image, since the real module has none of
  * these. The screen is mounted over a stand-in ``fetch`` that answers exactly those.
@@ -439,7 +439,7 @@ describe("the Design files screen", () => {
     );
   });
 
-  it("draws an exported image only as an image from the server's route", async () => {
+  it("draws a served picture only as an image from the server's route, and says what made it", async () => {
     serve({ wiring: wiringDoctored });
     const host = await mount(onWiring);
     const images = [...host.querySelectorAll("img")];
@@ -447,16 +447,59 @@ describe("the Design files screen", () => {
       schematicImageRoute(BASE, WIRING),
     ]);
     expect(images[0]?.getAttribute("alt")).toContain("The schematic sensor_wiring");
-    expect(text(section(host, "Schematic sensor_wiring"))).not.toContain("no image was exported");
+    const schematic = section(host, "Schematic sensor_wiring");
+    expect(text(schematic)).not.toContain("no image was exported");
+    expect(text(schematic)).toContain(
+      "Picture made after the run from the committed schematic, by KiCad 10.0.8.",
+    );
+    expect(text(schematic)).toContain("The run did not make this picture");
+    const line = schematic?.querySelector("[data-image-line]") ?? null;
+    expect(line?.getAttribute("data-file")).toBe(
+      "schematics/modules/sensor-wiring/sensor_wiring.svg",
+    );
+    expect(text(line)).toContain("cccccccccccc");
   });
 
-  it("an image the server refuses is not drawn at all, and its reason is shown in its place", async () => {
+  it("a picture the server refuses is not drawn at all, and its reason is shown in its place", async () => {
     serve({ wiring: wiringRefused });
     const host = await mount(onWiring);
     expect(host.querySelectorAll("img").length).toBe(0);
     const alert = section(host, "Schematic sensor_wiring")?.querySelector('[role="alert"]');
-    expect(text(alert ?? null)).toContain("The exported image is not shown");
+    expect(text(alert ?? null)).toContain("The picture of the schematic is not shown");
     expect(text(alert ?? null)).toContain("it holds the element script");
+    expect(text(host)).not.toContain("Picture made after the run");
+  });
+
+  it("a picture whose bytes are not the ones its record names says changed since recorded and is not drawn", async () => {
+    const changed = copy(wiringDoctored) as unknown as {
+      circuits: { image: { state: string; reason: string | null } }[];
+    };
+    const first = changed.circuits[0];
+    if (first === undefined) throw new Error("no circuit");
+    first.image = {
+      ...first.image,
+      state: "changed",
+      reason: "the picture's bytes are not the ones its record names, so it is not shown",
+    };
+    serve({ wiring: changed });
+    const host = await mount(onWiring);
+    expect(host.querySelectorAll("img").length).toBe(0);
+    const alert = section(host, "Schematic sensor_wiring")?.querySelector('[role="alert"]');
+    expect(text(alert ?? null)).toContain("Changed since recorded");
+    expect(text(alert ?? null)).toContain("not the ones its record names");
+    expect(text(host)).not.toContain("Picture made after the run");
+  });
+
+  it("a served picture whose record gave no version is not drawn", async () => {
+    const odd = copy(wiringDoctored) as unknown as {
+      circuits: { image: { kicad_version: string | null } }[];
+    };
+    const first = odd.circuits[0];
+    if (first === undefined) throw new Error("no circuit");
+    first.image = { ...first.image, kicad_version: null };
+    serve({ wiring: odd });
+    const host = await mount(onWiring);
+    expect(host.querySelectorAll("img").length).toBe(0);
   });
 
   it("a word the screen does not know is shown as written and never as a match or an image", async () => {

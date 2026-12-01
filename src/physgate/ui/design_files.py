@@ -22,12 +22,31 @@ part's result record names its exports by size and sha256. A schematic's exports
 record only when the module kept the helper's answer as a result record; where it did not, there
 is nothing to hold them to, and the answer says so.
 
-**The schematic is never drawn from its source.** A KiCad file is shown by name, size and
-sha256. An image of it is served only when the module holds one as ``exports/<name>.svg`` and
-that file is a plain drawing (:func:`svg_refusal`): no document type, no entity, no processing
-instruction, only plain shapes and text, only attributes that place and name them, and a style
-sheet that loads nothing. The helper exports no image today, so the answer normally says that
-none was exported.
+**The schematic is never drawn from its source here.** A KiCad file is shown by name, size and
+sha256. A picture of it is served only through a picture's record: a command a person runs
+after the run makes the picture with KiCad from the schematic's committed bytes and writes it,
+with a small closed record, into the run's folder of schematic pictures (:data:`PICTURES`),
+outside every module. The record is read closed; it must be of this module and this schematic;
+the picture's bytes must be the ones the record names, and the schematic in the module the one
+the record names, else the answer says which changed and nothing is served; the commit it
+names must be this module's merge commit in the run's own log; and the bytes must pass
+:func:`svg_refusal`. The bytes judged are the bytes sent, read
+once. A file named like a picture in a module's own ``exports`` is listed with the module's
+files and never served: no record says what made it. With no record the answer says that
+no picture was made.
+
+**What a picture may hold** (:func:`svg_refusal`): no document type, no entity, no processing
+instruction; only plain shapes and text; only attributes that place and name them; and, beyond
+that plain vocabulary, exactly the attributes the command writes from KiCad's schematic plotter
+(:data:`KICAD_ATTRIBUTES`), each held to its value: a paint is a hex colour or ``none``, a
+width or an opacity a number, a dash pattern a list of numbers, a cap, a join or a fill rule one
+of a few keywords. No value among them can name a resource: there is no function, so no
+``url()``. **No ``style`` attribute and no ``<style>`` element is served at all**: the page's
+content security policy forbids inline styles, a browser that holds an image to that policy
+would draw a styled picture black, and a style is where a resource can be named. An embedded
+bitmap, a link, a script, an event handler, a reference of any kind and an element or attribute
+of another namespace are outside it too, and one of them refuses the whole file. Nothing is
+ever removed from a file to make it pass.
 
 **Reports are read, never judged.** The rules check's findings are counted by severity as the
 report words them, an excluded finding is listed with the reason the report holds for it, and
@@ -52,8 +71,10 @@ import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal
 from xml.etree import ElementTree
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from physgate.orchestrator.events import Merged, SubtaskPlanned, read_events
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, PathRefusedError, UIError
@@ -75,6 +96,10 @@ REPORT_SUFFIX = ".erc.json"
 NETLIST_SUFFIX = ".net"
 PARTS_SUFFIX = ".csv"
 IMAGE_SUFFIX = ".svg"
+#: The folder of a run its schematic pictures lie in, one folder per module directory, and the
+#: suffix of a picture's record. A test holds these to the command's own.
+PICTURES = "schematics"
+PICTURE_RECORD_SUFFIX = ".picture.json"
 #: The time the circuit helper stamps on a report and a netlist, so a text export repeats. A test
 #: holds it to the helper's own constant.
 FIXED_DATE = "2000-01-01T00:00:00"
@@ -92,6 +117,7 @@ MAX_PARTS_BYTES = 1 << 20
 #: Half a mebibyte of either costs 21 to 28 MB and under a tenth of a second (measured), and is
 #: several times a schematic's real image (100 to 150 kB).
 MAX_SVG_BYTES = 512 << 10
+MAX_PICTURE_RECORD_BYTES = 1 << 16
 #: The most of a file that is hashed to say whether it is the one its record names.
 MAX_FILE_BYTES = 256 << 20
 #: The most entries of one folder that are looked at, and of each list that is sent.
@@ -147,7 +173,6 @@ SVG_ELEMENTS = frozenset(
         "svg",
         "title",
         "desc",
-        "style",
         "g",
         "path",
         "rect",
@@ -190,8 +215,37 @@ SVG_ATTRIBUTES = frozenset(
 #: marked section. A plain drawing holds none.
 _DECLARATION = re.compile(rb"<!(?!--)")
 _DATA_ATTRIBUTE = re.compile(r"^data-[a-z][a-z0-9-]{0,31}$")
-#: What a style sheet that only styles never holds: an at-rule, an escape, or a function.
-_STYLE_REFUSED = ("@", "\\", "(")
+_NUMBER = r"-?[0-9]{1,9}(?:\.[0-9]{1,9})?"
+_A_NUMBER = re.compile(_NUMBER)
+_PAINT = re.compile(r"#[0-9A-Fa-f]{6}|none")
+#: A paint as an attribute of a group or a path, each with the only values it may hold. None of
+#: these values is a function, so none can name a resource.
+PAINT_ATTRIBUTES: Mapping[str, re.Pattern[str]] = {
+    "fill": _PAINT,
+    "stroke": _PAINT,
+    "fill-opacity": _A_NUMBER,
+    "stroke-opacity": _A_NUMBER,
+    "stroke-width": _A_NUMBER,
+    "stroke-linecap": re.compile(r"round|butt|square"),
+    "stroke-linejoin": re.compile(r"round|miter|bevel"),
+    "stroke-dasharray": re.compile(rf"{_NUMBER}(?:,{_NUMBER}){{0,15}}"),
+    "fill-rule": re.compile(r"evenodd|nonzero"),
+}
+#: What a picture made from KiCad's schematic plotter holds beyond the plain vocabulary: by
+#: element, each attribute with the only values it may hold. Established from KiCad 10.0.8's
+#: own output, its style declarations written as attributes by the command that makes pictures.
+KICAD_ATTRIBUTES: Mapping[str, Mapping[str, re.Pattern[str]]] = {
+    "svg": {"version": re.compile(r"1\.1")},
+    "g": PAINT_ATTRIBUTES,
+    "path": PAINT_ATTRIBUTES,
+    "text": {
+        "textLength": _A_NUMBER,
+        "font-size": _A_NUMBER,
+        "lengthAdjust": re.compile(r"spacing|spacingAndGlyphs"),
+        "opacity": _A_NUMBER,
+        "stroke-opacity": _A_NUMBER,
+    },
+}
 
 #: One token of an s-expression: space, a parenthesis, a string in double quotes (a backslash
 #: escapes the byte after it), or a word of printable ASCII. Any other byte matches the last
@@ -238,6 +292,19 @@ def _not_for_a_parser(data: bytes) -> str | None:
     return None
 
 
+def _attribute_refusal(name: str, attribute: str, value: str) -> str | None:
+    """Why ``attribute`` with ``value`` is not one the element ``name`` may carry, or ``None``."""
+    if attribute in SVG_ATTRIBUTES or _DATA_ATTRIBUTE.fullmatch(attribute) is not None:
+        return None
+    shown = attribute.rpartition("}")[2]
+    allowed = KICAD_ATTRIBUTES.get(name, {}).get(attribute)
+    if allowed is None:
+        return f"its {name} element carries the attribute {shown}, which is not plain"
+    if allowed.fullmatch(value) is None:
+        return f"the {shown} of its {name} element is not a plain value"
+    return None
+
+
 def svg_refusal(data: bytes) -> str | None:
     """Why ``data`` is not an image a browser may be handed, or ``None`` when it is one.
 
@@ -259,14 +326,10 @@ def svg_refusal(data: bytes) -> str | None:
         if not tag.startswith(_SVG_NS) or name not in SVG_ELEMENTS:
             shown = tag.rpartition("}")[2] or "(not an element)"
             return f"it holds the element {shown}, which no plain drawing is made of"
-        for attribute in element.attrib:
-            if attribute not in SVG_ATTRIBUTES and _DATA_ATTRIBUTE.fullmatch(attribute) is None:
-                shown = attribute.rpartition("}")[2]
-                return f"its {name} element carries the attribute {shown}, which is not plain"
-        if name == "style":
-            sheet = "".join(element.itertext())
-            if any(mark in sheet for mark in _STYLE_REFUSED) or len(element) > 0:
-                return "its style sheet holds an at-rule, an escape or a function"
+        for attribute, value in element.attrib.items():
+            refusal = _attribute_refusal(name, attribute, value)
+            if refusal is not None:
+                return refusal
     return None
 
 
@@ -914,28 +977,132 @@ def _parts_list(data: bytes) -> dict[str, Any]:
     }
 
 
+class _Closed(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True, allow_inf_nan=False)
+
+
+class _Size(_Closed):
+    value: int = Field(ge=0)
+    unit: Literal["byte"]
+
+
+class _Named(_Closed):
+    file: Annotated[str, StringConstraints(pattern=rf"^{_STEM}\.(?:kicad_sch|svg)$")]
+    size: _Size
+    sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
+class PictureRecord(_Closed):
+    """A picture's record, as the command that makes pictures writes it: closed, every field."""
+
+    schema_: Literal[1] = Field(alias="schema")
+    kind: Literal["schematic_picture"]
+    module: Annotated[str, StringConstraints(max_length=512, pattern=rf"^{_PLAIN}(/{_PLAIN})*$")]
+    schematic: _Named
+    commit: Annotated[str, StringConstraints(pattern=r"^([0-9a-f]{40}|[0-9a-f]{64})$")]
+    picture: _Named
+    kicad_version: Annotated[str, StringConstraints(pattern=r"^[0-9][0-9A-Za-z.+~-]{0,63}$")]
+    changes: tuple[Annotated[str, StringConstraints(max_length=MAX_TEXT)], ...] = Field(
+        max_length=8
+    )
+
+
+def _picture_record(data: bytes) -> PictureRecord:
+    """The record ``data`` holds.
+
+    Raises:
+        _NotReadError: it is not a picture's record: not JSON, or any field missing, of another
+            shape or not named by the record's layout.
+    """
+    try:
+        return PictureRecord.model_validate_json(data)
+    except ValidationError as exc:
+        error = exc.errors()[0]
+        where = ".".join(str(part) for part in error["loc"]) or "the top level"
+        msg = f"the picture's record is not one this view reads, at {_cut(where)}"
+        raise _NotReadError(msg) from None
+
+
 def _image(
-    module: _Module, stem: str, rows: Mapping[str, Mapping[str, Any]]
+    module: _Module, stem: str, rows: Mapping[str, Mapping[str, Any]], merge: str | None
 ) -> tuple[dict[str, Any], bytes | None]:
-    """The image of the schematic ``stem``, if the module holds one that may be served."""
-    told, data = _export(module, stem, IMAGE_SUFFIX, MAX_SVG_BYTES, rows)
-    if data is None:
-        return told, None
-    row = rows[told["file"]]
-    if row["state"] in ("changed", "conflict"):
-        why = "the image is not the file its record names, so it is not served"
-        return {**told, "state": "refused", "reason": why}, None
+    """The picture of the schematic ``stem``, read through its record; its bytes when served.
+
+    ``merge`` is the module's merge commit as the run's own log names it: a record that names
+    another commit is not of this run's module. ``None`` where the log merges no attempt of the
+    module, which a run's own merged work then holds no file of; there is no commit to hold a
+    record to, and it is judged by everything else. The commit is in the run's log for anyone
+    to read, so this holds a record to its run and proves nothing about who wrote it.
+
+    The bytes returned are the ones measured against the record and judged: read once.
+    """
+    folder = (PICTURES, *module.module_dir.split("/"))
+    schematic, picture = f"{stem}{SCHEMATIC_SUFFIX}", f"{stem}{IMAGE_SUFFIX}"
+    told: dict[str, Any] = {
+        "file": "/".join((*folder, picture)),
+        "record": "/".join((*folder, f"{stem}{PICTURE_RECORD_SUFFIX}")),
+        "state": "none",
+        "reason": None,
+        "kicad_version": None,
+        "commit": None,
+        "sha256": None,
+    }
+
+    def refused(why: str, state: str = "refused") -> tuple[dict[str, Any], None]:
+        return {**told, "state": state, "reason": why}, None
+
+    try:
+        path = module.held((*folder, f"{stem}{PICTURE_RECORD_SUFFIX}"), told["record"])
+        if path is None or not path.is_file():
+            return told, None
+        record = _picture_record(_read(path, MAX_PICTURE_RECORD_BYTES))
+        if (
+            record.module != module.module_dir
+            or record.schematic.file != schematic
+            or record.picture.file != picture
+        ):
+            return refused("the picture's record is of another module or another schematic")
+        if merge is not None and record.commit != merge:
+            return refused(
+                "the picture's record names a commit that is not this module's merge commit in "
+                "the run's log"
+            )
+        told |= {"kicad_version": record.kicad_version, "commit": record.commit}
+        at = module.held((*folder, picture), told["file"])
+        if at is None or not at.is_file():
+            return refused("the picture its record names is not there")
+        data = _read(at, MAX_SVG_BYTES)
+    except (DesignFileRefusedError, _NotReadError) as exc:
+        return refused(str(exc))
+    digest = hashlib.sha256(data).hexdigest()
+    told["sha256"] = digest
+    if digest != record.picture.sha256 or len(data) != record.picture.size.value:
+        return refused(
+            "the picture's bytes are not the ones its record names, so it is not shown", "changed"
+        )
+    row = rows.get(schematic)
+    if (
+        row is None
+        or row.get("sha256") != record.schematic.sha256
+        or (row.get("size") or {}).get("value") != record.schematic.size.value
+    ):
+        return refused(
+            "the schematic in the module is not the one this picture was made from, so the "
+            "picture is not shown",
+            "changed",
+        )
     refusal = svg_refusal(data)
     if refusal is not None:
-        why = f"the image is not a plain drawing, so it is not served: {refusal}"
-        return {**told, "state": "refused", "reason": why}, None
+        return refused(f"the picture is more than a plain drawing, so it is not served: {refusal}")
     return {**told, "state": "served"}, data
 
 
-def _circuit(module: _Module, stem: str, rows: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+def _circuit(
+    module: _Module, stem: str, rows: Mapping[str, Mapping[str, Any]], merge: str | None
+) -> dict[str, Any]:
     """One schematic: its file, its image if one may be served, and its three exports as read."""
     told: dict[str, Any] = {"name": stem, "schematic": f"{stem}{SCHEMATIC_SUFFIX}"}
-    told["image"] = _image(module, stem, rows)[0]
+    told["image"] = _image(module, stem, rows, merge)[0]
     for key, suffix, most, reader in (
         ("rules_check", REPORT_SUFFIX, MAX_REPORT_BYTES, _rules_check),
         ("netlist", NETLIST_SUFFIX, MAX_NETLIST_BYTES, _netlist),
@@ -1003,6 +1170,11 @@ def _head(planned: _Planned, module: _Module) -> dict[str, Any]:
     }
 
 
+def _merge_commit(planned: _Planned) -> str | None:
+    """The module's merge commit as the run's log names it; ``None`` where it never merged."""
+    return None if planned.merge is None else str(planned.merge["commit"])
+
+
 def _shown(context: Context, run_dir: Path, planned: _Planned) -> dict[str, Any] | None:
     """Everything the routes say about one module, or ``None`` when it holds no design file."""
     module = _Module(context, run_dir, planned.module_dir)
@@ -1020,7 +1192,7 @@ def _shown(context: Context, run_dir: Path, planned: _Planned) -> dict[str, Any]
         **_head(planned, module),
         "files": files,
         "parts": parts,
-        "circuits": [_circuit(module, stem, rows) for stem in stems],
+        "circuits": [_circuit(module, stem, rows, _merge_commit(planned)) for stem in stems],
     }
 
 
@@ -1089,14 +1261,15 @@ def module_files(context: Context, params: Mapping[str, str]) -> Response:
 
 
 def schematic_image(context: Context, params: Mapping[str, str]) -> Response:
-    """The image of the module's one schematic: the bytes in its exports, when they are plain.
+    """The picture of the module's one schematic: the bytes its record names, when plain.
 
     Raises:
-        NotFoundError: the run is not there, plans no such module, or the module holds no
-            image of its schematic.
-        PathRefusedError: the allowlist refuses a file of the module.
-        DesignFileRefusedError: the module holds more than one schematic, or the image is a
-            link, is not the file its record names, or is more than a plain drawing.
+        NotFoundError: the run is not there, plans no such module, or no picture of the
+            module's schematic was made.
+        PathRefusedError: the allowlist refuses a file of the module or of its picture.
+        DesignFileRefusedError: the module holds more than one schematic, or the picture or
+            its record is a link, is not what the record names, or is more than a plain
+            drawing.
     """
     run_dir, planned = _one(context, params)
     held = _Module(context, run_dir, planned.module_dir)
@@ -1110,10 +1283,12 @@ def schematic_image(context: Context, params: Mapping[str, str]) -> Response:
         raise DesignFileRefusedError(msg, file=held.shown())
     named, _ = _recorded(held)
     rows = {row["file"]: row for row in _files(held, named)}
-    told, data = _image(held, stems[0], rows) if stems else ({"state": "none"}, None)
+    told, data = (
+        _image(held, stems[0], rows, _merge_commit(planned)) if stems else ({"state": "none"}, None)
+    )
     if data is None:
-        if told["state"] == "refused":
-            raise DesignFileRefusedError(str(told["reason"]), file=held.shown(told["file"]))
-        msg = "the module holds no image of its schematic"
+        if told["state"] != "none":
+            raise DesignFileRefusedError(str(told["reason"]), file=told["file"])
+        msg = "no picture of the module's schematic was made"
         raise NotFoundError(msg, subtask=planned.subtask)
     return Response(200, data, SVG_TYPE)
