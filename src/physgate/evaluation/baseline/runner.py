@@ -94,7 +94,6 @@ from __future__ import annotations
 import contextlib
 import errno
 import fcntl
-import functools
 import hashlib
 import json
 import os
@@ -1939,6 +1938,10 @@ NOT_KEPT = "trial_not_kept"
 #: The ledger line written once a trial's copy across filesystems is whole, before its
 #: directory in the work root is removed: from it on the copy is the trial.
 COPIED = "copied"
+#: Before a visible trial's copy to another filesystem begins: the digest of the trial's
+#: manifest (every entry's kind, every file's size and hash), so that two copies a kill left
+#: are told from one another by what they hold, never by their names.
+COPYING = "copying"
 
 #: Why a round is refused for a pair an earlier round holds, by where the pair stands there.
 _HELD_BY = {
@@ -2477,8 +2480,7 @@ def stop_own_left_sessions(store: Path, role: Role, own: frozenset[Path]) -> lis
             remove_secrets(sdir / "state", sdir / "config")
         # With its whole tree, not its group alone: what left the group (a tool's command)
         # would go on writing into a place this start is about to read and move.
-        runs = functools.partial(_session_runs, pid, started, sid)
-        end_left_tree(pid, started, LEFT_GRACE_S, runs)
+        end_left_tree(pid, started, LEFT_GRACE_S)
         deadline = time.monotonic() + LEFT_REAP_S
         while _session_runs(pid, started, sid) and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -3262,6 +3264,19 @@ def _sessions_started(ledger: Ledger) -> list[tuple[int, int]]:
     )
 
 
+#: On a session's ``started`` line: which directory the work root was when its trial was made.
+WORK_ROOT = "work_root"
+
+
+def _which_directory(path: Path) -> str | None:
+    """A directory by its device and inode, which a rename keeps and a making again does not."""
+    try:
+        found = os.stat(path, follow_symlinks=False)
+    except OSError:
+        return None
+    return f"{found.st_dev}:{found.st_ino}"
+
+
 def _require_the_trials_work_root(
     store: Path, role: Role, round_id: str, ledger: Ledger, out: Path
 ) -> None:
@@ -3270,22 +3285,28 @@ def _require_the_trials_work_root(
     A start makes the role's work root where it is not there, and knows that it did only
     until it ends (:class:`_Roots`): the next start would find an empty work root and take a
     trial that lies in the one set aside for a trial that is gone, or for one that was moved.
-    What does last is the trial's record of work, which lies in the role's root beside the
-    work root, names the trial's place in it, and is removed by the round only once the trial
-    is moved. So a session the ledger started whose record of work is there, and whose trial
-    lies neither in the work root nor where the round keeps a moved one, was not moved by
-    the round and not removed whole by a person: the work root is another than the one it
-    ran in. Refused at every start for as long as that is so, under the name every root that
-    is away is refused under; nothing is named on the ledger, and no entry is stopped.
+    What lasts is on the ledger: each session's line says which directory the work root was
+    when its trial was made (:data:`WORK_ROOT`), by its device and inode, which a directory
+    keeps when it is moved aside and put back and one made in its place does not have. So a
+    session whose record of work is still there (the round removes it only once the trial is
+    moved), whose trial lies neither in the work root nor where the round keeps a moved one,
+    and whose work root is not that directory now, was not removed by a person from the
+    work root it ran in: it lies in the one that is away. Refused at every start for as long
+    as that is so, under the name every root that is away is refused under; nothing is named
+    on the ledger, and no entry is stopped. A trial removed from the work root it was made
+    in is not this: its entry is stopped as before (:data:`NOT_KEPT`).
 
     Raises:
         BaselineError: :data:`ROOT_AWAY`, naming the work root and the trials it should hold.
     """
     own = own_places(store, role, round_id)
     root, works = role_root(store, role), work_root(store, role)
+    now = _which_directory(works)
     missing = []
-    for index, session in _sessions_started(ledger):
-        name = f"{index:04d}-{session}"
+    for line in ledger.lines:
+        if line.get("kind") != "started" or line.get(WORK_ROOT) in (None, now):
+            continue
+        name = f"{int(line['index']):04d}-{int(line['session'])}"
         if root / f"{BASELINE_DIR}-{name}{WORKING}" not in own:
             continue
         place = works / f"{BASELINE_DIR}-{round_id}-{name}"
@@ -3294,15 +3315,13 @@ def _require_the_trials_work_root(
             missing.append(place.name)
     if missing:
         msg = (
-            f"the store's work root ({works}) does not hold {', '.join(missing)}, which the "
-            "round's record of work names there and the round did not move: the work root is "
-            "not the one the trial was made in (moved aside, or on a volume not mounted, and "
-            "made again empty by a start), or the trial was removed by hand without its "
-            "record of work. Nothing is removed, no entry is stopped and no session is run "
-            "over a work root that is not the round's. The work root is put back where it was "
-            "(an empty one a start made in its place is removed first), and the round is "
-            "resumed; where a person did remove the trial, its record of work is removed too, "
-            "and the round then stops the entry for a trial that was not kept"
+            f"the store's work root ({works}) is not the directory the round's trials were "
+            f"made in, and does not hold {', '.join(missing)}, which the round's record of "
+            "work names there and the round did not move: the work root was moved aside, or "
+            "lies on a volume that is not mounted, and a start made an empty one in its "
+            "place. Nothing is removed, no entry is stopped and no session is run over a "
+            "work root that is not the round's. The work root is put back where it was (the "
+            "empty one a start made in its place is removed first), and the round is resumed"
         )
         raise BaselineError(msg, refused_because=ROOT_AWAY, roots="1", trials=str(len(missing)))
 
@@ -3315,24 +3334,103 @@ STRAY_NAMES = 12
 STRAY_DEPTH = 4
 
 
-def _lies_within(inner: Path, outer: Path) -> bool:
-    """Whether every entry beneath ``inner`` has one of its name and kind beneath ``outer``.
+def _manifest(root: Path) -> dict[str, str]:
+    """Every entry beneath ``root`` by its name from there: its kind, and a file's size and hash.
 
-    Nothing is followed and nothing is read: a directory answers for a directory, anything
-    else for anything else. What a copy cut short left lies within what it was copied from;
-    what a removal cut short left lies within the copy that was whole.
+    Nothing is followed: a link is its target's text, a directory is a directory, a regular
+    file its size and the SHA-256 of its bytes; anything else is named as what cannot be
+    compared.
+
+    Raises:
+        OSError: an entry could not be read.
     """
-    for directory, names, files in os.walk(inner, followlinks=False):
-        beneath = Path(directory).relative_to(inner)
+    found: dict[str, str] = {}
+    for directory, names, files in os.walk(root, followlinks=False, onerror=_raise):
+        beneath = Path(directory).relative_to(root)
         for name in (*names, *files):
-            here, there = Path(directory) / name, outer / beneath / name
-            if not os.path.lexists(there):
-                return False
-            if (here.is_dir() and not here.is_symlink()) != (
-                there.is_dir() and not there.is_symlink()
-            ):
-                return False
-    return True
+            path = Path(directory) / name
+            mode = os.lstat(path).st_mode
+            if stat.S_ISLNK(mode):
+                found[str(beneath / name)] = f"link {os.readlink(path)}"
+            elif stat.S_ISDIR(mode):
+                found[str(beneath / name)] = "directory"
+            elif stat.S_ISREG(mode):
+                digest, size = hashlib.sha256(), 0
+                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+                with os.fdopen(fd, "rb") as file:
+                    while chunk := file.read(1 << 20):
+                        digest.update(chunk)
+                        size += len(chunk)
+                found[str(beneath / name)] = f"file {size} {digest.hexdigest()}"
+            else:
+                found[str(beneath / name)] = "neither a directory, a file nor a link"
+    return found
+
+
+def _raise(error: OSError) -> None:
+    raise error
+
+
+def _manifest_sha256(manifest: Mapping[str, str]) -> str:
+    """One digest of a manifest: of its entries in the order of their names."""
+    return hashlib.sha256(canonical_json(dict(sorted(manifest.items())))).hexdigest()
+
+
+def _copy_began(ledger: Ledger, index: int, session: int) -> str | None:
+    """The digest of the trial's manifest the ledger kept before its copy began; or none."""
+    kept = [
+        str(line.get("manifest_sha256"))
+        for line in ledger.of(index)
+        if line["kind"] == COPYING and line.get("session") == session
+    ]
+    return kept[-1] if kept else None
+
+
+def _two_copies(place: Path, kept: Path, began: str | None, whole: bool) -> str | None:
+    """Why a trial that lies in the work root and where the round keeps it is not one trial.
+
+    A visible trial moved across filesystems is copied, and for a moment lies in both
+    places by the round's own doing. Before the copy begins the ledger keeps the digest of
+    the trial's manifest (``began``: every entry's kind, every file's size and hash). On a
+    resume the two are held to it, by what they hold and never by their names alone:
+
+    - the copy was said whole (``whole``): the kept copy must be the trial the manifest is
+      of, and everything still in the work root an entry of it, unchanged. That is what a
+      removal cut short left of the source;
+    - it was not said whole: both must be the trial the manifest is of. The copy ended and
+      the kill came before its line.
+
+    ``None``: so it is, and what lies in the work root is the source of a copy that is
+    whole. Anything else is said in words: a copy cut short (it holds less than the trial),
+    a place made again after the move, a file changed since, a round that kept no manifest.
+    Nothing is removed on any of them.
+    """
+    if began is None:
+        return "the ledger kept no manifest of the trial before a copy of it began"
+    try:
+        there, here = _manifest(kept), _manifest(place)
+    except OSError as exc:
+        return f"what lies in one of the two cannot be read ({exc.strerror})"
+    apart = sorted(
+        name for name in {*there, *here} if there.get(name) != here.get(name) and name in here
+    ) + sorted(name for name in there if name not in here)
+    where = f"; the two differ at {', '.join(apart[:STRAY_NAMES])}" if apart else ""
+    if whole:
+        if _manifest_sha256(there) != began:
+            return "what the round keeps is not the trial as it was when its copy began" + where
+        if any(there.get(name) != what for name, what in here.items()):
+            return (
+                "the work root holds something that is no part of the trial that was copied" + where
+            )
+        return None
+    if _manifest_sha256(here) != began:
+        return "what lies in the work root is not the trial as it was when its copy began" + where
+    if _manifest_sha256(there) != began:
+        return (
+            "what lies beneath the round's directory is not a whole copy of the trial (a "
+            "copy a kill cut short, or something else)" + where
+        )
+    return None
 
 
 def _found_in(place: Path) -> str:
@@ -3359,14 +3457,18 @@ def _stray(place: Path, why: str, kept: Path | None = None) -> BaselineError:
     )
     if kept is not None:
         msg += (
-            "The trial of that session lies where the round keeps it, and is not touched: "
-            "a process its session left running may have made this place again after the "
-            "trial was moved. "
+            f"Where the round keeps that session's trial there lies: {_found_in(kept)}. It "
+            "is not touched: a process the session left running may have made the place in "
+            "the work root again after the trial was moved, or a kill may have cut short "
+            "the trial's copy to another filesystem, and which of the two is the trial is "
+            "not proved by the manifest the ledger kept. "
         )
     msg += (
         "The round removes nothing here and moves nothing over a trial it keeps. A person "
         "looks at what lies there and at whether a process of the session still runs, "
-        "removes the place, and the round is resumed"
+        "removes what is not the trial (the place in the work root made after the move; or, "
+        "of a copy cut short, what it made beneath the round's directory), and the round is "
+        "resumed"
     )
     return BaselineError(msg, refused_because=STRAY, place=place.name)
 
@@ -3413,13 +3515,20 @@ def _require_no_stray_place(
         copied = any(
             line["kind"] == COPIED and line.get("session") == at[1] for line in ledger.of(at[0])
         )
+        if not copied and any(line.get("because") == "move" for line in ledger.stops(at[0])):
+            # A move that failed for what took the trial's place: the entry's own settling
+            # refuses for it, and leaves both as they are (:func:`_move_again`).
+            continue
         for kept in _kept_places(store, role, round_id, out, name[len(prefix) :]):
             if not os.path.isdir(kept) or kept.is_symlink() or not any(os.scandir(kept)):
                 continue
-            # A move across filesystems a kill cut short: before the copy was whole, what
-            # it made lies within the trial; after, what its removal left lies within it.
-            if not (_lies_within(place, kept) if copied else _lies_within(kept, place)):
-                raise _stray(place, "its session's trial was moved already", kept)
+            # Both lie there. By the round's own doing only as the two copies of a move
+            # across filesystems, which the manifest kept before the copy began proves.
+            why = _two_copies(place, kept, _copy_began(ledger, *at), copied)
+            if why is not None:
+                raise _stray(
+                    place, f"its session's trial lies where the round keeps it: {why}", kept
+                )
 
 
 def _taken(found: Sequence[tuple[str, str]]) -> int:
@@ -3851,6 +3960,7 @@ PASSING = frozenset(
         "signalled",
         STOP_CLEARED,
         COPIED,
+        COPYING,
         SURVEYED,
         LEFT_CLEARED,
         UNREAD,
@@ -4231,6 +4341,9 @@ def session_of(
         # cleared knowing whether the credential it held is the one in hand.
         started["harness"] = _checkout(setup)
         started["credential"] = fingerprint(setup.credential)
+        # Which directory the work root is, by the filesystem's own word: a later start
+        # tells the one this trial was made in from one made again in its place.
+        started[WORK_ROOT] = _which_directory(trial_dir.parent)
         ledger.add(started)
 
         def released() -> None:
@@ -5118,12 +5231,14 @@ def _move_again(trial: Planned, held: _Round, session: int, place: Path) -> bool
     - nothing lies at the destination, or a directory holding nothing: the move is made again;
     - the entry stands under a failed move and something lies at the destination: it is not
       known to be this round's, and is left as it is for a person; the stop stands;
-    - everything at the destination lies in the place too: a kill cut the copy short. What it
-      made is removed (the place is whole until the copy is), and the move is made again;
-    - otherwise what lies at the destination is the trial, moved, and the place in the work
-      root was made after (a process the session left, a person): the kept trial is never
-      removed for it, and nothing is moved over it. So too for a protected trial that lies
-      in both places, and for a place that holds more than a removal cut short left.
+    - otherwise both are held to the manifest of the trial the ledger kept before the copy
+      began (:func:`_two_copies`). Each the trial, file for file: the copy ended and the kill
+      came before its line, which is written now, and what is left in the work root is
+      removed as above. Anything else (a copy a kill cut short, a place a process the
+      session left made again after the move, a file changed since) is refused for a person
+      to look at: **what the round keeps is never removed on a resume**, and nothing is
+      moved over it. So too for a protected trial that lies in both places, and for a place
+      that holds more than a removal cut short left of the trial that was copied.
 
     Raises:
         BaselineError: ``move`` or :data:`NOT_KEPT`, named as the entry's stop; or
@@ -5131,10 +5246,12 @@ def _move_again(trial: Planned, held: _Round, session: int, place: Path) -> bool
     """
     kept = held.kept(trial, session)
     index = trial.index
+    stopped_on_its_move = any(line.get("because") == "move" for line in held.ledger.stops(index))
     if held.protected_root_of(trial) is not None:
-        if os.path.lexists(kept):
-            # A rename leaves the trial in one place or the other, never both.
-            raise _stray(place, "its session's trial was moved already", kept)
+        if os.path.lexists(kept) and not stopped_on_its_move:
+            # A rename leaves the trial in one place or the other, never both. (Under a
+            # failed move's stop the move is made again and refuses for what took its place.)
+            raise _stray(place, "its session's trial lies where the round keeps it", kept)
         return True
     whole = any(
         line["kind"] == COPIED and line.get("session") == session for line in held.ledger.of(index)
@@ -5142,9 +5259,11 @@ def _move_again(trial: Planned, held: _Round, session: int, place: Path) -> bool
     refusal: BaselineError | None = None
     if whole and not os.path.lexists(kept):
         refusal = _gone(index)
-    elif whole and not _lies_within(place, kept):
+    elif whole and (
+        why := _two_copies(place, kept, _copy_began(held.ledger, index, session), True)
+    ):
         # Not what a removal cut short left of the copy: something made there since.
-        raise _stray(place, "its session's trial was moved already", kept)
+        raise _stray(place, f"its session's trial lies where the round keeps it: {why}", kept)
     elif whole:
         try:
             shutil.rmtree(place)
@@ -5161,22 +5280,24 @@ def _move_again(trial: Planned, held: _Round, session: int, place: Path) -> bool
     elif kept.is_dir() and not kept.is_symlink() and not any(os.scandir(kept)):
         os.rmdir(kept)
         return True
-    elif any(line.get("because") == "move" for line in held.ledger.stops(index)):
+    elif stopped_on_its_move:
         msg = (
             "a visible trial's place beneath the round's directory holds something its move did "
             "not finish there; it is left as it is, and the trial where it ran with its record, "
             "until a person has removed what lies beneath the round's directory"
         )
         refusal = BaselineError(msg, refused_because="move")
-    elif _lies_within(kept, place):
-        # Everything beneath the round's directory lies in the place too: the copy a kill
-        # cut short made it, and the place is the trial, whole. Only that is ever removed.
-        shutil.rmtree(kept)
-        return True
     else:
-        # What the round keeps holds something the place does not: it is the trial, moved,
-        # and the place was made after. Never removed for it, and nothing moved over it.
-        raise _stray(place, "its session's trial was moved already", kept)
+        # Something lies in both places and the copy was never said whole. What the round
+        # keeps is never removed for what lies in the work root, whatever either is named:
+        # the two are one trial only where each is, file for file, the trial whose manifest
+        # the ledger kept before the copy began. Then the copy is whole and is said so, and
+        # the work root's is removed as a copy's source is. Anything else is a person's.
+        why = _two_copies(place, kept, _copy_began(held.ledger, index, session), False)
+        if why is not None:
+            raise _stray(place, f"its session's trial lies where the round keeps it: {why}", kept)
+        held.ledger.add({"kind": COPIED, "index": index, "session": session})
+        return _move_again(trial, held, session, place)
     _name_the_stop(trial, held, session, refusal)
     raise refusal
 
@@ -5284,6 +5405,14 @@ def _move_or_stop(
             f"{trial.index:04d}-{session}",
             copied=lambda: held.ledger.add(
                 {"kind": COPIED, "index": trial.index, "session": session}
+            ),
+            copying=lambda sha256: held.ledger.add(
+                {
+                    "kind": COPYING,
+                    "index": trial.index,
+                    "session": session,
+                    "manifest_sha256": sha256,
+                }
             ),
             checked=lambda: _checked_then(trial, held, settled),
             keep=keep,
@@ -5709,6 +5838,7 @@ def _finish(
     *,
     checked: Callable[[], None] | None = None,
     copied: Callable[[], None] | None = None,
+    copying: Callable[[str], None] | None = None,
     keep: bool = False,
 ) -> None:
     """Move a finished trial out of the work root, then clear its record of work.
@@ -5750,7 +5880,7 @@ def _finish(
     if protected_root is not None:
         _secure(trial_dir, protected_root / name)
     else:
-        _move_out(trial_dir, out / WORK, name, copied)
+        _move_out(trial_dir, out / WORK, name, copied, copying)
     if checked is not None:
         checked()
     if not keep:
@@ -5758,7 +5888,11 @@ def _finish(
 
 
 def _move_out(
-    trial_dir: Path, work: Path, name: str, copied: Callable[[], None] | None = None
+    trial_dir: Path,
+    work: Path,
+    name: str,
+    copied: Callable[[], None] | None = None,
+    copying: Callable[[str], None] | None = None,
 ) -> None:
     """Move a visible trial's whole directory to ``work/name``, made new, nothing followed.
 
@@ -5800,6 +5934,10 @@ def _move_out(
         except OSError as exc:
             if exc.errno != errno.EXDEV:
                 raise
+            if copying is not None:
+                # Before anything is copied: what the trial is, for a resume to hold both
+                # copies to if a kill leaves two.
+                copying(_manifest_sha256(_manifest(trial_dir)))
             _copy_tree(trial_dir, destination)
         else:
             return
@@ -5808,8 +5946,10 @@ def _move_out(
         # memory limit, an interrupt): what it made beneath the round's directory is removed and
         # the trial stays in the work root with its record.
         shutil.rmtree(destination, ignore_errors=True)
-        if not isinstance(exc, Exception):
-            raise  # an interrupt or an exit stops the round as it would at any other step
+        if not isinstance(exc, Exception) or isinstance(exc, BaselineError):
+            # An interrupt or an exit stops the round as it would at any other step; so does
+            # the round's own refusal (the manifest's line could not be written), by its name.
+            raise
         msg = "a visible trial could not be moved beneath the round's directory; it is left "
         msg += "in the store's work root with its record"
         raise BaselineError(msg, refused_because="move", error=_why_not_moved(exc)) from None

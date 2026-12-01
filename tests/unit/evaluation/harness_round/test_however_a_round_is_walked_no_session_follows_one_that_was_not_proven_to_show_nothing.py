@@ -523,3 +523,159 @@ def test_a_recorded_trial_whose_harness_trial_was_run_once_more_keeps_its_once_m
     assert isinstance(walk.step("start", plan=["clean"]), BaselineRecord)
     assert isinstance(walk.step("once_more", out="once"), BaselineRecord)
     assert len(walk.sessions) == 2
+
+
+# ------------------------------------------------------------------ a resume cut short, a place made again
+
+
+@pytest.mark.parametrize("kind", ["killed_after_planted", "killed_after"])
+@pytest.mark.parametrize("removed", ["trial", "session"])
+@pytest.mark.parametrize("cut", [("left_read", 1), ("killed", 0)])
+def test_a_resume_killed_once_it_said_the_stream_was_read_never_says_a_survey_it_did_not_take(
+    rig: Rig, kind: str, removed: str, cut: tuple[str, int]
+) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=[kind])
+    # The resume reads the stream, says so, and is killed before the session's own line.
+    assert walk.step("start", kill_kind=cut[0], after=cut[1]) == "killed"
+    assert _of_kind(walk, "left_read") and not _of_kind(walk, "killed")
+    walk.step("remove", what=removed)
+    again = walk.step("start", plan=["clean"])
+    # No survey can be taken around a place that is gone: no line says one was, and no
+    # session is run on it. A name the session left was found by the cut resume's own
+    # survey, and where its stop was written before the kill the entry stands under it.
+    halted = [x["because"] for x in _of_kind(walk, "stopped")][:1] == ["withheld_halt"]
+    assert _why(again) == ("entry_stopped" if halted else "trial_not_kept")
+    assert not _of_kind(walk, "killed") and len(walk.sessions) == 1
+
+
+def test_a_stream_gone_between_a_resume_s_two_looks_at_it_was_not_read(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=["killed_after"])
+    monkeypatch.setattr(runner, "_what_the_stream_shows", lambda *_a, **_k: runner.STREAM_GONE)
+    again = walk.step("start", plan=["clean"])
+    assert _why(again) == "trial_not_kept"
+    assert not _of_kind(walk, "left_read") and len(walk.sessions) == 1
+
+
+def test_a_count_a_survey_kept_is_never_made_clean_by_a_line_written_after_it(rig: Rig) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=["killed_after"])
+    assert walk.step("start", kill_kind="started") == "killed"
+    # A count above nothing, as an earlier start's survey kept it, before the session's line.
+    path = rig.root / "raw" / "ledger.jsonl"
+    lines = path.read_text().splitlines()
+    at = next(i for i, x in enumerate(lines) if '"kind":"killed"' in x)
+    found = '{"found":1,"index":0,"kind":"left_surveyed","session":1}'
+    path.write_text("\n".join([*lines[:at], found, *lines[at:]]) + "\n")
+    again = walk.step("start", plan=["clean"])
+    assert _why(again) == "rerun_refused" and len(walk.sessions) == 1
+
+
+@pytest.mark.parametrize("first", ["killed_after", "machine"])
+def test_a_work_root_set_aside_and_resumed_twice_stops_no_entry_and_runs_no_session(
+    rig: Rig, first: str
+) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=[first], kill_kind="machine" if first == "machine" else None, after=1)
+    walk.step("root_away", which=1)
+    for _ in range(3):
+        # The first resume makes an empty work root; the later ones find it and know it.
+        away = walk.step("start", plan=["clean"])
+        assert _why(away) == "held_out_root_away" and walk.held_out[1] in str(away)
+        assert "put back" in str(away)
+    assert len(walk.sessions) == 1 and not _of_kind(walk, "stopped")
+    assert [x["session"] for x in _of_kind(walk, "left_surveyed")] == []
+    walk.step("root_back")
+    assert isinstance(walk.step("start", plan=["clean"]), BaselineRecord)
+    assert [made.kind for made in walk.sessions] == [first, "clean"]
+
+
+def _kept_files(walk: Walk, number: int) -> list[str]:
+    from physgate.evaluation.tiers.store import withheld_root
+
+    made = walk.sessions[number - 1]
+    held = withheld_root(walk.store, "control") / "baseline" / made.round_id / made.name
+    kept = held if walk.place == "protected" else walk.rig.root / made.out / "work" / made.name
+    return sorted(str(x.relative_to(kept)) for x in kept.rglob("*") if x.is_file())
+
+
+def _a_place_made_again(walk: Walk, number: int) -> None:
+    """What a process a session left running makes by a full path once its trial was moved."""
+    stray = walk.sessions[number - 1].work / "session" / "config"
+    stray.mkdir(parents=True)
+    (stray / "left-by-a-survivor").write_text("x")
+
+
+@pytest.mark.parametrize("place", ["visible", "protected", "replaced"])
+@pytest.mark.parametrize(
+    "case", ["killed_and_cut_before_the_next_session", "scored_and_cut_before_its_record", "later"]
+)
+def test_a_place_made_again_after_its_trial_was_moved_is_refused_and_the_kept_trial_untouched(
+    rig: Rig, place: str, case: str
+) -> None:
+    walk = Walk(rig, place)
+    if case == "killed_and_cut_before_the_next_session":
+        walk.step("start", plan=["killed_after"])
+        assert walk.step("start", kill_kind="started") == "killed"
+    elif case == "scored_and_cut_before_its_record":
+        assert walk.step("start", plan=["clean"], kill_kind="recorded") == "killed"
+    else:
+        walk.step("start", plan=["machine", "killed_after"])
+        assert walk.step("start", kill_kind="started") == "killed"
+    before = _kept_files(walk, 1)
+    assert before
+    _a_place_made_again(walk, 1)
+    started = len(walk.sessions)
+    for _ in range(2):
+        again = walk.step("start", plan=["clean"])
+        assert _why(again) == "stray_place", again
+        # Said by its name and by what was found in it; nothing removed, nothing moved in.
+        assert walk.sessions[0].work.parent.name in str(again)
+        assert "place/session/config/left-by-a-survivor" in str(again)
+        assert _kept_files(walk, 1) == before
+        assert (walk.sessions[0].work / "session" / "config" / "left-by-a-survivor").exists()
+        assert len(walk.sessions) == started
+    # A person removes it, and the round goes on from where it stood.
+    import shutil
+
+    shutil.rmtree(walk.sessions[0].work.parent)
+    assert isinstance(walk.step("start", plan=["clean"]), BaselineRecord)
+    assert _kept_files(walk, 1) == before
+
+
+def test_an_error_s_owed_survey_whose_trial_is_gone_is_said_gone_for_good_at_every_resume(
+    rig: Rig,
+) -> None:
+    walk = Walk(rig)
+    first = walk.step("start", plan=["error_after_root_closed"])
+    assert _why(first) == "error" and first.context["survey"] == "not_taken"
+    walk.step("remove", what="trial")
+    for _ in range(2):
+        again = walk.step("start")
+        assert _why(again) == "entry_stopped"
+        assert "can no longer be" in str(again) and "never run once more" in str(again)
+    assert _why(walk.step("once_more", out="once")) == "left_survey_not_taken"
+    assert len(walk.sessions) == 1
+
+
+def test_a_check_made_again_that_the_store_refuses_says_so_where_the_door_refuses(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    walk = Walk(rig)
+    # The machine ends the first session, and the round is killed before the check after its
+    # move is kept; at the resume the store does not read clean.
+    assert walk.step("start", plan=["machine"], kill_kind="left_surveyed") == "killed"
+
+    def unclean(_trial: object, _held: object) -> None:
+        raise BaselineError("the store holds an entry", refused_because="withheld_file_unsure")
+
+    monkeypatch.setattr(runner, "_withheld_clean", unclean)
+    again = walk.step("start", plan=["clean"])
+    assert _why(again) in ("left_survey_not_taken", "withheld_file_unsure"), again
+    if _why(again) == "left_survey_not_taken":
+        assert again.context["check"] == "withheld_file_unsure"
+        assert "with every held-out root in place, and it refused" in str(again)
+    assert len(walk.sessions) == 1
