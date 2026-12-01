@@ -37,7 +37,7 @@ def main(run_dir: Path, ready: Path, go: Path | None, *, stubborn: bool = False)
         time.sleep(600)
         return 0
 
-    cli._drive_run = held  # type: ignore[assignment]  # noqa: SLF001 - the drive, stood in for
+    cli._drive_run = held  # noqa: SLF001 - the drive, stood in for
     args = argparse.Namespace(
         run_dir=run_dir,
         target=run_dir.parent / "target",
