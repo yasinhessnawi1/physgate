@@ -70,6 +70,7 @@ from physgate.evaluation.baseline.record import BaselineRecord
 from physgate.evaluation.baseline.runner import BaselineError, RoundWaits, RunSet, run_baseline
 from physgate.evaluation.observe.cost import load_price_sheet
 from physgate.evaluation.per_role.arms.raw import RawArmError, RawSetup
+from physgate.evaluation.per_role.exceptions import PerRoleError
 from physgate.evaluation.tiers import exposure
 from physgate.evaluation.tiers.store import WORKING, role_root, withheld_root, work_root
 from physgate.evaluation.tiers.task import Task
@@ -1051,13 +1052,24 @@ class Walk:
         clean entry is never stalled for good.
         """
         self.walked = self.steps
+        every = range(len(self.runs.trials))
         for made in self.sessions:
-            if made.kind not in OWED_A_VERDICT:
+            if made.bad:
+                # What showed held-out material, halted on the withheld-file check or put a
+                # file beneath a held-out root stops the version or the store for every
+                # pair, not its own alone.
+                self._excuse(every, f"a session of the run set was {made.kind}")
+            elif made.kind not in OWED_A_VERDICT:
                 self._excuse([made.pair], f"a session of the pair was {made.kind}")
-        if self.rig.made.version in exposure.exposed_versions(self.store, "control"):
+        try:
+            marked = self.rig.made.version in exposure.exposed_versions(self.store, "control")
+        except (OSError, ValueError, PerRoleError):
+            # The register or the version cannot be read as it was written: no start runs.
+            marked = True
+        if marked:
             # A version marked exposed runs no session of any pair again: every pair is
             # excused, the one whose session showed it and every other.
-            self._excuse(range(len(self.runs.trials)), "the version is marked exposed")
+            self._excuse(every, "the version is marked exposed, or its register is unread")
         self._excuse(
             self._stopped_in_a_once_more(),
             "an entry was stopped in a once more, and no entry runs a third time",
