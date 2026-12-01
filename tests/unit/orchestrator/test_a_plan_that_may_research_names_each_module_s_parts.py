@@ -55,9 +55,6 @@ from physgate.orchestrator.decompose import (
     retry_prompt,
 )
 from physgate.orchestrator.plan import (
-    MAX_MODULE_NAMED_PARTS,
-    MAX_NAMED_PARTS,
-    NAMED_PART_MAX_CHARS,
     named_part_problems,
     part_key,
 )
@@ -74,6 +71,11 @@ BRIEF = (
 DOMAIN = ("control", "firmware")
 INTEGRATED = ("control", "firmware", "integration")
 MODEL = "claude-opus-5-5"
+#: The bounds, written here and not read from the code: the longest name, the most names one
+#: module gives, and the most names a plan gives.
+NAME_MOST = 120
+MODULE_MOST = 12
+PLAN_MOST = 40
 
 
 def _module(name: str, role: str) -> dict[str, str]:
@@ -220,9 +222,9 @@ def test_the_schema_is_the_one_without_research_and_the_one_required_field(form:
     assert entry["required"] == ["module", "parts"]
     assert entry["additionalProperties"] is False
     names = entry["properties"]["parts"]
-    assert names["maxItems"] == MAX_MODULE_NAMED_PARTS
+    assert names["maxItems"] == MODULE_MOST
     assert names["items"]["type"] == "string"
-    assert names["items"]["maxLength"] == NAMED_PART_MAX_CHARS
+    assert names["items"]["maxLength"] == NAME_MOST
     assert names["items"]["minLength"] == 1
 
 
@@ -266,6 +268,7 @@ def test_the_prompt_a_run_sends_holds_the_sentence_before_its_library_section(
     after = prompt_a_run_sends(
         BRIEF, list(DOMAIN), library=library, token_ceiling=None, research=True
     )
+    assert NAMED_PARTS_SENTENCE in after and PLANNER_LIBRARY_BEGIN in after
     assert after.index(NAMED_PARTS_SENTENCE) < after.index(PLANNER_LIBRARY_BEGIN)
     assert after.replace(NAMED_PARTS_SENTENCE + "\n\n", "", 1) == before
 
@@ -382,19 +385,18 @@ def test_a_list_that_does_not_fit_the_plan_is_refused(
 
 
 def test_the_plan_names_no_more_than_its_bound_in_all() -> None:
-    full = [f"PART-{i:03d}" for i in range(MAX_MODULE_NAMED_PARTS)]
+    full = [f"PART-{i:03d}" for i in range(MODULE_MOST)]
     modules = [_module(f"m{i}", "control") for i in range(4)]
     answer = {"modules": modules, "interface_nodes": [NODE]}
-    at_most = [{"module": f"m{i}", "parts": full[: MAX_NAMED_PARTS // 4]} for i in range(4)]
-    over = [*at_most[:-1], {"module": "m3", "parts": full[: MAX_NAMED_PARTS // 4 + 1]}]
-    assert sum(len(e["parts"]) for e in at_most) == MAX_NAMED_PARTS
+    at_most = [{"module": f"m{i}", "parts": full[: PLAN_MOST // 4]} for i in range(4)]
+    over = [*at_most[:-1], {"module": "m3", "parts": full[: PLAN_MOST // 4 + 1]}]
+    assert sum(len(e["parts"]) for e in at_most) == PLAN_MOST
     model = plan_model(DOMAIN, research=True)
     fits = model.model_validate_json(json.dumps({**answer, "named_parts": at_most}))
     assert plan_problems(fits, DOMAIN, BRIEF) == []
     past = model.model_validate_json(json.dumps({**answer, "named_parts": over}))
     assert plan_problems(past, DOMAIN, BRIEF) == [
-        f"the plan names {MAX_NAMED_PARTS + 1} parts and standards; at most {MAX_NAMED_PARTS} "
-        "are allowed"
+        f"the plan names {PLAN_MOST + 1} parts and standards; at most {PLAN_MOST} are allowed"
     ]
 
 
@@ -402,7 +404,7 @@ def test_the_plan_names_no_more_than_its_bound_in_all() -> None:
     "name",
     [
         "",
-        "x" * (NAMED_PART_MAX_CHARS + 1),
+        "x" * (NAME_MOST + 1),
         " DRV8833",
         "DRV8833 ",
         "DRV\n8833",
@@ -455,7 +457,7 @@ def test_a_name_that_is_no_name_is_refused_by_the_form(name: str) -> None:
         "ESP32-S3-WROOM-1",
         "Raspberry Pi Pico W",
         "10 kΩ NTC thermistor",
-        "x" * NAMED_PART_MAX_CHARS,
+        "x" * NAME_MOST,
         "2N2222",
     ],
 )
@@ -464,7 +466,7 @@ def test_a_name_a_part_or_a_standard_is_known_by_is_taken(name: str) -> None:
 
 
 def test_one_module_gives_no_more_names_than_its_bound() -> None:
-    names = [f"PART-{i}" for i in range(MAX_MODULE_NAMED_PARTS + 1)]
+    names = [f"PART-{i}" for i in range(MODULE_MOST + 1)]
     with pytest.raises(ValidationError) as caught:
         _entry({"module": "drive", "parts": names})
     assert [e["type"] for e in caught.value.errors()] == ["too_long"]
