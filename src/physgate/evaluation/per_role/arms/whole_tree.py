@@ -196,8 +196,11 @@ def leads_still(leader: int, started: str, session_id: str) -> bool:
     (:func:`.orchestrator.processes.is_session`). A start near the recorded one, or the id
     alone, proves nothing here: any process may carry an id, and a clock set since moves a
     start; such a session is left running for the round to refuse on. A table or arguments that
-    cannot be read prove nothing.
+    cannot be read prove nothing, and neither does an empty id (an empty argument after a flag
+    is no session's).
     """
+    if not session_id:
+        return False
     try:
         if started_at(leader) != started:
             return False

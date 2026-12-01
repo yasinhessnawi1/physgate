@@ -300,6 +300,27 @@ def test_a_leader_with_the_recorded_start_but_not_the_session_s_id_is_never_sign
         leader.wait()
 
 
+def test_an_empty_id_after_its_flag_proves_no_session(tmp_path: Path) -> None:
+    # A trailing empty argument (which ps does not show) after the flag, and an empty id kept.
+    leader = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(300)", "--session-id", ""],
+        start_new_session=True,
+    )
+    try:
+        started = None
+        deadline = time.monotonic() + 20
+        while started is None and time.monotonic() < deadline:
+            started = started_at(leader.pid)
+        assert started is not None
+        assert not whole_tree.leads_still(leader.pid, started, "")
+        assert whole_tree.end_left_tree(leader.pid, started, 0.2, "") == []
+        time.sleep(0.3)
+        assert leader.poll() is None, "a leader was signalled on an empty id"
+    finally:
+        _kill([leader.pid])
+        leader.wait()
+
+
 def test_the_marker_is_read_from_the_environment_alone_never_from_the_arguments(
     tmp_path: Path,
 ) -> None:
