@@ -827,9 +827,9 @@ RELATIONS: Mapping[str, Relation] = MappingProxyType(
                 name="rate_monotonic_bound",
                 statement=(
                     "where a firmware node declares its periodic task count n beside its "
-                    "processor utilisation U, U is at most 1, and the task set is shown "
-                    "schedulable only where (1 + U/n)**n is at most 2; between that bound and 1 "
-                    "it is recorded as unchecked"
+                    "processor utilisation U, U is at most 1, and the declared numbers are "
+                    "within the rate-monotonic bound only where (1 + U/n)**n is at most 2; "
+                    "between that bound and 1 it is recorded as unchecked"
                 ),
                 judged_by=9,
                 source=(

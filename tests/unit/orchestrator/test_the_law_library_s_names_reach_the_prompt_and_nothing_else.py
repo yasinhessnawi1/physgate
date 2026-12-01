@@ -94,7 +94,7 @@ TIMING: dict[str, set[str]] = {
 #: timing-budget check's five relations (01.12.2026): five statements more. Before them, since
 #: check 4 gained the peak headroom (07.11.2026): 4d5dacfd6a12.... Before that: 1bdb67adb3a5....
 BOUNDS_SENTENCE_SHA256 = "734a3fa97a18af153fa3c00b5d5ebfff79834308e21d9ac41bb99b597932ab20"
-RELATIONS_SENTENCE_SHA256 = "e8382b1ef898f5cf2bd2d0c142a4932b0ccd3bc2b54b259516a414eb9cd0ced7"
+RELATIONS_SENTENCE_SHA256 = "c2f60648453b74a7f72011ccfa021ce2779fac69f72cfd926ef6e0a5fe3c2c9d"
 
 
 def _groups(sentence: str) -> dict[str, set[str]]:
