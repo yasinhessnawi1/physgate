@@ -237,7 +237,21 @@ def test_a_judgement_that_fails_inside_is_a_refusal_and_never_an_error(
 
 def test_no_odd_input_makes_a_judgement_raise() -> None:
     held = policy()
-    pieces = ("https://", "http:/", "%", "%2", "%25", "@", ":", "[", "]", "..", "/", "?", "#")
+    pieces: tuple[str, ...] = (
+        "https://",
+        "http:/",
+        "%",
+        "%2",
+        "%25",
+        "@",
+        ":",
+        "[",
+        "]",
+        "..",
+        "/",
+        "?",
+        "#",
+    )
     pieces += ("\\", "xn--", "\ud800", "​", "0x", "1", ".", "github.com", "yasinhessnawi1")
     odd = [a + b + c for a in pieces for b in pieces for c in pieces]
 

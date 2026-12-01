@@ -57,6 +57,10 @@ MAX_WRAP_DEPTH = 3
 MAX_CARRIED = 16
 #: How many words of a search query may name an address before the query is refused unread.
 MAX_QUERY_WORDS = 64
+#: The shortest host refused whole (counted without its dots) that a query is also refused for
+#: writing out as words. A shorter one reads as everyday words ("is gd", "s id"); written with
+#: its dot it is still read as an address and refused.
+MIN_WRITTEN_HOST = 7
 #: The shortest search term a list may hold: a shorter one would refuse nearly every text.
 MIN_TERM_LENGTH = 3
 
@@ -900,7 +904,11 @@ class BlockPolicy:
         written = [
             (_words(host), Verdict(Rule.ENDPOINT_HOST, host, "run")) for host in self._endpoints
         ]
-        written += [(_words(row.host), Verdict(Rule.HOST, row.text, row.source)) for row in hosts]
+        written += [
+            (_words(row.host), Verdict(Rule.HOST, row.text, row.source))
+            for row in hosts
+            if len(row.host.replace(".", "")) >= MIN_WRITTEN_HOST
+        ]
         written += [
             (_words(row.host + row.value), Verdict(Rule.PREFIX, row.text, row.source))
             for row in prefixes

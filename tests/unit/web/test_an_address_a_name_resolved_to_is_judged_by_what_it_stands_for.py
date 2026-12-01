@@ -36,6 +36,7 @@ REFUSED: tuple[tuple[str, AddressClass], ...] = (
     ("168.63.129.16", AddressClass.METADATA),
     ("fd00:ec2::254", AddressClass.METADATA),
     ("fe80::a9fe:a9fe", AddressClass.METADATA),
+    ("fe80::a9fe:a9fe%eth0", AddressClass.METADATA),
     ("::ffff:169.254.169.254", AddressClass.METADATA),
     ("0.0.0.0", AddressClass.UNSPECIFIED),
     ("0.1.2.3", AddressClass.UNSPECIFIED),

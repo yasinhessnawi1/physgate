@@ -96,7 +96,8 @@ def test_words_that_only_resemble_a_term_are_let_through(text: str) -> None:
             "raw.githubusercontent.com/yasinhessnawi1",
         ),
         ("arxiv org abs 2410 19811", Rule.PREFIX, "arxiv.org/abs/2410.19811"),
-        ("bit ly link to the scorer", Rule.HOST, "bit.ly"),
+        ("tinyurl com link to the scorer", Rule.HOST, "tinyurl.com"),
+        ("is.gd/abc", Rule.HOST, "is.gd"),
         ("api anthropic com models", Rule.ENDPOINT_HOST, "api.anthropic.com"),
         ("github com someone physgate fork", Rule.NAME, "github.com physgate"),
         # invisible characters and other widths between the letters
@@ -144,6 +145,10 @@ def test_a_query_that_names_a_blocked_address_is_refused_by_its_entry(
         "version 2.0.1 of the standard, e.g. ISO 286-1",
         "user@example.com contact",
         "robot control",
+        # a short host's letters as everyday words are no address
+        "what is GD&T position tolerance",
+        "the sensor's ID register",
+        "bit ly",
         "it is good to weight control effort",
         "github actions for a pid library",
         "the com port of a yasinhessnawi1-free github",
