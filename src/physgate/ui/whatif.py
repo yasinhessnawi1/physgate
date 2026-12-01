@@ -81,11 +81,8 @@ RECORD_NAME = f"{ANSWER_NAME}.record.json"
 #: What the form answers when no export lies beside the run.
 NO_EXPORT = (
     "No whole-design export lies beside this run, so there is no model of its design to step. "
-    "Nothing makes one by itself, and no command of the app does: a person makes it after the "
-    "run has finished, by calling the whole-design exporter (export_whole_run, in "
-    "physgate.evaluation.whole.export) with the run's directory and its repository, and "
-    "places its answer and the record beside it in a folder named after the run with "
-    f"{EXPORT_SUFFIX} added."
+    "Nothing makes one by itself: a person makes it at the terminal after the run has finished, "
+    "as the what-if package's README says under \"Making a run's whole-design export\"."
 )
 #: What the form says of the plant, of what is stepped, and of the numbers' figures.
 PLANT = (

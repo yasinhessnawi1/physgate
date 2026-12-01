@@ -131,6 +131,7 @@ def _os_process_uses(path: Path) -> list[str]:
 
 def test_the_package_s_files_are_the_ones_listed() -> None:
     assert sorted(p.name for p in ROOT.rglob("*") if p.is_file() and p.suffix != ".pyc") == [
+        "README.md",
         "__init__.py",
         "__main__.py",
         "cli.py",
