@@ -99,7 +99,7 @@ export const DESIGN_FILES_COPY = {
   partsNone: "The module holds no parts list for this schematic.",
   noPartNumber: "The parts list records no part number.",
   partNumberIn: (column: string) => `Part numbers are recorded in the column ${column}.`,
-  bomTitle: "No purchasing verdict:",
+  bomTitle: "No purchasing verdict on a line of this list:",
   bomJoinedTitle: "Purchasing verdicts, example prices:",
   bomVerdict: "Verdict (example prices)",
   bomImportVat: "Import VAT",
@@ -108,6 +108,12 @@ export const DESIGN_FILES_COPY = {
   bomLine: "Line of the plan",
   bomPartNumber: "Part number",
   bomNotChosen: "part number not chosen",
+  bomNotCompared:
+    "not compared: the sheet's entry states no part number, so the verdict is of the sheet's " +
+    "figures for the line's node",
+  bomMoreLines: (shown: number, total: number) =>
+    `The first ${String(shown)} of ${String(total)} lines of the check joined to no line of ` +
+    "this list are listed.",
   bomFailed: "What failed",
   bomNothingFailed: "nothing",
   bomUnmatchedTitle:

@@ -299,6 +299,8 @@ BomRule = Literal["availability", "lead_time", "minimum_order"]
 #: One line of text, as the check words what it found: no line end, so it starts no line of an
 #: item, and bounded.
 _OneLine = Annotated[str, StringConstraints(pattern=r"^[^\r\n]{1,400}$")]
+#: How a failing line's part number stood against the sheet's entry, in the check's words.
+BomCompared = Literal["same", "sheet names none", "not chosen"]
 
 
 class FailedRule(BaseModel):
@@ -331,6 +333,21 @@ class BomLineBound(BaseModel):
     sheet_sha256: _Sha256Hex
     #: The role a failing line goes back to (ARCH-120).
     role: Literal["electrical"]
+    #: How the plan's part number stood against the sheet's entry when the line was judged, in
+    #: the check's words: ``same``, the sheet states the plan's own number; ``sheet names
+    #: none``, the sheet's entry states no number, so nothing was compared and the figures
+    #: judged are the sheet's for the node; ``not chosen``, the plan chose none; ``None``, a
+    #: run whose plan gives neither a count nor a number. A failing line has no other standing:
+    #: a number the sheet does not hold is never judged.
+    compared_with_sheet: BomCompared | None
+
+    @model_validator(mode="after")
+    def _the_comparison_is_of_the_number_bound(self) -> BomLineBound:
+        numbered = self.compared_with_sheet in ("same", "sheet names none")
+        if numbered != (self.part_number is not None):
+            msg = "a line's comparison with the sheet is of a part number exactly where it has one"
+            raise ValueError(msg)
+        return self
 
 
 class QueueItem(_Record):
@@ -1711,6 +1728,23 @@ def bom_line_consequence() -> ItemConsequence:
     )
 
 
+def bom_part_said(bound: BomLineBound) -> str:
+    """The part a failing line's item is about, and what of it the sheet's figures were judged for.
+
+    Where the sheet's entry states no part number, the plan's number was compared with nothing:
+    the figures that failed are the sheet's for the line's node, and the words say so, never
+    that the plan's part failed.
+    """
+    if bound.part_number is None:
+        return "no part number chosen: the sheet's figures for the node were judged"
+    if bound.compared_with_sheet == "sheet names none":
+        return (
+            f"part number {bound.part_number} not compared: the sheet's entry states no part "
+            f"number, so what was judged is the sheet's figures for the node {bound.node}"
+        )
+    return f"part number {bound.part_number}, the one the sheet's entry states"
+
+
 def bom_line_item(*, item_id: str, run_id: str, bound: BomLineBound, ts: str) -> QueueItem:
     """The item a line of the bill of materials that failed its check waits on (ARCH-120).
 
@@ -1720,7 +1754,7 @@ def bom_line_item(*, item_id: str, run_id: str, bound: BomLineBound, ts: str) ->
     says no one subtask, which a run opened again reads as nothing of its own to rebuild or
     merge. Nothing here orders a part, and no decision on it does (ARCH-121).
     """
-    number = "no part number chosen" if bound.part_number is None else bound.part_number
+    number = bom_part_said(bound)
     count = "" if bound.quantity is None else f", {bound.quantity.value} needed"
     failed = "; ".join(f"{one.rule.replace('_', ' ')}: {one.message}" for one in bound.failed)
     return QueueItem(
@@ -1737,7 +1771,7 @@ def bom_line_item(*, item_id: str, run_id: str, bound: BomLineBound, ts: str) ->
             "Neither changes anything in this run, and neither orders a part."
         ),
         artefact_diff=(
-            f"Line {bound.node}, part number {number}{count}, checked against the price sheet "
+            f"Line {bound.node}, {number}{count}, checked against the price sheet "
             f"with sha256 {bound.sheet_sha256}. Failed: {failed}."
         ),
         triggering_finding=(
@@ -3398,13 +3432,22 @@ def bom_line_returns(run_dir: Path) -> tuple[BomLineReturn, ...]:
     return tuple(found)
 
 
+#: What names a run's failing lines: the lines themselves, or a reading of them from the run's
+#: log as it is read under the run directory's lock.
+BomLines = Sequence[BomLineBound] | Callable[[Sequence[Event]], Sequence[BomLineBound]]
+
+
 def raise_bom_lines(
     run_dir: Path,
-    bounds: Sequence[BomLineBound],
+    bounds: BomLines,
     *,
     clock: Callable[[], datetime] = utc_now,
 ) -> tuple[QueueItem, ...]:
     """List one item for each failing line ``bounds`` names, in the queue of a run that is over.
+
+    ``bounds`` is the lines, or a function that gives them from the run's log: called with the
+    log as it is read here, under the run directory's lock, from which the run's id and whether
+    it is over are also read. So no item binds a line read from another log than its run's.
 
     For a command, after the run; the run's loop never calls it. Each item goes into the run's
     own items file through the queue's one writer, named in the run's write account before it
@@ -3428,17 +3471,20 @@ def raise_bom_lines(
     # Held to the end, as a drawing's raise holds it: a command that started driving the run
     # meanwhile would find lines in its queue and its account that it did not write.
     with _undriven(run_dir, "no failing line's item is listed in its queue"):
-        return _raise_bom_lines(run_dir, tuple(bounds), clock)
+        return _raise_bom_lines(run_dir, bounds, clock)
 
 
 def _raise_bom_lines(
-    run_dir: Path, bounds: tuple[BomLineBound, ...], clock: Callable[[], datetime]
+    run_dir: Path, bounds: BomLines, clock: Callable[[], datetime]
 ) -> tuple[QueueItem, ...]:
     """:func:`raise_bom_lines`, inside the run directory's lock."""
     events = events_of_run(run_dir)
     if not events:
         msg = "a failing line's item is listed in a run's queue, and this is no run"
         raise QueueError(msg, run_dir=str(run_dir))
+    # The lines are read from this log, before whether the run is over is asked of it: a log
+    # that does not give its lines says why first, as the check says it.
+    lines = tuple(bounds(events) if callable(bounds) else bounds)
     view = read_queue(run_dir)
     going = why_not_over(events, view)
     if going is not None:
@@ -3449,7 +3495,7 @@ def _raise_bom_lines(
     # Each line once, in the order given: the same line named twice is one item.
     wanted = [
         bom_line_item(item_id=bom_line_item_id(run_id, bound), run_id=run_id, bound=bound, ts=stamp)
-        for bound in dict.fromkeys(bounds)
+        for bound in dict.fromkeys(lines)
     ]
     already = {item.item_id: item for item in view.items}
     for item in wanted:

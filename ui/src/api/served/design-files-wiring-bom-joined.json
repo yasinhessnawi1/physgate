@@ -100,6 +100,7 @@
           "rows": [
             {
               "line": {
+                "compared_with_sheet": "same",
                 "customs": "flagged",
                 "failed": ["6 week to Norway is above the four-week limit"],
                 "import_vat": "flagged",
@@ -121,7 +122,8 @@
             }
           ],
           "state": "joined",
-          "unmatched": []
+          "unmatched": [],
+          "unmatched_total": 0
         },
         "columns": ["Reference", "Value", "MPN", "Quantity"],
         "file": "exports/sensor_wiring.csv",

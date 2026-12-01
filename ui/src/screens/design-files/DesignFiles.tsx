@@ -593,8 +593,14 @@ function BomCells({ bom, index }: { readonly bom: BillOfMaterials; readonly inde
     );
   return (
     <>
-      <td className="pg-design-cell" data-bom-row={answer.state} data-bom-verdict={line.verdict}>
+      <td
+        className="pg-design-cell"
+        data-bom-row={answer.state}
+        data-bom-verdict={line.verdict}
+        data-bom-compared={line.comparedWithSheet ?? undefined}
+      >
         {bomVerdict(line.verdict)}
+        <NotCompared line={line} />
       </td>
       <td className="pg-design-cell" data-bom-import-vat={line.importVat}>
         {bomFlag(line.importVat)}
@@ -606,11 +612,29 @@ function BomCells({ bom, index }: { readonly bom: BillOfMaterials; readonly inde
   );
 }
 
+/**
+ * Where the sheet's entry states no part number, the plan's number was compared with nothing: the
+ * verdict is of the sheet's figures for the line's node, and the line says so.
+ */
+function NotCompared({ line }: { readonly line: BomLine }) {
+  if (line.comparedWithSheet !== "sheet names none") return null;
+  return <span className="pg-panel-note"> ({COPY.bomNotCompared})</span>;
+}
+
 /** Every line of the check no line of the list is joined to: never out of sight. */
-function BomUnmatched({ lines }: { readonly lines: readonly BomLine[] }) {
+function BomUnmatched({
+  lines,
+  total,
+}: {
+  readonly lines: readonly BomLine[];
+  readonly total: number;
+}) {
   if (lines.length === 0) return null;
   return (
     <div className="pg-design-scroll">
+      {total > lines.length && (
+        <p className="pg-panel-note">{COPY.bomMoreLines(lines.length, total)}</p>
+      )}
       <table className="pg-design-table" aria-label={COPY.bomUnmatchedTitle}>
         <caption className="pg-panel-note">{COPY.bomUnmatchedTitle}</caption>
         <thead>
@@ -630,7 +654,10 @@ function BomUnmatched({ lines }: { readonly lines: readonly BomLine[] }) {
               <th scope="row">
                 <span className="pg-design-number">{line.node}</span> {line.label}
               </th>
-              <td className="pg-design-cell">{line.partNumber ?? COPY.bomNotChosen}</td>
+              <td className="pg-design-cell">
+                {line.partNumber ?? COPY.bomNotChosen}
+                <NotCompared line={line} />
+              </td>
               <td className="pg-design-cell" data-bom-verdict={line.verdict}>
                 {bomVerdict(line.verdict)}
               </td>
@@ -730,7 +757,7 @@ function PartsListPanel({
           <span className="pg-label">{COPY.bomTitle}</span> {bom.reason}.
         </p>
       )}
-      <BomUnmatched lines={bom.unmatched} />
+      <BomUnmatched lines={bom.unmatched} total={bom.unmatchedTotal} />
       <FileLine row={row} />
     </Panel>
   );

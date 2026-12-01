@@ -28,14 +28,16 @@ import argparse
 import hashlib
 import json
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from physgate.build.bom.check import LineResult, check_log
+from physgate.build.bom.check import LineResult, PartNumberStanding, check_log
 from physgate.build.bom.sheet import EXAMPLE_SHEET, SheetError, sheet_bytes, sheet_of
-from physgate.orchestrator.events import parse_events
+from physgate.orchestrator.events import Event
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.plan import PieceCount
 from physgate.orchestrator.queue import (
+    BomCompared,
     BomLineBound,
     BomLineReturn,
     FailedRule,
@@ -61,13 +63,29 @@ class BomReturnError(OrchestratorError):
     """The run or the sheet cannot be read as this command needs it."""
 
 
+#: How a failing line's part number can stand against the sheet, as the check says it and as
+#: its item binds it.
+_BOUND_STANDING: Mapping[PartNumberStanding | None, BomCompared | None] = {
+    None: None,
+    "same": "same",
+    "sheet names none": "sheet names none",
+    "not chosen": "not chosen",
+}
+
+
 def bound_of(result: LineResult, sheet_sha256: str) -> BomLineBound:
     """What the item of the failing line ``result`` binds, for the sheet with ``sheet_sha256``.
 
-    The count is the plan's own, and left out where the quantity came from anywhere else.
+    The count is the plan's own, and left out where the quantity came from anywhere else. How
+    the plan's part number stood against the sheet's entry is bound with it, so an item never
+    reads as about the plan's part where the sheet's figures were the node's.
     """
     line = result.line
     counted = result.quantity is not None and result.quantity_by == "plan"
+    if result.part_number not in _BOUND_STANDING:
+        # A number the sheet does not hold is never judged, so no such line fails.
+        msg = "a failing line's part number stands as no failing line's can"
+        raise BomReturnError(msg, node=line.node, compared=str(result.part_number))
     return BomLineBound(
         node=line.node,
         part_number=line.part_number,
@@ -83,29 +101,8 @@ def bound_of(result: LineResult, sheet_sha256: str) -> BomLineBound:
         ),
         sheet_sha256=sheet_sha256,
         role="electrical",
+        compared_with_sheet=_BOUND_STANDING[result.part_number],
     )
-
-
-def checked(run_dir: Path, sheet_path: Path) -> tuple[tuple[LineResult, ...], str]:
-    """Every line's verdict for the run at ``run_dir`` against the sheet, and the sheet's sha256.
-
-    Raises:
-        BomReturnError: the run has no log, or its log cannot be read.
-        SheetError: the sheet cannot be read as one.
-        OrchestratorError: the log does not replay, or the run asks and is not released.
-    """
-    events = run_dir / EVENTS
-    if not events.is_file():
-        msg = "no run-event log in the run directory"
-        raise BomReturnError(msg, run_dir=str(run_dir))
-    raw = sheet_bytes(sheet_path)
-    sheet = sheet_of(raw)
-    try:
-        log = parse_events(events.read_bytes(), log=str(events))
-    except OSError as exc:
-        msg = f"the run-event log cannot be read: {exc.strerror}"
-        raise BomReturnError(msg, run_dir=str(run_dir)) from None
-    return check_log(log, sheet), hashlib.sha256(raw).hexdigest()
 
 
 def list_failing(
@@ -114,15 +111,31 @@ def list_failing(
     """List one item for each line of the run that fails against the sheet.
 
     Returns the items (already listed ones as they are), every line's result, and the sheet's
-    sha256. A run with no failing line lists nothing and writes nothing.
+    sha256. A run with no failing line lists nothing and writes nothing. The verdicts are the
+    check's over the run's log as the queue reads it under the run directory's lock, the same
+    read the run's id and whether it is over come from.
 
     Raises:
-        BomReturnError, SheetError, OrchestratorError: as :func:`checked`.
+        BomReturnError: the run has no log.
+        SheetError: the sheet cannot be read as one.
+        OrchestratorError: the log does not replay, or the run asks and is not released.
         QueueError: the run is not over, or an item cannot be listed in it.
     """
-    results, sha = checked(run_dir, sheet_path)
-    failing = [bound_of(one, sha) for one in results if one.verdict == "fails"]
-    return raise_bom_lines(run_dir, failing), results, sha
+    if not (run_dir / EVENTS).is_file():
+        msg = "no run-event log in the run directory"
+        raise BomReturnError(msg, run_dir=str(run_dir))
+    raw = sheet_bytes(sheet_path)
+    sheet = sheet_of(raw)
+    sha = hashlib.sha256(raw).hexdigest()
+    seen: list[tuple[LineResult, ...]] = []
+
+    def failing(log: Sequence[Event]) -> list[BomLineBound]:
+        results = check_log(log, sheet)
+        seen.append(results)
+        return [bound_of(one, sha) for one in results if one.verdict == "fails"]
+
+    items = raise_bom_lines(run_dir, failing)
+    return items, seen[-1], sha
 
 
 def _item_said(item: QueueItem) -> dict[str, object]:
@@ -176,7 +189,8 @@ def main(argv: list[str] | None = None) -> int:
                 "addressed_to": "electrical",
                 "ordered": NOTHING_ORDERED,
             }
-            if args.sheet == EXAMPLE_SHEET:
+            # However the path is spelled: the label says what the sheet is, not how it was named.
+            if args.sheet.resolve() == EXAMPLE_SHEET:
                 said["prices"] = EXAMPLE_PRICES
         else:
             found = bom_line_returns(run_dir)

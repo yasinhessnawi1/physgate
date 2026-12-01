@@ -432,8 +432,8 @@
   {
     "name": "a_price_or_lead_time_of_zero_taken",
     "file": "src/physgate/build/bom/sheet.py",
-    "old": "Positive = Annotated[float | int, Field(gt=0)]",
-    "new": "Positive = Annotated[float | int, Field(ge=0)]",
+    "old": "Positive = Annotated[float | int, Field(gt=0, le=MAX_FIGURE)]",
+    "new": "Positive = Annotated[float | int, Field(ge=0, le=MAX_FIGURE)]",
     "tests": [
       "tests/unit/bom/test_the_price_sheet_refuses_a_bare_number_and_says_it_is_an_example.py",
       "tests/unit/bom/bom_helpers.py"

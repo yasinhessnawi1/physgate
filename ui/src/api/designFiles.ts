@@ -293,6 +293,13 @@ export interface BomLine {
   readonly customs: string;
   /** What each failing rule found, in the check's words. */
   readonly failed: readonly string[];
+  /**
+   * How the plan's part number stood against the sheet's entry, in the check's words: ``same``,
+   * ``sheet names none`` (nothing compared: the verdict is of the sheet's figures for the node),
+   * ``not chosen``, ``another part`` or ``not in sheet``; ``null`` for a run whose plan gives
+   * neither a count nor a part number. Another word is shown as written.
+   */
+  readonly comparedWithSheet: string | null;
 }
 
 /** What one line of a parts list is joined to: a line of the check, or why none. */
@@ -316,8 +323,10 @@ export interface BillOfMaterials {
   readonly linesTotal: number;
   /** One for each line of the list shown, in its order; none where nothing is joined. */
   readonly rows: readonly BomRow[];
-  /** Every line of the check no line of the list is joined to. */
+  /** The lines of the check no line of the list is joined to: the first of them, past a bound. */
   readonly unmatched: readonly BomLine[];
+  /** How many lines of the check no line of the list is joined to, listed or not. */
+  readonly unmatchedTotal: number;
 }
 
 export interface PartsList extends ExportState {
@@ -548,6 +557,10 @@ function bomLine(raw: unknown): BomLine {
     failed: list(found.failed, "what a bill-of-materials line failed").map((one) =>
       text(one, "what a bill-of-materials line failed"),
     ),
+    comparedWithSheet: optionalText(
+      found.compared_with_sheet,
+      "how a bill-of-materials line's part number stood against the sheet",
+    ),
   };
 }
 
@@ -571,6 +584,13 @@ function billOfMaterials(raw: unknown, lines: number): BillOfMaterials {
   // Joined, there is one answer for each line shown, so no verdict can sit on another line.
   if (state === "joined" ? rows.length !== lines : rows.length !== 0)
     throw new ShapeError("the bill-of-materials answers, one for each line");
+  const unmatched = list(bom.unmatched, "the bill-of-materials lines joined to no line").map(
+    (line) => bomLine(line),
+  );
+  const unmatchedTotal = count(bom.unmatched_total, "how many lines are joined to no line");
+  // The lines listed are some of those counted, never more.
+  if (unmatchedTotal < unmatched.length)
+    throw new ShapeError("the bill-of-materials lines joined to no line, as counted");
   return {
     state,
     reason: nonEmpty(bom.reason, "why no bill-of-materials verdict is shown"),
@@ -579,9 +599,8 @@ function billOfMaterials(raw: unknown, lines: number): BillOfMaterials {
     key: nonEmpty(bom.key, "how a parts list line is joined to the bill of materials"),
     linesTotal: count(bom.lines_total, "how many lines the bill-of-materials check has"),
     rows,
-    unmatched: list(bom.unmatched, "the bill-of-materials lines joined to no line").map((line) =>
-      bomLine(line),
-    ),
+    unmatched,
+    unmatchedTotal,
   };
 }
 

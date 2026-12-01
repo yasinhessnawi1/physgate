@@ -275,8 +275,8 @@
  {
   "name": "a_line_named_twice_listed_twice",
   "file": "src/physgate/orchestrator/queue.py",
-  "old": "        for bound in dict.fromkeys(bounds)\n",
-  "new": "        for bound in bounds\n",
+  "old": "        for bound in dict.fromkeys(lines)\n",
+  "new": "        for bound in lines\n",
   "tests": [
    "tests/unit/orchestrator/test_a_failing_line_s_item_is_listed_after_its_run_s_end_and_the_run_opened_again_is_as_it_was.py",
    "tests/unit/orchestrator/loop_fakes.py",
@@ -529,6 +529,156 @@
   "file": "src/physgate/orchestrator/bom_return.py",
   "old": "            if one.outcome == \"fails\"\n",
   "new": "            if one.outcome != \"not judged\"\n",
+  "tests": [
+   "tests/unit/orchestrator/test_the_return_command_lists_one_item_for_each_failing_line_of_a_run_that_is_over_and_orders_nothing.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/parts_rig.py",
+   "tests/unit/orchestrator/plan_hold_rig.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "an_item_of_this_id_binding_another_line_read_as_this_one",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "        if there is not None and there.bom_line != item.bom_line:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/orchestrator/test_a_failing_line_s_item_is_listed_after_its_run_s_end_and_the_run_opened_again_is_as_it_was.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "the_example_sheet_left_unlabelled",
+  "file": "src/physgate/orchestrator/bom_return.py",
+  "old": "            if args.sheet.resolve() == EXAMPLE_SHEET:\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/orchestrator/test_the_return_command_lists_one_item_for_each_failing_line_of_a_run_that_is_over_and_orders_nothing.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/parts_rig.py",
+   "tests/unit/orchestrator/plan_hold_rig.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "the_example_sheet_known_only_by_one_spelling",
+  "file": "src/physgate/orchestrator/bom_return.py",
+  "old": "            if args.sheet.resolve() == EXAMPLE_SHEET:\n",
+  "new": "            if args.sheet == EXAMPLE_SHEET:\n",
+  "tests": [
+   "tests/unit/orchestrator/test_the_return_command_lists_one_item_for_each_failing_line_of_a_run_that_is_over_and_orders_nothing.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/parts_rig.py",
+   "tests/unit/orchestrator/plan_hold_rig.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "a_line_judged_for_its_node_said_to_be_the_plan_s_part",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "    if bound.compared_with_sheet == \"sheet names none\":\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/orchestrator/test_the_return_command_lists_one_item_for_each_failing_line_of_a_run_that_is_over_and_orders_nothing.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/parts_rig.py",
+   "tests/unit/orchestrator/plan_hold_rig.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "the_comparison_left_out_of_what_an_item_binds",
+  "file": "src/physgate/orchestrator/bom_return.py",
+  "old": "        compared_with_sheet=_BOUND_STANDING[result.part_number],\n",
+  "new": "        compared_with_sheet=None if line.part_number is None else \"same\",\n",
+  "tests": [
+   "tests/unit/orchestrator/test_the_return_command_lists_one_item_for_each_failing_line_of_a_run_that_is_over_and_orders_nothing.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/parts_rig.py",
+   "tests/unit/orchestrator/plan_hold_rig.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "a_comparison_bound_that_is_not_of_the_number_bound",
+  "file": "src/physgate/orchestrator/queue.py",
+  "old": "        if numbered != (self.part_number is not None):\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/orchestrator/test_a_failing_line_s_item_binds_the_line_and_the_sheet_s_digest_and_every_older_line_reads_as_it_did.py"
+  ],
+  "data": [
+   "tests/unit/drawings/plate_drawing/plate.drawing.json",
+   "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+   "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json"
+  ]
+ },
+ {
+  "name": "a_sheet_s_count_of_any_size_read",
+  "file": "src/physgate/build/bom/sheet.py",
+  "old": "    value: Annotated[int, Field(ge=1, le=MAX_FIGURE)]\n",
+  "new": "    value: Annotated[int, Field(ge=1)]\n",
+  "tests": [
+   "tests/unit/orchestrator/test_the_return_command_lists_one_item_for_each_failing_line_of_a_run_that_is_over_and_orders_nothing.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/parts_rig.py",
+   "tests/unit/orchestrator/plan_hold_rig.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "a_sheet_s_lead_time_of_any_size_read",
+  "file": "src/physgate/build/bom/sheet.py",
+  "old": "Positive = Annotated[float | int, Field(gt=0, le=MAX_FIGURE)]\n",
+  "new": "Positive = Annotated[float | int, Field(gt=0)]\n",
+  "tests": [
+   "tests/unit/orchestrator/test_the_return_command_lists_one_item_for_each_failing_line_of_a_run_that_is_over_and_orders_nothing.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/parts_rig.py",
+   "tests/unit/orchestrator/plan_hold_rig.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl"
+  ]
+ },
+ {
+  "name": "the_verdicts_read_from_the_log_before_the_lock",
+  "file": "src/physgate/orchestrator/bom_return.py",
+  "old": "    items = raise_bom_lines(run_dir, failing)\n",
+  "new": "    items = raise_bom_lines(run_dir, failing(__import__('physgate.orchestrator.events').orchestrator.events.parse_events((run_dir / EVENTS).read_bytes(), log='')))\n",
   "tests": [
    "tests/unit/orchestrator/test_the_return_command_lists_one_item_for_each_failing_line_of_a_run_that_is_over_and_orders_nothing.py",
    "tests/unit/orchestrator/journal_helper.py",

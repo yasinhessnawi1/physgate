@@ -114,6 +114,7 @@
           "state": "joined",
           "unmatched": [
             {
+              "compared_with_sheet": "not chosen",
               "customs": "flagged",
               "failed": ["6 week to Norway is above the four-week limit"],
               "import_vat": "flagged",
@@ -123,7 +124,8 @@
               "ships_from": "non_eea",
               "verdict": "fails"
             }
-          ]
+          ],
+          "unmatched_total": 1
         },
         "columns": ["Reference", "Value", "MPN", "Quantity"],
         "file": "exports/sensor_wiring.csv",

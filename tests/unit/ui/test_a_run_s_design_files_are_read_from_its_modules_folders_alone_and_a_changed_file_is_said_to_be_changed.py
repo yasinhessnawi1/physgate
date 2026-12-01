@@ -513,6 +513,7 @@ def test_the_parts_list_is_the_table_as_recorded_and_says_no_part_number_is_reco
         "lines_total": 0,
         "rows": [],
         "unmatched": [],
+        "unmatched_total": 0,
     }
 
 

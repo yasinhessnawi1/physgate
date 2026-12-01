@@ -176,7 +176,8 @@ PART_NUMBER_HEADERS = frozenset(
 #: records no part number.
 BOM_NOT_JOINED = (
     "the bill-of-materials check looks a part up by its plan node id, and a parts list's line "
-    "holds a reference and a value: no record joins the two, so no verdict is shown here"
+    "holds a reference and a value: no record joins the two, so no line of this list carries a "
+    "verdict, and the check's own lines, where it has any, are listed below"
 )
 #: Why no line is joined where the check has no line for the run.
 BOM_NO_LINES = (
@@ -198,7 +199,8 @@ EXAMPLE_PRICES_MEAN = (
 )
 #: The reason held where the check was not asked: the listing shows no parts list.
 NOT_ASKED = "the bill-of-materials check is not asked where no parts list is shown"
-#: The most lines of the check listed beside one parts list.
+#: The most lines of the check listed beside one parts list, as joined to no row of it. Every
+#: line of the check is joined against; only the list of those left over is cut.
 MAX_BOM_LINES = 64
 
 _SVG_NS = "{http://www.w3.org/2000/svg}"
@@ -1066,6 +1068,9 @@ def _line_said(result: LineResult) -> dict[str, Any]:
         "import_vat": result.border.import_vat,
         "customs": result.border.customs,
         "failed": [_cut(one.message) for one in result.findings if one.outcome == "fails"],
+        # How the plan's part number stood against the sheet's entry, in the check's words: a
+        # verdict where the sheet states no number is of the node, not of the plan's part.
+        "compared_with_sheet": result.part_number,
     }
 
 
@@ -1084,10 +1089,12 @@ def _numbers_as_written(data: bytes, column: int, rows: int) -> list[str]:
 def _joined(shown: dict[str, Any], data: bytes, checked: _Checked) -> dict[str, Any]:
     """The bill-of-materials note of a parts list as read: each row's verdict, where one joins.
 
-    ``rows`` answers the list's rows one for one. ``unmatched`` is every line of the check no
-    row is joined to, so no line is hidden by a list that does not name it.
+    ``rows`` answers the list's rows one for one, joined against every line of the check.
+    ``unmatched`` is the lines of the check no row is joined to, so no line is hidden by a list
+    that does not name it; past :data:`MAX_BOM_LINES` of them only the first are sent, and
+    ``unmatched_total`` says how many there are.
     """
-    lines = [_line_said(one) for one in checked.lines[:MAX_BOM_LINES]]
+    lines = [_line_said(one) for one in checked.lines]
     told: dict[str, Any] = {
         "label": EXAMPLE_PRICES,
         "label_means": EXAMPLE_PRICES_MEAN,
@@ -1097,7 +1104,14 @@ def _joined(shown: dict[str, Any], data: bytes, checked: _Checked) -> dict[str, 
     column = shown["part_number_column"]
 
     def not_joined(reason: str, unmatched: list[dict[str, Any]]) -> dict[str, Any]:
-        return {"state": "not_joined", "reason": reason, **told, "rows": [], "unmatched": unmatched}
+        return {
+            "state": "not_joined",
+            "reason": reason,
+            **told,
+            "rows": [],
+            "unmatched": unmatched[:MAX_BOM_LINES],
+            "unmatched_total": len(unmatched),
+        }
 
     if checked.why_not is not None:
         return not_joined(checked.why_not, [])
@@ -1123,12 +1137,14 @@ def _joined(shown: dict[str, Any], data: bytes, checked: _Checked) -> dict[str, 
         else:
             rows.append({"state": "matched", "line": found[0]})
             matched.add(found[0]["node"])
+    unmatched = [line for line in lines if line["node"] not in matched]
     return {
         "state": "joined",
         "reason": BOM_KEY,
         **told,
         "rows": rows,
-        "unmatched": [line for line in lines if line["node"] not in matched],
+        "unmatched": unmatched[:MAX_BOM_LINES],
+        "unmatched_total": len(unmatched),
     }
 
 

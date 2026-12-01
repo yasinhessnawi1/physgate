@@ -248,10 +248,12 @@ describe("the design-files answers are read as the server sends them", () => {
       importVat: "flagged",
       customs: "flagged",
       failed: ["6 week to Norway is above the four-week limit"],
+      comparedWithSheet: "same",
     });
     expect(bom?.rows[1]?.line).toBeNull();
     expect(bom?.unmatched).toEqual([]);
     expect(bom?.linesTotal).toBe(1);
+    expect(bom?.unmatchedTotal).toBe(0);
   });
 
   it("refuses a joined list whose answers are not one for each line, or put a verdict on an unmatched line", () => {
@@ -288,8 +290,14 @@ describe("the design-files answers are read as the server sends them", () => {
         importVat: "flagged",
         customs: "flagged",
         failed: ["6 week to Norway is above the four-week limit"],
+        comparedWithSheet: "not chosen",
       },
     ]);
+    expect(bom?.unmatchedTotal).toBe(1);
+    // Fewer lines counted than are listed is refused: the list is some of those counted.
+    const [over, overBom] = withPartsOf(bomUnmatched);
+    (overBom as unknown as Record<string, unknown>).unmatched_total = 0;
+    expect(() => moduleDetail(over)).toThrow();
   });
 
   it("says each word of the check in words, and shows a word it does not know as written", () => {

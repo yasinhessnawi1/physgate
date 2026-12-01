@@ -77,6 +77,7 @@ BOUND = BomLineBound(
     failed=(LATE,),
     sheet_sha256=SHEET,
     role="electrical",
+    compared_with_sheet="same",
 )
 SECOND = BomLineBound(
     node="electrical.wheel_encoder",
@@ -85,6 +86,7 @@ SECOND = BomLineBound(
     failed=(GONE,),
     sheet_sha256=SHEET,
     role="electrical",
+    compared_with_sheet="not chosen",
 )
 ON_ANOTHER_SHEET = BOUND.model_copy(update={"sheet_sha256": OTHER_SHEET})
 DRAWING = DrawingBound(

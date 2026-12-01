@@ -99,7 +99,8 @@
           "reason": "the bill-of-materials check has no line for this run: its plan lists no part a person left to find, so there is no verdict to show",
           "rows": [],
           "state": "not_joined",
-          "unmatched": []
+          "unmatched": [],
+          "unmatched_total": 0
         },
         "columns": ["Reference", "Value", "MPN", "Quantity"],
         "file": "exports/sensor_wiring.csv",

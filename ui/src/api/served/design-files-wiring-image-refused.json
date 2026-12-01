@@ -96,10 +96,11 @@
           "label": "example prices",
           "label_means": "the verdicts are the bill-of-materials check's against the example price sheet committed with the code: not live distributor data, not measured, and nothing is ordered",
           "lines_total": 0,
-          "reason": "the bill-of-materials check looks a part up by its plan node id, and a parts list's line holds a reference and a value: no record joins the two, so no verdict is shown here",
+          "reason": "the bill-of-materials check looks a part up by its plan node id, and a parts list's line holds a reference and a value: no record joins the two, so no line of this list carries a verdict, and the check's own lines, where it has any, are listed below",
           "rows": [],
           "state": "not_joined",
-          "unmatched": []
+          "unmatched": [],
+          "unmatched_total": 0
         },
         "columns": ["Reference", "Value", "Footprint", "Quantity", "DNP"],
         "file": "exports/sensor_wiring.csv",

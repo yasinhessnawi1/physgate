@@ -60,6 +60,7 @@ BOUND = BomLineBound(
     failed=(LATE,),
     sheet_sha256=SHEET,
     role="electrical",
+    compared_with_sheet="same",
 )
 STREAM = "sessions/sess-1/stdout.jsonl"
 DRAWING = DrawingBound(
@@ -190,12 +191,15 @@ def test_the_item_names_the_line_the_failing_fact_and_the_sheet_and_carries_them
         ],
         "sheet_sha256": SHEET,
         "role": "electrical",
+        "compared_with_sheet": "same",
     }
     assert "drawing" not in line
 
 
 def test_a_line_with_no_part_number_and_no_count_says_so_and_is_still_an_item() -> None:
-    bare = BOUND.model_copy(update={"part_number": None, "quantity": None})
+    bare = BOUND.model_copy(
+        update={"part_number": None, "quantity": None, "compared_with_sheet": "not chosen"}
+    )
     item = line_item(bare)
     assert "no part number chosen" in item.decision_required
     assert "needed" not in item.decision_required
@@ -305,6 +309,14 @@ def test_an_item_id_is_made_of_a_plain_run_id() -> None:
         {"sheet_sha256": SHEET.upper()},
         {"role": "mechanical"},
         {"price": {"value": 12.5, "unit": "NOK"}},
+        # A failing line's number stood one of three ways, and as its number is: never another
+        # part's, never compared where it has none, never left unsaid where it has one.
+        {"compared_with_sheet": "another part"},
+        {"compared_with_sheet": "not in sheet"},
+        {"compared_with_sheet": "not chosen"},
+        {"compared_with_sheet": None},
+        {"part_number": None},
+        {"part_number": None, "compared_with_sheet": "sheet names none"},
     ],
     ids=str,
 )

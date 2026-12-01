@@ -45,9 +45,15 @@ DAYS_PER_UNIT: dict[str, int] = {"d": 1, "week": 7}
 
 Text = Annotated[str, StringConstraints(min_length=1)]
 
+#: The largest figure a sheet or a person may state: a thousand million. No distributor gives a
+#: price, a lead time or a count past it, and every figure is written into the check's words,
+#: which must stay a line a person reads (a figure of thousands of digits cannot even be turned
+#: into text by default), so a larger one is refused as a slip, not checked.
+MAX_FIGURE = 10**9
+
 #: A price or a lead time: above zero. A free part or one that arrives at once is no figure a
 #: distributor gives, so a zero is refused as a slip, not checked as a pass.
-Positive = Annotated[float | int, Field(gt=0)]
+Positive = Annotated[float | int, Field(gt=0, le=MAX_FIGURE)]
 
 
 class SheetError(ValueError):
@@ -100,7 +106,7 @@ class Price(_Frozen):
 class Count(_Frozen):
     """A whole number of pieces, unit ``1``."""
 
-    value: Annotated[int, Field(ge=1)]
+    value: Annotated[int, Field(ge=1, le=MAX_FIGURE)]
     unit: Literal["1"]
 
 
