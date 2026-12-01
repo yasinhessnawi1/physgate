@@ -196,6 +196,23 @@ def test_a_schematic_that_is_a_link_is_not_pictured(
     assert "a link or no file" in (line.reason or "")
 
 
+@pytest.mark.parametrize("linked", ["modules", MODULE])
+def test_a_module_folder_reached_through_a_link_is_not_looked_in(
+    made: Run, kicad: Kicad, tmp_path: Path, linked: str
+) -> None:
+    # The folder, or a folder on the way to it, is a link to a real directory that holds the
+    # schematic with its committed bytes: what lies behind a link is no part of the merged work.
+    place = made.integration / linked
+    away = tmp_path / "away"
+    place.rename(away)
+    place.symlink_to(away, target_is_directory=True)
+    assert (made.schematic).read_bytes() == SCHEMATIC
+    assert run.schematics(made.run_dir) == ()
+    runner = StandIn()
+    outcome = _run(made, kicad, runner)
+    assert (outcome.lines, runner.calls) == ((), [])
+
+
 def test_only_the_modules_the_run_merged_are_looked_in(made: Run, kicad: Kicad) -> None:
     """A planned module that never merged, and a folder no plan line names, hold no schematic."""
     for folder in ("modules/unmerged", "modules/unplanned"):
@@ -322,6 +339,22 @@ def test_a_folder_reached_through_a_link_into_the_run_is_refused(
     door.symlink_to(made.run_dir, target_is_directory=True)
     with pytest.raises(RunError, match="inside the run's directory"):
         _run(made, kicad, StandIn(), door / "store" / "pictures")
+
+
+@pytest.mark.parametrize("inside", ["store", "store/pictures", ""])
+def test_the_run_named_through_a_link_is_the_same_run_and_a_folder_inside_it_is_refused(
+    made: Run, kicad: Kicad, tmp_path: Path, inside: str
+) -> None:
+    """The run given by a path through a link, the folder by its own: one directory all the same."""
+    (made.run_dir / "store").mkdir()
+    door = tmp_path / "door"
+    door.symlink_to(made.run_dir, target_is_directory=True)
+    runner = StandIn()
+    before = tree_of(made.run_dir)
+    out = made.run_dir / inside if inside else made.run_dir
+    with pytest.raises(RunError, match="inside the run's directory"):
+        picture_run(door, out, kicad, runner)
+    assert runner.calls == [] and tree_of(made.run_dir) == before
 
 
 def test_a_pictures_folder_that_is_a_link_or_another_run_is_refused(
@@ -512,6 +545,22 @@ def test_the_command_says_what_it_made_and_ends_with_zero(
     assert status == 0
     assert f"made after the run by KiCad {VERSION}" in said
     assert f"{MODULE}/{STEM}.kicad_sch: made" in said and "1 pictured, 0 not pictured." in said
+    assert _picture(made).read_bytes() == PICTURE
+
+
+def test_a_run_whose_last_log_line_was_cut_mid_write_is_pictured_by_the_command(
+    made: Run, kicad: Kicad, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A run killed while it wrote a line: the command reads the whole lines before it, as the
+    # run's own reader does, and pictures what they merged; it does not refuse the run.
+    with (made.run_dir / "events.jsonl").open("a") as handle:
+        handle.write('{"kind": "merged", "subtask_id": "t3", "merge_co')
+    status = _command(
+        monkeypatch, kicad, StandIn(), [str(made.run_dir), "--kicad-root", str(kicad.root)]
+    )
+    said = capsys.readouterr()
+    assert (status, said.err) == (0, "")
+    assert f"{MODULE}/{STEM}.kicad_sch: made" in said.out
     assert _picture(made).read_bytes() == PICTURE
 
 

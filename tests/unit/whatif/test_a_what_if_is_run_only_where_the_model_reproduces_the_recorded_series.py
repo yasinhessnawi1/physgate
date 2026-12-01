@@ -21,7 +21,7 @@ import what_if_rig as rig
 
 from physgate.series.record import parse_record
 from physgate.whatif.exceptions import BASE_CASE_NOT_REPRODUCED, WhatIfRefusedError
-from physgate.whatif.models import TOLERANCE
+from physgate.whatif.models import TOLERANCE, model_of
 from physgate.whatif.runner import Requested, run_what_if
 
 HEAVIER = Requested("denominator_s2", 1.0)
@@ -55,6 +55,19 @@ def test_the_base_case_of_a_record_integrated_by_its_own_script_is_reproduced(
     recorded = parse_record(path.read_bytes()).traces[0].values
     for found, was in zip(made.traces[0].values, recorded, strict=True):
         assert found == pytest.approx(2.0 * was, abs=1e-8)
+
+
+def test_the_model_run_on_the_record_s_own_inputs_is_the_closed_form(tmp_path: Path) -> None:
+    # The solver alone, asked nothing of the base case's check: its curve is the closed form's
+    # to a billionth of the trace's size, which only a solver of the order the module states
+    # reaches at its step (one evaluation of the rate per step is a million times further off).
+    path, _ = rig.recorded(tmp_path, rig.spring_script(), "spring_step")
+    record = parse_record(path.read_bytes())
+    (found,) = model_of(record).run(record, record.inputs)
+    expected = [rig.spring_displacement_mm(t) for t in record.x.values]
+    scale = max(abs(v) for v in expected)
+    assert len(found) == len(expected)
+    assert max(abs(a - b) for a, b in zip(found, expected, strict=True)) < 1e-9 * scale
 
 
 def test_a_what_if_of_the_mass_is_the_closed_form_for_the_new_mass(tmp_path: Path) -> None:

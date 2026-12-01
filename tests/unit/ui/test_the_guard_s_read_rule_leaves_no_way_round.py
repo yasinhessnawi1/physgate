@@ -14,12 +14,14 @@ for stat.
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import pytest
 from ui_rig import RECORDER, context_over, fake_ui, opened_outside, serving, write_run
 
+import physgate
 from physgate.ui import paths
 from physgate.ui.routes import Context, Response, Route, json_response
 from physgate.ui.table import ROUTES
@@ -92,6 +94,33 @@ def test_a_corpus_or_a_secret_under_the_interpreter_is_still_refused(
     status, _, body = _careless(world, target.read_text)
     assert status == 500
     assert MARKER.encode() not in body
+
+
+# -- a compiled cache kept in a folder of its own -------------------------------------------------
+
+
+def test_a_late_import_s_compiled_cache_kept_apart_is_readable_and_the_cache_folder_is_not(
+    world: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Python told to keep compiled caches beneath one folder (PYTHONPYCACHEPREFIX) reads a
+    # module imported late from a mirror of the module's own folder there: that mirror is the
+    # interpreter's own, and nothing else in the cache folder is.
+    cache = tmp_path / "caches"
+    package = os.path.dirname(physgate.__file__)
+    monkeypatch.setattr(paths, "INTERPRETER_PATHS", paths._interpreter_paths(str(cache)))
+    compiled = Path(os.path.realpath(tmp_path), "caches", package.lstrip(os.sep), "late.pyc")
+    compiled.parent.mkdir(parents=True)
+    compiled.write_bytes(b"compiled\n")
+    beside = cache / "elsewhere.pyc"
+    beside.write_bytes(b"compiled elsewhere\n")
+    status, _, body = _careless(world, compiled.read_bytes)
+    assert status == 200, body
+    status, _, body = _careless(world, beside.read_bytes)
+    assert status == 500
+    assert b"outside the roots it may read" in body
+    # With no cache folder named, the interpreter's and the package's own folders alone.
+    own = (sys.prefix, sys.base_prefix, sys.exec_prefix, sys.base_exec_prefix, package)
+    assert paths._interpreter_paths(None) == tuple(sorted({os.path.realpath(p) for p in own}))
 
 
 # -- listings are held like opens ---------------------------------------------------------------

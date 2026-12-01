@@ -1804,7 +1804,8 @@
    "tests/unit/drawings/test_a_step_file_with_pmi_is_placed_only_when_both_readers_find_what_the_drawing_says.py",
    "tests/unit/drawings/drawing_helpers.py",
    "tests/unit/drawings/layout_2_helpers.py",
-   "tests/unit/drawings/pmi_helpers.py"
+   "tests/unit/drawings/pmi_helpers.py",
+   "tests/unit/drawings/test_the_pmi_check_passes_on_a_real_step_file_and_fails_naming_what_a_doctored_one_says.py"
   ],
   "data": [
    "tests/unit/drawings/plate_drawing/plate.result.json",

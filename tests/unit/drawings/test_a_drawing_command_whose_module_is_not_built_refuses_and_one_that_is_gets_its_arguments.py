@@ -91,6 +91,28 @@ def test_a_command_whose_module_is_built_hands_it_everything_that_follows_and_ta
 
 
 @pytest.mark.parametrize("command", COMMANDS)
+@pytest.mark.parametrize("asked", ["--help", "-h"])
+def test_a_call_for_help_is_the_module_s_to_answer_and_the_command_line_says_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    asked: str,
+) -> None:
+    handed = _stand_in(monkeypatch, command, 0)
+    # A command line that answered the call for help itself would print its own usage and end
+    # the process (argparse ends it with SystemExit); the module, which answers nothing here,
+    # would then never be called.
+    answered_itself = None
+    try:
+        status = main(["drawing", command, asked])
+    except SystemExit as ended:
+        status, answered_itself = None, ended.code
+    said = capsys.readouterr()
+    assert (handed, answered_itself, said.out, said.err) == ([[asked]], None, "", "")
+    assert status == 0
+
+
+@pytest.mark.parametrize("command", COMMANDS)
 def test_a_module_that_is_there_and_lacks_something_else_is_a_fault_not_a_command_not_built(
     monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:

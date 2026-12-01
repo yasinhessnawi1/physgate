@@ -13,6 +13,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -29,6 +32,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -45,6 +51,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -61,6 +70,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -77,6 +89,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -93,6 +108,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -109,6 +127,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -125,6 +146,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -141,6 +165,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -157,6 +184,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -173,6 +203,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -189,6 +222,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -205,6 +241,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -221,6 +260,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -237,6 +279,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -253,6 +298,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -269,6 +317,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -285,6 +336,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -301,6 +355,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -317,6 +374,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -333,6 +393,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   },
   {
@@ -349,6 +412,9 @@
       "tests/unit/orchestrator/loop_fakes.py",
       "tests/unit/orchestrator/journal_helper.py",
       "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
     ]
   }
 ]

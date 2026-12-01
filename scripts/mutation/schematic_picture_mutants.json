@@ -20,6 +20,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -43,6 +46,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -66,6 +72,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -89,6 +98,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -112,6 +124,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -135,6 +150,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -158,6 +176,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -181,6 +202,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -204,6 +228,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -227,6 +254,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -250,6 +280,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -273,6 +306,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -296,6 +332,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -319,6 +358,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -342,6 +384,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -365,6 +410,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -388,6 +436,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -411,6 +462,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -434,6 +488,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -457,6 +514,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -480,6 +540,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -503,6 +566,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -526,6 +592,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -549,6 +618,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -572,6 +644,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -595,6 +670,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -618,6 +696,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -641,6 +722,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -664,6 +748,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -687,6 +774,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -710,6 +800,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -733,6 +826,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -756,6 +852,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -779,13 +878,16 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
   "name": "a_style_of_any_property_is_written_as_an_attribute",
   "file": "src/physgate/build/schematics/record.py",
   "old": "        if not colon or allowed is None:",
-  "new": "        if not colon:",
+  "new": "        if allowed is None:\n            held[name] = value\n            continue\n        if not colon:",
   "tests": [
    "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
    "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
@@ -802,6 +904,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -825,6 +930,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -848,6 +956,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -871,6 +982,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -894,6 +1008,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -917,6 +1034,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -940,29 +1060,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
-  ]
- },
- {
-  "name": "the_run_s_own_pictures_folder_is_told_by_its_spelling",
-  "file": "src/physgate/build/schematics/run.py",
-  "old": "    if _same_place(real, own):\n        return None",
-  "new": "    if real == own:\n        return None",
-  "tests": [
-   "tests/unit/schematics/test_a_finished_run_s_schematics_are_pictured_from_their_committed_bytes.py",
-   "tests/unit/schematics/test_kicad_s_picture_is_set_to_repeat_its_bytes_and_its_record_is_closed.py",
-   "tests/unit/schematics/test_the_picture_package_asks_no_model_and_runs_kicad_only_contained.py",
-   "tests/unit/schematics/schematic_helpers.py"
   ],
-  "data": [
-   "tests/fixtures/queue_sentences.json",
-   "tests/unit/schematics/fixtures/drawn_items.kicad_sch",
-   "tests/unit/schematics/fixtures/drawn_items.svg",
-   "tests/unit/schematics/fixtures/sensor_wiring.kicad.svg",
-   "tests/unit/schematics/fixtures/sensor_wiring.svg",
-   "tests/unit/schematics/fixtures/with_bitmap.kicad_sch",
-   "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
-   "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -986,6 +1086,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -1009,6 +1112,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  },
  {
@@ -1032,6 +1138,9 @@
    "tests/unit/ui/design_files_slice/bracket/sensor_bracket.result.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/exports/sensor_wiring.erc.json",
    "tests/unit/ui/design_files_slice/sensor-wiring/sensor_wiring.kicad_sch"
+  ],
+  "paths": [
+   "toolenv/helpers/circuit.py"
   ]
  }
 ]

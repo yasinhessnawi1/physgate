@@ -157,6 +157,25 @@ def test_a_part_whose_role_declared_nothing_of_its_holes_is_still_drawn_and_its_
     assert (run.drawings / "plate" / "plate.svg").is_file()
 
 
+def test_a_drawing_that_names_no_fit_table_is_not_said_to_carry_fits(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The plate's role declares none of its holes, so no fit is looked up and the record names
+    # no fit table: the index says the fits are not on this drawing, while its datum and holes
+    # and the STEP file's PMI are.
+    assert main(run.argv()) == EXIT_PASSES
+    capsys.readouterr()
+    [made] = run.index()["drawings"]
+    record = run.record()
+    assert record["schema"] == 2 and record["fit_table"] is None
+    assert record["datum"] is not None and record["pmi"]["entities"]
+    assert {name: f["on_the_drawing"] for name, f in made["features"].items()} == {
+        "datum and holes": True,
+        "fits": False,
+        "pmi": True,
+    }
+
+
 def test_making_the_drawings_writes_nothing_of_the_run_but_its_drawings_folder(
     run: FixtureRun, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -265,7 +284,10 @@ def test_what_looks_like_a_part_s_record_and_is_none_is_listed_with_its_reason(
     write(run.module)
     assert main(run.argv()) == EXIT_FAILS
     capsys.readouterr()
-    assert said in _reasons(run)["odd.result.json"]
+    reasons = _reasons(run)
+    # Listed with its reason, never taken for a part: the file is named before it is read.
+    assert sorted(reasons) == ["odd.result.json"], reasons
+    assert said in reasons["odd.result.json"]
     assert [made["part"] for made in run.index()["drawings"]] == ["plate"]
 
 

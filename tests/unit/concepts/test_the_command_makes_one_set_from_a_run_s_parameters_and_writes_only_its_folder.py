@@ -196,6 +196,27 @@ def test_the_set_s_configuration_is_a_run_s_field_by_field_but_for_the_target_s_
     assert the_set_s["git_binary"] is not None and the_set_s["os_layer"] is not None
 
 
+@pytest.mark.parametrize("claimed", [True, False])
+def test_a_network_enforcement_the_parameters_claim_is_not_taken_and_the_set_is_made(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    claimed: bool,  # noqa: FBT001 - the parameter of the row
+) -> None:
+    # An open network is not one the OS layer enforces: the set's configuration records that,
+    # measured, whatever the file says; a value taken from the file would be refused by the
+    # configuration's own check and no set made.
+    ran = run_command(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        stream(FIRST),
+        params=params_of(network="open", network_enforced=claimed),
+    )
+    assert ran.code == 0, ran.err
+    assert ran.folder.is_dir()
+
+
 @pytest.mark.parametrize("record", sorted(REGISTER_RECORDS))
 def test_a_set_s_folder_in_or_beside_a_run_s_folder_is_refused_and_not_made(
     tmp_path: Path,

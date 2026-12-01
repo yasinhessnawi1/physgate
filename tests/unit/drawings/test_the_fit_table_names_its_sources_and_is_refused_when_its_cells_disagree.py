@@ -205,7 +205,9 @@ def test_a_table_that_is_not_json_is_refused() -> None:
 
 def test_the_kind_of_fit_follows_the_standard_s_definitions_with_equality_included() -> None:
     # ISO 286-1 clause 4.10: equal limits are the extreme case of a clearance or interference fit.
-    assert character_of((0, 12), (0, -8)) == "clearance"
+    # Each class is given as (lower, upper): H7 against h6, the hole's smallest size the shaft's
+    # largest, is a clearance fit.
+    assert character_of((0, 12), (-8, 0)) == "clearance"
     assert character_of((0, 12), (12, 20)) == "interference"
     assert character_of((0, 12), (1, 9)) == "transition"
     assert character_of((0, 12), (-4, -12)) == "clearance"

@@ -89,7 +89,11 @@ class Ran:
     @property
     def error(self) -> dict[str, Any]:
         """The one line the command wrote to its error stream, as data."""
-        loaded = json.loads(self.err)
+        # Held before it is parsed: a stream with no line, or more than one, is a wrong answer
+        # of the command's, said as one, never a parse error of the rig's.
+        lines = self.err.splitlines()
+        assert len(lines) == 1, f"the error stream holds {len(lines)} lines: {self.err!r}"
+        loaded = json.loads(lines[0])
         assert isinstance(loaded, dict)
         return loaded
 

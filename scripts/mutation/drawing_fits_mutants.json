@@ -54,9 +54,37 @@
     "old": "            if held.above.value < size <= held.up_to_and_including.value:\n",
     "new": "            if held.above.value < size < held.up_to_and_including.value:\n",
     "tests": [
-      "tests/unit/drawings/test_a_hole_s_fit_is_looked_up_from_its_tag_and_size_and_nothing_is_defaulted.py"
+      "tests/unit/drawings/test_a_hole_s_fit_is_looked_up_from_its_tag_and_size_and_nothing_is_defaulted.py",
+      "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
+      "tests/unit/drawings/drawing_helpers.py"
     ],
-    "data": []
+    "data": [
+      "tests/unit/drawings/plate_drawing/plate.result.json",
+      "tests/unit/drawings/plate_drawing/plate.svg",
+      "tests/unit/drawings/plate_drawing/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing/plate.projection.json",
+      "tests/unit/drawings/feature_parts/bossed_plate.features.json",
+      "tests/unit/drawings/feature_parts/counterbored_plate.features.json",
+      "tests/unit/drawings/feature_parts/countersunk_block.features.json",
+      "tests/unit/drawings/feature_parts/notched_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.features.json",
+      "tests/unit/drawings/feature_parts/offset_plate.result.json",
+      "tests/unit/drawings/feature_parts/plate.features.json",
+      "tests/unit/drawings/feature_parts/rounded_block.features.json",
+      "tests/unit/drawings/plate_drawing_layout_2/plate.drawing.json",
+      "tests/unit/drawings/plate_drawing_layout_2/plate.features.json",
+      "tests/unit/drawings/plate_drawing_layout_2/plate.fits.json",
+      "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.said.json",
+      "tests/unit/drawings/plate_drawing_layout_2/plate.pmi.step",
+      "tests/unit/drawings/plate_drawing_layout_2/plate.projection.json",
+      "tests/unit/drawings/plate_drawing_layout_2/plate.result.json",
+      "tests/unit/drawings/plate_drawing_layout_2/plate.svg",
+      "tests/unit/drawings/pmi_files/block.pmi.step",
+      "tests/unit/drawings/pmi_files/plate.pmi.said.json",
+      "tests/unit/drawings/pmi_files/plate.pmi.step",
+      "tests/unit/manual/assembly_fixture/drawings/plate/plate.drawing.json",
+      "tests/unit/manual/assembly_fixture/drawings/plate/plate.svg"
+    ]
   },
   {
     "name": "the_two_parts_of_the_standard_never_compared",
@@ -576,7 +604,7 @@
     "name": "a_declaration_matching_no_hole_passed",
     "file": "src/physgate/build/drawings/fits.py",
     "old": "        if not found:\n",
-    "new": "        if False:\n",
+    "new": "        if not found:\n            continue\n        if not found:\n",
     "tests": [
       "tests/unit/drawings/test_the_fits_check_passes_the_table_s_fits_and_fails_each_doctoring_alone.py",
       "tests/unit/drawings/drawing_helpers.py"

@@ -280,6 +280,8 @@ def test_the_scan_says_when_the_run_s_log_has_grown_since_the_drawings_were_made
     run.lines.append(merged(3, "s1"))
     run.write_log()
     _, told = _scan(run, capsys)
+    # Said in words: a scan that said nothing of the grown log would leave the field empty.
+    assert isinstance(told["log"], str), told["log"]
     assert "the run went on" in told["log"]
 
 

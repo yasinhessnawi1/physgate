@@ -82,22 +82,37 @@ LIBRARY_NAME = "knowledge"
 #: The folder inside the library that only reviewers read, withheld from every request.
 REVIEWERS_DIR = "reviewers"
 
-#: Files a request may open besides the roots: the interpreter's own (a module imported late)
-#: and this package's (its recorded price sheets). Nothing in a run directory is among them.
-INTERPRETER_PATHS = tuple(
-    sorted(
-        {
-            os.path.realpath(p)
-            for p in (
-                sys.prefix,
-                sys.base_prefix,
-                sys.exec_prefix,
-                sys.base_exec_prefix,
-                os.path.dirname(physgate.__file__),
-            )
-        }
+
+def _interpreter_paths(cache_prefix: str | None) -> tuple[str, ...]:
+    """The interpreter's own folders and this package's, and the mirrors of their compiled caches.
+
+    Where Python is told to keep compiled caches beneath one folder of their own
+    (``PYTHONPYCACHEPREFIX``, ``sys.pycache_prefix``), a module imported late is read back from
+    a mirror of its own folder beneath that one, not from a ``__pycache__`` beside its source:
+    the mirror of each folder here is as much the interpreter's own as the folder. Only those
+    mirrors are added, never the cache folder itself.
+    """
+    own = (
+        sys.prefix,
+        sys.base_prefix,
+        sys.exec_prefix,
+        sys.base_exec_prefix,
+        os.path.dirname(physgate.__file__),
     )
-)
+    found = {os.path.realpath(p) for p in own}
+    if cache_prefix:
+        cache = os.path.realpath(cache_prefix)
+        for p in own:
+            # The mirror follows the folder as the import spelt it, and as it resolves.
+            for spelt in {os.path.abspath(p), os.path.realpath(p)}:
+                found.add(os.path.realpath(os.path.join(cache, spelt.lstrip(os.sep))))
+    return tuple(sorted(found))
+
+
+#: Files a request may open besides the roots: the interpreter's own (a module imported late,
+#: and its compiled cache wherever Python keeps it) and this package's (its recorded price
+#: sheets). Nothing in a run directory is among them.
+INTERPRETER_PATHS = _interpreter_paths(sys.pycache_prefix)
 
 
 def _has_nul(text: str) -> bool:

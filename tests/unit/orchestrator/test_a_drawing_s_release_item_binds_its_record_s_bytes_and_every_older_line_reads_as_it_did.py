@@ -322,6 +322,15 @@ def test_the_older_lines_and_a_drawing_s_item_are_read_from_one_file(tmp_path: P
 
 
 @pytest.mark.parametrize("source", OLDER_SOURCES)
+def test_an_item_of_another_source_is_written_with_no_drawing_field(source: QueueSource) -> None:
+    # Made here, not read from a file: the line it is written as holds no field for a drawing,
+    # not even an empty one, so it is the line a writer before the binding wrote.
+    written = QueueItem(**older_item(source)).model_dump_json()
+    assert '"drawing"' not in written
+    assert "drawing" not in json.loads(written)
+
+
+@pytest.mark.parametrize("source", OLDER_SOURCES)
 def test_no_other_source_s_item_binds_a_drawing(source: QueueSource) -> None:
     QueueItem(**older_item(source))
     with pytest.raises(ValidationError, match="binds its drawing"):

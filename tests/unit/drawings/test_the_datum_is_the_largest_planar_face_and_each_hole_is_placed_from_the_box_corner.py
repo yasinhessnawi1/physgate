@@ -510,7 +510,10 @@ def test_a_countersunk_hole_is_refused_by_its_cone_in_the_stepped_hole_s_words()
 def test_a_third_hole_sorted_between_two_on_one_axis_does_not_hide_them() -> None:
     def part(data: dict[str, Any]) -> None:
         # Two holes on one axis whose positions differ by less than the comparison allows,
-        # and a third hole whose position lies between the two in the order.
+        # and a third hole whose position lies between the two in the order. An axis is read
+        # to the micrometre, so the two are 1 um apart along u (10 and 10.001 mm, v 8 mm), and
+        # the third is at u 10 mm with a larger v (13 mm): the order is low, third, high, and
+        # only a comparison of every pair finds the two that share an axis.
         whole = next(c for c in data["cylinders"] if c["radius_mm"] == 2.0)
         low, high, between = (copy.deepcopy(whole) for _ in range(3))
         low["end_mm"][2], low["end_open"] = -1.0, True
@@ -518,7 +521,7 @@ def test_a_third_hole_sorted_between_two_on_one_axis_does_not_hide_them() -> Non
         for end in ("start_mm", "end_mm"):
             high[end][0] += 0.0008
             between[end][0] += 0.0004
-            between[end][1] -= 5.0
+            between[end][1] += 5.0
         between["radius_mm"] = 1.0
         data["cylinders"] = [c for c in data["cylinders"] if c is not whole] + [low, high, between]
 
