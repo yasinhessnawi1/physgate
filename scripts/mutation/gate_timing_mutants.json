@@ -1,0 +1,358 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "equal_to_the_limit_fails",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "            if verdict.left > verdict.right:",
+  "new": "            if verdict.left >= verdict.right:",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "an_allowance_is_given",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "            if verdict.left > verdict.right:",
+  "new": "            if verdict.left > verdict.right + Fraction(1, 1000):",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_rate_is_dropped_from_the_update_s_share",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "        load = values[time] * values[rate]",
+  "new": "        load = values[time]",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "an_update_may_take_two_periods",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "            return _Sides(load, Fraction(1), f\"{product} <= 1\", values)",
+  "new": "            return _Sides(load, Fraction(2), f\"{product} <= 1\", values)",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_fractional_task_count_is_judged",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    if count.denominator != 1 or count < 1:",
+  "new": "    if count < 1:",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_count_above_the_cap_is_judged",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    if count > MAX_TASKS:",
+  "new": "    if count > MAX_TASKS * 2:",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_cap_is_one_lower",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "MAX_TASKS = 256",
+  "new": "MAX_TASKS = 255",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_bound_is_three",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    if used > 1 or (1 + used / count) ** int(count) <= 2:",
+  "new": "    if used > 1 or (1 + used / count) ** int(count) <= 3:",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_utilisation_above_one_is_not_failed",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    if used > 1 or (1 + used / count) ** int(count) <= 2:",
+  "new": "    if (1 + used / count) ** int(count) <= 2:",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_utilisation_is_not_shared_among_the_tasks",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    if used > 1 or (1 + used / count) ** int(count) <= 2:",
+  "new": "    if used > 1 or (1 + used) ** int(count) <= 2:",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_ceiling_on_an_edge_s_node_is_not_read",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    held = [node_id, *node.constrains]",
+  "new": "    held = [node_id]",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_ceiling_on_the_own_node_is_not_read",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    held = [node_id, *node.constrains]",
+  "new": "    held = [*node.constrains]",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_ceiling_on_an_interface_node_is_not_read",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "        dict.fromkeys(n for n in held if n in view.nodes and limit in view.nodes[n].quantities)",
+  "new": "        dict.fromkeys(\n            n\n            for n in held\n            if n in view.nodes\n            and limit in view.nodes[n].quantities\n            and view.nodes[n].kind != \"interface\"\n        )",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_ceiling_nothing_is_held_to_is_not_recorded",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "            if limit in q and not _held_to(view, node_id, value):",
+  "new": "            if limit in q and _held_to(view, node_id, value):",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "module_scope_is_the_modules_touched_alone",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    near = None if ctx.scope == \"system\" else set(view.affected()) | set(view.modules_touched())",
+  "new": "    near = None if ctx.scope == \"system\" else set(view.modules_touched())",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "module_scope_takes_every_instance",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    in_scope = [i for i in instances(view) if near is None or _in_scope(view, i, near)]",
+  "new": "    in_scope = list(instances(view))",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "module_scope_drops_the_anchor_s_edges",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    return bool(near & instance.nodes()) or bool(near & set(view.nodes[instance.anchor].constrains))",
+  "new": "    return bool(near & instance.nodes())",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_negative_time_is_judged",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    negative = tuple(dict.fromkeys(ref.name for ref in instance.inputs if values[ref] < 0))",
+  "new": "    negative = tuple(dict.fromkeys(ref.name for ref in instance.inputs if values[ref] < -1))",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_rate_of_zero_is_judged",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    if reads_rate and values[instance.inputs[1]] == 0:",
+  "new": "    if reads_rate and values[instance.inputs[1]] < 0:",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "an_instance_is_counted_twice",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "            judged += 1",
+  "new": "            judged += 2",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_excess_is_reversed",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    excess = output(sides.left - sides.right, unit)",
+  "new": "    excess = output(sides.right - sides.left, unit)",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_delay_s_unit_is_lost",
+  "file": "src/physgate/gate/check_timing.py",
+  "old": "    \"delay_within_budget\": \"s\",",
+  "new": "    \"delay_within_budget\": \"dimensionless\",",
+  "tests": [
+   "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_check_blocks_at_system_scope",
+  "file": "src/physgate/gate/registry.py",
+  "old": "        \"timing\": MappingProxyType({\"module\": \"warn\", \"system\": \"warn\"}),",
+  "new": "        \"timing\": MappingProxyType({\"module\": \"warn\", \"system\": \"block\"}),",
+  "tests": [
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_check_blocks_at_module_scope",
+  "file": "src/physgate/gate/registry.py",
+  "old": "        \"timing\": MappingProxyType({\"module\": \"warn\", \"system\": \"warn\"}),",
+  "new": "        \"timing\": MappingProxyType({\"module\": \"block\", \"system\": \"warn\"}),",
+  "tests": [
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "the_check_is_not_registered",
+  "file": "src/physgate/gate/registry.py",
+  "old": "    RegisteredCheck(name=\"timing\", run=check_timing.run),\n",
+  "new": "",
+  "tests": [
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_rule_s_records_hold_every_rule_s_observations",
+  "file": "src/physgate/gate/runner.py",
+  "old": "        own = tuple(o for o in ran.observations if _rule_of(o) == count.rule)",
+  "new": "        own = ran.observations",
+  "tests": [
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "an_uncounted_rule_is_stamped",
+  "file": "src/physgate/gate/runner.py",
+  "old": "        if _rule_of(observation) not in counted:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_rule_without_any_count_is_stamped",
+  "file": "src/physgate/gate/runner.py",
+  "old": "        if any(_rule_of(o) is not None for o in ran.observations):",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "a_timing_record_need_not_name_its_rule",
+  "file": "src/physgate/orchestrator/protocols.py",
+  "old": "        if rule is None and not nothing_formed:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "any_check_may_name_a_rule",
+  "file": "src/physgate/orchestrator/protocols.py",
+  "old": "        if self.name != \"timing\":\n            if rule is not None:",
+  "new": "        if self.name == \"no check\":\n            if rule is not None:",
+  "tests": [
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ },
+ {
+  "name": "an_empty_rule_is_written_into_every_pass",
+  "file": "src/physgate/orchestrator/protocols.py",
+  "old": "    evaluated: Count\n    law_id: NonEmptyStr | None = None\n    rule: TimingRule | None = None\n\n    @model_serializer(mode=\"wrap\")\n    def _omit_no_law(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:\n        data: dict[str, Any] = handler(self)\n        if self.law_id is None:\n            data.pop(\"law_id\", None)\n        if self.rule is None:\n            data.pop(\"rule\", None)\n        return data",
+  "new": "    evaluated: Count\n    law_id: NonEmptyStr | None = None\n    rule: TimingRule | None = None\n\n    @model_serializer(mode=\"wrap\")\n    def _omit_no_law(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:\n        data: dict[str, Any] = handler(self)\n        if self.law_id is None:\n            data.pop(\"law_id\", None)\n        return data",
+  "tests": [
+   "tests/unit/gate/test_timing_each_rule_is_stamped_on_its_own_and_a_failure_only_warns.py",
+   "tests/unit/gate/timing_fixtures.py"
+  ],
+  "data": []
+ }
+]

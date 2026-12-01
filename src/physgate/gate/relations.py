@@ -95,8 +95,9 @@ class RelationInputs:
 
 
 #: Every relation the checks form, by the names it reads and its comparator: the catalogue's
-#: relations, held to what :func:`instances` reads by a test over a graph that forms them all,
-#: and the equilibrium check's readings, which the relation names below the catalogue's list.
+#: relations, held to what :func:`instances` and the timing-budget check's own former read by a
+#: test over a graph that forms them all, and the equilibrium check's readings, which the
+#: relation names below the catalogue's list.
 #: A law is refused when its names and its comparator are one of these: laws add relations,
 #: they never count one the checks already judge a second time.
 RELATION_INPUTS: Mapping[str, RelationInputs] = MappingProxyType(
@@ -126,6 +127,23 @@ RELATION_INPUTS: Mapping[str, RelationInputs] = MappingProxyType(
                 {"ambient_temperature", "thermal_resistance", "heat_dissipation", "max_temperature"}
             ),
             "<=",
+        ),
+        # The timing relations: formed and measured by the timing-budget check alone, never by
+        # ``instances`` below, so the unit check does not read them.
+        "update_fits_period": RelationInputs(
+            frozenset({"update_execution_time", "update_rate"}), "<="
+        ),
+        "utilisation_covers_update": RelationInputs(
+            frozenset({"update_execution_time", "update_rate", "cpu_utilisation"}), "<="
+        ),
+        "utilisation_within_limit": RelationInputs(
+            frozenset({"cpu_utilisation", "cpu_utilisation_limit"}), "<="
+        ),
+        "delay_within_budget": RelationInputs(
+            frozenset({"computation_delay", "computation_delay_budget"}), "<="
+        ),
+        "rate_monotonic_bound": RelationInputs(
+            frozenset({"cpu_utilisation", "periodic_task_count"}), "<="
         ),
         # The equilibrium check's readings, which no catalogue relation states.
         "torque_unit": RelationInputs(
@@ -208,7 +226,11 @@ STALLS: tuple[tuple[str, str], ...] = (
 
 
 def instances(view: GraphView) -> list[Instance]:
-    """Every relation instance in the graph, in a stable order."""
+    """Every relation instance in the graph, in a stable order.
+
+    The timing relations are not formed here: the timing-budget check forms and measures
+    its own, so nothing the unit check does depends on them.
+    """
     found: list[Instance] = []
     for node_id, node in view.nodes.items():
         q = node.quantities

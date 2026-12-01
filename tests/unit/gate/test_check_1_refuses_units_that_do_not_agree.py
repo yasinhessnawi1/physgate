@@ -236,7 +236,11 @@ def test_every_relation_in_the_catalogue_is_instantiated_and_its_kinds_combine(
     graph(tmp_path / "g", *ALL_RELATIONS)
     view = GraphView.read(tmp_path / "g", base_revision=0)
     found = instances(view)
-    assert {i.relation.name for i in found} == set(RELATIONS)
+    # The five timing relations are the timing check's own: it forms and measures them itself,
+    # so the unit check is never handed one, and a unit failure can never block on one.
+    timing = {name for name, relation in RELATIONS.items() if relation.judged_by == 9}
+    assert len(timing) == 5
+    assert {i.relation.name for i in found} == set(RELATIONS) - timing
     for instance in found:
         assert not instance.missing, instance.expression()
         left, right = side(view, instance.left), side(view, instance.right)

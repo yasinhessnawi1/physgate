@@ -30,6 +30,7 @@ import hashlib
 
 import law_library_names
 import pytest
+import timing_names
 
 from physgate import roles
 from physgate.gate.catalogue import QUALIFIERS, RELATIONS
@@ -145,8 +146,17 @@ def _sha(text: str) -> str:
 
 
 def _relations_before_the_peak() -> str:
-    """The relations sentence without the peak headroom, which check 4 gained after (07.11.2026)."""
-    return relations_sentence().replace(f"; {RELATIONS['peak_current_limit'].statement}", "")
+    """The relations sentence without the relations added after the widening.
+
+    The peak headroom, which check 4 gained (07.11.2026), and the five timing relations the
+    timing-budget check judges (01.12.2026).
+    """
+    sentence = relations_sentence()
+    for name in ("peak_current_limit", *timing_names.RELATIONS):
+        statement = f"; {RELATIONS[name].statement}"
+        assert sentence.count(statement) == 1, name
+        sentence = sentence.replace(statement, "")
+    return sentence
 
 
 def _base_sentence() -> str:
@@ -179,9 +189,9 @@ def test_the_base_sentence_is_rebuilt_byte_for_byte() -> None:
 
 
 def test_the_catalogue_sentence_gains_the_new_names_and_kind_labels_and_nothing_else() -> None:
-    # The law library's names (07.11.2026) came after, with their own test; without them, the
-    # sentence's groups are the widening's.
-    later = set(law_library_names.NAMES)
+    # The law library's names (07.11.2026) and the timing-budget check's (01.12.2026) came
+    # after, with their own test; without them, the sentence's groups are the widening's.
+    later = set(law_library_names.NAMES) | set(timing_names.NAMES)
     groups = {label: names - later for label, names in _groups(catalogue_sentence()).items()}
     assert {label: names for label, names in groups.items() if names} == WIDENED_GROUPS
 
@@ -201,8 +211,8 @@ def test_the_qualifier_words_in_the_prompt_are_the_catalogue_s_own() -> None:
 def test_the_bounds_and_relations_sentences_are_unchanged() -> None:
     # Guard: no envelope, range or relation is added.
     assert _sha(bounds_sentence()) == BOUNDS_SENTENCE_SHA256
-    # The peak headroom check 4 gained since (07.11.2026) is the one relation added; its own
-    # test pins the sentence with it.
+    # The peak headroom check 4 gained since (07.11.2026) and the five timing relations
+    # (01.12.2026) are the relations added; their own test pins the sentence with them.
     assert _sha(_relations_before_the_peak()) == RELATIONS_SENTENCE_SHA256
 
 

@@ -97,15 +97,23 @@ SCHEMA_SHA256 = "fae5d012d4633b0f2650310ffbe62ad712a16bf7764dc7757e54aa72b21f335
 #: db3460bb33af..., 54927b0efe85... and 7cefa8af5171....
 #: Master's text without the law library's rows and the peak headroom (21.11.2026): 0855254a3312...,
 #: 0a3dc6ded3ef... and 6733365870b1..., in this order.
+#: Since the firmware timing-budget check's rows (01.12.2026), the catalogue sentence also holds
+#: their six names, each in a group it already had, and the relations sentence the five timing
+#: statements; every other byte is as above
+#: (test_the_law_library_s_names_reach_the_prompt_and_nothing_else and
+#: test_the_widened_catalogue_adds_its_names_to_the_prompt_and_nothing_else). Before those rows:
+#: 511c57222aad8b517f0d72f79c7f42711765f8936ad883f306872d58d60ad4b4,
+#: 121035d07f4c78d5b47aebe20b28a0f757f0760778c651a5e74462c3d70139d2 and
+#: 19d1f93164e4c3c5c54da49c8941499f96527bcd52c919d06a59eed9905bf790, in this order.
 PROMPT_SHA256 = {
-    ("control", "firmware"): "511c57222aad8b517f0d72f79c7f42711765f8936ad883f306872d58d60ad4b4",
-    ("electrical",): "121035d07f4c78d5b47aebe20b28a0f757f0760778c651a5e74462c3d70139d2",
+    ("control", "firmware"): "a0c30809f5747721180d63a0348a006d7966cb20c2f9e7099690f78025170504",
+    ("electrical",): "9e3d72ff9f192b5c44424b3d91adac006968d49b7ba079e2ae74aa74644b3dc9",
     (
         "control",
         "electrical",
         "firmware",
         "mechanical",
-    ): "19d1f93164e4c3c5c54da49c8941499f96527bcd52c919d06a59eed9905bf790",
+    ): "7dd43d5fb441cf46d20d79282dc4885780ff7ad571a01663387b6d758ade72cb",
 }
 
 #: The prompt for ``BRIEF`` and the control and firmware roles, as it was sent before.

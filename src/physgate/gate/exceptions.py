@@ -36,3 +36,12 @@ class LawRecordError(GateError):
     law's, or a law reported by a check other than the laws check: the runner would otherwise
     have to guess whether the failure blocks, so it stops instead.
     """
+
+
+class TimingRecordError(GateError):
+    """A rule record that does not agree with the rules its check counted.
+
+    An observation naming a rule the check did not count, or a rule named where none was
+    counted: the runner would otherwise write a pass that covers another rule's instances,
+    so it stops instead.
+    """

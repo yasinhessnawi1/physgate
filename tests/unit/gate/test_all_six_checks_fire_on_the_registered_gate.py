@@ -12,6 +12,9 @@ table the laws check runs on the registered gate, records that it judged nothing
 fire; with the tracked table as it stands, whatever laws it holds, the six still fire and a law
 at warn never fails a design. That the laws check fires is shown on the same graph by the same
 gate built with a table of test laws, one of which the graph breaks.
+
+The firmware timing-budget check is registered last and warns only. This graph declares no
+timing figure, so it forms nothing here; its own rows show it warning.
 """
 
 from __future__ import annotations
@@ -49,11 +52,12 @@ def test_every_check_is_registered_in_the_architecture_s_order() -> None:
         "thermal",
         "propagation",
         "laws",
+        "timing",
     ]
     assert [entry.number for entry in REGISTRY] == sorted(
         number for name, number in CHECK_NUMBERS.items() if name not in UNREGISTERED
     )
-    assert set(CHECK_NUMBERS) - SIX - UNREGISTERED == {"propagation", "laws"}
+    assert set(CHECK_NUMBERS) - SIX - UNREGISTERED == {"propagation", "laws", "timing"}
 
 
 def _registered_run(tmp_path: Path) -> list[CheckRecord]:
@@ -74,6 +78,11 @@ def test_the_registered_gate_with_the_tracked_law_table_fires_the_six_and_no_law
     checks = _registered_run(tmp_path)
     fired = {r.name for r in checks if r.outcome in ("fail", "warn")}
     assert fired - {"laws"} == SIX
+    # The graph declares no firmware timing figure, so the timing check ran and formed nothing.
+    assert {(r.scope, r.message) for r in checks if r.name == "timing"} == {
+        ("module", "the timing check found nothing wrong (0 evaluated)"),
+        ("system", "the timing check found nothing wrong (0 evaluated)"),
+    }
     laws = [r for r in checks if r.name == "laws"]
     assert {r.scope for r in laws} == {"module", "system"}
     at_warn = {law_id for law_id, status in statuses.items() if status == "warn"}
