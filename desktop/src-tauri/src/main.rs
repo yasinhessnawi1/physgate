@@ -234,6 +234,17 @@ fn main() {
                 ));
             }
             stop_on_signal(handle.clone());
+            // The PATH runs started from the menu get, asked of the login shell once, now, so
+            // no start waits for it.
+            let asking = handle.clone();
+            std::thread::spawn(move || {
+                let found = asking.state::<steering::Steering>().child_path().is_some();
+                asking.state::<Shell>().note(if found {
+                    "runs started from the menu get the login shell's PATH"
+                } else {
+                    "the login shell gave no PATH; runs started from the menu get the app's own"
+                });
+            });
             if let Some(listener) = listener {
                 let forward = handle.clone();
                 instance::listen(listener, move || hand_over(&forward));

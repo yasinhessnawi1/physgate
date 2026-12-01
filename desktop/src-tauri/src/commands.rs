@@ -101,6 +101,91 @@ pub fn plain(text: &str) -> String {
     shown
 }
 
+/// What is said in place of a command, inside a line whose reason is kept.
+pub const COMMAND_LEFT_OUT: &str = "[a terminal command, left out]";
+
+/// The first place in `text` where a command's shape stands, as a byte range: a phrase, or
+/// `physgate` and its subcommand, or `export NAME=` with the value after it. The same shapes
+/// [`names_a_command`] finds, with the same word bounds.
+fn first_shape(text: &str) -> Option<(usize, usize)> {
+    let shapes = shapes();
+    let mut found: Vec<(usize, usize)> = Vec::new();
+    for phrase in &shapes.phrases {
+        let starts_word = phrase.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
+        let ends_word = phrase.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
+        found.extend(
+            text.match_indices(phrase.as_str())
+                .filter(|(at, _)| {
+                    let before = text[..*at].chars().next_back();
+                    let after = text[at + phrase.len()..].chars().next();
+                    !(starts_word && before.is_some_and(word_char)
+                        || ends_word && after.is_some_and(word_char))
+                })
+                .map(|(at, _)| (at, at + phrase.len())),
+        );
+    }
+    for word in ["physgate", "export"] {
+        for (at, _) in text.match_indices(word) {
+            if text[..at].chars().next_back().is_some_and(word_char) {
+                continue;
+            }
+            let rest = &text[at + word.len()..];
+            let trimmed = rest.trim_start();
+            if trimmed.len() == rest.len() {
+                continue;
+            }
+            let from = at + word.len() + (rest.len() - trimmed.len());
+            if word == "physgate" {
+                let sub: String = trimmed.chars().take_while(|&c| word_char(c)).collect();
+                if shapes.subcommands.contains(&sub) {
+                    found.push((at, from + sub.len()));
+                }
+            } else {
+                let name: String = trimmed
+                    .chars()
+                    .take_while(|&c| c.is_ascii_alphanumeric() || c == '_')
+                    .collect();
+                if !name.is_empty()
+                    && !name.starts_with(|c: char| c.is_ascii_digit())
+                    && trimmed[name.len()..].starts_with('=')
+                {
+                    // The value goes with it: it is never shown either.
+                    let value = trimmed[name.len()..]
+                        .find(char::is_whitespace)
+                        .unwrap_or(trimmed.len() - name.len());
+                    found.push((at, from + name.len() + value));
+                }
+            }
+        }
+    }
+    found.into_iter().min()
+}
+
+/// `text` as a screen may show it, keeping every line's reason: where a line names a command,
+/// only the command's shape is replaced by [`COMMAND_LEFT_OUT`], and the rest of the line
+/// stays. For what another program says when it refuses, so the person always sees why.
+pub fn without_commands(text: &str) -> String {
+    text.split('\n')
+        .map(|line| {
+            let mut line = line.to_string();
+            // Each turn replaces one shape, and the note holds none; the bound only makes sure.
+            for _ in 0..=line.len() {
+                if !names_a_command(&line) {
+                    return line;
+                }
+                let Some((from, to)) = first_shape(&line) else {
+                    break;
+                };
+                line.replace_range(from..to, COMMAND_LEFT_OUT);
+            }
+            // Every shape the rule finds is found above too (a row holds that); were one not,
+            // nothing of the line could be shown safely.
+            COMMAND_LEFT_OUT.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// A command's refusal, as the page that asked for it may show it.
 pub fn plain_err<T>(result: Result<T, String>) -> Result<T, String> {
     result.map_err(|e| plain(&e))
@@ -113,8 +198,41 @@ mod tests {
     use std::path::Path;
 
     #[test]
-    fn a_command_is_recognised_by_its_shape() {
-        for planted in [
+    fn a_refusal_that_names_a_command_keeps_its_reason_and_loses_only_the_command() {
+        let refusal = "the run needs a recent history tool: git 2.42 or later; decompose it \
+                       first: physgate decompose x --seed 1, then export A_B=secret-ish and \
+                       ask again";
+        let shown = without_commands(refusal);
+        assert!(!names_a_command(&shown), "{shown}");
+        assert_eq!(
+            shown,
+            format!(
+                "the run needs a recent history tool: {COMMAND_LEFT_OUT}2.42 or later; \
+                 decompose it first: {COMMAND_LEFT_OUT} x --seed 1, then {COMMAND_LEFT_OUT} \
+                 and ask again"
+            )
+        );
+        assert!(
+            !shown.contains("secret-ish"),
+            "an exported value is never shown"
+        );
+        // A line naming no command, and the lines around one, are kept as they are.
+        assert_eq!(without_commands("no command here"), "no command here");
+        assert_eq!(
+            without_commands("first\nthen physgate ui\nlast"),
+            format!("first\nthen {COMMAND_LEFT_OUT}\nlast")
+        );
+        // Every shape the rule knows is found and cut, so no line is ever blanked whole.
+        for planted in planted_commands() {
+            let shown = without_commands(&format!("because: {planted}"));
+            assert!(!names_a_command(&shown), "{planted}: {shown}");
+            assert!(shown.starts_with("because: "), "{planted}: {shown}");
+            assert!(first_shape(planted).is_some(), "{planted}");
+        }
+    }
+
+    fn planted_commands() -> [&'static str; 17] {
+        [
             "physgate decompose <brief> --seed 1",
             "then physgate ui",
             "(physgate queue resolve)",
@@ -132,7 +250,12 @@ mod tests {
             "claude setup-token",
             "git worktree list",
             "pnpm run build",
-        ] {
+        ]
+    }
+
+    #[test]
+    fn a_command_is_recognised_by_its_shape() {
+        for planted in planted_commands() {
             assert!(names_a_command(planted), "{planted}");
         }
         for prose in [

@@ -100,7 +100,7 @@ fn candidates() -> Vec<PathBuf> {
 }
 
 /// Run a short command and return its standard output, or `None` if it fails or hangs.
-fn run(command: &mut Command) -> Option<String> {
+pub(crate) fn run(command: &mut Command) -> Option<String> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

@@ -20,6 +20,7 @@
 //! folder; quitting the app leaves it going.
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -27,12 +28,12 @@ use std::os::unix::io::AsRawFd;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::SystemTime;
 
 use serde::Deserialize;
 
-use crate::commands::plain;
+use crate::commands::{plain, without_commands};
 use crate::keychain::Secret;
 use crate::run_arguments::{self, Places, Verb};
 use crate::runs::shown;
@@ -57,6 +58,13 @@ const LOG_TAIL: u64 = 256 * 1024;
 const MOST_OFFERED: usize = 20;
 /// The most folders looked at in one served folder.
 const MOST_LISTED: usize = 500;
+/// The login shell asked for the user's `PATH`.
+const LOGIN_SHELL: &str = "/bin/zsh";
+/// What the login shell is asked: its `PATH`, on a line of its own after anything its profile
+/// prints, and nothing else of its environment.
+const PATH_ASKED: &str = "printf '\\n%s' \"$PATH\"";
+/// The longest `PATH` taken from the login shell.
+const LONGEST_PATH: usize = 64 * 1024;
 
 /// The variables a run reads a credential from: neither is inherited by any child started here,
 /// as neither is by the operator server.
@@ -427,6 +435,34 @@ pub fn require_undriven(run_dir: &Path) -> Result<(), String> {
     }
 }
 
+/// The command that asks the login `shell` for its `PATH`, with neither credential variable.
+fn login_shell_command(shell: &Path) -> Command {
+    let mut command = Command::new(shell);
+    command.args(["-lc", PATH_ASKED]);
+    without_credentials(&mut command);
+    command
+}
+
+/// The `PATH` the login shell `command` prints: its last line, taken only if it is a list of
+/// absolute folders with no control character in it. `None` if the shell fails, hangs, or
+/// prints anything else.
+fn ask_login_path(mut command: Command) -> Option<OsString> {
+    let printed = crate::engine::run(&mut command)?;
+    let path = printed.rsplit('\n').next()?;
+    let plain = !path.is_empty()
+        && path.len() <= LONGEST_PATH
+        && !path.chars().any(char::is_control)
+        && path.split(':').all(|entry| entry.starts_with('/'));
+    plain.then(|| OsString::from(path))
+}
+
+/// The user's `PATH` as their login shell sets it. An app opened from the Dock or Finder has
+/// only the system's short one, on which the harness finds neither Claude Code nor a recent
+/// enough history tool; a run started from the app is given this one instead.
+fn login_path() -> Option<OsString> {
+    ask_login_path(login_shell_command(Path::new(LOGIN_SHELL)))
+}
+
 /// What the history tool says of `folder` for `words`, if it ran and succeeded.
 fn history(folder: &Path, words: &[&str]) -> Option<String> {
     let mut command = Command::new("git");
@@ -647,8 +683,15 @@ pub fn open_log(
 
 /// The command of a start: the checkout's entry point with the plan's arguments, no standard
 /// input, both outputs to `log`, a process group of its own, and of the two credential
-/// variables only `variable`, set to `value`. Never formatted or logged: it holds the secret.
-fn command(plan: &Plan, variable: &str, value: &str, log: &File) -> Result<Command, String> {
+/// variables only `variable`, set to `value`; `path` as its `PATH` where one is given, else
+/// the app's own. Never formatted or logged: it holds the secret.
+fn command(
+    plan: &Plan,
+    variable: &str,
+    value: &str,
+    log: &File,
+    path: Option<&OsStr>,
+) -> Result<Command, String> {
     let unusable = |e: io::Error| format!("The run's log could not be used: {e}");
     let mut command = Command::new(entry_point(&plan.checkout));
     command
@@ -659,6 +702,9 @@ fn command(plan: &Plan, variable: &str, value: &str, log: &File) -> Result<Comma
         .stderr(log.try_clone().map_err(unusable)?)
         .process_group(0);
     without_credentials(&mut command).env(variable, value);
+    if let Some(path) = path {
+        command.env("PATH", path);
+    }
     Ok(command)
 }
 
@@ -716,6 +762,8 @@ struct Runs {
 #[derive(Default)]
 pub struct Steering {
     runs: Mutex<Runs>,
+    /// The `PATH` runs are started with, asked of the login shell once per launch.
+    path: OnceLock<Option<OsString>>,
 }
 
 /// One start of one run under way: while it lives, no other start of that run begins.
@@ -735,6 +783,24 @@ impl Steering {
         self.runs
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Steering whose runs are started with `path` (`None`: the app's own), never asking the
+    /// login shell.
+    #[cfg(test)]
+    pub fn with_path(path: Option<OsString>) -> Self {
+        let steering = Self::default();
+        steering
+            .path
+            .set(path)
+            .expect("a new steering has no path yet");
+        steering
+    }
+
+    /// The `PATH` runs started here get: the login shell's, asked once per launch; `None` if
+    /// it gave none, and runs then get the app's own.
+    pub fn child_path(&self) -> Option<&OsStr> {
+        self.path.get_or_init(login_path).as_deref()
     }
 
     /// Remember what the menu lists, so a later choice is one of these and nothing else.
@@ -813,7 +879,7 @@ impl Steering {
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
         let (file, log) = open_log(logs, &plan.records.run_id, &plan.records.run_dir, at)?;
-        let spawned = command(plan, secret.account(), &value, &file)
+        let spawned = command(plan, secret.account(), &value, &file, self.child_path())
             .and_then(|mut command| command.spawn().map_err(|e| e.to_string()));
         drop(value);
         let child = spawned.map_err(|e| format!("The run could not be started: {e}"))?;
@@ -904,7 +970,7 @@ pub fn outcome(ended: &Ended) -> Option<String> {
         if ended.status.signal() == Some(libc::SIGTERM) {
             return None;
         }
-        return Some(plain(&format!(
+        return Some(without_commands(&format!(
             "Run {id} was asked to stop and did not end as a stopped run does. Some of its \
              sessions may still be going.\n\nWhat it wrote is in {log}"
         )));
@@ -915,7 +981,8 @@ pub fn outcome(ended: &Ended) -> Option<String> {
             || "It wrote no reason of its own.".to_string(),
             |refusal| refusal.error,
         );
-    Some(plain(&format!(
+    // The harness's reason is never blanked: only a command in it is left out.
+    Some(without_commands(&format!(
         "Run {id} did not go on.\n\n{reason}\n\nEverything it wrote is in {log}"
     )))
 }
@@ -987,6 +1054,8 @@ mod tests {
                  for word in \"$@\"; do printf '%s\\n' \"$word\"; done > \"$seen/arguments\"\n\
                  /usr/bin/env > \"$seen/environment\"\n\
                  /bin/ps -o pgid= -p $$ > \"$seen/group\"\n\
+                 printf '%s' \"$PATH\" > \"$seen/path\"\n\
+                 command -v claude > \"$seen/claude\" || echo none > \"$seen/claude\"\n\
                  if read -r line; then echo input > \"$seen/input\"; else echo none > \"$seen/input\"; fi\n\
                  echo 'said on standard output'\n\
                  echo 'said on standard error' >&2\n\
@@ -1371,7 +1440,7 @@ mod tests {
             Err(ALREADY_DRIVEN.to_string())
         );
         // The start itself refuses it, after the confirmation, and starts nothing.
-        let steering = Steering::default();
+        let steering = Steering::with_path(None);
         let claim = steering.claim(&fixture.run_dir).unwrap();
         let logs = fixture.path("logs");
         let refused = steering
@@ -1572,7 +1641,7 @@ mod tests {
         }
         let fixture = fixture("start");
         let seen = stand_in(&fixture.checkout, "exit 0");
-        let steering = Steering::default();
+        let steering = Steering::with_path(None);
         let claim = steering.claim(&fixture.run_dir).unwrap();
         let logs = fixture.path("logs");
         let plan = fixture.plan();
@@ -1667,7 +1736,14 @@ mod tests {
     fn no_child_started_here_inherits_a_credential_variable() {
         let fixture = fixture("inherits");
         let (log, _) = open_log(&fixture.path("logs"), "run-one", &fixture.run_dir, 1).unwrap();
-        let command = command(&fixture.plan(), "CLAUDE_CODE_OAUTH_TOKEN", INJECTED, &log).unwrap();
+        let command = command(
+            &fixture.plan(),
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            INJECTED,
+            &log,
+            Some(OsStr::new("/login/bin:/usr/bin")),
+        )
+        .unwrap();
         let set: Vec<(String, Option<String>)> = command
             .get_envs()
             .map(|(name, value)| {
@@ -1685,6 +1761,7 @@ mod tests {
                     "CLAUDE_CODE_OAUTH_TOKEN".to_string(),
                     Some(INJECTED.to_string())
                 ),
+                ("PATH".to_string(), Some("/login/bin:/usr/bin".to_string())),
             ]
         );
         let mut asked = Command::new("git");
@@ -1696,10 +1773,119 @@ mod tests {
         assert_eq!(dropped, ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]);
     }
 
+    /// What an app opened from the Dock or Finder has as its `PATH`.
+    const FINDER_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+
+    /// A login shell that stands in for the user's: its profile puts `bin` first and prints a
+    /// line of its own, then it runs what it is asked with `-lc`.
+    fn login_shell(root: &Path, bin: &Path) -> PathBuf {
+        let shell = root.join("login-shell");
+        fs::write(
+            &shell,
+            format!(
+                "#!/bin/sh\nPATH='{bin}':\"$PATH\"; export PATH\n\
+                 echo 'a line the profile printed'\n\
+                 [ \"$1\" = -lc ] || exit 9\n\
+                 exec /bin/sh -c \"$2\"\n",
+                bin = bin.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&shell, fs::Permissions::from_mode(0o700)).unwrap();
+        shell
+    }
+
+    #[test]
+    fn a_run_started_from_an_app_with_finder_s_path_still_finds_what_the_harness_needs() {
+        let fixture = fixture("login-path");
+        // Claude Code, where only the user's login shell puts it on the PATH.
+        let bin = fixture.path("user-bin");
+        fs::create_dir_all(&bin).unwrap();
+        let claude = bin.join("claude");
+        fs::write(&claude, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&claude, fs::Permissions::from_mode(0o700)).unwrap();
+        // The login shell is asked from an app with Finder's short PATH.
+        let mut asked = login_shell_command(&login_shell(&fixture.root, &bin));
+        asked.env("PATH", FINDER_PATH);
+        let resolved = ask_login_path(asked).expect("the login shell gave its PATH");
+        assert_eq!(
+            resolved,
+            OsString::from(format!("{}:{FINDER_PATH}", bin.display()))
+        );
+        // Started with it, the run finds Claude Code where the login shell said; started with
+        // Finder's PATH alone, it would not.
+        for (path, finds) in [
+            (Some(resolved.clone()), true),
+            (Some(FINDER_PATH.into()), false),
+        ] {
+            let seen = stand_in(&fixture.checkout, "exit 0");
+            let logs = fixture.path(&format!("logs-{finds}"));
+            let steering = Steering::with_path(path.clone());
+            let claim = steering.claim(&fixture.run_dir).unwrap();
+            steering
+                .start(&claim, &fixture.plan(), &logs, injected)
+                .unwrap();
+            drop(claim);
+            assert!(ended(&steering, &fixture.run_dir).status.success());
+            assert_eq!(
+                fs::read_to_string(seen.join("path")).unwrap(),
+                path.unwrap().to_string_lossy()
+            );
+            let found = fs::read_to_string(seen.join("claude")).unwrap();
+            if finds {
+                assert_eq!(found.trim(), claude.display().to_string());
+            } else {
+                assert_eq!(found.trim(), "none", "{found}");
+            }
+            fs::remove_dir_all(&seen).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_login_shell_is_asked_for_its_path_and_nothing_else() {
+        let command = login_shell_command(Path::new(LOGIN_SHELL));
+        assert_eq!(command.get_program(), LOGIN_SHELL);
+        let words: Vec<&OsStr> = command.get_args().collect();
+        assert_eq!(words, [OsStr::new("-lc"), OsStr::new(PATH_ASKED)]);
+        // One variable is read, and it is PATH.
+        assert_eq!(PATH_ASKED.matches('$').count(), 1);
+        assert!(PATH_ASKED.contains("\"$PATH\""));
+        // The shell gets neither credential variable.
+        let dropped: Vec<String> = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(dropped, ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]);
+        // What is not a list of absolute folders is not taken.
+        let dir = TestDir::new("login-path-shapes");
+        let root = fs::canonicalize(dir.path()).unwrap();
+        for printed in ["relative/bin:/usr/bin", "", "/usr/bin::/bin", "/a\tb"] {
+            let shell = root.join("printing-shell");
+            fs::write(
+                &shell,
+                format!("#!/bin/sh\nprintf 'noise\\n%s' '{printed}'\n"),
+            )
+            .unwrap();
+            fs::set_permissions(&shell, fs::Permissions::from_mode(0o700)).unwrap();
+            assert_eq!(
+                ask_login_path(login_shell_command(&shell)),
+                None,
+                "{printed:?}"
+            );
+        }
+        // A shell that fails gives none, and the run then gets the app's own.
+        assert_eq!(
+            ask_login_path(login_shell_command(&root.join("absent"))),
+            None
+        );
+        assert_eq!(Steering::with_path(None).child_path(), None);
+    }
+
     #[test]
     fn a_run_without_a_kept_credential_is_not_started() {
         let fixture = fixture("no-credential");
-        let steering = Steering::default();
+        let steering = Steering::with_path(None);
         let claim = steering.claim(&fixture.run_dir).unwrap();
         let logs = fixture.path("logs");
         let refused = steering
@@ -1714,7 +1900,7 @@ mod tests {
     fn a_second_start_of_a_run_is_refused_while_the_first_is_under_way_or_going() {
         let fixture = fixture("serialised");
         let seen = stand_in(&fixture.checkout, "while :; do sleep 1; done");
-        let steering = Steering::default();
+        let steering = Steering::with_path(None);
         let logs = fixture.path("logs");
         let claim = steering.claim(&fixture.run_dir).unwrap();
         // While the first start is under way (the person is still being asked).
@@ -1763,7 +1949,7 @@ mod tests {
     #[test]
     fn records_that_changed_after_the_person_was_asked_start_nothing() {
         let fixture = fixture("changed");
-        let steering = Steering::default();
+        let steering = Steering::with_path(None);
         let logs = fixture.path("logs");
         let plan = fixture.plan();
         let claim = steering.claim(&fixture.run_dir).unwrap();
@@ -1804,7 +1990,7 @@ mod tests {
             &fixture.checkout,
             "echo '{\"error\": \"the harness checkout differs from the one this run recorded\", \"changed\": \"commit\"}' >&2\nexit 2",
         );
-        let steering = Steering::default();
+        let steering = Steering::with_path(None);
         let claim = steering.claim(&fixture.run_dir).unwrap();
         let logs = fixture.path("logs");
         steering
@@ -1819,11 +2005,12 @@ mod tests {
             "{said}"
         );
         assert!(said.contains(&shown(&ended.about.log)), "{said}");
-        // A refusal that names a command is not shown as one.
+        // A refusal line that names a command keeps its reason: only the command is left out,
+        // and what the menu then shows of it is the same text.
         let log = fixture.path("refusal.log");
         fs::write(
             &log,
-            "{\"error\": \"decompose it first: physgate decompose x\"}\n",
+            "{\"error\": \"the history tool is too old (git 2.39); decompose it first: physgate decompose x, then ask again\"}\n",
         )
         .unwrap();
         let named = Ended {
@@ -1836,7 +2023,20 @@ mod tests {
         };
         let said = outcome(&named).unwrap();
         assert!(!crate::commands::names_a_command(&said), "{said}");
-        assert!(said.contains(crate::commands::LEFT_OUT), "{said}");
+        let note = crate::commands::COMMAND_LEFT_OUT;
+        assert!(
+            said.contains(&format!(
+                "the history tool is too old ({note}2.39); decompose it first: {note} x, then \
+                 ask again"
+            )),
+            "{said}"
+        );
+        assert!(!said.contains(crate::commands::LEFT_OUT), "{said}");
+        assert_eq!(
+            plain(&said),
+            said,
+            "the menu's own filter blanks nothing more"
+        );
     }
 
     #[test]

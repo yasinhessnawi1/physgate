@@ -115,16 +115,18 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
 - **The run is its own process.** It has a process group of its own and no standard
   input, and quitting the app leaves it going. What it writes goes to an owner-only file
   in `run-logs/` in the app's folder, never into the run's folder. If it refuses to go on,
-  the app shows the harness's own reason from that file.
+  the app shows the harness's own reason from that file. The reason is never hidden: where
+  it names a terminal command, only that command is left out of what is shown.
 - **Run → Stop <run>** asks a run started since the app was opened to stop, the way `kill`
   in a terminal would (after a dialog naming the run). The harness then ends its sessions
   and removes their credentials. A run started in an earlier launch, or from a terminal,
   is not listed there.
-- **The run finds Claude Code and the history tool the way a terminal command does,** on
-  the `PATH` the app itself was started with. An app opened from Finder has only the
-  system's short `PATH`; if the harness then finds no Claude Code, or one other than the
-  run recorded, it refuses and the app shows why. Starting the app's own binary from a
-  terminal gives it that terminal's `PATH`.
+- **The run finds Claude Code and the history tool the way a terminal command does.** An
+  app opened from the Dock or Finder has only the system's short `PATH`, so once per
+  launch the app asks your login shell (`zsh -l`) for its `PATH`, and nothing else of its
+  environment, and gives that to each run it starts. If the login shell gives none, the
+  run gets the app's own; if the harness then finds no Claude Code, or one other than the
+  run recorded, it refuses and the app shows why.
 
 ### Deciding from the app
 
