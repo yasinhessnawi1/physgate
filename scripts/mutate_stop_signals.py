@@ -177,8 +177,8 @@ MUTANTS: tuple[tuple[str, str, str, str, str], ...] = (
         "drive-unguarded",
         "a",
         CLI,
-        "    with driving(run_dir), on_stop_signals():\n        return _drive_run(",
-        "    with driving(run_dir):\n        return _drive_run(",
+        "        with driving_alone(run_dir, swept), on_stop_signals():\n            return _drive_run(",
+        "        with driving_alone(run_dir, swept):\n            return _drive_run(",
     ),
     (
         "decompose-unguarded",
@@ -227,9 +227,9 @@ MUTANTS: tuple[tuple[str, str, str, str, str], ...] = (
     (
         "no-early-sweep",
         "c",
-        CLI,
-        "    remove_left_credentials(run_dir, None if review_root is None else review_root_path(review_root))\n",
-        "",
+        S,
+        "            else:\n                _sweep(run_dir, review_root)\n",
+        "            else:\n                pass\n",
     ),
     (
         "listing-wrong-flag",
@@ -274,7 +274,13 @@ MUTANTS: tuple[tuple[str, str, str, str, str], ...] = (
         "            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)",
         "            pass",
     ),
-    ("drive-unlocked", "e", S, "            fcntl.flock(fd, fcntl.LOCK_SH)", "            pass"),
+    (
+        "drive-unlocked",
+        "e",
+        S,
+        "                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+        "                pass",
+    ),
     (
         "lock-refusal-not-caught",
         "h",
@@ -331,8 +337,8 @@ MUTANTS: tuple[tuple[str, str, str, str, str], ...] = (
         "cli-not-driving",
         "e",
         CLI,
-        "    with driving(run_dir), on_stop_signals():",
-        "    with on_stop_signals():",
+        "        with driving_alone(run_dir, swept), on_stop_signals():",
+        "        with on_stop_signals():",
     ),
     (
         "reviews-not-swept",
@@ -352,8 +358,8 @@ MUTANTS: tuple[tuple[str, str, str, str, str], ...] = (
         "cli-no-review-root",
         "f",
         CLI,
-        "remove_left_credentials(run_dir, None if review_root is None else review_root_path(review_root))",
-        "remove_left_credentials(run_dir, None)",
+        "    swept = None if review_root is None else review_root_path(review_root)\n",
+        "    swept = None\n",
     ),
     (
         "resume-not-listed",

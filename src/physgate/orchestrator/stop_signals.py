@@ -299,7 +299,10 @@ def _say_unlocked() -> None:
 
 @contextmanager
 def driving(run_dir: Path) -> Iterator[None]:
-    """Inside, this process holds the run directory's lock, shared, as every driving command does.
+    """Inside, this process holds the run directory's lock, shared, as a ``decompose`` does.
+
+    ``run`` and ``resume`` hold it alone instead (:func:`driving_alone`), and are not let in
+    beside this hold either.
 
     No other command's sweep (:func:`remove_left_credentials`) removes a file while it is held,
     so a session's login file written before its spawn, which no process names yet, is never

@@ -457,11 +457,16 @@ def test_a_filesystem_that_refuses_locks_leaves_a_driver_unlocked_unswept_and_sa
         raise OSError(errno.ENOLCK, "no locks available")
 
     monkeypatch.setattr(fcntl, "flock", refuse)
+    refused: list[OSError] = []
     ran = 0
     for _ in range(2):
-        with stop_signals.driving_alone(run_dir):
-            ran += 1
-    assert ran == 2, "a lock the filesystem refuses stopped the run"
+        try:
+            with stop_signals.driving_alone(run_dir):
+                ran += 1
+        except OSError as exc:
+            refused.append(exc)
+    assert refused == [], "a lock the filesystem refuses stopped the run"
+    assert ran == 2
     # Without the lock nothing is concluded to be left: the leftovers' stop removes it after.
     assert (config / LOGIN_FILE).exists()
     said = [line for line in capfd.readouterr().err.splitlines() if "lock" in line]
@@ -479,10 +484,12 @@ def test_the_driver_is_named_by_the_kernel_s_own_list_of_locks_and_by_nothing_el
     held = os.stat(run_dir)
     file = f"{os.major(held.st_dev):02x}:{os.minor(held.st_dev):02x}:{held.st_ino}"
     other = f"{os.major(held.st_dev):02x}:{os.minor(held.st_dev):02x}:{held.st_ino + 1}"
+    elsewhere = f"{os.major(held.st_dev) + 1:02x}:{os.minor(held.st_dev):02x}:{held.st_ino}"
     listed = base / "locks"
     listed.write_text(
         f"1: POSIX  ADVISORY  WRITE 111 {file} 0 EOF\n"  # another kind of lock on it
         f"2: FLOCK  ADVISORY  WRITE 222 {other} 0 EOF\n"  # a lock on another file
+        f"7: FLOCK  ADVISORY  WRITE 555 {elsewhere} 0 EOF\n"  # the same number on another disk
         f"3: -> FLOCK  ADVISORY  WRITE 333 {file} 0 EOF\n"  # one waiting for it
         f"4: FLOCK  ADVISORY  WRITE -1 {file} 0 EOF\n"  # held by no one process
         "5: FLOCK  ADVISORY\n"
@@ -492,7 +499,7 @@ def test_the_driver_is_named_by_the_kernel_s_own_list_of_locks_and_by_nothing_el
     try:
         assert stop_signals._lock_holder(fd, listed) == 4242  # noqa: SLF001
         assert stop_signals._lock_holder(fd, base / "no-such-list") is None  # noqa: SLF001
-        listed.write_text("\n".join(listed.read_text().splitlines()[:5]) + "\n")
+        listed.write_text("\n".join(listed.read_text().splitlines()[:6]) + "\n")
         assert stop_signals._lock_holder(fd, listed) is None  # noqa: SLF001
     finally:
         os.close(fd)
