@@ -13,6 +13,10 @@ run from this checkout reads. ``--library`` names another; it is held to the sam
 and one that fails them refuses the start. Without a checkout holding that folder and
 without the flag, the server reads no library. Its reviewers' folder is never read.
 
+``--concepts`` names one more folder: sets of concept alternatives, shown side by side and
+never measured. It is no run root: nothing scans it for runs, and its own two routes alone read
+it. One that fails a root's checks, or overlaps a run root or the library, refuses the start.
+
 ``--operator`` names the person decisions taken in the UI are recorded under, and the
 command then prints ``operator_url``: the app's address with this start's action token in
 its fragment. Only a page opened at that address can decide; the token is served by no
@@ -86,6 +90,11 @@ def add_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) 
         default=None,
         help="the curated library folder to read, named knowledge; default: this checkout's",
     )
+    p.add_argument(
+        "--concepts",
+        default=None,
+        help="one folder of concept alternatives sets to show; they are never measured",
+    )
     p.add_argument("--bind", default=DEFAULT_BIND, help="127.0.0.1 or ::1; nothing else")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument(
@@ -110,7 +119,7 @@ def _fail(message: str, **context: str) -> int:
 
 
 def _serve(args: argparse.Namespace) -> int:
-    from physgate.ui import assets, engines
+    from physgate.ui import assets, concepts, engines
     from physgate.ui.exceptions import StartupRefusedError
     from physgate.ui.paths import Allowlist
     from physgate.ui.routes import Context
@@ -126,6 +135,15 @@ def _serve(args: argparse.Namespace) -> int:
             harness=harness_root(),
             library=_library_argument(args.library),
         )
+        if args.concepts is not None:
+            # A slot of its own beside the run roots, never one of them.
+            allowlist = concepts.with_sets(
+                allowlist,
+                args.concepts,
+                held_out=args.held_out,
+                answer_keys=args.answer_key,
+                harness=harness_root(),
+            )
         # Read once, here, before the server listens: no request reads the catalogue again.
         catalogue = engines.load(harness_root(), allowlist)
         ui_root = _ui_root()
@@ -155,6 +173,9 @@ def _serve(args: argparse.Namespace) -> int:
                 {
                     "url": f"http://{literal}:{port}/",
                     "roots": [str(root.path) for root in allowlist.roots],
+                    "concepts": (
+                        None if allowlist.concepts is None else str(allowlist.concepts.path)
+                    ),
                     "operator": args.operator,
                     **(
                         {"operator_url": operator_url(server, host)}

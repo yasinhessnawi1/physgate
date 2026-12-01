@@ -63,6 +63,11 @@ ALLOWED_MODULES = {
     "physgate.orchestrator.credentials",
     "physgate.orchestrator.exceptions",
     "physgate.orchestrator.run_config",
+    # The concept alternatives' record: its closed schema and its one strict loader, so a set is
+    # shown only as the command that wrote it would read it back. The record's module imports
+    # the decomposition's plan models, and through them the module that makes the call; the
+    # server calls the loader alone, and inside a request the guard refuses a spawn.
+    "physgate.concepts.record",
     # The guard's action kind admits the approval queue's decision function and nothing
     # else, by its code; the decisions file's name is bound from it.
     "physgate.orchestrator.queue",

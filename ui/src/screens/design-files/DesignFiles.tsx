@@ -8,9 +8,11 @@
  * list, at the module's head and on its own line.
  *
  * Everything is as the module recorded it, and the screen says so: nothing here is a check of
- * the harness. A schematic's source is never drawn. An image of it is shown only when the module
- * exported one and the server serves it, and then only as an image, where a browser runs no
- * script and loads nothing.
+ * the harness. A schematic's source is never drawn here. A picture of it is shown only when a
+ * person had KiCad make one after the run and the server serves it through its record, and
+ * then only as an image, where a browser runs no script and loads nothing; the screen says
+ * what made it, and says "changed since recorded" in its place when its bytes or the
+ * schematic's are not the ones the record names.
  */
 import "./design-files.css";
 
@@ -651,7 +653,7 @@ function CircuitPanels({
         title={COPY.schematicOf(circuit.name)}
         aside={<State icon="minus">{COPY.asRecorded}</State>}
       >
-        {image.state === "served" ? (
+        {image.state === "served" && image.kicadVersion !== null ? (
           <figure className="pg-design-sheet">
             {/* Only ever an image: a browser runs no script in an image and loads nothing. */}
             <img
@@ -659,17 +661,36 @@ function CircuitPanels({
               src={schematicImageRoute(base, module.subtask)}
               alt={COPY.imageAlt(circuit.name)}
             />
+            <figcaption className="pg-design-sheet-caption" data-image="served">
+              {COPY.pictureMade(image.kicadVersion)} {COPY.pictureNotOfTheRun}
+            </figcaption>
           </figure>
         ) : image.state === "none" ? (
           <p className="pg-design-line" data-image="none">
             {COPY.noImage}
           </p>
         ) : (
-          <StateBanner kind="error" title={COPY.imageRefused}>
+          <StateBanner
+            kind="error"
+            title={image.state === "changed" ? COPY.imageChanged : COPY.imageRefused}
+          >
             {image.reason ?? spaced(image.state)}
           </StateBanner>
         )}
-        {image.state !== "none" && <FileLine row={rows.get(image.file)} />}
+        {image.state !== "none" && (
+          <p className="pg-panel-note pg-figure-line" data-file={image.file} data-image-line>
+            {COPY.pictureFile} <Id value={image.file} copy={false} />{" "}
+            {image.sha256 !== null && (
+              <Id value={image.sha256} short={12} name={`sha256 of ${image.file}`} />
+            )}{" "}
+            {image.commit !== null && (
+              <>
+                {COPY.pictureCommit}{" "}
+                <Id value={image.commit} short={12} name="the commit the picture was made from" />
+              </>
+            )}
+          </p>
+        )}
         <FileLine row={rows.get(circuit.schematic)} />
       </Panel>
       <RulesCheck circuit={circuit} row={rows.get(circuit.rulesCheck.file)} />

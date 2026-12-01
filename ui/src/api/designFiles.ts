@@ -29,7 +29,7 @@ export function moduleRoute(base: string, subtask: string): string {
   return `${designFilesRoute(base)}/${encodeURIComponent(subtask)}`;
 }
 
-/** The image of the module's schematic, when it holds one. Only ever an image's source. */
+/** The picture of the module's schematic, when one was made. Only ever an image's source. */
 export function schematicImageRoute(base: string, subtask: string): string {
   return `${moduleRoute(base, subtask)}/schematic`;
 }
@@ -202,6 +202,23 @@ export interface ExportState {
   readonly reason: string | null;
 }
 
+/**
+ * The picture of a schematic: made after the run by KiCad from the committed schematic, and
+ * read only through the record beside it. ``none`` when no picture was made; ``served`` when
+ * the server sends it; ``changed`` when its bytes, or the schematic's, are not the ones its
+ * record names; ``refused`` otherwise. Anything but ``served`` is never drawn.
+ */
+export interface Picture extends ExportState {
+  /** The picture's record, relative to the run. */
+  readonly record: string;
+  /** The version KiCad answered with, as the record holds it; ``null`` until it is read. */
+  readonly kicadVersion: string | null;
+  /** The commit whose bytes of the schematic the picture was made from. */
+  readonly commit: string | null;
+  /** The sha256 of the picture as it lies now; ``null`` when it was not read. */
+  readonly sha256: string | null;
+}
+
 export interface Finding {
   readonly sheet: string;
   readonly type: string;
@@ -273,7 +290,7 @@ export interface Circuit {
   readonly name: string;
   /** The schematic's file: a KiCad source, named and never drawn. */
   readonly schematic: string;
-  readonly image: ExportState;
+  readonly image: Picture;
   readonly rulesCheck: RulesCheck;
   readonly netlist: Netlist;
   readonly partsList: PartsList;
@@ -378,6 +395,18 @@ function exportState(raw: unknown, what: string): [ExportState, Record<string, u
     },
     found,
   ];
+}
+
+function picture(raw: unknown): Picture {
+  const what = "the schematic's picture";
+  const [state, found] = exportState(raw, what);
+  return {
+    ...state,
+    record: nonEmpty(found.record, `${what}: its record`),
+    kicadVersion: optionalText(found.kicad_version, `${what}: the version that made it`),
+    commit: optionalText(found.commit, `${what}: the commit it was made from`),
+    sha256: optionalText(found.sha256, `${what}: its sha256`),
+  };
 }
 
 function finding(raw: unknown): Finding {
@@ -491,7 +520,7 @@ function circuit(raw: unknown): Circuit {
   return {
     name: nonEmpty(found.name, "a schematic's name"),
     schematic: nonEmpty(found.schematic, "a schematic's file"),
-    image: exportState(found.image, "the schematic's image")[0],
+    image: picture(found.image),
     rulesCheck: rulesCheck(found.rules_check),
     netlist: netlist(found.netlist),
     partsList: partsList(found.parts_list),

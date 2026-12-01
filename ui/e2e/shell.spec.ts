@@ -24,6 +24,7 @@ const VIEWS = [
   "Drawings",
   "Simulation",
   "Evidence",
+  "Concepts",
   "Library",
   "Glossary",
   "Settings",

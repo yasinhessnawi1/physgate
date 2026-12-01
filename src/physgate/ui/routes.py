@@ -53,6 +53,9 @@ from physgate.ui.views import ViewRegister
 PARAMETERS: Mapping[str, re.Pattern[str]] = {
     "index": re.compile(r"^(0|[1-9][0-9]{0,3})$"),
     "name": re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"),
+    # A set of concept alternatives, by its folder's name: the form the set's record holds its
+    # own name to, so a folder a request can name is one a record can name.
+    "concept_set": re.compile(r"^[A-Za-z0-9_-]{1,64}$"),
     "asset": re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,255}$"),
     "session": re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$"),
     # A round of the decomposition after the first, up to the last a link is read for; round 1's

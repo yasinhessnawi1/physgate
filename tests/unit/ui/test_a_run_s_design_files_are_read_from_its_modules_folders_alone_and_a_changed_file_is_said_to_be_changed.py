@@ -9,9 +9,12 @@ Four things are held. What is shown is what the module recorded: every quantity 
 the report's own words, the netlist's own nets, the parts list's own lines. A file whose bytes
 are not the ones a record names is said to be changed, and a file no record names is said to
 have no record. Nothing is read outside a module's folder: not through a link, not by a name a
-record gives with a separator, not from a folder that only looks like ``exports``. And an image
-of a schematic is served only when it is a plain drawing: with that check taken out, the same
-hostile file is served.
+record gives with a separator, not from a folder that only looks like ``exports``. And a picture
+of a schematic is served only through its record, in the run's folder of pictures: the record
+read closed, the picture's bytes and the module's schematic the ones it names, and the bytes a
+plain drawing or exactly what KiCad's plotter writes. The picture here is one KiCad 10.0.8 made;
+each forbidden thing is put into that same file, and with the check taken out the same hostile
+file is served.
 """
 
 from __future__ import annotations
@@ -30,19 +33,25 @@ from ui_design_files_rig import (
     BRACKET,
     CIRCUIT,
     FIXTURE,
+    KICAD_S_OWN_BYTES,
+    KICAD_S_OWN_STYLES,
     PART,
     PLAIN_IMAGE,
+    REAL_PICTURE,
     WIRING,
     Planted,
     edit_json,
+    merge_commit,
+    picture_folder,
     planned,
     plant_modules,
     record_exports,
     with_inserted,
-    write_image,
+    write_picture,
 )
 from ui_rig import RECORDER, Live, context_over, evaluation_rig, fake_ui, serving, write_run
 
+from physgate.build.schematics import record as written
 from physgate.orchestrator.events import SubtaskPlanned, read_events
 from physgate.orchestrator.merge import RunGit
 from physgate.ui import design_files
@@ -303,18 +312,27 @@ def test_a_record_that_is_not_json_is_its_own_refused_part_and_the_files_have_no
 # -- an electrical module -----------------------------------------------------------------------
 
 
-def test_a_schematic_with_no_image_exported_is_named_by_size_and_sha256_and_never_drawn(
+def _no_picture(planted: Planted) -> dict[str, Any]:
+    folder = f"schematics/{planted.module_dir}"
+    return {
+        "file": f"{folder}/{CIRCUIT}.svg",
+        "record": f"{folder}/{CIRCUIT}.picture.json",
+        "state": "none",
+        "reason": None,
+        "kicad_version": None,
+        "commit": None,
+        "sha256": None,
+    }
+
+
+def test_a_schematic_with_no_picture_made_is_named_by_size_and_sha256_and_never_drawn(
     modules: dict[str, Planted], live: Live
 ) -> None:
     shown = _module(live, modules[WIRING])
     (circuit,) = shown["circuits"]
     assert shown["parts"] == []
     assert (circuit["name"], circuit["schematic"]) == (CIRCUIT, f"{CIRCUIT}.kicad_sch")
-    assert circuit["image"] == {
-        "file": f"exports/{CIRCUIT}.svg",
-        "state": "none",
-        "reason": None,
-    }
+    assert circuit["image"] == _no_picture(modules[WIRING])
     row = _rows(shown)[f"{CIRCUIT}.kicad_sch"]
     source = modules[WIRING].folder / f"{CIRCUIT}.kicad_sch"
     assert row["state"] == "not_recorded"
@@ -771,22 +789,28 @@ def test_a_part_names_its_drawing_only_when_the_run_s_drawings_folder_holds_its_
     assert drawn() is False
 
 
-# -- an image of the schematic is served only when it is a plain drawing -------------------------
+# -- a picture of the schematic is served only through its record, and only when plain -----------
 
 
-def test_a_plain_image_in_the_exports_is_served_as_its_bytes_as_an_image(
+def _served(planted: Planted, data: bytes) -> dict[str, Any]:
+    return {
+        **_no_picture(planted),
+        "state": "served",
+        "kicad_version": "10.0.8",
+        "commit": merge_commit(planted),
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
+
+
+def test_the_picture_kicad_made_is_served_as_its_bytes_as_an_image_and_says_what_made_it(
     modules: dict[str, Planted], live: Live
 ) -> None:
-    write_image(modules[WIRING].folder)
+    write_picture(modules[WIRING])
     (circuit,) = _module(live, modules[WIRING])["circuits"]
-    assert circuit["image"] == {
-        "file": f"exports/{CIRCUIT}.svg",
-        "state": "served",
-        "reason": None,
-    }
+    assert circuit["image"] == _served(modules[WIRING], REAL_PICTURE)
     status, headers, body = _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")
     assert status == 200
-    assert body == PLAIN_IMAGE
+    assert body == REAL_PICTURE
     # The encoding is said, so a browser cannot choose another reading of the bytes.
     assert headers["content-type"] == "image/svg+xml; charset=utf-8"
     assert headers["x-content-type-options"] == "nosniff"
@@ -796,6 +820,38 @@ def test_a_plain_image_in_the_exports_is_served_as_its_bytes_as_an_image(
     assert headers["cache-control"] == "no-store"
 
 
+def test_a_picture_in_the_plain_vocabulary_alone_is_served_through_its_record_too(
+    modules: dict[str, Planted], live: Live
+) -> None:
+    write_picture(modules[WIRING], PLAIN_IMAGE)
+    (circuit,) = _module(live, modules[WIRING])["circuits"]
+    assert circuit["image"] == _served(modules[WIRING], PLAIN_IMAGE)
+    assert _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")[2] == PLAIN_IMAGE
+
+
+def test_the_real_picture_holds_what_kicad_writes_so_the_rows_below_are_of_a_real_file() -> None:
+    """The fixture is KiCad's: its paint is in attributes, its text is hidden text, no style."""
+    assert design_files.svg_refusal(REAL_PICTURE) is None
+    for mark in (b'<g fill="none" stroke="#', b"stroke-width=", b"textLength=", b"stroked-text"):
+        assert mark in REAL_PICTURE, mark
+    assert b"style" not in REAL_PICTURE
+    # And KiCad's own bytes do carry styles: the row that refuses them refuses something real.
+    assert KICAD_S_OWN_STYLES.count(b' style="') > 30
+    assert REAL_PICTURE.count(b"<path ") > 1000
+
+
+def test_an_image_file_in_a_module_s_own_exports_is_listed_and_never_served(
+    modules: dict[str, Planted], live: Live
+) -> None:
+    """No record says what made it: a role could have written any drawing under that name."""
+    (modules[WIRING].folder / "exports" / f"{CIRCUIT}.svg").write_bytes(REAL_PICTURE)
+    shown = _module(live, modules[WIRING])
+    assert _rows(shown)[f"exports/{CIRCUIT}.svg"]["state"] == "not_recorded"
+    assert shown["circuits"][0]["image"] == _no_picture(modules[WIRING])
+    assert _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")[0] == 404
+
+
+_BITMAP = b"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVQI"
 #: A document type and an entity in two-byte text: every other byte is NUL, which is valid UTF-8
 #: and holds none of the byte strings a one-byte search looks for, and a parser finds the
 #: encoding by itself.
@@ -813,12 +869,28 @@ HOSTILE: dict[str, tuple[bytes, str]] = {
         with_inserted(b'<rect width="9" height="9" onclick="' + MARKER + b'"/>'),
         "carries the attribute onclick",
     ),
+    "an event handler on a group that is painted": (
+        with_inserted(b'<g fill="none" onload="' + MARKER + b'"></g>'),
+        "carries the attribute onload",
+    ),
     "a link out": (
         with_inserted(b'<a href="https://example.invalid/' + MARKER + b'"><text>x</text></a>'),
         "it holds the element a,",
     ),
+    "a reference on a shape": (
+        with_inserted(b'<path d="M0 0" href="https://example.invalid/' + MARKER + b'"/>'),
+        "carries the attribute href",
+    ),
+    "a reference in the link namespace": (
+        with_inserted(b'<path d="M0 0" xlink:href="https://example.invalid/' + MARKER + b'"/>'),
+        "carries the attribute href",
+    ),
     "an embedded image": (
         with_inserted(b'<image href="https://example.invalid/' + MARKER + b'.png"/>'),
+        "it holds the element image",
+    ),
+    "an embedded bitmap, as KiCad writes one": (
+        with_inserted(b'<image x="1" y="1" xlink:href="' + _BITMAP + MARKER + b'"/>'),
         "it holds the element image",
     ),
     "foreign content": (
@@ -833,32 +905,92 @@ HOSTILE: dict[str, tuple[bytes, str]] = {
         with_inserted(b'<use href="https://example.invalid/' + MARKER + b'#x"/>'),
         "it holds the element use",
     ),
-    "an inline style": (
+    "a use of a shape of the file itself": (
+        with_inserted(b'<use xlink:href="#' + MARKER + b'"/>'),
+        "it holds the element use",
+    ),
+    "an animation": (
+        with_inserted(b'<animate attributeName="d" to="' + MARKER + b'"/>'),
+        "it holds the element animate",
+    ),
+    "a set": (
+        with_inserted(b'<set attributeName="onclick" to="' + MARKER + b'"/>'),
+        "it holds the element set",
+    ),
+    "kicad's own picture with its paint still in styles": (
+        KICAD_S_OWN_STYLES,
+        "its g element carries the attribute style",
+    ),
+    "a style of plain paint on a group, as KiCad writes one": (
+        with_inserted(b'<g style="fill:none; stroke:#840000;"><desc>' + MARKER + b"</desc></g>"),
+        "its g element carries the attribute style",
+    ),
+    "a style of plain paint on a path": (
+        with_inserted(b'<path d="M0 0" style="fill:none"/><desc>' + MARKER + b"</desc>"),
+        "its path element carries the attribute style",
+    ),
+    "a style that names a resource": (
+        with_inserted(b'<g style="fill:url(https://example.invalid/' + MARKER + b');"></g>'),
+        "its g element carries the attribute style",
+    ),
+    "a style on an element kicad never paints": (
         with_inserted(b'<rect style="background:url(https://example.invalid/' + MARKER + b')"/>'),
         "carries the attribute style",
+    ),
+    "a paint on a group that names a resource": (
+        with_inserted(b'<g fill="url(https://example.invalid/' + MARKER + b')"></g>'),
+        "the fill of its g element is not a plain value",
+    ),
+    "a paint on a path that names a shape of the file": (
+        with_inserted(b'<path d="M0 0" stroke="url(#' + MARKER + b')"/>'),
+        "the stroke of its path element is not a plain value",
+    ),
+    "a width that is more than a number": (
+        with_inserted(b'<g stroke-width="1;' + MARKER + b'"></g>'),
+        "the stroke-width of its g element is not a plain value",
+    ),
+    "a paint kicad never writes": (
+        with_inserted(b'<g filter="url(#' + MARKER + b')"></g>'),
+        "carries the attribute filter",
     ),
     "a paint that names a resource": (
         with_inserted(b'<rect fill="url(https://example.invalid/' + MARKER + b')"/>'),
         "carries the attribute fill",
     ),
-    "a style sheet that imports": (
-        PLAIN_IMAGE.replace(b"<style>", b"<style>@import 'https://example.invalid/x.css';"),
-        "its style sheet holds an at-rule",
+    "a text size that is no number": (
+        with_inserted(b'<text x="1" y="1" font-size="1;' + MARKER + b'">x</text>'),
+        "the font-size of its text element is not a plain value",
     ),
-    "a style sheet with a function": (
-        PLAIN_IMAGE.replace(b"<style>", b"<style>.a{fill:url(https://example.invalid/x)}"),
-        "its style sheet holds an at-rule",
+    "an attribute of another namespace": (
+        with_inserted(b'<g inkscape:label="' + MARKER + b'"></g>'),
+        "carries the attribute label",
+    ),
+    "an element of another namespace": (
+        with_inserted(b"<inkscape:page>" + MARKER + b"</inkscape:page>"),
+        "it holds the element page",
+    ),
+    "a style sheet that imports": (
+        with_inserted(b"<style>@import 'https://example.invalid/x.css';</style>"),
+        "it holds the element style",
+    ),
+    "a style sheet that only styles": (
+        with_inserted(b"<style>.stroked-text{fill:#000000}</style><desc>" + MARKER + b"</desc>"),
+        "it holds the element style",
+    ),
+    "kicad's own opening, its document type kept": (
+        KICAD_S_OWN_BYTES,
+        "it holds a processing instruction or an XML declaration that is not plain",
     ),
     "a document type": (
-        PLAIN_IMAGE.replace(b"<svg ", b'<!DOCTYPE svg [<!ENTITY x "' + MARKER + b'">]>\n<svg '),
+        REAL_PICTURE.replace(b"<svg\n", b'<!DOCTYPE svg [<!ENTITY x "' + MARKER + b'">]>\n<svg\n'),
         "it declares a document type or an entity",
     ),
     "a processing instruction": (
-        PLAIN_IMAGE.replace(b"<svg ", b'<?xml-stylesheet href="x.css"?>\n<svg '),
+        REAL_PICTURE.replace(b"<svg\n", b'<?xml-stylesheet href="x.css"?>\n<svg\n'),
         "it holds a processing instruction",
     ),
     "another encoding": (
-        PLAIN_IMAGE.replace(b'encoding="UTF-8"', b'encoding="UTF-7"'),
+        REAL_PICTURE.replace(b'encoding="UTF-8"', b'encoding="UTF-7"'),
         "it holds a processing instruction",
     ),
     "markup of another kind": (
@@ -888,16 +1020,23 @@ HOSTILE: dict[str, tuple[bytes, str]] = {
         with_inserted(b"<text><![CDATA[" + MARKER + b"]]></text>"),
         "it declares a document type or an entity",
     ),
-    "not well formed": (PLAIN_IMAGE.replace(b"</g>", b""), "it is not well-formed XML"),
+    "not well formed": (REAL_PICTURE.replace(b"</title>", b""), "it is not well-formed XML"),
 }
 
 
+def test_every_hostile_file_differs_from_a_file_that_is_served() -> None:
+    """Each case is the served file with one thing more, so the refusal is of that thing."""
+    assert len(HOSTILE) >= 30
+    for holds, (data, _) in HOSTILE.items():
+        assert data not in (REAL_PICTURE, PLAIN_IMAGE), holds
+
+
 @pytest.mark.parametrize("holds", list(HOSTILE))
-def test_an_image_that_is_more_than_a_plain_drawing_is_refused_whole_and_never_sent(
+def test_a_picture_that_is_more_than_a_plain_drawing_is_refused_whole_and_never_sent(
     modules: dict[str, Planted], live: Live, holds: str
 ) -> None:
     data, said = HOSTILE[holds]
-    write_image(modules[WIRING].folder, data)
+    picture, _ = write_picture(modules[WIRING], data)
     (circuit,) = _module(live, modules[WIRING])["circuits"]
     assert circuit["image"]["state"] == "refused"
     assert said in circuit["image"]["reason"]
@@ -907,40 +1046,269 @@ def test_an_image_that_is_more_than_a_plain_drawing_is_refused_whole_and_never_s
     assert headers["content-type"].startswith("application/json")
     assert MARKER not in body
     assert said in json.loads(body)["error"]
+    # Refused, never rewritten: the file is as it was planted.
+    assert picture.read_bytes() == data
 
 
-@pytest.mark.parametrize("holds", ["a script", "an event handler", "a link out"])
-def test_it_is_the_vocabulary_check_alone_that_refuses_a_hostile_image(
+@pytest.mark.parametrize(
+    "holds",
+    ["a script", "an event handler", "a style of plain paint on a group, as KiCad writes one"],
+)
+def test_it_is_the_vocabulary_check_alone_that_refuses_a_hostile_picture(
     modules: dict[str, Planted], live: Live, holds: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """With the check taken out, the same file is served: nothing else stood in its way."""
     data, _ = HOSTILE[holds]
-    write_image(modules[WIRING].folder, data)
+    write_picture(modules[WIRING], data)
     assert _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")[0] == 422
     monkeypatch.setattr(design_files, "svg_refusal", lambda data: None)
     status, _, body = _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")
     assert (status, body) == (200, data)
 
 
-def test_an_image_that_is_not_the_file_its_record_names_is_not_served(
+def test_a_picture_whose_bytes_are_not_the_ones_its_record_names_is_said_to_be_changed(
     modules: dict[str, Planted], live: Live
 ) -> None:
-    folder = modules[WIRING].folder
-    image = write_image(folder)
-    record_exports(folder, (f"exports/{CIRCUIT}.svg",))
+    picture, _ = write_picture(modules[WIRING])
     assert _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")[0] == 200
-    image.write_bytes(PLAIN_IMAGE.replace(b"SENSOR_OUT", b"SENSOR_IN "))
+    # Still a picture the rule would serve: only the record tells it from the recorded one.
+    doctored = REAL_PICTURE.replace(b"#840000", b"#840001", 1)
+    assert doctored != REAL_PICTURE and design_files.svg_refusal(doctored) is None
+    picture.write_bytes(doctored)
+    (circuit,) = _module(live, modules[WIRING])["circuits"]
+    assert circuit["image"]["state"] == "changed"
+    assert "not the ones its record names" in circuit["image"]["reason"]
+    assert circuit["image"]["sha256"] == hashlib.sha256(doctored).hexdigest()
+    status, _, body = _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")
+    assert status == 422 and b"#840001" not in body
+
+
+@pytest.mark.parametrize("how", ["grown", "of the same size"])
+def test_a_picture_of_a_schematic_that_changed_since_is_said_to_be_changed_and_not_shown(
+    modules: dict[str, Planted], live: Live, how: str
+) -> None:
+    write_picture(modules[WIRING])
+    source = modules[WIRING].folder / f"{CIRCUIT}.kicad_sch"
+    held = source.read_bytes()
+    changed = held + b"\n" if how == "grown" else held.replace(b"SENSOR_OUT", b"SENSOR_IN_")
+    assert changed != held and (len(changed) == len(held)) == (how != "grown")
+    source.write_bytes(changed)
+    (circuit,) = _module(live, modules[WIRING])["circuits"]
+    assert circuit["image"]["state"] == "changed"
+    assert "not the one this picture was made from" in circuit["image"]["reason"]
+    assert _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")[0] == 422
+
+
+def _edit_record(planted: Planted, edit: Any) -> None:  # noqa: ANN401 - a function over a record
+    edit_json(picture_folder(planted) / f"{CIRCUIT}.picture.json", edit)
+
+
+RECORDS_REFUSED: dict[str, tuple[Any, str]] = {
+    "a field the record does not name": (
+        lambda r: r.update(made_at="2026-01-01T00:00:00"),
+        "not one this view reads, at made_at",
+    ),
+    "a missing field": (lambda r: r.pop("kicad_version"), "at kicad_version"),
+    "another kind": (lambda r: r.update(kind="drawing"), "at kind"),
+    "a later layout": (lambda r: r.update(schema=2), "at schema"),
+    "a bare size": (lambda r: r["picture"].update(size=98920), "at picture.size"),
+    "a size in another unit": (lambda r: r["picture"]["size"].update(unit="kB"), "at picture."),
+    "a picture named by a path": (
+        lambda r: r["picture"].update(file="../../events.jsonl"),
+        "at picture.file",
+    ),
+    "a version that is markup": (
+        lambda r: r.update(kicad_version="<b>10</b>"),
+        "at kicad_version",
+    ),
+    "another module": (lambda r: r.update(module="modules/other"), "of another module"),
+    "another commit than the module's merge in the run's log": (
+        lambda r: r.update(commit="c" * 40),
+        "names a commit that is not this module's merge commit",
+    ),
+    "another schematic": (
+        lambda r: r["schematic"].update(file="other.kicad_sch"),
+        "of another module or another schematic",
+    ),
+    "another picture": (
+        lambda r: r["picture"].update(file="other.svg"),
+        "of another module or another schematic",
+    ),
+}
+
+
+@pytest.mark.parametrize("holds", list(RECORDS_REFUSED))
+def test_a_record_that_is_not_a_closed_picture_s_record_of_this_schematic_serves_nothing(
+    modules: dict[str, Planted], live: Live, holds: str
+) -> None:
+    write_picture(modules[WIRING])
+    edit, said = RECORDS_REFUSED[holds]
+    _edit_record(modules[WIRING], edit)
     (circuit,) = _module(live, modules[WIRING])["circuits"]
     assert circuit["image"]["state"] == "refused"
-    assert "not the file its record names" in circuit["image"]["reason"]
+    assert said in circuit["image"]["reason"], circuit["image"]["reason"]
     assert _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")[0] == 422
+
+
+def test_the_rows_run_names_a_merge_commit_for_the_module_so_the_commit_row_holds_something(
+    modules: dict[str, Planted],
+) -> None:
+    assert re.fullmatch(r"[0-9a-f]{40}", merge_commit(modules[WIRING]))
+    assert merge_commit(modules[WIRING]) != "c" * 40
+
+
+_ENTITY = '<!DOCTYPE svg [<!ENTITY x "E">]><svg xmlns="http://www.w3.org/2000/svg"><title>&x;</title></svg>'
+
+
+@pytest.mark.parametrize("declared", ['<?xml version="1.0" encoding="UTF-16"?>', ""])
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_a_picture_in_another_encoding_hides_no_document_type_from_the_check(
+    modules: dict[str, Planted], live: Live, declared: str, encoding: str
+) -> None:
+    """As UTF-8 these bytes hold no ``<!DOCTYPE``; a parser would read one out of them."""
+    data = (declared + _ENTITY).encode(encoding)
+    assert b"<!DOCTYPE" not in data and b"\x00" in data
+    data.decode("utf-8")  # valid UTF-8 text, so that test alone lets it through
+    write_picture(modules[WIRING], data)
+    (circuit,) = _module(live, modules[WIRING])["circuits"]
+    assert circuit["image"]["state"] == "refused"
+    assert "holds a NUL byte" in circuit["image"]["reason"]
+    status, headers, _ = _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")
+    assert status == 422 and headers["content-type"].startswith("application/json")
+
+
+def test_a_record_that_is_not_json_or_whose_picture_is_gone_serves_nothing(
+    modules: dict[str, Planted], live: Live
+) -> None:
+    picture, record = write_picture(modules[WIRING])
+    picture.unlink()
+    (circuit,) = _module(live, modules[WIRING])["circuits"]
+    assert (circuit["image"]["state"], circuit["image"]["reason"]) == (
+        "refused",
+        "the picture its record names is not there",
+    )
+    assert circuit["image"]["kicad_version"] == "10.0.8"
+    record.write_bytes(b"{" + MARKER)
+    (circuit,) = _module(live, modules[WIRING])["circuits"]
+    assert circuit["image"]["state"] == "refused"
+    assert "not one this view reads" in circuit["image"]["reason"]
+    assert MARKER.decode() not in json.dumps(circuit)
+
+
+def test_a_picture_with_no_record_is_no_picture(modules: dict[str, Planted], live: Live) -> None:
+    _, record = write_picture(modules[WIRING])
+    record.unlink()
+    with RECORDER.recording():
+        (circuit,) = _module(live, modules[WIRING])["circuits"]
+        status = _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")[0]
+    assert circuit["image"] == _no_picture(modules[WIRING])
+    assert status == 404
+    assert [p for p in RECORDER.opened if p.endswith(f"{CIRCUIT}.svg")] == []
+
+
+@pytest.mark.parametrize("linked", ["record", "picture", "module's folder", "pictures folder"])
+def test_a_link_among_the_pictures_inside_the_run_is_refused_and_never_followed(
+    run_dir: Path, modules: dict[str, Planted], live: Live, linked: str
+) -> None:
+    picture, record = write_picture(modules[WIRING])
+    kept = run_dir / "kept"
+    kept.mkdir()
+    path = {
+        "record": record,
+        "picture": picture,
+        "module's folder": picture.parent,
+        "pictures folder": run_dir / "schematics",
+    }[linked]
+    shutil.move(path, kept / "moved")
+    path.symlink_to(kept / "moved")
+    with RECORDER.recording():
+        shown = _module(live, modules[WIRING])
+        status, _, body = _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")
+    assert [p for p in RECORDER.opened if "/kept/" in p] == []
+    image = shown["circuits"][0]["image"]
+    assert (image["state"], image["reason"]) == (
+        "refused",
+        "a link in a module's folder is not followed",
+    )
+    # The module's own files are still shown: the pictures folder is not the module's.
+    assert shown["circuits"][0]["rules_check"]["state"] == "read"
+    assert status == 422 and REAL_PICTURE[:200] not in body
+
+
+@pytest.mark.parametrize("linked", ["record", "picture"])
+@pytest.mark.parametrize("how", ["a link", "a second name"])
+def test_a_picture_or_record_that_leads_out_of_the_roots_is_refused_by_the_allowlist(
+    run_dir: Path, modules: dict[str, Planted], live: Live, linked: str, how: str
+) -> None:
+    target = _outside(run_dir)
+    picture, record = write_picture(modules[WIRING])
+    path = record if linked == "record" else picture
+    path.unlink()
+    if how == "a link":
+        path.symlink_to(target)
+    else:
+        os.link(target, path)
+    for route in (
+        f"{BASE}/{modules[WIRING].subtask}",
+        f"{BASE}/{modules[WIRING].subtask}/schematic",
+    ):
+        status, _, body = _get(live, route)
+        assert status == 403, (route, body[:200])
+        assert MARKER not in body
+        assert str(run_dir.parent.parent) not in body.decode()
+
+
+def test_no_answer_about_a_picture_names_a_path_of_the_machine(
+    run_dir: Path, modules: dict[str, Planted], live: Live
+) -> None:
+    write_picture(modules[WIRING], HOSTILE["a script"][0])
+    for target in (
+        f"{BASE}/{modules[WIRING].subtask}",
+        f"{BASE}/{modules[WIRING].subtask}/schematic",
+    ):
+        _, _, body = _get(live, target)
+        assert str(run_dir.parent.parent).encode() not in body
+        assert b"/Users/" not in body and b"/private/" not in body and b"/tmp/" not in body
+
+
+def test_the_view_s_record_is_the_one_the_command_writes() -> None:
+    """Two models of one record: each must read what the other does, and refuse what it refuses."""
+    assert (design_files.PICTURES, design_files.PICTURE_RECORD_SUFFIX) == (
+        written.PICTURES,
+        written.RECORD_SUFFIX,
+    )
+    made = written.render(
+        written.record_of(
+            module="modules/sensor-wiring",
+            stem=CIRCUIT,
+            schematic=b"(kicad_sch)",
+            commit="a" * 40,
+            picture=REAL_PICTURE,
+            kicad_version="10.0.8",
+        )
+    )
+    told = design_files.PictureRecord.model_validate_json(made)
+    assert told.model_dump(mode="json", by_alias=True) == json.loads(made)
+    doctored: list[bytes] = []
+    for holds, (edit, _) in RECORDS_REFUSED.items():
+        if holds.startswith("another") and holds != "another kind":
+            continue  # a sound record of something else: the view tells by what it is beside
+        held = json.loads(made)
+        edit(held)
+        doctored.append(json.dumps(held).encode())
+    assert len(doctored) >= 8
+    for data in doctored:
+        with pytest.raises(written.PictureError):
+            written.parse(data)
+        with pytest.raises(design_files._NotReadError):
+            design_files._picture_record(data)
 
 
 def test_a_module_with_two_schematics_has_no_one_image_and_each_is_read_by_its_own_name(
     modules: dict[str, Planted], live: Live
 ) -> None:
     folder = modules[WIRING].folder
-    write_image(folder)
+    write_picture(modules[WIRING])
     shutil.copyfile(folder / f"{CIRCUIT}.kicad_sch", folder / "second_sheet.kicad_sch")
     shown = _module(live, modules[WIRING])
     assert [c["name"] for c in shown["circuits"]] == ["second_sheet", CIRCUIT]
@@ -955,7 +1323,7 @@ def test_a_comment_and_a_utf8_byte_order_mark_do_not_refuse_a_plain_image(
     modules: dict[str, Planted], live: Live
 ) -> None:
     data = b"\xef\xbb\xbf" + PLAIN_IMAGE.replace(b"<g ", b"<!-- drawn by hand -->\n<g ")
-    write_image(modules[WIRING].folder, data)
+    write_picture(modules[WIRING], data)
     status, _, body = _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")
     assert (status, body) == (200, data)
 
@@ -968,7 +1336,7 @@ def test_an_image_over_the_cap_is_never_parsed(
     judged: list[int] = []
     monkeypatch.setattr(design_files, "svg_refusal", lambda data: judged.append(len(data)))
     filler = b"<g/>" * ((design_files.MAX_SVG_BYTES - len(PLAIN_IMAGE)) // 4 + 2)
-    write_image(modules[WIRING].folder, with_inserted(filler))
+    write_picture(modules[WIRING], with_inserted(filler))
     (circuit,) = _module(live, modules[WIRING])["circuits"]
     assert circuit["image"]["state"] == "refused"
     assert f"over {design_files.MAX_SVG_BYTES} bytes" in circuit["image"]["reason"]
@@ -1156,20 +1524,6 @@ def test_two_records_that_name_other_bytes_for_one_file_are_a_conflict_and_neith
     row = _rows(_module(live, modules[BRACKET]))[step]
     assert row["state"] == "conflict"
     assert row["claims"][0]["by"] == f"{PART}.result.json"
-
-
-def test_an_image_two_records_disagree_about_is_not_served(
-    modules: dict[str, Planted], live: Live
-) -> None:
-    folder = modules[WIRING].folder
-    write_image(folder)
-    record_exports(folder, (f"exports/{CIRCUIT}.svg",))
-    other = json.loads((folder / f"{CIRCUIT}_exports.result.json").read_text())
-    other["exports"][0]["sha256"] = "cd" * 32
-    (folder / "zz_other.result.json").write_text(json.dumps(other))
-    (circuit,) = _module(live, modules[WIRING])["circuits"]
-    assert circuit["image"]["state"] == "refused"
-    assert _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")[0] == 422
 
 
 # -- the names this module writes for itself are the writers' own --------------------------------

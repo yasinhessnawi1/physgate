@@ -1,0 +1,231 @@
+{
+  "name": "balancer-plain",
+  "record": {
+    "alternatives": [
+      {
+        "added_sentence": "",
+        "answered_by": "claude-opus-5-5",
+        "canary": "none_seen",
+        "cost": {
+          "state": "not_reported"
+        },
+        "differs_from": [],
+        "failed": null,
+        "index": 1,
+        "prompt_bytes": {
+          "unit": "byte",
+          "value": 10799
+        },
+        "prompt_sha256": "876912eef72d237c56238a42cacf9a7c0869f1f74f633cafe0dd6710701b8925",
+        "proposed": {
+          "coverage": {
+            "reason": "no_integration_role",
+            "state": "not_shown"
+          },
+          "facts": {
+            "contributing_criteria": null,
+            "interface_quantities": {
+              "unit": "1",
+              "value": 1
+            },
+            "interfaces": {
+              "unit": "1",
+              "value": 1
+            },
+            "modules": {
+              "unit": "1",
+              "value": 2
+            },
+            "roles_with_a_module": {
+              "unit": "1",
+              "value": 2
+            },
+            "system_requirements": null
+          },
+          "interfaces": [
+            {
+              "consumers": null,
+              "id": "iface.drive",
+              "owner_role": "control",
+              "quantities": {
+                "unit": "1",
+                "value": 1
+              }
+            }
+          ],
+          "modules_by_role": {
+            "control": ["drive"],
+            "firmware": ["fw"]
+          },
+          "plan_sha256": "a2830dbeaad1a8c13a7203310baab4cb0006371fd99482e7210832d69bd433b6"
+        },
+        "session_id": "d03b9dbd-c57c-4461-ac02-23c7221c4dad",
+        "status": "proposed",
+        "stream": {
+          "path": "alternatives/01/stdout.jsonl",
+          "seal": {
+            "length": 1088,
+            "sha256": "a3bed0943cbe850f7524c78c106d422df93464463e1d84a567d48d0824fd0637"
+          }
+        },
+        "tokens": {
+          "cache_creation": {
+            "unit": "token",
+            "value": 7
+          },
+          "cache_read": {
+            "unit": "token",
+            "value": 50
+          },
+          "input": {
+            "unit": "token",
+            "value": 120
+          },
+          "output": {
+            "unit": "token",
+            "value": 340
+          },
+          "total": {
+            "unit": "token",
+            "value": 517
+          }
+        },
+        "turns": {
+          "unit": "1",
+          "value": 2
+        }
+      },
+      {
+        "added_sentence": "This plan is one of several alternatives for the same brief: give an architecture, the division into modules and the interface nodes between them, that differs from each earlier alternative, named here by its modules with their roles and its interface nodes: alternative 1: modules drive (control), fw (firmware); interface nodes iface.drive.",
+        "answered_by": "claude-opus-5-5",
+        "canary": "none_seen",
+        "cost": {
+          "state": "reported",
+          "unit": "USD",
+          "value": 0.25
+        },
+        "differs_from": [1],
+        "failed": null,
+        "index": 2,
+        "prompt_bytes": {
+          "unit": "byte",
+          "value": 11143
+        },
+        "prompt_sha256": "89b5d88c0d5ed5684556350e314781666dfbbcd64553efb8fb1f3a9f9711575f",
+        "proposed": {
+          "coverage": {
+            "reason": "no_integration_role",
+            "state": "not_shown"
+          },
+          "facts": {
+            "contributing_criteria": null,
+            "interface_quantities": {
+              "unit": "1",
+              "value": 3
+            },
+            "interfaces": {
+              "unit": "1",
+              "value": 2
+            },
+            "modules": {
+              "unit": "1",
+              "value": 3
+            },
+            "roles_with_a_module": {
+              "unit": "1",
+              "value": 2
+            },
+            "system_requirements": null
+          },
+          "interfaces": [
+            {
+              "consumers": null,
+              "id": "iface.tilt",
+              "owner_role": "firmware",
+              "quantities": {
+                "unit": "1",
+                "value": 2
+              }
+            },
+            {
+              "consumers": null,
+              "id": "iface.torque",
+              "owner_role": "control",
+              "quantities": {
+                "unit": "1",
+                "value": 1
+              }
+            }
+          ],
+          "modules_by_role": {
+            "control": ["balance", "steer"],
+            "firmware": ["loop"]
+          },
+          "plan_sha256": "edf1ea48bb5bb8fabda45eb8018c7ddf4552e2767b3550cf977273bf1525a6f5"
+        },
+        "session_id": "960712e3-af2b-43a5-af25-5b3fb55f2826",
+        "status": "proposed",
+        "stream": {
+          "path": "alternatives/02/stdout.jsonl",
+          "seal": {
+            "length": 1693,
+            "sha256": "61b1f48b5aeca57c0f0ff7bb7dff1f725837e0268b8f3ecffd4cc1490ec4c639"
+          }
+        },
+        "tokens": {
+          "cache_creation": {
+            "unit": "token",
+            "value": 7
+          },
+          "cache_read": {
+            "unit": "token",
+            "value": 50
+          },
+          "input": {
+            "unit": "token",
+            "value": 120
+          },
+          "output": {
+            "unit": "token",
+            "value": 340
+          },
+          "total": {
+            "unit": "token",
+            "value": 517
+          }
+        },
+        "turns": {
+          "unit": "1",
+          "value": 2
+        }
+      }
+    ],
+    "asked": {
+      "unit": "1",
+      "value": 2
+    },
+    "brief_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "claude_version": "2.1.322",
+    "harness": {
+      "clean": true,
+      "commit": "1111111111111111111111111111111111111111",
+      "uncommitted_sha256": null
+    },
+    "kind": "concept_alternatives",
+    "model": "claude-opus-5-5",
+    "params_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "parts": false,
+    "roles": ["control", "firmware"],
+    "run_prompt_bytes": {
+      "unit": "byte",
+      "value": 10799
+    },
+    "run_prompt_sha256": "876912eef72d237c56238a42cacf9a7c0869f1f74f633cafe0dd6710701b8925",
+    "schema_version": 1,
+    "seed": 11,
+    "seed_meaning": "names sessions; not a reproducibility seed",
+    "set_id": "balancer-plain",
+    "stopped_on": null
+  },
+  "shown": true
+}
