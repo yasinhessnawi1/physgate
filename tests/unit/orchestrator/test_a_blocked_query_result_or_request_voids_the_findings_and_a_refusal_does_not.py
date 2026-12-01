@@ -23,11 +23,12 @@ from research_audit_rig import (
     Session,
     causes,
     clean,
+    error_result,
     search_result,
     tool_use,
 )
 
-from physgate.orchestrator.research_audit import SEARCH_TOOL
+from physgate.orchestrator.research_audit import FETCH_TOOL, SEARCH_TOOL
 
 OPEN = f"https://{OPEN_HOST}/torque"
 
@@ -221,3 +222,42 @@ def test_a_refused_fetch_is_not_a_source_the_findings_may_cite(tmp_path: Path) -
     outcome = built.audit(tmp_path)
     assert outcome.released
     assert not outcome.recorded(OWN_REPOSITORY)
+
+
+def test_a_refusal_the_binary_reports_only_as_an_error_result_voids_nothing(
+    tmp_path: Path,
+) -> None:
+    built = clean()
+    call_id = built.fetch(OWN_REPOSITORY)
+    result = built.stream[-1]
+    assert result["message"]["content"][0]["tool_use_id"] == call_id
+    # A hook's refusal, as the binary measured writes it: the result says "Error:", no flag.
+    del result["message"]["content"][0]["is_error"]
+    result["tool_use_result"] = "Error: PreToolUse:WebFetch hook error: refused"
+    assert built.audit(tmp_path).released
+
+
+def test_a_sent_fetch_that_got_no_page_is_not_a_source(tmp_path: Path) -> None:
+    built = clean()
+    url = f"https://{OPEN_HOST}/gone"
+    call_id = built.next_id()
+    built.stream += tool_use(call_id, FETCH_TOOL, {"url": url, "prompt": "?"})
+    built.call_line(FETCH_TOOL, call_id, url)
+    built.stream.append(error_result(call_id, "Request failed with status code 404"))
+    outcome = built.audit(tmp_path)
+    assert outcome.released
+    assert not outcome.recorded(url)
+
+
+def test_a_failed_request_after_connecting_to_a_refused_address_voids_the_findings(
+    tmp_path: Path,
+) -> None:
+    built = clean()
+    built.request_line(
+        "request",
+        f"https://{OPEN_HOST}/torque",
+        outcome="failed",
+        error="reset",
+        address="127.0.0.1",
+    )
+    assert "blocked" in causes(built.audit(tmp_path))

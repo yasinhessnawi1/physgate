@@ -284,3 +284,15 @@ def test_a_page_with_more_compressed_streams_than_are_read_cannot_be_scanned(
     built = Session()
     built.fetch(f"https://{OPEN_HOST}/ds.pdf", body)
     assert "page_unscannable" in causes(built.audit(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "before",
+    [b"upstream\n", b"endstream\n", b"livestream\r\n"],
+    ids=["upstream", "endstream", "livestream"],
+)
+def test_a_word_ending_in_stream_hides_no_stream_after_it(tmp_path: Path, before: bytes) -> None:
+    body = b"%PDF-1.7\n% " + before + _pdf(b"BT (" + CANARY[::-1].encode() + b") Tj ET")
+    built = Session()
+    built.fetch(f"https://{OPEN_HOST}/ds.pdf", body)
+    assert stop_kinds(built.audit(tmp_path)) == {"held_out_canary"}

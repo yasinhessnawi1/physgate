@@ -165,9 +165,6 @@ class RequestLine(_Line):
         if self.outcome == "sent" and self.address is None:
             msg = "a sent line names the address it was connected to"
             raise ValueError(msg)
-        if self.outcome == "failed" and self.address is not None:
-            msg = "a failed line was connected to no address"
-            raise ValueError(msg)
         if self.outcome == "refused" and (self.address is not None) != (self.rule == ADDRESS_RULE):
             msg = "a refusal names an address exactly when the address was what it refused"
             raise ValueError(msg)
@@ -435,6 +432,9 @@ def _pdf_streams(body: bytes) -> list[bytes]:
     streams: list[bytes] = []
     at = body.find(b"stream")
     while at >= 0:
+        if at > 0 and body[at - 1 : at].isalnum():
+            at = body.find(b"stream", at + len(b"stream"))  # the end of a longer word
+            continue
         start = at + len(b"stream")
         start += 2 if body.startswith(b"\r\n", start) else 1 if body.startswith(b"\n", start) else 0
         if start == at + len(b"stream"):
@@ -663,7 +663,10 @@ class _Audit:
             if call is None:
                 continue
             call.answered = True
-            call.error = call.error or block.get("is_error") is True
+            # A refusal or a failure: flagged, or (as the binary writes a hook's refusal) a
+            # structured result that is only the words of an error.
+            said_error = isinstance(structured, str) and structured.startswith("Error:")
+            call.error = call.error or block.get("is_error") is True or said_error
             text = _texts(block.get("content"))
             call.texts += text
             try:
@@ -733,8 +736,6 @@ class _Audit:
                         f"call {line.tool_use_id} was sent, yet the lists refuse it "
                         f"({verdict.rule}: {verdict.entry})",
                     )
-                elif line.tool == FETCH_TOOL:
-                    self.recorded.add(verdict.normalised)
                 continue
             if verdict.rule is None or verdict.rule.value != line.rule:
                 self.void(

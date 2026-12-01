@@ -659,6 +659,45 @@
   ]
  },
  {
+  "name": "error_said_only_in_words_not_an_error",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            call.error = call.error or block.get(\"is_error\") is True or said_error",
+  "new": "            call.error = call.error or block.get(\"is_error\") is True",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "failed_line_address_not_checked",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "                if line.address is not None and address_is_refused(line.address):",
+  "new": "                if line.outcome == \"sent\" and line.address is not None and address_is_refused(line.address):",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "stream_inside_a_word_taken",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "        if at > 0 and body[at - 1 : at].isalnum():",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
   "name": "marker_not_checked",
   "file": "src/physgate/orchestrator/research_audit.py",
   "old": "        if _holds_marker(text):",
