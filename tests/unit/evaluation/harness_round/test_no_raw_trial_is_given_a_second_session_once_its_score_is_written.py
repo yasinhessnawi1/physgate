@@ -464,10 +464,10 @@ def test_a_visible_trial_copied_whole_is_never_made_again_from_what_its_removal_
     if killed:
         with pytest.raises(Killed):
             _run(rig, runs, arm, score=score)
-        assert _kinds(rig) == ["started", "moving", "copied"]
+        assert _kinds(rig) == ["started", "moving", "copying", "copied"]
     else:
         assert _why(_run(rig, runs, arm, score=score)) == MOVE
-        assert _kinds(rig) == ["started", "moving", "copied", f"stopped:{MOVE}"]
+        assert _kinds(rig) == ["started", "moving", "copying", "copied", f"stopped:{MOVE}"]
     # The copy beneath the round is whole; what is left in the work root is not.
     _whole(_kept_visible(rig))
     (left,) = _left(rig)
@@ -497,17 +497,172 @@ def test_a_visible_trial_whose_copy_was_cut_short_is_copied_again_and_recorded_o
     monkeypatch.setattr(runner, "open_beneath", open_beneath)
     arm, score = StandInArm(left=_leaves_notes), Scorer()
     assert _why(_run(rig, runs, arm, score=score)) == MOVE
-    assert _kinds(rig) == ["started", "moving", f"stopped:{MOVE}"]
+    # Each copy says what the trial is before it begins; the one that failed left nothing.
+    assert _kinds(rig) == ["started", "moving", "copying", f"stopped:{MOVE}"]
     assert not os.path.lexists(_kept_visible(rig)) and len(_left(rig)) == 1
     again = _run(rig, runs, arm, score=score, resume=True)
     assert _why(again) == MOVE, getattr(again, "context", again)
-    assert _kinds(rig) == ["started", "moving", f"stopped:{MOVE}"] and len(_left(rig)) == 1
+    assert _kinds(rig)[2:] == ["copying", f"stopped:{MOVE}", "copying"] and len(_left(rig)) == 1
     failing[0] = False
     raw = _run(rig, runs, arm, score=score, resume=True)
     assert not isinstance(raw, BaseException), getattr(raw, "context", raw)
     _whole(_kept_visible(rig))
-    assert _kinds(rig)[2:] == [f"stopped:{MOVE}", "copied", "stop_cleared", "recorded"]
+    assert _kinds(rig)[5:] == ["copying", "copied", "stop_cleared", "recorded"]
     assert score.calls == 1
+    _recorded_once(rig, arm, runs)
+
+
+def _files(root: Path) -> dict[str, bytes]:
+    return {
+        str(x.relative_to(root)): x.read_bytes() for x in sorted(root.rglob("*")) if x.is_file()
+    }
+
+
+def _killed_at_the_line(monkeypatch: pytest.MonkeyPatch, kind: str) -> None:
+    """The round's process is killed as it comes to write its first ledger line of ``kind``."""
+    real = runner.Ledger.write
+
+    def write(ledger: Any, line: Any) -> None:  # noqa: ANN401
+        if line.get("kind") == kind:
+            raise Killed
+        real(ledger, line)
+
+    monkeypatch.setattr(runner.Ledger, "write", write)
+
+
+def test_a_copy_a_kill_cut_short_is_never_removed_on_resume_and_is_refused_by_what_was_found(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _visible(rig)
+    _cross_filesystem(monkeypatch, rig)
+    real_copy, real_rmtree = runner._copy_entry, shutil.rmtree
+
+    def copy_entry(anchor: Path, names: Any, *args: Any) -> None:  # noqa: ANN401
+        # Killed outright in the copy: nothing of the round runs after it, its cleanup neither.
+        if names[-1] == "notes.txt":
+            monkeypatch.setattr(shutil, "rmtree", lambda *_a, **_k: None)
+            raise Killed
+        real_copy(anchor, names, *args)
+
+    monkeypatch.setattr(runner, "_copy_entry", copy_entry)
+    arm, score = StandInArm(left=_leaves_notes), Scorer()
+    with pytest.raises(Killed):
+        _run(rig, runs, arm, score=score)
+    monkeypatch.setattr(shutil, "rmtree", real_rmtree)
+    monkeypatch.setattr(runner, "_copy_entry", real_copy)
+    assert _kinds(rig) == ["started", "moving", "copying"]
+    (left,) = _left(rig)
+    part, whole = _files(_kept_visible(rig)), _files(left)
+    # Less than the trial lies beneath the round, its record among it: by names it could
+    # be taken for the trial, or for something to clear away. It is neither.
+    assert "harness/raw.json" in part and len(part) < len(whole)
+    for _ in range(2):
+        again = _run(rig, runs, arm, score=score, resume=True)
+        assert _why(again) == "stray_place", getattr(again, "context", again)
+        assert "not a whole copy" in str(again) and "harness/raw.json" in str(again)
+        assert _files(_kept_visible(rig)) == part and _files(left) == whole
+        assert _kinds(rig) == ["started", "moving", "copying"]
+    # A person removes what the copy made; the move is made again, and the trial recorded.
+    shutil.rmtree(_kept_visible(rig))
+    raw = _run(rig, runs, arm, score=score, resume=True)
+    assert not isinstance(raw, BaseException), getattr(raw, "context", raw)
+    _whole(_kept_visible(rig))
+    assert score.calls == 1
+    _recorded_once(rig, arm, runs)
+
+
+@pytest.mark.parametrize("differs", [None, "kept", "source", "added", "no_manifest"])
+def test_two_copies_a_kill_left_are_one_trial_only_where_both_are_what_the_manifest_says(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, differs: str | None
+) -> None:
+    runs = _visible(rig)
+    _cross_filesystem(monkeypatch, rig)
+    # The copy ended, and the kill came before the line that says it is whole.
+    _killed_at_the_line(monkeypatch, "copied")
+    arm, score = StandInArm(left=_leaves_notes), Scorer()
+    with pytest.raises(Killed):
+        _run(rig, runs, arm, score=score)
+    monkeypatch.undo()
+    assert _kinds(rig) == ["started", "moving", "copying"]
+    (left,) = _left(rig)
+    assert _files(_kept_visible(rig)) == _files(left)
+    if differs == "kept":
+        (_kept_visible(rig) / PLACE / "worktree" / "notes.txt").write_text("the session's 0wn")
+    elif differs == "source":
+        (left / PLACE / "worktree" / "notes.txt").write_text("the session's 0wn")
+    elif differs == "added":
+        (left / PLACE / "worktree" / "made-since.txt").write_text("x")
+    elif differs == "no_manifest":
+        # As a writer that kept no manifest before the copy would have left the ledger.
+        ledger = rig.root / "raw" / "ledger.jsonl"
+        kept_lines = [x for x in ledger.read_text().splitlines() if '"kind":"copying"' not in x]
+        ledger.write_text("\n".join(kept_lines) + "\n")
+    kept, source = _files(_kept_visible(rig)), _files(left)
+    again = _run(rig, runs, arm, score=score, resume=True)
+    if differs is None:
+        # Each is the trial, file for file: the copy is said whole now, and is the trial.
+        assert not isinstance(again, BaseException), getattr(again, "context", again)
+        assert _kinds(rig)[2:] == ["copying", "copied", "recorded"]
+        assert _files(_kept_visible(rig)) == kept and not _left(rig)
+        assert score.calls == 1
+        _recorded_once(rig, arm, runs)
+        return
+    assert _why(again) == "stray_place", getattr(again, "context", again)
+    if differs == "no_manifest":
+        assert "kept no manifest" in str(again)
+    assert _files(_kept_visible(rig)) == kept and _files(left) == source
+    copying = [] if differs == "no_manifest" else ["copying"]
+    assert _kinds(rig) == ["started", "moving", *copying]
+    assert score.calls == 1 and len(arm.calls) == 1
+
+
+def test_a_copy_s_manifest_line_that_cannot_be_written_refuses_by_name_and_stops_nothing(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The ledger's line that keeps the manifest before a copy begins cannot be written: the
+    # start goes no further, by that refusal's own name, not as a move that failed, and the
+    # trial stays where it ran.
+    runs = _visible(rig)
+    _cross_filesystem(monkeypatch, rig)
+    real = runner.Ledger.write
+
+    def write(ledger: Any, line: Any) -> None:  # noqa: ANN401
+        if line.get("kind") == "copying":
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        real(ledger, line)
+
+    monkeypatch.setattr(runner.Ledger, "write", write)
+    arm, score = StandInArm(left=_leaves_notes), Scorer()
+    refused = _run(rig, runs, arm, score=score)
+    assert _why(refused) == "ledger_not_written", getattr(refused, "context", refused)
+    assert refused.context.get("line") == "copying"
+    assert len(_left(rig)) == 1
+
+
+def test_what_a_removal_left_of_a_whole_copy_is_removed_only_where_it_is_part_of_that_trial(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _visible(rig)
+    _cross_filesystem(monkeypatch, rig)
+    real = _source_removal_cut_short(monkeypatch, rig, Killed())
+    arm, score = StandInArm(left=_leaves_notes), Scorer()
+    with pytest.raises(Killed):
+        _run(rig, runs, arm, score=score)
+    monkeypatch.setattr(shutil, "rmtree", real)
+    (left,) = _left(rig)
+    # Something made in the work root's place since the copy was whole.
+    (left / PLACE / "worktree" / "made-since.txt").write_text("x")
+    kept = _files(_kept_visible(rig))
+    again = _run(rig, runs, arm, score=score, resume=True)
+    assert _why(again) == "stray_place", getattr(again, "context", again)
+    assert "made-since.txt" in str(again)
+    assert (
+        _files(_kept_visible(rig)) == kept
+        and (left / PLACE / "worktree" / "made-since.txt").exists()
+    )
+    (left / PLACE / "worktree" / "made-since.txt").unlink()
+    raw = _run(rig, runs, arm, score=score, resume=True)
+    assert not isinstance(raw, BaseException), getattr(raw, "context", raw)
     _recorded_once(rig, arm, runs)
 
 
@@ -567,7 +722,7 @@ def test_a_whole_copy_deleted_by_hand_is_never_made_again_from_what_its_removal_
     again = _run(rig, runs, arm, resume=True)
     assert _why(again) == NOT_KEPT, getattr(again, "context", again)
     # The entry's one stop: no other stood before it.
-    assert _kinds(rig) == ["started", "moving", "copied", f"stopped:{NOT_KEPT}"]
+    assert _kinds(rig) == ["started", "moving", "copying", "copied", f"stopped:{NOT_KEPT}"]
     # What the removal left is not moved in the trial's place.
     assert not os.path.lexists(_kept_visible(rig)) and len(_left(rig)) == 1
     assert _trial_lines(rig) == 0 and len(arm.calls) == 1

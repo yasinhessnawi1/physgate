@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from physgate.evaluation.per_role.answer import MAX_ANSWER_BYTES
+from physgate.evaluation.per_role.arms.whole_tree import end_with_its_tree
 from physgate.evaluation.per_role.exceptions import PerRoleError
 from physgate.evaluation.tiers.issued import issued_sha256, issued_text
 from physgate.evaluation.tiers.task import Task
@@ -1224,10 +1225,11 @@ def _session(
                 watch.stop()
         except BaseException:
             # A way out while the session may still run (a watch that cannot start, a wait that
-            # fails or is interrupted): it is killed with its group and reaped first, so the
-            # caller's cleanup never runs beside a living session, whose next hook would take a
-            # new record of the protected paths after the old one was removed.
-            kill_own(process)
+            # fails or is interrupted, a stop signal): it is ended with everything it started
+            # and reaped first, so the caller's cleanup never runs beside a living session,
+            # whose next hook would take a new record of the protected paths after the old one
+            # was removed, and nothing of it lives on to write in a place the caller has read.
+            end_with_its_tree(process, started)
             raise
     seconds = time.monotonic() - began
     require_stopped(watch)

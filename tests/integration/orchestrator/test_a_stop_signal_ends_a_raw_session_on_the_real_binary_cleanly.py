@@ -3,9 +3,9 @@
 The scripted endpoint has the session run a long shell command; once the session's process facts
 are written, the round's own process is sent SIGTERM under the baseline command's stop handler
 (:func:`physgate.evaluation.baseline.cli.stopping`). The handler turns the signal into a stop
-in the main thread: the raw arm ends its session with its process group and removes its
+in the main thread: the raw arm ends its session with every process it started and removes its
 credential, and the round clears the place and names the stop on a ``signalled`` line. No
-process of the session's group is left, no credential file is left in its place, and the next
+process the session started is left, no credential file is left in its place, and the next
 start keeps the place as a killed session's and runs the entry again, spending nothing.
 
 No model is called and no real credential is read: the endpoint is the scripted one, the key its
@@ -51,6 +51,7 @@ from physgate.evaluation.baseline.runner import (  # noqa: E402
 )
 from physgate.evaluation.observe.cost import load_price_sheet  # noqa: E402
 from physgate.evaluation.per_role.arms.raw import RawSetup  # noqa: E402
+from physgate.evaluation.per_role.arms.whole_tree import session_members  # noqa: E402
 from physgate.evaluation.tiers.store import work_root  # noqa: E402
 from physgate.evaluation.tiers.task import Role  # noqa: E402
 from physgate.orchestrator.binaries import measure  # noqa: E402
@@ -85,6 +86,20 @@ def _group_alive(pid: int) -> bool:
     except PermissionError:
         return True
     return True
+
+
+def _found_in(works: Path) -> str:
+    """Every entry beneath the work root, by its name from there down, and what still runs.
+
+    Said where the row fails for a work root that is not empty: whatever lies there after a
+    trial was moved was made after the move, by a path spelt in full, and its names say by
+    what.
+    """
+    names = sorted(
+        str(path.relative_to(works)) + ("/" if path.is_dir() and not path.is_symlink() else "")
+        for path in works.rglob("*")
+    )
+    return f"left in the work root after the resume ({len(names)} entries): {names}"
 
 
 def test_a_stop_signal_ends_a_real_raw_session_and_the_next_start_goes_on() -> None:
@@ -163,6 +178,10 @@ def test_a_stop_signal_ends_a_real_raw_session_and_the_next_start_goes_on() -> N
             session = place / "place" / "session"
             facts = json.loads((session / "process.json").read_text())
             assert not _group_alive(int(facts["pid"])), "the session's process group lives on"
+            # Nor anything it started that left its group: the tool's command runs in a group
+            # of its own, in the session's POSIX session.
+            living = [proc.pid for proc in session_members(int(facts["pid"]))]
+            assert living == [], f"processes the session started live on: {living}"
             for left in ("state/key", "state/key-helper.sh", "config/.credentials.json"):
                 assert not (session / left).exists(), f"{left} is left in the session's place"
             record = start(resume=True, arm=StandInArm())
@@ -184,6 +203,6 @@ def test_a_stop_signal_ends_a_real_raw_session_and_the_next_start_goes_on() -> N
             "left_surveyed",
             "recorded",
         ]
-        assert list(works.iterdir()) == []
+        assert list(works.iterdir()) == [], _found_in(works)
     finally:
         shutil.rmtree(root, ignore_errors=True)

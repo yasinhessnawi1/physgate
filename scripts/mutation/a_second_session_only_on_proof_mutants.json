@@ -59,6 +59,7 @@
    "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
    "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
    "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/harness_round/walk_weakenings.py",
    "tests/unit/evaluation/observe_rig.py",
    "tests/unit/evaluation/per_role/harness_rig.py",
    "tests/unit/evaluation/per_role/task_fixtures.py",
@@ -101,6 +102,7 @@
    "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
    "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
    "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/harness_round/walk_weakenings.py",
    "tests/unit/evaluation/observe_rig.py",
    "tests/unit/evaluation/per_role/harness_rig.py",
    "tests/unit/evaluation/per_role/task_fixtures.py",
@@ -722,8 +724,8 @@
  {
   "name": "every_entry_is_taken_for_a_recorded_one_at_the_proof",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if any(line.get(SURVEY_OWED) in (CLEAN, NEVER_RAN) for line in said):\n        return\n    if _kept_survey(earlier, index, session):",
-  "new": "    return\n    if _kept_survey(earlier, index, session):",
+  "old": "    if any(line.get(SURVEY_OWED) in (CLEAN, NEVER_RAN) for line in said):\n        return\n    if not _checked_clean(earlier, index, session):",
+  "new": "    return\n    if not _checked_clean(earlier, index, session):",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py"
   ],
@@ -2063,6 +2065,7 @@
    "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
    "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
    "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+   "tests/unit/evaluation/harness_round/walk_weakenings.py",
    "tests/unit/evaluation/observe_rig.py",
    "tests/unit/evaluation/per_role/harness_rig.py",
    "tests/unit/evaluation/per_role/task_fixtures.py",

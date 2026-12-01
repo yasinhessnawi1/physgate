@@ -489,7 +489,7 @@
   {
     "name": "what_took_a_trial_s_place_is_removed_under_a_stop",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "    elif any(line.get(\"because\") == \"move\" for line in held.ledger.stops(index)):\n",
+    "old": "    elif stopped_on_its_move:\n",
     "new": "    elif False:\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py"
