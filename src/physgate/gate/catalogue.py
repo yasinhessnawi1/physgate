@@ -368,8 +368,7 @@ CPU_UTILISATION_LIMIT = (
 )
 COMPUTATION_DELAY = (
     "the time from the instant the sample an update acts on is taken to the instant the command "
-    "computed from it is applied, as the firmware module declares it; a latency, which cannot "
-    "precede its cause"
+    "computed from it is applied, as the firmware module declares it"
 )
 COMPUTATION_DELAY_BUDGET = (
     "the ceiling a plan sets for computation_delay, held on the node that declares the delay or "
@@ -462,10 +461,13 @@ QUANTITIES: Mapping[str, Entry] = _entries(
     Entry(name="phase_margin", kind="angle", source=EXTRACTORS),
     Entry(name="gain_crossover_frequency", kind="angular_velocity", source=EXTRACTORS),
     Entry(name="delay_margin", kind="time", source=EXTRACTORS),
+    #: The three timing figures keep the kind their last word already read as (a time, which the
+    #: unit check does not hold to a sign), so cataloguing them refuses no value it let through;
+    #: the timing check records a negative one as unchecked.
+    Entry(name="update_execution_time", kind="time", source=UPDATE_EXECUTION_TIME),
+    Entry(name="computation_delay", kind="time", source=COMPUTATION_DELAY),
+    Entry(name="computation_delay_budget", kind="time", source=COMPUTATION_DELAY_BUDGET),
     Entry(name="discharge_time", kind="duration", source=DISCHARGE_TIME),
-    Entry(name="update_execution_time", kind="duration", source=UPDATE_EXECUTION_TIME),
-    Entry(name="computation_delay", kind="duration", source=COMPUTATION_DELAY),
-    Entry(name="computation_delay_budget", kind="duration", source=COMPUTATION_DELAY_BUDGET),
     Entry(name="sensitivity_peak", kind="modulus", source=SENSITIVITY_PEAK),
     Entry(name="gain_margin", kind="modulus", source=GAIN_MARGIN),
     Entry(name="cpu_utilisation", kind="modulus", source=CPU_UTILISATION),

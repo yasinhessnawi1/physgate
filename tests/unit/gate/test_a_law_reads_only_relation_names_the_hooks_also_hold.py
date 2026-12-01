@@ -10,7 +10,8 @@ table, leaves the relation names as they were.
 
 The relations the checks already form are written down by the names each reads and its
 comparator, so the loader can refuse a law that restates one. That list is held to what the
-checks read: over a graph that forms every relation, each relation reads exactly its names, and
+checks read: over a graph that forms every relation, the timing check's own included, which it
+forms itself, each relation reads exactly its names, and
 the relation names are the union of those, the loaded laws' names, the staged cards' names and
 the names the owner approved for the laws drafted next, which are guarded before any card for them
 is written, nothing else.
@@ -34,7 +35,7 @@ from gate_fixtures import graph, node
 from law_fixtures import laws_module
 from law_library_names import FOR_LAWS
 
-from physgate.gate import relations
+from physgate.gate import check_timing, relations
 from physgate.gate.catalogue import RELATION_NAMES, RELATIONS, shadowing_names
 from physgate.gate.graph import GraphView
 from physgate.gate.relations import instances
@@ -101,6 +102,19 @@ EVERY_RELATION = (
         constrains=["electrical.box"],
     ),
     node("electrical.box", kind="module", quantities={"heat_rejection_capacity": (5, "W")}),
+    node(
+        "firmware.loop",
+        domain="firmware",
+        quantities={
+            "update_execution_time": (0.002, "s"),
+            "update_rate": (100, "Hz"),
+            "cpu_utilisation": (0.3, "1"),
+            "cpu_utilisation_limit": (0.5, "1"),
+            "computation_delay": (0.001, "s"),
+            "computation_delay_budget": (0.002, "s"),
+            "periodic_task_count": (3, "1"),
+        },
+    ),
 )
 
 
@@ -111,6 +125,12 @@ def test_the_relations_read_exactly_the_names_written_down_for_them(tmp_path: Pa
     read: dict[str, set[str]] = {}
     for instance in instances(view):
         read.setdefault(instance.relation.name, set()).update(r.name for r in instance.refs())
+    # The timing relations are formed by the timing check's own former, which no other check
+    # calls: the unit check reads none of them.
+    assert not {r for r in read if RELATIONS[r].judged_by == 9}
+    for timing in check_timing.instances(view):
+        assert not timing.missing, timing
+        read.setdefault(timing.rule, set()).update(r.name for r in timing.inputs)
     assert set(read) == set(RELATIONS)
     for relation, names in read.items():
         assert names == set(written[relation].names), relation

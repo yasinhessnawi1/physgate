@@ -390,7 +390,6 @@ def test_a_delay_no_budget_bounds_is_unchecked(tmp_path: Path) -> None:
     [
         ("update_rate", (628.3, "rad/s"), "update_fits_period"),
         ("update_execution_time", (2.27, "m"), "update_fits_period"),
-        ("update_execution_time", (-0.002, "s"), "update_fits_period"),
         ("cpu_utilisation", (0.244, "s"), "utilisation_covers_update"),
         ("cpu_utilisation", (-0.1, "1"), "utilisation_covers_update"),
         ("computation_delay", (1.4, "Hz"), "delay_within_budget"),
@@ -406,6 +405,34 @@ def test_an_input_the_unit_check_refuses_is_unchecked_here_and_never_judged(
     assert isinstance(record.details, UncheckedDetails)
     assert record.details.quantities == (name,)
     assert counts(run)[rule] == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "rule"),
+    [
+        ("update_execution_time", "update_fits_period"),
+        ("update_execution_time", "utilisation_covers_update"),
+        ("computation_delay", "delay_within_budget"),
+    ],
+)
+def test_a_negative_time_is_unchecked_and_never_passed_as_under_its_limit(
+    tmp_path: Path, name: str, rule: str
+) -> None:
+    # The catalogue reads these names as times, which it holds to no sign; a negative one is
+    # below every limit, and passing it would be a pass of a figure that cannot be.
+    run = ran(view_of(tmp_path / "g", payloads(with_values(**{name: (-0.002, "s")}))))
+    record = one(of_rule(run, rule))
+    assert record.outcome == "unchecked"
+    assert f"{name} is negative" in record.message
+    assert counts(run)[rule] == 0
+
+
+def test_a_negative_budget_is_unchecked(tmp_path: Path) -> None:
+    planned = {"computation_delay_budget": (-0.002, "s")}
+    run = ran(view_of(tmp_path / "g", payloads(planned=planned)))
+    record = one(of_rule(run, "delay_within_budget"))
+    assert record.outcome == "unchecked"
+    assert "computation_delay_budget is negative" in record.message
 
 
 def test_the_names_the_run_itself_wrote_are_not_the_catalogue_s_and_the_check_says_its_reach(

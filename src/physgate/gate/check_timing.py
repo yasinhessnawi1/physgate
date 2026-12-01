@@ -21,8 +21,10 @@ with no allowance:
 
 **An instance it cannot judge is recorded unchecked, naming the rule and why, and never
 passed:** an input the graph does not give, a ceiling nothing is held to, a figure no ceiling
-bounds, an input in a unit the unit check refuses, a task count that is not a whole number of
-at least 1 or is above :data:`MAX_TASKS`, and a utilisation the bound does not decide.
+bounds, an input in a unit the unit check refuses, a negative time (the catalogue reads these
+names as times, which it holds to no sign, and no execution time, delay or budget is below
+zero), a task count that is not a whole number of at least 1 or is above :data:`MAX_TASKS`,
+and a utilisation the bound does not decide.
 
 **What a pass means.** The declared numbers fit the declared budget, and nothing more. The
 gate runs no program and reads only the journal: it does not read a simulator, it does not
@@ -329,6 +331,10 @@ def _judge(view: GraphView, instance: TimingInstance) -> Observation | _Sides:
         names = tuple(dict.fromkeys(refused))
         why = f"{', '.join(names)} is in a unit or of a sign the unit check refuses"
         return _unchecked(view, instance, why, names)
+    negative = tuple(dict.fromkeys(ref.name for ref in instance.inputs if values[ref] < 0))
+    if negative:
+        why = f"{', '.join(negative)} is negative, which no such figure is"
+        return _unchecked(view, instance, why, negative)
     sides = _sides(instance, values)
     if isinstance(sides, str):
         return _unchecked(view, instance, sides, instance.names())

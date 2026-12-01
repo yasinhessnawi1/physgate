@@ -292,12 +292,14 @@ def test_the_coverage_on_run_4_is_the_approved_row_set_s() -> None:
     # Since the law library's rows (07.11.2026), three run-4 names are exact: rated_stall_current
     # and overall_gear_ratio (two values each), read by their suffixes before, and
     # no_load_speed_wheel (one value), unchecked before. The widened catalogue gave 106, 27, 47,
-    # 32, 37, 2, 93 and 4, and 86 names.
+    # 32, 37, 2, 93 and 4, and 86 names. Since the firmware timing names (01.12.2026), the plan's
+    # computation_delay_budget (one value) is exact, read by its qualifier before, at the same
+    # kind; no other count moves.
     assert dict(tally) == {
         "kind": 107,
-        "by exact name": 32,
+        "by exact name": 33,
         "by suffix": 43,
-        "by qualifier": 32,
+        "by qualifier": 31,
         "sign check": 37,
         "envelope": 2,
         "unchecked": 93,
