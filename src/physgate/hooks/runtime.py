@@ -64,31 +64,46 @@ CONTEXT_EVENTS = frozenset({"SessionStart", "PostToolUseFailure"})
 
 
 class Decision:
-    """What a hook concluded. ``context`` is text handed to the session at start."""
+    """What a hook concluded. ``context`` is text handed to the session at start.
 
-    __slots__ = ("allow", "context", "reason")
+    ``updated_input`` is the tool's input as the hook lets it through, where that is not the
+    input it was asked about: the whole input, never a part. Only a call that is allowed carries
+    one, and only before the tool runs.
+    """
 
-    def __init__(self, allow: bool, reason: str = "", context: str = "") -> None:
+    __slots__ = ("allow", "context", "reason", "updated_input")
+
+    def __init__(
+        self,
+        allow: bool,
+        reason: str = "",
+        context: str = "",
+        updated_input: Mapping[str, Any] | None = None,
+    ) -> None:
         """A decision; see :func:`refuse` for the usual way to make a refusal."""
         self.allow = allow
         self.reason = reason
         self.context = context
+        self.updated_input = updated_input
+
+    def _fields(self) -> tuple[object, ...]:
+        return (self.allow, self.reason, self.context, self.updated_input)
 
     def __eq__(self, other: object) -> bool:
         """Equal when every field is."""
-        return isinstance(other, Decision) and (self.allow, self.reason, self.context) == (
-            other.allow,
-            other.reason,
-            other.context,
-        )
+        return isinstance(other, Decision) and self._fields() == other._fields()
 
     def __hash__(self) -> int:
-        """Hash on every field."""
-        return hash((self.allow, self.reason, self.context))
+        """Hash on every field (an updated input by its text)."""
+        return hash((self.allow, self.reason, self.context, repr(self.updated_input)))
 
     def __repr__(self) -> str:
         """For test output."""
-        return f"Decision(allow={self.allow!r}, reason={self.reason!r}, context={self.context!r})"
+        updated = "" if self.updated_input is None else f", updated_input={self.updated_input!r}"
+        return (
+            f"Decision(allow={self.allow!r}, reason={self.reason!r}, "
+            f"context={self.context!r}{updated})"
+        )
 
 
 ALLOW = Decision(allow=True)
@@ -97,6 +112,14 @@ ALLOW = Decision(allow=True)
 def refuse(reason: str) -> Decision:
     """A refusal, carrying the reason the agent will read."""
     return Decision(allow=False, reason=reason)
+
+
+#: Two hooks each changed the input of one call. Neither saw what the other let through, so
+#: the call as it would run was judged by nobody.
+TWO_UPDATES = (
+    "Two checks each changed this call's input, so the call as it would run was checked by "
+    "neither; it is refused."
+)
 
 
 class HookSpec:
@@ -119,6 +142,7 @@ def dispatch(specs: Sequence[HookSpec], hook_input: InputView, config: ConfigVie
     event = hook_input.hook_event_name
     first: Decision | None = None
     contexts = []
+    updated: list[Mapping[str, Any]] = []
     for spec in specs:
         handler = spec.handlers.get(event)
         if handler is None:
@@ -130,9 +154,16 @@ def dispatch(specs: Sequence[HookSpec], hook_input: InputView, config: ConfigVie
             _log_refusal(config, hook_input, spec.name, decision.reason)
             if first is None:
                 first = decision
+        elif decision.updated_input is not None:
+            updated.append(decision.updated_input)
     if first is not None:
         return first
-    return Decision(allow=True, context="\n\n".join(contexts))
+    if len(updated) > 1:
+        _log_refusal(config, hook_input, "runtime", TWO_UPDATES)
+        return refuse(TWO_UPDATES)
+    return Decision(
+        allow=True, context="\n\n".join(contexts), updated_input=updated[0] if updated else None
+    )
 
 
 def _log_refusal(config: ConfigView, hook_input: InputView, hook: str, reason: str) -> None:
@@ -203,6 +234,18 @@ def _log_moved(config: ConfigView, hook_input: InputView) -> None:
 def emit(event: str, decision: Decision) -> int:
     """Write the decision the way Claude Code reads it, and return the exit status."""
     if decision.allow:
+        if decision.updated_input is not None and event in _BLOCKING_EVENTS:
+            # The call goes on with the input the hook let through, in place of the one asked
+            # about (measured on the pinned binary: the tool runs on ``updatedInput``).
+            allowed = {
+                "hookSpecificOutput": {
+                    "hookEventName": event,
+                    "permissionDecision": "allow",
+                    "updatedInput": dict(decision.updated_input),
+                }
+            }
+            sys.stdout.write(json.dumps(allowed))
+            return 0
         if decision.context and event in CONTEXT_EVENTS:
             context = {
                 "hookSpecificOutput": {

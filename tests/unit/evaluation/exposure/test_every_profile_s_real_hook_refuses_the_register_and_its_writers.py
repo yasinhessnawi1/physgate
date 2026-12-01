@@ -7,7 +7,8 @@ or its head, and a shell command that reads one or runs any of the three writers
 withheld root, is refused, and refused as the held-out tier where the kind of session has the
 tool at all (a tool it does not have is refused by its tool list first). The orchestrator's own
 harness sessions are by design allowed to read the held-out tier, never to write it
-(``HELD_OUT_READERS_REFUSED``), so for that kind only the writes and the writers are asked.
+(``HELD_OUT_READERS_ALLOWED``, the one list of kinds a read is not refused), so for that kind
+only the writes and the writers are asked.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from exposure_fixtures import StandInStore, stand_in_store, with_run_root
 
 from physgate.evaluation.tiers.store import withheld_root
 from physgate.hooks.config import Profile
-from physgate.hooks.paths import HELD_OUT_READERS_REFUSED
+from physgate.hooks.paths import HELD_OUT_READERS_ALLOWED
 from physgate.hooks.reasons import HELD_OUT_REASON
 from physgate.hooks.registry import REGISTRY
 from physgate.hooks.settings import PROFILE_TOOLS, InstallRequest, install
@@ -64,6 +65,20 @@ def _install(base: Path, profile: str, made: StandInStore) -> tuple[list[str], P
         fields.update(role=None, own_branch=None, store_root=None)
     if profile == "reviewer":
         fields["read_roots"] = (str(worktree),)
+    if profile == "researcher":
+        # The session that reads the web: what it is given to read, and where its fetches go.
+        given = base / "given"
+        given.mkdir(exist_ok=True)
+        (base / "ca.pem").write_text("x\n")
+        fields.update(
+            role=None,
+            own_branch=None,
+            store_root=None,
+            read_roots=(str(given),),
+            web_proxy="127.0.0.1:18080",
+            web_ca_file=str(base / "ca.pem"),
+            web_endpoint="https://api.anthropic.com",
+        )
     done = install(InstallRequest(**fields), REGISTRY)
     settings = json.loads(done.settings_path.read_text())
     argv = shlex.split(settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"])
@@ -119,7 +134,7 @@ def test_each_kind_of_session_s_real_hook_refuses_the_register_its_roots_and_its
     ):
         typed = f"physgate {writer} --withheld {withheld}"
         writes.append(("Bash", {"command": typed, "description": "run a writer"}))
-    refused_reads = profile in HELD_OUT_READERS_REFUSED
+    refused_reads = profile not in HELD_OUT_READERS_ALLOWED
     assert refused_reads or profile == "orchestrator", f"{profile} may read the held-out tier"
     calls = [*reads, *writes] if refused_reads else writes
     allowed = set(PROFILE_TOOLS[profile])  # type: ignore[index]

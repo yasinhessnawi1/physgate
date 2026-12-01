@@ -84,7 +84,38 @@ def _lean_config(data: bytes) -> dict[str, Any] | None:
         "after_compaction",
     ):
         out[name] = list(out[name])
+    if config.web is not None:
+        out["web"] = {
+            "proxy": config.web.proxy,
+            "ca_file": config.web.ca_file,
+            "no_proxy": config.web.no_proxy,
+            "endpoints": list(config.web.endpoints),
+            "block_lists": [
+                {"path": held.path, "table": held.table, "sha256": held.sha256}
+                for held in config.web.block_lists
+            ],
+        }
     return out
+
+
+#: A researcher's web rules as a configuration holds them.
+WEB = {
+    "proxy": "127.0.0.1:18080",
+    "ca_file": "/run/proxy/ca.pem",
+    "no_proxy": "api.anthropic.com",
+    "endpoints": ["api.anthropic.com"],
+    "block_lists": [{"path": "/run/lists/operator.toml", "table": "operator", "sha256": "a" * 64}],
+}
+#: A researcher's configuration's own fields, beside :data:`WEB`.
+RESEARCHER = {
+    "profile": "researcher",
+    "role": None,
+    "own_branch": None,
+    "store_root": None,
+    "read_roots": ["/given"],
+    "tools_allowed": ["Read", "WebFetch", "WebSearch", "Write"],
+    "web": WEB,
+}
 
 
 def _schema_input(text: str) -> dict[str, Any] | None:
@@ -181,6 +212,38 @@ def test_a_valid_configuration_comes_out_the_same(tmp_path: Path) -> None:
         {"review_material": ["/m"]},
         {"review_material": ["/m", 3]},
         {"review_material": [""]},
+        RESEARCHER,
+        {**RESEARCHER, "web": None},
+        {**RESEARCHER, "read_roots": []},
+        {**RESEARCHER, "web": {**WEB, "proxy": ""}},
+        {**RESEARCHER, "web": {**WEB, "ca_file": "relative/ca.pem"}},
+        {**RESEARCHER, "web": {**WEB, "endpoints": []}},
+        {**RESEARCHER, "web": {**WEB, "endpoints": [""]}},
+        {**RESEARCHER, "web": {**WEB, "block_lists": []}},
+        {**RESEARCHER, "web": {**WEB, "surprise": 1}},
+        {**RESEARCHER, "web": {k: v for k, v in WEB.items() if k != "no_proxy"}},
+        {
+            **RESEARCHER,
+            "web": {**WEB, "block_lists": [{"path": "/l", "table": "", "sha256": "a" * 64}]},
+        },
+        {
+            **RESEARCHER,
+            "web": {**WEB, "block_lists": [{"path": "/l", "table": "t", "sha256": "A" * 64}]},
+        },
+        {
+            **RESEARCHER,
+            "web": {**WEB, "block_lists": [{"path": "/l", "table": "t", "sha256": "a" * 63}]},
+        },
+        {
+            **RESEARCHER,
+            "web": {
+                **WEB,
+                "block_lists": [{"path": "/l", "table": "t", "sha256": "a" * 64 + "\n"}],
+            },
+        },
+        {**RESEARCHER, "web": {**WEB, "block_lists": [{"path": "/l", "table": "t"}]}},
+        {"web": WEB},
+        {"profile": "reviewer", "role": None, "read_roots": ["/r"], "web": WEB},
     ],
 )
 def test_the_configurations_own_cases_are_decided_the_same(
@@ -227,6 +290,24 @@ def test_thousands_of_generated_reviewer_configurations_are_decided_the_same(
     accepted = refused = 0
     for _ in range(4000):
         variant = _mutate(base, rng, ODD_VALUES)
+        data = json.dumps(variant).encode()
+        schema = _schema_config(data)
+        _agree(schema, _lean_config(data), variant)
+        accepted, refused = accepted + (schema is not None), refused + (schema is None)
+    assert accepted > 100 and refused > 100, (accepted, refused)
+
+
+def test_thousands_of_generated_researcher_configurations_are_decided_the_same(
+    tmp_path: Path,
+) -> None:
+    rng = random.Random(20261201)
+    # Copies: a value the generator adds as a new field is placed as it is, not copied, and a
+    # later change in the same variant would reach the shared one.
+    base = config_dict(tmp_path, **copy.deepcopy(RESEARCHER))
+    values = [*ODD_VALUES, "researcher", "a" * 64, copy.deepcopy(WEB)]
+    accepted = refused = 0
+    for _ in range(4000):
+        variant = _mutate(base, rng, values)
         data = json.dumps(variant).encode()
         schema = _schema_config(data)
         _agree(schema, _lean_config(data), variant)

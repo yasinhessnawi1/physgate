@@ -22,11 +22,14 @@ session is, would not be judged at all.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import shlex
 import stat
 import sys
+import urllib.parse
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -38,6 +41,7 @@ import physgate
 from physgate.flags import Hooks
 from physgate.hooks import shell_startup
 from physgate.hooks.config import (
+    READ_ROOT_PROFILES,
     AbsolutePath,
     ExperimentRule,
     Installation,
@@ -46,6 +50,8 @@ from physgate.hooks.config import (
     Reads,
     SessionConfig,
     Watch,
+    WebBlockList,
+    WebRules,
     WorktreeIdentity,
     digest,
 )
@@ -102,6 +108,9 @@ PROFILE_TOOLS: Mapping[Profile, tuple[str, ...]] = {
     "orchestrator": ("Bash", "Edit", "NotebookEdit", "Read", "Write", *_TASK_LIST),
     # The raw agent gets exactly a role's tools: the comparison is with the same tools.
     "baseline": ("Bash", "Edit", "NotebookEdit", "Read", "Write", *_TASK_LIST),
+    # A researcher reads what it is given and the web, and writes its findings. It runs no
+    # command and edits nothing, so no tool that does either is on its list.
+    "researcher": ("Read", "WebFetch", "WebSearch", "Write"),
 }
 
 #: The tool servers each profile's sessions may be offered, by their names in the register.
@@ -114,6 +123,9 @@ PROFILE_SERVERS: Mapping[Profile, tuple[str, ...]] = {
     "reviewer": (),
     "orchestrator": (),
     "baseline": _EVERY_SERVER,
+    # The one session that reads the web is offered no tool server: what it brings in reaches
+    # no tool that computes or builds.
+    "researcher": (),
 }
 
 #: The web tools, which bring in text nobody reviewed.
@@ -122,8 +134,9 @@ WEB_TOOLS = ("WebFetch", "WebSearch")
 #: binds in ``bypassPermissions``, which every session runs in, and refuses the tool whether or
 #: not a hook ran (measured on the pinned binary, 11.11.2026). The web tools need it: the tools
 #: hook was their only layer, and ``network: none`` binds a session's shell but not its WebFetch
-#: tool. Every profile denies them. A profile made to read the web (a researcher's) would be the
-#: one exception, and would be listed here without them, with its own test.
+#: tool. Every profile denies them but the researcher's, the one session made to read the web
+#: (ARCH-021), whose every web call a hook of its own judges first. It runs no command and edits
+#: no file, so the tools that do are denied to it by name here too, beside its closed list.
 #:
 #: The binary's search tool is denied to every profile too. With it on (2.1.322 by default, and
 #: 2.1.301 against the live API host) the binary leaves a tool server's tools out of the request
@@ -138,7 +151,24 @@ PROFILE_DENIED: Mapping[Profile, tuple[str, ...]] = {
     "reviewer": _DENIED,
     "orchestrator": _DENIED,
     "baseline": _DENIED,
+    "researcher": (TOOL_SEARCH, "Bash", "Edit", "NotebookEdit"),
 }
+
+#: The hooks only some profiles' sessions are wired with: the web hook judges a researcher's web
+#: calls, and no other session has a web tool to judge. Every other session's settings name the
+#: hooks they always named.
+PROFILE_HOOKS: Mapping[str, tuple[Profile, ...]] = {"web": ("researcher",)}
+
+#: The provider's own API host, an endpoint of every researcher's session whatever the run names.
+API_HOST = "api.anthropic.com"
+#: The table of the operator's block list, and where it lies in an installation's package.
+OPERATOR_TABLE = "operator"
+OPERATOR_LIST = ("web", "operator_block_list.toml")
+#: A recording proxy is on this machine's loopback, by number, and nowhere else.
+_PROXY = re.compile(r"127\.0\.0\.1:([1-9][0-9]{0,4})")
+#: The one host exempt from the proxy, as it is written: a plain host name or the loopback
+#: address, never a pattern, a list, a port or a leading dot.
+_EXEMPT_HOST = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*")
 
 
 def session_tool_search() -> Literal["offered", "denied"]:
@@ -154,6 +184,15 @@ def session_tool_search() -> Literal["offered", "denied"]:
 
 #: The events on which Claude Code applies a tool matcher.
 _TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure"}
+
+
+class BlockListFile(BaseModel):
+    """A block list a run names beside the operator's: its table and the file it lies in."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    table: str = Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")
+    path: AbsolutePath
 
 
 class InstallRequest(BaseModel):
@@ -321,6 +360,15 @@ class InstallRequest(BaseModel):
     #: session, whose configuration is written with the bytes it always had.
     after_compaction: tuple[AbsolutePath, ...] = ()
     compaction_note: str | None = None
+    #: For a researcher, and refused for every other profile. The recording proxy its fetches
+    #: go through, as ``127.0.0.1:<port>``; the certificate authority the proxy answers with;
+    #: the run's model endpoint (a URL or a host), the one host its binary reaches without the
+    #: proxy and so the one a fetch is never let near; and the block lists the run names beside
+    #: the operator's, each read where it lies and never copied anywhere a session reads.
+    web_proxy: str | None = None
+    web_ca_file: AbsolutePath | None = None
+    web_endpoint: str | None = None
+    web_block_lists: tuple[BlockListFile, ...] = ()
 
     @model_validator(mode="after")
     def _only_a_role_session_drops_the_discipline(self) -> InstallRequest:
@@ -348,14 +396,25 @@ def full_session(request: InstallRequest) -> InstallRequest:
 
 
 def wired_hooks(request: InstallRequest, registry: Mapping[str, HookSpec]) -> dict[str, HookSpec]:
-    """The hooks ``request``'s session runs: all of ``registry``, or all but the discipline's."""
+    """The hooks ``request``'s session runs.
+
+    All of ``registry`` but the hooks of another profile (:data:`PROFILE_HOOKS`), and under
+    ``hooks: off`` all but the discipline's too.
+    """
     dropped = DISCIPLINE_HOOKS if request.hooks == "off" else ()
-    return {name: spec for name, spec in registry.items() if name not in dropped}
+    return {
+        name: spec
+        for name, spec in registry.items()
+        if name not in dropped and request.profile in PROFILE_HOOKS.get(name, (request.profile,))
+    }
 
 
 #: The profiles given a temporary directory of their own and refused the shared one: every
-#: session under test, doing design work or judging it.
-OWN_TEMP_PROFILES: tuple[Profile, ...] = ("role", "baseline", "reviewer")
+#: session under test, doing design work or judging it, and the one that reads the web.
+OWN_TEMP_PROFILES: tuple[Profile, ...] = ("role", "baseline", "reviewer", "researcher")
+#: The profiles installed only with the run's session directories, which they read nothing of
+#: but what they are given there.
+SESSIONS_WITHHELD_PROFILES: tuple[Profile, ...] = ("role", "baseline", "researcher")
 
 
 @dataclass(frozen=True)
@@ -656,6 +715,138 @@ def _withheld_inside_the_harness(request: InstallRequest) -> str | None:
     return None
 
 
+def endpoint_host(endpoint: str) -> str:
+    """The host of a run's model endpoint, as the one host exempt from a researcher's proxy.
+
+    A URL over http or https, or a bare host: a plain host name or the loopback address by
+    number (a scripted endpoint). No credential, no pattern, no list.
+
+    Raises:
+        ValueError: it is anything else.
+    """
+    text = endpoint if "://" in endpoint else f"https://{endpoint}"
+    try:
+        parts = urllib.parse.urlsplit(text)
+        host = parts.hostname or ""
+        parts.port  # noqa: B018 - read for its refusal of a port that is no number
+    except ValueError as exc:
+        msg = f"the run's endpoint {endpoint!r} cannot be read as a URL or a host"
+        raise ValueError(msg) from exc
+    if (
+        parts.scheme not in ("http", "https")
+        or parts.username is not None
+        or parts.password is not None
+        or not _EXEMPT_HOST.fullmatch(host)
+    ):
+        msg = (
+            f"the run's endpoint {endpoint!r} is not a plain host over http or https, so no "
+            "one host can be exempted from the proxy for it"
+        )
+        raise ValueError(msg)
+    return host
+
+
+def _web_rules(request: InstallRequest, installation: Installation) -> WebRules | None:
+    """A researcher's web rules, from what its request names; ``None`` for every other session.
+
+    Raises:
+        ValueError: a researcher's request lacks the proxy, the certificate authority or the
+            endpoint, or names one that cannot be used; a block list cannot be read, is named
+            twice, or lies where the session reads or writes; or another profile's request
+            names any of them.
+    """
+    named = {
+        "web_proxy": request.web_proxy,
+        "web_ca_file": request.web_ca_file,
+        "web_endpoint": request.web_endpoint,
+        "web_block_lists": request.web_block_lists or None,
+    }
+    if request.profile != "researcher":
+        given = sorted(name for name, value in named.items() if value is not None)
+        if given:
+            msg = (
+                f"a {request.profile} session reads no web, and its request names "
+                f"{', '.join(given)}: only a researcher's session has web rules"
+            )
+            raise ValueError(msg)
+        return None
+    proxy, ca_file, endpoint = request.web_proxy, request.web_ca_file, request.web_endpoint
+    if proxy is None or ca_file is None or endpoint is None:
+        msg = (
+            "a researcher's session is installed only with the recording proxy its fetches go "
+            "through (web_proxy), the proxy's certificate authority (web_ca_file) and the run's "
+            "model endpoint (web_endpoint): without them a fetch would leave unrecorded"
+        )
+        raise ValueError(msg)
+    port = _PROXY.fullmatch(proxy)
+    if port is None or int(port.group(1)) > 65535:  # noqa: PLR2004 - the largest port
+        msg = f"the recording proxy {proxy!r} is not 127.0.0.1:<port>, on this machine's loopback"
+        raise ValueError(msg)
+    # Only here: the block lists' module is no part of any other session's install.
+    from physgate.web.blocklist import BlockListError, read_block_list  # noqa: PLC0415
+
+    operator = BlockListFile(
+        table=OPERATOR_TABLE, path=os.path.join(installation.package_dir, *OPERATOR_LIST)
+    )
+    files = (operator, *request.web_block_lists)
+    tables = [held.table for held in files]
+    if len(set(tables)) != len(tables):
+        msg = f"a block list's table is named twice: {sorted(tables)}"
+        raise ValueError(msg)
+    own = (*_own_places(request), request.sessions_root)
+    lists = []
+    for held in files:
+        if any(_inside(held.path, place) or _inside(place, held.path) for place in own if place):
+            msg = (
+                f"the block list {held.table!r} lies where the session reads or writes; a list "
+                "is read by the hook and the proxy alone"
+            )
+            raise ValueError(msg)
+        try:
+            data = Path(held.path).read_bytes()
+            read_block_list(data, held.table)
+        except (OSError, BlockListError) as exc:
+            msg = f"the block list {held.table!r} cannot be read as a block list, so nothing holds"
+            raise ValueError(msg) from exc
+        lists.append(
+            WebBlockList(path=held.path, table=held.table, sha256=hashlib.sha256(data).hexdigest())
+        )
+    host = endpoint_host(endpoint)
+    return WebRules(
+        proxy=proxy,
+        ca_file=ca_file,
+        no_proxy=host,
+        endpoints=tuple(sorted({host, API_HOST})),
+        block_lists=tuple(lists),
+    )
+
+
+def web_fetch_denials(web: WebRules) -> tuple[str, ...]:
+    """The settings' own refusals of a researcher's fetch, by domain: a layer beside the hook.
+
+    One rule per host the operator's list refuses whole and per endpoint of the run, read by the
+    binary's own matcher before any request. Only the operator's list, which ships with the
+    harness: a list a run names beside it is held by the hook and the proxy, and nothing of it
+    is written into a settings file.
+
+    Raises:
+        ValueError: the operator's list is not the file it was when the rules were made.
+    """
+    # Only here: the block lists' module is no part of any other session's install.
+    from physgate.web.blocklist import BlockPolicy, read_block_list  # noqa: PLC0415
+
+    held = next((one for one in web.block_lists if one.table == OPERATOR_TABLE), None)
+    if held is None:
+        msg = "a researcher's web rules name no operator block list"
+        raise ValueError(msg)
+    data = Path(held.path).read_bytes()
+    if hashlib.sha256(data).hexdigest() != held.sha256:
+        msg = "the operator's block list changed while the session was being installed"
+        raise ValueError(msg)
+    hosts = BlockPolicy([read_block_list(data, held.table)]).blocked_domains()
+    return tuple(f"WebFetch(domain:{host})" for host in sorted({*hosts, *web.endpoints}))
+
+
 def build_config(request: InstallRequest, installation: Installation) -> SessionConfig:
     """The session configuration for ``request``.
 
@@ -682,9 +873,12 @@ def build_config(request: InstallRequest, installation: Installation) -> Session
         if not root.strip("/"):
             msg = f"the read root {root!r} names the whole filesystem"
             raise ValueError(msg)
-    if (request.profile == "reviewer") != bool(request.read_roots):
-        msg = "a reviewer reads only beneath its read roots, and only a reviewer has them"
+    if (request.profile in READ_ROOT_PROFILES) != bool(request.read_roots):
+        msg = (
+            "a reviewer or a researcher reads only beneath its read roots, and only they have them"
+        )
         raise ValueError(msg)
+    web = _web_rules(request, installation)
     for what, path in (
         ("the settings directory", request.target_dir),
         ("the state directory", request.state_dir),
@@ -849,7 +1043,7 @@ def build_config(request: InstallRequest, installation: Installation) -> Session
     read_exceptions: dict[str, tuple[str, ...]] = {}
     if request.sessions_root is not None:
         sessions = request.sessions_root
-        if request.profile in ("role", "baseline"):
+        if request.profile in SESSIONS_WITHHELD_PROFILES:
             # Assigned, not defaulted: named as a refuse-only root too, it is still kept from
             # every read, its own home included. Only what it is given to read beneath the
             # root stays open to its tools (integration's issued state), and the directory of
@@ -859,6 +1053,9 @@ def build_config(request: InstallRequest, installation: Installation) -> Session
             protected[sessions] = (SESSIONS_REASON, "none")
             reads[sessions] = "denied"
             own = (*request.required_reading, *request.always_loaded, *request.os_layer_readable)
+            if request.profile == "researcher":
+                # What a researcher is given to read may be prepared there, whole.
+                own = (*own, *request.read_roots)
             # Never a place in its home, where its commands write: an allowance there could be a
             # link made there.
             read_exceptions[sessions] = tuple(
@@ -1039,15 +1236,22 @@ def build_config(request: InstallRequest, installation: Installation) -> Session
         hook_timeout_seconds=HOOK_TIMEOUT_SECONDS,
         survivor_reaper=reaper_on,
         os_layer=request.os_layer_temp_dir is not None,
+        web=web,
         after_compaction=tuple(sorted(request.after_compaction)),
         compaction_note=request.compaction_note,
     )
 
 
 #: The configuration's fields left out of its written bytes when empty: only a reviewer whose
-#: run allows compaction has the first two, and only a session inside the OS layer the third,
-#: so every other session's configuration keeps its bytes.
-_LEFT_OUT_WHEN_EMPTY = ("after_compaction", "compaction_note", "os_layer", "worktree_identity")
+#: run allows compaction has the first two, only a session inside the OS layer the third, and
+#: only a researcher the last, so every other session's configuration keeps its bytes.
+_LEFT_OUT_WHEN_EMPTY = (
+    "after_compaction",
+    "compaction_note",
+    "os_layer",
+    "worktree_identity",
+    "web",
+)
 
 
 def config_bytes(config: SessionConfig) -> bytes:
@@ -1123,9 +1327,18 @@ def render_settings(
     registry: Mapping[str, HookSpec],
     api_key_helper: str | None = None,
 ) -> dict[str, object]:
-    """The settings file: one command per event, naming every hook module that handles it."""
+    """The settings file: one command per event, naming every hook module that handles it.
+
+    A hook wired for some profiles alone (:data:`PROFILE_HOOKS`) is named for those only,
+    whatever registry is passed, so every other session's settings keep the bytes they had.
+    """
     trampoline = str(Path(config.installation.package_dir) / "hooks" / "trampoline.sh")
     hooks: dict[str, object] = {}
+    registry = {
+        name: spec
+        for name, spec in registry.items()
+        if config.profile in PROFILE_HOOKS.get(name, (config.profile,))
+    }
     for event in EVENTS:
         names = sorted(name for name, spec in registry.items() if event in spec.handlers)
         if not names:
@@ -1161,6 +1374,14 @@ def render_settings(
         "hooks": hooks,
         "permissions": {"deny": list(PROFILE_DENIED[config.profile])},
     }
+    if config.web is not None:
+        # A researcher's alone. The binary's own check of each fetched domain is a request to
+        # the provider outside the recording proxy (measured on the pinned 2.1.301); with this
+        # set it makes none, and the settings' digest is the record that it was set.
+        settings["skipWebFetchPreflight"] = True
+        settings["permissions"] = {
+            "deny": [*PROFILE_DENIED[config.profile], *web_fetch_denials(config.web)]
+        }
     if api_key_helper is not None:
         settings["apiKeyHelper"] = api_key_helper
     return settings
@@ -1390,11 +1611,19 @@ def install(
             directories, or a role, baseline or reviewer session without a temporary directory
             of its own; nothing is written.
     """
-    if request.profile in ("role", "baseline") and request.sessions_root is None:
+    if request.profile in SESSIONS_WITHHELD_PROFILES and request.sessions_root is None:
         msg = (
             "a role or baseline session is installed only with the run's session directories "
             "(sessions_root): without them its tools could read every other session's login "
             "and stream"
+        )
+        if request.profile == "researcher":
+            msg = msg.replace("a role or baseline session", "a researcher's session")
+        raise ValueError(msg)
+    if request.profile == "researcher" and request.os_layer_temp_dir is not None:
+        msg = (
+            "a researcher's session runs no command, so it is installed with no sandbox for "
+            "one (os_layer_temp_dir); its temporary directory is temp_dir"
         )
         raise ValueError(msg)
     own_temp = _own_temp(request)
