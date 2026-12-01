@@ -26,6 +26,7 @@ def test_the_register_is_not_empty_and_names_the_gate_mode() -> None:
         "reviewers",
         "skills",
         "hooks",
+        "research",
         "escalation_backend",
     ]
     assert GATE_MODE.architecture == "ARCH-140"
@@ -46,7 +47,12 @@ def test_every_flag_is_a_required_field_of_the_run_configuration_with_no_default
     flag: Flag,
 ) -> None:
     field = RunConfig.model_fields[flag.name]
-    assert field.is_required(), f"{flag.name} has a default"
+    if flag.name == "research":
+        # The one flag a run's parameters may leave out: left out it is ``off``, which records
+        # nothing, so parameters written before the flag give the run they gave.
+        assert not field.is_required() and field.default == "off"
+    else:
+        assert field.is_required(), f"{flag.name} has a default"
     if flag.name == "escalation_backend":
         # Held to the backend register by name when a run is configured, not by its type:
         # the flag's values are that register's names, which their own test holds equal.
@@ -59,7 +65,7 @@ def test_a_run_configuration_without_the_flag_is_refused(flag: Flag) -> None:
     with pytest.raises(ValidationError) as caught:
         RunConfig.model_validate({})
     missing = {tuple(e["loc"]) for e in caught.value.errors() if e["type"] == "missing"}
-    assert (flag.name,) in missing
+    assert ((flag.name,) in missing) == (flag.name != "research")
 
 
 def test_a_value_the_register_does_not_name_is_refused_by_the_run_configuration() -> None:

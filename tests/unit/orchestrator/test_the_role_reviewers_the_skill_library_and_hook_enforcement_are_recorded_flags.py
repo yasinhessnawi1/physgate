@@ -91,10 +91,10 @@ def test_a_value_the_register_does_not_name_is_refused(name: str) -> None:
 
 
 def test_a_key_the_run_configuration_does_not_know_is_refused() -> None:
-    unknown = _config(research="on")
+    unknown = _config(telemetry="on")
     assert not isinstance(unknown, RunConfig), unknown
     assert any(
-        e["loc"] == ("research",) and e["type"] == "extra_forbidden" for e in unknown.errors()
+        e["loc"] == ("telemetry",) and e["type"] == "extra_forbidden" for e in unknown.errors()
     )
     assert isinstance(_config(), RunConfig)
 

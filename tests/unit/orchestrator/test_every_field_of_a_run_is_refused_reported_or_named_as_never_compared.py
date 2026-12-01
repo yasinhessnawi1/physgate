@@ -58,6 +58,7 @@ REPORTED = {
     "design_review",
     "parts_on_hand",
     "review_compaction",
+    "research",
     "reportable",
     "ablation",
     "os_layer",
