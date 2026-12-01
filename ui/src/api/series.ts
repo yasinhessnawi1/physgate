@@ -498,7 +498,8 @@ export interface RecordSamples {
   readonly traces: readonly Column[];
 }
 
-function column(raw: unknown, what: string): Column {
+/** One column, held alone: a name, a unit that is not empty, and finite numbers. */
+export function column(raw: unknown, what: string): Column {
   const given = object(raw, what);
   const values = list(given.values, `${what}'s values`).map((v) => {
     if (typeof v !== "number" || !Number.isFinite(v))

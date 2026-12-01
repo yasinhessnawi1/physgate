@@ -346,9 +346,15 @@ let answers: Record<string, Answer> = {};
 let asked: string[] = [];
 let held: { path: string; release: () => void } | null = null;
 
+/** What the form route answers for a run with no export beside it, as the server words it. */
+const NO_EXPORT =
+  "No whole-design export lies beside this run, so there is no model of its design to step. " +
+  "The export is made after a run has finished, from its graph and its control law.";
+
 function serve(over: Record<string, Answer> = {}) {
   answers = {
     "/api/runs": [200, RUNS],
+    [`${BASE}/what-if`]: [200, { export: false, why: NO_EXPORT }],
     [`${BASE}/config`]: [200, CONFIG],
     [`${BASE}/status`]: [200, DONE],
     [`${BASE}/events`]: [200, EVENTS],
@@ -576,8 +582,11 @@ describe("reading the run's records", () => {
       `${BASE}/series`,
       `${BASE}/series/${S1}/3`,
       `${BASE}/series/${S1}/3/loop_nominal`,
+      // Whether an export lies beside the run: a read, asked once, and nothing more without one.
+      `${BASE}/what-if`,
     ]);
     expect(asked.filter((p) => !allowed.has(p))).toEqual([]);
+    expect(asked.filter((p) => p.startsWith(`${BASE}/what-if`))).toEqual([`${BASE}/what-if`]);
     expect(asked).toContain(`${BASE}/series/${S1}/3/loop_nominal`);
     expect(asked).not.toContain(`${BASE}/series/${S1}/3/step_nominal`);
   });
@@ -940,8 +949,8 @@ describe("what was read off a record, and what the gate said", () => {
   });
 });
 
-describe("no what-if, and nothing that acts", () => {
-  it("draws no what-if element, no dashed series and no control that runs or writes", async () => {
+describe("a run with no export beside it: no what-if, and nothing that acts", () => {
+  it("draws no what-if element, no dashed series, no form and no control that runs or writes", async () => {
     const host = await mount();
     expect(
       host.querySelector(".pg-whatif, .pg-banner-whatif, .pg-plot-whatif, .pg-quantity-whatif"),
@@ -949,6 +958,11 @@ describe("no what-if, and nothing that acts", () => {
     expect(host.querySelector(".pg-btn-act, .pg-btn-reject")).toBeNull();
     expect([...host.querySelectorAll("button")].filter((b) => /^Run as/.test(text(b)))).toEqual([]);
     expect(host.textContent).not.toMatch(/what-if|draft/i);
+    // The form route's own sentence stands below the records, and nothing else of a form.
+    expect(text(host.querySelector('[aria-label="This run\'s exported design"]'))).toBe(NO_EXPORT);
+    expect(host.querySelector(".pg-wi, .pg-wi-form")).toBeNull();
+    // The rail lists the run's records and nothing more.
+    expect(text(rail(host))).not.toMatch(/what-if/i);
   });
 });
 

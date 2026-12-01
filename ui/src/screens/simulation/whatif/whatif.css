@@ -1,0 +1,218 @@
+/* The what-if section of the Simulation screen: a region of its own below the run's records,
+   edged dashed in the what-if colour so nothing in it reads as a record. Every colour and size
+   is a token. */
+
+.pg-wi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px dashed var(--color-whatif-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.pg-wi-title {
+  margin: 0;
+  font-size: var(--type-section-title-size);
+  line-height: var(--type-section-title-line);
+  font-weight: 600;
+}
+
+.pg-wi-lede,
+.pg-wi-none p,
+.pg-wi-said-words,
+.pg-wi-base,
+.pg-wi-rests,
+.pg-wi-mark {
+  margin: 0;
+}
+
+.pg-wi-lede {
+  color: var(--color-text-2);
+}
+
+/* -- the form -------------------------------------------------------------------------------- */
+.pg-wi-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.pg-wi-form .pg-panel-note {
+  margin: 0;
+}
+
+.pg-wi-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pg-wi-group legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+}
+
+.pg-wi-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+/* A picked parameter is marked by its edge, and keeps the surface its words are read on. */
+.pg-wi-option[data-checked="true"] {
+  border-color: var(--color-border-strong);
+  box-shadow: inset 4px 0 0 var(--color-whatif-border);
+}
+
+.pg-wi-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: var(--size-touch-min);
+  min-height: var(--size-touch-min);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pg-wi-pick:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.pg-wi-pick input {
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.pg-wi-exported,
+.pg-wi-number,
+.pg-wi-changed,
+.pg-wi-mark {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.pg-wi-exported {
+  flex: 1 1 16rem;
+  font-size: var(--type-label-size);
+}
+
+.pg-wi-new {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.pg-wi-field {
+  flex: 0 1 12rem;
+  min-width: 0;
+}
+
+.pg-wi-field input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* What stops a what-if from being asked for, said beside its cause: a note, not a verdict. */
+.pg-wi-problem {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.pg-wi-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* -- a sentence in place of a form or a what-if: neutral ink ---------------------------------- */
+.pg-wi-said {
+  align-items: flex-start;
+  padding: var(--space-4);
+}
+
+/* -- one what-if ------------------------------------------------------------------------------ */
+.pg-wi-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.pg-wi-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pg-wi-part-title {
+  margin: 0;
+  font-size: var(--type-label-size);
+  font-weight: 600;
+  color: var(--color-text-2);
+}
+
+.pg-wi-plots {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.pg-wi-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.pg-wi-swatch {
+  display: inline-block;
+  width: var(--space-5);
+}
+
+/* The base: solid, in the accent, as a recorded series is drawn. */
+.pg-wi-swatch-base {
+  border-top: 2px solid var(--color-accent);
+}
+
+/* The what-if: dashed, in the what-if colour. */
+.pg-wi-swatch-changed {
+  border-top: 2px dashed var(--color-whatif);
+}
+
+/* A number's name is a sentence: it wraps, and is read as text rather than as a column head. */
+.pg-table th.pg-wi-number-name {
+  position: static;
+  height: auto;
+  padding: var(--pad-cell-y) var(--pad-cell-x);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--type-body-size);
+  font-weight: 400;
+  white-space: normal;
+}
+
+.pg-wi-rests {
+  max-width: 80ch;
+}
