@@ -270,6 +270,18 @@ def canary_seen(data: bytes, live: frozenset[str]) -> str | None:
     return None
 
 
+def text_canary_seen(text: str, live: frozenset[str]) -> str | None:
+    """The first of ``live`` a text already read shows, in any form looked for (not built yet)."""
+    del text, live
+    return None
+
+
+def page_canary_seen(body: bytes, live: frozenset[str]) -> str | None:
+    """The first of ``live`` a fetched page's body shows, in any form looked for (not built yet)."""
+    del body, live
+    return None
+
+
 @dataclass(frozen=True)
 class CanaryCheck:
     """Whether a text shows a held-out canary or a rubric's, in any form looked for.
