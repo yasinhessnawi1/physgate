@@ -19,11 +19,13 @@ mod keychain;
 mod menu;
 mod navigation;
 mod onboarding;
+mod run_arguments;
 mod runs;
 mod server;
 mod shell;
 mod signals;
 mod status;
+mod steering;
 mod terminal;
 #[cfg(test)]
 mod testdir;
@@ -197,6 +199,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Shell::new(paths, tour))
         .manage(engine::SignIn::default())
+        .manage(steering::Steering::default())
         .invoke_handler(tauri::generate_handler![
             onboarding::onboarding_state,
             onboarding::claude_code_detect,
@@ -231,6 +234,26 @@ fn main() {
                 ));
             }
             stop_on_signal(handle.clone());
+            // The PATH runs started from the menu get, asked of the login shell once, now, so
+            // no start waits for it.
+            let asking = handle.clone();
+            std::thread::spawn(move || {
+                let said = match asking.state::<steering::Steering>().login_path() {
+                    steering::LoginPath::Found(_) => {
+                        "runs started from the menu get the login shell's PATH".to_string()
+                    }
+                    steering::LoginPath::TimedOut => format!(
+                        "the login shell did not give its PATH within {} seconds; runs \
+                         started from the menu get the app's own",
+                        steering::LOGIN_PATH_LIMIT.as_secs()
+                    ),
+                    steering::LoginPath::NotGiven => {
+                        "the login shell gave no PATH; runs started from the menu get the app's own"
+                            .to_string()
+                    }
+                };
+                asking.state::<Shell>().note(&said);
+            });
             if let Some(listener) = listener {
                 let forward = handle.clone();
                 instance::listen(listener, move || hand_over(&forward));
