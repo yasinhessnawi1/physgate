@@ -405,6 +405,27 @@ def test_the_same_line_raised_again_is_the_item_already_listed_and_writes_nothin
     assert _bytes(run) == decided
 
 
+def test_an_item_of_the_same_id_that_binds_another_line_is_refused_and_never_read_as_this_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two lines whose digests begin alike: the id is cut from the digest, so the second line's
+    # id is the first's. The queue already lists the first line under it; the second is refused,
+    # never answered with the item of another line.
+    run = tmp_path / "run"
+    _over(run, act=False)
+    monkeypatch.setattr(
+        queue_module, "bom_line_item_id", lambda run_id, _: f"{run_id}-BOM-{'0' * 16}"
+    )
+    listed = _raise(run, SECOND)
+    before = _bytes(run)
+    with pytest.raises(
+        QueueError, match="already lists an item of this id that binds another line"
+    ):
+        _raise(run)
+    assert _bytes(run) == before
+    assert [item.bom_line for item in read_queue(run).items] == [listed.bom_line]
+
+
 def test_a_line_named_twice_in_one_raise_is_one_item(tmp_path: Path) -> None:
     run = tmp_path / "run"
     _over(run, act=False)

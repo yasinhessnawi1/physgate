@@ -177,6 +177,7 @@ def test_a_row_whose_part_number_is_the_plan_s_shows_that_line_s_verdict_region_
             "import_vat": "flagged",
             "customs": "not flagged",
             "failed": [],
+            "compared_with_sheet": "same",
         },
     }
     # A part number no line of the check carries, and a row with none, each say which.
@@ -198,6 +199,18 @@ def test_a_row_of_a_failing_line_shows_that_it_fails_the_failing_fact_and_both_f
         "flagged",
         "flagged",
     )
+
+
+def test_a_row_whose_sheet_entry_states_no_part_number_says_the_number_was_not_compared(
+    live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The sheet's entry for the node states no part number: its figures are the node's, and the
+    # plan's number was compared with nothing. The row says so beside the verdict.
+    _use(monkeypatch, _sheet(number=None, lead_time_to_norway=LATE))
+    (row,) = _bom(live)["rows"]
+    assert row["state"] == "matched"
+    assert (row["line"]["part_number"], row["line"]["verdict"]) == (NUMBER, "fails")
+    assert row["line"]["compared_with_sheet"] == "sheet names none"
 
 
 @pytest.mark.parametrize(
@@ -295,6 +308,7 @@ def test_a_failing_line_with_no_part_number_is_listed_beside_the_list_with_its_f
             "import_vat": "flagged",
             "customs": "flagged",
             "failed": ["6 week to Norway is above the four-week limit"],
+            "compared_with_sheet": "not chosen",
         }
     ]
 
@@ -309,6 +323,11 @@ def test_a_list_with_no_part_number_column_joins_nothing_and_still_lists_the_che
     assert parts["part_number_column"] is None
     bom = parts["bill_of_materials"]
     assert (bom["state"], bom["reason"]) == ("not_joined", design_files.BOM_NOT_JOINED)
+    # The check's lines are listed under this note with their verdicts: it says so, and never
+    # that no verdict is shown.
+    assert "no verdict is shown" not in bom["reason"]
+    assert "no line of this list carries a verdict" in bom["reason"]
+    assert "listed below" in bom["reason"]
     assert bom["rows"] == []
     assert [(line["node"], line["verdict"]) for line in bom["unmatched"]] == [(ENCODER, "passes")]
     assert bom["label"] == "example prices"
@@ -386,6 +405,27 @@ def test_a_part_number_two_lines_of_the_check_carry_joins_neither_and_both_are_l
     bom = design_files._joined(shown, data, checked)
     assert bom["rows"] == [{"state": "ambiguous", "line": None}]
     assert [line["node"] for line in bom["unmatched"]] == ["electrical.encoder_left", ENCODER]
+
+
+def test_past_the_lines_listed_a_row_is_still_joined_and_the_lines_not_listed_are_counted() -> None:
+    # More lines than are listed beside a list: a row naming a line past the bound is joined to
+    # it, never told no line has its number, and the answer counts the lines it does not list.
+    many = design_files.MAX_BOM_LINES + 6
+    lines = [_line(f"electrical.part_{i}", f"PN-{i}") for i in range(many)]
+    last = f"PN-{many - 1}"
+    data = (HEADER + f'"U1","encoder","{last}","2"\n').encode()
+    shown = design_files._parts_list(data)
+    bom = design_files._joined(shown, data, _checked(*lines, sheet=_sheet()))
+    (row,) = bom["rows"]
+    assert row["state"] == "matched" and row["line"]["part_number"] == last
+    assert bom["lines_total"] == many
+    assert bom["unmatched_total"] == many - 1
+    assert len(bom["unmatched"]) == design_files.MAX_BOM_LINES
+    assert last not in [line["part_number"] for line in bom["unmatched"]]
+    # Two lines past the bound that carry one number still join neither.
+    twice = (*lines, _line("electrical.part_again", last))
+    bom = design_files._joined(shown, data, _checked(*twice, sheet=_sheet()))
+    assert bom["rows"] == [{"state": "ambiguous", "line": None}]
 
 
 def test_a_cell_is_joined_as_the_file_holds_it_and_not_as_it_is_shown() -> None:

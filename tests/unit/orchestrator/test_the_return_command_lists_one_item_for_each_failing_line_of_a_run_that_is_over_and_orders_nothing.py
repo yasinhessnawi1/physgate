@@ -20,8 +20,10 @@ import pytest
 from parts_rig import BRACKET, IMU, MOTOR, decide, find_all, rig, started
 from plan_hold_rig import again
 
+from physgate.build.bom.sheet import EXAMPLE_SHEET
 from physgate.orchestrator import bom_return
-from physgate.orchestrator.plan import PieceCount
+from physgate.orchestrator import queue as queue_module
+from physgate.orchestrator.plan import Component, PieceCount
 from physgate.orchestrator.queue import (
     DECISIONS_NAME,
     QUEUE_NAME,
@@ -44,7 +46,7 @@ CHANGE = "pick a motor that ships to Norway within four weeks"
 WHY = "the brackets are cut in the workshop instead"
 
 
-def _entry(node: str, number: str, **facts: Any) -> dict[str, Any]:  # noqa: ANN401
+def _entry(node: str, number: str | None, **facts: Any) -> dict[str, Any]:  # noqa: ANN401
     held: dict[str, Any] = {
         "availability": {"status": "in_stock", "source": EXAMPLE},
         "unit_price": {"value": 12.5, "unit": "NOK", "source": EXAMPLE},
@@ -57,7 +59,7 @@ def _entry(node: str, number: str, **facts: Any) -> dict[str, Any]:  # noqa: ANN
         "answers": [node],
         "description": f"a part for {node}",
         "maker": {"value": "A maker", "source": EXAMPLE},
-        "maker_part_number": {"value": number, "source": EXAMPLE},
+        "maker_part_number": None if number is None else {"value": number, "source": EXAMPLE},
         "facts": held,
         "region": {"value": "eea", "source": EXAMPLE},
     }
@@ -68,9 +70,21 @@ GONE = {"status": "not_purchasable", "source": EXAMPLE}
 
 
 def _sheet(
-    path: Path, *, motor_late: bool = True, bracket_gone: bool = True, note: str = ""
+    path: Path,
+    *,
+    motor_late: bool = True,
+    bracket_gone: bool = True,
+    note: str = "",
+    motor_number: str | None = "JGA25-370",
+    motor: dict[str, Any] | None = None,
 ) -> Path:
-    """A sheet for the run's three lines: the motor late and the bracket gone, unless told not."""
+    """A sheet for the run's three lines: the motor late and the bracket gone, unless told not.
+
+    ``motor_number`` is the part number the sheet's motor entry states (``None``: it states
+    none), and ``motor`` replaces facts of the motor's entry.
+    """
+    motor_facts: dict[str, Any] = {"lead_time_to_norway": LATE} if motor_late else {}
+    motor_facts.update(motor or {})
     data = {
         "header": {
             "kind": "example fixture",
@@ -79,11 +93,7 @@ def _sheet(
             "written_on": "2026-12-01",
         },
         "entries": [
-            _entry(
-                "control.motor_left",
-                "JGA25-370",
-                **({"lead_time_to_norway": LATE} if motor_late else {}),
-            ),
+            _entry("control.motor_left", motor_number, **motor_facts),
             _entry("control.imu", "BNO055"),
             _entry("control.bracket", "BR-1", **({"availability": GONE} if bracket_gone else {})),
         ],
@@ -92,9 +102,9 @@ def _sheet(
     return path
 
 
-def _ended(run_dir: Path) -> Path:
+def _ended(run_dir: Path, components: tuple[Component, ...] = COMPONENTS) -> Path:
     """A run that asked, every part left to find, driven to its end by the loop."""
-    the_rig = started(run_dir, COMPONENTS)
+    the_rig = started(run_dir, components)
     assert again(the_rig) == "wait"
     find_all(run_dir)
     driven = rig(run_dir)
@@ -152,9 +162,11 @@ def test_one_item_is_listed_for_each_failing_line_addressed_to_electrical_and_bo
         ],
         "sheet_sha256": sha,
         "role": "electrical",
+        "compared_with_sheet": "same",
     }
     # A line the plan chose no part number for is a line all the same, and fails by its fact.
     assert (bracket["node"], bracket["part_number"]) == ("control.bracket", None)
+    assert bracket["compared_with_sheet"] == "not chosen"
     assert bracket["quantity"] == {"value": 4, "unit": "1"}
     assert bracket["failed"] == [{"rule": "availability", "message": "the part is not purchasable"}]
     items = read_queue(run).items[before:]
@@ -268,6 +280,98 @@ def test_a_run_whose_parts_are_not_released_no_run_and_a_bad_sheet_are_each_refu
     status, _, refused = _command(capsys, "raise", str(run), "--sheet", str(bad))
     assert status == 2 and "not one this check reads" in refused["error"]
     assert _files(run) == before
+
+
+def test_a_line_whose_sheet_entry_states_no_part_number_is_said_to_be_judged_for_its_node(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, run: Path
+) -> None:
+    # The sheet's motor entry states no part number: its figures are the node's, and the plan's
+    # part number was never compared with anything. The item must not say the plan's part failed.
+    sheet = _sheet(tmp_path / "sheet.json", motor_number=None)
+    status, said, _ = _command(capsys, "raise", str(run), "--sheet", str(sheet))
+    assert status == 0
+    motor = next(one for one in said["listed"] if one["binds"]["node"] == "control.motor_left")
+    assert motor["binds"]["part_number"] == "JGA25-370"
+    assert motor["binds"]["compared_with_sheet"] == "sheet names none"
+    (item,) = [one for one in read_queue(run).items if one.item_id == motor["item_id"]]
+    for text in (item.decision_required, item.artefact_diff):
+        assert "JGA25-370 not compared" in text, text
+        assert "the sheet's figures for the node control.motor_left" in text, text
+        assert "part number JGA25-370, " not in text, text
+    # Where the sheet states the plan's own number, the item says the two are the same part.
+    same = _sheet(tmp_path / "same.json", note=" Same number.")
+    _, said, _ = _command(capsys, "raise", str(run), "--sheet", str(same))
+    motor = next(one for one in said["listed"] if one["binds"]["node"] == "control.motor_left")
+    assert motor["binds"]["compared_with_sheet"] == "same"
+    (item,) = [one for one in read_queue(run).items if one.item_id == motor["item_id"]]
+    assert "part number JGA25-370, the one the sheet's entry states" in item.artefact_diff
+
+
+#: A figure of 5001 digits, past what Python turns into text by default.
+_HUGE = "1" + "0" * 5000
+
+
+@pytest.mark.parametrize(
+    "motor",
+    [
+        {"minimum_order_quantity": {"value": 10**420, "unit": "1", "source": EXAMPLE}},
+        {"lead_time_to_norway": {**LATE, "value": 10**420}},
+        {"minimum_order_quantity": {"value": 123456789123, "unit": "1", "source": EXAMPLE}},
+    ],
+    ids=["minimum_order_420_digits", "lead_time_420_digits", "minimum_order_5001_digits"],
+)
+def test_a_sheet_with_a_figure_too_large_to_be_one_is_refused_with_words_and_nothing_is_written(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, run: Path, motor: dict[str, Any]
+) -> None:
+    sheet = _sheet(tmp_path / "sheet.json", motor=motor)
+    if "123456789123" in sheet.read_text():
+        sheet.write_text(sheet.read_text().replace("123456789123", _HUGE))
+    before = _files(run)
+    status, said, refused = _command(capsys, "raise", str(run), "--sheet", str(sheet))
+    assert status == 2 and said is None
+    assert "the price sheet is not one this check reads" in refused["error"]
+    assert _files(run) == before
+
+
+def test_the_example_sheet_is_labelled_example_prices_however_its_path_is_spelled(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, run: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    status, said, _ = _command(capsys, "raise", str(run))
+    assert status == 0 and said["prices"] == bom_return.EXAMPLE_PRICES
+    monkeypatch.chdir(EXAMPLE_SHEET.parent)
+    status, said, _ = _command(capsys, "raise", str(run), "--sheet", EXAMPLE_SHEET.name)
+    assert status == 0 and said["prices"] == bom_return.EXAMPLE_PRICES
+    # Another sheet is not called the example, whatever it says of itself.
+    status, said, _ = _command(capsys, "raise", str(run), "--sheet", str(_sheet(tmp_path / "s")))
+    assert status == 0 and "prices" not in said
+
+
+def test_the_lines_listed_are_those_of_the_log_read_under_the_run_s_lock(
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    run: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The same run, ended with another part number for the motor: the sheet states the old one,
+    # so in that log the motor's line is another part, read as not in the sheet, and passes no
+    # verdict that fails. The log is put in place as the raise reads it under the lock.
+    other = _ended(
+        tmp_path / "other",
+        (COMPONENTS[0].model_copy(update={"part_number": "JGA25-999"}), *COMPONENTS[1:]),
+    )
+    swapped = (other / "events.jsonl").read_bytes()
+    read = queue_module.events_of_run
+
+    def swap_then_read(run_dir: Path) -> Any:  # noqa: ANN401 - the reader's own answer
+        (Path(run_dir) / "events.jsonl").write_bytes(swapped)
+        return read(run_dir)
+
+    monkeypatch.setattr(queue_module, "events_of_run", swap_then_read)
+    sheet = _sheet(tmp_path / "sheet.json")
+    status, said, refused = _command(capsys, "raise", str(run), "--sheet", str(sheet))
+    assert status == 0, refused
+    assert [one["binds"]["node"] for one in said["listed"]] == ["control.bracket"]
+    assert said["failing"] == 1
 
 
 def test_the_command_has_two_actions_and_its_help_says_nothing_is_ordered(

@@ -616,6 +616,59 @@ describe("the Design files screen", () => {
     expect(text(matched ?? null)).not.toContain("Not flagged");
   });
 
+  it("says beside a matched line's verdict that its part number was not compared, where the sheet states none", async () => {
+    const [answer, bom] = withPartsOf(bomJoined);
+    const line = bom.rows[0]?.line;
+    if (line === null || line === undefined) throw new Error("no matched line");
+    line.compared_with_sheet = "sheet names none";
+    serve({ wiring: answer });
+    const host = await mount(onWiring);
+    const [matched] = rowsOf(table(host, "Parts list"));
+    const verdict = matched?.querySelector("[data-bom-verdict]") ?? null;
+    expect(text(verdict)).toContain("Fails");
+    expect(text(verdict)).toContain(
+      "not compared: the sheet's entry states no part number, so the verdict is of the sheet's " +
+        "figures for the line's node",
+    );
+    expect(verdict?.getAttribute("data-bom-compared")).toBe("sheet names none");
+  });
+
+  it("says nothing of a comparison where the sheet states the plan's own number", async () => {
+    const [answer] = withPartsOf(bomJoined);
+    serve({ wiring: answer });
+    const host = await mount(onWiring);
+    const [matched] = rowsOf(table(host, "Parts list"));
+    expect(text(matched ?? null)).not.toContain("not compared");
+  });
+
+  it("says a listed line's part number was not compared, where the sheet states none", async () => {
+    const [answer, bom] = withPartsOf(bomUnmatched);
+    const [line] = bom.unmatched as Record<string, unknown>[];
+    if (line === undefined) throw new Error("no unmatched line");
+    Object.assign(line, { part_number: "JGA25-370", compared_with_sheet: "sheet names none" });
+    serve({ wiring: answer });
+    const host = await mount(onWiring);
+    const lines = rowsOf(
+      table(
+        host,
+        "Lines of the bill-of-materials check that no line of this list is joined to (example prices)",
+      ),
+    );
+    const [number] = [...(lines[0]?.querySelectorAll("td") ?? [])];
+    expect(text(number ?? null)).toContain("JGA25-370");
+    expect(text(number ?? null)).toContain("not compared");
+  });
+
+  it("says how many lines of the check it does not list, past its bound", async () => {
+    const [answer, bom] = withPartsOf(bomUnmatched);
+    (bom as unknown as Record<string, unknown>).unmatched_total = 70;
+    serve({ wiring: answer });
+    const host = await mount(onWiring);
+    expect(text(section(host, "Parts list"))).toContain(
+      "The first 1 of 70 lines of the check joined to no line of this list are listed.",
+    );
+  });
+
   it("draws no verdict column for a list the server did not join", async () => {
     const [answer, bom] = withPartsOf(bomJoined);
     bom.state = "joined_in_part";
