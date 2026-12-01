@@ -214,11 +214,28 @@ def load_sheet(path: Path) -> Sheet:
     Raises:
         SheetError: the file cannot be read, or is not a sheet (a bare number among them).
     """
+    return sheet_of(sheet_bytes(path))
+
+
+def sheet_bytes(path: Path) -> bytes:
+    """The bytes of the sheet at ``path``, for a caller that names the sheet by their digest.
+
+    Raises:
+        SheetError: the file cannot be read.
+    """
     try:
-        raw = Path(path).read_bytes()
+        return Path(path).read_bytes()
     except OSError as exc:
         msg = f"the price sheet cannot be read: {exc.strerror}"
         raise SheetError(msg) from None
+
+
+def sheet_of(raw: bytes) -> Sheet:
+    """The sheet ``raw`` holds, validated as a whole.
+
+    Raises:
+        SheetError: the bytes are not a sheet (a bare number among them).
+    """
     try:
         return Sheet.model_validate_json(raw)
     except ValidationError as exc:

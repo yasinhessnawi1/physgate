@@ -719,7 +719,7 @@
  {
   "name": "no_transcript_binds_any_approve",
   "file": "src/physgate/orchestrator/queue.py",
-  "old": "    none_needed = item.source == \"drawing_release\" and not item.trajectories\n",
+  "old": "    none_needed = item.source in AFTER_RUN_SOURCES and not item.trajectories\n",
   "new": "    none_needed = True\n",
   "tests": [
    "tests/unit/orchestrator/test_a_drawing_s_release_item_is_listed_after_its_run_s_end_and_the_run_opened_again_is_as_it_was.py",
@@ -749,8 +749,8 @@
  {
   "name": "a_linked_transcript_not_needed",
   "file": "src/physgate/orchestrator/queue.py",
-  "old": "    none_needed = item.source == \"drawing_release\" and not item.trajectories\n",
-  "new": "    none_needed = item.source == \"drawing_release\"\n",
+  "old": "    none_needed = item.source in AFTER_RUN_SOURCES and not item.trajectories\n",
+  "new": "    none_needed = item.source in AFTER_RUN_SOURCES\n",
   "tests": [
    "tests/unit/orchestrator/test_a_drawing_s_release_item_is_listed_after_its_run_s_end_and_the_run_opened_again_is_as_it_was.py",
    "tests/unit/orchestrator/loop_fakes.py",
@@ -1010,7 +1010,7 @@
  {
   "name": "any_item_links_no_trajectory",
   "file": "src/physgate/orchestrator/queue.py",
-  "old": "        if not self.trajectories and self.source != \"drawing_release\":\n",
+  "old": "        if not self.trajectories and self.source not in AFTER_RUN_SOURCES:\n",
   "new": "        if False:\n",
   "tests": [
    "tests/unit/orchestrator/test_a_drawing_s_release_item_binds_its_record_s_bytes_and_every_older_line_reads_as_it_did.py"
