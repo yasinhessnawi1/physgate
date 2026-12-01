@@ -340,7 +340,8 @@
     "new": "if name not in dropped",
     "tests": [
       "tests/unit/hooks/test_every_kind_of_session_that_existed_is_started_as_it_was.py",
-      "tests/unit/hooks/test_a_researcher_session_is_given_the_web_and_nothing_else.py"
+      "tests/unit/hooks/test_a_researcher_session_is_given_the_web_and_nothing_else.py",
+      "tests/unit/hooks/test_every_hook_module_is_registered_and_wired.py"
     ],
     "data": [
       "tests/unit/hooks/hook_helpers.py",
