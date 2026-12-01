@@ -94,6 +94,7 @@ from __future__ import annotations
 import contextlib
 import errno
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -164,6 +165,7 @@ from physgate.evaluation.per_role.arms.raw import (
     run_raw,
     withheld_halt,
 )
+from physgate.evaluation.per_role.arms.whole_tree import end_left_tree
 from physgate.evaluation.per_role.assemble import (
     OWN_ENDS,
     ExcludedTrial,
@@ -1396,6 +1398,10 @@ class Ledger:
                 error=str(exc.strerror),
                 **where,
             ) from None
+        if line.get("kind") == "stopped":
+            # A once more's record says a second stop as soon as its line is written, not
+            # only once a refusal leaves the round: a kill between the two leaves it current.
+            _write_second_stops(self.path.parent)
 
     def of(self, index: int) -> list[dict[str, Any]]:
         """The entry's lines, in order."""
@@ -1491,6 +1497,106 @@ def _write_whole(path: Path, data: bytes) -> None:
     os.replace(temporary, path)
 
 
+#: The status a once more's record says where its entry was stopped as well: the entry's
+#: second run was its last, and it is not run again.
+STOPPED_TWICE = "stopped_twice"
+
+
+def second_stops(out: Path) -> dict[str, Any] | None:
+    """What a once more in ``out`` says of an entry stopped in it; ``None`` where there is none.
+
+    A once more is the entry's second run and its last (:func:`rerun_link`): an entry that
+    stands under a stop there (one its resume does not settle, :data:`SETTLED_STOPS`) is never
+    run again, and the cell has no raw record of its trial. Said by the round's own ledger:
+    ``stopped_twice`` counts such entries (``first`` is how the earlier run ended: a stop, or
+    a record a once more was given for), never a silent absence.
+    """
+    try:
+        ledger = Ledger.read(out)
+    except (BaselineError, OSError, ValueError):
+        return None
+    link = ledger.lines[0].get("rerun_of") if ledger.lines else None
+    if not isinstance(link, dict):
+        return None
+    entries = sorted(
+        {
+            int(line["index"])
+            for line in ledger.lines
+            if line.get("kind") == "stopped"
+            and "index" in line
+            and any(
+                str(stop.get("because")) not in SETTLED_STOPS
+                for stop in ledger.stops(int(line["index"]))
+            )
+        }
+    )
+    if not entries:
+        return None
+    first = str(link.get("because"))
+    return {
+        "format": 1,
+        "round": str(ledger.lines[0].get("round")),
+        "status": STOPPED_TWICE if first.startswith("stopped:") else "stopped_in_its_once_more",
+        STOPPED_TWICE: len(entries),
+        "entries": entries,
+        "first": first,
+        "earlier_round": str(link.get("round")),
+        "not_run": True,
+    }
+
+
+def _write_second_stops(out: Path) -> bool | None:
+    """Write what a once more in ``out`` says of a second stop into its ``round.json``.
+
+    ``None`` where there is nothing to say; whether it was written otherwise.
+    """
+    found = second_stops(out)
+    if found is None:
+        return None
+    try:
+        _write_whole(out / ROUND_RECORD, canonical_json(found))
+    except OSError:
+        return False
+    return True
+
+
+def _says_a_second_stop[**A](run: Callable[A, BaselineRecord]) -> Callable[A, BaselineRecord]:
+    """The round's refusal, and its record, name an entry stopped in a once more as not run.
+
+    Whichever refusal a start of such a round ends on (the stop's own, or a later start's for
+    the stopped entry), the refusal carries the count and the round's ``round.json`` says it,
+    so a pair left with no raw record is named where the round is read, never only missing.
+    """
+
+    @functools.wraps(run)
+    def said(*args: A.args, **kwargs: A.kwargs) -> BaselineRecord:
+        try:
+            return run(*args, **kwargs)
+        except BaselineError as refused:
+            out = kwargs.get("out")
+            found = second_stops(out) if isinstance(out, Path) else None
+            if isinstance(out, Path) and found is not None:
+                refused.context[STOPPED_TWICE] = str(found[STOPPED_TWICE])
+                refused.context["not_run"] = "true"
+                words = (
+                    "stopped twice, not run"
+                    if found["status"] == STOPPED_TWICE
+                    else "stopped in its once more, not run"
+                )
+                refused.args = (
+                    f"{refused.args[0] if refused.args else refused}; the entry is {words}: "
+                    "a once more is an entry's last run, and the cell has no raw record of "
+                    "this trial",
+                    *refused.args[1:],
+                )
+                if _write_second_stops(out) is False:
+                    refused.context["round_record"] = "not_written"
+            raise
+
+    return said
+
+
+@_says_a_second_stop
 def run_baseline(
     *,
     store: Path,
@@ -1622,22 +1728,39 @@ def run_baseline(
     # Before this start makes anything in the store: which of the role's roots are not there.
     # Each is made again below, empty, and is no root a survey can be taken over.
     roots = _Roots.before(store, role)
+    try:
+        if resume:
+            # A session this round's own runner left running when it was killed outright is
+            # stopped first, its credential's files removed before and after; one of any
+            # other is not.
+            with _work_root_held(store, role):
+                stop_own_left_sessions(store, role, own_places(store, role, round_id))
+            # Before the store says whether a session still runs there, which it says of
+            # every place it cannot read process facts in: a place of this round's that is
+            # no trial of its is refused for what it is, by what was found in it.
+            _require_no_stray_place(store, role, round_id, ledger, out)
+        # Before anything else of the store is read: a session an earlier runner left running
+        # in the work root (that runner killed outright, its hold gone with it) refuses the
+        # round in words.
+        living = running_session(store, role)
+        if living is not None:
+            msg = f"{living}: no round starts while a session left in the work root still runs"
+            raise BaselineError(msg, refused_because="session_lives")
+        own = own_places(store, role, round_id) if resume else frozenset()
+        # Said once, at every start and before anything is asked of a session: a held-out
+        # root that is away, by its path, and the way out.
+        _require_roots_there(runs, roots)
+    except BaselineError:
+        # A start refused this early leaves the store as it found it: a root it made in the
+        # place of one that is away is taken away again while it is empty, so the next start,
+        # of this round or of any other, finds it away as this one did and is not fooled by
+        # a directory that only stands in for it.
+        roots.unmake()
+        raise
     if resume:
-        # A session this round's own runner left running when it was killed outright is stopped
-        # first, its credential's files removed before and after; one of any other is not.
-        with _work_root_held(store, role):
-            stop_own_left_sessions(store, role, own_places(store, role, round_id))
-    # Before anything else of the store is read: a session an earlier runner left running in the
-    # work root (that runner killed outright, its hold gone with it) refuses the round in words.
-    living = running_session(store, role)
-    if living is not None:
-        msg = f"{living}: no round starts while a session left in the work root still runs"
-        raise BaselineError(msg, refused_because="session_lives")
-    own = own_places(store, role, round_id) if resume else frozenset()
-    # Said once, at every start and before anything is asked of a session: a held-out root
-    # that is away, by its path, and the way out.
-    _require_roots_there(runs, roots)
-    if resume:
+        # A work root made again, empty, at an earlier start: not this start's own making,
+        # so known only by what the round's records of work say lay in it.
+        _require_the_trials_work_root(store, role, round_id, ledger, out)
         # Before the store itself is judged, which may refuse the round and ask a person to
         # remove what it found: what a session a kill left stands in is read now and kept.
         _survey_what_a_kill_left(store, role, round_id, ledger, runs, withheld_out, roots)
@@ -1930,6 +2053,10 @@ NOT_KEPT = "trial_not_kept"
 #: The ledger line written once a trial's copy across filesystems is whole, before its
 #: directory in the work root is removed: from it on the copy is the trial.
 COPIED = "copied"
+#: Before a visible trial's copy to another filesystem begins: the digest of the trial's
+#: manifest (every entry's kind, every file's size and hash), so that two copies a kill left
+#: are told from one another by what they hold, never by their names.
+COPYING = "copying"
 
 #: Why a round is refused for a pair an earlier round holds, by where the pair stands there.
 _HELD_BY = {
@@ -2280,12 +2407,13 @@ def nothing_shown(
             f"canary; no trial is {again} over a session nobody read. " + for_good
         )
         raise BaselineError(msg, refused_because=missing, **where)
-    if any(line.get(SURVEY_OWED) in (CLEAN, NEVER_RAN) for line in said):
-        return
-    if _kept_survey(earlier, index, session):
-        # Found, and the round has yet to come to the entry and name it.
+    if _survey_found_something(earlier, index, session):
+        # Found, at any start, whatever a later line says of the session: a count above
+        # nothing is never made clean by a line written after it.
         msg = f"{whose} stopped on this entry for {WITHHELD_HALT}"
         raise BaselineError(msg, refused_because="rerun_refused", why="stop_not_rerun", **where)
+    if any(line.get(SURVEY_OWED) in (CLEAN, NEVER_RAN) for line in said):
+        return
     if not _checked_clean(earlier, index, session):
         raise BaselineError(
             _not_surveyed_words(stops, recorded, own=own), refused_because=NOT_SURVEYED, **where
@@ -2444,7 +2572,8 @@ def stop_own_left_sessions(store: Path, role: Role, own: frozenset[Path]) -> lis
 
     Only the round's own places are looked at, each by the process facts its arm wrote when it
     spawned the session (the session leads a process group of its own). Its credential's files
-    are removed first, then its group is stopped (SIGTERM, then SIGKILL) where the facts' process
+    are removed first, then its group and every process it started are stopped (SIGTERM, then
+    SIGKILL: :func:`.arms.whole_tree.end_left_tree`) where the facts' process
     is still the session's own (its start time, or its id on its command line), and the files are
     removed once more, since a session may write its own while it runs. A session whose facts
     cannot be read never left the hold it is spawned in, and ran nothing. Returns the places
@@ -2464,14 +2593,12 @@ def stop_own_left_sessions(store: Path, role: Role, own: frozenset[Path]) -> lis
         sdir = place / PLACE / "session"
         with contextlib.suppress(Exception):
             remove_secrets(sdir / "state", sdir / "config")
-        for sig, wait in ((signal.SIGTERM, LEFT_GRACE_S), (signal.SIGKILL, LEFT_REAP_S)):
-            with contextlib.suppress(OSError):
-                os.killpg(pid, sig)
-            deadline = time.monotonic() + wait
-            while _session_runs(pid, started, sid) and time.monotonic() < deadline:
-                time.sleep(0.05)
-            if not _session_runs(pid, started, sid):
-                break
+        # With its whole tree, not its group alone: what left the group (a tool's command)
+        # would go on writing into a place this start is about to read and move.
+        end_left_tree(pid, started, LEFT_GRACE_S, sid, sdir / "config")
+        deadline = time.monotonic() + LEFT_REAP_S
+        while _session_runs(pid, started, sid) and time.monotonic() < deadline:
+            time.sleep(0.05)
         with contextlib.suppress(Exception):
             remove_secrets(sdir / "state", sdir / "config")
         stopped.append(place.name)
@@ -3070,6 +3197,12 @@ def _survey_what_a_kill_left(
         ran = _ran(ledger, index, session, work) and os.path.isdir(work)
         if not owed and (not ran or os.path.lexists(place / HARNESS / "raw.json")):
             continue
+        if owed and not os.path.lexists(place):
+            # The trial is gone, and with it the place the survey is taken around: it can
+            # never be taken now. Nothing is asked for at every start that no start can
+            # give; the entry is refused where the round comes to it, for good, in words
+            # that say so (:func:`_once_more_words`).
+            continue
         try:
             config = load_run_config(Path(runs.trials[index].run_dir) / "run.json")
             # An owed survey is what an error's once more waits for: it is taken only over
@@ -3115,6 +3248,17 @@ class _Roots:
         own = (withheld_root(store, role), work_root(store, role))
         away = {os.path.realpath(root) for root in own if not os.path.lexists(root)}
         return cls(store, frozenset(away))
+
+    def unmake(self) -> None:
+        """Take away again each root this start made, while it is an empty directory.
+
+        Never anything that holds an entry, and never a link: only the stand-in a start
+        made, which nothing was put into.
+        """
+        for root in sorted(self.made_again):
+            with contextlib.suppress(OSError):
+                if not os.path.islink(root):
+                    os.rmdir(root)
 
 
 def _version_there(root: Path) -> bool:
@@ -3168,8 +3312,9 @@ ROOT_AWAY_WORDS = (
     "there only as a start made it again, empty, cannot be surveyed: nothing proves that a "
     "session left nothing in it, so no session is run again and no trial run once more while "
     "it is away. Nothing is removed of any trial. The root is put back where it was (an empty "
-    "one a start made in its place is removed first; a root that never was there is made, if "
-    "the run's record is right to name it), and the round is resumed"
+    "one a start made in its place is taken away again by the start that is refused; one "
+    "that is still there is removed first; a root that never was there is made, if the "
+    "run's record is right to name it), and the round is resumed"
 )
 
 
@@ -3228,6 +3373,289 @@ def _require_roots_there(runs: RunSet, roots: _Roots) -> None:
             + ROOT_AWAY_WORDS[1:]
         )
         raise BaselineError(msg, refused_because=ROOT_AWAY, roots=str(len(away)))
+
+
+def _kept_places(store: Path, role: Role, round_id: str, out: Path, name: str) -> list[Path]:
+    """Where a trial ``name`` of the round lies once moved, whatever its tier: both places."""
+    return [out / WORK / name, withheld_root(store, role) / BASELINE_DIR / round_id / name]
+
+
+def _sessions_started(ledger: Ledger) -> list[tuple[int, int]]:
+    """Every session the ledger holds a ``started`` line of, by its entry and its number."""
+    return sorted(
+        {
+            (int(line["index"]), int(line["session"]))
+            for line in ledger.lines
+            if line.get("kind") == "started"
+        }
+    )
+
+
+#: On a session's ``started`` line: which directory the work root was when its trial was made.
+WORK_ROOT = "work_root"
+
+
+def _which_directory(path: Path) -> str | None:
+    """A directory by its device and inode, which a rename keeps and a making again does not."""
+    try:
+        found = os.stat(path, follow_symlinks=False)
+    except OSError:
+        return None
+    return f"{found.st_dev}:{found.st_ino}"
+
+
+def _require_the_trials_work_root(
+    store: Path, role: Role, round_id: str, ledger: Ledger, out: Path
+) -> None:
+    """Refuse a resume whose work root is not the one the round's trials were made in.
+
+    A start makes the role's work root where it is not there, and knows that it did only
+    until it ends (:class:`_Roots`): the next start would find an empty work root and take a
+    trial that lies in the one set aside for a trial that is gone, or for one that was moved.
+    What lasts is on the ledger: each session's line says which directory the work root was
+    when its trial was made (:data:`WORK_ROOT`), by its device and inode, which a directory
+    keeps when it is moved aside and put back and one made in its place does not have. So a
+    session whose record of work is still there (the round removes it only once the trial is
+    moved), whose trial lies neither in the work root nor where the round keeps a moved one,
+    and whose work root is not that directory now, was not removed by a person from the
+    work root it ran in: it lies in the one that is away. Refused at every start for as long
+    as that is so, under the name every root that is away is refused under; nothing is named
+    on the ledger, and no entry is stopped. A trial removed from the work root it was made
+    in is not this: its entry is stopped as before (:data:`NOT_KEPT`).
+
+    Raises:
+        BaselineError: :data:`ROOT_AWAY`, naming the work root and the trials it should hold.
+    """
+    own = own_places(store, role, round_id)
+    root, works = role_root(store, role), work_root(store, role)
+    now = _which_directory(works)
+    missing = []
+    for line in ledger.lines:
+        if line.get("kind") != "started" or line.get(WORK_ROOT) in (None, now):
+            continue
+        name = f"{int(line['index']):04d}-{int(line['session'])}"
+        if root / f"{BASELINE_DIR}-{name}{WORKING}" not in own:
+            continue
+        place = works / f"{BASELINE_DIR}-{round_id}-{name}"
+        kept = _kept_places(store, role, round_id, out, name)
+        if not os.path.lexists(place) and not any(os.path.lexists(path) for path in kept):
+            missing.append(place.name)
+    if missing:
+        msg = (
+            f"the store's work root ({works}) is not the directory the round's trials were "
+            f"made in, and does not hold {', '.join(missing)}, which the round's record of "
+            "work names there and the round did not move: the work root was moved aside, or "
+            "lies on a volume that is not mounted, and a start made an empty one in its "
+            "place. Nothing is removed, no entry is stopped and no session is run over a "
+            "work root that is not the round's. The work root is put back where it was (the "
+            "empty one a start made in its place is removed first), and the round is resumed"
+        )
+        raise BaselineError(msg, refused_because=ROOT_AWAY, roots="1", trials=str(len(missing)))
+
+
+#: What a resume is refused for where the work root holds a place of the round's that is no
+#: trial of its: not a stop of any entry, and nothing is named on the ledger.
+STRAY = "stray_place"
+#: How many names of what a stray place holds a refusal says, and how deep it looks for them.
+STRAY_NAMES = 12
+STRAY_DEPTH = 4
+
+
+def _manifest(root: Path) -> dict[str, str]:
+    """Every entry beneath ``root`` by its name from there: its kind, and a file's size and hash.
+
+    Nothing is followed: a link is its target's text, a directory is a directory, a regular
+    file its size and the SHA-256 of its bytes; anything else is named as what cannot be
+    compared.
+
+    Raises:
+        OSError: an entry could not be read.
+    """
+    found: dict[str, str] = {}
+    for directory, names, files in os.walk(root, followlinks=False, onerror=_raise):
+        beneath = Path(directory).relative_to(root)
+        for name in (*names, *files):
+            path = Path(directory) / name
+            mode = os.lstat(path).st_mode
+            if stat.S_ISLNK(mode):
+                found[str(beneath / name)] = f"link {os.readlink(path)}"
+            elif stat.S_ISDIR(mode):
+                found[str(beneath / name)] = "directory"
+            elif stat.S_ISREG(mode):
+                digest, size = hashlib.sha256(), 0
+                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+                with os.fdopen(fd, "rb") as file:
+                    while chunk := file.read(1 << 20):
+                        digest.update(chunk)
+                        size += len(chunk)
+                found[str(beneath / name)] = f"file {size} {digest.hexdigest()}"
+            else:
+                found[str(beneath / name)] = "neither a directory, a file nor a link"
+    return found
+
+
+def _raise(error: OSError) -> None:
+    raise error
+
+
+def _manifest_sha256(manifest: Mapping[str, str]) -> str:
+    """One digest of a manifest: of its entries in the order of their names."""
+    return hashlib.sha256(canonical_json(dict(sorted(manifest.items())))).hexdigest()
+
+
+def _copy_began(ledger: Ledger, index: int, session: int) -> str | None:
+    """The digest of the trial's manifest the ledger kept before its copy began; or none."""
+    kept = [
+        str(line.get("manifest_sha256"))
+        for line in ledger.of(index)
+        if line["kind"] == COPYING and line.get("session") == session
+    ]
+    return kept[-1] if kept else None
+
+
+def _two_copies(place: Path, kept: Path, began: str | None, whole: bool) -> str | None:
+    """Why a trial that lies in the work root and where the round keeps it is not one trial.
+
+    A visible trial moved across filesystems is copied, and for a moment lies in both
+    places by the round's own doing. Before the copy begins the ledger keeps the digest of
+    the trial's manifest (``began``: every entry's kind, every file's size and hash). On a
+    resume the two are held to it, by what they hold and never by their names alone:
+
+    - the copy was said whole (``whole``): the kept copy must be the trial the manifest is
+      of, and everything still in the work root an entry of it, unchanged. That is what a
+      removal cut short left of the source;
+    - it was not said whole: both must be the trial the manifest is of. The copy ended and
+      the kill came before its line.
+
+    ``None``: so it is, and what lies in the work root is the source of a copy that is
+    whole. Anything else is said in words: a copy cut short (it holds less than the trial),
+    a place made again after the move, a file changed since, a round that kept no manifest.
+    Nothing is removed on any of them.
+    """
+    if began is None:
+        return "the ledger kept no manifest of the trial before a copy of it began"
+    try:
+        there, here = _manifest(kept), _manifest(place)
+    except OSError as exc:
+        return f"what lies in one of the two cannot be read ({exc.strerror})"
+    apart = sorted(
+        name for name in {*there, *here} if there.get(name) != here.get(name) and name in here
+    ) + sorted(name for name in there if name not in here)
+    where = f"; the two differ at {', '.join(apart[:STRAY_NAMES])}" if apart else ""
+    if whole:
+        if _manifest_sha256(there) != began:
+            return "what the round keeps is not the trial as it was when its copy began" + where
+        if any(there.get(name) != what for name, what in here.items()):
+            return (
+                "the work root holds something that is no part of the trial that was copied" + where
+            )
+        return None
+    if _manifest_sha256(here) != began:
+        return "what lies in the work root is not the trial as it was when its copy began" + where
+    if _manifest_sha256(there) != began:
+        return (
+            "what lies beneath the round's directory is not a whole copy of the trial (a "
+            "copy a kill cut short, or something else)" + where
+        )
+    return None
+
+
+def _found_in(place: Path) -> str:
+    """What lies in ``place``, by name, as far as a refusal says it: for a person to look at."""
+    found: list[str] = []
+    for directory, names, files in os.walk(place, followlinks=False):
+        beneath = Path(directory).relative_to(place)
+        if len(beneath.parts) + 1 >= STRAY_DEPTH:
+            names[:] = []
+        found += [f"{beneath / name}/" for name in names]
+        found += [str(beneath / name) for name in files]
+    if not found:
+        return "nothing"
+    more = len(found) - STRAY_NAMES
+    said = ", ".join(sorted(found)[:STRAY_NAMES])
+    return said + (f", and {more} more" if more > 0 else "")
+
+
+def _stray(place: Path, why: str, kept: Path | None = None) -> BaselineError:
+    """The refusal of a resume for a place in the work root that is no trial of the round's."""
+    msg = (
+        f"the store's work root holds {place.name}, which is no trial of the round's as its "
+        f"ledger knows them ({why}). It holds: {_found_in(place)}. "
+    )
+    if kept is not None:
+        msg += (
+            f"Where the round keeps that session's trial there lies: {_found_in(kept)}. It "
+            "is not touched: a process the session left running may have made the place in "
+            "the work root again after the trial was moved, or a kill may have cut short "
+            "the trial's copy to another filesystem, and which of the two is the trial is "
+            "not proved by the manifest the ledger kept. "
+        )
+    msg += (
+        "The round removes nothing here and moves nothing over a trial it keeps. A person "
+        "looks at what lies there and at whether a process of the session still runs, "
+        "removes what is not the trial (the place in the work root made after the move; or, "
+        "of a copy cut short, what it made beneath the round's directory), and the round is "
+        "resumed"
+    )
+    return BaselineError(msg, refused_because=STRAY, place=place.name)
+
+
+def _require_no_stray_place(
+    store: Path, role: Role, round_id: str, ledger: Ledger, out: Path
+) -> None:
+    """Refuse a resume while the work root holds a place of the round's that is no trial of its.
+
+    Every place the round makes in the work root is named for a session of an entry, and
+    lies there from before the session's line until its trial is moved. So an entry there
+    with the round's id in its name is one of three things: the trial of a session the
+    ledger started, not yet moved; the empty place of the next session, left by a kill
+    before its line (:func:`_clear_unstarted` clears it, or refuses what it holds); or
+    something the round did not leave so. A process a session left running can make its
+    place again by its full path after the trial was moved, and a person can put anything
+    there. Such a place is never cleared away, never moved, and never taken for the trial:
+    the kept trial would be the one removed for it. The one case where a trial lies in both
+    places by the round's own doing is a visible trial's move across filesystems that a
+    kill cut short, which what lies in the two tells apart (:func:`_move_again`).
+
+    Raises:
+        BaselineError: :data:`STRAY`, by the place's name and what it holds.
+    """
+    works = work_root(store, role)
+    prefix = f"{BASELINE_DIR}-{round_id}-"
+    try:
+        names = sorted(name for name in os.listdir(works) if name.startswith(prefix))
+    except FileNotFoundError:
+        return
+    started = set(_sessions_started(ledger))
+    for name in names:
+        place = works / name
+        if place.is_symlink() or not place.is_dir():
+            raise _stray(place, "it is no directory")
+        index, _, session = name[len(prefix) :].partition("-")
+        if not (index.isdigit() and session.isdigit()):
+            raise _stray(place, "its name is no session of an entry")
+        at = (int(index), int(session))
+        if at not in started:
+            if (at[0], at[1] - 1) in started or (at[1] == 1 and not ledger.sessions(at[0])):
+                continue  # the next session's place: the entry's own settling judges it
+            raise _stray(place, "the ledger started no such session, nor the one before it")
+        copied = any(
+            line["kind"] == COPIED and line.get("session") == at[1] for line in ledger.of(at[0])
+        )
+        if not copied and any(line.get("because") == "move" for line in ledger.stops(at[0])):
+            # A move that failed for what took the trial's place: the entry's own settling
+            # refuses for it, and leaves both as they are (:func:`_move_again`).
+            continue
+        for kept in _kept_places(store, role, round_id, out, name[len(prefix) :]):
+            if not os.path.isdir(kept) or kept.is_symlink() or not any(os.scandir(kept)):
+                continue
+            # Both lie there. By the round's own doing only as the two copies of a move
+            # across filesystems, which the manifest kept before the copy began proves.
+            why = _two_copies(place, kept, _copy_began(ledger, *at), copied)
+            if why is not None:
+                raise _stray(
+                    place, f"its session's trial lies where the round keeps it: {why}", kept
+                )
 
 
 def _taken(found: Sequence[tuple[str, str]]) -> int:
@@ -3294,6 +3722,17 @@ def _kept_survey(ledger: Ledger, index: int, session: int | None) -> int | None:
     ]
     counts = [found for found in kept if isinstance(found, int)]
     return counts[-1] if counts else None
+
+
+def _survey_found_something(ledger: Ledger, index: int, session: int) -> bool:
+    """Whether any survey kept for the entry's session found something, whenever it was taken."""
+    return any(
+        line["kind"] == SURVEYED
+        and line.get("session") == session
+        and isinstance(found := line.get("found"), int)
+        and found > 0
+        for line in ledger.of(index)
+    )
 
 
 def _record_says_halted(harness: Path) -> bool:
@@ -3648,6 +4087,7 @@ PASSING = frozenset(
         "signalled",
         STOP_CLEARED,
         COPIED,
+        COPYING,
         SURVEYED,
         LEFT_CLEARED,
         UNREAD,
@@ -3954,7 +4394,8 @@ def _one_trial(trial: Planned, held: _Round, setup_for: SetupFor, arm: Arm, *, w
             line.get("because") in (WITHHELD_HALT, "held_out_seen") for line in ledger.stops(index)
         ):
             _marked_again(trial, held)
-        stopped_entry_refusal(index, barred, _once_more_words(ledger, index))
+        gone = not os.path.lexists(held.place(index, ledger.sessions(index)))
+        stopped_entry_refusal(index, barred, _once_more_words(ledger, index, gone=gone))
     _require_before_started(trial, setup, held)
     with _work_root_held(held.store, held.role):
         settled = _settled(trial, held, setup)
@@ -4027,6 +4468,9 @@ def session_of(
         # cleared knowing whether the credential it held is the one in hand.
         started["harness"] = _checkout(setup)
         started["credential"] = fingerprint(setup.credential)
+        # Which directory the work root is, by the filesystem's own word: a later start
+        # tells the one this trial was made in from one made again in its place.
+        started[WORK_ROOT] = _which_directory(trial_dir.parent)
         ledger.add(started)
 
         def released() -> None:
@@ -4061,6 +4505,9 @@ def session_of(
 def _proved_before(trial: Planned, held: _Round, session: int) -> None:
     """The door's one question: may the entry's session ``session`` start.
 
+    The session before it, by this round's ledger; and in a once more, at every session, the
+    earlier round's session by that round's ledger (:func:`_linked_proof`).
+
     Raises:
         BaselineError: the session before it is not proved to have shown nothing.
     """
@@ -4068,13 +4515,28 @@ def _proved_before(trial: Planned, held: _Round, session: int) -> None:
     if session > 1:
         # A session of this round's own: the one before it, by this round's ledger. The check
         # after its trial's move is made again first where it kept nothing then.
-        _check_again(trial, held, session - 1)
+        refused = _check_again(trial, held, session - 1)
         kept = held.kept(trial, session - 1) / HARNESS
-        nothing_shown(ledger, index, session - 1, kept, False, own=True)
-        return
+        try:
+            nothing_shown(ledger, index, session - 1, kept, False, own=True)
+        except BaselineError as unproved:
+            if refused is not None and unproved.context.get("refused_because") == NOT_SURVEYED:
+                # Every root is in place and this start made the check: it is the store
+                # that does not read clean, and the words must not send a person to look
+                # for a root that is away.
+                why = str(refused.context.get("refused_because"))
+                unproved.context["check"] = why
+                unproved.args = (
+                    f"{unproved.args[0]}. This start made the check again with every held-out "
+                    f"root in place, and it refused ({why}): {refused.args[0]}",
+                )
+            raise
+    # A once more's earlier round is asked at every session of it, not at its first alone: a
+    # first session killed before it left its hold never ran, and the one after it follows the
+    # earlier round's session, whose proof must still stand in that round's ledger now.
     link = ledger.lines[0].get("rerun_of")
     if link is None:
-        # By the ledger, the entry has had no session at all.
+        # By the ledger, the entry has had no session at all, or only this round's own.
         return
     earlier_out = Path(str(link["out"]))
     _linked_proof(
@@ -4088,13 +4550,14 @@ def _proved_before(trial: Planned, held: _Round, session: int) -> None:
     )
 
 
-def _once_more_words(ledger: Ledger, index: int) -> str | None:
+def _once_more_words(ledger: Ledger, index: int, *, gone: bool = False) -> str | None:
     """What a stopped entry's refusal says of its once more, where the usual words are not true.
 
     ``None`` for the usual words. An error whose session left nothing that can be read any
     more is never run once more; one whose survey is still owed, or a pair's or pins' stop
     whose check after the move is not kept, is run once more only once this round's resume
-    has made it.
+    has made it. ``gone``: the trial's place no longer lies in the store's work root, so a
+    survey still owed around it can never be taken.
     """
     session = ledger.sessions(index)
     stops = [line for line in ledger.stops(index) if line.get("session") == session]
@@ -4110,12 +4573,20 @@ def _once_more_words(ledger: Ledger, index: int) -> str | None:
                 "longer be read, so nothing proves that it showed nothing, and the cell has no "
                 "verdict for this trial"
             )
-        if line.get(SURVEY_OWED) == NOT_TAKEN and not _checked_clean(ledger, index, session):
+        if line.get(SURVEY_OWED) != NOT_TAKEN or _checked_clean(ledger, index, session):
+            continue
+        if gone:
             return (
-                "and it is run once more, as a new round of its one entry, only once a resume "
-                "of this round has taken the withheld-file survey its session is owed, with "
-                "every held-out root in place and nothing removed"
+                "and it is never run once more: the withheld-file survey its session is owed "
+                "was never taken, and can no longer be, since the trial's place is gone from "
+                "the store's work root; nothing proves that its session left nothing beneath a "
+                "held-out root, and the cell has no verdict for this trial"
             )
+        return (
+            "and it is run once more, as a new round of its one entry, only once a resume "
+            "of this round has taken the withheld-file survey its session is owed, with "
+            "every held-out root in place and nothing removed"
+        )
     if whys & {"pair", "pins"} and not _checked_clean(ledger, index, session):
         return (
             "and it is run once more, as a new round of its one entry, only once a resume of "
@@ -4369,10 +4840,12 @@ def _killed(
     was_read = any(
         line["kind"] == LEFT_READ and line.get("session") == session for line in ledger.of(index)
     )
-    if ran and not was_read and not (left["place"] and left["session"] and left["stream"]):
-        # It ran, and what it left to read (its stream, its own directory, its whole place)
-        # is gone with nobody having read it. No kill leaves that: nothing says it showed
-        # no canary, so the entry is stopped for good and no session is run in its place.
+    if ran and not (left["place"] and left["session"] and (left["stream"] or was_read)):
+        # It ran, and what it left (its stream with nobody having read it, its own directory,
+        # its whole place) is gone. No kill leaves that. A stream an earlier start read and
+        # said so may be gone since; the session's directory and its place may not, since the
+        # withheld-file survey is taken around them and nothing below says it was taken where
+        # it was not. So the entry is stopped for good and no session is run in its place.
         _not_kept(trial, held, session)
     seen: bool | None = False
     halted: bool | None = False
@@ -4404,10 +4877,15 @@ def _killed(
             # Read whole, whether or not the run has canaries to look for, before the entry
             # is said to run again: a stream that cannot be read is not one that showed none.
             try:
-                seen = _what_the_stream_shows(place, canaries, index, released=True) is None
+                shows = _what_the_stream_shows(place, canaries, index, released=True)
             except BaselineError:
                 _note_unread(ledger, index, session, READ_STREAM)
                 raise
+            seen = shows is None
+            if not seen and shows != READ_STREAM:
+                # Gone between this start's two looks at it: it was not read, whatever else
+                # the answer is called, and is never said to have been.
+                _not_kept(trial, held, session)
         if seen:
             # Before its streams are removed and before the ``killed`` line: a kill of this
             # resume after either must leave an entry that is stopped, never one that reads
@@ -4885,15 +5363,27 @@ def _move_again(trial: Planned, held: _Round, session: int, place: Path) -> bool
     - nothing lies at the destination, or a directory holding nothing: the move is made again;
     - the entry stands under a failed move and something lies at the destination: it is not
       known to be this round's, and is left as it is for a person; the stop stands;
-    - otherwise a kill cut the copy short: what it made is removed (the place is whole until
-      the copy is), and the move is made again.
+    - otherwise both are held to the manifest of the trial the ledger kept before the copy
+      began (:func:`_two_copies`). Each the trial, file for file: the copy ended and the kill
+      came before its line, which is written now, and what is left in the work root is
+      removed as above. Anything else (a copy a kill cut short, a place a process the
+      session left made again after the move, a file changed since) is refused for a person
+      to look at: **what the round keeps is never removed on a resume**, and nothing is
+      moved over it. So too for a protected trial that lies in both places, and for a place
+      that holds more than a removal cut short left of the trial that was copied.
 
     Raises:
-        BaselineError: ``move`` or :data:`NOT_KEPT`, named as the entry's stop.
+        BaselineError: ``move`` or :data:`NOT_KEPT`, named as the entry's stop; or
+            :data:`STRAY`, which names no stop: the place is a person's to look at.
     """
     kept = held.kept(trial, session)
     index = trial.index
+    stopped_on_its_move = any(line.get("because") == "move" for line in held.ledger.stops(index))
     if held.protected_root_of(trial) is not None:
+        if os.path.lexists(kept) and not stopped_on_its_move:
+            # A rename leaves the trial in one place or the other, never both. (Under a
+            # failed move's stop the move is made again and refuses for what took its place.)
+            raise _stray(place, "its session's trial lies where the round keeps it", kept)
         return True
     whole = any(
         line["kind"] == COPIED and line.get("session") == session for line in held.ledger.of(index)
@@ -4901,6 +5391,11 @@ def _move_again(trial: Planned, held: _Round, session: int, place: Path) -> bool
     refusal: BaselineError | None = None
     if whole and not os.path.lexists(kept):
         refusal = _gone(index)
+    elif whole and (
+        why := _two_copies(place, kept, _copy_began(held.ledger, index, session), True)
+    ):
+        # Not what a removal cut short left of the copy: something made there since.
+        raise _stray(place, f"its session's trial lies where the round keeps it: {why}", kept)
     elif whole:
         try:
             shutil.rmtree(place)
@@ -4917,7 +5412,7 @@ def _move_again(trial: Planned, held: _Round, session: int, place: Path) -> bool
     elif kept.is_dir() and not kept.is_symlink() and not any(os.scandir(kept)):
         os.rmdir(kept)
         return True
-    elif any(line.get("because") == "move" for line in held.ledger.stops(index)):
+    elif stopped_on_its_move:
         msg = (
             "a visible trial's place beneath the round's directory holds something its move did "
             "not finish there; it is left as it is, and the trial where it ran with its record, "
@@ -4925,8 +5420,16 @@ def _move_again(trial: Planned, held: _Round, session: int, place: Path) -> bool
         )
         refusal = BaselineError(msg, refused_because="move")
     else:
-        shutil.rmtree(kept)
-        return True
+        # Something lies in both places and the copy was never said whole. What the round
+        # keeps is never removed for what lies in the work root, whatever either is named:
+        # the two are one trial only where each is, file for file, the trial whose manifest
+        # the ledger kept before the copy began. Then the copy is whole and is said so, and
+        # the work root's is removed as a copy's source is. Anything else is a person's.
+        why = _two_copies(place, kept, _copy_began(held.ledger, index, session), False)
+        if why is not None:
+            raise _stray(place, f"its session's trial lies where the round keeps it: {why}", kept)
+        held.ledger.add({"kind": COPIED, "index": index, "session": session})
+        return _move_again(trial, held, session, place)
     _name_the_stop(trial, held, session, refusal)
     raise refusal
 
@@ -5035,6 +5538,14 @@ def _move_or_stop(
             copied=lambda: held.ledger.add(
                 {"kind": COPIED, "index": trial.index, "session": session}
             ),
+            copying=lambda sha256: held.ledger.add(
+                {
+                    "kind": COPYING,
+                    "index": trial.index,
+                    "session": session,
+                    "manifest_sha256": sha256,
+                }
+            ),
             checked=lambda: _checked_then(trial, held, settled),
             keep=keep,
         )
@@ -5088,12 +5599,13 @@ def _keep_the_check(trial: Planned, held: _Round, session: int) -> None:
         ledger.add({**kept, ROOTS: ALL_THERE, "after": "move"})
 
 
-def _check_again(trial: Planned, held: _Round, session: int) -> None:
-    """Make again the check after a session's move that kept nothing then.
+def _check_again(trial: Planned, held: _Round, session: int) -> BaselineError | None:
+    """Make again the check after a session's move that kept nothing then; why it keeps none.
 
     Where the entry is next come to, with its trial where the round keeps it. A check that
     still refuses, or a root that is still away, keeps nothing, and whatever waits for it
-    goes on waiting.
+    goes on waiting. The check's own refusal is given back, for whoever then refuses for
+    the check that is not kept to say why this start could not make it.
 
     Raises:
         BaselineError: the check read clean and its line could not be written
@@ -5101,14 +5613,15 @@ def _check_again(trial: Planned, held: _Round, session: int) -> None:
     """
     index, ledger = trial.index, held.ledger
     if _checked_clean(ledger, index, session) or not os.path.lexists(held.kept(trial, session)):
-        return
+        return None
     if _roots_away(trial.config.held_out, held.roots):
-        return
+        return None
     try:
         _withheld_clean(trial, held)
-    except BaselineError:
-        return
+    except BaselineError as refused:
+        return refused
     _keep_the_check(trial, held, session)
+    return None
 
 
 def _moved_for_its_once_more(trial: Planned, held: _Round) -> None:
@@ -5457,6 +5970,7 @@ def _finish(
     *,
     checked: Callable[[], None] | None = None,
     copied: Callable[[], None] | None = None,
+    copying: Callable[[str], None] | None = None,
     keep: bool = False,
 ) -> None:
     """Move a finished trial out of the work root, then clear its record of work.
@@ -5498,7 +6012,7 @@ def _finish(
     if protected_root is not None:
         _secure(trial_dir, protected_root / name)
     else:
-        _move_out(trial_dir, out / WORK, name, copied)
+        _move_out(trial_dir, out / WORK, name, copied, copying)
     if checked is not None:
         checked()
     if not keep:
@@ -5506,7 +6020,11 @@ def _finish(
 
 
 def _move_out(
-    trial_dir: Path, work: Path, name: str, copied: Callable[[], None] | None = None
+    trial_dir: Path,
+    work: Path,
+    name: str,
+    copied: Callable[[], None] | None = None,
+    copying: Callable[[str], None] | None = None,
 ) -> None:
     """Move a visible trial's whole directory to ``work/name``, made new, nothing followed.
 
@@ -5548,6 +6066,10 @@ def _move_out(
         except OSError as exc:
             if exc.errno != errno.EXDEV:
                 raise
+            if copying is not None:
+                # Before anything is copied: what the trial is, for a resume to hold both
+                # copies to if a kill leaves two.
+                copying(_manifest_sha256(_manifest(trial_dir)))
             _copy_tree(trial_dir, destination)
         else:
             return
@@ -5556,8 +6078,10 @@ def _move_out(
         # memory limit, an interrupt): what it made beneath the round's directory is removed and
         # the trial stays in the work root with its record.
         shutil.rmtree(destination, ignore_errors=True)
-        if not isinstance(exc, Exception):
-            raise  # an interrupt or an exit stops the round as it would at any other step
+        if not isinstance(exc, Exception) or isinstance(exc, BaselineError):
+            # An interrupt or an exit stops the round as it would at any other step; so does
+            # the round's own refusal (the manifest's line could not be written), by its name.
+            raise
         msg = "a visible trial could not be moved beneath the round's directory; it is left "
         msg += "in the store's work root with its record"
         raise BaselineError(msg, refused_because="move", error=_why_not_moved(exc)) from None

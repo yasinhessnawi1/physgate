@@ -1150,8 +1150,8 @@
  {
   "name": "the_survey_is_not_taken_before_the_store_is_judged",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if resume:\n        # Before the store itself is judged",
-  "new": "    if False:\n        # Before the store itself is judged",
+  "old": "        _survey_what_a_kill_left(store, role, round_id, ledger, runs, withheld_out, roots)\n",
+  "new": "",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py"
@@ -1248,8 +1248,8 @@
  {
   "name": "the_kept_survey_s_line_is_a_step_of_the_entry",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        COPIED,\n        SURVEYED,\n        LEFT_CLEARED,\n",
-  "new": "        COPIED,\n        LEFT_CLEARED,\n",
+  "old": "        COPYING,\n        SURVEYED,\n        LEFT_CLEARED,\n",
+  "new": "        COPYING,\n        LEFT_CLEARED,\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py"
@@ -1729,8 +1729,8 @@
  {
   "name": "the_mark_is_not_made_again_at_the_next_start",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "            _marked_again(trial, held)\n        stopped_entry_refusal(index, barred, _once_more_words(ledger, index))\n",
-  "new": "            pass\n        stopped_entry_refusal(index, barred, _once_more_words(ledger, index))\n",
+  "old": "            _marked_again(trial, held)\n        gone = ",
+  "new": "            pass\n        gone = ",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
   ],

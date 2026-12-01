@@ -46,6 +46,11 @@ in the run set, why, and for the limit ``resume_after``, the instant after which
 exits 75 again. ``--limit-reset`` is a person's word that the limit has reset, used once and only
 where the client's stream gave no reset; a round that waits for no limit refuses it. A wrapper
 sleeps until ``resume_after`` between starts and never puts the word in a loop.
+A once more (``--rerun-of``) is an entry's last run: where its entry is stopped too, every
+start of it prints ``stopped_twice`` (how many) and ``not_run`` on its refused line, and
+``O/round.json`` says ``status`` ``stopped_twice`` (or ``stopped_in_its_once_more`` where the
+earlier entry was recorded), the entries and the earlier round: the cell has no raw record of
+that trial, and it is said, never only missing.
 ``--external DIR`` in place of ``--version`` runs the round on an external task set (one
 benchmark's published tasks, each ``DIR/<id>/task.json``), kept apart from the store's tiers.
 
@@ -358,7 +363,9 @@ def refused_line(context: dict[str, str]) -> str:
     """The one line a refused or stopped round prints: why, which entry, and whether it had run.
 
     ``entry`` is the entry by its place in the run set, ``null`` where the refusal names none;
-    ``session_started`` whether a session of it had started in the round.
+    ``session_started`` whether a session of it had started in the round; ``stopped_twice``
+    and ``not_run``, in a once more whose entry stands under a stop, how many such entries
+    there are, each never run again.
     """
     entry = context.get("entry")
     said: dict[str, Any] = {
@@ -371,6 +378,14 @@ def refused_line(context: dict[str, str]) -> str:
     if context.get("earlier_round") is not None:
         # The round that holds the pair, or runs the entry once more already: by its id.
         said["earlier_round"] = context["earlier_round"]
+    if context.get("stopped_twice") is not None:
+        # A once more whose entry was stopped as well: how many such entries, never run again,
+        # so a pair with no raw record is said, not only missing.
+        said["stopped_twice"] = int(context["stopped_twice"])
+        said["not_run"] = True
+        if context.get("round_record") == "not_written":
+            # The round's own record could not say it: the line is then all that does.
+            said["round_record"] = "not_written"
     return json.dumps(said, sort_keys=True)
 
 
