@@ -125,7 +125,20 @@ WEAKENINGS: dict[str, tuple[tuple[str, str, str], ...]] = {
 }
 
 #: Seeds of the walk that break a rule on each weakening; every one is walked by the suite.
-KEPT: dict[str, tuple[int, ...]] = {}
+KEPT: dict[str, tuple[int, ...]] = {
+    "a killed session whose stream or place is gone is run again": (38, 39, 83),
+    "a ledger line that cannot be written is passed over": (78, 96, 106),
+    "a root a start made again counts as there, and no start is refused for a root": (7, 72, 88),
+    "no start is refused for a root that is away": (7, 72, 88),
+    "nothing asks for the earlier round's proof": (25, 29, 64),
+    "only its process facts say a session ran": (38, 39, 83),
+    "the arm is not given the round's word that a session left its hold": (38, 39, 83),
+    "the door asks nothing": (7, 72, 88),
+    "the door passes over the earlier round's proof": (166, 189),
+    "the round's own proof is passed over": (7, 72, 88),
+    "what was read is enough, surveyed or not": (25, 29, 53),
+    "what was surveyed is enough, read or not": (47, 164),
+}
 
 KEPT_SEEDS = tuple(sorted({seed for seeds in KEPT.values() for seed in seeds}))
 
