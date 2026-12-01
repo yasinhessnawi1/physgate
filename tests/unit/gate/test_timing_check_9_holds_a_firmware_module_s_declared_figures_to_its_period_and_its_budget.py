@@ -366,7 +366,7 @@ def test_a_rule_missing_an_input_on_its_node_is_unchecked(
 
 
 def test_a_task_count_with_no_utilisation_beside_it_is_unchecked(tmp_path: Path) -> None:
-    declared = {"periodic_task_count": (3, "1")}
+    declared: dict[str, tuple[float | int, str]] = {"periodic_task_count": (3, "1")}
     run = ran(view_of(tmp_path / "g", payloads(declared, planned={})))
     record = one(of_rule(run, "rate_monotonic_bound"))
     assert record.outcome == "unchecked"

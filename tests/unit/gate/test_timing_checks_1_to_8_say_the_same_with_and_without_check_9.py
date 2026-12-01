@@ -192,7 +192,7 @@ def test_the_unit_check_reads_no_timing_relation_on_mismatched_timing_units(
     assert not timing & {i.relation.name for i in instances(write(tmp_path / "h", EVERY_NAME))}
     # Each mismatched name is refused once, by its own kind; nothing compares two of them.
     for scope in ("subtask", "system"):
-        ran = check_units.run(CheckContext(view=view, scope=scope, bounds=load_bounds()))  # type: ignore[arg-type]
+        ran = check_units.run(CheckContext(view=view, scope=scope, bounds=load_bounds()))
         failures = [o for o in ran.observations if o.outcome == "fail"]
         assert sorted(o.message.split(" of ")[0] for o in failures) == [
             "computation_delay_budget",
