@@ -1,0 +1,746 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py",
+   "tests/unit/orchestrator/test_a_canary_is_found_in_the_forms_a_stream_can_show_it_in.py",
+   "tests/unit/orchestrator/test_a_canary_or_credential_split_by_an_invisible_character_is_found.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py",
+   "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py",
+   "tests/unit/orchestrator/test_findings_reach_the_builder_only_between_fixed_markers.py",
+   "tests/unit/orchestrator/test_the_stream_scans_read_each_line_as_its_decoded_text.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "record_not_strict",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "model_config = ConfigDict(frozen=True, extra=\"forbid\", strict=True)",
+  "new": "model_config = ConfigDict(frozen=True, extra=\"forbid\", strict=False)",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "record_extra_keys_ignored",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "model_config = ConfigDict(frozen=True, extra=\"forbid\", strict=True)",
+  "new": "model_config = ConfigDict(frozen=True, extra=\"ignore\", strict=True)",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "record_duplicate_keys_kept",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "                _object(raw)\n                line = model.model_validate_json(raw)",
+  "new": "                line = model.model_validate_json(raw)",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "record_gap_not_seen",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if line.seq != index:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "record_other_session_taken",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if line.session != self.session:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "record_unended_line_taken",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "if data and not data.endswith(b\"\\n\"):",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "call_refusal_without_rule",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "        if (self.outcome == \"refused\") != (self.rule is not None):\n            msg = \"a refused call names its rule, and a sent one names none\"",
+  "new": "        if False:\n            msg = \"a refused call names its rule, and a sent one names none\"",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "request_sent_without_body",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if self.status is None or self.body_sha256 is None or self.body_bytes is None:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "connect_with_a_response",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "        elif any(value is not None for value in response):",
+  "new": "        elif False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "sent_without_address",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "        if self.outcome == \"sent\" and self.address is None:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "call_without_line",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if recorded is None:\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "line_with_other_input",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            elif (recorded.tool, recorded.input) != (call.tool, call.given):",
+  "new": "            elif recorded is None:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "line_without_call",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "        for call_id in by_id.keys() - calls.keys():",
+  "new": "        for call_id in ():",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "line_twice",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if line.tool_use_id in by_id:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "one_id_two_inputs",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "                if (known.tool, known.given) != (tool, value):",
+  "new": "                if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "page_without_request",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if _place(line.input) not in fetched:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "scheme_compared",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "    return normal.host, normal.path, normal.query",
+  "new": "    return normal.scheme + normal.host, normal.path, normal.query",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "request_unexplained",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if host is None or host not in explained:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "sent_call_not_judged",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if line.outcome == \"sent\":\n                if verdict.refused:",
+  "new": "            if line.outcome == \"sent\":\n                if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "refusal_rule_not_compared",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if verdict.rule is None or verdict.rule.value != line.rule:",
+  "new": "            if verdict.rule is None:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "refused_yet_shown",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if call is not None and call.answered and not call.error:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "result_url_not_judged",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "                verdict = self.policy.judge_url(url)\n                if verdict.refused:\n                    self.void(\n                        \"blocked\",\n                        f\"call {call_id} showed a result",
+  "new": "                verdict = self.policy.judge_url(url)\n                if False:\n                    self.void(\n                        \"blocked\",\n                        f\"call {call_id} showed a result",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "title_not_judged",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "                if titled.refused:",
+  "new": "                if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "structured_links_not_read",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            links, texts = _structured_links(structured)",
+  "new": "            links, texts = [], []",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "unreadable_result_taken",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "        if not read and not call.error:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "shown_text_never_judged",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if call.error:\n                continue",
+  "new": "            if True:\n                continue",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "shown_text_addresses_not_judged",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if verdict.rule in LIST_RULES:\n                self.void(",
+  "new": "            if False:\n                self.void(",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "request_not_judged",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "                if verdict.refused:\n                    self.void(\n                        \"blocked\",\n                        f\"{where} went out",
+  "new": "                if False:\n                    self.void(\n                        \"blocked\",\n                        f\"{where} went out",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "rebinding_not_seen",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "                if line.address is not None and address_is_refused(line.address):",
+  "new": "                if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "address_refusal_not_checked",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "                and line.address is not None\n                and address_is_refused(line.address)\n",
+  "new": "                and line.address is not None\n",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "page_hash_not_checked",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if hashlib.sha256(stored).hexdigest() != line.body_sha256:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "page_length_not_checked",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if len(stored) != line.body_bytes:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "page_canary_not_scanned",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            if page_canary_seen(blob, self.held_out) is not None:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "page_word_not_a_stop",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "                if found.rule is Rule.TERM:",
+  "new": "                if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "windows_without_overlap",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "WINDOW_OVERLAP = 1024",
+  "new": "WINDOW_OVERLAP = 0",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "only_the_first_window",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "    return [text[at : at + MAX_TEXT_LENGTH] for at in range(0, len(text) - WINDOW_OVERLAP, step)]",
+  "new": "    return [text[:MAX_TEXT_LENGTH]]",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "gzip_not_decoded",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "    elif name in _GZIP:",
+  "new": "    elif False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "unknown_coding_read_raw",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "    else:\n        raise _UnreadableError\n    blobs = [body]",
+  "new": "    else:\n        body = stored\n    blobs = [body]",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "pdf_streams_not_opened",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "    for data in _pdf_streams(body):",
+  "new": "    for data in ():",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "pdf_stream_cap_gone",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "        if len(streams) == MAX_PDF_STREAMS:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "pdf_stream_without_end_dropped",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "        streams.append(body[start:] if end < 0 else body[start:end])",
+  "new": "        streams.append(b\"\" if end < 0 else body[start:end])",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "broken_stream_gives_nothing",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "            out += _up_to_the_break(before, chunk, budget + 1 - len(out))",
+  "new": "            out += b\"\"",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "held_out_canary_in_values_not_scanned",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "        if text_canary_seen(text, self.held_out) is not None:\n            self.stops.append",
+  "new": "        if False:\n            self.stops.append",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "no_tag_reading",
+  "file": "src/physgate/orchestrator/canaries.py",
+  "old": "    readings += [_read_as_shown(view) for view in (text, _TAG.sub(\"\", text))]",
+  "new": "    readings += [_read_as_shown(view) for view in (text,)]",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "no_entities_undone",
+  "file": "src/physgate/orchestrator/canaries.py",
+  "old": "    undone = _unescaped(html.unescape(text))",
+  "new": "    undone = _unescaped(text)",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "no_width_folding",
+  "file": "src/physgate/orchestrator/canaries.py",
+  "old": "    return unicodedata.normalize(\"NFKC\", unseen_removed(undone))",
+  "new": "    return unseen_removed(undone)",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "no_invisible_removed",
+  "file": "src/physgate/orchestrator/canaries.py",
+  "old": "    return unicodedata.normalize(\"NFKC\", unseen_removed(undone))",
+  "new": "    return unicodedata.normalize(\"NFKC\", undone)",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "shown_values_read_once",
+  "file": "src/physgate/orchestrator/canaries.py",
+  "old": "    return _shown_in(unseen_removed(text), live) or _shown_in(_read_as_shown(text), live)",
+  "new": "    return _shown_in(unseen_removed(text), live)",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "stream_scan_forms_moved_wrong",
+  "file": "src/physgate/orchestrator/canaries.py",
+  "old": "    return _shown_in(\"\".join(texts), live)",
+  "new": "    return _shown_in(\"\".join(texts[:1]), live)",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_canary_is_found_in_the_forms_a_stream_can_show_it_in.py",
+   "tests/unit/orchestrator/test_a_canary_or_credential_split_by_an_invisible_character_is_found.py",
+   "tests/unit/orchestrator/test_the_stream_scans_read_each_line_as_its_decoded_text.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "marker_not_checked",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "        if _holds_marker(text):",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_findings_reach_the_builder_only_between_fixed_markers.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "marker_brackets_allowed",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "    if \"<<<\" in folded or \">>>\" in folded:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_findings_reach_the_builder_only_between_fixed_markers.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "marker_not_folded",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "    folded = unicodedata.normalize(\"NFKC\", unseen_removed(text)).casefold()",
+  "new": "    folded = unseen_removed(text).casefold()",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_findings_reach_the_builder_only_between_fixed_markers.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "findings_hidden_allowed",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "        if unseen_removed(plain) != plain:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_findings_reach_the_builder_only_between_fixed_markers.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "findings_canary_not_scanned",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "        if text_canary_seen(text, held_out) is not None:\n            return Stop",
+  "new": "        if False:\n            return Stop",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_findings_reach_the_builder_only_between_fixed_markers.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ },
+ {
+  "name": "baseline_last",
+  "file": "src/physgate/orchestrator/research_audit.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/research_audit_rig.py",
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py",
+   "tests/unit/orchestrator/test_a_canary_is_found_in_the_forms_a_stream_can_show_it_in.py",
+   "tests/unit/orchestrator/test_a_canary_or_credential_split_by_an_invisible_character_is_found.py",
+   "tests/unit/orchestrator/test_a_fetched_page_holding_a_held_out_canary_or_a_blocked_word_stops_the_research.py",
+   "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py",
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py",
+   "tests/unit/orchestrator/test_findings_reach_the_builder_only_between_fixed_markers.py",
+   "tests/unit/orchestrator/test_the_stream_scans_read_each_line_as_its_decoded_text.py"
+  ],
+  "data": [
+   "src/physgate/web/operator_block_list.toml"
+  ]
+ }
+]
