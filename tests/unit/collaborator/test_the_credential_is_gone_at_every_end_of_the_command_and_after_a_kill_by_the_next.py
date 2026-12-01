@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 from collaborator_rig import FIRST_MESSAGE, KEY, TOKEN, TYPED, answers, ask, hold, stream
 
-from physgate.collaborator import cli
+from physgate.collaborator import call, cli
 from physgate.collaborator.cli import CALLS_DIR, remove_left_secrets, removing_on_stop, sweep
 from physgate.collaborator.record import RECORD_NAME
 from physgate.orchestrator.credentials import LOGIN_FILE, write_login
@@ -315,7 +315,7 @@ def test_a_binary_that_changed_its_version_mid_interview_ends_it_and_leaves_no_t
 def test_the_command_s_end_removes_what_was_written_after_a_call_s_own_removal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    real = cli.call.ask
+    real = call.ask
     late: list[Path] = []
 
     def ask_then_a_late_write(prompt: str, **given: Any) -> Any:  # noqa: ANN401 - the call's own
@@ -326,7 +326,7 @@ def test_the_command_s_end_removes_what_was_written_after_a_call_s_own_removal(
         late[-1].write_text(TOKEN)
         return answered
 
-    monkeypatch.setattr(cli.call, "ask", ask_then_a_late_write)
+    monkeypatch.setattr(call, "ask", ask_then_a_late_write)
 
     held = hold(tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], stream(ask()), auth="subscription")
 
