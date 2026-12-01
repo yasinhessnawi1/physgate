@@ -275,7 +275,9 @@ class WalkArm(StandInArm):
         try:
             record = super().__call__(task, setup, work, cap=cap, harness=harness)
         finally:
-            if (work / "session").is_dir():
+            # A source whose arm is told nothing says so by what it left; one that is told
+            # left its hold exactly where the round's word was written.
+            if hook is None and (work / "session").is_dir():
                 made.ran = True
         kept = work if harness is None else harness
         made.recorded = True
@@ -766,9 +768,25 @@ class Walk:
                     made.lost = True
                     done = True
             return done
-        unread = any(self._unproved(x) and self._where(x) == x.work.parent for x in self.sessions)
-        if unread and what != "record_of_work" and not self.settling:
-            self.excused = self.excused or "a person removed what nobody had read"
+        found = self._removed(works, what)
+        if found and not self.settling:
+            # Nothing of a trial is a person's to remove where it ran, but the whole trial
+            # of an entry its round has stopped: anything else may leave the round nothing
+            # to prove the session by, and it is right to give the pair no verdict then.
+            stopped = what == "trial" and all(self._stands_stopped(x) for x in self.sessions)
+            if not stopped:
+                self.excused = self.excused or "a person removed part of a trial where it ran"
+        return found
+
+    def _stands_stopped(self, made: Session) -> bool:
+        """Whether the session's trial is gone from the work root only under a stop of its entry."""
+        if made.work.parent.is_dir() or not made.lost:
+            return True
+        lines = self._ledger(made.out)
+        return any(x.get("kind") == "stopped" and x.get("index") == made.index for x in lines)
+
+    def _removed(self, works: Path, what: str) -> bool:
+        done = False
         if what == "record_of_work":
             for record in role_root(self.store, "control").iterdir():
                 if record.name.endswith(WORKING):
@@ -776,7 +794,7 @@ class Walk:
                     done = True
             return done
         if what == "trial":
-            self.do_remove("record_of_work")
+            self._removed(works, "record_of_work")
             there = {made.work.parent: made for made in self.sessions}
             for trial in sorted(works.iterdir()) if works.is_dir() else ():
                 if trial.is_dir() and trial.name.startswith("baseline-"):
