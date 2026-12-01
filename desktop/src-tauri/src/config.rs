@@ -5,6 +5,7 @@
 //! `~/Library/Application Support/physgate-desktop`; a build with the `verification`
 //! feature reads `PHYSGATE_DESKTOP_HOME` instead, so a trial run never touches it.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -160,6 +161,12 @@ impl Paths {
         self.root.join("shell.log")
     }
 
+    /// What each run the app started wrote to its standard output and error: one owner-only
+    /// file per start, never inside a run's own folder.
+    pub fn run_logs(&self) -> PathBuf {
+        self.root.join("run-logs")
+    }
+
     /// The update channel: `latest.json` and the signed bundle it names.
     pub fn updates(&self) -> PathBuf {
         self.root.join("updates")
@@ -229,6 +236,9 @@ pub struct Settings {
     pub operator: Option<String>,
     /// Whether the app has asked for that name once; it asks only once.
     pub operator_asked: bool,
+    /// The target repository of each run the app has resumed, by the run's folder: a run does
+    /// not record it, so it is picked once in a folder dialog and remembered here.
+    pub targets: BTreeMap<String, PathBuf>,
 }
 
 impl Default for Settings {
@@ -245,6 +255,7 @@ impl Default for Settings {
             reviewer_model: None,
             operator: None,
             operator_asked: false,
+            targets: BTreeMap::new(),
         }
     }
 }

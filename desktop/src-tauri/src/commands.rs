@@ -265,16 +265,22 @@ mod tests {
     /// The one file whose strings are commands by design: what the app opens in Terminal.
     const TERMINAL_ONLY: &str = "terminal.rs";
 
+    /// The one file whose strings are the words of a command line the shell runs itself and
+    /// never shows: the verb and the flags a run is started or resumed with.
+    const ARGUMENTS_ONLY: &str = "run_arguments.rs";
+
     /// Every text the shell can put in front of a person, by file: the strings of its Rust
-    /// sources (but the Terminal-only file), every line of its bundled pages, and every string
+    /// sources (but the Terminal-only file and the arguments-only file), every line of its bundled pages, and every string
     /// value of its bundled catalogue.
     fn shell_texts() -> Vec<(String, Vec<String>)> {
         let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut texts = Vec::new();
         for entry in fs::read_dir(manifest.join("src")).unwrap() {
             let path = entry.unwrap().path();
-            let terminal_only = path.file_name().is_some_and(|n| n == TERMINAL_ONLY);
-            if path.extension().is_some_and(|e| e == "rs") && !terminal_only {
+            let left_out = path
+                .file_name()
+                .is_some_and(|n| n == TERMINAL_ONLY || n == ARGUMENTS_ONLY);
+            if path.extension().is_some_and(|e| e == "rs") && !left_out {
                 let source = fs::read_to_string(&path).unwrap();
                 texts.push((path.display().to_string(), literals(&source)));
             }
@@ -349,6 +355,40 @@ mod tests {
         // The installer's command and the sign-in's `setup-token`: the exclusion is load-bearing.
         assert!(named.iter().any(|s| s.contains("| bash")), "{named:?}");
         assert!(named.iter().any(|s| s.contains("setup-token")), "{named:?}");
+    }
+
+    #[test]
+    fn the_arguments_only_file_is_left_out_by_name_and_holds_nothing_but_the_words_it_passes() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src")
+            .join(ARGUMENTS_ONLY);
+        let source = fs::read_to_string(&path).expect("the arguments-only file is where it was");
+        assert!(source.contains("**Arguments only.**"), "it says what it is");
+        // Every string in it is one of the six words of the command line: no sentence a
+        // screen could show can be put there and escape the rule.
+        let mut strings = literals(&source);
+        strings.sort();
+        assert_eq!(
+            strings,
+            [
+                "--install",
+                "--review-root",
+                "--run-dir",
+                "--target",
+                "resume",
+                "run"
+            ]
+        );
+        // One of them has the shape of a command, so the exclusion is load-bearing.
+        let named: Vec<&String> = strings.iter().filter(|s| names_a_command(s)).collect();
+        assert_eq!(named, ["--run-dir"]);
+        // And the file's own code shows nothing: it builds no message and names no dialog.
+        let code = source
+            .find("#[cfg(test)]\nmod tests")
+            .map_or(source.as_str(), |at| &source[..at]);
+        for shows in ["format!", "dialog", "plain(", "note("] {
+            assert!(!code.contains(shows), "{shows} in the arguments-only file");
+        }
     }
 
     #[test]
