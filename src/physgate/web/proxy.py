@@ -80,9 +80,10 @@ from physgate.web.blocklist import (
 LISTEN_ADDRESS = "127.0.0.1"
 #: The only port a tunnel may name.
 TUNNEL_PORT = 443
-#: The largest body kept and relayed, unless the caller sets another bound. Below the most the
-#: research audit reads of one stored page, so nothing is relayed that the audit cannot read.
-MAX_BODY_BYTES = 32 * 1024 * 1024
+#: The largest body kept and relayed, unless the caller sets another bound. The research audit
+#: scans a page of at most this many bytes and refuses the session's findings for a larger one,
+#: so a larger body is not relayed: the session is never shown a page the audit cannot scan.
+MAX_BODY_BYTES = 16 * 1024 * 1024
 #: The largest request or response head read.
 MAX_HEAD_BYTES = 32 * 1024
 #: The most header lines one head may hold.
