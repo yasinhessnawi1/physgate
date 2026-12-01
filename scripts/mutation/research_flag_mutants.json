@@ -126,10 +126,10 @@
   ]
  },
  {
-  "name": "a_run_before_the_flag_is_not_read_as_off",
+  "name": "parameters_that_leave_the_flag_out_are_another_value",
   "file": "src/physgate/orchestrator/run_config.py",
-  "old": "        # Recorded before the field existed: nothing was researched.\n        (\"research\", \"off\"),\n",
-  "new": "",
+  "old": "research: Research = \"off\"",
+  "new": "research: Research = \"observe\"",
   "tests": [
    "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
   ],

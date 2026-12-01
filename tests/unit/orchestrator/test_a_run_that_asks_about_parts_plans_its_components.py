@@ -623,7 +623,6 @@ def test_the_call_asks_exactly_when_the_run_s_configuration_does(
     asking = {
         "parts_on_hand": "on",
         "review_compaction": "off",
-        "research": "off",
         "queue_decisions": "act",
         "os_layer": Present(mechanism="seatbelt", claude_version="2.1.301"),
     }
@@ -762,7 +761,6 @@ def _planned(
         {
             "parts_on_hand": "on",
             "review_compaction": "off",
-            "research": "off",
             "queue_decisions": "act",
             "os_layer": Present(mechanism="seatbelt", claude_version="2.1.301"),
         }

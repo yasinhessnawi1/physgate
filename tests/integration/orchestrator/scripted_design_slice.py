@@ -657,7 +657,6 @@ def params(environment: Path, kicad: Path, *, complete: bool = False) -> dict[st
         "design_review": "off",
         "parts_on_hand": "off",
         "review_compaction": "off",
-        "research": "off",
         "held_out": [],
         "held_out_canaries": [],
         "held_out_sha256": [],

@@ -1,11 +1,12 @@
-"""Whether a run researches what its plan names is a flag, required and recorded.
+"""Whether a run researches what its plan names is a recorded flag that parameters may leave out.
 
-``research`` is ``off``, ``observe`` or ``on`` (ARCH-021). A new run names it; it is never read
-from the environment and has no default. A run recorded before the flag existed reads as ``off``,
-with exactly the digest its first line carries, and so does every ``off`` run: its recorded form
-and its first line leave the flag out, so each is, byte for byte, what a run wrote before the flag
-existed. The bytes those rows are held to were taken from the code before the flag, not from the
-code under test.
+``research`` is ``off``, ``observe`` or ``on`` (ARCH-021). It is never read from the environment.
+A run's parameters may leave it out, and it is then ``off``: parameters written before the flag
+give the run, the digest and the recorded bytes they gave. A run recorded before the flag existed
+reads as ``off``, with exactly the digest its first line carries, and so does every ``off`` run,
+named or left out: its recorded form and its first line leave the flag out, so each is, byte for
+byte, what a run wrote before the flag existed. The bytes those rows are held to were taken from
+the code before the flag, not from the code under test.
 
 The register names all three values; a run takes only the ones something implements, and today
 that is ``off``. The rows on what another value records admit it for the row alone, as the change
@@ -99,12 +100,9 @@ def test_the_register_names_the_flag_with_off_observe_and_on() -> None:
 
 @pytest.mark.usefixtures("every_value_built")
 @pytest.mark.parametrize("value", NOT_OFF)
-def test_the_flag_is_a_required_field_recorded_only_when_not_off(
-    value: str, tmp_path: Path
-) -> None:
+def test_the_flag_is_recorded_only_when_not_off(value: str, tmp_path: Path) -> None:
     field = RunConfig.model_fields.get("research")
     assert field is not None, "the run's configuration has no research"
-    assert field.is_required()
     named = _config(research=value)
     off = _config(research="off")
     assert isinstance(named, RunConfig), named
@@ -130,6 +128,24 @@ def test_an_off_run_s_recorded_form_is_byte_for_byte_a_run_s_before_the_flag(
     path = tmp_path / "run.json"
     write_run_config(path, config)
     assert path.read_bytes() == RUN_JSON_BEFORE
+
+
+def test_parameters_that_leave_the_flag_out_and_ones_that_say_off_give_the_same_records(
+    tmp_path: Path,
+) -> None:
+    absent = _config(harness=CLEAN_HARNESS, tool_search="offered", python_bytecode="written")
+    assert isinstance(absent, RunConfig), absent
+    assert getattr(absent, "research", None) == "off"
+    assert absent.canonical_bytes() == RUN_JSON_BEFORE
+    assert absent.sha256() == DIGEST_BEFORE
+    # Through the loop's own record: the configuration and every line it writes.
+    left_out = _opened(tmp_path / "absent")
+    named = _opened(tmp_path / "off", research="off")
+    assert isinstance(left_out, tuple), left_out
+    assert isinstance(named, tuple), named
+    assert left_out == named
+    assert left_out[0] == OPENED_RUN_JSON_BEFORE
+    assert b"research" not in left_out[0] + left_out[1]
 
 
 def test_a_run_recorded_before_the_flag_reads_as_off_with_its_digest_unchanged(
@@ -302,13 +318,13 @@ def test_a_comparison_reports_research_and_never_refuses_on_it() -> None:
     assert [name for name in compare.REPORTED if a[name] != b[name]] == ["research"]
 
 
-def test_both_example_parameters_name_the_flag_as_off() -> None:
+def test_the_example_parameters_are_as_they_were_and_name_no_research() -> None:
     from physgate.orchestrator.cli import EXAMPLES
 
     paths = sorted(EXAMPLES.glob("params.*.json"))
     assert len(paths) == 2
     for path in paths:
-        assert json.loads(path.read_text()).get("research") == "off", path.name
+        assert "research" not in json.loads(path.read_text()), path.name
 
 
 # --- no measured run, and no run with held-out roots, researches -------------------------------

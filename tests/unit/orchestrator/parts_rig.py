@@ -172,7 +172,6 @@ def rig(
         "os_layer": plan_hold_rig.PRESENT,
         "parts_on_hand": parts,
         "review_compaction": "off",
-        "research": "off",
     }
     return Rig(
         run_dir,

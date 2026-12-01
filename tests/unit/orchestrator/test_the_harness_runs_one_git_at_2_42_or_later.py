@@ -279,7 +279,6 @@ def _decompose_args(tmp_path: Path, **extra: object) -> list[str]:
         "design_review": "off",
         "parts_on_hand": "off",
         "review_compaction": "off",
-        "research": "off",
         "held_out": [],
         "held_out_canaries": [],
         "held_out_sha256": [],

@@ -44,7 +44,6 @@ REVIEWING = {
     "design_review": "observe",
     "parts_on_hand": "off",
     "review_compaction": "off",
-    "research": "off",
     "models": {**PARAMS["models"], "reviewers": {"electrical": DESIGN, "design": DESIGN}},  # type: ignore[dict-item]
 }
 

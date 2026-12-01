@@ -47,7 +47,6 @@ def test_a_reviewer_on_the_recorded_implementer_s_string_is_refused_whatever_the
         design_review="off",
         parts_on_hand="off",
         review_compaction="off",
-        research="off",
         models=ModelStrings(
             decomposition=RECORDED,
             roles={"electrical": OTHER},

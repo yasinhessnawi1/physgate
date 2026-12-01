@@ -11,6 +11,10 @@ before the first action. A value the run did not record is a condition nobody
 chose and no reader can see, and an ablation that silently took a default would
 report a number measured under a different arm than the one it names.
 
+One flag may be left out of a run's parameters: ``research``, which is then ``off``. An ``off``
+run records nothing of it, so leaving it out and naming ``off`` are one recorded condition, and
+every parameters file written before the flag gives the run it gave. Any other value is named.
+
 A flag is added here when the switch it names is built, and not before: an
 entry that nothing reads is a switch that does nothing.
 

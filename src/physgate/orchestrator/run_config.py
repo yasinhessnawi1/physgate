@@ -439,9 +439,12 @@ class RunConfig(_Frozen):
     #: existed enforced it, and reads as ``on``.
     hooks: Hooks
     #: Whether the run researches what its plan names and the knowledge layer does not cover
-    #: (ARCH-021), a flag of the register. Required, never taken from the environment. A run
-    #: recorded before the field existed researched nothing, and reads as ``off``.
-    research: Research
+    #: (ARCH-021), a flag of the register, never taken from the environment. The one flag a
+    #: run's parameters may leave out: left out, it is ``off``, and an ``off`` run records
+    #: nothing of it, so every parameters file written before the flag still gives the run, the
+    #: digest and the recorded bytes it gave. A run recorded before the field existed
+    #: researched nothing, and reads as ``off`` the same way.
+    research: Research = "off"
     #: Whether this is an ablation run: a recorded run kind beside the reportable run, held to
     #: every rule a reportable run is held to and never reportable (ARCH-140). Required. A run
     #: recorded before the field existed was none, and reads as ``False``.
@@ -890,8 +893,6 @@ def load_run_config(path: Path) -> RunConfig:
         ("parts_on_hand", "off"),
         # Recorded before the field existed: every reviewer ran with compaction switched off.
         ("review_compaction", "off"),
-        # Recorded before the field existed: nothing was researched.
-        ("research", "off"),
         # Recorded before the switches existed: paired reviewers, the skill file and the design
         # discipline were all there, and no run was an ablation.
         *BEFORE_THE_SWITCH.items(),
