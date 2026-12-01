@@ -314,6 +314,20 @@ def test_each_declaration_the_rule_cannot_give_a_value_from_is_refused_in_words(
         given_for(held_fit, screw, value)
 
 
+def test_a_screw_as_large_as_the_hole_is_refused_by_the_rule_s_own_sentence() -> None:
+    # The boundary of the relation: a screw exactly as large as the hole's smallest size leaves
+    # no tolerance. The rule says so in its own words, as the error a check turns into a line;
+    # a zero tolerance refused only by the record's type would be another error, in pydantic's
+    # words, which a check does not read. Both are value errors, so the row tells them apart.
+    # The inputs are made before the call, so the value error held is the rule's alone.
+    fit, screw = _fit("screw_clearance", 3.4), _screw(3.4)
+    assert screw.diameter.value == fit.nominal.value + fit.hole.lower.value / 1000
+    with pytest.raises(ValueError, match="not under") as refused:
+        given_for(fit, screw)
+    assert type(refused.value) is PositionToleranceError
+    assert "leaves no position tolerance" in str(refused.value)
+
+
 def test_a_tag_the_rule_does_not_know_is_refused() -> None:
     unknown = _fit("sliding", 4.0).model_copy(update={"tag": "bearing_seat"})
     with pytest.raises(PositionToleranceError, match="no rule"):
