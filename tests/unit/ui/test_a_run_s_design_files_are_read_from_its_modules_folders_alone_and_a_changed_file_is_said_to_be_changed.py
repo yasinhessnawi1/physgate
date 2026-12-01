@@ -845,7 +845,8 @@ def test_the_real_picture_holds_what_kicad_writes_so_the_rows_below_are_of_a_rea
     assert b"style" not in REAL_PICTURE
     # And KiCad's own bytes do carry styles: the row that refuses them refuses something real.
     assert KICAD_S_OWN_STYLES.count(b' style="') > 30
-    assert REAL_PICTURE.count(b"<path ") > 1000
+    # KiCad's strokes, its text's above all, joined into lines: tens of paths, each a long line.
+    assert REAL_PICTURE.count(b"<path ") > 50 and REAL_PICTURE.count(b'"/>\n') > 20
 
 
 def test_an_image_file_in_a_module_s_own_exports_is_listed_and_never_served(

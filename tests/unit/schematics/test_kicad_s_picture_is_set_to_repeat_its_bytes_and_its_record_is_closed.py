@@ -7,6 +7,10 @@ that names a DTD at an ``http`` address) becomes a plain declaration, and the ti
 the title becomes the fixed time. Where KiCad's bytes are not exactly the ones expected, nothing
 is guessed at and there is no picture.
 
+KiCad writes each stroke of its text as a path of its own; a run of them under a paint that draws
+a joined line the same is written as one path, and expanding each such path back gives, byte for
+byte, the picture before the joining. A run under any other paint is left as KiCad wrote it.
+
 The record names the module, the schematic and the picture by size and sha256, the commit and
 the program's version; it holds no time and no path, and a field it does not name refuses it.
 """
@@ -63,7 +67,7 @@ def _unpainted(raw: bytes) -> bytes:
 def _trees(raw: bytes) -> tuple[list[ElementTree.Element], list[ElementTree.Element]]:
     return (
         list(ElementTree.fromstring(_unpainted(raw)).iter()),
-        list(ElementTree.fromstring(repeatable(raw, NAME)).iter()),
+        list(ElementTree.fromstring(record.expanded(repeatable(raw, NAME))).iter()),
     )
 
 
@@ -193,6 +197,97 @@ def test_bytes_that_are_not_exactly_as_kicad_writes_them_are_no_picture(holds: s
         repeatable(data, NAME)
 
 
+def test_kicad_s_strokes_are_joined_into_lines_and_expanding_them_gives_the_picture_back() -> None:
+    painted = record.expanded(PICTURE)
+    strokes = len(re.findall(rb'<path d="M[^"]*\nL[^"]*\n" />\n', painted))
+    assert strokes > 1000
+    assert PICTURE.count(b"<path ") < strokes / 10
+    assert len(PICTURE) < 0.6 * len(painted)
+    # The joined paths are of a shape KiCad never writes, so expanding them is unambiguous.
+    assert b'"/>' not in KICAD_S_OWN and b'"/>' in PICTURE
+    assert record.joined(painted) == PICTURE
+
+
+#: Three strokes in a group of KiCad's own paint for text; a declaration added to its style.
+_STROKES = (
+    b'<g style="fill:none; \nstroke:#840000; stroke-width:0.1524; stroke-opacity:1; \n'
+    b'stroke-linecap:round; stroke-linejoin:round;%s">\n'
+    b'<path d="M1.0000 2.0000\nL3.0000 4.0000\n" />\n'
+    b'<path d="M3.0000 4.0000\nL5.0000 6.0000\n" />\n'
+    b'<path d="M7.0000 8.0000\nL9.0000 1.0000\n" />\n'
+    b"</g> \n"
+)
+
+
+def test_a_stroke_that_starts_where_the_last_ended_goes_on_and_any_other_starts_a_line() -> None:
+    made = repeatable(KICAD_S_OWN.replace(b"</svg>", _STROKES % b"" + b"</svg>"), NAME)
+    line = b'<path d="M1.0000 2.0000L3.0000 4.0000L5.0000 6.0000M7.0000 8.0000L9.0000 1.0000"/>\n'
+    assert line in made
+
+
+@pytest.mark.parametrize(
+    "paint",
+    [
+        b"stroke-dasharray:1.6764,0.6096",
+        b"stroke-linecap:butt",
+        b"stroke-linecap:square",
+        b"stroke-linejoin:miter",
+        b"stroke-linejoin:bevel",
+        b"fill:#840000",
+        b"stroke-opacity:0.5",
+    ],
+)
+def test_strokes_whose_paint_would_draw_a_joined_line_otherwise_are_left_as_kicad_wrote_them(
+    paint: bytes,
+) -> None:
+    """Under any other paint a joined line would be drawn otherwise, so none is joined.
+
+    Dashes restart at each path, other caps and joins differ at a corner, a fill fills the
+    joined line's outline, and a see-through stroke darkens where two strokes overlap.
+    """
+    made = repeatable(KICAD_S_OWN.replace(b"</svg>", _STROKES % paint + b"</svg>"), NAME)
+    assert b'<path d="M1.0000 2.0000\nL3.0000 4.0000\n" />\n' in made
+    assert b'<path d="M3.0000 4.0000\nL5.0000 6.0000\n" />\n' in made
+    assert b"M1.0000 2.0000L" not in made
+
+
+def test_strokes_take_their_paint_from_the_nearest_group_that_declares_it() -> None:
+    inner = b'<g class="stroked-text"><desc>x</desc>\n'
+    nested = _STROKES.replace(b'">\n', b'">\n' + inner, 1).replace(b"</g> \n", b"</g></g>\n")
+    dashed = KICAD_S_OWN.replace(b"</svg>", nested % b"stroke-dasharray:1,1" + b"</svg>")
+    assert b"M1.0000 2.0000L" not in repeatable(dashed, NAME)
+    plain = KICAD_S_OWN.replace(b"</svg>", nested % b"" + b"</svg>")
+    assert b"M1.0000 2.0000L3.0000 4.0000L5.0000 6.0000M7" in repeatable(plain, NAME)
+
+
+@pytest.mark.parametrize(
+    "lose",
+    [
+        pytest.param(lambda strokes: strokes[:-1], id="a stroke dropped"),
+        pytest.param(lambda strokes: strokes[::-1], id="the strokes reordered"),
+    ],
+)
+def test_a_joining_that_loses_or_moves_a_stroke_is_no_picture(
+    lose: Any,  # noqa: ANN401 - a function over the strokes
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    joined_as_written = record._line
+
+    def losing(run: bytes) -> bytes:
+        strokes = re.findall(rb'<path d="[^"]*" />\n', run)
+        return joined_as_written(b"".join(lose(strokes)))
+
+    monkeypatch.setattr(record, "_line", losing)
+    with pytest.raises(PictureError, match="strokes joined into lines is not KiCad's drawing"):
+        repeatable(KICAD_S_OWN, NAME)
+
+
+def test_an_export_that_already_holds_a_joined_path_is_no_picture() -> None:
+    raw = KICAD_S_OWN.replace(b"</svg>", b'<path d="M1 2L3 4"/>\n</svg>')
+    with pytest.raises(PictureError, match="already holds a path of the shape strokes are joined"):
+        repeatable(raw, NAME)
+
+
 def _made() -> record.PictureRecord:
     return record.record_of(
         module=MODULE,
@@ -224,7 +319,9 @@ def test_the_record_names_the_schematic_the_picture_the_commit_and_the_version()
         "kicad_version": VERSION,
         "changes": list(record.CHANGES),
     }
-    assert len(record.CHANGES) == 3
+    assert len(record.CHANGES) == 4
+    # The screen reads each change as a text of at most 200 characters.
+    assert all(len(change) <= 200 for change in record.CHANGES)
 
 
 def test_the_record_holds_no_time_and_no_path_and_repeats_its_bytes() -> None:

@@ -1,0 +1,424 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "33af9647-6439-57fb-8980-52c69034baa0")
+	(paper "A4")
+	(title_block
+		(title "Sharp GP2Y0A21YK0F to Balboa 32U4")
+		(date "2026-12-01")
+		(rev "1")
+		(comment 1 "electrical-62bbb2, brief 20 and 29 to 34")
+	)
+	(lib_symbols
+	(symbol "Device:C_Polarized"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0.254)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "C"
+			(at 0.635 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "C_Polarized"
+			(at 0.635 -2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 0.9652 -3.81 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Polarized capacitor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "cap capacitor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "CP_*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "C_Polarized_0_1"
+			(rectangle
+				(start -2.286 0.508)
+				(end 2.286 1.016)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -1.778 2.286) (xy -0.762 2.286)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -1.27 2.794) (xy -1.27 1.778)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 2.286 -0.508)
+				(end -2.286 -1.016)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+		)
+		(symbol "C_Polarized_1_1"
+			(pin passive line
+				(at 0 3.81 270)
+				(length 2.794)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 2.794)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+	(symbol "power:PWR_FLAG"
+		(power global)
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "#FLG"
+			(at 0 1.905 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "PWR_FLAG"
+			(at 0 3.81 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Special symbol for telling ERC where power comes from"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "flag power"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "PWR_FLAG_0_0"
+			(pin power_out line
+				(at 0 0 90)
+				(length 0)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(symbol "PWR_FLAG_0_1"
+			(polyline
+				(pts
+					(xy 0 0) (xy 0 1.27) (xy -1.016 1.905) (xy 0 2.54) (xy 1.016 1.905) (xy 0 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "GreenNorway:Balboa_32U4" (pin_names (offset 1.016)) (exclude_from_sim no) (in_bom yes) (on_board yes)
+  (property "Reference" "A" (at 0 11.43 0) (effects (font (size 1.27 1.27))))
+  (property "Value" "Balboa_32U4" (at 0 -11.43 0) (effects (font (size 1.27 1.27))))
+  (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+  (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+  (property "Description" "Pololu Balboa 32U4 control board: the three of its pins this sheet uses" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+  (symbol "Balboa_32U4_0_1" (rectangle (start -10.16 10.16) (end 10.16 -10.16) (stroke (width 0.254) (type default)) (fill (type background))) )
+  (symbol "Balboa_32U4_1_1" (pin input line (at 12.7 7.62 180) (length 2.54) (name "A0/PF7" (effects (font (size 1.27 1.27)))) (number "18" (effects (font (size 1.27 1.27))))) (pin power_out line (at 12.7 0 180) (length 2.54) (name "5V" (effects (font (size 1.27 1.27)))) (number "5V" (effects (font (size 1.27 1.27))))) (pin power_out line (at 12.7 -7.62 180) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "GND" (effects (font (size 1.27 1.27))))))
+)
+(symbol "GreenNorway:Cable_JST_PH_3" (pin_names (offset 1.016)) (exclude_from_sim no) (in_bom yes) (on_board yes)
+  (property "Reference" "W" (at 0 11.43 0) (effects (font (size 1.27 1.27))))
+  (property "Value" "Cable_JST_PH_3" (at 0 -11.43 0) (effects (font (size 1.27 1.27))))
+  (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+  (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+  (property "Description" "3-wire cable: pins 1 to 3 are its J.S.T. PH housing's positions at the sensor end, pins 4 to 6 its board end; conductor n joins pin n and pin n+3" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+  (symbol "Cable_JST_PH_3_0_1" (rectangle (start -10.16 10.16) (end 10.16 -10.16) (stroke (width 0.254) (type default)) (fill (type background))) (polyline (pts (xy -3.81 7.62) (xy 3.81 7.62)) (stroke (width 0) (type dash)) (fill (type none))) (polyline (pts (xy -3.81 0) (xy 3.81 0)) (stroke (width 0) (type dash)) (fill (type none))) (polyline (pts (xy -3.81 -7.62) (xy 3.81 -7.62)) (stroke (width 0) (type dash)) (fill (type none))))
+  (symbol "Cable_JST_PH_3_1_1" (pin passive line (at -12.7 7.62 0) (length 2.54) (name "Vo" (effects (font (size 1.27 1.27)))) (number "4" (effects (font (size 1.27 1.27))))) (pin passive line (at -12.7 0 0) (length 2.54) (name "Vcc" (effects (font (size 1.27 1.27)))) (number "6" (effects (font (size 1.27 1.27))))) (pin passive line (at -12.7 -7.62 0) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "5" (effects (font (size 1.27 1.27))))) (pin passive line (at 12.7 7.62 180) (length 2.54) (name "Vo" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin passive line (at 12.7 0 180) (length 2.54) (name "Vcc" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27))))) (pin passive line (at 12.7 -7.62 180) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27))))))
+)
+(symbol "GreenNorway:GP2Y0A21YK0F" (pin_names (offset 1.016)) (exclude_from_sim no) (in_bom yes) (on_board yes)
+  (property "Reference" "U" (at 0 11.43 0) (effects (font (size 1.27 1.27))))
+  (property "Value" "GP2Y0A21YK0F" (at 0 -11.43 0) (effects (font (size 1.27 1.27))))
+  (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+  (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+  (property "Description" "Sharp GP2Y0A21YK0F distance sensor, 10 to 80 cm; J.S.T. S3B-PH: 1 Vo, 2 GND, 3 Vcc" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+  (symbol "GP2Y0A21YK0F_0_1" (rectangle (start -10.16 10.16) (end 10.16 -10.16) (stroke (width 0.254) (type default)) (fill (type background))) )
+  (symbol "GP2Y0A21YK0F_1_1" (pin output line (at -12.7 7.62 0) (length 2.54) (name "Vo" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin power_in line (at -12.7 0 0) (length 2.54) (name "Vcc" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27))))) (pin power_in line (at -12.7 -7.62 0) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27))))))
+)
+	)
+	(junction (at 124.46 88.9) (diameter 0) (color 0 0 0 0) (uuid "b27526f1-86f9-5dbf-8865-ad4cc89aa88d"))
+	(junction (at 139.7 88.9) (diameter 0) (color 0 0 0 0) (uuid "d5ad7255-acc7-5ee9-bc53-2fdefa3c4ca6"))
+	(junction (at 124.46 96.52) (diameter 0) (color 0 0 0 0) (uuid "51622406-be27-5661-8fc6-f2086e09d595"))
+	(junction (at 139.7 96.52) (diameter 0) (color 0 0 0 0) (uuid "7f4c105c-9391-5af0-8e03-5b087075890a"))
+	(wire (pts (xy 63.5 81.28) (xy 88.89999999999999 81.28)) (stroke (width 0) (type default)) (uuid "e893ef17-916b-57f1-b762-108513e5b28b"))
+	(wire (pts (xy 63.5 88.9) (xy 88.89999999999999 88.9)) (stroke (width 0) (type default)) (uuid "ba959f2d-8a5f-5657-ad88-3ed764b7b1c0"))
+	(wire (pts (xy 63.5 96.52) (xy 88.89999999999999 96.52)) (stroke (width 0) (type default)) (uuid "a4a88e90-5b8e-537f-90fc-6b6b34a41ce8"))
+	(wire (pts (xy 114.3 81.28) (xy 162.56 81.28)) (stroke (width 0) (type default)) (uuid "cb92f061-1612-56f0-b41c-15e48f6538f1"))
+	(wire (pts (xy 114.3 88.9) (xy 124.46 88.9)) (stroke (width 0) (type default)) (uuid "cbf1b7e5-2688-515a-8253-f0217eed2e3b"))
+	(wire (pts (xy 124.46 88.9) (xy 139.7 88.9)) (stroke (width 0) (type default)) (uuid "3eda4553-3a24-5dd8-9239-097071df8bbe"))
+	(wire (pts (xy 139.7 88.9) (xy 162.56 88.9)) (stroke (width 0) (type default)) (uuid "9130ed7c-75f1-5af6-a637-8395dcc857e9"))
+	(wire (pts (xy 114.3 96.52) (xy 124.46 96.52)) (stroke (width 0) (type default)) (uuid "fb40f2ca-714b-5ff5-9fbf-24ec0076b042"))
+	(wire (pts (xy 124.46 96.52) (xy 139.7 96.52)) (stroke (width 0) (type default)) (uuid "fd607b83-f97e-50c4-bc44-427b25956538"))
+	(wire (pts (xy 139.7 96.52) (xy 162.56 96.52)) (stroke (width 0) (type default)) (uuid "a6307a03-4b56-5c46-85c2-6fd2ee36d898"))
+	(label "A0" (at 68.58 81.28 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "0af9c666-bbec-5c41-9406-7e8a2a4a081b"))
+	(label "+5V" (at 68.58 88.9 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "473481fd-6d1b-5ffd-8ac6-30a4e0ce476f"))
+	(label "GND" (at 68.58 96.52 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "8ecf8007-df1c-5514-8639-9d0928507ab6"))
+	(label "SENSOR_VO" (at 119.38 81.28 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "143f80a1-b820-50a9-88d0-8274f19aa038"))
+	(label "SENSOR_VCC" (at 119.38 88.9 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "ee491bd7-ba88-5562-b5e4-3f5b8e8675a5"))
+	(label "SENSOR_GND" (at 119.38 96.52 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "0eab21a9-d768-5d5d-8a8c-c9936aab4b0c"))
+	(text "Distance sensor to Balboa 32U4 (brief 20, 29 to 34). The firmware does not read the sensor in this version.\nA1 pins: A0 = Arduino pin 18 = PF7 (analog input), 5V = the board's regulated 5 V output, GND.\nW1 conductor n joins its housing position n (sensor end) and pin n+3 (board end): 1-4 Vo to A0, 2-5 GND to GND, 3-6 Vcc to +5V.\nW1: J.S.T. PHR-3 housing, SPH-002T-P0.5S contacts (2 A AC/DC with AWG #24, J.S.T. PH sheet), Alpha Wire 3050 24 AWG; board end soldered into A1.\nU1 connector J.S.T. S3B-PH: pin 1 Vo, pin 2 GND, pin 3 Vcc." (exclude_from_sim no) (at 40.64 40.64 0) (effects (font (size 1.27 1.27)) (justify left top)) (uuid "bff9a52d-b42e-5f4b-a6d8-c4f8d23550ff"))
+	(text "C1 is fitted at the sensor end of W1, across U1 Vcc and GND (Sharp E4-A00201EN: bypass of 10 uF or more near the sensor; brief 30).\nC1 220 uF +/-20 % (at least 176 uF), rated 25 V: above 5.5 V. U1 draws 30 mA typical, 40 mA maximum (E4-A00201EN), within brief 29's 0.040 A.\nVo (SENSOR_VO, A0) joins U1 pin 1 and A1 A0 only. PWR_FLAG: the sensor's supply comes from A1 through W1." (exclude_from_sim no) (at 40.64 116.84 0) (effects (font (size 1.27 1.27)) (justify left top)) (uuid "4802a5da-fe44-5ab9-a59f-19a4d61dd5c1"))
+	(symbol (lib_id "GreenNorway:Balboa_32U4") (at 50.8 88.9 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "b4a279d8-aee7-53ec-aa29-91a2a2518608")
+		(property "Reference" "A1" (at 50.8 76.2 0) (effects (font (size 1.27 1.27))))
+		(property "Value" "Balboa 32U4 control board, Pololu kit #3575" (at 50.8 101.60000000000001 0) (effects (font (size 1.27 1.27))))
+		(property "Footprint" "" (at 50.8 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "Pololu, Balboa 32U4 Balancing Robot User's Guide" (at 50.8 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Manufacturer" "Pololu" (at 50.8 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "3575 (kit), control board" (at 50.8 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(pin "18" (uuid "0fec2076-5582-507c-bc41-97755630d94e"))
+		(pin "5V" (uuid "f1e56c20-e034-55ba-a30d-fb49b979899a"))
+		(pin "GND" (uuid "8f2e6e61-9194-56a4-8b74-65b4ad025647"))
+		(instances (project "sensor_connection" (path "/33af9647-6439-57fb-8980-52c69034baa0" (reference "A1") (unit 1))))
+	)
+	(symbol (lib_id "GreenNorway:Cable_JST_PH_3") (at 101.6 88.9 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "7914569e-94d5-5fb9-a984-05d7d331a8d9")
+		(property "Reference" "W1" (at 101.6 76.2 0) (effects (font (size 1.27 1.27))))
+		(property "Value" "3-wire cable: J.S.T. PHR-3, 3x SPH-002T-P0.5S, Alpha Wire 3050 24 AWG" (at 101.6 104.14 0) (effects (font (size 1.27 1.27))))
+		(property "Footprint" "" (at 101.6 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "J.S.T. PH Connector sheet ePH.pdf; Alpha Wire 3050 product data" (at 101.6 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Manufacturer" "J.S.T. (housing, contacts); Alpha Wire (wire)" (at 101.6 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "PHR-3; SPH-002T-P0.5S x3; 3050" (at 101.6 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(pin "1" (uuid "d841ced8-2707-5029-b002-43917a201d06"))
+		(pin "2" (uuid "99cc8f0c-24b2-5512-8b15-2179df3f362b"))
+		(pin "3" (uuid "39d20214-b210-571f-9f75-3b74b8632315"))
+		(pin "4" (uuid "460a83c0-a174-5a1a-aa0a-5e9e6cbc3f5b"))
+		(pin "5" (uuid "10954029-7a52-5c15-847c-ab3cddedc6af"))
+		(pin "6" (uuid "937b1648-6efa-5764-aac8-902421c4c2a8"))
+		(instances (project "sensor_connection" (path "/33af9647-6439-57fb-8980-52c69034baa0" (reference "W1") (unit 1))))
+	)
+	(symbol (lib_id "GreenNorway:GP2Y0A21YK0F") (at 175.26 88.9 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "43b110d2-f215-5804-babe-81dfe57f6c4a")
+		(property "Reference" "U1" (at 175.26 76.2 0) (effects (font (size 1.27 1.27))))
+		(property "Value" "GP2Y0A21YK0F" (at 175.26 101.60000000000001 0) (effects (font (size 1.27 1.27))))
+		(property "Footprint" "" (at 175.26 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "Sharp E4-A00201EN" (at 175.26 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Manufacturer" "Sharp" (at 175.26 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "GP2Y0A21YK0F" (at 175.26 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(pin "1" (uuid "52e2ffce-af25-5110-b28b-2c3670c9f88d"))
+		(pin "2" (uuid "3345d6bd-c3e8-57b6-8297-43c73120a36b"))
+		(pin "3" (uuid "a795dc24-ef28-511d-830c-abb4c17e5f9e"))
+		(instances (project "sensor_connection" (path "/33af9647-6439-57fb-8980-52c69034baa0" (reference "U1") (unit 1))))
+	)
+	(symbol (lib_id "Device:C_Polarized") (at 139.7 92.71000000000001 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "c0537211-9d6d-5e24-a0ef-e860e011956d")
+		(property "Reference" "C1" (at 142.23999999999998 91.44000000000001 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Value" "220uF 25V" (at 142.23999999999998 93.98 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Footprint" "Capacitor_THT:CP_Radial_D8.0mm_P3.50mm" (at 139.7 92.71000000000001 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "Nichicon UVZ series, CAT.8100M" (at 139.7 92.71000000000001 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Manufacturer" "Nichicon" (at 139.7 92.71000000000001 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "UVZ1E221MPD" (at 139.7 92.71000000000001 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(pin "1" (uuid "7146e134-ef06-5899-8913-5abfadbd6f61"))
+		(pin "2" (uuid "fcf3c76a-a694-5b1a-943f-54bfcc6635a9"))
+		(instances (project "sensor_connection" (path "/33af9647-6439-57fb-8980-52c69034baa0" (reference "C1") (unit 1))))
+	)
+	(symbol (lib_id "power:PWR_FLAG") (at 124.46 88.9 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "7c03e894-1ed0-54a9-82c1-63566ffcd0d2")
+		(property "Reference" "#FLG01" (at 124.46 86.995 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Value" "PWR_FLAG" (at 124.46 85.09 0) (effects (font (size 1.27 1.27))))
+		(property "Footprint" "" (at 124.46 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "~" (at 124.46 88.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(pin "1" (uuid "793bc79b-6c1a-52c0-b046-afaf96d387b5"))
+		(instances (project "sensor_connection" (path "/33af9647-6439-57fb-8980-52c69034baa0" (reference "#FLG01") (unit 1))))
+	)
+	(symbol (lib_id "power:PWR_FLAG") (at 124.46 96.52 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "0e457492-9b5d-5f30-9d30-6914e382a6e8")
+		(property "Reference" "#FLG02" (at 124.46 94.615 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Value" "PWR_FLAG" (at 124.46 92.71 0) (effects (font (size 1.27 1.27))))
+		(property "Footprint" "" (at 124.46 96.52 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "~" (at 124.46 96.52 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(pin "1" (uuid "96bdfac7-902f-5de1-b1ad-fb672bbe9444"))
+		(instances (project "sensor_connection" (path "/33af9647-6439-57fb-8980-52c69034baa0" (reference "#FLG02") (unit 1))))
+	)
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

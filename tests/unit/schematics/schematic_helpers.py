@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -29,6 +30,36 @@ SCHEMATIC = (SLICE / f"{STEM}.kicad_sch").read_bytes()
 KICAD_S_OWN = (FIXTURES / f"{STEM}.kicad.svg").read_bytes()
 PICTURE = (FIXTURES / f"{STEM}.svg").read_bytes()
 VERSION = "10.0.8"
+#: A schematic a real run merged: one sheet whose notes are a few lines of text. KiCad 10.0.8
+#: exported it on macOS as 651062 bytes, of which 12139 paths of two points are the strokes of
+#: its text and its frame; with only the first three changes its picture was 650433 bytes, over
+#: what the screen reads.
+REAL_RUN_SCHEMATIC = (FIXTURES / "sensor_connection.kicad_sch").read_bytes()
+REAL_RUN_EXPORT_BYTES = 651_062
+
+
+def _lettered_group() -> bytes:
+    """KiCad's first group of the slice's export painted for strokes, whole: its frame's text."""
+    start = KICAD_S_OWN.index(b'<g style="fill:none; \n')
+    depth = 0
+    for tag in re.finditer(rb"<(/?)g[ >]", KICAD_S_OWN[start:]):
+        depth += -1 if tag.group(1) else 1
+        if depth == 0:
+            return KICAD_S_OWN[start : start + tag.end()] + b"\n"
+    raise AssertionError
+
+
+def kicad_shaped(at_least: int) -> bytes:
+    """KiCad's export of the slice with its lettered group drawn again until ``at_least`` bytes.
+
+    The bytes are KiCad's own, its group of stroked text repeated before the end of the sheet,
+    as a sheet with more notes on it is written.
+    """
+    group = _lettered_group()
+    assert group.count(b"stroked-text") > 5 and group.endswith(b"</g>\n")
+    times = max(0, at_least - len(KICAD_S_OWN)) // len(group) + 1
+    return KICAD_S_OWN.replace(b"</svg>", group * times + b"</svg>")
+
 
 _GIT_ENV = {
     "PATH": "/usr/bin:/bin",
