@@ -855,10 +855,10 @@
   ]
  },
  {
-  "name": "a_left_session_s_reach_goes_past_its_group_and_its_session",
+  "name": "a_left_session_takes_an_older_process_for_its_child",
   "file": "src/physgate/evaluation/per_role/arms/whole_tree.py",
-  "old": "    for proc in procs:\n        with contextlib.suppress(OSError):\n            if leader in (os.getpgid(proc.pid), os.getsid(proc.pid)):\n                found.append(proc)\n",
-  "new": "    for proc in procs:\n        found.append(proc)\n",
+  "old": "        if since is not None and since >= at:\n",
+  "new": "        if True:\n",
   "tests": [
    "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
   ],

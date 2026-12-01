@@ -231,11 +231,11 @@ def test_a_left_session_whose_start_the_clock_moved_since_is_still_ended_with_it
     assert _never_made_again(made)
 
 
-def test_a_process_outside_the_recorded_session_s_group_and_session_is_never_signalled(
+def test_a_child_that_left_the_group_and_the_session_of_a_confirmed_leader_is_ended(
     tmp_path: Path,
 ) -> None:
-    # A record is a file: what it names reaches only the session it names, never a process
-    # that left its group and its POSIX session, however its parent pids run.
+    # A session of its own (setsid) is what a session that misbehaves would leave running:
+    # found by its parent link down from the confirmed leader, and ended with it.
     leader = subprocess.Popen(
         [sys.executable, "-c", APART, str(tmp_path), "--session-id", SID], start_new_session=True
     )
@@ -251,11 +251,47 @@ def test_a_process_outside_the_recorded_session_s_group_and_session_is_never_sig
         assert started is not None
         whole_tree.end_left_tree(leader.pid, started, 0.5, SID)
         assert _ended(leader)
-        time.sleep(0.3)
-        assert _runs(apart), "a process outside the recorded session was signalled"
+        assert _wait_gone([apart]) == [], "the child in a session of its own was not ended"
     finally:
         _kill([pid for pid in (apart, leader.pid) if pid])
         leader.wait()
+
+
+@pytest.fixture
+def older() -> Iterator[subprocess.Popen[bytes]]:
+    """A process that started a second or more before the session the test spawns next."""
+    process = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(300)"], start_new_session=True
+    )
+    time.sleep(1.1)
+    try:
+        yield process
+    finally:
+        _kill([process.pid])
+        process.wait()
+
+
+def test_a_process_that_started_before_the_leader_is_never_taken_for_its_child(
+    older: subprocess.Popen[bytes],
+    session: tuple[subprocess.Popen[bytes], str, list[int], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A pid reused since: the parent link names the leader, the start time says it is older
+    # than the leader, so it is no child of the leader's and is never signalled.
+    process, started, _children, _made = session
+    older_start = started_at(older.pid)
+    assert older_start is not None
+    real_tree = whole_tree.tree
+
+    def tree_with_the_older(root: int) -> list[Proc]:
+        found = real_tree(root)
+        return [*found, Proc(older.pid, root, older_start)] if root == process.pid else found
+
+    monkeypatch.setattr(whole_tree, "tree", tree_with_the_older)
+    whole_tree.end_left_tree(process.pid, started, 0.5, SID)
+    assert _ended(process)
+    time.sleep(0.3)
+    assert older.poll() is None, "a process older than the leader was signalled"
 
 
 def test_a_process_at_a_seen_pid_with_another_start_time_is_not_the_one_seen(
