@@ -2,6 +2,8 @@
 
 Reads the run's event log and the sheet, prints a table and a verdict per line (or the same as
 data with ``--json``), and writes nothing. No network call is made and nothing can be ordered.
+A line carries the plan's count and maker's part number where the run's plan gives them; a run
+recorded before plans said either is read as before.
 """
 
 from __future__ import annotations
@@ -18,10 +20,13 @@ from physgate.build.bom.check import (
     DUTY_MAY_APPLY,
     EXIT_REFUSED,
     NO_CUSTOMS_FLAG_MEANS,
+    NOT_CHOSEN,
+    NOT_COMPARED,
     NOT_FOUND,
     LineResult,
     check_lines,
     exit_status,
+    is_another_part,
     lines_of,
 )
 from physgate.build.bom.sheet import (
@@ -54,10 +59,23 @@ LINES_ARE = (
     "the plan's parts a person answered 'find', not a bill of materials a design produced; "
     "a run with no parts decision has no lines, and no lines is not a pass"
 )
+#: What the plan gives a line, said once for each kind of run.
+PLAN_GIVES = (
+    "the run's plan says how many of each component the design needs: each line carries the "
+    "plan's count, which is the quantity needed, and the plan's maker's part number, or the mark "
+    f"'{NOT_CHOSEN}' where the plan gave none; such a line is not passed, and neither is one "
+    "whose part number is not exactly the one the sheet states; where the sheet states none, "
+    "the plan's is not compared"
+)
+PLAN_GIVES_NEITHER = (
+    "the run's plan was recorded before plans said how many of a component or its part number: "
+    "the lines carry neither, and nothing is marked"
+)
 LEFT_OUT = (
     "not in this check: a live distributor (it needs credentials, and which distributor to use "
-    "is not chosen here), the orchestrator sending a failing line back to a role, and the "
-    "measurement the risk table asks for. The check only reads: it cannot order"
+    "is not chosen here) and the measurement the risk table asks for. This check lists nothing "
+    "for a person: a failing line is listed for a person's decision by a separate command, "
+    "after the run's end. The check only reads: it cannot order"
 )
 TORN = (
     "log: its last line is cut mid-write (no line end) and is left out, as the run's reader "
@@ -74,9 +92,16 @@ DESCRIPTION = (
     "Each line is given the five facts ARCH-120 asks (availability, unit price, minimum order "
     "quantity, order multiple, lead time to Norway) or has the missing ones named; a lead time "
     "that is only generic is marked unverifiable for Norway; a lead time above four weeks to "
-    "Norway and a minimum order above five times the quantity needed fail. The run records no "
+    "Norway and a minimum order above five times the quantity needed fail. Where the run's plan "
+    "says how many of each component the design needs, that count is the quantity needed and "
+    "each line carries the plan's maker's part number: a line with none is marked "
+    f"'{NOT_CHOSEN}' and is not passed, and a line whose part number is not exactly the sheet's "
+    "is read as not found in the sheet; where the sheet states no part number for a line, the "
+    "plan's is not compared and the output says so. A run recorded before plans said either "
+    "records no "
     "quantity needed, so the minimum-order rule is judged only for the quantities --quantities "
-    f"states. {BORDER_RULE}; {NO_CUSTOMS_FLAG_MEANS}. "
+    "states; --quantities is refused for a line the plan already counts. "
+    f"{BORDER_RULE}; {NO_CUSTOMS_FLAG_MEANS}. "
     "Verdict per line: passes, incomplete or fails. Exit status: 0 every line passes, "
     "1 a line fails, 3 none fails and a line is incomplete, 4 no lines, 2 refused. "
     f"The default sheet is an example fixture. This is {SHOWN}; {LEFT_OUT}."
@@ -104,7 +129,8 @@ def add_parser(subparsers: Any) -> None:  # noqa: ANN401 - argparse's private su
         type=Path,
         help=(
             "a file of the quantity needed per node id, each {value, unit: '1'}, as a person "
-            "states it: an operator's input, recorded as such in the output"
+            "states it: an operator's input, recorded as such in the output; refused for a "
+            "line the run's plan already counts"
         ),
     )
     check.add_argument("--json", action="store_true", help="print the same as data")
@@ -145,6 +171,15 @@ def _check(args: argparse.Namespace) -> int:
         return _refuse(
             "the quantities name a node that is no line of this run", nodes=", ".join(strays)
         )
+    counted = sorted(
+        line.node for line in lines if line.quantity is not None and line.node in quantities
+    )
+    if counted:
+        # The plan's count is the run's own record; a person's beside it would be one of two
+        # answers, and the check would have to pick.
+        return _refuse(
+            "the quantities name a line the run's plan already counts", nodes=", ".join(counted)
+        )
     results = check_lines(lines, sheet, quantities)
     status = exit_status(results)
     if args.json:
@@ -175,11 +210,25 @@ def _result_data(result: LineResult) -> dict[str, object]:
     facts = (
         None if entry is None else {name: _fact_data(getattr(entry.facts, name)) for name in FACTS}
     )
+    line = result.line
     return {
         "node": result.line.node,
         "domain": result.line.domain,
         "label": result.line.label,
+        "plan": (
+            None
+            if not line.planned
+            else {
+                "quantity": None
+                if line.quantity is None
+                else line.quantity.model_dump(mode="json"),
+                "part_number": line.part_number,
+                "part_number_state": "chosen" if line.part_number is not None else NOT_CHOSEN,
+                "compared_with_sheet": result.part_number,
+            }
+        ),
         "found_in_sheet": entry is not None,
+        "sheet_holds_another_part": is_another_part(result),
         "description": None if entry is None else entry.description,
         "maker": None if entry is None else entry.maker.model_dump(mode="json"),
         "maker_part_number": (
@@ -202,7 +251,7 @@ def _result_data(result: LineResult) -> dict[str, object]:
         "quantity_needed": (
             None
             if result.quantity is None
-            else {**result.quantity.model_dump(mode="json"), "stated_by": "operator"}
+            else {**result.quantity.model_dump(mode="json"), "stated_by": result.quantity_by}
         ),
         "verdict": result.verdict,
     }
@@ -221,6 +270,7 @@ def _data(
     return {
         "shown": SHOWN,
         "lines_are": LINES_ARE,
+        "plan_gives": _plan_gives(results),
         "left_out": LEFT_OUT,
         "border_rule": BORDER_RULE,
         "no_customs_flag_means": NO_CUSTOMS_FLAG_MEANS,
@@ -240,6 +290,13 @@ def _data(
         "summary": _summary(results),
         "exit_status": status,
     }
+
+
+def _plan_gives(results: tuple[LineResult, ...]) -> str | None:
+    """What the plan gives the lines, or ``None`` where there is no line to say it of."""
+    if not results:
+        return None
+    return PLAN_GIVES if results[0].line.planned else PLAN_GIVES_NEITHER
 
 
 def _summary(results: tuple[LineResult, ...]) -> dict[str, int]:
@@ -276,6 +333,8 @@ def _cell(name: str, result: LineResult) -> str:
 HEADINGS = (
     "line",
     "domain",
+    "part number",
+    "needed",
     "available",
     "unit price",
     "min order",
@@ -301,11 +360,28 @@ def _flag(flag: str) -> str:
     return "-" if flag == "not flagged" else flag.upper()
 
 
+def _numbered(result: LineResult) -> str:
+    """The plan's part number, the mark where it gave none, or a dash where plans gave neither."""
+    line = result.line
+    if not line.planned:
+        return "-"
+    return NOT_CHOSEN.upper() if line.part_number is None else line.part_number
+
+
+def _needed(result: LineResult) -> str:
+    """The quantity needed and who gave it, or a dash where no one did."""
+    if result.quantity is None:
+        return "-"
+    return f"{result.quantity.value} ({result.quantity_by})"
+
+
 def _rows(results: tuple[LineResult, ...]) -> list[tuple[str, ...]]:
     return [
         (
             one.line.node,
             one.line.domain,
+            _numbered(one),
+            _needed(one),
             *(_cell(name, one) for name in FACTS),
             _ships_from(one),
             _flag(one.border.import_vat),
@@ -329,6 +405,10 @@ def _grid(rows: list[tuple[str, ...]]) -> list[str]:
 def _part(result: LineResult) -> str:
     entry = result.entry
     if entry is None:
+        if is_another_part(result):
+            return (
+                f"{NOT_FOUND} for the plan's part number: its entry for this line is another part"
+            )
         return NOT_FOUND
     number = entry.maker_part_number
     named = _marked(entry.maker.value, entry.maker)
@@ -343,9 +423,15 @@ def _reasons(result: LineResult) -> list[str]:
     said.append(f"  part: {_part(result)}")
     if result.entry is not None:
         said.append(f"  missing: {', '.join(result.missing) if result.missing else 'none'}")
+    if result.line.planned:
+        number = result.line.part_number
+        said.append(f"  plan's part number: {NOT_CHOSEN if number is None else number}")
+        if result.part_number == "sheet names none":
+            said.append(f"  part number: not compared: {NOT_COMPARED}")
     if result.quantity is not None:
         quantity = result.quantity
-        said.append(f"  quantity needed: {quantity.value} (unit {quantity.unit}, operator's input)")
+        by = "the plan's count" if result.quantity_by == "plan" else "operator's input"
+        said.append(f"  quantity needed: {quantity.value} (unit {quantity.unit}, {by})")
     said.extend(
         f"  {one.rule.replace('_', ' ')}: {one.outcome}: {one.message}" for one in result.findings
     )
@@ -370,10 +456,11 @@ def _table(
         f"run: {run_dir}",
         *([TORN] if torn else []),
         f"lines: {LINES_ARE}.",
+        *([f"plan: {gives}."] if (gives := _plan_gives(results)) is not None else []),
         f"sheet: {header.kind}, written for {header.written_for}, on {header.written_on}: "
         f"{header.statement}",
         (
-            "quantities: none given; the run records none"
+            "quantities: none given by a person"
             if given is None
             else f"quantities: operator's input, stated by {given.stated_by} in {quantities_file}"
         ),

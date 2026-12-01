@@ -92,8 +92,15 @@
       },
       "parts_list": {
         "bill_of_materials": {
-          "reason": "the bill-of-materials check looks a part up by its plan node id, and a parts list's line holds a reference and a value: no record joins the two, so no verdict is shown here",
-          "state": "not_joined"
+          "key": "a line of this list is joined to a line of the bill-of-materials check by the maker's part number: the cell under the list's part-number column, exactly as written, equal to the part number the run's plan gives the component. Nothing is folded, trimmed or matched in part, and a part number two lines of the check carry joins neither",
+          "label": "example prices",
+          "label_means": "the verdicts are the bill-of-materials check's against the example price sheet committed with the code: not live distributor data, not measured, and nothing is ordered",
+          "lines_total": 0,
+          "reason": "the bill-of-materials check looks a part up by its plan node id, and a parts list's line holds a reference and a value: no record joins the two, so no line of this list carries a verdict, and the check's own lines, where it has any, are listed below",
+          "rows": [],
+          "state": "not_joined",
+          "unmatched": [],
+          "unmatched_total": 0
         },
         "columns": ["Reference", "Value", "Footprint", "Quantity", "DNP"],
         "file": "exports/sensor_wiring.csv",

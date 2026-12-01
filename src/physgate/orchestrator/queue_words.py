@@ -85,6 +85,17 @@ _DRAWING_REJECT = (
     "refuses it. Nothing in the run changes; a drawing made again is a new item."
 )
 
+#: What each verb does to a failing bill-of-materials line's item: the run is over, nothing is
+#: ordered, and the decision is the record the next run's planning reads.
+_BOM_APPROVE = (
+    "Approving accepts this line as it is, although the check failed it: say why in your note, "
+    "which is required. Nothing in the run changes and nothing is ordered."
+)
+_BOM_REJECT = (
+    "Rejecting returns this line to the electrical role: your note, saying what should change, "
+    "is recorded for the next run. Nothing in this run changes and nothing is ordered."
+)
+
 #: A part's choices by position: the record says declare or find, not which of the three.
 _PART: dict[str, str] = {
     "have": "the part is one you have, and what you stated of it is fixed.",
@@ -170,6 +181,8 @@ def decision_sentences(
         return None
     if item.source == "drawing_release":
         return {"approve": _DRAWING_APPROVE, "reject": _DRAWING_REJECT, "note": NOTE}
+    if item.source == "bom_line":
+        return {"approve": _BOM_APPROVE, "reject": _BOM_REJECT, "note": NOTE}
     if consequence.on_approve == "release":
         approve = "Approving releases the hold, and the plan runs as it stands."
     elif consequence.on_approve == "sign":

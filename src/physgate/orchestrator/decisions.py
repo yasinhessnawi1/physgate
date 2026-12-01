@@ -37,7 +37,9 @@ while it is merged with an attempt left and the integration call is not on the r
 the reject records only, for the reason the item states. **What a decision on a drawing's release
 item does:** nothing in the run. The item is listed by a command after the run's end, and its
 signature is read where the drawing is released; a run opened again takes the decision as one
-that records only, and never halts on it.
+that records only, and never halts on it. **What a decision on a failing bill-of-materials line's
+item does:** nothing in the run, in the same way: the item is listed after the run's end, and
+whether the line is accepted or returned to the electrical role is read from the queue.
 """
 
 from __future__ import annotations
@@ -74,6 +76,7 @@ from physgate.orchestrator.queue import (
     Verb,
     WhyRecordOnly,
     held_windows_of,
+    is_bom_line_id,
     is_drawing_release_id,
     parses,
     plan_consequence,
@@ -662,6 +665,13 @@ def decision_effect(
         return Taken(
             effect="none", acts=False, why_not="record_only_source" if bound else "not_bound"
         )
+    if item.source == "bom_line":
+        # Listed after the run's end, as a drawing's item is: recorded, and nothing of a run
+        # follows. Whether the line is accepted or returned is read from the queue.
+        tied = resolution.verb is not None and resolution.shown_sha256 == line_sha256
+        return Taken(
+            effect="none", acts=False, why_not="record_only_source" if tied else "not_bound"
+        )
     if item.source == "plan_review" and resolution.verb is None:
         msg = "a plan's item is decided by approve or reject, and this decision is neither"
         raise QueueItemMismatchError(msg, item=item.item_id)
@@ -1054,6 +1064,10 @@ def require_taken(state: RunState, event: DecisionTaken) -> None:
             # Not the run's own item: a drawing's, listed by a command after the run's end.
             _require_drawing_release_taken(event)
             return
+        if is_bom_line_id(event.item_id):
+            # Not the run's own item either: a failing line's, listed after the run's end.
+            _require_bom_line_taken(event)
+            return
         msg = "a decision on an integration item the run did not escalate"
         raise ValueError(msg)
     sub = state.subtasks.get(event.subtask_id)
@@ -1129,6 +1143,26 @@ def _require_drawing_release_taken(event: DecisionTaken) -> None:
         msg = (
             "a decision on a drawing's release item records only, for its source's reason or "
             "as one bound to nothing, and names no attempt and no commit"
+        )
+        raise ValueError(msg)
+
+
+def _require_bom_line_taken(event: DecisionTaken) -> None:
+    """Refuse a decision on a failing line's item that this code could not have taken.
+
+    The log holds no line of the item, which a command lists after the run's end, so the line
+    is told by its id's form, and only where the run escalated no integration item of that id
+    and the id is not a drawing's. Its caller has held it to naming no subtask, acting on
+    nothing and choosing no position. Held to exactly what a drawing's item is held to: no
+    attempt, no commit, and the reason it records only.
+    """
+    tied = event.verb is not None and event.shown_sha256 is not None
+    allowed = ("record_only_source", "not_bound") if tied else ("not_bound",)
+    of_an_attempt = event.attempt is not None or event.attempt_commit is not None
+    if of_an_attempt or event.why_not not in allowed:
+        msg = (
+            "a decision on a failing bill-of-materials line's item records only, for its "
+            "source's reason or as one bound to nothing, and names no attempt and no commit"
         )
         raise ValueError(msg)
 

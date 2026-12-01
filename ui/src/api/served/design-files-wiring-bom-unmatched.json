@@ -1,0 +1,236 @@
+{
+  "circuits": [
+    {
+      "image": {
+        "commit": null,
+        "file": "schematics/modules/s2/sensor_wiring.svg",
+        "kicad_version": null,
+        "reason": null,
+        "record": "schematics/modules/s2/sensor_wiring.picture.json",
+        "sha256": null,
+        "state": "none"
+      },
+      "name": "sensor_wiring",
+      "netlist": {
+        "components": 3,
+        "date": "2000-01-01T00:00:00",
+        "date_is_fixed": true,
+        "file": "exports/sensor_wiring.net",
+        "nets": [
+          {
+            "code": "1",
+            "connections": [
+              {
+                "function": "",
+                "pin": "1",
+                "reference": "C1",
+                "type": "passive"
+              },
+              {
+                "function": "Pin_3_3",
+                "pin": "3",
+                "reference": "J1",
+                "type": "passive"
+              },
+              {
+                "function": "Pin_3_3",
+                "pin": "3",
+                "reference": "J2",
+                "type": "passive"
+              }
+            ],
+            "name": "/5V"
+          },
+          {
+            "code": "2",
+            "connections": [
+              {
+                "function": "",
+                "pin": "2",
+                "reference": "C1",
+                "type": "passive"
+              },
+              {
+                "function": "Pin_2_2",
+                "pin": "2",
+                "reference": "J1",
+                "type": "passive"
+              },
+              {
+                "function": "Pin_2_2",
+                "pin": "2",
+                "reference": "J2",
+                "type": "passive"
+              }
+            ],
+            "name": "/GND"
+          },
+          {
+            "code": "3",
+            "connections": [
+              {
+                "function": "Pin_1_1",
+                "pin": "1",
+                "reference": "J1",
+                "type": "passive"
+              },
+              {
+                "function": "Pin_1_1",
+                "pin": "1",
+                "reference": "J2",
+                "type": "passive"
+              }
+            ],
+            "name": "/SENSOR_OUT"
+          }
+        ],
+        "nets_total": 3,
+        "reason": null,
+        "source": "sensor_wiring.kicad_sch",
+        "state": "read",
+        "tool": "Eeschema 10.0.8"
+      },
+      "parts_list": {
+        "bill_of_materials": {
+          "key": "a line of this list is joined to a line of the bill-of-materials check by the maker's part number: the cell under the list's part-number column, exactly as written, equal to the part number the run's plan gives the component. Nothing is folded, trimmed or matched in part, and a part number two lines of the check carry joins neither",
+          "label": "example prices",
+          "label_means": "the verdicts are the bill-of-materials check's against the example price sheet committed with the code: not live distributor data, not measured, and nothing is ordered",
+          "lines_total": 1,
+          "reason": "a line of this list is joined to a line of the bill-of-materials check by the maker's part number: the cell under the list's part-number column, exactly as written, equal to the part number the run's plan gives the component. Nothing is folded, trimmed or matched in part, and a part number two lines of the check carry joins neither",
+          "rows": [
+            {
+              "line": null,
+              "state": "no_line"
+            },
+            {
+              "line": null,
+              "state": "no_line"
+            },
+            {
+              "line": null,
+              "state": "no_part_number"
+            }
+          ],
+          "state": "joined",
+          "unmatched": [
+            {
+              "compared_with_sheet": "not chosen",
+              "customs": "flagged",
+              "failed": ["6 week to Norway is above the four-week limit"],
+              "import_vat": "flagged",
+              "label": "Wheel encoder",
+              "node": "electrical.wheel_encoder",
+              "part_number": null,
+              "ships_from": "non_eea",
+              "verdict": "fails"
+            }
+          ],
+          "unmatched_total": 1
+        },
+        "columns": ["Reference", "Value", "MPN", "Quantity"],
+        "file": "exports/sensor_wiring.csv",
+        "part_number_column": "MPN",
+        "reason": null,
+        "rows": [
+          ["U1", "encoder", "AS5600-ASOM", "2"],
+          ["C1", "10u", "GRM21BR61A106KE19L", "1"],
+          ["J1", "header", "", "1"]
+        ],
+        "rows_total": 3,
+        "state": "read"
+      },
+      "rules_check": {
+        "by_severity": [],
+        "date": "2000-01-01T00:00:00",
+        "date_is_fixed": true,
+        "errors": 0,
+        "exclusions": [],
+        "file": "exports/sensor_wiring.erc.json",
+        "findings": [],
+        "ignored_checks": [
+          {
+            "description": "Global label only appears once in the schematic",
+            "key": "single_global_label"
+          },
+          {
+            "description": "Four connection points are joined together",
+            "key": "four_way_junction"
+          },
+          {
+            "description": "SPICE model issue",
+            "key": "simulation_model_issue"
+          },
+          {
+            "description": "Assigned footprint doesn't match footprint filters",
+            "key": "footprint_filter"
+          }
+        ],
+        "reason": null,
+        "sheets": 1,
+        "source": "sensor_wiring.kicad_sch",
+        "state": "read",
+        "tool_version": "10.0.8",
+        "total": 0,
+        "warnings": 0
+      },
+      "schematic": "sensor_wiring.kicad_sch"
+    }
+  ],
+  "files": [
+    {
+      "claims": [],
+      "file": "sensor_wiring.kicad_sch",
+      "reason": null,
+      "recorded": null,
+      "sha256": "606353deb381cd50f01fb84731cb9f8757c724c62dd05925fdcf05646b07fb6f",
+      "size": {
+        "unit": "byte",
+        "value": 9655
+      },
+      "state": "not_recorded"
+    },
+    {
+      "claims": [],
+      "file": "exports/sensor_wiring.csv",
+      "reason": null,
+      "recorded": null,
+      "sha256": "772e1cd605387e4b980eced6c7b5a103a91331ca9e69d826f2b2f14d9e82e277",
+      "size": {
+        "unit": "byte",
+        "value": 127
+      },
+      "state": "not_recorded"
+    },
+    {
+      "claims": [],
+      "file": "exports/sensor_wiring.erc.json",
+      "reason": null,
+      "recorded": null,
+      "sha256": "a9040b59d7fbbe931d64c4ef6f6f5710605d99e9bddd3e6172cfe6a3130c4f92",
+      "size": {
+        "unit": "byte",
+        "value": 1007
+      },
+      "state": "not_recorded"
+    },
+    {
+      "claims": [],
+      "file": "exports/sensor_wiring.net",
+      "reason": null,
+      "recorded": null,
+      "sha256": "565606745c6d5574a569cf31feb4a199c75500343310577ea23169bbe18dc33f",
+      "size": {
+        "unit": "byte",
+        "value": 6276
+      },
+      "state": "not_recorded"
+    }
+  ],
+  "folder": "worktrees/_integration/modules/s2",
+  "merge": null,
+  "module_dir": "modules/s2",
+  "name": "s2",
+  "parts": [],
+  "role": "control",
+  "subtask": "s2"
+}
