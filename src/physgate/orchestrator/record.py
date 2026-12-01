@@ -604,6 +604,7 @@ class RunRecord:
             reviewers=None if self.config.reviewers == "paired" else self.config.reviewers,
             skills=None if self.config.skills == "on" else self.config.skills,
             hooks=None if self.config.hooks == "on" else self.config.hooks,
+            research=None if self.config.research == "off" else self.config.research,
             ablation=True if self.config.ablation else None,
             producer_wait=PRODUCER_WAIT if self._said()[0] == "act" else None,
             closing_wait=CLOSING_WAIT if self._said()[0] == "act" else None,

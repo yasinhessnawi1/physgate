@@ -34,6 +34,7 @@ from physgate.flags import (
     OsLayerAbsent,
     PartsOnHand,
     QueueDecisions,
+    Research,
     ReviewCompaction,
     Reviewers,
     Skills,
@@ -341,6 +342,10 @@ BUILT: dict[str, tuple[str, ...]] = {
     "reviewers": ("paired", "generalist", "off"),
     "skills": ("on", "off"),
     "hooks": ("on", "off"),
+    # Research is named whole by the register and built value by value: until the plan's lists
+    # and the researcher's session exist, a run that named another value would record an arm
+    # that changed nothing it did.
+    "research": ("off",),
 }
 
 #: The values a run takes only as an ablation run, by the flag's name: each removes a component
@@ -433,6 +438,10 @@ class RunConfig(_Frozen):
     #: register. Required, never taken from the environment. A run recorded before the field
     #: existed enforced it, and reads as ``on``.
     hooks: Hooks
+    #: Whether the run researches what its plan names and the knowledge layer does not cover
+    #: (ARCH-021), a flag of the register. Required, never taken from the environment. A run
+    #: recorded before the field existed researched nothing, and reads as ``off``.
+    research: Research
     #: Whether this is an ablation run: a recorded run kind beside the reportable run, held to
     #: every rule a reportable run is held to and never reportable (ARCH-140). Required. A run
     #: recorded before the field existed was none, and reads as ``False``.
@@ -663,10 +672,11 @@ class RunConfig(_Frozen):
         ``network_enforced`` when ``None``, ``queue_decisions`` when ``record``, ``os_layer_absent``
         when ``refuse``, ``design_review`` when ``off``, ``parts_on_hand`` and ``review_compaction``
         when ``off``, ``reviewers`` when ``paired``, ``skills`` and ``hooks`` when ``on``,
-        ``ablation`` when ``False``, ``tool_environment`` and ``tool_servers`` when ``None``,
-        ``tool_search`` when ``offered``, ``python_bytecode`` when ``written``, and ``binary`` and
-        ``account`` when ``None``, so their recorded digests still name them. A run that names a
-        binding always records it, so the binding is part of its manifest id.
+        ``research`` when ``off``, ``ablation`` when ``False``, ``tool_environment`` and
+        ``tool_servers`` when ``None``, ``tool_search`` when ``offered``, ``python_bytecode`` when
+        ``written``, and ``binary`` and ``account`` when ``None``, so their recorded digests still
+        name them. A run that names a binding always records it, so the binding is part of its
+        manifest id.
         """
         exclude = set()
         if self.thinking_display == "omitted":
@@ -713,6 +723,8 @@ class RunConfig(_Frozen):
             exclude.add("parts_on_hand")
         if self.review_compaction == "off":
             exclude.add("review_compaction")
+        if self.research == "off":
+            exclude.add("research")
         exclude |= {
             name for name, before in BEFORE_THE_SWITCH.items() if getattr(self, name) == before
         }
@@ -878,6 +890,8 @@ def load_run_config(path: Path) -> RunConfig:
         ("parts_on_hand", "off"),
         # Recorded before the field existed: every reviewer ran with compaction switched off.
         ("review_compaction", "off"),
+        # Recorded before the field existed: nothing was researched.
+        ("research", "off"),
         # Recorded before the switches existed: paired reviewers, the skill file and the design
         # discipline were all there, and no run was an ablation.
         *BEFORE_THE_SWITCH.items(),

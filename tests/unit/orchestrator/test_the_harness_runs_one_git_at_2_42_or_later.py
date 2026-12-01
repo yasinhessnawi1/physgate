@@ -184,6 +184,7 @@ def test_a_run_recorded_before_the_field_loads_and_keeps_its_bytes(tmp_path: Pat
         "reviewers",
         "skills",
         "hooks",
+        "research",
         "ablation",
     ):  # recorded before these too
         del legacy[later]
@@ -278,6 +279,7 @@ def _decompose_args(tmp_path: Path, **extra: object) -> list[str]:
         "design_review": "off",
         "parts_on_hand": "off",
         "review_compaction": "off",
+        "research": "off",
         "held_out": [],
         "held_out_canaries": [],
         "held_out_sha256": [],

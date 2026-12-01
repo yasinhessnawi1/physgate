@@ -25,7 +25,7 @@ from typing import Any, Literal, NoReturn
 from pydantic import ValidationError
 
 from physgate.contracts.pairs import ContractPair, recorded_pairs_problem
-from physgate.flags import Reviewers, replans
+from physgate.flags import Research, Reviewers, replans
 from physgate.orchestrator import closing_wait, design_wait
 from physgate.orchestrator.arbitration import (
     ClauseConflict,
@@ -437,6 +437,9 @@ class RunState:
         #: Who reviews the role work, as the run's first line says: the paired specialists on a
         #: log that names no other value, as every run before the switch was.
         self.reviewers: Reviewers = "paired"
+        #: Whether the run researches what its plan names, as its first line says: nothing on a
+        #: log that names no value, as every run before the switch was.
+        self.research: Research = "off"
         #: The escalation backend the run's first line names; ``None`` on a log written
         #: before the escalation interface existed.
         self.escalation_backend: str | None = None
@@ -654,6 +657,7 @@ class RunState:
         if isinstance(event, RunStarted):
             self.gate_mode = event.gate_mode
             self.reviewers = event.reviewers or "paired"
+            self.research = event.research or "off"
             self.escalation_backend = event.escalation_backend
             self.acts = event.queue_decisions == "act"
             self.producer_waits.strict = event.producer_wait == "hold"

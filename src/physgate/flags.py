@@ -319,6 +319,39 @@ HOOKS = Flag(
     architecture="ARCH-140",
 )
 
+#: Whether a run researches what its plan names and the knowledge layer does not cover. Spelled
+#: out for the type checker, as the others are; a test holds it equal to the register's entry.
+Research = Literal["off", "observe", "on"]
+
+RESEARCH = Flag(
+    name="research",
+    values=("off", "observe", "on"),
+    meanings={
+        "off": (
+            "nothing is researched and no session of the run has a web tool: the prompt, the "
+            "schema and everything the run records are those of a run before the switch "
+            "existed, and every run recorded before the switch existed reads as this; every "
+            "measured run and every run that names held-out roots uses it, since the evaluation "
+            "refuses such a run at any other value"
+        ),
+        "observe": (
+            "the plan lists, for each module, the parts and standards it names, and each name "
+            "the knowledge index does not cover is recorded as an item research would have run "
+            "on; no research session runs, no session has a web tool, and nothing else the run "
+            "does changes, so what research would cost is counted without changing the run"
+        ),
+        "on": (
+            "as under observe, and for each such item a researcher session, the only session "
+            "of the run with web search and fetch, writes a sourced document before the "
+            "module is first dispatched: it is sealed in the run's records, required reading "
+            "for the module's builder and in its reviewer's packet, and never enters the "
+            "knowledge layer but by a person's promotion; a research step that fails asks a "
+            "person in the approval queue"
+        ),
+    },
+    architecture="ARCH-021",
+)
+
 #: The backend that answers whether a subtask goes to the approval queue: the backend register's
 #: names, in its order. Spelled out for the type checker, as the others are; a test holds it
 #: equal to this entry and to that register.
@@ -354,5 +387,6 @@ REGISTER: tuple[Flag, ...] = (
     REVIEWERS,
     SKILLS,
     HOOKS,
+    RESEARCH,
     ESCALATION_BACKEND,
 )

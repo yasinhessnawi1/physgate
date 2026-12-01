@@ -26,6 +26,7 @@ def test_the_register_is_not_empty_and_names_the_gate_mode() -> None:
         "reviewers",
         "skills",
         "hooks",
+        "research",
         "escalation_backend",
     ]
     assert GATE_MODE.architecture == "ARCH-140"

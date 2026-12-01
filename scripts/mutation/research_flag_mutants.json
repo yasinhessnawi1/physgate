@@ -1,0 +1,359 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/flags.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "the_register_does_not_name_research",
+  "file": "src/physgate/flags.py",
+  "old": "    HOOKS,\n    RESEARCH,\n",
+  "new": "    HOOKS,\n",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "research_is_filed_under_the_ablation_switches",
+  "file": "src/physgate/flags.py",
+  "old": "architecture=\"ARCH-021\"",
+  "new": "architecture=\"ARCH-140\"",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "the_type_names_no_observe",
+  "file": "src/physgate/flags.py",
+  "old": "Research = Literal[\"off\", \"observe\", \"on\"]",
+  "new": "Research = Literal[\"off\", \"on\"]",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "observe_is_taken_before_anything_reads_it",
+  "file": "src/physgate/orchestrator/run_config.py",
+  "old": "\"research\": (\"off\",),",
+  "new": "\"research\": (\"off\", \"observe\"),",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "on_is_taken_before_anything_reads_it",
+  "file": "src/physgate/orchestrator/run_config.py",
+  "old": "\"research\": (\"off\",),",
+  "new": "\"research\": (\"off\", \"on\"),",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "an_off_run_records_the_flag",
+  "file": "src/physgate/orchestrator/run_config.py",
+  "old": "if self.research == \"off\":\n            exclude.add(\"research\")",
+  "new": "if self.research == \"observe\":\n            exclude.add(\"research\")",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "a_run_before_the_flag_is_not_read_as_off",
+  "file": "src/physgate/orchestrator/run_config.py",
+  "old": "        # Recorded before the field existed: nothing was researched.\n        (\"research\", \"off\"),\n",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "an_off_run_s_first_line_names_the_flag_as_null",
+  "file": "src/physgate/orchestrator/events.py",
+  "old": "            \"research\",\n            \"ablation\",",
+  "new": "            \"ablation\",",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "the_first_line_may_say_off",
+  "file": "src/physgate/orchestrator/events.py",
+  "old": "research: Literal[\"observe\", \"on\"] | None = None",
+  "new": "research: Literal[\"off\", \"observe\", \"on\"] | None = None",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "the_record_never_writes_the_flag_on_the_first_line",
+  "file": "src/physgate/orchestrator/record.py",
+  "old": "research=None if self.config.research == \"off\" else self.config.research,",
+  "new": "research=None,",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "the_record_writes_off_on_the_first_line",
+  "file": "src/physgate/orchestrator/record.py",
+  "old": "research=None if self.config.research == \"off\" else self.config.research,",
+  "new": "research=self.config.research,",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "replay_reads_no_research_from_the_first_line",
+  "file": "src/physgate/orchestrator/replay.py",
+  "old": "self.research = event.research or \"off\"",
+  "new": "self.research = \"off\"",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "a_comparison_does_not_class_research",
+  "file": "src/physgate/evaluation/observe/compare.py",
+  "old": "    \"review_compaction\",\n    \"research\",\n    \"reportable\",",
+  "new": "    \"review_compaction\",\n    \"reportable\",",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "the_rule_is_not_among_the_evaluation_s_requirements",
+  "file": "src/physgate/evaluation/requirements.py",
+  "old": "    no_research_for_measured_or_held_out_runs,\n)",
+  "new": ")",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "a_run_naming_held_out_roots_may_research",
+  "file": "src/physgate/evaluation/requirements.py",
+  "old": "kind = measured(config) or (\"a run that names held-out roots\" if config.held_out else None)",
+  "new": "kind = measured(config)",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "a_measured_run_may_research",
+  "file": "src/physgate/evaluation/requirements.py",
+  "old": "kind = measured(config) or (\"a run that names held-out roots\" if config.held_out else None)",
+  "new": "kind = \"a run that names held-out roots\" if config.held_out else None",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "every_run_is_refused_research",
+  "file": "src/physgate/evaluation/requirements.py",
+  "old": "kind = measured(config) or (\"a run that names held-out roots\" if config.held_out else None)",
+  "new": "kind = measured(config) or (\"a run that names held-out roots\" if config.held_out else \"a run\")",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "an_off_run_is_refused_and_an_on_run_is_not",
+  "file": "src/physgate/evaluation/requirements.py",
+  "old": "    if config.research == \"off\":\n        return None\n    kind",
+  "new": "    if config.research == \"on\":\n        return None\n    kind",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "the_rule_is_asked_of_a_new_run_only",
+  "file": "src/physgate/evaluation/requirements.py",
+  "old": "kind = measured(config) or (\"a run that names held-out roots\" if config.held_out else None)",
+  "new": "kind = (measured(config) if facts.new_run else None) or (\n        \"a run that names held-out roots\" if config.held_out else None\n    )",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ },
+ {
+  "name": "baseline_last",
+  "file": "src/physgate/flags.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/orchestrator/test_research_is_a_required_recorded_flag.py"
+  ],
+  "data": [
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/harness_pin.py",
+   "tests/knowledge_fixture.py",
+   "tests/unit/orchestrator/journal_helper.py"
+  ]
+ }
+]

@@ -81,6 +81,7 @@ def make_config(**overrides: Any) -> RunConfig:
         "design_review": "off",
         "parts_on_hand": "off",
         "review_compaction": "off",
+        "research": "off",
         "held_out": (),
         "held_out_canaries": (),
         "held_out_sha256": (),
