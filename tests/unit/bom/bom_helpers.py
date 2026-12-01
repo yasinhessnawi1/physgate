@@ -18,6 +18,9 @@ from parts_bom_fixture import LINES
 from physgate.build.bom.check import Line
 from physgate.build.bom.sheet import Count, Sheet
 
+#: The one part the fixture's person left to find.
+ENCODER = "electrical.wheel_encoder"
+
 EXAMPLE = {"kind": "example"}
 READ = {"kind": "read", "where": "a distributor's page", "read_on": "2026-11-20"}
 
@@ -112,6 +115,28 @@ def not_asking() -> list[dict[str, Any]]:
     lines = before("decision_taken")
     del lines[0]["parts_on_hand"]
     del lines[2]["components"]
+    return lines
+
+
+def planned(
+    *, quantity: int | None = 2, part_number: str | None = "PN-1", node: str = ENCODER
+) -> list[dict[str, Any]]:
+    """The fixture run with a plan that says how many of each component the design needs.
+
+    Every component gets a count of one, as a plan answered now must give; ``node`` (the one
+    part the fixture's person left to find) gets ``quantity`` and ``part_number``, each left out
+    where ``None``.
+    """
+    lines = [copy.deepcopy(dict(one)) for one in LINES]
+    kinds = [one["kind"] for one in lines]
+    for component in lines[kinds.index("decomposed")]["components"]:
+        component["quantity"] = {"value": 1, "unit": "1"}
+        if component["node"] == node:
+            del component["quantity"]
+            if quantity is not None:
+                component["quantity"] = {"value": quantity, "unit": "1"}
+            if part_number is not None:
+                component["part_number"] = part_number
     return lines
 
 

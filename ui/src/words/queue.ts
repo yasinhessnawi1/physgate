@@ -89,6 +89,15 @@ export const SOURCE_WORDS: Readonly<Record<QueueSource, SourceWords>> = {
       "rejecting is final for them, and only a drawing made again, with other bytes, is a new " +
       "item. The run is over, and no decision changes anything in it.",
   },
+  bom_line: {
+    kind: "A failing line of the bill of materials",
+    why:
+      "A part the plan left to find failed the bill-of-materials check after the run ended, " +
+      "against the price sheet whose sha256 the item shows. The item is for the electrical " +
+      "role: rejecting returns the line to that role, with your note recorded for the next " +
+      "run; approving accepts the line as it is, and must say why in its note. The run is " +
+      "over, no decision changes anything in it, and nothing is ordered.",
+  },
 };
 
 /** Said while a page keeps what it read last because its latest read again failed. */
@@ -115,6 +124,7 @@ export const FINDING_VERDICT: Readonly<Record<QueueSource, string | null>> = {
   parts: null,
   sign_off: null,
   drawing_release: null,
+  bom_line: "Did not pass: the bill-of-materials check failed this line.",
 };
 
 /**
@@ -215,6 +225,7 @@ const HEADLINES: Readonly<Record<QueueSource, string>> = {
   parts: "A part of the plan to decide",
   sign_off: "A module's values to sign",
   drawing_release: "A drawing to sign off",
+  bom_line: "A line of the bill of materials failed its check",
 };
 
 /**

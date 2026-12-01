@@ -7,8 +7,11 @@
  * parts list. A file whose bytes are not the ones its record names is marked as changed, in the
  * list, at the module's head and on its own line.
  *
- * Everything is as the module recorded it, and the screen says so: nothing here is a check of
- * the harness. A schematic's source is never drawn here. A picture of it is shown only when a
+ * Every file is as the module recorded it, and the screen says so: no file here is checked by
+ * the harness. Beside a parts list the screen shows what the server sends of the
+ * bill-of-materials check: each line's verdict and its import VAT and customs flags where the
+ * server joined the line by its maker's part number, and every line of the check it joined to
+ * none, all labelled as example prices. A schematic's source is never drawn here. A picture of it is shown only when a
  * person had KiCad make one after the run and the server serves it through its record, and
  * then only as an image, where a browser runs no script and loads nothing; the screen says
  * what made it, and says "changed since recorded" in its place when its bytes or the
@@ -19,6 +22,8 @@ import "./design-files.css";
 import { type ReactNode, useEffect } from "react";
 
 import {
+  type BillOfMaterials,
+  type BomLine,
   type Circuit,
   designFilesRoute,
   type ExportState,
@@ -46,6 +51,10 @@ import { useJson } from "../common/read";
 import { RunSwitcher } from "../common/RunSwitcher";
 import { phaseOfResult, runKey, runSource, useChosenRun } from "../common/runs";
 import {
+  bomFlag,
+  bomRegion,
+  bomRowState,
+  bomVerdict,
   DESIGN_FILES_COPY as COPY,
   fileKind,
   QUANTITY_NAMES,
@@ -571,6 +580,105 @@ function NetlistPanel({
   );
 }
 
+/** The three cells a line of the parts list gets where the server joined the list. */
+function BomCells({ bom, index }: { readonly bom: BillOfMaterials; readonly index: number }) {
+  const answer = bom.rows[index];
+  const line = answer?.line ?? null;
+  if (answer === undefined || line === null)
+    // No verdict on this line: the cell says why, and no flag is drawn as cleared.
+    return (
+      <td className="pg-design-cell" colSpan={3} data-bom-row={answer?.state ?? "none"}>
+        {answer === undefined ? "" : bomRowState(answer.state)}
+      </td>
+    );
+  return (
+    <>
+      <td
+        className="pg-design-cell"
+        data-bom-row={answer.state}
+        data-bom-verdict={line.verdict}
+        data-bom-compared={line.comparedWithSheet ?? undefined}
+      >
+        {bomVerdict(line.verdict)}
+        <NotCompared line={line} />
+      </td>
+      <td className="pg-design-cell" data-bom-import-vat={line.importVat}>
+        {bomFlag(line.importVat)}
+      </td>
+      <td className="pg-design-cell" data-bom-customs={line.customs}>
+        {bomFlag(line.customs)}
+      </td>
+    </>
+  );
+}
+
+/**
+ * Where the sheet's entry states no part number, the plan's number was compared with nothing: the
+ * verdict is of the sheet's figures for the line's node, and the line says so.
+ */
+function NotCompared({ line }: { readonly line: BomLine }) {
+  if (line.comparedWithSheet !== "sheet names none") return null;
+  return <span className="pg-panel-note"> ({COPY.bomNotCompared})</span>;
+}
+
+/** Every line of the check no line of the list is joined to: never out of sight. */
+function BomUnmatched({
+  lines,
+  total,
+}: {
+  readonly lines: readonly BomLine[];
+  readonly total: number;
+}) {
+  if (lines.length === 0) return null;
+  return (
+    <div className="pg-design-scroll">
+      {total > lines.length && (
+        <p className="pg-panel-note">{COPY.bomMoreLines(lines.length, total)}</p>
+      )}
+      <table className="pg-design-table" aria-label={COPY.bomUnmatchedTitle}>
+        <caption className="pg-panel-note">{COPY.bomUnmatchedTitle}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{COPY.bomLine}</th>
+            <th scope="col">{COPY.bomPartNumber}</th>
+            <th scope="col">{COPY.bomVerdict}</th>
+            <th scope="col">{COPY.bomShipsFrom}</th>
+            <th scope="col">{COPY.bomImportVat}</th>
+            <th scope="col">{COPY.bomCustoms}</th>
+            <th scope="col">{COPY.bomFailed}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => (
+            <tr key={line.node} data-bom-unmatched={line.node}>
+              <th scope="row">
+                <span className="pg-design-number">{line.node}</span> {line.label}
+              </th>
+              <td className="pg-design-cell">
+                {line.partNumber ?? COPY.bomNotChosen}
+                <NotCompared line={line} />
+              </td>
+              <td className="pg-design-cell" data-bom-verdict={line.verdict}>
+                {bomVerdict(line.verdict)}
+              </td>
+              <td className="pg-design-cell">{bomRegion(line.shipsFrom)}</td>
+              <td className="pg-design-cell" data-bom-import-vat={line.importVat}>
+                {bomFlag(line.importVat)}
+              </td>
+              <td className="pg-design-cell" data-bom-customs={line.customs}>
+                {bomFlag(line.customs)}
+              </td>
+              <td className="pg-design-cell">
+                {line.failed.length === 0 ? COPY.bomNothingFailed : line.failed.join("; ")}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function PartsListPanel({
   circuit,
   row,
@@ -586,6 +694,9 @@ function PartsListPanel({
         <FileLine row={row} />
       </Panel>
     );
+  const bom = read.billOfMaterials;
+  // Only the server's own word joins the list: any other state draws no verdict column.
+  const joined = bom.state === "joined";
   return (
     <Panel title={COPY.partsTitle} aside={<State icon="minus">{COPY.asRecorded}</State>}>
       <div className="pg-design-scroll">
@@ -598,6 +709,14 @@ function PartsListPanel({
                   {column}
                 </th>
               ))}
+              {joined && (
+                // Not the list's: the check's answers, said to be against example prices.
+                <>
+                  <th scope="col">{COPY.bomVerdict}</th>
+                  <th scope="col">{COPY.bomImportVat}</th>
+                  <th scope="col">{COPY.bomCustoms}</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -615,6 +734,7 @@ function PartsListPanel({
                     </td>
                   ),
                 )}
+                {joined && <BomCells bom={bom} index={r} />}
               </tr>
             ))}
           </tbody>
@@ -628,9 +748,16 @@ function PartsListPanel({
           ? COPY.noPartNumber
           : COPY.partNumberIn(read.partNumberColumn)}
       </p>
-      <p className="pg-panel-note" data-bill-of-materials={read.billOfMaterials.state}>
-        <span className="pg-label">{COPY.bomTitle}</span> {read.billOfMaterials.reason}.
-      </p>
+      {joined ? (
+        <p className="pg-panel-note" data-bill-of-materials={bom.state}>
+          <span className="pg-label">{COPY.bomJoinedTitle}</span> {bom.labelMeans}. {bom.key}.
+        </p>
+      ) : (
+        <p className="pg-panel-note" data-bill-of-materials={bom.state}>
+          <span className="pg-label">{COPY.bomTitle}</span> {bom.reason}.
+        </p>
+      )}
+      <BomUnmatched lines={bom.unmatched} total={bom.unmatchedTotal} />
       <FileLine row={row} />
     </Panel>
   );

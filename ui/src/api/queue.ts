@@ -33,8 +33,16 @@ export const SOURCES = [
   "parts",
   "sign_off",
   "drawing_release",
+  "bom_line",
 ] as const;
 export type QueueSource = (typeof SOURCES)[number];
+
+/**
+ * The sources of an item a command raises after its run's end, which may link no transcript: it
+ * binds a file's bytes or a check's verdict, which no session gave, and an approve of one that
+ * links none binds the item's digest alone. The server's own set of the same name.
+ */
+export const AFTER_RUN_SOURCES: readonly QueueSource[] = ["drawing_release", "bom_line"];
 
 /**
  * ``release`` and ``end_run``: the plan's item, which lets a held run dispatch or ends it.

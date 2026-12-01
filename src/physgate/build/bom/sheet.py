@@ -45,9 +45,15 @@ DAYS_PER_UNIT: dict[str, int] = {"d": 1, "week": 7}
 
 Text = Annotated[str, StringConstraints(min_length=1)]
 
+#: The largest figure a sheet or a person may state: a thousand million. No distributor gives a
+#: price, a lead time or a count past it, and every figure is written into the check's words,
+#: which must stay a line a person reads (a figure of thousands of digits cannot even be turned
+#: into text by default), so a larger one is refused as a slip, not checked.
+MAX_FIGURE = 10**9
+
 #: A price or a lead time: above zero. A free part or one that arrives at once is no figure a
 #: distributor gives, so a zero is refused as a slip, not checked as a pass.
-Positive = Annotated[float | int, Field(gt=0)]
+Positive = Annotated[float | int, Field(gt=0, le=MAX_FIGURE)]
 
 
 class SheetError(ValueError):
@@ -100,7 +106,7 @@ class Price(_Frozen):
 class Count(_Frozen):
     """A whole number of pieces, unit ``1``."""
 
-    value: Annotated[int, Field(ge=1)]
+    value: Annotated[int, Field(ge=1, le=MAX_FIGURE)]
     unit: Literal["1"]
 
 
@@ -214,11 +220,28 @@ def load_sheet(path: Path) -> Sheet:
     Raises:
         SheetError: the file cannot be read, or is not a sheet (a bare number among them).
     """
+    return sheet_of(sheet_bytes(path))
+
+
+def sheet_bytes(path: Path) -> bytes:
+    """The bytes of the sheet at ``path``, for a caller that names the sheet by their digest.
+
+    Raises:
+        SheetError: the file cannot be read.
+    """
     try:
-        raw = Path(path).read_bytes()
+        return Path(path).read_bytes()
     except OSError as exc:
         msg = f"the price sheet cannot be read: {exc.strerror}"
         raise SheetError(msg) from None
+
+
+def sheet_of(raw: bytes) -> Sheet:
+    """The sheet ``raw`` holds, validated as a whole.
+
+    Raises:
+        SheetError: the bytes are not a sheet (a bare number among them).
+    """
     try:
         return Sheet.model_validate_json(raw)
     except ValidationError as exc:
