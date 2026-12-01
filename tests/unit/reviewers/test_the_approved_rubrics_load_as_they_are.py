@@ -103,7 +103,7 @@ APPROVED = {
             # The declared timing budget under the gate's own names, what its warning-only
             # comparison shows and does not, and a simulator figure labelled as the largest over
             # the paths run.
-            ("final_v12", "93c64b2d411813e2cc91cef5800dd3b0fafb30799f63999e13c16a867905bf86", 56),
+            ("final_v12", "8711c55e6ef2738a923dc95da72f97803c6ec5d938dbdda11725c71cb2b8c6d7", 56),
         ),
         ("AC", "DS", "AP", "RH"),
     ),
