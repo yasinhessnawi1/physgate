@@ -18,8 +18,12 @@ QUANTITY_NAMES: tuple[str, ...] = (
     "ambient_temperature",
     "bore_diameter",
     "charge_capacity",
+    "computation_delay",
+    "computation_delay_budget",
     "counts_per_motor_revolution",
     "counts_per_wheel_revolution",
+    "cpu_utilisation",
+    "cpu_utilisation_limit",
     "current_draw",
     "current_limit",
     "delay_margin",
@@ -48,6 +52,7 @@ QUANTITY_NAMES: tuple[str, ...] = (
     "output_power",
     "overall_gear_ratio",
     "peak_stall_current",
+    "periodic_task_count",
     "phase_margin",
     "plant_mass",
     "power_draw",
@@ -70,18 +75,23 @@ QUANTITY_NAMES: tuple[str, ...] = (
     "thermal_resistance",
     "torque_constant",
     "torque_peak",
+    "update_execution_time",
     "update_rate",
 )
 
 
-#: The names a relation, one of the equilibrium check's readings, or a law reads by name. Held
-#: equal to the catalogue's RELATION_NAMES by a test.
+#: The names a relation, one of the equilibrium check's readings, the timing-budget check, or a
+#: law reads by name. Held equal to the catalogue's RELATION_NAMES by a test.
 RELATION_QUANTITY_NAMES: tuple[str, ...] = (
     "absolute_maximum_voltage",
     "ambient_temperature",
     "charge_capacity",
+    "computation_delay",
+    "computation_delay_budget",
     "counts_per_motor_revolution",
     "counts_per_wheel_revolution",
+    "cpu_utilisation",
+    "cpu_utilisation_limit",
     "current_draw",
     "current_limit",
     "discharge_time",
@@ -104,6 +114,7 @@ RELATION_QUANTITY_NAMES: tuple[str, ...] = (
     "output_power",
     "overall_gear_ratio",
     "peak_stall_current",
+    "periodic_task_count",
     "plant_mass",
     "power_draw",
     "power_supply",
@@ -120,6 +131,7 @@ RELATION_QUANTITY_NAMES: tuple[str, ...] = (
     "supported_mass",
     "thermal_resistance",
     "torque_peak",
+    "update_execution_time",
     "update_rate",
 )
 

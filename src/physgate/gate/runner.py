@@ -16,6 +16,10 @@ is stamped as a check of its own at each scope, so its reach is always on the re
 its own pass record with its count where it failed nowhere, its count on its failing
 records where it failed, and its unchecked records where it judged nothing.
 
+The timing-budget check's rules are stamped the same way, each rule that formed an
+instance as a record set of its own at each scope, so a rule that judged nothing is never
+hidden behind one that judged much. Where no rule formed at all, one empty pass says so.
+
 The verdict is not chosen here either. It follows from the records by the rule
 the result shape itself enforces: it fails exactly when a check failed where its
 failure blocks. Under ``observe`` the verdict is the same; the loop decides not to
@@ -32,7 +36,12 @@ from physgate.gate.bounds_table import Bounds, load_bounds
 from physgate.gate.catalogue import catalogue_digest
 from physgate.gate.context import CheckContext
 from physgate.gate.equilibrium import EquilibriumSolver
-from physgate.gate.exceptions import GateModeError, LawRecordError, NothingCheckedError
+from physgate.gate.exceptions import (
+    GateModeError,
+    LawRecordError,
+    NothingCheckedError,
+    TimingRecordError,
+)
 from physgate.gate.graph import ChangeHistory, GraphView
 from physgate.gate.laws import LawTable, load_laws
 from physgate.gate.registry import CADENCE, REGISTRY, OnFailure, RegisteredCheck
@@ -50,6 +59,8 @@ from physgate.orchestrator.protocols import (
     QuantityRef,
     RunningGateMode,
     Scope,
+    TimingDetails,
+    TimingRule,
     UncheckedDetails,
 )
 
@@ -169,7 +180,7 @@ class PhysicsGate:
                     )
                 else:
                     _require_no_law(entry.name, ran)
-                    stamped = _stamp(entry.name, scope, on_failure, running, ran)
+                    stamped = _stamp_rules(entry.name, scope, on_failure, running, ran)
                     failing = _failing(ran) if on_failure == "block" else []
                 records.extend(stamped)
                 failing_quantities.extend(failing)
@@ -265,6 +276,44 @@ def _stamp_laws(
     return records, failing
 
 
+def _rule_of(observation: Observation) -> TimingRule | None:
+    """The timing rule an observation is about, if it names one."""
+    details = observation.details
+    if isinstance(details, TimingDetails | UncheckedDetails | PassDetails):
+        return details.rule
+    return None
+
+
+def _stamp_rules(
+    name: CheckName, scope: Scope, on_failure: OnFailure, mode: RunningGateMode, ran: CheckRun
+) -> list[CheckRecord]:
+    """One check's records; where it counted its rules, each rule's own, in the check's order.
+
+    A check that reports no rule is stamped as a whole. One that does has every observation
+    name a rule it counted, and each rule's pass, with its own count, stands beside its own
+    unchecked records and never covers another rule's.
+
+    Raises:
+        TimingRecordError: an observation names a rule the check did not count, or none.
+    """
+    if not ran.rule_evaluated:
+        if any(_rule_of(o) is not None for o in ran.observations):
+            msg = "a rule was reported without its count"
+            raise TimingRecordError(msg, check=name)
+        return _stamp(name, scope, on_failure, mode, ran)
+    counted = {c.rule for c in ran.rule_evaluated}
+    for observation in ran.observations:
+        if _rule_of(observation) not in counted:
+            msg = "an observation names a rule the check did not count, or none"
+            raise TimingRecordError(msg, check=name, node=observation.node or "")
+    records: list[CheckRecord] = []
+    for count in ran.rule_evaluated:
+        own = tuple(o for o in ran.observations if _rule_of(o) == count.rule)
+        one = CheckRun(tool=ran.tool, evaluated=count.evaluated, observations=own)
+        records.extend(_stamp(name, scope, on_failure, mode, one, rule=count.rule))
+    return records
+
+
 def _stamp(
     name: CheckName,
     scope: Scope,
@@ -272,10 +321,12 @@ def _stamp(
     mode: RunningGateMode,
     ran: CheckRun,
     law_id: str | None = None,
+    rule: TimingRule | None = None,
 ) -> list[CheckRecord]:
     """Every record one check's run produces, each carrying the mode and the scope.
 
     ``law_id`` names the law, for one law of the laws check; its pass record names it too.
+    ``rule`` names the rule, for one rule of the timing check, in the same way.
     """
     blocking = on_failure == "block"
     records = [
@@ -316,16 +367,21 @@ def _stamp(
                 value=None,
                 expected=None,
                 tool=ran.tool,
-                message=(
-                    f"the {law_id} law found nothing wrong ({ran.evaluated} evaluated)"
-                    if law_id is not None
-                    else f"the {name} check found nothing wrong ({ran.evaluated} evaluated)"
-                ),
+                message=_passed(name, ran.evaluated, law_id, rule),
                 gate_mode=mode,
-                details=PassDetails(evaluated=ran.evaluated, law_id=law_id),
+                details=PassDetails(evaluated=ran.evaluated, law_id=law_id, rule=rule),
             ),
         )
     return records
+
+
+def _passed(name: CheckName, evaluated: int, law_id: str | None, rule: str | None) -> str:
+    """A pass record's message: the check's, one law's or one rule's."""
+    if law_id is not None:
+        return f"the {law_id} law found nothing wrong ({evaluated} evaluated)"
+    if rule is not None:
+        return f"the {name} rule {rule} found nothing wrong ({evaluated} evaluated)"
+    return f"the {name} check found nothing wrong ({evaluated} evaluated)"
 
 
 def _fold(

@@ -1,5 +1,5 @@
 /**
- * The physics gate's eight checks in words: one human name and a one-line explanation each. The
+ * The physics gate's nine checks in words: one human name and a one-line explanation each. The
  * table is keyed by the schema's own list of check names, so a check the gate gains and this
  * table lacks is a type error, and a test holds the list to the schema.
  */
@@ -46,6 +46,11 @@ export const CHECK_WORDS: Readonly<Record<CheckName, CheckWords>> = {
     name: "Closed-form laws check",
     explains:
       "Each sourced textbook law over values the design holds, such as electrical power, holds; a law still on probation only warns.",
+  },
+  timing: {
+    name: "Firmware timing budget check",
+    explains:
+      "The timing figures a firmware module declares fit its update period and the budget the plan declares; it compares declared numbers only, and only warns.",
   },
 };
 

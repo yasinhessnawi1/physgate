@@ -16,7 +16,7 @@ else, and every gate run records it as unchecked. Where its name ends in a word 
 one meaning in mechatronics (``SUFFIXES``), the record also says whether its unit and
 sign are that word's: a mismatch is recorded, never refused, because the suffix is a
 reading of the name and not the catalogue's. A name that ends in words saying which value
-of a quantity it is (``QUALIFIERS``: ``stall_current_max``, ``computation_delay_budget``)
+of a quantity it is (``QUALIFIERS``: ``stall_current_max``, ``computation_delay_measured``)
 is read, once those words are taken off, as the catalogued name or the suffix that is left,
 in the same way: its kind, its sign and its kind's definitional envelope, a mismatch recorded
 and never refused, and no relation formed. Coverage is a number, not an assumption.
@@ -342,6 +342,45 @@ DISCHARGE_TIME = (
     "NH15 engineering data sheet, form EBC-7102L: discharge curves against hours of discharge)"
 )
 
+#: The firmware timing names (01.12.2026): the figures a firmware module declares for its periodic
+#: update and the ceilings a plan sets for them, read by the timing-budget check. The scheduling
+#: source is cited as the firmware standards cite it; the paper was not read again for these rows.
+LIU_LAYLAND = (
+    "C. L. Liu and J. W. Layland, 'Scheduling Algorithms for Multiprogramming in a Hard-Real-Time "
+    "Environment', Journal of the ACM, vol. 20, no. 1, pp. 46-61, January 1973, as the firmware "
+    "standards cite it (not read again, 01.12.2026)"
+)
+UPDATE_EXECUTION_TIME = (
+    "the longest time one update of a periodic control or firmware loop is declared to take on "
+    "its target, from the update's start to its end; a figure measured over the paths a test ran "
+    "is the longest of those paths, not a worst-case execution time, and the node's source says "
+    f"which it is (the execution time C of a periodic task: {LIU_LAYLAND})"
+)
+CPU_UTILISATION = (
+    "the fraction of the processor's time a firmware's periodic tasks and interrupt handlers are "
+    "declared to use: the sum, over every one of them, of its execution time over its period, a "
+    f"quantity of dimension one in which 1 is the whole processor (the utilisation factor: "
+    f"{LIU_LAYLAND})"
+)
+CPU_UTILISATION_LIMIT = (
+    "the ceiling a plan sets for cpu_utilisation, held on the node that declares the utilisation "
+    "or on a node its constrains edges name; a ceiling, never a measured or computed figure"
+)
+COMPUTATION_DELAY = (
+    "the time from the instant the sample an update acts on is taken to the instant the command "
+    "computed from it is applied, as the firmware module declares it; a latency, which cannot "
+    "precede its cause"
+)
+COMPUTATION_DELAY_BUDGET = (
+    "the ceiling a plan sets for computation_delay, held on the node that declares the delay or "
+    "on a node its constrains edges name; a ceiling, never a measured figure"
+)
+PERIODIC_TASK_COUNT = (
+    "the number of independent periodic tasks, each interrupt source counted as one, whose "
+    "execution times over their periods cpu_utilisation on the same node sums: a whole number of "
+    f"at least 1 (the n of the rate-monotonic bound: {LIU_LAYLAND})"
+)
+
 QUANTITIES: Mapping[str, Entry] = _entries(
     #: The current at a DC motor's terminals with its shaft held, at the largest average voltage
     #: the drive can apply across it: the command limit's duty times the supply's highest
@@ -417,14 +456,20 @@ QUANTITIES: Mapping[str, Entry] = _entries(
     Entry(
         name="counts_per_wheel_revolution", kind="dimensionless", source=COUNTS_PER_WHEEL_REVOLUTION
     ),
+    Entry(name="periodic_task_count", kind="dimensionless", source=PERIODIC_TASK_COUNT),
     # The control quantities the series layer's published extractors read off a record
     # (``physgate.series.extract``), each in the unit the extractor publishes.
     Entry(name="phase_margin", kind="angle", source=EXTRACTORS),
     Entry(name="gain_crossover_frequency", kind="angular_velocity", source=EXTRACTORS),
     Entry(name="delay_margin", kind="time", source=EXTRACTORS),
     Entry(name="discharge_time", kind="duration", source=DISCHARGE_TIME),
+    Entry(name="update_execution_time", kind="duration", source=UPDATE_EXECUTION_TIME),
+    Entry(name="computation_delay", kind="duration", source=COMPUTATION_DELAY),
+    Entry(name="computation_delay_budget", kind="duration", source=COMPUTATION_DELAY_BUDGET),
     Entry(name="sensitivity_peak", kind="modulus", source=SENSITIVITY_PEAK),
     Entry(name="gain_margin", kind="modulus", source=GAIN_MARGIN),
+    Entry(name="cpu_utilisation", kind="modulus", source=CPU_UTILISATION),
+    Entry(name="cpu_utilisation_limit", kind="modulus", source=CPU_UTILISATION_LIMIT),
     Entry(
         name="step_peak",
         kind="length",
@@ -615,11 +660,14 @@ class Relation(_Frozen):
     ``judged_by`` is the check that decides whether it holds; the unit check makes
     sure its two sides can be compared. Every relation has a judge: a relation whose
     units alone were checked would be a comparison the gate states and never makes.
+    The timing relations (``judged_by`` 9) are formed and measured by the timing-budget
+    check alone: the unit check holds each of their names to its kind and never reads
+    the relations themselves, so they add nothing a unit failure can block on.
     """
 
     name: _Text
     statement: _Text
-    judged_by: Literal[3, 4, 5, 6]
+    judged_by: Literal[3, 4, 5, 6, 9]
     source: _Text
 
 
@@ -720,6 +768,73 @@ RELATIONS: Mapping[str, Relation] = MappingProxyType(
                     "the junction-to-ambient thermal resistance, (TJ - TA) / P, as in Texas "
                     "Instruments application note SPRA953 (wording from a secondary source, "
                     "26.09.2026)"
+                ),
+            ),
+            Relation(
+                name="update_fits_period",
+                statement=(
+                    "a firmware node's update execution time times its update rate, on the same "
+                    "node, is at most 1: one update ends before the next is due"
+                ),
+                judged_by=9,
+                source=(
+                    "a periodic task whose execution time exceeds its period has not finished "
+                    "one release when the next arrives, so its own utilisation C/T is at most 1 "
+                    f"({LIU_LAYLAND})"
+                ),
+            ),
+            Relation(
+                name="utilisation_covers_update",
+                statement=(
+                    "the processor utilisation a firmware node declares is at least its update "
+                    "execution time times its update rate, on the same node"
+                ),
+                judged_by=9,
+                source=(
+                    "the utilisation is the sum of every task's execution time over its period, "
+                    f"each term at least 0, so it is at least any one task's share ({LIU_LAYLAND})"
+                ),
+            ),
+            Relation(
+                name="utilisation_within_limit",
+                statement=(
+                    "the processor utilisation a firmware node declares is at most the "
+                    "utilisation limit on its own node, and at most that of each node its "
+                    "constrains edges name, an interface node included"
+                ),
+                judged_by=9,
+                source=(
+                    "the limit is the ceiling the plan declares for the figure; a declared "
+                    "figure above its declared ceiling contradicts the plan"
+                ),
+            ),
+            Relation(
+                name="delay_within_budget",
+                statement=(
+                    "the computation delay a firmware node declares is at most the computation "
+                    "delay budget on its own node, and at most that of each node its constrains "
+                    "edges name, an interface node included"
+                ),
+                judged_by=9,
+                source=(
+                    "the budget is the ceiling the plan declares for the delay; a declared "
+                    "delay above its declared ceiling contradicts the plan"
+                ),
+            ),
+            Relation(
+                name="rate_monotonic_bound",
+                statement=(
+                    "where a firmware node declares its periodic task count n beside its "
+                    "processor utilisation U, U is at most 1, and the task set is shown "
+                    "schedulable only where (1 + U/n)**n is at most 2; between that bound and 1 "
+                    "it is recorded as unchecked"
+                ),
+                judged_by=9,
+                source=(
+                    "the rate-monotonic bound U <= n(2**(1/n) - 1) is sufficient, not necessary, "
+                    "and for U >= 0 it is the same inequality as (1 + U/n)**n <= 2, which is "
+                    "evaluated exactly; above 1 no schedule on one processor meets every "
+                    f"deadline ({LIU_LAYLAND})"
                 ),
             ),
         )
@@ -933,8 +1048,9 @@ def unknown_names(names: Iterable[str]) -> tuple[str, ...]:
     return tuple(sorted({n for n in names if n not in QUANTITIES}))
 
 
-#: The quantity names a relation, one of check 3's readings, or a law reads by name: the names a
-#: writer steps out of by renaming. Every one is catalogued. The relations' names are read
+#: The quantity names a relation, one of check 3's readings, the timing-budget check, or a law
+#: reads by name: the names a writer steps out of by renaming. Every one is catalogued. The
+#: relations' names, the timing relations' included, are read
 #: off :mod:`physgate.gate.relations`; the statics names off :mod:`physgate.gate.check_equilibrium`
 #: and its load readings; a law's off its row, those of every law in the table and of every law
 #: card staged for a person to promote, so a law's names are guarded before it is promoted; and the
@@ -946,8 +1062,12 @@ RELATION_NAMES: tuple[str, ...] = (
     "absolute_maximum_voltage",
     "ambient_temperature",
     "charge_capacity",
+    "computation_delay",
+    "computation_delay_budget",
     "counts_per_motor_revolution",
     "counts_per_wheel_revolution",
+    "cpu_utilisation",
+    "cpu_utilisation_limit",
     "current_draw",
     "current_limit",
     "discharge_time",
@@ -970,6 +1090,7 @@ RELATION_NAMES: tuple[str, ...] = (
     "output_power",
     "overall_gear_ratio",
     "peak_stall_current",
+    "periodic_task_count",
     "plant_mass",
     "power_draw",
     "power_supply",
@@ -986,6 +1107,7 @@ RELATION_NAMES: tuple[str, ...] = (
     "supported_mass",
     "thermal_resistance",
     "torque_peak",
+    "update_execution_time",
     "update_rate",
 )
 
