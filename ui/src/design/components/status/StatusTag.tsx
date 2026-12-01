@@ -23,6 +23,10 @@ export const STATUS_KINDS = {
   "seal-elsewhere": ["minus", "Not in this run"],
   "seal-too-large": ["minus", "Too large to check"],
   "coming-soon": ["clock", "Coming soon"],
+  // How one call of a set of concept alternatives ended, as its record says: none is a verdict.
+  "concept-proposed": ["circle-dot", "Proposed"],
+  "concept-failed": ["ban", "Call failed"],
+  "concept-withheld": ["lock", "Withheld"],
   // A library file's state, chosen by its bytes against the promotion log: none is a verdict.
   "promotion-matches": ["circle-dot", STATE_WORDS.matches],
   "promotion-differs": ["git-compare", STATE_WORDS.differs],

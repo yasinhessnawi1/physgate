@@ -163,13 +163,16 @@ class Allowlist:
     """The roots the server may read beneath, and the paths it never reads.
 
     ``library`` is the curated library's slot, or ``None``; ``withheld`` holds the folders
-    inside it no request may read.
+    inside it no request may read. ``concepts`` is the slot of the one folder of concept
+    alternatives, or ``None``: readable like the library's, and like it never a run root, so
+    nothing scans it for runs, no request addresses it by position and no write walks into it.
     """
 
     roots: tuple[Root, ...]
     refused: tuple[str, ...]
     library: Root | None = None
     withheld: tuple[str, ...] = ()
+    concepts: Root | None = None
 
     @classmethod
     def build(
@@ -328,8 +331,9 @@ class Allowlist:
         return Path(real)
 
     def _slots(self) -> tuple[Root, ...]:
-        """Every folder a request may read beneath: the run roots, then the library if any."""
-        return self.roots if self.library is None else (*self.roots, self.library)
+        """Every folder a request may read beneath: the run roots, then the other slots."""
+        others = (self.library, self.concepts)
+        return (*self.roots, *(slot for slot in others if slot is not None))
 
     def open_directory(self, path: Path | str) -> int:
         """A descriptor of the directory at ``path``, reached so that no swap can redirect it.

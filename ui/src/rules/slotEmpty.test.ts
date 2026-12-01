@@ -18,8 +18,12 @@ describe("with the thesis slot empty", () => {
       "library",
       "glossary",
       "series",
+      "alternatives",
       "settings",
     ]);
-    expect(VIEWS.filter((v) => v.group === "analyse").map((v) => v.slug)).toEqual(["series"]);
+    expect(VIEWS.filter((v) => v.group === "analyse").map((v) => v.slug)).toEqual([
+      "series",
+      "alternatives",
+    ]);
   });
 });

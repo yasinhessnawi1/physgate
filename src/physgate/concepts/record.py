@@ -25,7 +25,6 @@ from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from physgate.orchestrator.decompose import FailureCause
 from physgate.orchestrator.plan import (
     Contribution,
     IntegratedPartsPlan,
@@ -49,6 +48,31 @@ MOST_ALTERNATIVES = 9
 #: What a set's seed is, said in the record beside it: the calls' session ids are made from it,
 #: and nothing else is. The same seed makes no call answer the same way twice.
 SEED_MEANING: Final = "names sessions; not a reproducibility seed"
+
+#: Why a decomposition call gave no plan, in the call's own names for it: the call's list,
+#: restated here so that reading a record loads none of the code that makes a call, and held
+#: equal to the call's list by a test.
+FailureCause = Literal[
+    "no_structured_output",
+    "invalid_plan",
+    "model_mismatch",
+    "api_error",
+    "credential_refused",
+    "sandbox_unavailable",
+    "schema_refused",
+    "managed_settings_changed",
+    "wall_clock",
+    "turn_limit",
+    "no_result",
+    "unexpected_exit",
+    "writes_lost",
+    "refused",
+    "malformed_output",
+    "context_exceeded",
+    "usage_limit",
+    "budget_exhausted",
+    "harness_stopped",
+]
 
 Text = Annotated[str, StringConstraints(min_length=1)]
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]

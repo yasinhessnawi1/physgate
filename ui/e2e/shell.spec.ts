@@ -23,6 +23,7 @@ const VIEWS = [
   "Run records",
   "Simulation",
   "Evidence",
+  "Concepts",
   "Library",
   "Glossary",
   "Settings",

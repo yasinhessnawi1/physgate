@@ -15,11 +15,15 @@ export interface Started {
 
 const servers: ChildProcessWithoutNullStreams[] = [];
 
-/** The real `physgate ui` over `root`, with `library`, on a free port. */
-export async function serve(root: string, library: string): Promise<Started> {
+/** The real `physgate ui` over `root`, with `library`, on a free port; `more` is added as given. */
+export async function serve(
+  root: string,
+  library: string,
+  more: readonly string[] = [],
+): Promise<Started> {
   const child = spawn(
     "uv",
-    ["run", "physgate", "ui", "--root", root, "--library", library, "--port", "0"],
+    ["run", "physgate", "ui", "--root", root, "--library", library, "--port", "0", ...more],
     { cwd: CHECKOUT, detached: true },
   );
   servers.push(child);

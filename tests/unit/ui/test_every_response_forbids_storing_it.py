@@ -13,6 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from ui_concepts_rig import INTEGRATED_SET, build_sets
 from ui_design_files_rig import plant_swept
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
 from ui_rig import (
@@ -43,7 +44,7 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     plant_swept(root / RUN)
     ui = fake_ui(base / "checkout")
     library = build_library(base / "checkout").root
-    return {"root": root, "ui": ui, "library": library}
+    return {"root": root, "ui": ui, "library": library, "concepts": build_sets(base)}
 
 
 def _targets(world: dict[str, Path]) -> list[str]:
@@ -52,6 +53,7 @@ def _targets(world: dict[str, Path]) -> list[str]:
     valid = {
         "index": "0",
         "name": RUN,
+        "concept_set": INTEGRATED_SET,
         "asset": "app.js",
         "session": sealed_session(run),
         "date": "2026-09-27",
@@ -80,7 +82,9 @@ def _targets(world: dict[str, Path]) -> list[str]:
 
 
 def _contexts(world: dict[str, Path]) -> list[Context]:
-    plain = context_over(world["root"], ui_root=world["ui"], library=world["library"])
+    plain = context_over(
+        world["root"], ui_root=world["ui"], library=world["library"], concepts=world["concepts"]
+    )
     return [plain, replace(plain, operator="Ada Lovelace")]
 
 
