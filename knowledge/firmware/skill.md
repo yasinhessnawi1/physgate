@@ -1,8 +1,7 @@
 # Firmware — skill
 
-> Procedures and antipatterns,
-> reusable across firmware tasks; every numbered standard it cites lives in
-> `knowledge/firmware/standards.md`, drafted alongside this file and under the same review.
+> Procedures and antipatterns, reusable across firmware tasks; every numbered standard it cites is
+> in `knowledge/firmware/standards.md`, drafted alongside this file and under the same review.
 
 ## HAL conventions
 
@@ -11,33 +10,43 @@ Separate three layers, and do not let a caller reach past the one it needs:
 1. **The vendor/driver layer**: the vendor's own peripheral driver or register access, wrapped
    rather than called from application code.
 2. **The hardware abstraction layer (HAL)**: a stable, hardware-independent API (e.g.
-   `gpio_write(pin, level)`, `timer_start(id, period_us)`) that the application calls, with the
-   vendor layer behind it, so that swapping a microcontroller or a board revision changes the HAL's
-   implementation, not the application [J. Beningo, "Creating a Hardware Abstraction Layer (HAL) in
+   `gpio_write(pin, level)`, `timer_start(id, period_us)`) that the application calls, the vendor
+   layer behind it, so a new microcontroller or board revision changes the HAL's implementation,
+   not the application [J. Beningo, "Creating a Hardware Abstraction Layer (HAL) in
    C," Embedded Related].
 3. **The application/driver-pattern layer**: a `struct` of function pointers (a small vtable) for a
    peripheral driver keeps drivers swappable and lets a host-side test substitute a fake driver.
    This is a **named, intended exception** to the pointer restriction in standards §6: state it as
    one where it is used.
 
-State which layer a change belongs to in the module's spec, and add no vendor-specific call inside
-application logic "just this once".
+State which layer a change belongs to in the module's record, and add no vendor-specific call
+inside application logic "just this once".
 
 ## Procedure: establishing a timing budget
 
 1. Enumerate every periodic task and interrupt source with its period `Tᵢ` and its worst-case
-   execution time `Cᵢ`, measured or estimated (not an average).
+   execution time `Cᵢ`, measured or estimated (not an average). On the simulator, a probe's
+   `duration_cycles` `max` (interrupts in it included) or a vector's `exclusive_cycles`
+   `max`, over `frequency_hz`: the largest on the paths run, not a worst case, so a bound met
+   with it is shown for those paths only.
 2. Compute `Σ (Cᵢ/Tᵢ)` and compare it against the rate-monotonic sufficient bound `n(2^(1/n) − 1)`
-   (standards §10), which holds only for independent periodic tasks with priority ordered by
-   period, interrupts included, since they run above every task [the interrupt and resource-sharing
-   conditions: "Rate-monotonic scheduling," Wikipedia]. At or below the bound: provably schedulable.
-   Above it, or where those conditions do not hold (shared resources, an interrupt out of period
-   order, an aperiodic source without a sourced minimum inter-arrival time): use an exact test
-   (response-time analysis) rather than assuming failure; the bound is sufficient, not necessary.
-3. Separately, check the same total against the practitioner CPU-headroom guidance (standards §10)
-  , and state which one is reported (they are different claims).
-4. Record the tasks, their `Cᵢ`/`Tᵢ`, the total and the test in the module's spec: a "timing budget
-   met" claim with no enumerated tasks is not checkable.
+   (standards §10), which holds only for independent periodic tasks, deadline equal to period,
+   priority ordered by period, interrupts included, since they run above every task [the interrupt
+   and resource-sharing conditions: "Rate-monotonic scheduling," Wikipedia]. At or below the bound:
+   provably schedulable. Above it, or where those conditions do not hold (shared resources, an
+   interrupt out of period order, an aperiodic source without a sourced minimum inter-arrival time):
+   use an exact test (response-time analysis) rather than assuming failure.
+3. Separately, check the same total against the practitioner CPU-headroom guidance (standards §10),
+   and state which one is reported (they are different claims).
+4. Record the tasks, their `Cᵢ`/`Tᵢ`, the total and the test in the module's record: a "timing
+   budget met" claim with no enumerated tasks is not checkable.
+5. Declare them by standards §10's names: `periodic_task_count` counts step 1's entries,
+   interrupts included. The simulator's delay is `input_to_output` `upper_bound_cycles` `max`
+   over `frequency_hz`, a labelled bound only for a command computed from samples read since that
+   register's last write. It leaves out the sensor filter's delay (standards §13), as
+   `computation_delay` does: state that apart. A simulator figure's `source` names `avrsim`, its
+   version, the field (with its probe or vector) and both sha256; any other, its origin or
+   arithmetic, naming simulator maxima in it. A comparison check 9 leaves unchecked is not met.
 
 ## Antipatterns
 
@@ -61,8 +70,7 @@ application logic "just this once".
    toolchain and the Pololu `Balboa32U4` 1.1.2 library are in the run's recorded tool
    environment and are found without `lib_deps`. Nothing else is, and nothing is downloaded: the
    Pololu IMU drivers (`LSM6`, `LIS3MDL`) are not there, so the library's balancing example does
-   not build as it stands. Name a platform, board or library that is missing in the module's
-   spec.
+   not build as it stands. Name a missing platform, board or library in the module's record.
 2. Warnings (standards §7): `build_src_flags = -Wall -Wextra -Wpedantic -Wconversion`, with all
    of the module's code under `src/`, the only code these flags reach [PlatformIO 6.2
    documentation, "build_src_flags"]; `build_flags` would reach the framework and the library
@@ -135,7 +143,7 @@ and use the procedure after this one (standards §12).
    behaviour; battery sag and the 5 V rail; USB with a host; the magnetometer's data; brown-out;
    an external reset; encoder bounce; stack on paths not run. State each as not shown.
 5. A figure from a run is labelled as simulated on the target's instruction set with a model of the
-   board, not measured on a board; the record carries the rig's versions and both digests. A figure the
+   board, not measured on a board; the record carries the rig's versions and both digests. What the
    simulator can show is shown on it, not by analysis (standards §12).
 
 ## Procedure: checking the control law's arithmetic and the trips without a simulator or a host compiler
@@ -196,8 +204,8 @@ installed; a session may only build tests).
 
 - **A wait on a hardware flag with no bound of its own, a failed bus transfer with no recovery, or
   a module averaging under two assertions per function.** Each wait loop (a status bit, a
-  transfer's completion) counts to a bound and then takes a failure path (standards §1, §13). For a
-  bus transfer the path clears the bus: with SDA held low, nine clock pulses on SCL, then SDA is
+  transfer's completion) counts to a bound, then takes a failure path (standards §1, §13), which
+  for a bus transfer clears the bus: with SDA held low, nine clock pulses on SCL, then SDA is
   checked or a STOP sent; with SCL held low, the device's reset or a power cycle (UM10204 §3.1.16).
   The code averages at least two assertions per function, none a checker proves constant
   (standards §3).

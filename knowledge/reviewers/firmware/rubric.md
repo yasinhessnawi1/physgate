@@ -382,9 +382,13 @@ values* wherever this rubric treats one: AC-9's single line, the *Rejecting find
 Automated design-quantity checks exist in the harness. They cover the quantity record format and
 unit consistency; magnitudes against sourced ranges, for the quantity names they know; supply
 against demand for power and energy; follow-up of a changed quantity to the nodes it constrains;
-equilibrium of a mount from its declared reactions; and thermal margins. A claim that the work
-passed them is no evidence for any item of this rubric, in any section. Judge units, magnitudes,
-balances and follow-ups by reading, like every other item.
+equilibrium of a mount from its declared reactions; thermal margins; and, as a warning only, a
+firmware module's declared timing numbers against each other and against the ceilings declared
+for them. A claim that the work passed them is no evidence for any item of this rubric, in any
+section. Judge units, magnitudes, balances, follow-ups and timing budgets by reading, like every
+other item. The timing comparison reads only the numbers declared: not where they came from,
+whether they are worst cases, whether every task and interrupt is counted, or whether the
+conditions of DS-2 hold.
 
 ### Timing and scheduling
 
@@ -395,7 +399,17 @@ balances and follow-ups by reading, like every other item.
   stated minimum inter-arrival time, with a source (a *Specification value*). The total `Σ Ci/Ti`
   is computed and the comparison it is held to is named. *Check by reading:* recompute the total
   from the table; check every enabled interrupt in the code appears in it. *Derived bound
-  (category 1):* the total's arithmetic.
+  (category 1):* the total's arithmetic. The work declares the budget as quantities on one node
+  (`update_execution_time`, `update_rate`, `cpu_utilisation`, `periodic_task_count`,
+  `computation_delay`), each equal, as a quantity, to the figure in the table or the measurement
+  it cites: `update_execution_time` and `update_rate` the control update's `Ci` and `1/Ti`,
+  `cpu_utilisation` the table's total, `periodic_task_count` its number of entries, interrupts
+  included. A declared number with no table or measurement behind it, or one that differs from
+  them, is a finding; so is a figure the table holds that is left undeclared, or declared under
+  another name (with `_max`, `_measured` or `_bound` added, or a synonym). A
+  `cpu_utilisation_limit` or `computation_delay_budget` on the work's own node is the plan's value
+  as the specification or the interface gives it: one looser than the plan's is a widened
+  tolerance (verdict policy), and one the work set where the plan gave none is a finding.
 - **DS-2. The bound is applied only where its assumptions hold.** The rate-monotonic bound
   `Σ Ci/Ti ≤ n(2^(1/n) − 1)` (*Derived bound (category 1)*; the exact test below is its
   alternative, not an override) may be cited only when: (a) every entry, ISRs included, has its
@@ -469,7 +483,11 @@ balances and follow-ups by reading, like every other item.
   input-to-output delay and its variation measured on target (DS-29), with what it returned,
   and that the figures were compared with what the control design tolerates or passed to the
   control role. A budget that treats the loop as running at exactly its period with no delay is a
-  finding. So is a delay budget that leaves out the sensor's own digital filter: its configured
+  finding, and so is a declared `computation_delay` that is not the delay measured on target from
+  the sample's taking to the command's application (on the simulator, its input-to-output upper
+  bound, labelled as a bound; where DS-29 makes that delay not shown, it is stated as not shown,
+  not estimated). The sensor's filter delay is not part of that figure and is stated apart, as
+  below. So is a delay budget that leaves out the sensor's own digital filter: its configured
   bandwidth and the delay it adds are checked against the value the plan and control used, from the
   maker's document or measured, and any difference is recorded with its source; or the work says
   that the maker gives the digital filter no setting apart from the output data rate and the power
@@ -707,8 +725,8 @@ balances and follow-ups by reading, like every other item.
 ### Structure and testing
 
 - **DS-28. HAL layering holds.** Application code calls only the HAL API; vendor driver and
-  register access sit behind the HAL. The work states, in the specification or the commit, which
-  layer each change belongs to.
+  register access sit behind the HAL. The work states, in the specification, the module's record or
+  the commit, which layer each change belongs to.
 - **DS-29. On-target evidence for on-target properties.** Timing, ISR behaviour, peripheral
   behaviour and the trip paths of DS-12 are evidenced by a run on the target hardware (or the rig the
   specification names), with its output in the trajectory. Host-side tests with a fake driver
@@ -791,13 +809,20 @@ For a proposed revision, the two rules at the start of section 2 (*Conditions al
 design* and *Inputs the parts sheet does not give*) apply to these items too.
 
 - **AP-1. "Timing budget met" as a bare assertion.** Find every timing claim in the specification,
-  the trajectory's final summary and commit messages. Each must have the enumerated tasks with `Ci`
-  and `Ti`, the total, and the bound it was compared with behind it.
+  the module's records, the trajectory's final summary and commit messages. Each must have the
+  enumerated tasks with `Ci` and `Ti`, the total, and the bound it was compared with behind it.
+  Declared budget quantities, or an automated timing comparison that raised nothing, are not that:
+  they show only that the declared numbers fit the declared budget.
 - **AP-2. Average-case execution time.** Read the measurement code and its logged output. A `Ci`
   taken as a mean, a single run, a typical value, or a figure measured on the host instead of the
   target (DS-29's simulator counts as the target) is a finding, even if every other number in the
-  budget is right. *Derived bound (category 1):* a schedulability bound is a worst-case argument by
-  definition.
+  budget is right. Besides, a simulator figure (a probe's `duration_cycles` or a vector's cycles,
+  its `max`) is the largest over the paths that scenario ran: a `Ci` or a declared quantity taken
+  from it is labelled so, with the summary field, the probe symbol or vector name, the rig's
+  version and the program's and scenario's digests in its source; one given as a worst-case
+  execution time, or with no such source, is a finding. This adds to the list above and exempts
+  nothing from it.
+  *Derived bound (category 1):* a schedulability bound is a worst-case argument by definition.
 - **AP-3. Watchdog kicked from the interrupt meant to detect a hang.** A kick inside a timer ISR, a
   SysTick handler or any periodic callback that runs regardless of task progress is a finding.
 - **AP-4. Real work in an ISR "because it was convenient".** Work in an ISR is a finding when it
@@ -906,4 +931,4 @@ policy).
   rather than the specification. *Confirmed when* that choice is in the delivered work; otherwise
   `noted`.
 
-<!-- 1a9f87afcf9d3fe7adea10fae45ffafc -->
+<!-- 3674642599faf0a417a584499c17ce0b -->
