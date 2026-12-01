@@ -36,6 +36,7 @@ from baseline_fixtures import (
     run_set,
     setup_for,
     stand_in_store,
+    steps,
 )
 
 from physgate.cli import main
@@ -115,7 +116,7 @@ def test_a_stop_signal_ends_the_session_says_so_and_the_next_start_runs_it_again
         "session_started": True,
         "sessions_alive": 0,
     }
-    lines = [json.loads(x) for x in (out / LEDGER).read_text().splitlines()]
+    lines = steps(json.loads(x) for x in (out / LEDGER).read_text().splitlines())
     assert [x["kind"] for x in lines] == ["round", "started", "signalled"]
     assert lines[-1] == {
         "kind": "signalled",
@@ -146,7 +147,7 @@ def test_a_stop_signal_ends_the_session_says_so_and_the_next_start_runs_it_again
     )
     assert (record.counts["visible"].passed, record.counts["visible"].unscored) == (1, 0)
     assert len(again.calls) == 1
-    kinds = [json.loads(x)["kind"] for x in (out / LEDGER).read_text().splitlines()]
+    kinds = [x["kind"] for x in steps(map(json.loads, (out / LEDGER).read_text().splitlines()))]
     assert kinds == ["round", "started", "signalled", "killed", "started", "moving", "recorded"]
     assert list(work_root(store.store, "control").iterdir()) == []
     assert list(role_root(store.store, "control").glob("*.working")) == []

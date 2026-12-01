@@ -144,7 +144,9 @@ def test_under_a_pair_that_differs_whose_trial_was_not_moved_the_removal_frees_t
     monkeypatch.undo()
     again = _run(rig, runs, arm, resume=True)
     assert (_why(again), again.context.get("because")) == ("entry_stopped", "pair")
-    assert len(_left(rig)) == 1 and len(_records_of_work(rig)) == 1, "the refusal moved the trial"
+    # The move that failed is made again by the start that comes to the entry: the trial lies
+    # where the round keeps it, and its record of work is gone with nothing removed by hand.
+    assert _left(rig) == [] and _records_of_work(rig) == [], "the resume left the trial unmoved"
     _removed_by_hand(rig)
     assert _why(_other(rig, runs)) != "work_left"
     assert len(arm.calls) == 1

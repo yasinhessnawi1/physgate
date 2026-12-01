@@ -47,7 +47,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -221,6 +221,11 @@ class RawSetup:
     #: whether it is clean. Recorded among the pins and held to the harness run's own record.
     #: ``None`` where none was measured, which no harness run's checkout equals.
     harness: HarnessState | None = None
+    #: Called once the session's process is spawned and still held, before anything of the
+    #: session runs and before its process facts are written: the caller's own record that a
+    #: session is about to leave its hold. Where it raises, the held process is stopped, having
+    #: run nothing, and the error is raised on. Not a pin, and never compared.
+    before_release: Callable[[], None] | None = field(default=None, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         """Refuse servers without the environment they start from, as a run's record does."""
@@ -1192,6 +1197,9 @@ def _session(
     stdout, stderr = sdir / "stdout.jsonl", sdir / "stderr.txt"
 
     def while_held(pid: int, started: str) -> None:
+        # The caller's record first: no process facts, and no session, without it.
+        if setup.before_release is not None:
+            setup.before_release()
         record = {"pid": pid, "started": started, "session_id": session_id, "kind": "raw"}
         write_record(sdir.parent, sdir.name, record, "process.json")
 

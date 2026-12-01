@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from round_rig import PRICES, SCORED, Rig, StandInArm, make_rig, setup_for
+from round_rig import PRICES, SCORED, Rig, StandInArm, leaves_its_hold, make_rig, setup_for
 from test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once import _installed
 
 from physgate.evaluation.baseline.runner import BaselineError, RunSet, run_baseline
@@ -209,6 +209,7 @@ class KilledInTheDeepSession(StandInArm):
         if self.calls:
             return super().__call__(task, setup, work, cap=cap, harness=harness)
         self.calls.append((task.id, cap, work))
+        leaves_its_hold(setup)
         _client_tree(work)
         # A process that has ended: no such pid runs, and no process runs in its group.
         facts = {"pid": 2**22 + 7, "started": "Thu Jan  1 00:00:00 1970", "session_id": "s-1"}

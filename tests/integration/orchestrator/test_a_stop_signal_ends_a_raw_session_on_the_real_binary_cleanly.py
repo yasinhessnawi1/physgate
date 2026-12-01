@@ -155,7 +155,9 @@ def test_a_stop_signal_ends_a_real_raw_session_and_the_next_start_goes_on() -> N
                 done.set()
                 sender.join()
             lines = [json.loads(x) for x in (out / LEDGER).read_text().splitlines()]
-            assert [x["kind"] for x in lines] == ["round", "started", "signalled"]
+            # The real arm tells the round once its session is spawned and still held: the
+            # ledger says the session left its hold before it says the signal ended it.
+            assert [x["kind"] for x in lines] == ["round", "started", "released", "signalled"]
             assert lines[-1]["signal"] == "SIGTERM" and lines[-1]["cleared"] is True
             (place,) = works.iterdir()
             session = place / "place" / "session"
@@ -166,7 +168,22 @@ def test_a_stop_signal_ends_a_real_raw_session_and_the_next_start_goes_on() -> N
             record = start(resume=True, arm=StandInArm())
         assert record.counts["visible"].trials == 1
         kinds = [json.loads(x)["kind"] for x in (out / LEDGER).read_text().splitlines()]
-        assert kinds == ["round", "started", "signalled", "killed", "started", "moving", "recorded"]
+        # The next start reads the signalled session's stream whole and says so, names it
+        # killed, moves it and keeps the check after its move; then the entry runs again.
+        assert kinds == [
+            "round",
+            "started",
+            "released",
+            "signalled",
+            "left_read",
+            "killed",
+            "left_surveyed",
+            "started",
+            "released",
+            "moving",
+            "left_surveyed",
+            "recorded",
+        ]
         assert list(works.iterdir()) == []
     finally:
         shutil.rmtree(root, ignore_errors=True)

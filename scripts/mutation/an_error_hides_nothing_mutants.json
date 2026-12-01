@@ -73,7 +73,7 @@
   "name": "an_unread_record_under_an_error_leaves_the_error",
   "file": "src/physgate/evaluation/baseline/runner.py",
   "old": "            raise unread from None\n",
-  "new": "            return None\n",
+  "new": "            return None, READ_RECORD\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],
@@ -352,8 +352,8 @@
  {
   "name": "the_once_more_is_given_while_the_survey_is_owed",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if not _checked_clean(earlier, index, session):\n        msg = (\n            \"no withheld-file survey taken",
-  "new": "    if False:\n        msg = (\n            \"no withheld-file survey taken",
+  "old": "    if not _checked_clean(earlier, index, session):\n        raise BaselineError(\n            _not_surveyed_words",
+  "new": "    if False:\n        raise BaselineError(\n            _not_surveyed_words",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],
@@ -387,8 +387,8 @@
  {
   "name": "the_once_more_is_given_over_a_finding_not_yet_named",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if _kept_survey(earlier, index, session):\n        # Found, and the earlier round has yet to come to the entry and name it.",
-  "new": "    if False:\n        # Found, and the earlier round has yet to come to the entry and name it.",
+  "old": "    if _kept_survey(earlier, index, session):\n        # Found, and the round has yet to come to the entry and name it.",
+  "new": "    if False:\n        # Found, and the round has yet to come to the entry and name it.",
   "tests": [
    "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py"
   ],

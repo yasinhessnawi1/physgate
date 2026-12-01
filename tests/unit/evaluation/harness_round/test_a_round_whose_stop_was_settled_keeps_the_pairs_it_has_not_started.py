@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from round_rig import PRICES, SCORED, Rig, StandInArm, make_rig, setup_for
+from round_rig import PRICES, SCORED, Rig, StandInArm, make_rig, setup_for, steps
 from test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place import (
     Killed,
     _client_tree,
@@ -106,7 +106,7 @@ def _id(out: Path) -> str:
 
 def _kinds(out: Path) -> list[str]:
     """The round's ledger lines of its entries, each as ``<entry>:<kind>``, a stop with its name."""
-    lines = [json.loads(x) for x in (out / "ledger.jsonl").read_text().splitlines()]
+    lines = steps(json.loads(x) for x in (out / "ledger.jsonl").read_text().splitlines())
     return [
         f"{x['index']}:{x['kind']}" + (f":{x['because']}" if x["kind"] == "stopped" else "")
         for x in lines

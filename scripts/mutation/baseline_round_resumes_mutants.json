@@ -65,7 +65,7 @@
   {
     "name": "a_killed_session_keeps_its_credential",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "    if left[\"session\"]:\n        try:\n            # Its stream scanned before its scrub: what showed is marked, and read below.\n            clean_left_session(work, setup.credential.secret, tuple(trial.config.held_out_canaries))\n",
+    "old": "    if left[\"session\"]:\n        try:\n            # Its stream scanned before its scrub: what showed is marked, and read below.\n            clean_left_session(work, setup.credential.secret, canaries)\n",
     "new": "    if left[\"session\"]:\n        try:\n            pass\n",
     "tests": [
       "tests/unit/evaluation/baseline/test_a_killed_baseline_round_goes_on_from_its_own_files_and_spends_nothing.py"
@@ -97,8 +97,8 @@
   {
     "name": "a_killed_session_s_stream_is_not_scanned",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "            seen = held_out_seen(stream, tuple(trial.config.held_out_canaries))\n",
-    "new": "            seen = False\n",
+    "old": "            seen = held_out_seen(stream, canaries)\n        if not seen and ran and not was_read:",
+    "new": "            seen = False\n        if False:",
     "tests": [
       "tests/unit/evaluation/baseline/test_a_killed_baseline_round_goes_on_from_its_own_files_and_spends_nothing.py"
     ],

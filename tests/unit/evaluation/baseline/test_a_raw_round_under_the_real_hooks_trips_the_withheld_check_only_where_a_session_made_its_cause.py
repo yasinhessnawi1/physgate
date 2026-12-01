@@ -35,6 +35,7 @@ from baseline_fixtures import (
     run_set,
     setup_for,
     stand_in_store,
+    steps,
 )
 from task_fixtures import controller
 
@@ -205,13 +206,13 @@ def _round(tmp: Path, monkeypatch: pytest.MonkeyPatch, arm: RealArm, **how: Any)
 
 def _ledger(tmp: Path) -> list[tuple[str, Any]]:
     lines = (tmp / "round" / "ledger.jsonl").read_text().splitlines()
-    return [(x["kind"], x.get("because")) for x in map(json.loads, lines) if "index" in x]
+    return [(x["kind"], x.get("because")) for x in steps(map(json.loads, lines)) if "index" in x]
 
 
 def _surveys(tmp: Path) -> list[Any]:
     """What each survey kept on the ledger for a session a kill left found, by count."""
     lines = (tmp / "round" / "ledger.jsonl").read_text().splitlines()
-    return [x["found"] for x in map(json.loads, lines) if x["kind"] == "left_surveyed"]
+    return [x["found"] for x in steps(map(json.loads, lines)) if x["kind"] == "left_surveyed"]
 
 
 def test_a_clean_round_trips_no_session_s_withheld_check(

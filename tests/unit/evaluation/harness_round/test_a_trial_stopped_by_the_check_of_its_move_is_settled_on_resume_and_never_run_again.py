@@ -21,12 +21,13 @@ import errno
 import json
 import os
 import shutil
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-from round_rig import PRICES, Rig, StandInArm, make_rig, setup_for
+from round_rig import PRICES, Rig, StandInArm, make_rig, setup_for, steps
 from test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place import (
     Killed,
     _baseline,
@@ -64,7 +65,7 @@ def rig(tmp_path_factory: pytest.TempPathFactory) -> Rig:
 
 def _lines(rig: Rig) -> list[dict[str, Any]]:
     (ledger,) = (rig.root / "raw").glob("ledger.jsonl")
-    return [json.loads(line) for line in ledger.read_text().splitlines()]
+    return steps(json.loads(line) for line in ledger.read_text().splitlines())
 
 
 def _kinds(rig: Rig) -> list[str]:
@@ -283,14 +284,23 @@ def test_a_killed_session_whose_place_stopped_the_round_is_settled_and_the_entry
     rig: Rig,
 ) -> None:
     runs = _first_place(rig)
-    arm = WiredThenKilled()
+
+    class HeldThenKilled(WiredThenKilled):
+        """Killed while its session is still held: the round is never told it left its hold."""
+
+        def __call__(self, task: Any, setup: Any, work: Path, **how: Any) -> Any:  # noqa: ANN401
+            return super().__call__(task, replace(setup, before_release=None), work, **how)
+
+    arm = HeldThenKilled()
     with pytest.raises(Killed):
         _raw(rig, runs, arm)
     # Killed before its session left the hold it is spawned in: it ran nothing, so what the
-    # store holds is not its doing. One that ran is stopped for good where the store does not
-    # read clean (the withheld-file halt's rows).
+    # store holds is not its doing: no line of the ledger says it left, it has no process
+    # facts, and its stream is empty. One that ran is stopped for good where the store does
+    # not read clean (the withheld-file halt's rows).
     (left,) = _left(rig)
     (left / PLACE / "session" / "process.json").unlink()
+    (left / PLACE / "session" / "stdout.jsonl").write_text("")
     _planted(rig).mkdir()
     (_planted(rig) / "x").symlink_to(rig.root)
     raw = _raw(rig, runs, arm, resume=True)

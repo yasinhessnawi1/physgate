@@ -17,7 +17,7 @@ import os
 import shutil
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -549,6 +549,44 @@ def installed_held_out(setup: RawSetup, work: Path) -> tuple[str, ...]:
     return (*held, *setup.held_out_also)
 
 
+def steps(lines: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A raw round's ledger lines without the witnesses it keeps beside an entry's steps.
+
+    Three lines say nothing of what step an entry stands at, and have rows of their own: that a
+    session left its hold (``released``), that a killed session's stream was read whole
+    (``left_read``), and that the check after a trial's move read clean with every held-out
+    root there (``left_surveyed`` with ``after: move``). The last is kept in the list where
+    the entry stands stopped on its pair or its pins, where the rows that read it look for it.
+    """
+    kept: list[dict[str, Any]] = []
+    for line in lines:
+        kind = line.get("kind")
+        if kind in ("released", "left_read"):
+            continue
+        if kind == "left_surveyed" and line.get("after") == "move":
+            on_its_pair = any(
+                x.get("index") == line.get("index")
+                and x.get("kind") == "stopped"
+                and x.get("because") in ("pair", "pins")
+                for x in kept
+            )
+            if not on_its_pair:
+                continue
+        kept.append(line)
+    return kept
+
+
+def leaves_its_hold(setup: RawSetup) -> None:
+    """What the raw arm does once its session is spawned, before it lets it run: tell the caller.
+
+    A stand-in that leaves anything of a session behind calls this first, as the real arm does
+    (``RawSetup.before_release``): a round keeps on its ledger that a session left its hold.
+    """
+    told = getattr(setup, "before_release", None)
+    if told is not None:
+        told()
+
+
 @dataclass
 class StandInArm:
     """The raw arm, leaving what it leaves; a row changes one thing it does.
@@ -604,6 +642,7 @@ class StandInArm:
         n = len(self.calls)
         if n in self.raises:
             raise self.raises[n]
+        leaves_its_hold(setup)
         work.mkdir(parents=True)
         self.surveyed.append(withheld.survey_found(installed_held_out(setup, work))[1])
         session = work / "session"

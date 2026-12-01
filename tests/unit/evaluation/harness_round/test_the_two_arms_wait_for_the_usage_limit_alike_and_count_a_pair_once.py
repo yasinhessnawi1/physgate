@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from round_rig import PRICES, SCORED, Rig, StandInArm, make_rig, setup_for
+from round_rig import PRICES, SCORED, Rig, StandInArm, make_rig, setup_for, steps
 
 from physgate.cli import main
 from physgate.evaluation import harness_round
@@ -169,5 +169,6 @@ def test_the_raw_arm_waits_for_the_limit_as_the_driver_does_and_the_pair_is_coun
     assert [x for x in ledger if x["kind"] == "superseded"] == []
     (assembled,) = [x for x in ledger if x["kind"] == "assembled"]
     assert assembled["unscored"] is False and assembled["outcome"] == "pass"
-    raw_kinds = [json.loads(x)["kind"] for x in (out / RAW_LEDGER).read_text().splitlines()]
+    raw_lines = steps(json.loads(x) for x in (out / RAW_LEDGER).read_text().splitlines())
+    raw_kinds = [x["kind"] for x in raw_lines]
     assert raw_kinds == ["round", "started", "limit", "started", "moving", "recorded"]

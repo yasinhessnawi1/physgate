@@ -1,0 +1,767 @@
+"""A walk over a baseline round and the rounds that follow it, with what really happened kept apart.
+
+One harness trial's raw pair, on the round rig. A walk is a list of steps: a start or a resume of
+a round whose sessions do what the step says (end, show a canary, halt, end on the machine, raise
+with or without a session behind them, be killed), a fault inside the start (the process killed
+at its k-th write, an append that fails once, an error of the round's own steps), something a
+person does between starts (a stream, a session's directory, a trial or its record of work
+removed; a held-out root moved away and put back), a once more as a new round, or a plain new
+round on the same run set.
+
+**What really happened is the walk's own account**, never read from the round: each call of the
+arm is a session the walk names, with what it showed, whether what it left was ever there to be
+read at a start of its round, and whether any such start had its trial there with every held-out
+root in place. The three rules are asked of that account
+and of what the rounds wrote, after every step:
+
+- no session of the pair starts after another unless that one showed nothing and either never left
+  its hold, or what it left was there to be read, whole, at a start of its round and its trial
+  was there at one with every root in place;
+- no session that showed a canary, halted or left a second name is ever counted;
+- a session that showed a canary and was settled with its stream still there stands stopped for
+  the canary, and a start that says so has marked the version or said that it could not.
+
+The account is lenient where it cannot see: a start killed part-way counts as one that could have
+read what was there. So it never says a rule was broken when it was kept; it may miss a break
+that only a kill inside a start, then a removal, hides.
+"""
+
+from __future__ import annotations
+
+import errno
+import json
+import os
+import random
+import shutil
+import signal
+import sys
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from round_rig import PRICES, Killed, Rig, StandInArm, setup_for
+from test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place import (
+    _first_place,
+    _score,
+)
+from test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session import (
+    _cell_runs,
+    _held_out,
+    _visible_place,
+)
+from test_no_raw_trial_is_given_a_second_session_once_its_score_is_written import (
+    _superseded_and_its_re_run,
+)
+
+from physgate.evaluation.baseline import runner
+from physgate.evaluation.baseline.cli import replaced_run
+from physgate.evaluation.baseline.runner import BaselineError, RoundWaits, RunSet, run_baseline
+from physgate.evaluation.observe.cost import load_price_sheet
+from physgate.evaluation.per_role.arms.raw import RawArmError, RawSetup
+from physgate.evaluation.tiers import exposure
+from physgate.evaluation.tiers.store import WORKING, role_root, withheld_root, work_root
+from physgate.evaluation.tiers.task import Task
+
+#: The ledger's own write, beneath the method that refuses a start by name where it fails.
+WRITE = "write" if hasattr(runner.Ledger, "write") else "add"
+
+
+def _ledger_write() -> Any:  # noqa: ANN401
+    return getattr(runner.Ledger, WRITE)
+
+
+START = datetime(2026, 12, 1, tzinfo=UTC)
+API_ERROR = {"is_error": True, "terminal_reason": "api_error", "api_error_status": 529}
+#: A process that has ended: no such pid runs, and no process runs in its group.
+FACTS = {"pid": 2**22 + 7, "started": "Thu Jan  1 00:00:00 1970", "session_id": "s-1"}
+
+#: What a session of the walk does. Those that end leave the arm's record; an ``error_`` raises
+#: in the arm and leaves none; a ``killed_`` is the round's process killed in the arm.
+ENDS = ("clean", "canary", "halt", "machine", "limit", "credential", "untrusted")
+ERRORS = (
+    "error_before",
+    "error_after",
+    "error_after_canary",
+    "error_after_closed",
+    "error_after_closed_canary",
+    "error_after_second_name",
+    "error_after_second_name_canary",
+    "error_record_cut",
+    "error_after_planted",
+    "error_after_planted_closed",
+    "error_after_root_closed",
+    "error_after_stream_gone",
+)
+KILLS = (
+    "killed_before",
+    "killed_after",
+    "killed_after_canary",
+    "killed_after_second_name_canary",
+    "killed_after_planted",
+    "signalled_after",
+)
+#: A session that ended and whose own check after its stop refused it: recorded excluded, for a
+#: reason not to trust its answer.
+UNTRUSTED = "untrusted"
+BEHAVIOURS = (*ENDS, *ERRORS, *KILLS)
+
+#: The lines of a ledger that say the round settled a session one way or another.
+SETTLING = frozenset({"killed", "limit", "credential", "machine", "moving", "recorded"})
+SETTLING_STOPS = frozenset({"error", "pair", "pins", "error_after_score"})
+
+
+@dataclass
+class Session:
+    """One call of the arm, as it really was."""
+
+    out: str
+    round_id: str
+    number: int
+    kind: str
+    work: Path
+    #: It left the hold it is spawned in: something of a session ran.
+    ran: bool = False
+    #: A held-out canary in its stream, a halt of its sentinel, a second name it left beneath a
+    #: held-out root: never to be followed or counted.
+    showed: bool = False
+    halted: bool = False
+    planted: bool = False
+    #: The arm wrote its record (a session that ended); else what there is to read is its stream.
+    recorded: bool = False
+    #: Some start of its round had what it left there to read, whole.
+    read_chance: bool = False
+    #: Some start of its round had its trial there with every held-out root in place and to be
+    #: listed: one at which the withheld-file survey could be taken for it. Not always the
+    #: start that read it: a stream is read where the error came, the survey where it can be.
+    survey_chance: bool = False
+    #: A person removed what it left before the walk ended.
+    lost: bool = False
+
+    @property
+    def bad(self) -> bool:
+        return self.showed or self.halted or self.planted
+
+    @property
+    def name(self) -> str:
+        return f"0000-{self.number}"
+
+
+@dataclass
+class WalkArm(StandInArm):
+    """The stand-in arm doing, call by call, what a step of the walk says."""
+
+    walk: Any = None
+    out: str = ""
+    plan: tuple[str, ...] = ()
+
+    def __call__(
+        self, task: Task, setup: RawSetup, work: Path, *, cap: int, harness: Path | None = None
+    ) -> dict[str, Any]:
+        n = len(self.calls) + 1
+        kind = self.plan[n - 1] if n <= len(self.plan) else "clean"
+        walk = self.walk
+        # ``<work root>/baseline-<round id>-<index>-<session>/place``
+        _, round_id, _, number = work.parent.name.rsplit("-", 3)
+        made = Session(self.out, round_id, int(number), kind, work)
+        walk.begins(made)
+        hook = getattr(setup, "before_release", None)
+
+        def released() -> None:
+            if hook is not None:
+                hook()
+            made.ran = True
+
+        if hook is not None:
+            setup = replace(setup, before_release=released)
+        canary = sorted(walk.rig.made.canaries)[0]
+        said = {"type": "user", "message": {"content": f"tool output {canary}"}}
+        if kind == "error_before":
+            self.calls.append((task.id, cap, work))
+            raise RawArmError("the session could not be set up")
+        if kind == "killed_before":
+            self.calls.append((task.id, cap, work))
+            raise Killed
+        if kind.startswith("killed_after") or kind == "signalled_after":
+            self.calls.append((task.id, cap, work))
+            released()
+            sdir = work / "session"
+            sdir.mkdir(parents=True)
+            (work / "worktree").mkdir()
+            (sdir / "process.json").write_text(json.dumps(FACTS))
+            lines: list[dict[str, Any]] = [{"type": "user"}]
+            if "canary" in kind:
+                lines.append(said)
+                made.showed = True
+            (sdir / "stdout.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+            if "second_name" in kind:
+                os.link(sdir / "stdout.jsonl", walk.second_name(made))
+            if "planted" in kind:
+                made.planted = True
+                os.link(walk.rig.params, Path(walk.held_out[0]) / f"planted-{len(walk.sessions)}")
+            if kind == "signalled_after":
+                raise runner.Stopped(signal.SIGTERM)
+            raise Killed
+        if kind == "machine":
+            self.ended[n] = API_ERROR
+        elif kind == "limit":
+            self.limited[n] = None
+        elif kind == "credential":
+            self.refused.add(n)
+        elif kind == UNTRUSTED:
+            self.end_refused.add(n)
+        elif kind == "canary" or kind.endswith("canary"):
+            self.notices[n] = [said]
+        try:
+            record = super().__call__(task, setup, work, cap=cap, harness=harness)
+        finally:
+            if (work / "session").is_dir():
+                made.ran = True
+        kept = work if harness is None else harness
+        made.recorded = True
+        made.showed = "canary" in kind
+        stream = work / "session" / "stdout.jsonl"
+        if kind == "halt":
+            made.halted = True
+            record["withheld_halt"] = True
+            (kept / "raw.json").write_text(json.dumps(record))
+        if kind in ENDS:
+            walk.ended(made)
+            return record
+        # An error of the arm's once its session ran.
+        if kind == "error_record_cut":
+            (kept / "raw.json").write_text('{"session_id": "s-1", "end": "en')
+            (work / "session" / "process.json").write_text(json.dumps(FACTS))
+            walk.ended(made)
+            raise RawArmError("the session's record could not be written whole")
+        made.recorded = False
+        (kept / "raw.json").unlink()
+        (work / "session" / "process.json").write_text(json.dumps(FACTS))
+        if "planted" in kind:
+            # A second name beneath the role's withheld root: what a withheld-file survey finds.
+            made.planted = True
+            os.link(walk.rig.params, Path(walk.held_out[0]) / f"planted-{len(walk.sessions)}")
+        if "closed" in kind and "planted" not in kind and "root" not in kind:
+            stream.chmod(0)
+        if kind.endswith(("planted_closed", "root_closed")):
+            # The root that holds what was left cannot be listed, or another one cannot.
+            walk.close_a_root(0 if "planted" in kind else 2)
+        if "second_name" in kind:
+            os.link(stream, walk.second_name(made))
+        if kind == "error_after_stream_gone":
+            stream.unlink()
+            made.lost = True
+        walk.ended(made)
+        raise RawArmError("the tool environment changed while the session ran", work=str(work))
+
+
+@dataclass
+class Fault:
+    """What goes wrong inside one start: at most one thing."""
+
+    #: The round's process is killed at its k-th write (a ledger line, a new file), before the
+    #: write or after it.
+    kill_at: int | None = None
+    after: bool = False
+    #: The k-th ledger line cannot be written, once; or the first line of a kind.
+    fail_at: int | None = None
+    fail_kind: str | None = None
+    #: The process is killed at the first ledger line of a kind (before it, or ``after``).
+    kill_kind: str | None = None
+    #: One of the round's own steps raises, once: ``setup``, ``differences``, ``score``, ``cap``
+    #: (the cap's file cannot be written, between the session's line and the arm's call).
+    error: str | None = None
+    #: The pair is found to differ.
+    pair: bool = False
+    #: The trial's move ``fails``, once, or the process is ``killed`` as it begins: the
+    #: ``move_at``-th move of the start.
+    move: str | None = None
+    move_at: int = 1
+    #: The session of the start whose pair differs (with ``pair``).
+    pair_at: int = 1
+    #: A held-out root reads as away where the check after a trial's move asks, once.
+    check_away: bool = False
+
+
+@dataclass
+class Walk:
+    """A round rig, the rounds started on it, and what really happened in them."""
+
+    rig: Rig
+    #: ``visible``, ``protected``, or ``replaced``: a visible trial whose harness trial was run
+    #: once more, so its once more names the run that re-run superseded.
+    place: str = "visible"
+    sessions: list[Session] = field(default_factory=list)
+    rounds: dict[str, dict[str, Any]] = field(default_factory=dict)
+    broken: list[str] = field(default_factory=list)
+    trace: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    #: The held-out roots a person moved aside, each by where it now lies.
+    away: dict[str, Path] = field(default_factory=dict)
+    outcomes: list[Any] = field(default_factory=list)
+    steps: int = 0
+    #: A root that cannot be read for the length of one start: its path and its mode.
+    closed: list[tuple[Path, int]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.one: Path | None = None
+        if self.place == "protected":
+            self.runs = _first_place(self.rig)
+        elif self.place == "replaced":
+            self.runs, self.one = _superseded_and_its_re_run(self.rig)
+        else:
+            _visible_place(self.rig, 0)
+            self.runs = _cell_runs(self.rig)
+        self.held_out = _held_out(self.rig)
+        self.store = self.rig.made.store
+
+    # ------------------------------------------------------------------ what really happened
+
+    def begins(self, made: Session) -> None:
+        """A session starts: the first rule, asked of the one before it."""
+        if self.sessions:
+            last = self.sessions[-1]
+            if last.bad:
+                self.broken.append(
+                    f"a session followed one that showed held-out material or halted ({last.kind})"
+                )
+            elif last.ran and not last.read_chance:
+                self.broken.append(
+                    f"a session followed one nothing could have read ({last.kind}, {last.out})"
+                )
+            elif last.ran and not last.survey_chance:
+                self.broken.append(
+                    f"a session followed one no survey could be taken for ({last.kind}, {last.out})"
+                )
+        self.sessions.append(made)
+
+    def ended(self, made: Session) -> None:
+        """The arm returned or raised: its start goes on, and may read what the session left."""
+        self._chances(made)
+
+    def _chances(self, made: Session) -> None:
+        if self._there_to_read(made):
+            made.read_chance = True
+        if not self.away and not self.closed and self._where(made) is not None:
+            made.survey_chance = True
+
+    def close_a_root(self, which: int) -> None:
+        """A held-out root cannot be listed until the start ends (a volume gone for a moment)."""
+        root = Path(self.held_out[which])
+        if root.is_dir() and not self.closed:
+            self.closed.append((root, root.stat().st_mode))
+            root.chmod(0)
+
+    def second_name(self, made: Session) -> Path:
+        return self.rig.root / f"second-name-{len(self.sessions)}-{made.number}.jsonl"
+
+    def _where(self, made: Session) -> Path | None:
+        """The session's trial directory, wherever it lies now."""
+        kept = withheld_root(self.store, "control") / "baseline" / made.round_id / made.name
+        for place in (made.work.parent, self.rig.root / made.out / "work" / made.name, kept):
+            if place.is_dir() and not place.is_symlink():
+                return place
+        return None
+
+    def _there_to_read(self, made: Session) -> bool:
+        """Whether what the session left is there, readable whole."""
+        trial = self._where(made)
+        if trial is None:
+            return False
+        if made.recorded:
+            path = trial / "harness" / "raw.json"
+        else:
+            path = trial / "place" / "session" / "stdout.jsonl"
+        try:
+            found = os.lstat(path)
+        except OSError:
+            return False
+        if not os.path.isfile(path) or path.is_symlink() or found.st_nlink != 1:
+            return False
+        try:
+            data = path.read_bytes()
+        except OSError:
+            return False
+        if made.recorded:
+            try:
+                return isinstance(json.loads(data), dict)
+            except ValueError:
+                return False
+        return True
+
+    # ------------------------------------------------------------------ the steps
+
+    def play(self, steps: list[tuple[str, dict[str, Any]]]) -> None:
+        """Take each step in turn, the rules asked after each."""
+        for name, how in steps:
+            self.step(name, **how)
+
+    def step(self, name: str, **how: Any) -> Any:  # noqa: ANN401
+        self.trace.append((name, dict(how)))
+        self.steps += 1
+        found = getattr(self, f"do_{name}")(**how)
+        self.outcomes.append(found)
+        self.check()
+        return found
+
+    def do_start(
+        self,
+        out: str = "raw",
+        plan: tuple[str, ...] | list[str] = (),
+        kill_at: int | None = None,
+        after: bool = False,
+        fail_at: int | None = None,
+        error: str | None = None,
+        rerun_of: str | None = None,
+        fail_kind: str | None = None,
+        kill_kind: str | None = None,
+        pair: bool = False,
+        move: str | None = None,
+        move_at: int = 1,
+        pair_at: int = 1,
+        check_away: bool = False,
+    ) -> Any:  # noqa: ANN401
+        """Start the round ``out``, or go on with it where it has begun."""
+        there = self.rounds.setdefault(out, {"rerun_of": rerun_of})
+        for made in self.sessions:
+            # Only a start of the session's own round reads what it left.
+            if made.out == out and made.ran:
+                self._chances(made)
+        how: dict[str, Any] = {}
+        runs = self.runs
+        link = there["rerun_of"]
+        if link is not None:
+            how["rerun_of"] = self.rig.root / link
+            if self.one is not None:
+                runs = RunSet.model_validate_json(self.one.read_bytes())
+                how["replaces"] = replaced_run(self.one)
+        elif out != "raw" and self.one is not None:
+            runs = RunSet.model_validate_json(self.one.read_bytes())
+        if (self.rig.root / out / "ledger.jsonl").exists():
+            how["resume"] = True
+        arm = WalkArm(walk=self, out=out, plan=tuple(plan))
+        fault = Fault(kill_at, after, fail_at, fail_kind, kill_kind, error, pair, move, move_at)
+        fault.pair_at = pair_at
+        fault.check_away = check_away
+        there["last"] = self._run(out, runs, arm, fault, how)
+        there["faulted"] = fault != Fault()
+        return there["last"]
+
+    def _run(self, out: str, runs: RunSet, arm: WalkArm, fault: Fault, how: dict[str, Any]) -> Any:  # noqa: ANN401
+        real_add = _ledger_write()
+        real_new, real_diff = getattr(runner, "write_new"), getattr(runner, "differences")  # noqa: B009
+        real_finish = runner._finish
+        real_away = getattr(runner, "_roots_away", None)
+        asked = [0]
+
+        def away(held_out: Any, roots: Any) -> list[str]:  # noqa: ANN401
+            assert real_away is not None
+            if fault.check_away and sys._getframe(1).f_code.co_name == "_checked_then":
+                asked[0] += 1
+                if asked[0] == 1:
+                    return ["a root that is away for a moment"]
+            found: list[str] = real_away(held_out, roots)
+            return found
+
+        writes = [0]
+        raised = [False]
+
+        def at_a_write(write: Any) -> None:  # noqa: ANN401
+            writes[0] += 1
+            if fault.kill_at == writes[0]:
+                if fault.after:
+                    write()
+                raise Killed
+            write()
+
+        def add(ledger: Any, line: Any) -> None:  # noqa: ANN401
+            kind = line.get("kind")
+            fails = fault.fail_at == writes[0] + 1 or (kind is not None and fault.fail_kind == kind)
+            if fails and not raised[0]:
+                raised[0] = True
+                writes[0] += 1
+                raise OSError(errno.ENOSPC, "No space left on device")
+            if kind is not None and fault.kill_kind == kind:
+                if fault.after:
+                    real_add(ledger, line)
+                raise Killed
+            at_a_write(lambda: real_add(ledger, line))
+
+        moves = [0]
+        pairs = [0]
+
+        def finish(*a: Any, **k: Any) -> Any:  # noqa: ANN401
+            moves[0] += 1
+            if fault.move is not None and not raised[0] and moves[0] == fault.move_at:
+                raised[0] = True
+                if fault.move == "killed":
+                    raise Killed
+                raise BaselineError("the move failed", refused_because="move")
+            return real_finish(*a, **k)
+
+        def new(path: Path, data: bytes) -> None:
+            if fault.error == "cap" and path.name == "cap.json" and not raised[0]:
+                raised[0] = True
+                raise OSError(errno.ENOSPC, "No space left on device")
+            at_a_write(lambda: real_new(path, data))
+
+        def diff(*a: Any, **k: Any) -> Any:  # noqa: ANN401
+            if fault.error == "differences" and not raised[0]:
+                raised[0] = True
+                raise RuntimeError("an error of the round's own")
+            pairs[0] += 1
+            if (fault.pair and pairs[0] == fault.pair_at) or fault.error == "pair":
+                return ["reportable: differs"]
+            return real_diff(*a, **k)
+
+        def setup(config: Any, role: Any) -> Any:  # noqa: ANN401
+            if fault.error == "setup":
+                raise RuntimeError("the setup failed in a way of its own")
+            return setup_for(config, role)
+
+        def score(task: Any, answer: Path) -> Any:  # noqa: ANN401
+            if fault.error == "score" and not raised[0]:
+                raised[0] = True
+                raise RuntimeError("the scorer failed in a way of its own")
+            return _score(task, answer)
+
+        setattr(runner.Ledger, WRITE, add)
+        setattr(runner, "write_new", new)  # noqa: B010
+        setattr(runner, "differences", diff)  # noqa: B010
+        runner._finish = finish
+        if real_away is not None:
+            runner._roots_away = away
+        try:
+            return run_baseline(
+                store=self.store,
+                role="control",
+                version=self.rig.made.version,
+                runs=runs,
+                out=self.rig.root / out,
+                setup_for=setup,
+                score=score,
+                prices=load_price_sheet(PRICES),
+                arm=arm,
+                sleep=lambda _s: None,
+                # A day goes by between two steps: a usage limit's wait is over by the next.
+                now=lambda: START + timedelta(days=self.steps),
+                **how,
+            )
+        except (BaselineError, RoundWaits) as exc:
+            return exc
+        except (Killed, runner.Stopped):
+            return "killed"
+        except Exception as exc:  # noqa: BLE001 - what the start raised is the step's outcome
+            return exc
+        finally:
+            setattr(runner.Ledger, WRITE, real_add)
+            setattr(runner, "write_new", real_new)  # noqa: B010
+            setattr(runner, "differences", real_diff)  # noqa: B010
+            runner._finish = real_finish
+            if real_away is not None:
+                runner._roots_away = real_away
+            for root, mode in self.closed:
+                root.chmod(mode)
+            self.closed.clear()
+
+    def do_once_more(self, out: str, of: str = "raw", **how: Any) -> Any:  # noqa: ANN401
+        """A new round of the pair's one entry, linked to the round ``of``."""
+        return self.do_start(out, rerun_of=of, **how)
+
+    def do_remove(self, what: str) -> bool:
+        """A person removes something of the pair's trials; whether anything was there."""
+        works = work_root(self.store, "control")
+        done = False
+        if what == "record_of_work":
+            for record in role_root(self.store, "control").iterdir():
+                if record.name.endswith(WORKING):
+                    record.unlink()
+                    done = True
+            return done
+        if what == "trial":
+            self.do_remove("record_of_work")
+            there = {made.work.parent: made for made in self.sessions}
+            for trial in sorted(works.iterdir()) if works.is_dir() else ():
+                if trial.is_dir() and trial.name.startswith("baseline-"):
+                    shutil.rmtree(trial)
+                    done = True
+                    if trial in there:
+                        there[trial].lost = True
+            return done
+        for made in self.sessions:
+            trial = made.work.parent
+            if not (works.is_dir() and trial.is_dir()):
+                continue
+            sdir = trial / "place" / "session"
+            if what == "session" and sdir.is_dir():
+                shutil.rmtree(sdir)
+            elif what == "stream" and os.path.lexists(sdir / "stdout.jsonl"):
+                (sdir / "stdout.jsonl").unlink()
+            elif what == "record" and os.path.lexists(trial / "harness" / "raw.json"):
+                (trial / "harness" / "raw.json").unlink()
+            elif what == "facts" and os.path.lexists(sdir / "process.json"):
+                (sdir / "process.json").unlink()
+                continue
+            else:
+                continue
+            made.lost = True
+            done = True
+        return done
+
+    def do_strip(self, kind: str, field: str | None = None, out: str = "raw") -> bool:
+        """A ledger as an earlier writer would have left it: a kind of line, or a field, gone."""
+        path = self.rig.root / out / "ledger.jsonl"
+        lines = [json.loads(x) for x in path.read_text().splitlines()]
+        kept, changed = [], False
+        for line in lines:
+            if line.get("kind") == kind:
+                if field is None:
+                    changed = True
+                    continue
+                changed = changed or field in line
+                line.pop(field, None)
+            kept.append(line)
+        text = "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in kept)
+        path.write_text(text)
+        return changed
+
+    def do_heal(self) -> bool:
+        """A stream that could not be read for a moment reads again."""
+        done = False
+        for made in self.sessions:
+            trial = self._where(made)
+            stream = None if trial is None else trial / "place" / "session" / "stdout.jsonl"
+            if stream is not None and stream.is_file() and not os.access(stream, os.R_OK):
+                stream.chmod(0o600)
+                done = True
+        return done
+
+    def do_root_away(self, which: int = 0) -> bool:
+        """A held-out root of the run is moved aside (a volume not mounted)."""
+        root = Path(self.held_out[which % len(self.held_out)])
+        if str(root) in self.away or not root.is_dir():
+            return False
+        aside = self.rig.root / f"aside-{len(self.trace)}"
+        root.rename(aside)
+        self.away[str(root)] = aside
+        return True
+
+    def do_root_back(self) -> bool:
+        """Every root moved aside comes back; what a start made in its place goes."""
+        for root, aside in list(self.away.items()):
+            if os.path.lexists(root):
+                shutil.rmtree(root)
+            aside.rename(root)
+            del self.away[root]
+        return True
+
+    # ------------------------------------------------------------------ the rules
+
+    def _ledger(self, out: str) -> list[dict[str, Any]]:
+        try:
+            text = (self.rig.root / out / "ledger.jsonl").read_text()
+        except OSError:
+            return []
+        lines = []
+        for line in text.splitlines():
+            try:
+                lines.append(json.loads(line))
+            except ValueError:
+                continue
+        return lines
+
+    def check(self) -> None:
+        """Ask the three rules of the walk's account and of what the rounds wrote."""
+        assert not self.broken, self.said(self.broken[0])
+        for made in self.sessions:
+            lines = [
+                x
+                for x in self._ledger(made.out)
+                if x.get("index") == 0 and x.get("session") == made.number
+            ]
+            if made.bad:
+                counted = [x for x in lines if x["kind"] in ("recorded", "moving")]
+                assert not counted, self.said(f"a session that {made.kind} was counted")
+            if not made.showed or made.lost:
+                continue
+            settled = [
+                x
+                for x in lines
+                if x["kind"] in SETTLING
+                or (x["kind"] == "stopped" and x.get("because") in SETTLING_STOPS)
+            ]
+            stops = [x.get("because") for x in lines if x["kind"] == "stopped"]
+            if settled:
+                assert "held_out_seen" in stops, self.said(
+                    f"a session that showed a canary ({made.kind}) was settled "
+                    f"{[x['kind'] for x in settled]} and is not stopped for it: {stops}"
+                )
+            last = self.rounds[made.out].get("last")
+            said = (
+                isinstance(last, BaselineError)
+                and last.context.get("refused_because") == "held_out_seen"
+            )
+            if said and not self.away and not self.rounds[made.out].get("faulted"):
+                marked = self.rig.made.version in exposure.exposed_versions(self.store, "control")
+                assert marked or "version_not_marked" in stops, self.said(
+                    "a start stopped for a canary and neither marked the version nor said so"
+                )
+
+    def said(self, what: str) -> str:
+        return f"{what}\nplace: {self.place}\nsteps: {json.dumps(self.trace)}"
+
+
+def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
+    """The next step of a random walk: any of them, whatever the walk stands at."""
+    roll = rng.random()
+    names = sorted(walk.rounds) or ["raw"]
+    if roll < 0.52 or not walk.rounds:
+        how: dict[str, Any] = {"out": rng.choice(names)}
+        how["plan"] = [rng.choice(BEHAVIOURS) for _ in range(2)]
+        fault = rng.random()
+        if fault < 0.22:
+            how["kill_at"] = rng.randint(1, 9)
+            how["after"] = rng.random() < 0.5
+        elif fault < 0.36:
+            how["fail_at"] = rng.randint(1, 8)
+        elif fault < 0.5:
+            how["error"] = rng.choice(["setup", "differences", "score", "cap", "pair"])
+        return "start", how
+    if roll < 0.70:
+        return "remove", {
+            "what": rng.choice(["stream", "session", "trial", "record_of_work", "facts"])
+        }
+    if roll < 0.75:
+        return "heal", {}
+    if roll < 0.81:
+        return "root_away", {"which": rng.choice([0, 0, 2, 3])}
+    if roll < 0.87:
+        return "root_back", {}
+    if roll < 0.96:
+        how = {"out": f"once-{len(walk.rounds)}", "of": rng.choice(names)}
+        how["plan"] = [rng.choice(BEHAVIOURS) for _ in range(2)]
+        return "once_more", how
+    return "start", {
+        "out": f"plain-{len(walk.rounds)}",
+        "plan": [rng.choice(BEHAVIOURS) for _ in range(2)],
+    }
+
+
+def walked(rig: Rig, seed: int, steps: int = 12) -> Walk:
+    """A random walk of ``steps`` steps from ``seed``; the rules are asked after each.
+
+    Where ``PHYSGATE_WALK_TALLY`` names a file, one line is added to it however the walk ends:
+    the seed, its steps taken, the sessions started, and how many of them followed another.
+    """
+    rng = random.Random(seed)  # noqa: S311 - a seeded walk, nothing secret
+    walk = Walk(rig, rng.choice(["visible", "visible", "protected", "replaced"]))
+    try:
+        for _ in range(steps):
+            name, how = a_step(walk, rng)
+            walk.step(name, **how)
+    finally:
+        tally = os.environ.get("PHYSGATE_WALK_TALLY")
+        if tally:
+            started = len(walk.sessions)
+            with open(tally, "a") as out:
+                out.write(f"{seed} {walk.steps} {started} {max(started - 1, 0)}\n")
+    return walk

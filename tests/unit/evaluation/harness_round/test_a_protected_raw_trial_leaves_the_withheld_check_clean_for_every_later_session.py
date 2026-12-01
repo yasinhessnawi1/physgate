@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from round_rig import PRICES, Rig, StandInArm, make_rig, setup_for
+from round_rig import PRICES, Rig, StandInArm, leaves_its_hold, make_rig, setup_for, steps
 from test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place import (
     Killed,
     _baseline,
@@ -100,7 +100,7 @@ def _cleared(trial: Path) -> list[dict[str, Any]]:
 
 def _ledger(rig: Rig) -> list[dict[str, Any]]:
     (ledger,) = (rig.root / "raw").glob("**/ledger.jsonl")
-    return [json.loads(line) for line in ledger.read_text().splitlines()]
+    return steps(json.loads(line) for line in ledger.read_text().splitlines())
 
 
 def test_the_next_place_and_its_raw_pair_start_clean_once_a_held_out_raw_trial_is_withheld(
@@ -225,6 +225,7 @@ class WiredThenKilled(StandInArm):
         if self.calls:
             return super().__call__(task, setup, work, cap=cap, harness=harness)
         self.calls.append((task.id, cap, work))
+        leaves_its_hold(setup)
         (work / "session").mkdir(parents=True)
         (work / "worktree").mkdir()
         temp = work.parent / "temp"

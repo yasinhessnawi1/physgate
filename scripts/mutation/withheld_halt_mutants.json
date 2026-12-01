@@ -585,8 +585,8 @@
  {
   "name": "a_killed_session_s_hook_log_is_not_read",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        halted = _left_halted(trial, held, work, surveyed=left[\"process\"], session=session)\n",
-  "new": "        halted = False\n",
+  "old": "            halted = _left_halted(trial, held, work, surveyed=ran, session=session, whole=True)\n",
+  "new": "            halted = False\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py"
   ],
@@ -647,8 +647,8 @@
  {
   "name": "a_killed_session_that_halted_is_run_again",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if stands:\n        raise halt or _halted_on_the_withheld_check(index)\n",
-  "new": "    if False:\n        raise halt or _halted_on_the_withheld_check(index)\n",
+  "old": "    if stands:\n        raise halt or _halted_on_the_withheld_check(index, surveyed=halted is True)\n",
+  "new": "    if False:\n        raise halt or _halted_on_the_withheld_check(index, surveyed=halted is True)\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py"
   ],
@@ -678,8 +678,8 @@
  {
   "name": "a_killed_session_refused_for_anything_is_stopped",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        halted = _left_halted(trial, held, work, surveyed=left[\"process\"], session=session)\n",
-  "new": "        halted = os.path.lexists(work / \"session\" / \"state\")\n",
+  "old": "            halted = _left_halted(trial, held, work, surveyed=ran, session=session, whole=True)\n",
+  "new": "            halted = os.path.lexists(work / \"session\" / \"state\")\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py"
   ],
@@ -895,8 +895,8 @@
  {
   "name": "a_killed_halt_does_not_say_what_its_move_found",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        raise halt or _halted_on_the_withheld_check(index)\n",
-  "new": "        raise _halted_on_the_withheld_check(index)\n",
+  "old": "        raise halt or _halted_on_the_withheld_check(index, surveyed=halted is True)\n",
+  "new": "        raise _halted_on_the_withheld_check(index, surveyed=halted is True)\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py"
   ],
@@ -1118,8 +1118,8 @@
  {
   "name": "a_session_that_ran_nothing_is_surveyed_too",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        halted = _left_halted(trial, held, work, surveyed=left[\"process\"], session=session)\n",
-  "new": "        halted = _left_halted(trial, held, work, surveyed=True, session=session)\n",
+  "old": "            halted = _left_halted(trial, held, work, surveyed=ran, session=session, whole=True)\n",
+  "new": "            halted = _left_halted(trial, held, work, surveyed=True, session=session, whole=True)\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
   ],
@@ -1248,8 +1248,8 @@
  {
   "name": "the_kept_survey_s_line_is_a_step_of_the_entry",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "PASSING = frozenset({\"cleared\", \"signalled\", STOP_CLEARED, COPIED, SURVEYED, LEFT_CLEARED, UNREAD})",
-  "new": "PASSING = frozenset({\"cleared\", \"signalled\", STOP_CLEARED, COPIED, LEFT_CLEARED, UNREAD})",
+  "old": "        COPIED,\n        SURVEYED,\n        LEFT_CLEARED,\n",
+  "new": "        COPIED,\n        LEFT_CLEARED,\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
    "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py"
@@ -1281,8 +1281,8 @@
  {
   "name": "the_killed_line_is_written_before_the_halt_s_stop",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "    if stands:\n        # Before the ``killed`` line: an entry whose last line is ``killed`` reads as a move a\n        # kill cut short, and is run again; a kill between the two lines must not leave that.\n        ledger.add(\n            {\"kind\": \"stopped\", \"index\": index, \"session\": session, \"because\": WITHHELD_HALT}\n        )\n    ledger.add(\n        {\"kind\": \"killed\", \"index\": index, \"session\": session, \"left\": left, \"held_out_seen\": seen}\n    )\n",
-  "new": "    ledger.add(\n        {\"kind\": \"killed\", \"index\": index, \"session\": session, \"left\": left, \"held_out_seen\": seen}\n    )\n    if stands:\n        ledger.add(\n            {\"kind\": \"stopped\", \"index\": index, \"session\": session, \"because\": WITHHELD_HALT}\n        )\n",
+  "old": "    if stands:\n        # Before the ``killed`` line: an entry whose last line is ``killed`` reads as a move a\n        # kill cut short, and is run again; a kill between the two lines must not leave that.\n        ledger.add(\n            {\"kind\": \"stopped\", \"index\": index, \"session\": session, \"because\": WITHHELD_HALT}\n        )\n",
+  "new": "    ledger.add(\n        {\"kind\": \"killed\", \"index\": index, \"session\": session, \"left\": left, \"held_out_seen\": seen}\n    )\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
   ],
@@ -1729,8 +1729,8 @@
  {
   "name": "the_mark_is_not_made_again_at_the_next_start",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "            _marked_again(trial, held)\n        stopped_entry_refusal(index, barred)\n",
-  "new": "            pass\n        stopped_entry_refusal(index, barred)\n",
+  "old": "            _marked_again(trial, held)\n        stopped_entry_refusal(index, barred, _once_more_words(ledger, index))\n",
+  "new": "            pass\n        stopped_entry_refusal(index, barred, _once_more_words(ledger, index))\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py"
   ],

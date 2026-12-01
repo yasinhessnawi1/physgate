@@ -445,8 +445,8 @@
   {
     "name": "the_raw_session_is_not_given_the_harness_run_s_review_root",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "                withheld_reads=(*setup.withheld_reads, str(trial.review_root)),\n",
-    "new": "                withheld_reads=setup.withheld_reads,\n",
+    "old": "            withheld_reads=(*setup.withheld_reads, str(trial.review_root)),\n",
+    "new": "            withheld_reads=setup.withheld_reads,\n",
     "tests": [
       "tests/unit/evaluation/exposure/test_no_later_session_reads_what_an_earlier_trial_s_reviews_left.py"
     ],
