@@ -254,7 +254,10 @@ def test_a_section_holds_its_lower_headings_and_ends_at_the_next_of_its_level(
     )
     _edit(index, 'section = "3. Cells"', 'section = "2. The board is not its chip"')
     _redigest(index, root)
-    loaded = load_index(index, root)
+    try:
+        loaded = load_index(index, root)
+    except KnowledgeIndexError as refused:
+        raise AssertionError(f"a lower heading ended the board's section: {refused}") from None
     assert loaded.match("NH15-2300").verdict == "covered"
 
 

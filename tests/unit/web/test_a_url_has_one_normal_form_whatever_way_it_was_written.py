@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 from web_block_rows import ENCODED_HOST
 
-from physgate.web.blocklist import normalise_host, normalise_path, normalise_url
+from physgate.web.blocklist import UnreadableError, normalise_host, normalise_path, normalise_url
 
 #: (the normal form, every spelling that must give it)
 SAME: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -135,7 +135,13 @@ def test_the_parts_of_a_normal_form_are_each_in_one_form() -> None:
     ],
 )
 def test_a_host_alone_is_read_as_a_url_s_host_is(written: str, normal: str) -> None:
-    assert normalise_host(written) == normal
+    try:
+        host = normalise_host(written)
+    except UnreadableError as refused:
+        raise AssertionError(
+            f"{written!r} was refused, not read as {normal!r}: {refused}"
+        ) from None
+    assert host == normal
     assert normalise_url(f"https://{written}/").host == normal
 
 
