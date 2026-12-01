@@ -1,0 +1,484 @@
+{
+ "argv": {
+  "plan call": [
+   "/pg-rows/bin/claude",
+   "-p",
+   "--setting-sources",
+   "",
+   "--settings",
+   "/pg-rows/plan/settings.json",
+   "--strict-mcp-config",
+   "--mcp-config",
+   "{\"mcpServers\":{}}",
+   "--tools",
+   "",
+   "--json-schema",
+   "{\"type\":\"object\"}",
+   "--max-turns",
+   "1",
+   "--model",
+   "claude-opus-5-5",
+   "--effort",
+   "high",
+   "--session-id",
+   "11111111-2222-3333-4444-777777777777",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--debug-file",
+   "/pg-rows/plan/debug.log"
+  ],
+  "review session": [
+   "/pg-rows/bin/claude",
+   "-p",
+   "Review the module.",
+   "--setting-sources",
+   "",
+   "--settings",
+   "/pg-rows/run/sessions/s1/session/settings.json",
+   "--strict-mcp-config",
+   "--mcp-config",
+   "{\"mcpServers\":{}}",
+   "--tools",
+   "Read",
+   "--json-schema",
+   "{\"type\":\"object\"}",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-hook-events",
+   "--include-partial-messages",
+   "--model",
+   "claude-sonnet-5",
+   "--effort",
+   "high",
+   "--session-id",
+   "11111111-2222-3333-4444-666666666666",
+   "--max-turns",
+   "60",
+   "--permission-mode",
+   "bypassPermissions"
+  ],
+  "review session, resumed, with a debug log": [
+   "/pg-rows/bin/claude",
+   "-p",
+   "Review the module.",
+   "--setting-sources",
+   "",
+   "--settings",
+   "/pg-rows/run/sessions/s1/session/settings.json",
+   "--strict-mcp-config",
+   "--mcp-config",
+   "{\"mcpServers\":{}}",
+   "--tools",
+   "Read",
+   "--json-schema",
+   "{\"type\":\"object\"}",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-hook-events",
+   "--include-partial-messages",
+   "--model",
+   "claude-sonnet-5",
+   "--effort",
+   "high",
+   "--resume",
+   "11111111-2222-3333-4444-666666666666",
+   "--max-turns",
+   "60",
+   "--permission-mode",
+   "bypassPermissions",
+   "--debug-file",
+   "/pg-rows/run/sessions/s1/config/debug.log"
+  ],
+  "role or raw session": [
+   "/pg-rows/bin/claude",
+   "-p",
+   "Do the module.",
+   "--setting-sources",
+   "",
+   "--settings",
+   "/pg-rows/run/sessions/s1/session/settings.json",
+   "--strict-mcp-config",
+   "--mcp-config",
+   "{\"mcpServers\":{}}",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-hook-events",
+   "--include-partial-messages",
+   "--model",
+   "claude-opus-5-5",
+   "--effort",
+   "high",
+   "--thinking-display",
+   "summarized",
+   "--session-id",
+   "11111111-2222-3333-4444-555555555555",
+   "--max-turns",
+   "120",
+   "--permission-mode",
+   "bypassPermissions"
+  ],
+  "role or raw session, with tool servers and a debug log": [
+   "/pg-rows/bin/claude",
+   "-p",
+   "Do the module.",
+   "--setting-sources",
+   "",
+   "--settings",
+   "/pg-rows/run/sessions/s1/session/settings.json",
+   "--strict-mcp-config",
+   "--mcp-config",
+   "{\"mcpServers\": {\"cad\": {\"command\": \"/pg-rows/bin/contain\", \"args\": [\"--\", \"cad\"]}}}",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-hook-events",
+   "--include-partial-messages",
+   "--model",
+   "claude-opus-5-5",
+   "--effort",
+   "high",
+   "--thinking-display",
+   "summarized",
+   "--session-id",
+   "11111111-2222-3333-4444-555555555555",
+   "--max-turns",
+   "120",
+   "--permission-mode",
+   "bypassPermissions",
+   "--debug-file",
+   "/pg-rows/run/sessions/s1/config/debug.log"
+  ]
+ },
+ "env": {
+  "plan call with a key and no base URL": {
+   "ANTHROPIC_API_KEY": "row-key",
+   "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+   "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "64000",
+   "CLAUDE_CODE_MAX_RETRIES": "0",
+   "CLAUDE_CONFIG_DIR": "/pg-rows/plan/config",
+   "DISABLE_AUTOUPDATER": "1",
+   "DISABLE_ERROR_REPORTING": "1",
+   "DISABLE_GROWTHBOOK": "1",
+   "DISABLE_TELEMETRY": "1",
+   "HOME": "/pg-rows/plan/home",
+   "MAX_MCP_OUTPUT_TOKENS": "25000",
+   "PATH": "/pg-rows/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+   "PYTHONDONTWRITEBYTECODE": "1",
+   "TERM": "dumb"
+  },
+  "review session adds, compaction off": {
+   "DISABLE_COMPACT": "1"
+  },
+  "review session adds, compaction on": {},
+  "session on 2.1.272": {
+   "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
+   "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+   "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "32000",
+   "CLAUDE_CODE_MAX_RETRIES": "2",
+   "CLAUDE_CONFIG_DIR": "/pg-rows/run/sessions/s1/config",
+   "DISABLE_AUTOUPDATER": "1",
+   "DISABLE_ERROR_REPORTING": "1",
+   "DISABLE_TELEMETRY": "1",
+   "HOME": "/pg-rows/run/sessions/s1/home",
+   "MAX_MCP_OUTPUT_TOKENS": "25000",
+   "PATH": "/pg-rows/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+   "PYTHONDONTWRITEBYTECODE": "1",
+   "TERM": "dumb"
+  },
+  "session on 2.1.283": {
+   "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
+   "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+   "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "32000",
+   "CLAUDE_CODE_MAX_RETRIES": "2",
+   "CLAUDE_CONFIG_DIR": "/pg-rows/run/sessions/s1/config",
+   "DISABLE_AUTOUPDATER": "1",
+   "DISABLE_ERROR_REPORTING": "1",
+   "DISABLE_TELEMETRY": "1",
+   "HOME": "/pg-rows/run/sessions/s1/home",
+   "MAX_MCP_OUTPUT_TOKENS": "25000",
+   "PATH": "/pg-rows/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+   "PYTHONDONTWRITEBYTECODE": "1",
+   "TERM": "dumb"
+  },
+  "session on 2.1.301": {
+   "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
+   "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+   "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "32000",
+   "CLAUDE_CODE_MAX_RETRIES": "2",
+   "CLAUDE_CONFIG_DIR": "/pg-rows/run/sessions/s1/config",
+   "DISABLE_AUTOUPDATER": "1",
+   "DISABLE_ERROR_REPORTING": "1",
+   "DISABLE_GROWTHBOOK": "1",
+   "DISABLE_TELEMETRY": "1",
+   "HOME": "/pg-rows/run/sessions/s1/home",
+   "MAX_MCP_OUTPUT_TOKENS": "25000",
+   "PATH": "/pg-rows/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+   "PYTHONDONTWRITEBYTECODE": "1",
+   "TERM": "dumb"
+  },
+  "session on 2.1.322": {
+   "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
+   "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+   "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK": "1",
+   "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "32000",
+   "CLAUDE_CODE_MAX_RETRIES": "2",
+   "CLAUDE_CODE_PLUGIN_DIR_WATCH": "0",
+   "CLAUDE_CONFIG_DIR": "/pg-rows/run/sessions/s1/config",
+   "DISABLE_AUTOUPDATER": "1",
+   "DISABLE_BUG_COMMAND": "1",
+   "DISABLE_ERROR_REPORTING": "1",
+   "HOME": "/pg-rows/run/sessions/s1/home",
+   "MAX_MCP_OUTPUT_TOKENS": "25000",
+   "PATH": "/pg-rows/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+   "PYTHONDONTWRITEBYTECODE": "1",
+   "TERM": "dumb"
+  },
+  "switches on 2.1.272": {
+   "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+   "DISABLE_AUTOUPDATER": "1",
+   "DISABLE_ERROR_REPORTING": "1",
+   "DISABLE_TELEMETRY": "1"
+  },
+  "switches on 2.1.283": {
+   "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+   "DISABLE_AUTOUPDATER": "1",
+   "DISABLE_ERROR_REPORTING": "1",
+   "DISABLE_TELEMETRY": "1"
+  },
+  "switches on 2.1.301": {
+   "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+   "DISABLE_AUTOUPDATER": "1",
+   "DISABLE_ERROR_REPORTING": "1",
+   "DISABLE_GROWTHBOOK": "1",
+   "DISABLE_TELEMETRY": "1"
+  },
+  "switches on 2.1.322": {
+   "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+   "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK": "1",
+   "CLAUDE_CODE_PLUGIN_DIR_WATCH": "0",
+   "DISABLE_AUTOUPDATER": "1",
+   "DISABLE_BUG_COMMAND": "1",
+   "DISABLE_ERROR_REPORTING": "1"
+  }
+ },
+ "recorded": {
+  "no_tool_server_args": [
+   "--strict-mcp-config",
+   "--mcp-config",
+   "{\"mcpServers\":{}}"
+  ],
+  "python_bytecode": "not_written",
+  "tool_search": "denied",
+  "web_tools": [
+   "WebFetch",
+   "WebSearch"
+  ]
+ },
+ "session files": {
+  "baseline (darwin)": {
+   "config": {
+    "bytes": 17938,
+    "sha256": "7ba7d5b2adcbed9f0cc954fe4bc52f4306cdee7daf8954c3e462a5efac9d5210"
+   },
+   "settings": {
+    "bytes": 3185,
+    "sha256": "192e8534b19452ebef5ee721751969867e08831acd6049a54199e6f3b24c4adb"
+   }
+  },
+  "baseline (linux)": {
+   "config": {
+    "bytes": 17938,
+    "sha256": "7ba7d5b2adcbed9f0cc954fe4bc52f4306cdee7daf8954c3e462a5efac9d5210"
+   },
+   "settings": {
+    "bytes": 3185,
+    "sha256": "192e8534b19452ebef5ee721751969867e08831acd6049a54199e6f3b24c4adb"
+   }
+  },
+  "baseline, in the OS layer, offline, with the tool servers (darwin)": {
+   "config": {
+    "bytes": 18285,
+    "sha256": "7ba8e126efe0c24e64a22f6dd9b5cc552382d22930b72b3327f44cc13615fb08"
+   },
+   "settings": {
+    "bytes": 5409,
+    "sha256": "f8442afde444208c1ece44370ee0209980608edd3c00c163b08a828a6276acee"
+   }
+  },
+  "baseline, in the OS layer, offline, with the tool servers (linux)": {
+   "config": {
+    "bytes": 18278,
+    "sha256": "dddb1acf00ead83be21963252a96d353e502c77350cbed412db3951f5c7d40f4"
+   },
+   "settings": {
+    "bytes": 5611,
+    "sha256": "7eee4f8d8cfd307373948cf15410a60a026c6539fce629dbd2b68c0a07197ebd"
+   }
+  },
+  "orchestrator (darwin)": {
+   "config": {
+    "bytes": 11766,
+    "sha256": "d42480c316a095ba5c44c85c1960902d50ed815396677a3d0a24957d6c8b510c"
+   },
+   "settings": {
+    "bytes": 3185,
+    "sha256": "e4a72cd29a46ca57fe4e93a6638d27d7aadcfd4860f5e6abd5a66fce06d992cc"
+   }
+  },
+  "orchestrator (linux)": {
+   "config": {
+    "bytes": 11766,
+    "sha256": "d42480c316a095ba5c44c85c1960902d50ed815396677a3d0a24957d6c8b510c"
+   },
+   "settings": {
+    "bytes": 3185,
+    "sha256": "e4a72cd29a46ca57fe4e93a6638d27d7aadcfd4860f5e6abd5a66fce06d992cc"
+   }
+  },
+  "reviewer (darwin)": {
+   "config": {
+    "bytes": 14096,
+    "sha256": "d861b8f9e5c8362bfa7269594c5aefa6bcf51a3b7704ca2ce4013c07c2dd7550"
+   },
+   "settings": {
+    "bytes": 3185,
+    "sha256": "40c22a410062fe5d5235bae155b86bd90d63a3483c640147bd50b17a55b86c8c"
+   }
+  },
+  "reviewer (linux)": {
+   "config": {
+    "bytes": 14096,
+    "sha256": "d861b8f9e5c8362bfa7269594c5aefa6bcf51a3b7704ca2ce4013c07c2dd7550"
+   },
+   "settings": {
+    "bytes": 3185,
+    "sha256": "40c22a410062fe5d5235bae155b86bd90d63a3483c640147bd50b17a55b86c8c"
+   }
+  },
+  "reviewer that reads again after a compaction (darwin)": {
+   "config": {
+    "bytes": 14215,
+    "sha256": "4b1b041901ebe565d0b854be26c978ee634f0ce293174c9836a6088b782fa17b"
+   },
+   "settings": {
+    "bytes": 3185,
+    "sha256": "a0efbb3fc30de8729f60e92a2765211088057cab01f752af8cfc4e8e47046e4d"
+   }
+  },
+  "reviewer that reads again after a compaction (linux)": {
+   "config": {
+    "bytes": 14215,
+    "sha256": "4b1b041901ebe565d0b854be26c978ee634f0ce293174c9836a6088b782fa17b"
+   },
+   "settings": {
+    "bytes": 3185,
+    "sha256": "a0efbb3fc30de8729f60e92a2765211088057cab01f752af8cfc4e8e47046e4d"
+   }
+  },
+  "role (darwin)": {
+   "config": {
+    "bytes": 21192,
+    "sha256": "5089050ab3d860bcb116c132f04f37f8005311345670a8d6138450e116a0c9ad"
+   },
+   "settings": {
+    "bytes": 3185,
+    "sha256": "5f53fa50ef03b77209e46f7e5bf71aedf6405e17afdc709c96746070ac477ca9"
+   }
+  },
+  "role (linux)": {
+   "config": {
+    "bytes": 21192,
+    "sha256": "5089050ab3d860bcb116c132f04f37f8005311345670a8d6138450e116a0c9ad"
+   },
+   "settings": {
+    "bytes": 3185,
+    "sha256": "5f53fa50ef03b77209e46f7e5bf71aedf6405e17afdc709c96746070ac477ca9"
+   }
+  },
+  "role, hooks off (darwin)": {
+   "config": {
+    "bytes": 20062,
+    "sha256": "bbb042d10cc52f3cccd884eb90cf04659e5d847157f17962932074f7148d5050"
+   },
+   "settings": {
+    "bytes": 3127,
+    "sha256": "1953bfe15dd69d3e9ac59c2c7186c4f4fabdb09b7a7bc130009ac7d348d371b2"
+   }
+  },
+  "role, hooks off (linux)": {
+   "config": {
+    "bytes": 20062,
+    "sha256": "bbb042d10cc52f3cccd884eb90cf04659e5d847157f17962932074f7148d5050"
+   },
+   "settings": {
+    "bytes": 3127,
+    "sha256": "1953bfe15dd69d3e9ac59c2c7186c4f4fabdb09b7a7bc130009ac7d348d371b2"
+   }
+  },
+  "role, hooks off, in the OS layer (darwin)": {
+   "config": {
+    "bytes": 20104,
+    "sha256": "5ff3b7d8ae5d9f970f41c9afc28d1d172eed392ba4462742786f36b2c1737670"
+   },
+   "settings": {
+    "bytes": 5319,
+    "sha256": "f11aaa7c8cb76c23e3681933c4038d7541a97d8cd339436c04000d6881681de7"
+   }
+  },
+  "role, hooks off, in the OS layer (linux)": {
+   "config": {
+    "bytes": 20174,
+    "sha256": "f6b521c137e80221b01d1cd1f124906003f066a2c07b61b19bd3bb6b42b78b8b"
+   },
+   "settings": {
+    "bytes": 5523,
+    "sha256": "19226e66dc9a0ae8559ea856d707fbf3a32af00ba642049c4a711b99b6e963e5"
+   }
+  },
+  "role, in the OS layer, network open (darwin)": {
+   "config": {
+    "bytes": 21234,
+    "sha256": "64ed6c7e642dd40b161441de424d6b3163abbaecb2b36465ee310ea8633a9729"
+   },
+   "settings": {
+    "bytes": 5377,
+    "sha256": "d23b753580c1e71b0fc8b8fa87bdc1088ab5965252e1761f4584eb7afeb917b3"
+   }
+  },
+  "role, in the OS layer, network open (linux)": {
+   "config": {
+    "bytes": 21304,
+    "sha256": "e039c17b03bcb4d9a418cde619fd2e70f44beda61733b052aff9c409f9d19c3f"
+   },
+   "settings": {
+    "bytes": 5581,
+    "sha256": "d728039188f12ba41c964af54a749dcdce3275d8888369254119c2c244d280af"
+   }
+  },
+  "role, in the OS layer, offline, with the tool servers (darwin)": {
+   "config": {
+    "bytes": 21510,
+    "sha256": "ed2ffbcee912acf0f34fa23c9df053313bd1e0b99cd107d959dc26a5d5d7b8bc"
+   },
+   "settings": {
+    "bytes": 5493,
+    "sha256": "f67dba25efb5a6df986bc1cb25bbbc8e2fdf1b816f6a30273e0caa785c6dbda0"
+   }
+  },
+  "role, in the OS layer, offline, with the tool servers (linux)": {
+   "config": {
+    "bytes": 21580,
+    "sha256": "0ce3d82c2ae6d98c8dab112ece44e31db5b1cdde23166152c0695801f398b959"
+   },
+   "settings": {
+    "bytes": 5697,
+    "sha256": "f1ae75a3759e90fe645cbd51b7368378534f01ae5637309a8a3cab0923025ed6"
+   }
+  }
+ }
+}
