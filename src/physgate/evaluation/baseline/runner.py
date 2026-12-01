@@ -1623,25 +1623,35 @@ def run_baseline(
     # Before this start makes anything in the store: which of the role's roots are not there.
     # Each is made again below, empty, and is no root a survey can be taken over.
     roots = _Roots.before(store, role)
-    if resume:
-        # A session this round's own runner left running when it was killed outright is stopped
-        # first, its credential's files removed before and after; one of any other is not.
-        with _work_root_held(store, role):
-            stop_own_left_sessions(store, role, own_places(store, role, round_id))
-        # Before the store says whether a session still runs there, which it says of every
-        # place it cannot read process facts in: a place of this round's that is no trial of
-        # its is refused for what it is, by what was found in it.
-        _require_no_stray_place(store, role, round_id, ledger, out)
-    # Before anything else of the store is read: a session an earlier runner left running in the
-    # work root (that runner killed outright, its hold gone with it) refuses the round in words.
-    living = running_session(store, role)
-    if living is not None:
-        msg = f"{living}: no round starts while a session left in the work root still runs"
-        raise BaselineError(msg, refused_because="session_lives")
-    own = own_places(store, role, round_id) if resume else frozenset()
-    # Said once, at every start and before anything is asked of a session: a held-out root
-    # that is away, by its path, and the way out.
-    _require_roots_there(runs, roots)
+    try:
+        if resume:
+            # A session this round's own runner left running when it was killed outright is
+            # stopped first, its credential's files removed before and after; one of any
+            # other is not.
+            with _work_root_held(store, role):
+                stop_own_left_sessions(store, role, own_places(store, role, round_id))
+            # Before the store says whether a session still runs there, which it says of
+            # every place it cannot read process facts in: a place of this round's that is
+            # no trial of its is refused for what it is, by what was found in it.
+            _require_no_stray_place(store, role, round_id, ledger, out)
+        # Before anything else of the store is read: a session an earlier runner left running
+        # in the work root (that runner killed outright, its hold gone with it) refuses the
+        # round in words.
+        living = running_session(store, role)
+        if living is not None:
+            msg = f"{living}: no round starts while a session left in the work root still runs"
+            raise BaselineError(msg, refused_because="session_lives")
+        own = own_places(store, role, round_id) if resume else frozenset()
+        # Said once, at every start and before anything is asked of a session: a held-out
+        # root that is away, by its path, and the way out.
+        _require_roots_there(runs, roots)
+    except BaselineError:
+        # A start refused this early leaves the store as it found it: a root it made in the
+        # place of one that is away is taken away again while it is empty, so the next start,
+        # of this round or of any other, finds it away as this one did and is not fooled by
+        # a directory that only stands in for it.
+        roots.unmake()
+        raise
     if resume:
         # A work root made again, empty, at an earlier start: not this start's own making,
         # so known only by what the round's records of work say lay in it.
@@ -3134,6 +3144,17 @@ class _Roots:
         away = {os.path.realpath(root) for root in own if not os.path.lexists(root)}
         return cls(store, frozenset(away))
 
+    def unmake(self) -> None:
+        """Take away again each root this start made, while it is an empty directory.
+
+        Never anything that holds an entry, and never a link: only the stand-in a start
+        made, which nothing was put into.
+        """
+        for root in sorted(self.made_again):
+            with contextlib.suppress(OSError):
+                if not os.path.islink(root):
+                    os.rmdir(root)
+
 
 def _version_there(root: Path) -> bool:
     """Whether a role's root holds a version; one that cannot be listed is taken to hold one."""
@@ -3186,8 +3207,9 @@ ROOT_AWAY_WORDS = (
     "there only as a start made it again, empty, cannot be surveyed: nothing proves that a "
     "session left nothing in it, so no session is run again and no trial run once more while "
     "it is away. Nothing is removed of any trial. The root is put back where it was (an empty "
-    "one a start made in its place is removed first; a root that never was there is made, if "
-    "the run's record is right to name it), and the round is resumed"
+    "one a start made in its place is taken away again by the start that is refused; one "
+    "that is still there is removed first; a root that never was there is made, if the "
+    "run's record is right to name it), and the round is resumed"
 )
 
 

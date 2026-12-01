@@ -369,6 +369,9 @@ class Walk:
     asks_the_start_s_refusal: bool = True
     #: How many of the steps were the random walk's own, before the settling.
     walked: int = 0
+    #: The walk is over and the pair is being settled: a removal then is the way out a
+    #: stopped entry's refusal names, and excuses nothing.
+    settling: bool = False
 
     def __post_init__(self) -> None:
         self.one: Path | None = None
@@ -753,7 +756,7 @@ class Walk:
                     done = True
             return done
         unread = any(self._unproved(x) and self._where(x) == x.work.parent for x in self.sessions)
-        if unread and what != "record_of_work":
+        if unread and what != "record_of_work" and not self.settling:
             self.excused = self.excused or "a person removed what nobody had read"
         if what == "record_of_work":
             for record in role_root(self.store, "control").iterdir():
@@ -899,7 +902,7 @@ class Walk:
             lines = [
                 x
                 for x in self._ledger(made.out)
-                if x.get("index") == 0 and x.get("session") == made.number
+                if x.get("index") == made.index and x.get("session") == made.number
             ]
             if made.bad:
                 counted = [x for x in lines if x["kind"] in ("recorded", "moving")]
@@ -965,21 +968,21 @@ class Walk:
         if self.excused is not None or self.verdicts():
             return
         said: list[str] = []
+        self.settling = True
         self.step("root_back")
         self.step("heal")
+        stood = ("entry_stopped", "pair_stopped", "pair_differs", "error", "out_exists")
         for out in list(self.rounds):
             for _ in range(starts):
-                found = self.step("start", out=out, plan=["clean", "clean"])
+                found = self.step("start", out=out, plan=["clean", "clean", "clean"])
                 said.append(f"{out}: {_said(found)}")
                 if self.verdicts():
                     return
-                if isinstance(found, BaselineError) and found.context.get("refused_because") in (
-                    "entry_stopped",
-                    "pair_stopped",
-                    "pair_differs",
-                    "error",
-                ):
+                if isinstance(found, BaselineError) and _said(found) in stood:
                     break
+            # What a stopped entry's refusal asks of a person before its once more: the
+            # trial and its record of work taken out of the store's work root.
+            self.step("remove", what="trial")
         for pair in range(len(self.runs.trials)):
             for of in reversed(list(self.rounds)):
                 if self.verdict(pair):
@@ -989,9 +992,11 @@ class Walk:
                 name = f"settled-{len(self.rounds)}"
                 found = self.step("once_more", out=name, of=of, entry=pair)
                 said.append(f"once more of {of}, pair {pair}: {_said(found)}")
-        if self.verdicts():
-            return
-        assert self.excused is not None, self.said(
+        if not self.verdicts():
+            # No round of the pair ever began (each was cut before its first line): a new one.
+            found = self.step("start", out=f"settled-{len(self.rounds)}", plan=["clean"] * 3)
+            said.append(f"a new round: {_said(found)}")
+        assert self.verdicts(), self.said(
             "a pair whose sessions showed nothing and were read is stalled for good: "
             + "; ".join(said)
         )
