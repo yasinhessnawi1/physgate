@@ -12,7 +12,8 @@ command twice writes the same bytes under the same name.
 finished run's own design. ``ANSWER`` is the answer the whole-design export wrote for the run,
 with the export's record beside it (``ANSWER.record.json``), which names the answer's digest.
 The run's exported law is stepped in time on the plant of ``FILE`` (the frozen plant when none
-is named), once unchanged and once with the changes, and one file is written into ``DIR``:
+is named; a file whose digest is not a frozen plant's is refused), once unchanged and once with
+the changes, and one file is written into ``DIR``:
 ``whole_design.<16 hex of the content's digest>.whatif.json``. A change gives its value in the
 parameter's own unit. The export records no time run, so the unchanged run is computed here and
 the record says so; it is not a record of the run.
@@ -114,7 +115,10 @@ def _parser() -> argparse.ArgumentParser:
         "--plant",
         type=Path,
         default=None,
-        help="a plant parameter file to step the law on; the frozen plant when none is named",
+        help=(
+            "a frozen plant's parameter file to step the law on (any other is refused); "
+            "the frozen plant when none is named"
+        ),
     )
     design.add_argument(
         "--set",
@@ -179,10 +183,7 @@ def _whole_design(args: argparse.Namespace) -> int:
     print(LABEL)
     print(f"source: {what_if.source.answer.name}, sha256 {what_if.source.answer.sha256}")
     plant_said = what_if.source.plant
-    print(
-        f"plant: sha256 {plant_said.sha256} "
-        f"({'frozen ' + plant_said.version if plant_said.version else 'not a frozen plant'})"
-    )
+    print(f"plant: sha256 {plant_said.sha256} (frozen {plant_said.version})")
     print(f"model: {what_if.model.name}, solver {what_if.model.solver}")
     for change in what_if.changed:
         print(

@@ -86,7 +86,13 @@ ROUTES: tuple[Route, ...] = (
     # A what-if of the run's own exported design: the form's closed list of parameters, and one
     # what-if computed in this process by code alone. Both are reads; neither writes anything.
     Route("GET", f"{RUN}/what-if", "read", whatif.form),
-    Route("GET", f"{RUN}/what-if/{{changes:what_if_changes}}", "read", whatif.run),
+    Route(
+        "GET",
+        f"{RUN}/what-if/{{changes:what_if_changes}}",
+        "read",
+        whatif.run,
+        own_page_only=True,
+    ),
     # The run's drawings, read from its drawings folder alone: the list, one part's drawing with
     # the checker's lines, and its SVG as the bytes its record names.
     Route("GET", f"{RUN}/drawings", "read", drawings.listing),

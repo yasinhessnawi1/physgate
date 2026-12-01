@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,7 @@ from ui_rig import Live, context_over, fake_ui, real_runs, serving, snapshot
 from ui_what_if_rig import EXPORT, export_folder, exported_run, place_export
 
 from physgate.ui import whatif as ui_whatif
+from physgate.ui.readers import EVENTS
 from physgate.ui.routes import PARAMETERS
 from physgate.ui.table import ROUTES, RUN
 from physgate.whatif import cli, whole_design
@@ -38,6 +40,7 @@ from physgate.whatif.exceptions import (
     NOT_A_RECORD,
     NOT_THE_SEALED_BYTES,
     OUTSIDE_THE_DOMAIN,
+    WhatIfRefusedError,
 )
 
 RUN_NAME = "run-exported"
@@ -87,7 +90,14 @@ def test_the_form_lists_each_parameter_with_its_value_its_unit_and_its_domain(
         assert row["unit"] and row["domain"] and row["low"] < row["high"], row["name"]
     source = form["source"]
     assert source["answer"]["name"] == ui_whatif.ANSWER_NAME
-    assert source["plant"]["version"] == "v0"
+    assert (source["plant"]["status"], source["plant"]["version"]) == ("frozen", "v0")
+    assert form["plant"] == ui_whatif.PLANT.format(version="v0")
+    assert "frozen plant v0" in form["plant"] and "not this run's own model" in form["plant"]
+    assert "nominal lane" in form["lane"]
+    for given in ("0.0001 m/s", "0.1 deg", "0.01 s"):
+        assert given in form["figures"]
+    assert form["lane"] == ui_whatif.LANE
+    assert form["figures"] == ui_whatif.FIGURES
     # The export owes a person's sign-off on its control module, and the form carries that on.
     assert source["export_record"]["sign_offs_owed"] == ["c1"]
 
@@ -301,6 +311,161 @@ def test_an_answer_reached_through_a_link_is_refused_and_one_outside_the_root_ne
         assert "outside.json" not in json.dumps(told)
 
 
+def test_an_export_beside_a_run_that_never_merged_is_not_that_run_s(
+    world: tuple[Live, Path],
+) -> None:
+    """A record naming no commit beside a run whose log records no merge: nothing ties them."""
+    live, root = world
+    run = root / RUN_NAME
+    log = run / EVENTS
+    lines = log.read_text(encoding="utf-8").splitlines(keepends=True)
+    first_merge = next(i for i, line in enumerate(lines) if '"merge_commit"' in line)
+    # The log as it stood before its first merge: a run that has merged nothing yet.
+    log.write_text("".join(lines[:first_merge]), encoding="utf-8")
+    folder = export_folder(run)
+    record = json.loads((folder / ui_whatif.RECORD_NAME).read_bytes())
+    for commit in (record["law_commit"], None):
+        record["law_commit"] = commit
+        (folder / ui_whatif.RECORD_NAME).write_text(json.dumps(record))
+        form, (status, told) = _both(live)
+        assert form["refused"]["kind"] == NOT_THE_SEALED_BYTES, commit
+        assert "not this run's" in form["refused"]["error"]
+        assert (status, told["kind"]) == (422, NOT_THE_SEALED_BYTES)
+
+
+@pytest.mark.parametrize("name", [ui_whatif.ANSWER_NAME, ui_whatif.RECORD_NAME])
+def test_a_directory_where_a_file_of_the_export_should_be_is_refused_never_a_failure(
+    world: tuple[Live, Path], name: str
+) -> None:
+    live, root = world
+    path = export_folder(root / RUN_NAME) / name
+    path.unlink()
+    path.mkdir()
+    for target in (FORM, f"{FORM}/k_theta=-1.2"):
+        status, told = _get(live, target)
+        assert status == 422, (target, told)
+        assert "not a file" in told["error"]
+
+
+def test_a_read_that_fails_part_way_is_a_refusal_never_a_failure(
+    world: tuple[Live, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    live, _ = world
+    real = os.read
+
+    def fails(fd: int, n: int) -> bytes:
+        if n in (whole_design.MAX_ANSWER_BYTES + 1, whole_design.MAX_EXPORT_RECORD_BYTES + 1):
+            raise IsADirectoryError(21, "Is a directory")
+        return real(fd, n)
+
+    monkeypatch.setattr(os, "read", fails)
+    status, told = _get(live, FORM)
+    assert status == 422 and "could not be read" in told["error"]
+
+
+@pytest.mark.parametrize("site", ["cross-site", "same-site", "none", "anything"])
+def test_a_what_if_is_computed_only_for_this_server_s_own_page(
+    world: tuple[Live, Path], site: str
+) -> None:
+    """A browser says which site asked; another site's page, or no page, starts no what-if."""
+    live, _ = world
+    target = f"{FORM}/k_theta=-1.2"
+    status, _, body = live.request("GET", target, headers={"Sec-Fetch-Site": site})
+    assert status == 403, body
+    assert json.loads(body) == {"error": "this is asked for only from this server's own page"}
+    # Refused before anything is computed: the turn was never taken.
+    assert not ui_whatif._computing.locked()  # noqa: SLF001
+    # This server's own page, and a client that is no browser's page, are answered.
+    assert live.request("GET", target, headers={"Sec-Fetch-Site": "same-origin"})[0] == 200
+    assert live.request("GET", target)[0] == 200
+    # The form computes nothing: it is a read like any other, whoever asks.
+    assert live.request("GET", FORM, headers={"Sec-Fetch-Site": site})[0] == 200
+    # Another origin is refused for every route, as it always was.
+    other = {"Origin": "http://evil.example", "Sec-Fetch-Site": "same-origin"}
+    assert live.request("GET", target, headers=other)[0] == 403
+
+
+def test_only_the_route_that_computes_is_held_to_this_server_s_own_page() -> None:
+    held = [route.pattern for route in ROUTES if route.own_page_only]
+    assert held == [f"{RUN}/what-if/{{changes:what_if_changes}}"]
+
+
+def test_another_request_is_answered_while_a_what_if_is_part_way_through_its_computation(
+    world: tuple[Live, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A what-if holds its own request's thread, never the server.
+
+    Its pace is stopped part way, and the run list, the form and a second what-if are
+    answered meanwhile.
+    """
+    live, _ = world
+    inside, go_on = threading.Event(), threading.Event()
+    real = ui_whatif.paced
+
+    def held() -> Any:
+        pace = real()
+
+        def stop_once() -> None:
+            if not inside.is_set():
+                inside.set()
+                assert go_on.wait(10)
+            pace()
+
+        return stop_once
+
+    monkeypatch.setattr(ui_whatif, "paced", held)
+    answered: list[tuple[int, Any]] = []
+    first = threading.Thread(target=lambda: answered.append(_get(live, f"{FORM}/k_theta=-1.2")))
+    first.start()
+    try:
+        assert inside.wait(10), "the what-if never started computing"
+        assert ui_whatif._computing.locked()  # noqa: SLF001
+        assert live.request("GET", "/api/runs")[0] == 200
+        assert _get(live, FORM)[0] == 200
+        assert _get(live, f"{FORM}/k_theta=-1.3") == (
+            503,
+            {"error": ui_whatif.BUSY, "kind": "busy"},
+        )
+    finally:
+        go_on.set()
+        first.join(10)
+    assert [status for status, _ in answered] == [200]
+    assert not ui_whatif._computing.locked()  # noqa: SLF001
+
+
+def test_a_paced_what_if_sleeps_each_slice_and_is_abandoned_past_its_deadline() -> None:
+    clock = [100.0]
+    slept: list[float] = []
+    pace = ui_whatif.paced(clock=lambda: clock[0], rest=slept.append)
+    clock[0] += ui_whatif.PACE_SLICE / 2
+    pace()
+    assert slept == []
+    clock[0] += ui_whatif.PACE_SLICE
+    pace()
+    assert slept == [ui_whatif.PACE_REST]
+    pace()
+    assert slept == [ui_whatif.PACE_REST]
+    clock[0] = 100.0 + ui_whatif.DEADLINE + 0.001
+    with pytest.raises(WhatIfRefusedError) as refused:
+        pace()
+    assert refused.value.kind == OUTSIDE_THE_DOMAIN
+    assert f"within {ui_whatif.DEADLINE:g} s" in str(refused.value)
+
+
+def test_a_what_if_past_its_deadline_is_refused_and_gives_back_its_turn(
+    world: tuple[Live, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    live, _ = world
+    real = ui_whatif.paced
+    monkeypatch.setattr(ui_whatif, "paced", lambda: real(-1.0))
+    status, told = _get(live, f"{FORM}/k_theta=-1.3")
+    assert (status, told["kind"]) == (422, OUTSIDE_THE_DOMAIN)
+    assert "abandoned" in told["error"]
+    assert not ui_whatif._computing.locked()  # noqa: SLF001
+    monkeypatch.setattr(ui_whatif, "paced", real)
+    assert _get(live, f"{FORM}/k_theta=-1.3")[0] == 200
+
+
 def test_an_export_folder_with_no_record_is_refused_never_a_failure(
     world: tuple[Live, Path],
 ) -> None:
@@ -360,20 +525,20 @@ def test_a_what_if_that_tried_to_write_or_start_a_process_would_be_stopped_by_th
     target = root / RUN_NAME / "written-by-a-what-if.json"
     real = whole_design.run_whole_design
 
-    def writes(design: Any, asked: Any) -> Any:
+    def writes(design: Any, asked: Any, **more: Any) -> Any:
         target.write_text("{}")
-        return real(design, asked)
+        return real(design, asked, **more)
 
     monkeypatch.setattr(whole_design, "run_whole_design", writes)
     status, told = _get(live, f"{FORM}/k_theta=-1.2")
     assert status == 500 and "writing" in told["error"]
     assert not target.exists()
 
-    def spawns(design: Any, asked: Any) -> Any:
+    def spawns(design: Any, asked: Any, **more: Any) -> Any:
         import subprocess  # noqa: PLC0415
 
         subprocess.run(["true"], check=False)  # noqa: S603, S607
-        return real(design, asked)
+        return real(design, asked, **more)
 
     monkeypatch.setattr(whole_design, "run_whole_design", spawns)
     status, told = _get(live, f"{FORM}/k_theta=-1.2")

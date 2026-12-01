@@ -133,6 +133,12 @@ export interface OfferedForm {
   readonly kind: "offered";
   readonly label: string;
   readonly restsOn: string;
+  /** Which plant is stepped, in the server's words: the evaluation's frozen plant, by version. */
+  readonly plant: string;
+  /** That only the nominal lane is stepped, in the server's words. */
+  readonly lane: string;
+  /** What each number is given to, in the server's words: what the model bears. */
+  readonly figures: string;
   readonly lawCommit: string;
   readonly parameters: readonly Parameter[];
   /** The most parameters one what-if may change. */
@@ -178,6 +184,9 @@ export function whatIfForm(value: unknown): WhatIfForm {
     kind: "offered",
     label: label(answer.label),
     restsOn: sentence(answer.rests_on, "what the base rests on"),
+    plant: sentence(answer.plant, "which plant is stepped"),
+    lane: sentence(answer.lane, "which lane is stepped"),
+    figures: sentence(answer.figures, "what the numbers are given to"),
     lawCommit: lawCommit(answer.source),
     parameters,
     mostChanges,
@@ -267,10 +276,10 @@ export function whatIfRun(value: unknown): WhatIfRun {
   const base = object(record.base, "a what-if's base");
   const own = traces(record.traces, x, "a what-if's traces");
   const baseTraces = traces(base.traces, x, "the base's traces");
-  if (
-    baseTraces.length !== own.length ||
-    baseTraces.some((trace, i) => trace.name !== own[i]?.name || trace.unit !== own[i]?.unit)
-  )
+  // Each list as its names and units in order: equal lists of those are the same traces.
+  const shape = (list: readonly { readonly name: string; readonly unit: string }[]) =>
+    JSON.stringify(list.map((trace) => [trace.name, trace.unit]));
+  if (shape(baseTraces) !== shape(own))
     throw new ShapeError("a base whose traces are the what-if's, by name, unit and order");
   const changes = list(record.changed, "a list of changed parameters").map(changed);
   if (changes.length === 0) throw new ShapeError("a what-if that changed a parameter");

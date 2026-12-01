@@ -489,10 +489,10 @@
   ]
  },
  {
-  "name": "the_frozen_plant_not_named_as_frozen",
+  "name": "a_plant_that_is_not_frozen_stepped",
   "file": "src/physgate/whatif/whole_design.py",
-  "old": "                version=plant_module.FROZEN_PLANTS.get(plant_digest),\n",
-  "new": "                version=None,\n",
+  "old": "    if version is None:\n",
+  "new": "    if False:\n",
   "tests": [
    "tests/unit/whatif/test_a_what_if_of_a_run_s_design_is_labelled_byte_stable_and_never_written_into_a_run.py",
    "tests/unit/whatif/test_a_what_if_of_a_run_s_exported_design_steps_its_law_on_the_stated_plant.py",
@@ -640,6 +640,121 @@
   "file": "src/physgate/ui/whatif.py",
   "old": "        found.append(_Asked(name, int(spelt) if _WHOLE.fullmatch(spelt) else float(spelt)))\n",
   "new": "        found.append(_Asked(name, float(spelt)))\n",
+  "tests": [
+   "tests/unit/ui/test_the_what_if_routes_step_a_run_s_exported_design_in_process_and_write_nothing.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+   "tests/unit/whatif/whole_design_export/answer.json",
+   "tests/unit/whatif/whole_design_export/answer.json.record.json"
+  ]
+ },
+ {
+  "name": "a_term_s_factors_not_counted",
+  "file": "src/physgate/whatif/whole_design.py",
+  "old": "        TERM_WEIGHT + len(term.coefficients) + len(term.per)\n",
+  "new": "        TERM_WEIGHT\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_of_a_run_s_exported_design_steps_its_law_on_the_stated_plant.py",
+   "tests/unit/whatif/whole_design_rig.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": [
+   "tests/unit/whatif/whole_design_export/answer.json",
+   "tests/unit/whatif/whole_design_export/answer.json.record.json"
+  ]
+ },
+ {
+  "name": "the_pace_never_called_in_a_run",
+  "file": "src/physgate/whatif/whole_design.py",
+  "old": "        if pace is not None and k % every == 0:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_of_a_run_s_exported_design_steps_its_law_on_the_stated_plant.py",
+   "tests/unit/whatif/whole_design_rig.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": [
+   "tests/unit/whatif/whole_design_export/answer.json",
+   "tests/unit/whatif/whole_design_export/answer.json.record.json"
+  ]
+ },
+ {
+  "name": "a_named_structure_echoed_whole",
+  "file": "src/physgate/whatif/whole_design.py",
+  "old": "            f\"the export's controller is {named if len(named) <= 40 else named[:37] + '...'}, \"\n",
+  "new": "            f\"the export's controller is {stated.get('structure')!r}, \"\n",
+  "tests": [
+   "tests/unit/whatif/test_a_what_if_of_a_run_s_design_refuses_what_it_cannot_run_exactly.py",
+   "tests/unit/whatif/whole_design_rig.py",
+   "tests/unit/whatif/what_if_rig.py"
+  ],
+  "data": [
+   "tests/unit/whatif/whole_design_export/answer.json",
+   "tests/unit/whatif/whole_design_export/answer.json.record.json"
+  ]
+ },
+ {
+  "name": "a_record_beside_a_run_that_never_merged_shown",
+  "file": "src/physgate/ui/whatif.py",
+  "old": "    if merged is None or design.record.law_commit != merged:\n",
+  "new": "    if design.record.law_commit != merged:\n",
+  "tests": [
+   "tests/unit/ui/test_the_what_if_routes_step_a_run_s_exported_design_in_process_and_write_nothing.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+   "tests/unit/whatif/whole_design_export/answer.json",
+   "tests/unit/whatif/whole_design_export/answer.json.record.json"
+  ]
+ },
+ {
+  "name": "a_directory_read_as_an_export_s_file",
+  "file": "src/physgate/ui/whatif.py",
+  "old": "        if not stat.S_ISREG(os.fstat(fd).st_mode):\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/ui/test_the_what_if_routes_step_a_run_s_exported_design_in_process_and_write_nothing.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+   "tests/unit/whatif/whole_design_export/answer.json",
+   "tests/unit/whatif/whole_design_export/answer.json.record.json"
+  ]
+ },
+ {
+  "name": "a_what_if_never_abandoned",
+  "file": "src/physgate/ui/whatif.py",
+  "old": "        if now - started > deadline:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/ui/test_the_what_if_routes_step_a_run_s_exported_design_in_process_and_write_nothing.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+   "tests/unit/whatif/whole_design_export/answer.json",
+   "tests/unit/whatif/whole_design_export/answer.json.record.json"
+  ]
+ },
+ {
+  "name": "a_what_if_never_rests",
+  "file": "src/physgate/ui/whatif.py",
+  "old": "            rest(PACE_REST)\n",
+  "new": "            pass\n",
+  "tests": [
+   "tests/unit/ui/test_the_what_if_routes_step_a_run_s_exported_design_in_process_and_write_nothing.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+   "tests/unit/whatif/whole_design_export/answer.json",
+   "tests/unit/whatif/whole_design_export/answer.json.record.json"
+  ]
+ },
+ {
+  "name": "another_site_s_page_starts_a_what_if",
+  "file": "src/physgate/ui/server.py",
+  "old": "                if route.own_page_only and not self._from_own_page():\n",
+  "new": "                if False:\n",
   "tests": [
    "tests/unit/ui/test_the_what_if_routes_step_a_run_s_exported_design_in_process_and_write_nothing.py"
   ],

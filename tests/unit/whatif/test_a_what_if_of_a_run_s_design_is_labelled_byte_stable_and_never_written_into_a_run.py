@@ -102,17 +102,29 @@ def test_it_names_the_answer_its_export_s_record_and_the_plant_each_by_digest() 
     assert made.model.code_files == whole_design.CODE_FILES
 
 
-def test_a_plant_that_is_not_a_frozen_one_is_named_as_not_frozen(
+def test_a_plant_that_is_not_a_frozen_one_is_refused_and_a_copy_of_the_frozen_one_is_taken(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    draft = EVALUATION_PLANTS / "plant_v0_draft.json"
     out = tmp_path / "out"
-    assert _write(place(tmp_path / "export"), out, "k_theta=-1.2", plant=draft) == 0
-    assert "not a frozen plant" in capsys.readouterr().out
+    answer = place(tmp_path / "export")
+    # A draft, and the frozen plant with one byte more: each parses as a plant, and neither is
+    # a plant the evaluation judges on.
+    longer = tmp_path / "longer.json"
+    longer.write_bytes(whole_design.FROZEN_PLANT + b"\n")
+    for plant in (EVALUATION_PLANTS / "plant_v0_draft.json", longer):
+        assert _write(answer, out, "k_theta=-1.2", plant=plant) == 2
+        told = json.loads(capsys.readouterr().err)
+        assert told["kind"] == "not_a_record"
+        assert "not a frozen plant" in told["error"]
+        assert hashlib.sha256(plant.read_bytes()).hexdigest() in told["error"]
+    assert not out.exists()
+    copy = tmp_path / "copy.json"
+    copy.write_bytes(whole_design.FROZEN_PLANT)
+    assert _write(answer, out, "k_theta=-1.2", plant=copy) == 0
+    assert "frozen v0" in capsys.readouterr().out
     (written,) = sorted(out.iterdir())
-    plant = whole_design.parse_whole_design_what_if(written.read_bytes()).source.plant
-    assert (plant.status, plant.version) == ("draft", None)
-    assert plant.sha256 == hashlib.sha256(draft.read_bytes()).hexdigest()
+    plant_said = whole_design.parse_whole_design_what_if(written.read_bytes()).source.plant
+    assert (plant_said.status, plant_said.version) == ("frozen", "v0")
 
 
 # ── read back, and read by nothing else ──────────────────────────────────────────────────────
@@ -157,6 +169,8 @@ def _doctored(change: Any) -> bytes:
         lambda d: d["numbers"]["updates_beyond_the_limit"].pop("unit"),
         lambda d: d["numbers"].update(steady_speed=1.2),
         lambda d: d["source"]["plant"].update(sha256="abc"),
+        lambda d: d["source"]["plant"].update(version=None),
+        lambda d: d["source"]["plant"].update(status="draft"),
         lambda d: d.update(verdict="pass"),
     ],
 )

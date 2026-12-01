@@ -100,6 +100,29 @@ def test_an_export_of_a_named_structure_has_no_code_model_here() -> None:
     assert "state_feedback" in str(refused)
 
 
+@pytest.mark.parametrize(
+    "structure",
+    [
+        "s" * 200_000,
+        "state‮_feedback\x1b[31m\n\x00" + "x" * 100,
+        [["deep"] * 50_000],
+        {"a": "b" * 100_000},
+    ],
+)
+def test_a_named_structure_is_echoed_short_and_printable_whatever_the_record_holds(
+    structure: Any,
+) -> None:
+    refused = _refusal(lambda: design(record=_record(structure=structure)))
+    assert refused.kind == NO_CODE_MODEL
+    told = str(refused)
+    assert told.isprintable() and told.isascii()
+    # At most 40 characters of it, then the same fixed words as for any named structure.
+    named = told.removeprefix("the export's controller is ").partition(", a named structure")[0]
+    assert len(named) <= 40, named
+    short = str(_refusal(lambda: design(record=_record(structure="state_feedback"))))
+    assert len(told) <= len(short) + 40
+
+
 def _set(path: tuple[str, ...], value: Any) -> Callable[[dict[str, Any]], None]:
     def change(answer: dict[str, Any]) -> None:
         at = answer

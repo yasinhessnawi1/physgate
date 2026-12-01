@@ -165,6 +165,9 @@ class Route:
     pattern: str
     kind: RouteKind
     handler: Handler
+    #: A read that computes: answered only to this server's own page. A browser says where a
+    #: request comes from, and one that says another site, or no page at all, is refused.
+    own_page_only: bool = False
     segments: tuple[tuple[str, str | None], ...] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:

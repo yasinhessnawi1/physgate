@@ -7,6 +7,10 @@
  * person picks some and types a new value for each; the page checks only that a value is a
  * decimal number the request can carry, and the server judges the rest and says why.
  *
+ * The form says, in the server's words, which plant is stepped (the evaluation's frozen plant,
+ * never the run's own model of itself) and that only the nominal lane is; a what-if's numbers
+ * are shown beside what the model bears of them.
+ *
  * One what-if is a read: the model computed as exported (the base) and with the changes, drawn
  * as one plot per trace with the base solid and the what-if dashed, always under the server's
  * label, shown as sent. The base is computed, not recorded, and the section says so in full.
@@ -152,7 +156,16 @@ const NUMBER_ROWS = [
  * One what-if as drawn: the server's label, the marker, what was changed, the plots, the two
  * computations' numbers side by side, and what the base rests on.
  */
-export function WhatIfResult({ run, runId }: { readonly run: WhatIfRun; readonly runId: string }) {
+export function WhatIfResult({
+  run,
+  runId,
+  figures,
+}: {
+  readonly run: WhatIfRun;
+  readonly runId: string;
+  /** What the numbers are given to, in the server's words, shown by the numbers' table. */
+  readonly figures: string;
+}) {
   const source = useMemo(() => exportSource(runId, run.lawCommit), [runId, run.lawCommit]);
   const plots = useMemo(() => plotsOf(run, source), [run, source]);
   const base = cells(run.baseNumbers, false);
@@ -227,6 +240,7 @@ export function WhatIfResult({ run, runId }: { readonly run: WhatIfRun; readonly
             ))}
           </tbody>
         </table>
+        <p className="pg-panel-note pg-wi-figures">{figures}</p>
       </section>
       <section className="pg-wi-part" aria-label={WHATIF_COPY.restsTitle}>
         <h3 className="pg-wi-part-title">{WHATIF_COPY.restsTitle}</h3>
@@ -372,6 +386,8 @@ function Offered({
         {WHATIF_COPY.title}
       </h2>
       <p className="pg-wi-lede">{WHATIF_COPY.lede}</p>
+      <p className="pg-panel-note pg-wi-plant">{form.plant}</p>
+      <p className="pg-panel-note pg-wi-lane">{form.lane}</p>
       <form className="pg-wi-form" onSubmit={compute} noValidate>
         <p className="pg-panel-note" id={`${id}-most`}>
           {mostWords(form.mostChanges)}
@@ -413,7 +429,7 @@ function Offered({
       {busy ? (
         <LoadingState reading={WHATIF_COPY.readingRun} rows={1} />
       ) : asked.result === null ? null : asked.result.ok ? (
-        <WhatIfResult run={asked.result.value} runId={runId} />
+        <WhatIfResult run={asked.result.value} runId={runId} figures={form.figures} />
       ) : (
         <NotComputed refusal={asked.result.refusal} onAgain={asked.again} />
       )}

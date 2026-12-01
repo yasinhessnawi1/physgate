@@ -349,7 +349,11 @@ let held: { path: string; release: () => void } | null = null;
 /** What the form route answers for a run with no export beside it, as the server words it. */
 const NO_EXPORT =
   "No whole-design export lies beside this run, so there is no model of its design to step. " +
-  "The export is made after a run has finished, from its graph and its control law.";
+  "Nothing makes one by itself, and no command of the app does: a person makes it after the " +
+  "run has finished, by calling the whole-design exporter (export_whole_run, in " +
+  "physgate.evaluation.whole.export) with the run's directory and its repository, and " +
+  "places its answer and the record beside it in a folder named after the run with " +
+  ".whole-design added.";
 
 function serve(over: Record<string, Answer> = {}) {
   answers = {

@@ -60,7 +60,21 @@ describe("the form route's answer", () => {
     expect(form.mostChanges).toBe(servedForm.most_changes.value);
     expect(form.label).toBe(servedForm.label);
     expect(form.restsOn).toBe(servedForm.rests_on);
+    expect(form.plant).toBe(servedForm.plant);
+    expect(form.plant).toContain("frozen plant v0");
+    expect(form.plant).toContain("not this run's own model");
+    expect(form.lane).toBe(servedForm.lane);
+    expect(form.lane).toContain("nominal lane");
+    expect(form.figures).toBe(servedForm.figures);
     expect(form.lawCommit).toBe(servedForm.source.export_record.law_commit);
+  });
+
+  it("is refused without the sentence on its plant, its lane or what its numbers are given to", () => {
+    for (const key of ["plant", "lane", "figures"] as const) {
+      const without = copy(servedForm) as unknown as Record<string, unknown>;
+      expect(() => whatIfForm({ ...without, [key]: undefined }), key).toThrow(ShapeError);
+      expect(() => whatIfForm({ ...without, [key]: " " }), key).toThrow(ShapeError);
+    }
   });
 
   it("is no form for a run with no export, and none for an export the server refuses", () => {
@@ -397,6 +411,9 @@ describe("the form over a run's export", () => {
     ).toEqual([]);
     expect(host.querySelector(MARKS)).toBeNull();
     expect(asked).toEqual([{ path: `${BASE}/what-if`, method: "GET" }]);
+    // Which plant, and which lane, in the server's words, before anything is picked.
+    expect(text(host.querySelector(".pg-wi-plant"))).toBe(servedForm.plant);
+    expect(text(host.querySelector(".pg-wi-lane"))).toBe(servedForm.lane);
   });
 
   it("asks for nothing until a parameter is picked and its value is a number, and says which", async () => {
@@ -528,6 +545,9 @@ describe("one what-if, asked for and drawn", () => {
     ]);
     expect(cells(rows[2])).toEqual(["It did not fall.", "It did not fall."]);
     expect(cells(rows[3])).toEqual(["0count", "0count"]);
+    // What the numbers are given to, in the server's words, by the numbers' table.
+    const table = host.querySelector("table.pg-wi-numbers");
+    expect(text(table?.parentElement?.querySelector(".pg-wi-figures"))).toBe(servedForm.figures);
     // Every value, the form's and the what-if's, sits inside an element that names its source.
     expect(
       [...host.querySelectorAll(".pg-quantity")].filter((q) => q.closest("[data-source]") === null),
@@ -545,7 +565,9 @@ describe("one what-if, asked for and drawn", () => {
     document.body.append(host);
     root = createRoot(host);
     act(() => {
-      root?.render(<WhatIfResult run={whatIfRun(fell)} runId="r-observe" />);
+      root?.render(
+        <WhatIfResult run={whatIfRun(fell)} runId="r-observe" figures={servedForm.figures} />,
+      );
     });
     const rows = [...host.querySelectorAll("table.pg-wi-numbers tbody tr")];
     const changed = (i: number) => text(rows[i]?.querySelectorAll("td")[1]);

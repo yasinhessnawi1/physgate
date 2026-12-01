@@ -28,7 +28,8 @@ and the reading of an exported answer. Rows hold each restated piece to the eval
 there is no recorded base case to reproduce, and none is claimed. The base rests on exactly
 this, and the record says so (:data:`RESTS_ON`): the answer's bytes are the ones the export's
 record names by digest; the record says the export ended ``exported`` with a sampled law; the
-plant file is named by its digest and, where it is one, as a frozen plant; and the base series
+plant file is a frozen plant the evaluation judges on, by its digest (any other is refused:
+the plant is the evaluation's, never the run's own model of itself); and the base series
 is computed here, by this code, from those unchanged values. It is not a record of the run.
 
 **The closed list of what may be changed** (:func:`parameters`): each coefficient the exported
@@ -51,6 +52,10 @@ smooth: a difference in the last bit grows until a count flips. The evaluation's
 of one design differ in the third or fourth figure for that reason, and so can this code's and
 the evaluation's. A what-if's curve is therefore good to that figure, not to the last digit.
 
+**The numbers read off a run are given to what the model bears** (:data:`DECIMALS`): the
+steady speed to 1e-4 m/s, the peak tilt to 0.1 deg and a fall's instant to 0.01 s, which is
+what the rounding to whole counts leaves them; the curves are given as computed.
+
 **The work is bounded before any step** (:data:`MAX_WORK`): a run costs its updates times the
 law's size and the cuts of a period, known from the answer alone, and one past the bound is
 refused. So a caller that computes in its own process knows the most one what-if can take.
@@ -65,7 +70,7 @@ import hashlib
 import json
 import math
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Final, Literal, Protocol
@@ -108,7 +113,8 @@ RESTS_ON: Final = (
     "run. The export records no time run, so there is no recorded base case and none was "
     "reproduced. What was held: the answer's bytes are the ones the export's record names by "
     "digest, the record says the export ended exported with a sampled law, and the plant file "
-    "is the one named here by its digest."
+    "is a frozen plant the evaluation judges on, named here by its digest and its version: "
+    "the evaluation's plant, not the run's own model of itself."
 )
 
 #: The largest answer, export record and plant file read, in bytes.
@@ -153,14 +159,34 @@ TAYLOR_TERMS: Final = 18
 #: The most halvings of a segment's block: past it the plant's numbers are not a plant's.
 MAX_HALVINGS: Final = 60
 #: What one cut of a period costs an update, and what setting one cut up costs, in the units
-#: of one term of the law (measured on a laptop: a term is about 0.4 microseconds of a run).
+#: of one factor of one term of the law; and what a term costs before its factors.
+TERM_WEIGHT: Final = 4
 SEGMENT_WEIGHT: Final = 8
 SETUP_WEIGHT: Final = 4_000
-#: The most work one run may do (the base and the changed run are each one): updates times
-#: the law's size and the cuts' weight, and the cuts' set-up. The recorded design's law on a
-#: 10 ms period is about 185,000 (0.03 s a run on a laptop); the bound is some twenty times
-#: that, and a law at the bound took 1.5 s a run there, 3 s a what-if.
-MAX_WORK: Final = 4_000_000
+#: The most work one run may do (the base and the changed run are each one): its updates times
+#: the law's size (lines, terms and every factor of a term) and the cuts' weight, and the cuts'
+#: set-up. Chosen so that one what-if at the bound, both runs and paced, takes well under a
+#: second on a laptop busy with other work (load average 12 to 18). Measured there, the
+#: slowest of each of ten law shapes (many plain terms, terms of eight factors, on 2 to 5 ms
+#: periods; slow periods of up to 340 cuts), three times each: at 2,000,000 up to 0.89 s plain
+#: and 0.99 s paced, so the bound is three quarters of that; at 1,500,000 up to 0.49 s plain
+#: and 0.57 s paced. The recorded design's law costs 309,600 on its 10 ms period (both runs
+#: 0.06 s); the same law on a 1 ms period costs 2,096,000 and is refused.
+MAX_WORK: Final = 1_500_000
+#: How much work a run does between two calls of its pace (see :func:`simulate`): an update
+#: calls it after this many units of the law and its cuts, and setting up each cut calls it once.
+PACE_UNITS: Final = 4_000
+#: The decimals each number read off a run is given to, in its unit: what the model bears. The
+#: command is rounded to whole counts, so a last bit grows until a count flips. The
+#: evaluation's own second run (its tilt rate moved by 1e-12 rad/s) moves the steady speed by
+#: 6e-5 m/s and the peak tilt by 0.011 deg, and this model's lie 1.4e-6 m/s and 0.014 deg from
+#: the evaluation's: so the speed to 1e-4 m/s and the tilt to 0.1 deg. A fall's instant is a
+#: cut's, and is given to 0.01 s. The curves are given as computed.
+DECIMALS: Final[Mapping[str, tuple[int, str]]] = {
+    "steady_speed": (4, "m/s"),
+    "peak_tilt_after_push": (1, "deg"),
+    "fell_at": (2, "s"),
+}
 #: The most samples a what-if's axis holds: a longer run is thinned to every n-th update.
 MAX_SAMPLES: Final = 1201
 
@@ -372,8 +398,10 @@ def read_export(answer: bytes, export_record: bytes) -> tuple[ExportedAnswer, Ex
         msg = "the export's record is not a JSON object"
         raise WhatIfRefusedError(NOT_A_RECORD, msg)
     if stated.get("status") == "exported" and stated.get("structure") != "sampled_law":
+        named = ascii(stated.get("structure"))
         msg = (
-            f"the export's controller is {stated.get('structure')!r}, a named structure: "
+            f"the export's controller is {named if len(named) <= 40 else named[:37] + '...'}, "
+            "a named structure: "
             f"{MODEL} steps a law stated as lines, so there is nothing to run this one with"
         )
         raise WhatIfRefusedError(NO_CODE_MODEL, msg)
@@ -762,8 +790,17 @@ def reference_position(t: float) -> float:
 
 
 def law_size(body: law_module.Body) -> int:
-    """What the law costs an update: its terms and its lines."""
-    return sum(len(line.terms) for line in body.lines) + len(body.lines)
+    """What the law costs an update: its lines, its terms, and each factor of each term.
+
+    A term costs :data:`TERM_WEIGHT` (its variable is read by name each update), and each of
+    its factors one more: a term is a product of up to four coefficients over up to four
+    more, each a multiplication or a division of the update.
+    """
+    return len(body.lines) + sum(
+        TERM_WEIGHT + len(term.coefficients) + len(term.per)
+        for line in body.lines
+        for term in line.terms
+    )
 
 
 def work(law: ExportedLaw) -> int:
@@ -809,6 +846,7 @@ def simulate(  # noqa: PLR0913, PLR0915 - one loop, its timing, its plant and it
     full_scale: float,
     plant: Mapping[str, float],
     whole_counts: bool = True,
+    pace: Callable[[], None] | None = None,
 ) -> Stepped:
     """Step the plant ``plant`` under ``law`` through the timeline, one update at a time.
 
@@ -818,6 +856,10 @@ def simulate(  # noqa: PLR0913, PLR0915 - one loop, its timing, its plant and it
     update. A tilt past the fall angle is frozen there. ``whole_counts`` false leaves the
     rounding out (the command is still limited): the smooth loop a row compares closely.
 
+    ``pace``, when given, is called before each cut is set up and then once every
+    :data:`PACE_UNITS` units of work or so, so a caller computing beside other work can stand
+    aside or abandon the run (by raising); it changes no number of a run that finishes.
+
     Raises:
         WhatIfRefusedError: the plant is not a physical one, or a term divides by 0.
     """
@@ -826,7 +868,15 @@ def simulate(  # noqa: PLR0913, PLR0915 - one loop, its timing, its plant and it
     a, b = continuous(plant)
     radius = plant["wheel_radius"]
     lengths = [later - earlier for earlier, later in zip(tm.offsets, tm.offsets[1:], strict=False)]
-    segments = [held(a, b, length) for length in lengths]
+    segments = []
+    for length in lengths:
+        # Each cut's set-up is a few thousand units of work: the pace is called before each.
+        if pace is not None:
+            pace()
+        segments.append(held(a, b, length))
+    # The pace is called once every this many updates: after about PACE_UNITS units of work,
+    # whatever the law's size or the cuts of its period.
+    every = max(1, PACE_UNITS // (law_size(law) + SEGMENT_WEIGHT * len(segments)))
     x = [0.0, 0.0, 0.0, 0.0]
     memory = {m.name: 0.0 for m in law.memory}
     commands: deque[float] = deque(maxlen=tm.compute_periods + 1)
@@ -844,6 +894,8 @@ def simulate(  # noqa: PLR0913, PLR0915 - one loop, its timing, its plant and it
     applied = 0.0
     total = u.push + u.observed
     for k in range(total):
+        if pace is not None and k % every == 0:
+            pace()
         after_push = k >= u.push
         if k == u.push:
             x[1] += PUSH_RATE
@@ -952,13 +1004,13 @@ class ExportSource(FileSource):
 
 
 class PlantSource(_Frozen):
-    """The plant parameter file: its bytes' digest, its status, and its version if frozen."""
+    """The plant parameter file: its bytes' digest and the frozen plant that digest is."""
 
     size: Size
     sha256: Sha256
-    status: Literal["draft", "frozen"]
-    #: The frozen plant this digest is, by its version; None for any other file.
-    version: Annotated[str, Field(max_length=40)] | None
+    status: Literal["frozen"]
+    #: The frozen plant this digest is, by its version: no other plant is stepped.
+    version: Annotated[str, Field(min_length=1, max_length=40)]
 
 
 class Source(_Frozen):
@@ -1004,7 +1056,8 @@ class Base(_Frozen):
         "run. The export records no time run, so there is no recorded base case and none was "
         "reproduced. What was held: the answer's bytes are the ones the export's record names by "
         "digest, the record says the export ended exported with a sampled law, and the plant file "
-        "is the one named here by its digest."
+        "is a frozen plant the evaluation judges on, named here by its digest and its version: "
+        "the evaluation's plant, not the run's own model of itself."
     ]
     traces: Annotated[tuple[Column, ...], Field(min_length=1, max_length=8)]
     numbers: Numbers
@@ -1101,13 +1154,15 @@ def parse_whole_design_what_if(data: bytes) -> WholeDesignWhatIf:
 
 
 def _numbers(run: Stepped) -> Numbers:
-    def of(value: float | None, unit: str) -> Quantity | None:
-        return None if value is None else Quantity(value=value, unit=unit)
+    def of(value: float | None, name: str) -> Quantity | None:
+        # To the decimals the model can bear, never to the last digit it computed.
+        decimals, unit = DECIMALS[name]
+        return None if value is None else Quantity(value=round(value, decimals), unit=unit)
 
     return Numbers(
-        steady_speed=of(run.steady_speed, "m/s"),
-        peak_tilt_after_push=of(run.peak_tilt, "deg"),
-        fell_at=of(run.fell_at, "s"),
+        steady_speed=of(run.steady_speed, "steady_speed"),
+        peak_tilt_after_push=of(run.peak_tilt, "peak_tilt_after_push"),
+        fell_at=of(run.fell_at, "fell_at"),
         updates_beyond_the_limit=Quantity(value=run.at_limit, unit="count"),
     )
 
@@ -1158,6 +1213,14 @@ def read_design(
         )
         raise WhatIfRefusedError(NOT_THE_SEALED_BYTES, msg)
     plant_digest = hashlib.sha256(plant).hexdigest()
+    version = plant_module.FROZEN_PLANTS.get(plant_digest)
+    if version is None:
+        msg = (
+            f"the plant file is not a frozen plant: its digest {plant_digest} is none of the "
+            "frozen plants' the evaluation judges on, so a what-if on it would be of a plant "
+            "nobody froze"
+        )
+        raise WhatIfRefusedError(NOT_A_RECORD, msg)
     try:
         source = Source(
             answer=FileSource(
@@ -1175,8 +1238,8 @@ def read_design(
             plant=PlantSource(
                 size=Size(value=len(plant), unit="byte"),
                 sha256=plant_digest,
-                status=plant_file.status,
-                version=plant_module.FROZEN_PLANTS.get(plant_digest),
+                status="frozen",
+                version=version,
             ),
         )
     except ValidationError:
@@ -1188,12 +1251,15 @@ def read_design(
     return Design(read, record, plant_file, source, parameters(read, plant_file))
 
 
-def run_whole_design(design: Design, asked: Sequence[Asked]) -> WholeDesignWhatIf:
+def run_whole_design(
+    design: Design, asked: Sequence[Asked], *, pace: Callable[[], None] | None = None
+) -> WholeDesignWhatIf:
     """The what-if of ``design`` with ``asked`` changed: the base, then the changed run.
 
     Raises:
         WhatIfRefusedError: a change is not one of the closed list's, the run would cost more
-            than :data:`MAX_WORK`, or the changed values make no plant; its ``kind`` says which.
+            than :data:`MAX_WORK`, or the changed values make no plant; its ``kind`` says
+            which. Whatever ``pace`` raises (see :func:`simulate`) is raised as it is.
     """
     law = design.answer.controller
     changed = _changes(design.listed, asked)
@@ -1222,6 +1288,7 @@ def run_whole_design(design: Design, asked: Sequence[Asked]) -> WholeDesignWhatI
             command_limit=float(law.command_limit.value),
             full_scale=float(design.answer.parameters.pwm_full_scale.value),
             plant=plant,
+            pace=pace,
         )
 
     base = stepped({p.name: Quantity(value=p.value, unit=p.unit) for p in design.listed})
@@ -1242,6 +1309,10 @@ def run_whole_design(design: Design, asked: Sequence[Asked]) -> WholeDesignWhatI
                     "taylor_terms": Quantity(value=TAYLOR_TERMS, unit="count"),
                     "output_spacing": Quantity(value=OUTPUT_SPACING, unit="s"),
                     "sample_stride": Quantity(value=stride, unit="count"),
+                    **{
+                        f"{name}_resolution": Quantity(value=10.0**-decimals, unit=unit)
+                        for name, (decimals, unit) in DECIMALS.items()
+                    },
                 },
             ),
             changed=changed,

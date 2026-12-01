@@ -12,7 +12,8 @@ piece to the evaluation's own, here, where both can be loaded:
 - the matrices and each segment's hold, to 1e-12;
 - the cuts, the update indices and the reference, equal;
 - the whole run with the rounding to whole counts left out of both, to 1e-9: the smooth loop,
-  where a last bit does not grow;
+  where a last bit does not grow. Both the numbers read off it and the curves a what-if
+  draws: the tilt, the ground speed and the command at every update, sample for sample;
 - the whole run as it is, rounded, inside a stated band. The band is wide on purpose: the
   command is rounded to whole counts, so a difference in the last bit grows until a count
   flips, and the evaluation's own second run (its tilt rate moved by 1e-12 rad/s) differs from
@@ -46,8 +47,10 @@ _EXPORT = _TESTS / "unit" / "whatif" / "whole_design_export"
 ANSWER = (_EXPORT / "answer.json").read_bytes()
 RECORD = (_EXPORT / "answer.json.record.json").read_bytes()
 _PLANT = parse_plant(whole_design.FROZEN_PLANT)
-#: The band the rounded run is held in, about the evaluation's own numbers.
-SPEED_BAND = 2e-3
+#: The band the rounded run is held in, about the evaluation's own numbers: some eight times
+#: what the evaluation's own second run moves each by (6e-5 m/s and 0.011 deg, a row below),
+#: since the two codes differ in the last bit at every step and not at the start alone.
+SPEED_BAND = 5e-4
 TILT_BAND = 0.1
 SMOOTH = 1e-9
 
@@ -219,11 +222,20 @@ def test_the_reference_is_the_evaluation_s_at_every_instant() -> None:
         assert whole_design.reference_position(t) == dynamic.reference_position(t)
 
 
-def test_the_law_s_size_is_counted_as_the_evaluation_counts_it() -> None:
+def test_the_law_s_size_counts_what_the_evaluation_counts_and_each_factor_of_a_term() -> None:
     law = _design().answer.controller
     scored = parse_answer(ANSWER).controller
     assert isinstance(scored, answer_module.SampledLaw)
-    assert whole_design.law_size(law) == dynamic.law_size(scored) == whole_design.law_size(scored)
+    terms = sum(len(line.terms) for line in scored.lines)
+    factors = sum(len(t.coefficients) + len(t.per) for line in scored.lines for t in line.terms)
+    # The evaluation counts a line and a term once each; a what-if's bound is on time in an
+    # interpreter, so it weighs a term and counts each of its factors too.
+    assert dynamic.law_size(scored) == len(scored.lines) + terms
+    assert whole_design.law_size(law) == whole_design.law_size(scored)
+    assert whole_design.law_size(law) == (
+        len(scored.lines) + whole_design.TERM_WEIGHT * terms + factors
+    )
+    assert factors > 0 and whole_design.law_size(law) > dynamic.law_size(scored)
 
 
 # ── the whole run ────────────────────────────────────────────────────────────────────────────
@@ -335,6 +347,75 @@ def test_under_other_delays_the_two_smooth_runs_agree_to_1e_9_too(
         return
     assert mine.steady_speed == pytest.approx(float(theirs.speed[0]), rel=SMOOTH)
     assert mine.peak_tilt == pytest.approx(float(theirs.peak[1][0]), rel=SMOOTH)
+
+
+def _their_curves(
+    values: dict[str, float], coefficients: dict[str, float], delays: tuple[float, float] | None
+) -> tuple[list[float], list[float], list[float], list[float]]:
+    """The evaluation's own stepper, one period at a time: the state at each update.
+
+    Its run reads only numbers off the state; here the state itself is kept, as the what-if
+    keeps it: the time, the tilt and the ground speed as each update begins, and the duty
+    that update applies.
+    """
+    read = parse_answer(ANSWER)
+    law = read.controller
+    assert isinstance(law, answer_module.SampledLaw)
+    period = float(law.period.value)
+    sensor, compute = _delays(law, delays)
+    plan = dynamic.Plan(
+        law=dynamic.compile_law(law, coefficients, period),
+        period=period,
+        sensor_delay=sensor,
+        compute_delay=compute,
+        command_limit=float(law.command_limit.value),
+        full_scale=float(read.parameters.pwm_full_scale.value),
+        points=(values,),
+    )
+    tm = dynamic.timing(period, sensor, compute)
+    u = dynamic.updates(period)
+    radius, phis, gams = dynamic._segments(plan, tm)  # noqa: SLF001 - the run's own set-up
+    sim = dynamic._Sim(plan, radius, phis, gams, tm)  # noqa: SLF001 - the run's own stepper
+    times, tilt, speed, command = [], [], [], []
+    for k in range(u.push + u.observed):
+        if k == u.push:
+            sim.branch(1, np.array([dynamic.PUSH_RATE]))
+        times.append(k * period)
+        tilt.append(float(sim.x[0, 0]))
+        speed.append(float(sim.x[0, 3]))
+        sim.period(k, in_hold=False, after_push=k >= u.push)
+        command.append(float(sim.commands[-1][0]))
+    return times, tilt, speed, command
+
+
+@pytest.mark.parametrize("delays", [None, *DELAYS])
+def test_the_curves_a_what_if_draws_are_the_evaluation_s_stepper_s_sample_for_sample(
+    monkeypatch: pytest.MonkeyPatch, delays: tuple[float, float] | None
+) -> None:
+    def limited_only(duty: Any, limit: float, full_scale: float) -> Any:
+        return np.minimum(np.maximum(duty, -limit), limit) * full_scale
+
+    monkeypatch.setattr(dynamic, "counts_of", limited_only)
+    values = nominal(_PLANT)
+    times, tilt, speed, command = _their_curves(values, _coefficients(), delays)
+    mine = _mine(values, _coefficients(), whole_counts=False, delays=delays)
+    if mine.fell_at is not None:
+        # Past a fall both are frozen; the curves are compared up to it.
+        last = int(mine.fell_at / 0.01) - 1
+        assert last > 100
+    else:
+        last = len(times)
+    assert mine.times[: len(times)] == tuple(times)
+    for theirs, ours, scale in (
+        (tilt, mine.tilt, max(abs(v) for v in tilt[:last])),
+        (speed, mine.speed, max(abs(v) for v in speed[:last])),
+        (command, mine.command, max(abs(v) for v in command[:last])),
+    ):
+        assert scale > 0
+        worst = max(abs(a - b) for a, b in zip(theirs[:last], ours[:last], strict=True))
+        assert worst <= SMOOTH * scale
+    # The curves move: the comparison is not of two flat lines.
+    assert max(abs(v) for v in speed[:last]) > 1.0
 
 
 @pytest.mark.parametrize(("gains", "plant"), CASES)

@@ -52,6 +52,9 @@ ALLOWED_MODULES = {
     "stat",
     "sys",
     "threading",
+    # A what-if computed inside a request is paced by the clock: it sleeps a little every few
+    # milliseconds, so other requests are answered, and is abandoned past its deadline.
+    "time",
     # The guard recognises the decision function by its code object on the call stack.
     "types",
     "typing",

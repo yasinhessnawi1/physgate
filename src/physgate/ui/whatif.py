@@ -27,7 +27,20 @@ numerical library is loaded, nothing is written (not into the run, not anywhere)
 guard's read rule holds for the whole request. The cost of one what-if is bounded before any
 step by the model's own work bound, from the export alone, and one what-if is computed at a
 time: a second request that arrives while one runs is answered that the server is busy, so
-requests cannot be stacked to hold the server's processor.
+requests cannot be stacked to hold the server's processor. The server answers each request in
+its own thread, and a what-if is paced (:func:`paced`): after a few milliseconds of computing it
+sleeps a little, so the interpreter is free for the server's other requests meanwhile, and it is
+abandoned with a refusal, nothing made of it, once :data:`DEADLINE` seconds have passed on the
+clock. No process is started for it.
+
+**Only this server's own page starts one.** The route that computes is refused when a browser
+says the request was made by another site's page, or by no page (an address typed or followed):
+a page open in the operator's browser cannot keep the server computing. The form computes
+nothing and is a read like any other.
+
+**The plant is the evaluation's frozen plant**, never the run's own model of itself: the export
+states a law and no plant. The form says which plant, and a plant file whose digest is not a
+frozen plant's is refused by the model.
 
 **What a request carries.** A what-if's changes are one path segment,
 ``name=value,name=value``, held to a closed pattern before anything is read: at most eight
@@ -42,7 +55,8 @@ import os
 import re
 import stat
 import threading
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -51,7 +65,12 @@ from physgate.orchestrator.events import Merged, read_events
 from physgate.ui.exceptions import NotFoundError, PathRefusedError, UIError
 from physgate.ui.readers import EVENTS, run_dir_of
 from physgate.ui.routes import JSON_TYPE, PARAMETERS, Context, Response, json_response
-from physgate.whatif.exceptions import NOT_A_CHANGE, NOT_THE_SEALED_BYTES, WhatIfRefusedError
+from physgate.whatif.exceptions import (
+    NOT_A_CHANGE,
+    NOT_THE_SEALED_BYTES,
+    OUTSIDE_THE_DOMAIN,
+    WhatIfRefusedError,
+)
 
 #: What the folder of a run's export is named with, after the run directory's own name.
 EXPORT_SUFFIX = ".whole-design"
@@ -62,10 +81,41 @@ RECORD_NAME = f"{ANSWER_NAME}.record.json"
 #: What the form answers when no export lies beside the run.
 NO_EXPORT = (
     "No whole-design export lies beside this run, so there is no model of its design to step. "
-    "The export is made after a run has finished, from its graph and its control law."
+    "Nothing makes one by itself, and no command of the app does: a person makes it after the "
+    "run has finished, by calling the whole-design exporter (export_whole_run, in "
+    "physgate.evaluation.whole.export) with the run's directory and its repository, and "
+    "places its answer and the record beside it in a folder named after the run with "
+    f"{EXPORT_SUFFIX} added."
+)
+#: What the form says of the plant, of what is stepped, and of the numbers' figures.
+PLANT = (
+    "The plant is the evaluation's frozen plant {version}, at its stated values. It is not "
+    "this run's own model of itself: the export states a control law and no plant."
+)
+LANE = (
+    "Only the nominal lane is stepped: the plant's stated values and the push at its nominal "
+    "size. The evaluation's scored numbers come from the corners of the plant's ranges and a "
+    "band of push sizes, so they are other numbers."
+)
+FIGURES = (
+    "The numbers are given to what the model bears: the steady speed to 0.0001 m/s, the "
+    "largest tilt to 0.1 deg and the instant of a fall to 0.01 s. The command is rounded to "
+    "whole counts, so a difference in the last bit grows until a count flips, and the "
+    "evaluation's own run moves its numbers by nearly that much when its tilt rate is moved by "
+    "1e-12 rad/s. The curves are drawn as computed and are good to the same."
 )
 #: What a second what-if is told while one is being computed.
 BUSY = "another what-if is being computed; ask again when it has answered"
+
+#: A paced what-if computes for this long, s, then sleeps this long, s, so the server's other
+#: threads have the interpreter; and it is abandoned once this long, s, has passed on the
+#: clock. Measured on a laptop busy with other work (load average 13 to 17): a what-if at the
+#: model's work bound took 0.44 s paced, and 44 reads of the run list asked meanwhile were
+#: answered in 10 ms at the median and 19 ms at most (1.8 ms with nothing computing); unpaced,
+#: 61 ms and 142 ms, and in an earlier measurement 254 ms. The real export's takes 0.06 s.
+PACE_SLICE = 0.008
+PACE_REST = 0.002
+DEADLINE = 3.0
 
 #: How a file of the export is opened: for reading, never through a link, never waiting.
 OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
@@ -110,6 +160,9 @@ def _bytes(context: Context, path: Path, most: int, what: str) -> bytes:
             if not chunk:
                 break
             data += chunk
+    except OSError as exc:
+        msg = f"{what} could not be read"
+        raise UIError(msg, reason=os.strerror(exc.errno or 0)) from None
     finally:
         os.close(fd)
     if len(data) > most:
@@ -187,6 +240,9 @@ def form(context: Context, params: Mapping[str, str]) -> Response:
             "label": whole_design.LABEL,
             "model": whole_design.MODEL,
             "rests_on": whole_design.RESTS_ON,
+            "plant": PLANT.format(version=design.source.plant.version),
+            "lane": LANE,
+            "figures": FIGURES,
             "source": design.source.model_dump(mode="json"),
             "parameters": whole_design.listing(design),
             "most_changes": {"value": whole_design.MAX_CHANGES, "unit": "count"},
@@ -206,6 +262,39 @@ def _asked(changes: str) -> list[_Asked]:
     return found
 
 
+def paced(
+    deadline: float = DEADLINE,
+    *,
+    clock: Callable[[], float] = time.monotonic,
+    rest: Callable[[float], None] = time.sleep,
+) -> Callable[[], None]:
+    """The pace of one what-if computed beside the server's other requests.
+
+    The model calls it before each cut of a period is set up and every few thousand units of
+    work. Once :data:`PACE_SLICE` seconds of computing have passed since it last stood aside,
+    it sleeps :data:`PACE_REST` seconds, which frees the interpreter for the server's other
+    threads. Past ``deadline`` seconds on the clock since it was made, it abandons the what-if
+    with a refusal. It changes no number of a what-if that finishes. ``clock`` and ``rest``
+    are the clock it reads and how it sleeps.
+    """
+    started = clock()
+    rested = [started]
+
+    def pace() -> None:
+        now = clock()
+        if now - started > deadline:
+            msg = (
+                f"the what-if was not computed within {deadline:g} s on the clock and was "
+                "abandoned: nothing was made of it"
+            )
+            raise WhatIfRefusedError(OUTSIDE_THE_DOMAIN, msg)
+        if now - rested[0] >= PACE_SLICE:
+            rest(PACE_REST)
+            rested[0] = clock()
+
+    return pace
+
+
 def run(context: Context, params: Mapping[str, str]) -> Response:
     """One what-if of the run's exported design, as the what-if record's canonical bytes.
 
@@ -220,7 +309,9 @@ def run(context: Context, params: Mapping[str, str]) -> Response:
         if not _computing.acquire(blocking=False):
             return json_response({"error": BUSY, "kind": "busy"}, 503)
         try:
-            what_if = whole_design.run_whole_design(design, asked)
+            # Paced: the computation stands aside for the server's other requests every few
+            # milliseconds, and is abandoned past its deadline on the clock.
+            what_if = whole_design.run_whole_design(design, asked, pace=paced())
         finally:
             _computing.release()
     except WhatIfRefusedError as exc:
