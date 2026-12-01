@@ -214,8 +214,8 @@
  {
   "name": "a_rate_of_zero_is_judged",
   "file": "src/physgate/gate/check_timing.py",
-  "old": "        if values[instance.inputs[1]] == 0:",
-  "new": "        if values[instance.inputs[1]] < 0:",
+  "old": "    if reads_rate and values[instance.inputs[1]] == 0:",
+  "new": "    if reads_rate and values[instance.inputs[1]] < 0:",
   "tests": [
    "tests/unit/gate/test_timing_check_9_holds_a_firmware_module_s_declared_figures_to_its_period_and_its_budget.py",
    "tests/unit/gate/timing_fixtures.py"

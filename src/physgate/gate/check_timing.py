@@ -336,12 +336,12 @@ def _judge(view: GraphView, instance: TimingInstance) -> Observation | _Sides:
     if negative:
         why = f"{', '.join(negative)} is negative, which no such figure is"
         return _unchecked(view, instance, why, negative)
-    if instance.rule in ("update_fits_period", "utilisation_covers_update"):
-        # A rate of zero would make the update's share zero and pass both rules on a loop that
-        # never runs: like a negative time, a figure no running update has.
-        if values[instance.inputs[1]] == 0:
-            why = f"{RATE} is 0, so the update has no period"
-            return _unchecked(view, instance, why, (RATE,))
+    # A rate of zero would make the update's share zero and pass both rules on a loop that never
+    # runs: like a negative time, a figure no running update has.
+    reads_rate = instance.rule in ("update_fits_period", "utilisation_covers_update")
+    if reads_rate and values[instance.inputs[1]] == 0:
+        why = f"{RATE} is 0, so the update has no period"
+        return _unchecked(view, instance, why, (RATE,))
     sides = _sides(instance, values)
     if isinstance(sides, str):
         return _unchecked(view, instance, sides, instance.names())
