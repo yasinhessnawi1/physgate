@@ -37,10 +37,12 @@ roots: it is removed with the credential once the end check has read it.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -94,7 +96,15 @@ from physgate.orchestrator.invocation import (
     session_python_bytecode,
 )
 from physgate.orchestrator.managed import answering_models
-from physgate.orchestrator.processes import kill_own, stop_tree
+from physgate.orchestrator.processes import (
+    Proc,
+    kill_own,
+    signal_if_same,
+    started_at,
+    stop_tree,
+    table,
+    tree,
+)
 from physgate.orchestrator.protocols import MessageUsage
 from physgate.orchestrator.role_python import RolePython, session_bin
 from physgate.orchestrator.run_config import (
@@ -126,7 +136,7 @@ from physgate.oslayer.containment import (
 )
 from physgate.oslayer.probe import Absent, Present
 from physgate.oslayer.session_temp import make_session_temp
-from physgate.reviewers.ending import SessionEnd, await_session
+from physgate.reviewers.ending import SWEEPS, SessionEnd, await_session
 from physgate.toolenv.record import ToolEnvironment
 
 #: How often the watcher reads the stream.
@@ -1224,15 +1234,145 @@ def _session(
                 watch.stop()
         except BaseException:
             # A way out while the session may still run (a watch that cannot start, a wait that
-            # fails or is interrupted): it is killed with its group and reaped first, so the
-            # caller's cleanup never runs beside a living session, whose next hook would take a
-            # new record of the protected paths after the old one was removed.
-            kill_own(process)
+            # fails or is interrupted, a stop signal): it is ended with everything it started
+            # and reaped first, so the caller's cleanup never runs beside a living session,
+            # whose next hook would take a new record of the protected paths after the old one
+            # was removed, and nothing of it lives on to write in a place the caller has read.
+            end_with_its_tree(process, started)
             raise
     seconds = time.monotonic() - began
     require_stopped(watch)
     after = check_after_stop(check, session_id, worktree, env, sdir / "state")
     return ended, watch, seconds, after
+
+
+#: How long the processes a session left have to be gone once they were killed.
+TREE_GONE_S = 2.0
+
+
+def session_members(leader: int) -> list[Proc]:
+    """Every running process in the session's process group or its POSIX session, but its leader.
+
+    A session is spawned leading a group and a POSIX session of its own, each with its pid as
+    id. What it starts stays in the POSIX session unless it leaves it by its own call, also
+    where it leaves the group (the Bash tool runs each command in a group of its own) and
+    also once its parent has ended and it was handed to init, where no walk by parent pid
+    finds it any more.
+
+    Raises:
+        ProcessTableError: the process table could not be read.
+    """
+    found = []
+    for proc in table().values():
+        if proc.pid == leader:
+            continue
+        with contextlib.suppress(OSError):
+            if leader in (os.getpgid(proc.pid), os.getsid(proc.pid)):
+                found.append(proc)
+    return found
+
+
+def whole_tree(leader: int, started: str | None) -> list[Proc]:
+    """Everything a session started that can be found now: by parent pid, group and session.
+
+    The walk by parent pid is made only while the process at ``leader`` is the session's own
+    (``started``, its recorded start time): it reaches a descendant that left both the group
+    and the POSIX session, for as long as its parents live. The leader itself is left out.
+    A process table that cannot be read gives nothing here: the caller's group kill stands.
+    """
+    found: dict[tuple[int, str], Proc] = {}
+    with contextlib.suppress(OSError):
+        collected = tree(leader)
+        if collected and (started is None or collected[0].started == started):
+            found.update({(proc.pid, proc.started): proc for proc in collected[1:]})
+    with contextlib.suppress(OSError):
+        found.update({(proc.pid, proc.started): proc for proc in session_members(leader)})
+    return list(found.values())
+
+
+def _still_running(procs: Sequence[Proc]) -> list[Proc]:
+    """Those of ``procs`` that still run as the process that was seen; all, if that is unread."""
+    try:
+        return [proc for proc in procs if started_at(proc.pid) == proc.started]
+    except OSError:
+        return list(procs)
+
+
+def kill_whole_tree(leader: int, seen: Sequence[Proc]) -> list[Proc]:
+    """SIGKILL what a session started and wait for it to be gone; what still runs after that.
+
+    ``seen``: what was found of its tree while it lived (:func:`whole_tree`). The group and
+    the POSIX session are looked through again at each sweep, since a process that is being
+    stopped may start another; each process is signalled only while it is still the one that
+    was seen, by its start time. The caller holds the leader's pid (unreaped, or checked to
+    be the session's), so neither id is another's meanwhile.
+    """
+    known = {(proc.pid, proc.started): proc for proc in seen}
+    left: list[Proc] = []
+    for _ in range(SWEEPS):
+        with contextlib.suppress(OSError):
+            known.update({(proc.pid, proc.started): proc for proc in session_members(leader)})
+        left = _still_running(list(known.values()))
+        if not left:
+            break
+        for proc in left:
+            with contextlib.suppress(OSError):
+                signal_if_same(proc, signal.SIGKILL)
+        deadline = time.monotonic() + TREE_GONE_S
+        while time.monotonic() < deadline and _still_running(left):
+            time.sleep(0.05)
+    return left
+
+
+def end_with_its_tree(process: subprocess.Popen[bytes], started: str) -> None:
+    """End a session this process spawned, with every process it started, and reap it.
+
+    Killing the session's process group alone misses what left the group: the Bash tool runs
+    each command in a group of its own, and once the session is dead such a command is
+    handed to init and goes on, free to write by a full path into a place the round has
+    since read and moved. So the tree is collected first, while the session lives and its
+    children are still its children (:func:`whole_tree`); the session is asked to stop, which
+    lets it end its own tools and lets each tool's reaper end what only it can reach
+    (:func:`.orchestrator.processes.stop_tree`: SIGTERM, a grace, then SIGKILL of what was
+    collected); its group is killed; and whatever was seen, or is still in its group or its
+    POSIX session, is killed until a sweep finds nothing. Only then is the session reaped:
+    until then its pid is held, so its group and its session are no other's.
+
+    What this cannot reach: a process that left the POSIX session by its own call and whose
+    parent had ended before the tree was collected. Inside a sandboxed command the command's
+    reaper ends such a process when the command ends or is stopped; elsewhere it is found
+    by nothing here.
+    """
+    seen = whole_tree(process.pid, started)
+    if process.returncode is None:
+        with contextlib.suppress(Exception):
+            stop_tree(process.pid, started)
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGKILL)
+        kill_whole_tree(process.pid, seen)
+    kill_own(process)
+
+
+def end_left_tree(leader: int, started: str, grace_s: float, running: Callable[[], object]) -> None:
+    """End what is left of a session an earlier runner spawned: its group, and its whole tree.
+
+    For a resume, which holds no child to reap: ``running`` says whether anything of the
+    session still runs. The tree is collected first, then the group and everything collected
+    are sent SIGTERM (a tool's reaper then ends what only it can reach), and after
+    ``grace_s`` whatever is left is killed (:func:`kill_whole_tree`).
+    """
+    seen = whole_tree(leader, started)
+    with contextlib.suppress(OSError):
+        os.killpg(leader, signal.SIGTERM)
+    for proc in seen:
+        with contextlib.suppress(OSError):
+            signal_if_same(proc, signal.SIGTERM)
+    deadline = time.monotonic() + grace_s
+    while time.monotonic() < deadline and (running() or _still_running(seen)):
+        time.sleep(0.05)
+    with contextlib.suppress(OSError):
+        os.killpg(leader, signal.SIGKILL)
+    kill_whole_tree(leader, seen)
 
 
 def clean_left_session(work: Path, secret: str, canaries: tuple[str, ...] = ()) -> None:
