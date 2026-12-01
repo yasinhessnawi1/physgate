@@ -2595,7 +2595,7 @@ def stop_own_left_sessions(store: Path, role: Role, own: frozenset[Path]) -> lis
             remove_secrets(sdir / "state", sdir / "config")
         # With its whole tree, not its group alone: what left the group (a tool's command)
         # would go on writing into a place this start is about to read and move.
-        end_left_tree(pid, started, LEFT_GRACE_S, sid)
+        end_left_tree(pid, started, LEFT_GRACE_S, sid, sdir / "config")
         deadline = time.monotonic() + LEFT_REAP_S
         while _session_runs(pid, started, sid) and time.monotonic() < deadline:
             time.sleep(0.05)

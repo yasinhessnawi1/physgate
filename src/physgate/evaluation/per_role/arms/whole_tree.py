@@ -24,6 +24,7 @@ import signal
 import subprocess
 import time
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 from physgate.evaluation.tiers.store import _near
 from physgate.orchestrator.dispatch import _seconds
@@ -94,29 +95,75 @@ def leads_still(leader: int, started: str, session_id: str | None = None) -> boo
     return line is not None and session_id in line.split()
 
 
-def _started_since(leader: int, procs: Sequence[Proc]) -> list[Proc]:
-    """Those of ``procs`` that started at or after the leader did; none where that is unread.
+#: The variable the harness sets to the session's own configuration directory, in its place:
+#: every process the session starts inherits it unless it clears its own environment.
+OWN_CONFIG = "CLAUDE_CONFIG_DIR"
 
-    What descends from a running process by parent pid started after it, so a process whose
-    start is before the leader's is not its child, whatever its parent pid says now (a pid
-    reused since). ``ps`` gives start times to the second, so a child of the same second is one.
+
+def _environment_of(pid: int) -> str | None:
+    """The process's command line and environment as ``ps eww`` prints them; ``None`` unread.
+
+    The BSD ``e`` option of ``ps`` prints a process's environment after its command, for a
+    process of the same user, on macOS and on Linux (procps) alike.
     """
     try:
-        at = _seconds(started_at(leader))
-    except OSError:
-        return []
-    if at is None:
-        return []
-    found = []
-    for proc in procs:
-        since = _seconds(proc.started)
-        if since is not None and since >= at:
-            found.append(proc)
-    return found
+        done = subprocess.run(
+            ["ps", "eww", "-o", "command=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def carries_own_config(pid: int, own_config: Path) -> bool:
+    """Whether the process's environment names ``own_config`` as its configuration directory."""
+    found = _environment_of(pid)
+    if found is None:
+        return False
+    want = os.path.realpath(own_config)
+    for token in found.split():
+        name, sep, value = token.partition("=")
+        if sep and name == OWN_CONFIG and os.path.realpath(value) == want:
+            return True
+    return False
+
+
+def a_child_of(leader: int, started: str, own_config: Path) -> Callable[[Proc], bool]:
+    """Whether a process the walk by parent pid found from a left session's leader is its child.
+
+    Asked of a resume's leader, whose proof is a record a file holds. Its child is taken only
+    where the leader is the session's by its recorded start time (within the tolerance):
+    never by the session id alone, a token any process can carry; where the child started at
+    or after the leader (a process older than the leader is at a reused pid, whatever its
+    parent link says); and where it carries the session's own configuration directory in its
+    environment (:data:`OWN_CONFIG`), which the harness set at the session's spawn, in the
+    session's own place.
+    """
+
+    def child(proc: Proc) -> bool:
+        try:
+            now = started_at(leader)
+        except OSError:
+            return False
+        if now is None or not _near(now, started):
+            return False
+        at, since = _seconds(now), _seconds(proc.started)
+        if at is None or since is None or since < at:
+            return False
+        return carries_own_config(proc.pid, own_config)
+
+    return child
 
 
 def whole_tree(
-    leader: int, confirmed: Callable[[], bool], *, started_since: bool = False
+    leader: int,
+    confirmed: Callable[[], bool],
+    *,
+    child: Callable[[Proc], bool] | None = None,
 ) -> list[Proc]:
     """Everything a session started that can be found now: by parent pid, group and session.
 
@@ -127,17 +174,17 @@ def whole_tree(
     for as long as its parents live. The leader itself is left out. A process table that
     cannot be read gives nothing.
 
-    ``started_since``: for a caller whose proof is a record a file holds, not a child of
-    its own: of what the walk by parent pid finds, only a process that started at or after
-    the leader did is kept, so a process at a reused pid is never taken for a child. A child
-    that left the group and the POSIX session (a session of its own) is still found, while
-    its parent chain to the leader stands; one already handed to init is not.
+    ``child``: for a caller whose proof is a record a file holds, not a child of its own:
+    of what the walk by parent pid finds, only what ``child`` takes (:func:`a_child_of`) is
+    kept; the group and the POSIX session are looked through as ever. A child that left both
+    (a session of its own) is found so while its parent chain to the leader stands; one
+    already handed to init is not.
     """
     found: dict[tuple[int, str], Proc] = {}
 
     def by_parent() -> list[Proc]:
         found = tree(leader)[1:]
-        return _started_since(leader, found) if started_since else found
+        return found if child is None else [proc for proc in found if child(proc)]
 
     def by_group_and_session() -> list[Proc]:
         return session_members(leader)
@@ -168,7 +215,7 @@ def kill_whole_tree(
     seen: Sequence[Proc],
     confirmed: Callable[[], bool],
     *,
-    started_since: bool = False,
+    child: Callable[[Proc], bool] | None = None,
 ) -> list[Proc]:
     """SIGKILL what a session started and wait for it to be gone; what still runs after that.
 
@@ -186,7 +233,7 @@ def kill_whole_tree(
         if confirmed():
             with contextlib.suppress(OSError):
                 os.killpg(leader, signal.SIGKILL)
-            again = whole_tree(leader, confirmed, started_since=started_since)
+            again = whole_tree(leader, confirmed, child=child)
             known.update({(proc.pid, proc.started): proc for proc in again})
         left = _still_running(list(known.values()))
         if not left:
@@ -233,7 +280,11 @@ def end_with_its_tree(process: subprocess.Popen[bytes], started: str) -> None:
 
 
 def end_left_tree(
-    leader: int, started: str, grace_s: float, session_id: str | None = None
+    leader: int,
+    started: str,
+    grace_s: float,
+    session_id: str | None = None,
+    own_config: Path | None = None,
 ) -> list[Proc]:
     """End what is left of a session an earlier runner spawned; what of it still runs after.
 
@@ -242,10 +293,11 @@ def end_left_tree(
     it names, may be another process's. So a group is signalled and the group and session
     looked through **only while the leader is the session's** (:func:`leads_still`: its
     recorded start time, or ``session_id`` on its command line), asked just before each
-    such step. Its proof is a record a file holds, so what the walk by parent pid finds is
-    taken only where it started at or after the leader: a reused pid is never taken for a
-    child. A process already handed to init that left the group and the POSIX session is
-    found by nothing here. With the leader gone, or never
+    such step. Its proof is a record a file holds, so beyond the group and the session only
+    a child :func:`a_child_of` takes is signalled: the leader confirmed by its start time,
+    the child started since and carrying ``own_config``; with no ``own_config`` none is. A
+    process already handed to init that left the group and the POSIX session is found by
+    nothing here. With the leader gone, or never
     confirmed, only the processes seen while it was confirmed are signalled, each while it
     is still the process that was seen, by its own start time; and where nothing was seen
     nothing is signalled at all. What of the session then still runs is left for the round
@@ -259,7 +311,11 @@ def end_left_tree(
     def confirmed() -> bool:
         return leads_still(leader, started, session_id)
 
-    seen = whole_tree(leader, confirmed, started_since=True)
+    def no_child(_proc: Proc) -> bool:
+        return False
+
+    child = no_child if own_config is None else a_child_of(leader, started, own_config)
+    seen = whole_tree(leader, confirmed, child=child)
     if confirmed():
         with contextlib.suppress(OSError):
             os.killpg(leader, signal.SIGTERM)
@@ -269,4 +325,4 @@ def end_left_tree(
     deadline = time.monotonic() + grace_s
     while time.monotonic() < deadline and (confirmed() or _still_running(seen)):
         time.sleep(0.05)
-    return kill_whole_tree(leader, seen, confirmed, started_since=True)
+    return kill_whole_tree(leader, seen, confirmed, child=child)

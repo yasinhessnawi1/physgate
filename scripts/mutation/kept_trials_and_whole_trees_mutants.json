@@ -631,7 +631,7 @@
  {
   "name": "a_resume_stops_a_left_session_s_group_alone",
   "file": "src/physgate/evaluation/baseline/runner.py",
-  "old": "        end_left_tree(pid, started, LEFT_GRACE_S, sid)\n",
+  "old": "        end_left_tree(pid, started, LEFT_GRACE_S, sid, sdir / \"config\")\n",
   "new": "        with contextlib.suppress(OSError):\n            os.killpg(pid, signal.SIGKILL)\n",
   "tests": [
    "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
@@ -857,8 +857,8 @@
  {
   "name": "a_left_session_takes_an_older_process_for_its_child",
   "file": "src/physgate/evaluation/per_role/arms/whole_tree.py",
-  "old": "        if since is not None and since >= at:\n",
-  "new": "        if True:\n",
+  "old": "        if at is None or since is None or since < at:\n            return False\n",
+  "new": "        if at is None or since is None:\n            return False\n",
   "tests": [
    "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
   ],
@@ -1005,6 +1005,32 @@
    "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+  ]
+ },
+ {
+  "name": "a_left_leader_s_children_are_walked_on_its_id_alone",
+  "file": "src/physgate/evaluation/per_role/arms/whole_tree.py",
+  "old": "        if now is None or not _near(now, started):\n            return False\n",
+  "new": "        if now is None:\n            return False\n",
+  "tests": [
+   "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py"
+  ]
+ },
+ {
+  "name": "a_left_leader_s_child_need_not_carry_its_marker",
+  "file": "src/physgate/evaluation/per_role/arms/whole_tree.py",
+  "old": "        return carries_own_config(proc.pid, own_config)\n",
+  "new": "        return True\n",
+  "tests": [
+   "tests/unit/evaluation/per_role/test_a_raw_session_is_ended_with_every_process_it_started.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/per_role/test_the_raw_arm_s_credential_is_handled_as_a_role_session_s.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py"
   ]
  },
  {

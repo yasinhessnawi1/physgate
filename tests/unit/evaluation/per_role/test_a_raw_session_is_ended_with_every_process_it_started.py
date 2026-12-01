@@ -87,6 +87,27 @@ def _runs(pid: int) -> bool:
         return True
 
 
+def _marked(config: Path) -> dict[str, str]:
+    """This process's environment with the session's own configuration directory set."""
+    return {**os.environ, whole_tree.OWN_CONFIG: str(config)}
+
+
+def _apart(tmp_path: Path, config: Path | None) -> tuple[subprocess.Popen[bytes], int]:
+    """A leader whose child is in a session of its own; the child's environment as given."""
+    leader = subprocess.Popen(
+        [sys.executable, "-c", APART, str(tmp_path), "--session-id", SID],
+        start_new_session=True,
+        env=_marked(config) if config is not None else dict(os.environ),
+    )
+    deadline = time.monotonic() + 20
+    while not (tmp_path / "apart").exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    apart = int((tmp_path / "apart").read_text())
+    assert apart in {proc.pid for proc in tree(leader.pid)}
+    assert leader.pid not in (os.getpgid(apart), os.getsid(apart))
+    return leader, apart
+
+
 def _shifted(started: str, seconds: float) -> str:
     """The start time ``ps`` would print for a start ``seconds`` later, as a clock set since."""
     at = time.mktime(time.strptime(started, _LSTART)) + seconds
@@ -121,6 +142,7 @@ def session(tmp_path: Path) -> Iterator[tuple[subprocess.Popen[bytes], str, list
     process = subprocess.Popen(
         [sys.executable, "-c", LEADER, str(tmp_path), WRITER, HANDS_OVER, "--session-id", SID],
         start_new_session=True,
+        env=_marked(tmp_path / "config"),
     )
     children: list[int] = []
     try:
@@ -231,37 +253,42 @@ def test_a_left_session_whose_start_the_clock_moved_since_is_still_ended_with_it
     assert _never_made_again(made)
 
 
-def test_a_child_that_left_the_group_and_the_session_of_a_confirmed_leader_is_ended(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    "how", ["confirmed_by_its_start", "confirmed_by_its_id_alone", "child_without_the_marker"]
+)
+def test_a_child_in_a_session_of_its_own_is_ended_only_with_the_proof_of_its_start_and_marker(
+    tmp_path: Path, how: str
 ) -> None:
     # A session of its own (setsid) is what a session that misbehaves would leave running:
-    # found by its parent link down from the confirmed leader, and ended with it.
-    leader = subprocess.Popen(
-        [sys.executable, "-c", APART, str(tmp_path), "--session-id", SID], start_new_session=True
-    )
-    apart = 0
+    # found by its parent link down from the leader, and ended with it, but only where the
+    # leader is confirmed by its start time (a session id is a token any process can carry)
+    # and the child carries the session's own configuration directory in its environment.
+    config = tmp_path / "config"
+    leader, apart = _apart(tmp_path, None if how == "child_without_the_marker" else config)
     try:
-        deadline = time.monotonic() + 20
-        while not (tmp_path / "apart").exists() and time.monotonic() < deadline:
-            time.sleep(0.02)
-        apart = int((tmp_path / "apart").read_text())
-        assert apart in {proc.pid for proc in tree(leader.pid)}
-        assert leader.pid not in (os.getpgid(apart), os.getsid(apart))
         started = started_at(leader.pid)
         assert started is not None
-        whole_tree.end_left_tree(leader.pid, started, 0.5, SID)
+        recorded = _shifted(started, 3600) if how == "confirmed_by_its_id_alone" else started
+        whole_tree.end_left_tree(leader.pid, recorded, 0.5, SID, config)
+        # The leader's own group and session are signalled whenever it passes the test.
         assert _ended(leader)
-        assert _wait_gone([apart]) == [], "the child in a session of its own was not ended"
+        if how == "confirmed_by_its_start":
+            assert _wait_gone([apart]) == [], "the child in a session of its own was not ended"
+        else:
+            time.sleep(0.3)
+            assert _runs(apart), f"a process outside the group and session was signalled ({how})"
     finally:
-        _kill([pid for pid in (apart, leader.pid) if pid])
+        _kill([apart, leader.pid])
         leader.wait()
 
 
 @pytest.fixture
-def older() -> Iterator[subprocess.Popen[bytes]]:
+def older(tmp_path: Path) -> Iterator[subprocess.Popen[bytes]]:
     """A process that started a second or more before the session the test spawns next."""
     process = subprocess.Popen(
-        [sys.executable, "-c", "import time; time.sleep(300)"], start_new_session=True
+        [sys.executable, "-c", "import time; time.sleep(300)"],
+        start_new_session=True,
+        env=_marked(tmp_path / "config"),
     )
     time.sleep(1.1)
     try:
@@ -288,7 +315,9 @@ def test_a_process_that_started_before_the_leader_is_never_taken_for_its_child(
         return [*found, Proc(older.pid, root, older_start)] if root == process.pid else found
 
     monkeypatch.setattr(whole_tree, "tree", tree_with_the_older)
-    whole_tree.end_left_tree(process.pid, started, 0.5, SID)
+    # It carries the session's marker, so only its start tells it from a child.
+    assert whole_tree.carries_own_config(older.pid, _made.parent / "config")
+    whole_tree.end_left_tree(process.pid, started, 0.5, SID, _made.parent / "config")
     assert _ended(process)
     time.sleep(0.3)
     assert older.poll() is None, "a process older than the leader was signalled"
