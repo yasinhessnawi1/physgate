@@ -1,0 +1,273 @@
+{
+ "export": true,
+ "label": "WHAT-IF: a harness model run again with changed parameters. Not a result of the design, and not a record of the run.",
+ "model": "whole_design_linear_time.v1",
+ "most_changes": {
+  "unit": "count",
+  "value": 8
+ },
+ "parameters": [
+  {
+   "domain": "a coefficient of the exported law, in 1/rad: at most 1e+06 in size",
+   "group": "law",
+   "high": 1000000.0,
+   "low": -1000000.0,
+   "name": "k_phi",
+   "never_zero": false,
+   "unit": "1/rad",
+   "value": -0.0054505
+  },
+  {
+   "domain": "a coefficient of the exported law, in s/rad: at most 1e+06 in size",
+   "group": "law",
+   "high": 1000000.0,
+   "low": -1000000.0,
+   "name": "k_rate",
+   "never_zero": false,
+   "unit": "s/rad",
+   "value": -0.0625146
+  },
+  {
+   "domain": "a coefficient of the exported law, in 1/rad: at most 1e+06 in size",
+   "group": "law",
+   "high": 1000000.0,
+   "low": -1000000.0,
+   "name": "k_theta",
+   "never_zero": false,
+   "unit": "1/rad",
+   "value": -1.03529
+  },
+  {
+   "domain": "a coefficient of the exported law, in 1: at most 1e+06 in size",
+   "group": "law",
+   "high": 1000000.0,
+   "low": -1000000.0,
+   "name": "k_u",
+   "never_zero": false,
+   "unit": "1",
+   "value": -0.346975
+  },
+  {
+   "domain": "a coefficient of the exported law, in s/rad: at most 1e+06 in size",
+   "group": "law",
+   "high": 1000000.0,
+   "low": -1000000.0,
+   "name": "k_w",
+   "never_zero": false,
+   "unit": "s/rad",
+   "value": -0.038326
+  },
+  {
+   "domain": "a coefficient of the exported law, in 1: at most 1e+06 in size",
+   "group": "law",
+   "high": 1000000.0,
+   "low": -1000000.0,
+   "name": "leak",
+   "never_zero": false,
+   "unit": "1",
+   "value": 0.999
+  },
+  {
+   "domain": "a parameter of the plant, in m: from a tenth to ten times the plant file's 0.04 (the file's own range is 0.039 to 0.041)",
+   "group": "plant",
+   "high": 0.4,
+   "low": 0.004,
+   "name": "plant_wheel_radius",
+   "never_zero": false,
+   "unit": "m",
+   "value": 0.04
+  },
+  {
+   "domain": "a parameter of the plant, in 1: from a tenth to ten times the plant file's 110.242 (the file's own range is 110.242 to 110.242)",
+   "group": "plant",
+   "high": 1102.4175824175825,
+   "low": 11.024175824175824,
+   "name": "plant_gear_ratio",
+   "never_zero": false,
+   "unit": "1",
+   "value": 110.24175824175825
+  },
+  {
+   "domain": "a parameter of the plant, in kg: from a tenth to ten times the plant file's 0.2 (the file's own range is 0.19 to 0.21)",
+   "group": "plant",
+   "high": 2.0,
+   "low": 0.02,
+   "name": "plant_kit_mass",
+   "never_zero": false,
+   "unit": "kg",
+   "value": 0.2
+  },
+  {
+   "domain": "a parameter of the plant, in kg: from a tenth to ten times the plant file's 0.0198447 (the file's own range is 0.0184272 to 0.0212621)",
+   "group": "plant",
+   "high": 0.19844666187499999,
+   "low": 0.00198446661875,
+   "name": "plant_wheel_mass",
+   "never_zero": false,
+   "unit": "kg",
+   "value": 0.0198446661875
+  },
+  {
+   "domain": "a parameter of the plant, in kg: from a tenth to ten times the plant file's 0.027 (the file's own range is 0.027 to 0.0276408)",
+   "group": "plant",
+   "high": 0.27,
+   "low": 0.0027,
+   "name": "plant_cell_mass",
+   "never_zero": false,
+   "unit": "kg",
+   "value": 0.027
+  },
+  {
+   "domain": "a parameter of the plant, in 1: from a tenth to ten times the plant file's 6 (the file's own range is 6 to 6)",
+   "group": "plant",
+   "high": 60.0,
+   "low": 0.6,
+   "name": "plant_cell_count",
+   "never_zero": false,
+   "unit": "1",
+   "value": 6.0
+  },
+  {
+   "domain": "a parameter of the plant, in m: from a tenth to ten times the plant file's 0.019 (the file's own range is 0.005 to 0.078)",
+   "group": "plant",
+   "high": 0.19,
+   "low": 0.0019,
+   "name": "plant_com_height",
+   "never_zero": false,
+   "unit": "m",
+   "value": 0.019
+  },
+  {
+   "domain": "a parameter of the plant, in kg*m**2: from a tenth to ten times the plant file's 0.000545887 (the file's own range is 0.000272943 to 0.00081883)",
+   "group": "plant",
+   "high": 0.005458868340675417,
+   "low": 5.458868340675417e-05,
+   "name": "plant_body_inertia",
+   "never_zero": false,
+   "unit": "kg*m**2",
+   "value": 0.0005458868340675417
+  },
+  {
+   "domain": "a parameter of the plant, in 1: from a tenth to ten times the plant file's 0.5 (the file's own range is 0.5 to 1)",
+   "group": "plant",
+   "high": 5.0,
+   "low": 0.05,
+   "name": "plant_wheel_inertia_factor",
+   "never_zero": false,
+   "unit": "1",
+   "value": 0.5
+  },
+  {
+   "domain": "a parameter of the plant, in kg*m**2: from a tenth to ten times the plant file's 1e-08 (the file's own range is 3e-09 to 2e-08)",
+   "group": "plant",
+   "high": 1e-07,
+   "low": 1e-09,
+   "name": "plant_rotor_inertia",
+   "never_zero": false,
+   "unit": "kg*m**2",
+   "value": 1e-08
+  },
+  {
+   "domain": "a parameter of the plant, in V: from a tenth to ten times the plant file's 7.2 (the file's own range is 7.2 to 7.2)",
+   "group": "plant",
+   "high": 72.0,
+   "low": 0.72,
+   "name": "plant_pack_voltage",
+   "never_zero": false,
+   "unit": "V",
+   "value": 7.2
+  },
+  {
+   "domain": "a parameter of the plant, in 1: from a tenth to ten times the plant file's 2.14286 (the file's own range is 2.14286 to 2.14286)",
+   "group": "plant",
+   "high": 21.428571428571427,
+   "low": 0.21428571428571427,
+   "name": "plant_external_stage_ratio",
+   "never_zero": false,
+   "unit": "1",
+   "value": 2.142857142857143
+  },
+  {
+   "domain": "a parameter of the plant, in V: from a tenth to ten times the plant file's 6 (the file's own range is 6 to 6)",
+   "group": "plant",
+   "high": 60.0,
+   "low": 0.6,
+   "name": "plant_motor_rated_voltage",
+   "never_zero": false,
+   "unit": "V",
+   "value": 6.0
+  },
+  {
+   "domain": "a parameter of the plant, in N*m: from a tenth to ten times the plant file's 0.0725692 (the file's own range is 0.0725692 to 0.0725692)",
+   "group": "plant",
+   "high": 0.7256921,
+   "low": 0.0072569209999999995,
+   "name": "plant_motor_stall_torque",
+   "never_zero": false,
+   "unit": "N*m",
+   "value": 0.07256921
+  },
+  {
+   "domain": "a parameter of the plant, in A: from a tenth to ten times the plant file's 1.5 (the file's own range is 1.5 to 1.5)",
+   "group": "plant",
+   "high": 15.0,
+   "low": 0.15,
+   "name": "plant_motor_stall_current",
+   "never_zero": false,
+   "unit": "A",
+   "value": 1.5
+  },
+  {
+   "domain": "a parameter of the plant, in rad/s: from a tenth to ten times the plant file's 68.0678 (the file's own range is 54.4543 to 81.6814)",
+   "group": "plant",
+   "high": 680.6784082777885,
+   "low": 6.806784082777885,
+   "name": "plant_motor_no_load_speed",
+   "never_zero": false,
+   "unit": "rad/s",
+   "value": 68.06784082777885
+  },
+  {
+   "domain": "a parameter of the plant, in A: from a tenth to ten times the plant file's 0.15 (the file's own range is 0.075 to 0.225)",
+   "group": "plant",
+   "high": 1.5,
+   "low": 0.015,
+   "name": "plant_motor_no_load_current",
+   "never_zero": false,
+   "unit": "A",
+   "value": 0.15
+  }
+ ],
+ "rests_on": "The base is computed here from the export's unchanged values; it is not a record of the run. The export records no time run, so there is no recorded base case and none was reproduced. What was held: the answer's bytes are the ones the export's record names by digest, the record says the export ended exported with a sampled law, and the plant file is the one named here by its digest.",
+ "source": {
+  "answer": {
+   "name": "answer.json",
+   "sha256": "aee982b3397e252e9229d8d636f4adeea157871d962044f97d686f5e6890caa0",
+   "size": {
+    "unit": "byte",
+    "value": 4244
+   }
+  },
+  "export_record": {
+   "law_commit": "64795703d8d3296d1a72340998fdd87568696bf5",
+   "name": "answer.json.record.json",
+   "sha256": "bf2d7bb3445699211b728a0fd209b20b2a10d6e23d2b12dae6f780f89ccc034c",
+   "sign_offs_owed": [
+    "c1"
+   ],
+   "size": {
+    "unit": "byte",
+    "value": 6862
+   }
+  },
+  "plant": {
+   "sha256": "cfa93bec3323af6ecc8f41916f63762bfc3ae0f1c35f60da3b44f91e7244b4a1",
+   "size": {
+    "unit": "byte",
+    "value": 10387
+   },
+   "status": "frozen",
+   "version": "v0"
+  }
+ }
+}

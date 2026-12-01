@@ -162,6 +162,13 @@ ALLOWED_MODULES = {
     # before it is parsed.
     "csv",
     "xml.etree",
+    # The what-if routes. The model of a run's exported design and its refusal: the standard
+    # library and pydantic alone, bytes in and a record out. It opens no file, writes nothing
+    # and starts nothing; its one read is the frozen plant's file, when it is loaded. Never the
+    # package's command or its module that writes a what-if into a folder.
+    "physgate.whatif",
+    "physgate.whatif.whole_design",
+    "physgate.whatif.exceptions",
 }
 #: Names that load or evaluate code however they are reached.
 FORBIDDEN_NAMES = {"eval", "exec", "compile", "__import__", "import_module", "breakpoint"}

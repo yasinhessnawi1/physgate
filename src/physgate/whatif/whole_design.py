@@ -93,7 +93,7 @@ from physgate.whatif.exceptions import (
     OUTSIDE_THE_DOMAIN,
     WhatIfRefusedError,
 )
-from physgate.whatif.record import LABEL
+from physgate.whatif.record import LABEL as LABEL
 
 #: The marker every what-if of a whole design carries. A later shape is a new marker.
 FORMAT: Final = "whatif_whole_design.v1"
@@ -161,7 +161,7 @@ SETUP_WEIGHT: Final = 4_000
 #: 10 ms period is about 170,000; the bound is some twenty times that.
 MAX_WORK: Final = 4_000_000
 #: The most samples a what-if's axis holds: a longer run is thinned to every n-th update.
-MAX_SAMPLES: Final = 2401
+MAX_SAMPLES: Final = 1201
 
 #: The plant parameters the powered loop reads: every one but the gearbox's Coulomb friction.
 LOOP_INPUTS: Final = plant_module.LOOP_INPUTS

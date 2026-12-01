@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 import physgate.ui.design_files as design_files
-from physgate.ui import actions, concepts, drawings, library, readers, simulation
+from physgate.ui import actions, concepts, drawings, library, readers, simulation, whatif
 from physgate.ui.guard import require_registered
 from physgate.ui.routes import Route, asset, engine_catalogue, index, runs
 
@@ -83,6 +83,10 @@ ROUTES: tuple[Route, ...] = (
         "read",
         simulation.record,
     ),
+    # A what-if of the run's own exported design: the form's closed list of parameters, and one
+    # what-if computed in this process by code alone. Both are reads; neither writes anything.
+    Route("GET", f"{RUN}/what-if", "read", whatif.form),
+    Route("GET", f"{RUN}/what-if/{{changes:what_if_changes}}", "read", whatif.run),
     # The run's drawings, read from its drawings folder alone: the list, one part's drawing with
     # the checker's lines, and its SVG as the bytes its record names.
     Route("GET", f"{RUN}/drawings", "read", drawings.listing),
