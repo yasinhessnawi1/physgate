@@ -5,9 +5,11 @@ directory its plan line names: a part's result record with its STEP and STL besi
 ``exports``, or a schematic with its rules-check report, netlist and parts list in ``exports``.
 These routes show the operator those files and only those.
 
-**Everything shown is as the module recorded it.** Nothing here is checked by the harness: no
-value is compared with a limit, no rule is run again, and no file is made again. The one thing
-this module adds is whether a file's bytes are still the ones a record of the module names.
+**Every file shown is as the module recorded it.** No file here is checked by the harness: no
+value of a file is compared with a limit, no rule is run again, and no file is made again. Two
+things are added, each said to be an addition: whether a file's bytes are still the ones a
+record of the module names, and, beside a parts list, the verdict the bill-of-materials check
+gives the plan's line of the same part number (below).
 
 **Nothing is read outside a module's own folder.** A module is named by its subtask id, and its
 directory is taken from the run's own plan line, never from a request. Every file is reached one
@@ -54,9 +56,19 @@ the report's date is said to be the fixed time the helper stamps, where it is. T
 read as one s-expression by a bounded reader that runs nothing, and the parts list as the table
 it is.
 
-**The parts list carries no bill-of-materials verdict.** That check looks a part up by its plan
-node id, and a parts list's line holds a reference and a value, so no record joins the two
-(:data:`BOM_NOT_JOINED`).
+**A parts list's line is given the bill-of-materials check's verdict where one key joins them.**
+That check keys on a plan node id, which a parts list's line does not hold; what both can hold
+is the maker's part number: the plan gives one to a component, and a parts list may record one
+in a column (:data:`PART_NUMBER_HEADERS`). A line is joined when its cell under that column is,
+character for character, the part number of exactly one line of the check (:data:`BOM_KEY`).
+The verdict, the region the part ships from and the import VAT and customs flags are then the
+check's own, read through its package from the run's log and the example price sheet committed
+with the code, and nothing else: no file is written, no network is asked, and every answer
+that carries a verdict says they are example prices (:data:`EXAMPLE_PRICES`). A list with no
+part-number column is joined to nothing (:data:`BOM_NOT_JOINED`), a line with no part number,
+with one no line of the check carries, or with one two lines carry, says which; and every line
+of the check that no row of the list is joined to is listed beside the list, so a failing line
+is never out of sight because no row names it.
 
 **No path of the machine.** Every file is named relative to the run or to its module.
 """
@@ -76,7 +88,10 @@ from xml.etree import ElementTree
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+from physgate.build.bom.check import LineResult, check_log
+from physgate.build.bom.sheet import EXAMPLE_SHEET, Sheet, SheetError, load_sheet
 from physgate.orchestrator.events import Merged, SubtaskPlanned, read_events
+from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, PathRefusedError, UIError
 from physgate.ui.readers import EVENTS, run_dir_of
 from physgate.ui.routes import Context, Response, json_response
@@ -157,11 +172,32 @@ PART_NUMBER_HEADERS = frozenset(
         "mfr part number",
     }
 )
-#: Why no line of a parts list carries the bill-of-materials check's verdict.
+#: Why no line of a parts list carries the bill-of-materials check's verdict, where the list
+#: records no part number.
 BOM_NOT_JOINED = (
     "the bill-of-materials check looks a part up by its plan node id, and a parts list's line "
     "holds a reference and a value: no record joins the two, so no verdict is shown here"
 )
+#: Why no line is joined where the check has no line for the run.
+BOM_NO_LINES = (
+    "the bill-of-materials check has no line for this run: its plan lists no part a person "
+    "left to find, so there is no verdict to show"
+)
+#: How a line of a parts list is joined to a line of the bill-of-materials check.
+BOM_KEY = (
+    "a line of this list is joined to a line of the bill-of-materials check by the maker's part "
+    "number: the cell under the list's part-number column, exactly as written, equal to the "
+    "part number the run's plan gives the component. Nothing is folded, trimmed or matched in "
+    "part, and a part number two lines of the check carry joins neither"
+)
+#: What every answer that carries a verdict is labelled, and what the label means.
+EXAMPLE_PRICES = "example prices"
+EXAMPLE_PRICES_MEAN = (
+    "the verdicts are the bill-of-materials check's against the example price sheet committed "
+    "with the code: not live distributor data, not measured, and nothing is ordered"
+)
+#: The most lines of the check listed beside one parts list.
+MAX_BOM_LINES = 64
 
 _SVG_NS = "{http://www.w3.org/2000/svg}"
 #: The only declaration an image may open with.
@@ -977,6 +1013,123 @@ def _parts_list(data: bytes) -> dict[str, Any]:
     }
 
 
+@dataclass(frozen=True)
+class _Checked:
+    """The bill-of-materials check's lines for a run, or why there are none to show."""
+
+    lines: tuple[LineResult, ...]
+    #: Why no verdict can be shown at all; ``None`` where the check gave its lines.
+    why_not: str | None
+
+
+def _example_sheet() -> Sheet:
+    """The example price sheet committed with the check: the one sheet a verdict here is of."""
+    return load_sheet(EXAMPLE_SHEET)
+
+
+def _checked(context: Context, run_dir: Path) -> _Checked:
+    """The check's verdict on each line of the run, against the example sheet: a pure read.
+
+    The run's log is reached through the allowlist, as every file here is, and the lines and
+    verdicts are the check's own package's. A run that is not released, a log that does not
+    replay and a sheet that does not read are each a stated reason, never a refusal of the
+    whole answer.
+
+    Raises:
+        PathRefusedError: the allowlist refuses the run's log.
+    """
+    try:
+        path = context.allowlist.resolve(run_dir / EVENTS)
+    except PathRefusedError as exc:
+        raise PathRefusedError(str(exc), file=EVENTS) from None
+    if not path.is_file():
+        return _Checked((), "the run has no log, so the check has no line to read")
+    try:
+        return _Checked(check_log(read_events(path), _example_sheet()), None)
+    except SheetError as exc:
+        return _Checked((), f"the example price sheet is not read: {_cut(str(exc))}")
+    except OrchestratorError as exc:
+        return _Checked((), f"the check's lines are not read from the run's log: {_cut(str(exc))}")
+
+
+def _line_said(result: LineResult) -> dict[str, Any]:
+    """One line of the check as it is shown: what the plan says of it, its verdict and its flags."""
+    line = result.line
+    return {
+        "node": _cut(line.node),
+        "label": _cut(line.label),
+        "part_number": None if line.part_number is None else _cut(line.part_number),
+        "verdict": result.verdict,
+        "ships_from": result.border.region,
+        "import_vat": result.border.import_vat,
+        "customs": result.border.customs,
+        "failed": [_cut(one.message) for one in result.findings if one.outcome == "fails"],
+    }
+
+
+def _numbers_as_written(data: bytes, column: int, rows: int) -> list[str]:
+    """The cells of the list's part-number column as the file holds them, one for each row shown.
+
+    The table shown replaces what does not print and cuts each cell to a bound; a join made on
+    that would take two different part numbers for one. So the file, which its reader has
+    already read as a table, is read once more for the cells themselves.
+    """
+    text = data.decode("utf-8")
+    table = [row for row in csv.reader(text.splitlines(keepends=True), strict=True) if row]
+    return [row[column] if column < len(row) else "" for row in table[1 : rows + 1]]
+
+
+def _joined(shown: dict[str, Any], data: bytes, checked: _Checked) -> dict[str, Any]:
+    """The bill-of-materials note of a parts list as read: each row's verdict, where one joins.
+
+    ``rows`` answers the list's rows one for one. ``unmatched`` is every line of the check no
+    row is joined to, so no line is hidden by a list that does not name it.
+    """
+    lines = [_line_said(one) for one in checked.lines[:MAX_BOM_LINES]]
+    told: dict[str, Any] = {
+        "label": EXAMPLE_PRICES,
+        "label_means": EXAMPLE_PRICES_MEAN,
+        "key": BOM_KEY,
+        "lines_total": len(checked.lines),
+    }
+    column = shown["part_number_column"]
+
+    def not_joined(reason: str, unmatched: list[dict[str, Any]]) -> dict[str, Any]:
+        return {"state": "not_joined", "reason": reason, **told, "rows": [], "unmatched": unmatched}
+
+    if checked.why_not is not None:
+        return not_joined(checked.why_not, [])
+    if column is None:
+        return not_joined(BOM_NOT_JOINED, lines)
+    if not lines:
+        return not_joined(BOM_NO_LINES, [])
+    by_number: dict[str, list[dict[str, Any]]] = {}
+    for line in lines:
+        if line["part_number"] is not None:
+            by_number.setdefault(line["part_number"], []).append(line)
+    at = shown["columns"].index(column)
+    rows: list[dict[str, Any]] = []
+    matched: set[str] = set()
+    for number in _numbers_as_written(data, at, len(shown["rows"])):
+        found = by_number.get(number, [])
+        if not number.strip():
+            rows.append({"state": "no_part_number", "line": None})
+        elif not found:
+            rows.append({"state": "no_line", "line": None})
+        elif len(found) > 1:
+            rows.append({"state": "ambiguous", "line": None})
+        else:
+            rows.append({"state": "matched", "line": found[0]})
+            matched.add(found[0]["node"])
+    return {
+        "state": "joined",
+        "reason": BOM_KEY,
+        **told,
+        "rows": rows,
+        "unmatched": [line for line in lines if line["node"] not in matched],
+    }
+
+
 class _Closed(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True, allow_inf_nan=False)
 
@@ -1098,9 +1251,16 @@ def _image(
 
 
 def _circuit(
-    module: _Module, stem: str, rows: Mapping[str, Mapping[str, Any]], merge: str | None
+    module: _Module,
+    stem: str,
+    rows: Mapping[str, Mapping[str, Any]],
+    merge: str | None,
+    checked: _Checked,
 ) -> dict[str, Any]:
-    """One schematic: its file, its image if one may be served, and its three exports as read."""
+    """One schematic: its file, its image if one may be served, and its three exports as read.
+
+    The parts list, where it is read, also carries the bill-of-materials check's verdicts.
+    """
     told: dict[str, Any] = {"name": stem, "schematic": f"{stem}{SCHEMATIC_SUFFIX}"}
     told["image"] = _image(module, stem, rows, merge)[0]
     for key, suffix, most, reader in (
@@ -1115,6 +1275,8 @@ def _circuit(
             except _NotReadError as exc:
                 why = f"the file cannot be read: {exc}"
                 shown = {"file": shown["file"], "state": "refused", "reason": why}
+        if key == "parts_list" and data is not None and "bill_of_materials" in shown:
+            shown["bill_of_materials"] = _joined(shown, data, checked)
         told[key] = shown
     return told
 
@@ -1188,11 +1350,15 @@ def _shown(context: Context, run_dir: Path, planned: _Planned) -> dict[str, Any]
     ]
     if not parts and not stems:
         return None
+    # Asked only where a parts list may be shown: a module with no schematic reads no line.
+    checked = _checked(context, run_dir) if stems else _Checked((), None)
     return {
         **_head(planned, module),
         "files": files,
         "parts": parts,
-        "circuits": [_circuit(module, stem, rows, _merge_commit(planned)) for stem in stems],
+        "circuits": [
+            _circuit(module, stem, rows, _merge_commit(planned), checked) for stem in stems
+        ],
     }
 
 
