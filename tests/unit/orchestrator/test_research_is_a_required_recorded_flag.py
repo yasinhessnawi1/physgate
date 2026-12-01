@@ -89,6 +89,7 @@ def test_the_register_names_the_flag_with_off_observe_and_on() -> None:
     assert flag.name == "research"
     assert flag.values == VALUES
     assert flag.architecture == "ARCH-021"
+    assert flag in flags.REGISTER, "the register does not name the research flag"
     position = flags.REGISTER.index(flag)
     assert flags.REGISTER[position - 1] is flags.HOOKS
     assert typing.get_args(getattr(flags, "Research", None)) == flag.values
