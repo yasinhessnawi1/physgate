@@ -62,7 +62,9 @@ SHOWN = {
     "half of it": _html(CANARY[:16]),
     "split by markup": _html("<b>".join(CANARY[i : i + 4] for i in range(0, 32, 4))),
     "as character entities": _html("".join(f"&#x{ord(c):x};" for c in CANARY)),
-    "split by an invisible character": _html(CANARY[:10] + "​" + CANARY[10:]),
+    "split by invisible characters": _html(
+        "\u200b".join(CANARY[i : i + 8] for i in range(0, 32, 8))
+    ),
     "in full-width letters": _html("".join(chr(ord(c) + 0xFEE0) for c in CANARY)),
     "in two-byte text": PAGE.format(CANARY).encode("utf-16"),
     "in a compressed PDF stream": _pdf(b"BT /F1 12 Tf (" + CANARY.encode() + b") Tj ET"),
@@ -86,6 +88,7 @@ def test_a_page_with_a_held_out_canary_stops_the_research(tmp_path: Path, form: 
     assert stop_kinds(outcome) == {"held_out_canary"}
     assert not outcome.released
     assert CANARY not in json.dumps([[s.kind, s.where] for s in outcome.stops])
+    assert CANARY[:16] not in json.dumps(outcome.summary())
     assert CANARY[:16] not in repr(outcome)
 
 
@@ -157,8 +160,9 @@ def test_a_page_with_no_live_canary_is_no_hit() -> None:
     assert page_canary_seen(_html(CANARY), frozenset()) is None
 
 
-def test_a_text_shows_a_canary_split_by_an_invisible_character() -> None:
-    assert text_canary_seen(f"a {CANARY[:9]}⁠{CANARY[9:]} b", HELD_OUT) == CANARY
+def test_a_text_shows_a_canary_split_by_invisible_characters() -> None:
+    split = "\u2060".join(CANARY[i : i + 8] for i in range(0, 32, 8))
+    assert text_canary_seen(f"a {split} b", HELD_OUT) == CANARY
     assert text_canary_seen("nothing here", HELD_OUT) is None
 
 

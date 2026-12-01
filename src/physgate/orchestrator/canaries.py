@@ -301,17 +301,15 @@ def page_texts(body: bytes) -> tuple[str, ...]:
     so it is never refused for that, and never counted as a canary for it. It is read:
 
     * byte for byte (Latin-1), so every ASCII run stands as written whatever the encoding;
-    * with every zero byte dropped, so two- and four-byte text reads as its ASCII letters;
     * as UTF-8 (anything else replaced), its character references and escapes undone, every code
-      point that shows nothing removed and compatibility letters folded (full width to plain);
+      point that shows nothing removed (so the zero bytes of two- and four-byte text go too) and
+      compatibility letters folded (full width to plain);
     * the same with every tag of markup removed first, as the page's text reads to a person.
 
     What a page shows only once a program draws it (a script that builds the text, an image of
     it, glyphs mapped by a font) is in none of these readings.
     """
     readings = [body.decode("latin-1")]
-    if b"\0" in body:
-        readings.append(body.replace(b"\0", b"").decode("latin-1"))
     text = body.decode("utf-8", errors="replace")
     for view in (text, _TAG.sub("", text)):
         undone = _unescaped(html.unescape(view))

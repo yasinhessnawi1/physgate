@@ -210,3 +210,14 @@ def test_a_clean_session_is_released_with_its_recorded_addresses(tmp_path: Path)
     assert outcome.released
     assert f"https://{OPEN_HOST}/torque" in outcome.recorded_urls
     assert f"https://{OPEN_HOST}/ds.pdf" in outcome.recorded_urls
+    assert outcome.recorded(f"http://{OPEN_HOST.upper()}/torque")
+    assert not outcome.recorded(f"https://{OPEN_HOST}/elsewhere")
+    assert not outcome.recorded("not an address")
+
+
+def test_a_refused_fetch_is_not_a_source_the_findings_may_cite(tmp_path: Path) -> None:
+    built = clean()
+    built.fetch(OWN_REPOSITORY)
+    outcome = built.audit(tmp_path)
+    assert outcome.released
+    assert not outcome.recorded(OWN_REPOSITORY)

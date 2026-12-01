@@ -151,6 +151,20 @@ def test_a_line_that_is_not_one_object_refuses_the_findings(
     assert "record_unreadable" in causes(outcome)
 
 
+def test_a_line_with_a_key_twice_is_refused_though_its_last_value_fits(tmp_path: Path) -> None:
+    built = clean()
+    stream, records = built.write(tmp_path)
+    lines = (records / CALLS_FILE).read_bytes().splitlines(keepends=True)
+    # A decoder keeps the last value: the line would read as the sent call it was.
+    lines[1] = lines[1].replace(b'"outcome": "sent"', b'"outcome": "refused", "outcome": "sent"')
+    assert b'"outcome": "refused"' in lines[1]
+    (records / CALLS_FILE).write_bytes(b"".join(lines))
+    outcome = audit_session(
+        session=SESSION, stream=stream, records=records, policy=built.lists, held_out=frozenset()
+    )
+    assert "record_unreadable" in causes(outcome)
+
+
 def test_a_last_line_without_its_line_break_refuses_the_findings(tmp_path: Path) -> None:
     built = clean()
     stream, records = built.write(tmp_path)

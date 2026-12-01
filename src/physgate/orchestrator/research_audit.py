@@ -236,13 +236,10 @@ class AuditOutcome:
         A fetch asked as ``http`` is made as ``https``, so the two are the same source here.
         """
         try:
-            normal = normalise_url(url)
+            rest = normalise_url(url).text.partition("://")[2]
         except UnreadableError:
             return False
-        return any(
-            f"{scheme}://{normal.host}{normal.text.partition(normal.host)[2]}" in self.recorded_urls
-            for scheme in ("https", "http")
-        )
+        return f"https://{rest}" in self.recorded_urls or f"http://{rest}" in self.recorded_urls
 
     def summary(self) -> dict[str, object]:
         """What is kept of the audit beside the sealed record: counts, voids and stops only."""
@@ -689,7 +686,7 @@ class _Audit:
                     "blocked", f"call {line.tool_use_id} was refused, yet its result was shown"
                 )
 
-    def judge_shown(self, calls: dict[str, _Call], refused: set[str]) -> None:
+    def judge_shown(self, calls: dict[str, _Call]) -> None:
         """Everything a sent call's result showed the session, judged with the lists."""
         for call_id, call in calls.items():
             self.scan(f"the input of call {call_id}", call.given)
@@ -699,8 +696,6 @@ class _Audit:
                 self.scan(f"the result of call {call_id}", text)
             for url in call.addresses:
                 self.scan(f"the result of call {call_id}", url)
-            if call_id in refused:
-                continue  # the hook's own words; nothing from the web
             if call.unreadable:
                 self.void("results_unreadable", f"the result of call {call_id} cannot be read")
             for title, url in dict.fromkeys(call.links):
@@ -906,9 +901,8 @@ def audit_session(
         calls = audit.calls_in(stream)
         if calls is not None and call_lines is not None:
             audit.match(call_lines, calls)
-        refused = {line.tool_use_id for line in call_lines or () if line.outcome == "refused"}
         if calls is not None:
-            audit.judge_shown(calls, refused)
+            audit.judge_shown(calls)
         if call_lines is not None:
             audit.judge_calls(call_lines, calls)
             if requests is not None:
