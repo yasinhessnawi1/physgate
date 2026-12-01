@@ -563,6 +563,7 @@ class Walk:
         fault.check_away = check_away
         last = there["last"] = self._run(out, runs, arm, fault, how)
         there["faulted"] = fault != Fault()
+        there["ever_faulted"] = there.get("ever_faulted", False) or there["faulted"]
         there["done"] = done or isinstance(last, BaselineRecord)
         self.momentary = False
         why = last.context.get("refused_because") if isinstance(last, BaselineError) else None
@@ -741,8 +742,16 @@ class Walk:
                 root.chmod(mode)
             self.closed.clear()
 
-    def do_once_more(self, out: str, of: str = "raw", **how: Any) -> Any:  # noqa: ANN401
-        """A new round of one entry (``entry`` of the round ``of``), linked to that round."""
+    def do_once_more(
+        self, out: str, of: str = "raw", *, taken_out: bool = False, **how: Any
+    ) -> Any:  # noqa: ANN401
+        """A new round of one entry (``entry`` of the round ``of``), linked to that round.
+
+        ``taken_out``: first, as the earlier round's refusal asks before its once more, a
+        person takes that round's trials out of the store's work root.
+        """
+        if taken_out:
+            self.do_remove_of(of)
         return self.do_start(out, rerun_of=of, **how)
 
     def _unproved(self, made: Session) -> bool:
@@ -848,6 +857,13 @@ class Walk:
             for made in self.sessions:
                 if made.work.parent == trial:
                     made.lost = True
+                    if not (self.settling or self._may_be_removed(made)):
+                        # Taken out where no stop a once more is given for asked it, or
+                        # before the round had read and surveyed it: a pair may rightly
+                        # be left with no verdict.
+                        self.excused = (
+                            self.excused or "a person removed what was not theirs to remove"
+                        )
             done = True
         return done
 
@@ -1014,7 +1030,8 @@ class Walk:
         a once more is asked of each round, newest first. Unless something excuses the pair
         (a session that showed held-out material or left what can never be read, a
         person's removal of what nobody had read or of what the round kept, a ledger whose
-        proof was taken away), one of its rounds must then hold a record of the trial: a
+        proof was taken away, an entry stopped in a once more, which is its last run), one
+        of its rounds must then hold a record of the trial: a
         clean entry is never stalled for good.
         """
         self.walked = self.steps
@@ -1022,6 +1039,20 @@ class Walk:
             kinds = sorted({x.kind for x in self.sessions if x.kind not in OWED_A_VERDICT})
             if kinds:
                 self.excused = f"a session of the pair was {kinds[0]}"
+        if self.excused is None and any(
+            there.get("rerun_of") is not None
+            and any(x.get("kind") == "stopped" for x in self._ledger(out))
+            and (
+                there.get("ever_faulted")
+                or any(x.out == out and x.kind != "clean" for x in self.sessions)
+            )
+            for out, there in self.rounds.items()
+        ):
+            # A once more is the entry's second run and its last: an entry stopped there, for
+            # a session that did not end clean or a fault the walk drew, leaves the cell
+            # without a record. A once more whose sessions all ended clean and that nothing
+            # went wrong in is never excused by its own stop.
+            self.excused = "an entry was stopped in a once more, and no entry runs a third time"
         if self.excused is not None or self.verdicts():
             return
         said: list[str] = []
@@ -1177,6 +1208,10 @@ def a_step(walk: Walk, rng: random.Random) -> tuple[str, dict[str, Any]]:
         how = {"out": f"once-{len(walk.rounds)}", "of": rng.choice(names), "plan": a_plan(rng)}
         if len(walk.runs.trials) > 1:
             how["entry"] = rng.randrange(len(walk.runs.trials))
+        if rng.random() < 0.5:
+            # Half the time a person first does what the earlier round's refusal asks
+            # before its once more: its trials are taken out of the work root.
+            how["taken_out"] = True
         if rng.random() < 0.25:
             # Killed once the round is made on the link's proof, before its session's line.
             return "once_more", {**how, "kill_kind": "started", "after": False}
