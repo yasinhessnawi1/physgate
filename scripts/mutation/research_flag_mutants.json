@@ -13,7 +13,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -30,7 +31,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -47,7 +49,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -64,7 +67,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -81,7 +85,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -98,7 +103,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -115,7 +121,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -132,7 +139,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -149,7 +157,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -166,7 +175,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -183,7 +193,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -200,7 +211,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -217,7 +229,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -234,7 +247,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -251,7 +265,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -268,7 +283,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -285,7 +301,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -302,7 +319,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -319,7 +337,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -336,7 +355,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  },
  {
@@ -353,7 +373,8 @@
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/harness_pin.py",
    "tests/knowledge_fixture.py",
-   "tests/unit/orchestrator/journal_helper.py"
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl"
   ]
  }
 ]
