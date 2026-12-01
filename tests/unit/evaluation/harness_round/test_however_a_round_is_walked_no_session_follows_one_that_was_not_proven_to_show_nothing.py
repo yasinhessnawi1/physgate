@@ -329,8 +329,8 @@ def test_a_stream_noted_unread_that_is_gone_is_never_run_again_whatever_else_is_
     # else that says the session ran goes (its process facts, the ledger's own line), and
     # the stream itself: the note alone still keeps the entry from a second session.
     assert _why(walk.step("start", plan=["error_after_second_name"])) == "stream_unread"
-    (note,) = _of_kind(walk, "left_unread")
-    assert (note["what"], note["under"], note["error"]) == ("stream", "arm", "RawArmError")
+    notes = [(x["what"], x.get("under"), x.get("error")) for x in _of_kind(walk, "left_unread")]
+    assert notes == [("stream", "arm", "RawArmError")]
     walk.step("remove", what="facts")
     assert walk.step("strip", kind="released")
     walk.step("remove", what="stream")
@@ -347,8 +347,7 @@ def test_a_record_noted_unread_under_an_error_and_then_removed_is_never_run_agai
     # The session ended and left a record that cannot be read; the arm raised. A person
     # removes the record at once: its stream is there and clean, and is not read in its place.
     assert _why(walk.step("start", plan=["error_record_cut"])) == "record_unread"
-    (note,) = _of_kind(walk, "left_unread")
-    assert note["what"] == "record"
+    assert [x["what"] for x in _of_kind(walk, "left_unread")] == ["record"]
     walk.step("remove", what="record")
     assert _why(walk.step("start", plan=["clean"])) == "trial_not_kept"
     assert len(walk.sessions) == 1
