@@ -241,9 +241,12 @@ class WalkArm(StandInArm):
             raise Killed
         if kind.startswith("killed_after") or kind == "signalled_after":
             self.calls.append((task.id, cap, work))
-            released()
+            # The stream is open before the process is spawned and the round is told, as
+            # the real arm has it: a kill right after the round's word leaves an empty one.
             sdir = work / "session"
             sdir.mkdir(parents=True)
+            (sdir / "stdout.jsonl").touch()
+            released()
             (work / "worktree").mkdir()
             (sdir / "process.json").write_text(json.dumps(FACTS))
             lines: list[dict[str, Any]] = [{"type": "user"}]
@@ -806,15 +809,22 @@ class Walk:
         """A person takes the round's trials out of the work root, each with its record of work."""
         done = False
         root = role_root(self.store, "control")
-        for made in self.sessions:
-            trial = made.work.parent
-            if made.out != out or not trial.is_dir():
+        lines = self._ledger(out)
+        if not lines:
+            return False
+        works = work_root(self.store, "control")
+        prefix = f"baseline-{lines[0]['round']}-"
+        # Every place of the round's there, also one no session was ever started in.
+        for trial in sorted(works.iterdir()) if works.is_dir() else ():
+            if not (trial.name.startswith(prefix) and trial.is_dir()):
                 continue
             for record in root.iterdir():
                 if record.name.endswith(WORKING) and str(trial) in record.read_text():
                     record.unlink()
             shutil.rmtree(trial)
-            made.lost = True
+            for made in self.sessions:
+                if made.work.parent == trial:
+                    made.lost = True
             done = True
         return done
 

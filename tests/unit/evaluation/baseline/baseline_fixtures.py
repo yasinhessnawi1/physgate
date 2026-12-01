@@ -642,10 +642,16 @@ class StandInArm:
         n = len(self.calls)
         if n in self.raises:
             raise self.raises[n]
-        leaves_its_hold(setup)
+        # As the real arm: the place, the session's directory and its stream are there before
+        # the process is spawned, and the caller is told while the process is still held. A
+        # runner killed right after its word leaves a place with an empty stream, never one
+        # that holds nothing of a session.
         work.mkdir(parents=True)
-        self.surveyed.append(withheld.survey_found(installed_held_out(setup, work))[1])
         session = work / "session"
+        session.mkdir()
+        (session / "stdout.jsonl").touch()
+        leaves_its_hold(setup)
+        self.surveyed.append(withheld.survey_found(installed_held_out(setup, work))[1])
         (session / "session").mkdir(parents=True)
         # Wired as the raw arm wires its session (``_session``): the programs' links in its own
         # ``bin``, what the environment's file asks for in a temporary directory of its own.
