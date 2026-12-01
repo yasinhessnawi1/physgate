@@ -18,6 +18,7 @@ import os
 import signal
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 from collaborator_rig import FIRST_MESSAGE, KEY, TOKEN, TYPED, answers, ask, hold, stream
@@ -308,4 +309,27 @@ def test_a_binary_that_changed_its_version_mid_interview_ends_it_and_leaves_no_t
 
     assert held.code == 2 and len(held.binary.spawns) == 1
     assert held.error["reported"] == "2.1.301" and held.error["recorded"] == "2.1.322"
+    assert _holding(tmp_path, TOKEN) == []
+
+
+def test_the_command_s_end_removes_what_was_written_after_a_call_s_own_removal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    real = cli.call.ask
+    late: list[Path] = []
+
+    def ask_then_a_late_write(prompt: str, **given: Any) -> Any:  # noqa: ANN401 - the call's own
+        answered = real(prompt, **given)
+        # As a binary still alive after its call would: its login file and a log, written again.
+        late.append(write_login(given["workdir"] / "config", TOKEN, place="plan_call"))
+        late.append(given["workdir"] / "debug.log")
+        late[-1].write_text(TOKEN)
+        return answered
+
+    monkeypatch.setattr(cli.call, "ask", ask_then_a_late_write)
+
+    held = hold(tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], stream(ask()), auth="subscription")
+
+    assert held.code == 0 and len(late) == 2
+    assert not [path for path in late if os.path.lexists(path)]
     assert _holding(tmp_path, TOKEN) == []

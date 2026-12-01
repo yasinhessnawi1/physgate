@@ -23,6 +23,13 @@ the record from the file each time
 (:func:`check_quotes`), never from what the process remembers. Its refusal names the quote by
 its place and never repeats the model's words.
 
+**What the chain cannot show.** Nothing here signs a line, so the chain shows a change only to
+whoever does not also rewrite every line after it: someone who can write the file can write a
+whole new chain. And the last line is named by no line after it, so a change to it alone, that
+leaves it a line the writer could have written, is not seen until another line follows. What is
+acted on is therefore never the last line alone: a brief is frozen and a start is asked for only
+by the digest of bytes that are read again and held to it.
+
 An append is written through to the disk before it returns (``fsync``), and the file is opened
 without following a link at its name.
 """

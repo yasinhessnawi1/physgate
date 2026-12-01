@@ -497,47 +497,46 @@ class Interview:
             self._turn()
 
     def _freeze(self, digest: str) -> None:
-        """Freeze the proposal the person confirmed, if it is still the bytes that were proposed."""
+        """Freeze the proposal the person confirmed, if it is still the bytes that were proposed.
+
+        The bytes frozen are the ones read here and held to the digest, written under a name of
+        their own and given the brief's name only if nothing stands there: never the proposal's
+        file by another name, which could change between the check and the freeze.
+        """
         lines = read_record(self.record)
+        text = proposals_of(self.folder, lines).get(digest)
         why: str | None = None
-        data: bytes | None = None
         if frozen_sha256(self.folder) is not None or os.path.lexists(self.folder / BRIEF_NAME):
             why = "a brief is already frozen in this interview; an interview freezes one"
-        elif digest not in proposals_of(self.folder, lines):
+        elif text is None:
             why = (
                 "no proposal with that sha256 was written in this interview, or its file is "
                 "no longer the bytes that were proposed"
             )
         else:
-            data = _read_inside(self.folder, PROPOSALS_DIR, f"{digest}.md")
-            if data is None or hashlib.sha256(data).hexdigest() != digest:
-                why = "the proposal's file is not the bytes that were proposed"
-            else:
-                text = data.decode("utf-8")
-                problems = brief_problems(text)
-                seen = self.check.seen(text)
-                if problems:
-                    why = "the proposal is not in a brief's form: " + problems[0]
-                elif seen is not None:
-                    self._by_the_harness(
-                        "freeze", "refused", "the proposal shows a canary", brief_sha256=digest
-                    )
-                    self._stop_on_canary(seen, f"{PROPOSALS_DIR}/{digest}.md")
-                    return
-        if why is not None or data is None:
+            problems = brief_problems(text)
+            seen = self.check.seen(text)
+            if problems:
+                why = "the proposal is not in a brief's form: " + problems[0]
+            elif seen is not None:
+                self._by_the_harness(
+                    "freeze", "refused", "the proposal shows a canary", brief_sha256=digest
+                )
+                self._stop_on_canary(seen, f"{PROPOSALS_DIR}/{digest}.md")
+                return
+        if why is not None or text is None:
             self._by_the_harness("freeze", "refused", why or "", brief_sha256=digest)
             self.say(f"[refused] {why}")
             return
         frozen = self.folder / BRIEF_NAME
-        # A second name for the proposal's file, made only if none stands there: never a write
-        # over a brief, and the bytes are the ones just held to the digest.
-        os.link(self.folder / PROPOSALS_DIR / f"{digest}.md", frozen, follow_symlinks=False)
-        os.chmod(frozen, 0o400)
-        again = _read_inside(self.folder, BRIEF_NAME)
-        if again is None or hashlib.sha256(again).hexdigest() != digest:
-            self._by_the_harness("freeze", "failed", "the frozen file is not the confirmed bytes")
-            self.say("[failed] the frozen file is not the bytes that were confirmed")
-            return
+        part = self.folder / PROPOSALS_DIR / f".{BRIEF_NAME}.part"
+        write_whole(part, text.encode("utf-8"))
+        os.chmod(part, 0o400)
+        try:
+            # A rename that never writes over what stands at the brief's name.
+            os.link(part, frozen, follow_symlinks=False)
+        finally:
+            os.unlink(part)
         self._by_the_harness("freeze", "carried_out", brief_sha256=digest, path=BRIEF_NAME)
         self.say(f"[frozen] {frozen} sha256 {digest}")
 

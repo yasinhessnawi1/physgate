@@ -161,6 +161,12 @@ def test_a_brief_that_breaks_one_rule_is_refused_for_that_rule(
         "\u2028",
         "\ufeff",
         "\ue000",
+        # Shown as nothing, though Unicode files them as a letter and a mark: only its list of
+        # code points that show nothing names them.
+        "\u3164",
+        "\ufe0f",
+        # A format character that list does not name: refused for its kind.
+        "\ufff9",
         "\U000e0041",
     ],
 )

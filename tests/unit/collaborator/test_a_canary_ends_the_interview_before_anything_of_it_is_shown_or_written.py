@@ -31,6 +31,7 @@ from collaborator_rig import (
 )
 
 from physgate.collaborator.cli import CANARY_SEEN, PROPOSALS_DIR
+from physgate.collaborator.record import append
 from physgate.collaborator.start import BRIEF_NAME, request_start
 from physgate.orchestrator.canaries import CanaryCheck
 
@@ -186,3 +187,44 @@ def test_a_start_is_refused_with_no_command_where_the_frozen_brief_is_not_the_co
     record.write_bytes(record.read_bytes().replace(b"0.5 A", b"5.0 A"))
     unread = request_start(held.folder, BRIEF_SHA256, no_check())
     assert unread.command is None and "record cannot be read" in unread.reason
+
+
+def test_a_freeze_the_record_shows_no_confirmation_for_is_no_frozen_brief(tmp_path: Path) -> None:
+    # A record in which the harness's line says a brief was frozen and no line of the person's
+    # confirms that digest: lines the writing function takes, and no start is given on them.
+    at = "2026-12-01T10:00:00.000000Z"
+    folder = tmp_path / "forged"
+    folder.mkdir()
+    (folder / BRIEF_NAME).write_text(BRIEF)
+    record = folder / "conversation.jsonl"
+    append(
+        record,
+        at=at,
+        actor="deterministic",
+        action="open",
+        outcome="carried_out",
+        arguments={"operator": "Ada", "intake_id": "forged"},
+    )
+    append(
+        record,
+        at=at,
+        actor="deterministic",
+        action="freeze",
+        outcome="carried_out",
+        arguments={"brief_sha256": BRIEF_SHA256, "path": BRIEF_NAME},
+    )
+    assert request_start(folder, BRIEF_SHA256, no_check()).command is None
+
+    # With the person's confirmation of another digest it is still none; with theirs of this
+    # one, recorded before the freeze or after, the record says what the check asks.
+    for digest, given in (("0" * 64, False), (BRIEF_SHA256, True)):
+        append(
+            record,
+            at=at,
+            actor="human",
+            action="confirm",
+            outcome="recorded",
+            operator="Ada",
+            arguments={"brief_sha256": digest},
+        )
+        assert (request_start(folder, BRIEF_SHA256, no_check()).command is not None) == given

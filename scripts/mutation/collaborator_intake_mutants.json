@@ -1,0 +1,1199 @@
+[
+  {
+    "name": "baseline_first",
+    "file": "src/physgate/briefs/check.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py",
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py",
+      "tests/unit/collaborator/test_every_quote_is_the_person_s_own_words_word_for_word_by_number_and_digest.py",
+      "tests/unit/collaborator/test_an_answer_is_one_allowed_action_in_its_form_and_carries_nothing_else.py",
+      "tests/unit/collaborator/test_a_call_is_one_turn_with_no_tool_and_gives_an_answer_only_from_a_finished_call.py",
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py",
+      "tests/unit/collaborator/test_the_interview_s_folder_is_its_own_and_nothing_is_written_outside_it.py",
+      "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py",
+      "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py",
+      "tests/unit/collaborator/test_an_interview_ends_in_a_brief_the_person_confirmed_by_its_digest.py",
+      "tests/unit/collaborator/test_the_collaborator_reads_nothing_of_a_run_a_tier_or_a_review.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_brief_of_any_size_is_read",
+    "file": "src/physgate/briefs/check.py",
+    "old": "> MAX_BRIEF_BYTES:\n        return (f",
+    "new": "> MAX_BRIEF_BYTES * 1000:\n        return (f",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_format_character_is_allowed",
+    "file": "src/physgate/briefs/check.py",
+    "old": "kind in (\"Cc\", \"Cf\", \"Cs\", \"Co\", \"Cn\", \"Zl\", \"Zp\")",
+    "new": "kind in (\"Cc\", \"Cs\", \"Co\", \"Cn\", \"Zl\", \"Zp\")",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_control_character_is_allowed",
+    "file": "src/physgate/briefs/check.py",
+    "old": "kind in (\"Cc\", \"Cf\", \"Cs\", \"Co\", \"Cn\", \"Zl\", \"Zp\")",
+    "new": "kind in (\"Cf\", \"Cs\", \"Co\", \"Cn\", \"Zl\", \"Zp\")",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_code_point_that_shows_nothing_is_allowed",
+    "file": "src/physgate/briefs/check.py",
+    "old": "low <= code <= high for low, high in RANGES",
+    "new": "False for low, high in RANGES",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_heading_after_the_three_is_allowed",
+    "file": "src/physgate/briefs/check.py",
+    "old": "if levels[1:] != [(2, _CONTEXT), (2, _CRITERIA)]:",
+    "new": "if levels[1:3] != [(2, _CONTEXT), (2, _CRITERIA)]:",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_context_without_words_is_allowed",
+    "file": "src/physgate/briefs/check.py",
+    "old": "    if not any(line.strip() for line in context):",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_numbering_is_not_held_to_one_to_n",
+    "file": "src/physgate/briefs/check.py",
+    "old": "    if numbered != expected or list(refs) != expected:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_line_that_belongs_to_no_criterion_is_allowed",
+    "file": "src/physgate/briefs/check.py",
+    "old": "        elif not current:\n            return [",
+    "new": "        elif False:\n            return [",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_empty_source_is_a_source",
+    "file": "src/physgate/briefs/check.py",
+    "old": "if opened <= 0 or \"]\" in inside or not inside.strip():",
+    "new": "if opened <= 0 or \"]\" in inside:",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_figure_needs_no_unit",
+    "file": "src/physgate/briefs/check.py",
+    "old": "if one.sets_a_figure and not one.units and _DIMENSIONLESS",
+    "new": "if False and _DIMENSIONLESS",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_bound_in_words_sets_no_figure",
+    "file": "src/physgate/briefs/check.py",
+    "old": "            or _BOUND.search(said) is not None",
+    "new": "            or False",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "any_form_cites_the_interview",
+    "file": "src/physgate/briefs/check.py",
+    "old": "            if part.casefold().startswith(_STATED_HEAD) and _STATED.fullmatch(part) is None:",
+    "new": "            if False:",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "another_person_s_name_is_taken",
+    "file": "src/physgate/briefs/check.py",
+    "old": "if match[\"name\"] != operator or match[\"intake\"] != intake_id:",
+    "new": "if match[\"intake\"] != intake_id:",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py",
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "another_interview_s_id_is_taken",
+    "file": "src/physgate/briefs/check.py",
+    "old": "if match[\"name\"] != operator or match[\"intake\"] != intake_id:",
+    "new": "if match[\"name\"] != operator:",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py",
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_cited_turn_needs_no_quote",
+    "file": "src/physgate/briefs/check.py",
+    "old": "            elif turn not in quoted:",
+    "new": "            elif False:",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py",
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_number_the_person_never_gave_is_taken",
+    "file": "src/physgate/briefs/check.py",
+    "old": "        missing = sorted(set(one.numbers) - held)",
+    "new": "        missing = sorted(set())",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py",
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_mixed_source_is_held_to_the_message_s_numbers",
+    "file": "src/physgate/briefs/check.py",
+    "old": "        if not cited or len(one.stated) != len(one.sources) or len(cited) != len(one.stated):",
+    "new": "        if not cited:",
+    "tests": [
+      "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_chain_is_not_checked",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "        if line.seq != at or line.prev != prev:",
+    "new": "        if line.seq != at:",
+    "tests": [
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_cut_last_line_is_dropped",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "    if data and not data.endswith(b\"\\n\"):",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "any_line_opens_the_interview",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "    if opening != (not before):",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "another_person_s_line_is_taken",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "    if line.actor == \"human\" and line.operator != before[0].arguments.get(\"operator\"):",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_recorded_quote_is_not_checked_again",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "    if line.quotes:\n        return quote_refusal(before, line.quotes)",
+    "new": "    if False:\n        return quote_refusal(before, line.quotes)",
+    "tests": [
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_message_s_digest_is_not_its_words",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "            if len(text) > MAX_MESSAGE or digest != sha256_of(text):",
+    "new": "            if len(text) > MAX_MESSAGE:",
+    "tests": [
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_record_is_read_through_a_link",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)",
+    "new": "        fd = os.open(path, os.O_RDONLY)",
+    "tests": [
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_append_is_not_synced",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "        os.fsync(fd)\n    finally:\n        os.close(fd)\n    return line",
+    "new": "        pass\n    finally:\n        os.close(fd)\n    return line",
+    "tests": [
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_hidden_character_is_appended",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "        refused = refused_character(value) if isinstance(value, str) else None",
+    "new": "        refused = None",
+    "tests": [
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_line_that_cannot_follow_is_written",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "    why = _follows(line, before)\n    if why is not None:\n        msg = f\"a line that does not follow",
+    "new": "    why = None\n    if why is not None:\n        msg = f\"a line that does not follow",
+    "tests": [
+      "tests/unit/collaborator/test_the_record_is_appended_chained_by_digest_and_read_back_as_strictly_as_it_is_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_quote_s_digest_is_not_checked",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "        if quote.sha256 != sha256_of(message):",
+    "new": "        if False:",
+    "tests": [
+      "tests/unit/collaborator/test_every_quote_is_the_person_s_own_words_word_for_word_by_number_and_digest.py",
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_quote_matches_in_any_case",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "        start = message.find(quote.text)\n",
+    "new": "        start = message.lower().find(quote.text.lower())\n",
+    "tests": [
+      "tests/unit/collaborator/test_every_quote_is_the_person_s_own_words_word_for_word_by_number_and_digest.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_quote_may_cut_a_word",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "            whole = not _inside_a_word(message, start, start + len(quote.text))",
+    "new": "            whole = True",
+    "tests": [
+      "tests/unit/collaborator/test_every_quote_is_the_person_s_own_words_word_for_word_by_number_and_digest.py",
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_number_is_not_a_whole_word",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "_WORD = re.compile(r\"\\d+(?:[.,]\\d+)*|\\w+\")",
+    "new": "_WORD = re.compile(r\"\\w+\")",
+    "tests": [
+      "tests/unit/collaborator/test_every_quote_is_the_person_s_own_words_word_for_word_by_number_and_digest.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_quote_of_no_word_is_taken",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "        if not any(char.isalnum() for char in quote.text):",
+    "new": "        if False:",
+    "tests": [
+      "tests/unit/collaborator/test_every_quote_is_the_person_s_own_words_word_for_word_by_number_and_digest.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_missing_message_is_not_refused",
+    "file": "src/physgate/collaborator/record.py",
+    "old": "        if message is None:\n            return f\"quote {at} names turn",
+    "new": "        if message is None:\n            continue\n            return f\"quote {at} names turn",
+    "tests": [
+      "tests/unit/collaborator/test_every_quote_is_the_person_s_own_words_word_for_word_by_number_and_digest.py",
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_action_takes_a_field_it_does_not_name",
+    "file": "src/physgate/collaborator/actions.py",
+    "old": "model_config = ConfigDict(frozen=True, extra=\"forbid\", strict=True)",
+    "new": "model_config = ConfigDict(frozen=True, extra=\"ignore\", strict=True)",
+    "tests": [
+      "tests/unit/collaborator/test_an_answer_is_one_allowed_action_in_its_form_and_carries_nothing_else.py",
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_answer_s_characters_are_not_checked",
+    "file": "src/physgate/collaborator/actions.py",
+    "old": "        refused = refused_character(text)\n",
+    "new": "        refused = None\n",
+    "tests": [
+      "tests/unit/collaborator/test_an_answer_is_one_allowed_action_in_its_form_and_carries_nothing_else.py",
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_answer_may_quote_nothing",
+    "file": "src/physgate/collaborator/actions.py",
+    "old": "MIN_QUOTES = 1\n",
+    "new": "MIN_QUOTES = 0\n",
+    "tests": [
+      "tests/unit/collaborator/test_an_answer_is_one_allowed_action_in_its_form_and_carries_nothing_else.py",
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_refusal_shows_the_model_s_field_name",
+    "file": "src/physgate/collaborator/actions.py",
+    "old": "    return str(part) if part in _OWN_NAMES else \"a field no action has\"",
+    "new": "    return str(part)",
+    "tests": [
+      "tests/unit/collaborator/test_an_answer_is_one_allowed_action_in_its_form_and_carries_nothing_else.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "any_text_is_a_digest",
+    "file": "src/physgate/collaborator/actions.py",
+    "old": "_Digest = Annotated[str, StringConstraints(pattern=r\"^[0-9a-f]{64}$\")]",
+    "new": "_Digest = Annotated[str, StringConstraints(pattern=r\"^.*$\")]",
+    "tests": [
+      "tests/unit/collaborator/test_an_answer_is_one_allowed_action_in_its_form_and_carries_nothing_else.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_draft_of_a_section_the_list_does_not_name",
+    "file": "src/physgate/collaborator/actions.py",
+    "old": "section: Literal[\"title\", \"context\", \"acceptance_criteria\"]",
+    "new": "section: Literal[\"title\", \"context\", \"acceptance_criteria\", \"run settings\"]",
+    "tests": [
+      "tests/unit/collaborator/test_an_answer_is_one_allowed_action_in_its_form_and_carries_nothing_else.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "another_model_s_answer_is_taken",
+    "file": "src/physgate/collaborator/call.py",
+    "old": "    if models != [model]:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_call_is_one_turn_with_no_tool_and_gives_an_answer_only_from_a_finished_call.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_stream_that_goes_on_is_read",
+    "file": "src/physgate/collaborator/call.py",
+    "old": "    if forged_tail(stdout) is not None:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_call_is_one_turn_with_no_tool_and_gives_an_answer_only_from_a_finished_call.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_refused_answer_is_not_named",
+    "file": "src/physgate/collaborator/call.py",
+    "old": "    if decompose.schema_refusal(stdout) is not None:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_call_is_one_turn_with_no_tool_and_gives_an_answer_only_from_a_finished_call.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_declined_call_gives_its_answer",
+    "file": "src/physgate/collaborator/call.py",
+    "old": "    if decompose.model_declined(stdout) or result.get(\"stop_reason\") == \"refusal\":",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_call_is_one_turn_with_no_tool_and_gives_an_answer_only_from_a_finished_call.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_error_result_gives_its_answer",
+    "file": "src/physgate/collaborator/call.py",
+    "old": "    if end.cause is not None or result.get(\"is_error\") is True:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_call_is_one_turn_with_no_tool_and_gives_an_answer_only_from_a_finished_call.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_token_stays_in_the_stream",
+    "file": "src/physgate/collaborator/call.py",
+    "old": "    shown = stdout.replace(credential.secret, REDACTED_TEXT)",
+    "new": "    shown = stdout",
+    "tests": [
+      "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_call_leaves_its_debug_logs",
+    "file": "src/physgate/collaborator/call.py",
+    "old": "        finally:\n            remove_debug_logs(workdir)",
+    "new": "        finally:\n            pass",
+    "tests": [
+      "tests/unit/collaborator/test_a_call_is_one_turn_with_no_tool_and_gives_an_answer_only_from_a_finished_call.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_call_leaves_its_login_file",
+    "file": "src/physgate/collaborator/call.py",
+    "old": "            remove_secrets(workdir / \"state\", workdir / \"config\")",
+    "new": "            pass",
+    "tests": [
+      "tests/unit/collaborator/test_a_call_is_one_turn_with_no_tool_and_gives_an_answer_only_from_a_finished_call.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_prompt_of_any_size_is_sent",
+    "file": "src/physgate/collaborator/call.py",
+    "old": "    if len(sent) > MAX_PROMPT_BYTES:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_call_is_one_turn_with_no_tool_and_gives_an_answer_only_from_a_finished_call.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_binary_of_another_version_is_run",
+    "file": "src/physgate/collaborator/call.py",
+    "old": "    if reported != settings.claude_version:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_call_is_one_turn_with_no_tool_and_gives_an_answer_only_from_a_finished_call.py",
+      "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_call_reuses_a_folder",
+    "file": "src/physgate/collaborator/call.py",
+    "old": "    workdir.mkdir(mode=0o700)\n",
+    "new": "    workdir.mkdir(mode=0o700, exist_ok=True)\n",
+    "tests": [
+      "tests/unit/collaborator/test_a_call_is_one_turn_with_no_tool_and_gives_an_answer_only_from_a_finished_call.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_brief_s_quotes_are_not_checked",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        why = check_quotes(self.record, action.quotes) or _first(brief_problems(action.markdown))",
+    "new": "        why = _first(brief_problems(action.markdown))",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_brief_s_form_is_not_checked",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        why = check_quotes(self.record, action.quotes) or _first(brief_problems(action.markdown))",
+    "new": "        why = check_quotes(self.record, action.quotes)",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_brief_s_interview_sources_are_not_checked",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        if why is None:\n            why = _first(\n                intake_problems(",
+    "new": "        if False:\n            why = _first(\n                intake_problems(",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_draft_s_quotes_are_not_checked",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "            why = check_quotes(self.record, action.quotes)\n            if why is not None:\n                recorded(\"draft\", \"refused\", why)",
+    "new": "            why = None\n            if why is not None:\n                recorded(\"draft\", \"refused\", why)",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_start_is_asked_on_an_unconfirmed_brief",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "            if frozen_sha256(self.folder) != action.brief_sha256:",
+    "new": "            if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_second_brief_is_frozen",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        if frozen_sha256(self.folder) is not None or os.path.lexists(self.folder / BRIEF_NAME):",
+    "new": "        if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_changed_proposal_is_a_proposal",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        if data is not None and hashlib.sha256(data).hexdigest() == digest:\n            found[digest]",
+    "new": "        if data is not None:\n            found[digest]",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_stream_s_canary_is_not_looked_for",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        seen = self.check.seen(shown.decode(\"utf-8\", errors=\"replace\"))",
+    "new": "        seen = None",
+    "tests": [
+      "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_prompt_s_canary_is_not_looked_for",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        seen = self.check.seen(prompt)\n",
+    "new": "        seen = None\n",
+    "tests": [
+      "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_mistyped_command_is_a_message",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        elif word.startswith(\"/\"):",
+    "new": "        elif False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_hidden_character_of_the_person_s_is_sent",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        if len(text) > MAX_MESSAGE or refused is not None:",
+    "new": "        if len(text) > MAX_MESSAGE:",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_digest_of_any_form_is_confirmed",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "            if _SHA256.fullmatch(digest) is None:",
+    "new": "            if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_name_of_any_characters_is_taken",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    if any(not (char.isalnum() or char in \" ._-'\") for char in name):",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_the_interview_s_folder_is_its_own_and_nothing_is_written_outside_it.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_folder_of_any_name_is_taken",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    if _INTAKE_ID.fullmatch(folder.name) is None:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_the_interview_s_folder_is_its_own_and_nothing_is_written_outside_it.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_tier_s_folder_is_taken",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    if placed is not None:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_the_interview_s_folder_is_its_own_and_nothing_is_written_outside_it.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_folder_beside_a_run_is_taken",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    if beside is not None:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_the_interview_s_folder_is_its_own_and_nothing_is_written_outside_it.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_folder_that_holds_something_is_taken",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    if folder.is_symlink() or not folder.is_dir() or os.listdir(folder):",
+    "new": "    if folder.is_symlink() or not folder.is_dir():",
+    "tests": [
+      "tests/unit/collaborator/test_the_interview_s_folder_is_its_own_and_nothing_is_written_outside_it.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_run_s_folder_is_swept",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    if not {CALLS_DIR, RECORD_NAME} <= held or not held <= OWN:",
+    "new": "    if not {CALLS_DIR, RECORD_NAME} <= held:",
+    "tests": [
+      "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_held_interview_is_swept",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+    "new": "            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)",
+    "tests": [
+      "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_running_call_s_files_are_taken",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "            if not _no_call_runs(one):\n                failed += 1\n                continue",
+    "new": "            if False:\n                failed += 1\n                continue",
+    "tests": [
+      "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_sweep_follows_a_link_at_the_calls",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "    if folder.is_symlink() or calls.is_symlink() or not calls.is_dir():",
+    "new": "    if folder.is_symlink() or not calls.is_dir():",
+    "tests": [
+      "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_command_s_end_removes_nothing",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "                uncleared = remove_own(folder)",
+    "new": "                uncleared = 0",
+    "tests": [
+      "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_stop_signal_removes_nothing",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        remove_own(folder)\n        was = before.get(signum)",
+    "new": "        was = before.get(signum)",
+    "tests": [
+      "tests/unit/collaborator/test_the_credential_is_gone_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_held_out_canaries_are_never_known",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "frozenset(one for one in named if isinstance(one, str) and one)",
+    "new": "frozenset()",
+    "tests": [
+      "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_start_on_any_digest",
+    "file": "src/physgate/collaborator/start.py",
+    "old": "    if frozen is None or frozen != brief_sha256:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py",
+      "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_start_on_changed_bytes",
+    "file": "src/physgate/collaborator/start.py",
+    "old": "    if data is None or hashlib.sha256(data).hexdigest() != brief_sha256:",
+    "new": "    if data is None:",
+    "tests": [
+      "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_start_on_a_brief_that_shows_a_canary",
+    "file": "src/physgate/collaborator/start.py",
+    "old": "    if seen is not None:",
+    "new": "    if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_frozen_brief_is_read_through_a_link",
+    "file": "src/physgate/collaborator/start.py",
+    "old": "        fd = os.open(folder / BRIEF_NAME, os.O_RDONLY | os.O_NOFOLLOW)",
+    "new": "        fd = os.open(folder / BRIEF_NAME, os.O_RDONLY)",
+    "tests": [
+      "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_freeze_without_a_confirmation_counts",
+    "file": "src/physgate/collaborator/start.py",
+    "old": "        if froze and line.outcome == \"carried_out\" and digest in confirmed:",
+    "new": "        if froze and line.outcome == \"carried_out\":",
+    "tests": [
+      "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py",
+      "tests/unit/collaborator/test_a_refused_answer_writes_nothing_and_is_recorded_as_refused.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  }
+]

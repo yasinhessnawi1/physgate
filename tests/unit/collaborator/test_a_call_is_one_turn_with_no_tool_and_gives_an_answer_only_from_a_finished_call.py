@@ -252,3 +252,42 @@ def test_a_refused_answer_is_shown_to_the_model_by_its_reason_and_never_by_its_c
     second = held.binary.prompts[1]
     assert mark not in second
     assert '"outcome": "refused"' in second and "extra_forbidden" in second
+
+
+@pytest.mark.parametrize("ends", ["answers", "fails to start", "runs out of time"])
+def test_the_call_itself_removes_the_token_and_every_debug_log_whichever_way_it_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ends: str
+) -> None:
+    token = "sk-ant-oat01-test-dummy-not-a-token"
+    seen: list[bool] = []
+
+    def leaves(workdir: Path) -> None:
+        seen.append(token in (workdir / "config" / ".credentials.json").read_text())
+        (workdir / "debug.log").write_text(token)
+        (workdir / "config" / "debug.log").write_text(token)
+
+    answer: Any = {
+        "answers": stream(ask()),
+        "fails to start": OSError("no such binary"),
+        "runs out of time": subprocess.TimeoutExpired(cmd="claude", timeout=600.0),
+    }[ends]
+    binary = stand_in_binary(monkeypatch, answer, leaves=leaves)
+    try:
+        call.ask(
+            "the prompt\n",
+            schema=answer_schema(),
+            settings=SETTINGS,
+            workdir=tmp_path / "0001",
+            credential=Credential(mode="subscription", secret=token),
+            base_url=None,
+            session_id="s",
+        )
+    except OSError:
+        assert ends == "fails to start"
+
+    # The token was a file while the binary ran, and is in no file once the call has returned:
+    # by the call's own removal, before the command's.
+    assert seen == [True] and len(binary.spawns) == 1
+    left = [p for p in (tmp_path / "0001").rglob("*") if p.is_file() and token in p.read_text()]
+    assert left == []
+    assert not (tmp_path / "0001" / "config" / ".credentials.json").exists()

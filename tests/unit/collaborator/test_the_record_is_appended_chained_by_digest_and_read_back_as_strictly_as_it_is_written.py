@@ -163,6 +163,9 @@ def test_the_record_is_never_opened_through_a_link(tmp_path: Path) -> None:
     "change",
     [
         lambda raw: [raw[0], raw[1].replace(b"0.5 A", b"5.0 A"), raw[2]],
+        # A change that leaves the line a line the writer could have written: only the chain
+        # of digests can tell.
+        lambda raw: [raw[0], raw[1].replace(b"T10:00:00", b"T11:00:00"), raw[2]],
         lambda raw: [raw[0], raw[2]],
         lambda raw: [raw[1], raw[2]],
         lambda raw: [raw[0], raw[1], raw[1], raw[2]],
@@ -171,6 +174,7 @@ def test_the_record_is_never_opened_through_a_link(tmp_path: Path) -> None:
     ],
     ids=[
         "a word changed",
+        "a time changed",
         "a line taken out",
         "the opening taken out",
         "a line put in",
@@ -186,6 +190,25 @@ def test_a_line_changed_taken_out_or_put_in_refuses_the_record(tmp_path: Path, c
         read_record(path)
     with pytest.raises(RecordError):
         _message(path, "after the change")
+
+
+def test_the_last_line_is_vouched_for_by_no_line_after_it(tmp_path: Path) -> None:
+    # The limit of a chain with no signature, stated in the record's own words: a change to the
+    # last line that leaves it a line the writer could have written is not seen until a line
+    # follows it, and then every later append chains to the changed bytes.
+    path = _record(tmp_path)
+    raw = _raw(path)
+    path.write_bytes(
+        b"".join(line + b"\n" for line in [*raw[:2], raw[2].replace(b"A lamp.", b"A lamp!")])
+    )
+
+    assert read_record(path)[2].arguments["text"] == "A lamp!"
+    # The same change one line earlier is refused: the last line names the bytes before it.
+    path.write_bytes(
+        b"".join(line + b"\n" for line in [raw[0], raw[1].replace(b"T10:00", b"T11:00"), raw[2]])
+    )
+    with pytest.raises(RecordError):
+        read_record(path)
 
 
 @pytest.mark.parametrize(
