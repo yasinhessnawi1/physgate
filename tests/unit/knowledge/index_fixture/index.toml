@@ -1,0 +1,98 @@
+# A small index over the fixture knowledge tree beside it: every rule of the matcher has an entry
+# here that a row of the tests reads. The digests are of the fixture files as committed.
+version = 1
+
+[files]
+"cross/standards.md" = "349572dbca967920fc064a618fc20b4f7ca5876b63aab86f62fd67fdd1928415"
+"electrical/skill.md" = "bdc48db507dd3dffd79735d74bb412c7095d76669c3071f99d5e72facddc4d05"
+"electrical/standards.md" = "7425a7d2150012d066edc8edbff521301e7968c20fbf547f55315915d9787aaf"
+"firmware/skill.md" = "24b4ad45e9caa5b01e5038a3bfbe5fd7211208163cf2896cf8bf2ad142c0f674"
+"firmware/standards.md" = "154448724c8c4b2431e54665c09905fb820103c7c30ffba20fe2c6368ce16e7f"
+"mechanical/standards.md" = "d6204366211e5893a394ae22c95b971aeee09a8780b0fe56f97bb5f8b78316ec"
+
+[[entry]]
+kind = "component"
+name = "DRV8838"
+aliases = ["TI DRV8838", "DRV8838DSGR"]
+covers = "The motor driver's peak rating and overcurrent trip."
+at = [{ file = "electrical/standards.md", section = "1. A motor's stall current is checked against the driver" }]
+
+[[entry]]
+kind = "component"
+name = "50:1 Micro Metal Gearmotor HPCB 6V"
+covers = "The gearmotor's extrapolated stall current."
+at = [{ file = "electrical/standards.md", section = "1. A motor's stall current is checked against the driver" }]
+
+[[entry]]
+kind = "component"
+name = "Balboa 32U4"
+covers = "The board's input limit."
+at = [{ file = "electrical/standards.md", section = "2. The board is not its chip" }]
+
+[[entry]]
+kind = "component"
+name = "NH15-2300"
+covers = "The cell's discharge temperatures."
+at = [{ file = "electrical/standards.md", section = "3. Cells" }]
+
+[[entry]]
+kind = "component"
+name = "MP4423H"
+covers = "The regulator's output against its input."
+at = [{ file = "electrical/skill.md", section = "Procedure: the regulator" }]
+
+[[entry]]
+kind = "component"
+name = "LSM6DS33"
+covers = "The gyroscope's low-pass cutoff."
+at = [{ file = "firmware/skill.md", section = "Procedure: the gyroscope" }]
+
+[[entry]]
+kind = "standard"
+name = "IEC 62368-1"
+covers = "The extra-low voltage limit."
+at = [{ file = "electrical/standards.md", section = "4. Safety" }]
+
+[[entry]]
+kind = "standard"
+name = "MISRA C:2012"
+aliases = ["MISRA C 2012"]
+covers = "Rule 21.3 only."
+at = [{ file = "firmware/standards.md", section = "1. Coding" }]
+
+[[entry]]
+kind = "standard"
+name = "IEC 61508"
+covers = "The standard as a whole."
+at = [{ file = "firmware/standards.md", section = "2. Functional safety" }]
+
+[[entry]]
+kind = "standard"
+name = "IEC 61508-3"
+covers = "Its software part."
+at = [{ file = "firmware/standards.md", section = "2. Functional safety" }]
+
+[[entry]]
+kind = "standard"
+name = "IEC 61508:2010"
+covers = "The edition read."
+at = [{ file = "firmware/standards.md", section = "2. Functional safety" }]
+
+[[entry]]
+kind = "standard"
+name = "ISO 527"
+covers = "Tensile strengths by its test, every part."
+at = [{ file = "mechanical/standards.md", section = "1. Materials" }]
+
+[[entry]]
+kind = "standard"
+name = "ISO 75-2"
+covers = "Heat deflection by its second part only."
+at = [{ file = "mechanical/standards.md", section = "1. Materials" }]
+
+[[entry]]
+kind = "standard"
+name = "ISO/IEC/IEEE 15288:2015"
+aliases = ["IEEE 15288"]
+covers = "Its definition of integration."
+at = [{ file = "cross/standards.md", section = "1. Integration follows the life-cycle standard" }]

@@ -71,8 +71,6 @@ from physgate.knowledge.exceptions import KnowledgeError, RoleNameError
 
 #: The one version of the index's form this module reads.
 INDEX_VERSION = 1
-#: The index's file name under the knowledge root.
-INDEX_NAME = "index.toml"
 
 #: The longest spelling of a name, in characters.
 SPELLING_MAX_CHARS = 80
@@ -91,7 +89,7 @@ LIST_MARKS = frozenset({",", ";", "&", "|"})
 LIST_WORDS = frozenset({"and", "or"})
 
 _YEAR = re.compile(r"^(?P<rest>.*[^:]):(?P<year>(?:19|20)[0-9]{2})$")
-_PARTS = re.compile(r"^(?P<base>.*[0-9])(?P<parts>(?:-[0-9]+)+)$")
+_PARTS = re.compile(r"^(?P<base>.*?[0-9])(?P<parts>(?:-[0-9]+)+)$")
 _HEADING = re.compile(r"^(?P<marks>#{1,6})[ \t]+(?P<text>.*?)[ \t]*#*[ \t]*$")
 _FENCE = re.compile(r"^[ \t]{0,3}(?:```|~~~)")
 
@@ -188,12 +186,16 @@ def designation(key: str) -> Designation:
     return Designation(base=rest, parts=parts, year=year)
 
 
-def list_like(key: str) -> bool:
-    """Whether a read name holds a mark or a word that joins two names into one string."""
-    if LIST_MARKS.intersection(key):
+def list_like(text: str) -> bool:
+    """Whether ``text`` holds a mark or a word that joins two names into one string.
+
+    Read from the text as written (in its Unicode form, case folded), not from its read form,
+    where a word after a number has lost the space before it.
+    """
+    folded = unicodedata.normalize("NFKC", text).casefold()
+    if LIST_MARKS.intersection(folded):
         return True
-    words = re.split(r"[^\w]+", key)
-    return bool(LIST_WORDS.intersection(words))
+    return bool(LIST_WORDS.intersection(re.split(r"[\W_]+", folded)))
 
 
 Verdict = Literal["covered", "not_covered", "ambiguous"]
@@ -240,7 +242,7 @@ class KnowledgeIndex:
         key = normalise(name)
         if not key:
             return Match(name=name, key=key, verdict="ambiguous", rule="empty")
-        if list_like(key):
+        if list_like(name):
             return Match(name=name, key=key, verdict="ambiguous", rule="list")
         for pattern in self._patterns:
             if pattern.key == key:
@@ -292,11 +294,6 @@ def digest_of(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def index_path(knowledge_root: Path) -> Path:
-    """Where the index lives under ``knowledge_root``."""
-    return knowledge_root / INDEX_NAME
-
-
 def load_index(path: Path, knowledge_root: Path) -> KnowledgeIndex:
     """Read the index at ``path`` and check it against the files under ``knowledge_root``.
 
@@ -324,8 +321,8 @@ def load_index(path: Path, knowledge_root: Path) -> KnowledgeIndex:
     except (TypeError, ValidationError) as exc:
         msg = "the knowledge index is not in the index's form"
         raise KnowledgeIndexError(msg, path=str(path), error=str(exc)) from exc
-    texts = _checked_files(document.files, knowledge_root)
     _check_pointers(document)
+    texts = _checked_files(document.files, knowledge_root)
     for entry in document.entry:
         for place in entry.at:
             _check_place(entry, place, texts[place.file])
@@ -441,7 +438,7 @@ def _patterns(entries: tuple[Entry, ...]) -> tuple[_Pattern, ...]:
             if not key:
                 msg = "an index spelling reads as nothing"
                 raise KnowledgeIndexError(msg, entry=entry.name, spelling=spelling)
-            if list_like(key):
+            if list_like(spelling):
                 msg = "an index spelling reads as a list of names; list each as its own spelling"
                 raise KnowledgeIndexError(msg, entry=entry.name, spelling=spelling)
             if key in seen:

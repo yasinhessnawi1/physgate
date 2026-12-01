@@ -1,0 +1,822 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "",
+  "new": "",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "unicode_form_not_taken",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "folded = unicodedata.normalize(\"NFKC\", text).casefold()\n    out:",
+  "new": "folded = text.casefold()\n    out:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "case_not_folded",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "folded = unicodedata.normalize(\"NFKC\", text).casefold()\n    out:",
+  "new": "folded = unicodedata.normalize(\"NFKC\", text)\n    out:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "en_dash_no_separator",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "\\u2012\\u2013\\u2014",
+  "new": "\\u2012\\u2014",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "digits_joined_across_a_separator",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "        return \"-\"\n",
+  "new": "        return \"\"\n",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "letters_joined_across_a_separator",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "        return \" \"\n    return \"\"",
+  "new": "        return \"\"\n    return \"\"",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "letter_and_digit_kept_apart",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "        return \" \"\n    return \"\"",
+  "new": "        return \" \"\n    return \" \"",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "any_digits_after_a_colon_are_a_year",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "(?:19|20)[0-9]{2})$",
+  "new": "[0-9]+)$",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "parts_split_at_the_last_hyphen",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "(?P<base>.*?[0-9])",
+  "new": "(?P<base>.*[0-9])",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "no_list_marks",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "    if LIST_MARKS.intersection(folded):\n        return True",
+  "new": "    if False:\n        return True",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "no_list_words",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "return bool(LIST_WORDS.intersection(re.split(r\"[\\W_]+\", folded)))",
+  "new": "return False",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "list_read_from_the_read_form",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "        if list_like(name):",
+  "new": "        if list_like(key):",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "nothing_left_is_not_ambiguous",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "        if not key:\n            return Match(",
+  "new": "        if False:\n            return Match(",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_component_read_as_a_series",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "    if pattern.entry.kind != \"standard\":\n        return None",
+  "new": "    if False:\n        return None",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "parts_ignored",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "    if own.parts and own.parts != read.parts:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_bare_series_covered_by_a_part",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "    if own.parts and own.parts != read.parts:",
+  "new": "    if own.parts and read.parts and own.parts != read.parts:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "year_ignored",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "    if own.year is not None and own.year != read.year:",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "least_specific_wins",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "top = max(rank for rank, _ in best)",
+  "new": "top = min(rank for rank, _ in best)",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_tie_taken_as_one",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "winners = {id(entry): entry for rank, entry in best if rank == top}",
+  "new": "winners = {0: entry for rank, entry in best if rank == top}",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_true_version_read",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "    if type(version) is not int or version != INDEX_VERSION:",
+  "new": "    if version != INDEX_VERSION:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "stale_file_read",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "        if digest_of(data) != expected:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "linked_file_read",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "        if any(p.is_symlink() for p in (source, source.parent)) or not source.is_file():",
+  "new": "        if not source.is_file():",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "file_in_a_linked_directory_read",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "for p in (source, source.parent))",
+  "new": "for p in (source,))",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "any_file_indexable",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "        _check_indexable(relative)\n",
+  "new": "",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "an_unlisted_file_not_refused_first",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "    if unlisted:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "an_unused_file_allowed",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "    if unused:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_heading_twice_taken",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "    if len(bodies) != 1:",
+  "new": "    if len(bodies) < 1:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_fenced_heading_taken",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "        if _FENCE.match(line):",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_section_runs_past_its_level",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "            if later_level <= level:",
+  "new": "            if later_level < level:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_section_ends_at_any_heading",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "            if later_level <= level:",
+  "new": "            if True:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_section_need_not_mention_the_entry",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "    if not any(normalise(spelling) in body for spelling in entry.spellings):",
+  "new": "    if False:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "two_spellings_read_as_one_allowed",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "            if key in seen:",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_list_spelling_allowed",
+  "file": "src/physgate/knowledge/index.py",
+  "old": "            if list_like(spelling):",
+  "new": "            if False:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_covered_name_in_an_unread_file_counts",
+  "file": "src/physgate/orchestrator/research_trigger.py",
+  "old": "        if verdict == \"covered\" and not read:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "the_skill_file_read_under_skills_off",
+  "file": "src/physgate/orchestrator/research_trigger.py",
+  "old": "if skills == \"on\" or not loader.is_skill_file",
+  "new": "if True or not loader.is_skill_file",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "an_ambiguous_name_skips_research",
+  "file": "src/physgate/orchestrator/research_trigger.py",
+  "old": "        if verdict == \"covered\":\n            continue",
+  "new": "        if verdict != \"not_covered\":\n            continue",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "names_that_read_as_one_are_two_items",
+  "file": "src/physgate/orchestrator/research_trigger.py",
+  "old": "        if found.key in items:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_second_source_dropped",
+  "file": "src/physgate/orchestrator/research_trigger.py",
+  "old": "            if source not in sources:\n                sources.append(source)",
+  "new": "            if False:\n                sources.append(source)",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "two_modules_of_one_name_allowed",
+  "file": "src/physgate/orchestrator/research_trigger.py",
+  "old": "        if names.module in seen:",
+  "new": "        if False:",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_part_number_with_no_module_dropped",
+  "file": "src/physgate/orchestrator/research_trigger.py",
+  "old": "            raise ResearchTriggerError(msg, node=component.node, role=component.role)",
+  "new": "            continue",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ },
+ {
+  "name": "a_part_number_to_the_first_module_only",
+  "file": "src/physgate/orchestrator/research_trigger.py",
+  "old": "        for owner in owners:\n            out[owner].append(component.part_number)",
+  "new": "        out[owners[0]].append(component.part_number)",
+  "tests": [
+   "tests/unit/knowledge/test_a_name_is_read_by_the_stated_rules_and_never_guessed_covered.py",
+   "tests/unit/knowledge/test_the_knowledge_index_is_refused_when_malformed_unsafe_or_stale.py",
+   "tests/unit/orchestrator/test_research_items_are_the_names_a_module_s_builder_has_no_knowledge_of.py"
+  ],
+  "data": [
+   "tests/unit/knowledge/index_fixture/index.toml",
+   "tests/unit/knowledge/index_fixture/knowledge/cross/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/electrical/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/skill.md",
+   "tests/unit/knowledge/index_fixture/knowledge/firmware/standards.md",
+   "tests/unit/knowledge/index_fixture/knowledge/mechanical/standards.md"
+  ]
+ }
+]
