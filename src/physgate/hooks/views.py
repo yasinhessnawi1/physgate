@@ -215,9 +215,6 @@ class InputView(Protocol):
     def tool_response(self) -> Any: ...  # noqa: D102, ANN401 - the tool's own shape
 
     @property
-    def tool_use_id(self) -> str | None: ...  # noqa: D102
-
-    @property
     def agent_id(self) -> str | None: ...  # noqa: D102
 
     @property

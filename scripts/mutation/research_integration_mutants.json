@@ -19,6 +19,9 @@
       "tests/unit/hooks/researcher_rows.py",
       "tests/unit/web/web_proxy_rig.py",
       "tests/unit/hooks/spawn_kind_rows.py"
+    ],
+    "data": [
+      "tests/unit/hooks/spawn_kinds_before_the_researcher.json"
     ]
   },
   {
@@ -102,8 +105,8 @@
   {
     "name": "a_call_without_its_id_is_judged_as_any_other",
     "file": "src/physgate/hooks/web.py",
-    "old": "    if not call_id:\n",
-    "new": "    if call_id is not None and not call_id:\n",
+    "old": "    if not isinstance(call_id, str) or not call_id:\n",
+    "new": "    if call_id is not None and not isinstance(call_id, str):\n",
     "tests": [
       "tests/unit/hooks/test_every_web_call_of_a_researcher_leaves_one_line_in_its_record.py"
     ],
@@ -344,6 +347,9 @@
       "tests/unit/hooks/researcher_rows.py",
       "tests/unit/web/web_proxy_rig.py",
       "tests/unit/hooks/spawn_kind_rows.py"
+    ],
+    "data": [
+      "tests/unit/hooks/spawn_kinds_before_the_researcher.json"
     ]
   },
   {
@@ -379,6 +385,9 @@
       "tests/unit/hooks/researcher_rows.py",
       "tests/unit/web/web_proxy_rig.py",
       "tests/unit/hooks/spawn_kind_rows.py"
+    ],
+    "data": [
+      "tests/unit/hooks/spawn_kinds_before_the_researcher.json"
     ]
   }
 ]

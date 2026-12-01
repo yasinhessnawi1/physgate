@@ -412,8 +412,10 @@ def pre_tool_use(hook_input: InputView, config: ConfigView) -> Decision:
     web = config.web
     if web is None:
         return refuse(NO_RULES.format(tool=tool))
-    call_id = hook_input.tool_use_id
-    if not call_id:
+    # Read where it is given (the event's parsed forms carry it), not required of every view: no
+    # other hook reads it, and the views other callers build need not name it.
+    call_id = getattr(hook_input, "tool_use_id", None)
+    if not isinstance(call_id, str) or not call_id:
         # Nothing to match a line to the session's stream by: the call cannot be recorded.
         _note(config, hook_input, "web_unrecorded", why="no tool_use_id")
         return refuse(NOT_RECORDED.format(tool=tool))
