@@ -20,6 +20,7 @@ use serde::Deserialize;
 use tauri::Url;
 
 use crate::config::Settings;
+use crate::keychain::Secret;
 
 /// How long the server may take to announce its address before the start counts as failed.
 const START_TIMEOUT: Duration = Duration::from_secs(90);
@@ -55,6 +56,27 @@ pub fn arguments(settings: &Settings) -> Vec<String> {
         args.push(format!("--operator={name}"));
     }
     args
+}
+
+/// The variables a run reads a credential from. The server shows agent text and starts no
+/// run, so it is given neither, whatever the environment the app itself was started in holds.
+pub fn secret_variables() -> [&'static str; 2] {
+    [
+        Secret::SubscriptionToken.account(),
+        Secret::ApiKey.account(),
+    ]
+}
+
+/// The command that starts the server: the app's environment without the credential variables.
+fn command(program: &Path, settings: &Settings) -> Command {
+    let mut command = Command::new(program);
+    command
+        .args(arguments(settings))
+        .current_dir(&settings.checkout);
+    for name in secret_variables() {
+        command.env_remove(name);
+    }
+    command
 }
 
 /// What the server prints once it listens.
@@ -254,9 +276,7 @@ impl Server {
             fs::create_dir_all(parent).map_err(|e| StartError::Failed(e.to_string()))?;
         }
         let errors = File::create(log).map_err(|e| StartError::Failed(e.to_string()))?;
-        let mut child = Command::new(&program)
-            .args(arguments(settings))
-            .current_dir(&settings.checkout)
+        let mut child = command(&program, settings)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(errors)
@@ -712,6 +732,102 @@ mod tests {
         fs::write(&pid_file, "not a pid\n").unwrap();
         assert_eq!(reap(&pid_file), None);
         assert_eq!(reap(&dir.path().join("absent.pid")), None);
+    }
+
+    #[test]
+    fn the_servers_command_drops_both_credential_variables() {
+        let command = command(Path::new("/c/.venv/bin/physgate"), &Settings::default());
+        let dropped: Vec<&std::ffi::OsStr> = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(dropped, ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]);
+        assert_eq!(
+            command.get_envs().count(),
+            2,
+            "nothing is added to the server's environment"
+        );
+    }
+
+    /// A stand-in server that writes its whole environment to `environment` in `dir` before it
+    /// announces itself.
+    fn stand_in_server_that_records_its_environment(dir: &Path) -> PathBuf {
+        let program = stand_in_server(dir);
+        let record = dir.join("environment");
+        fs::write(
+            &program,
+            format!(
+                "#!/bin/sh\n/usr/bin/env > '{}'\nprintf '{{\"url\": \"http://127.0.0.1:5555/\"}}\\n'\nwhile :; do sleep 1; done\n",
+                record.display()
+            ),
+        )
+        .unwrap();
+        record
+    }
+
+    /// What the test below puts in the app's environment: made up, in no credential's shape.
+    const PLANTED: &str = "made-up-value-planted-by-a-test";
+
+    /// Run in a child copy of the test binary (see below), whose environment holds both
+    /// variables: the shared test process's own environment is never changed.
+    #[test]
+    #[ignore = "run only in a child process, by the test below"]
+    fn child_starts_a_server_with_both_variables_set() {
+        for name in secret_variables() {
+            assert_eq!(
+                std::env::var(name).as_deref(),
+                Ok(PLANTED),
+                "{name} is not in this process's environment, so the row would prove nothing"
+            );
+        }
+        let dir = crate::testdir::TestDir::new("server-environment");
+        let record = stand_in_server_that_records_its_environment(dir.path());
+        let settings = Settings {
+            checkout: dir.path().join("checkout"),
+            run_folders: vec![dir.path().to_path_buf()],
+            ..Settings::default()
+        };
+        let server = Server::start(
+            &settings,
+            &dir.path().join("server.log"),
+            &dir.path().join("server.pid"),
+        )
+        .unwrap();
+        let environment = fs::read_to_string(&record).unwrap();
+        drop(server);
+        assert!(
+            environment.lines().any(|line| line.starts_with("PATH=")),
+            "the server kept the rest of the environment: {environment}"
+        );
+        for name in secret_variables() {
+            assert!(
+                !environment.contains(name),
+                "{name} reached the server's environment"
+            );
+        }
+        assert!(!environment.contains(PLANTED));
+    }
+
+    #[test]
+    fn a_credential_in_the_apps_environment_never_reaches_the_server() {
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child.args([
+            "--ignored",
+            "--exact",
+            "server::tests::child_starts_a_server_with_both_variables_set",
+            "--test-threads=1",
+        ]);
+        for name in secret_variables() {
+            child.env(name, PLANTED);
+        }
+        let out = child.output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && said.contains("1 passed"),
+            "the server was given a credential variable: {:?}\n{said}",
+            out.status
+        );
     }
 
     #[test]
