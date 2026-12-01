@@ -328,6 +328,7 @@ def hold(
     leaves: Callable[[Path], None] | None = None,
     versions: tuple[str, ...] = (VERSION,),
     columns: int = 80,
+    nothing_held_out: bool = False,
 ) -> Held:
     """Hold one interview: the person types ``typed``, the binary gives ``answers`` in order.
 
@@ -351,7 +352,9 @@ def hold(
     said: list[str] = []
     capsys.readouterr()
     code = cli.intake(
-        argparse.Namespace(operator=operator, out=folder, params=params),
+        argparse.Namespace(
+            operator=operator, out=folder, params=params, nothing_held_out=nothing_held_out
+        ),
         environ,
         # Read as the person types, one line at a time: a row may change the world between two.
         (line + "\n" for line in typed),

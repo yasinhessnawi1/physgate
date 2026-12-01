@@ -858,6 +858,11 @@ def _claimed(answer: object) -> str | None:
 # ----------------------------------------------------------------------------------- the command
 
 
+#: The flag a person gives when the run holds nothing out, and what the record says either way.
+NOTHING_HELD_OUT = "--nothing-held-out"
+HELD_OUT_NONE = "nothing held out, by --nothing-held-out"
+HELD_OUT_NAMED = "named by the parameters"
+
 #: The interview's stand-ins for what a run's configuration names and an interview has not: it
 #: has no seed and no brief yet. The configuration is read for its held-out canaries and roots and
 #: is never recorded, so neither is read by anything.
@@ -889,7 +894,9 @@ def _configuration(
     Built as a set of concept alternatives builds one (:func:`~physgate.concepts.settings.
     call_config`): the parameters file a run will be started with, validated whole with what
     is measured here. A file that names no held-out canary is refused: nothing would then hold
-    the interview to the held-out tier.
+    the interview to the held-out tier, unless the person says with :data:`NOTHING_HELD_OUT`
+    that the run holds nothing out, which holds only for a file that names no held-out root and
+    no held-out canary.
     """
     if args.params is None:
         return "--params names the parameters file the run will be started with"
@@ -914,10 +921,16 @@ def _configuration(
         return f"the parameters are not a run's: {exc}"
     except ValidationError as exc:
         return "the parameters are not a complete configuration: " + first_problem(exc)
-    if not config.held_out_canaries:
+    if args.nothing_held_out:
+        if config.held_out_canaries or config.held_out:
+            return (
+                f"{NOTHING_HELD_OUT} says the run holds nothing out, and the parameters name a "
+                "held-out root or a held-out canary"
+            )
+    elif not config.held_out_canaries:
         return (
             "the parameters name no held-out canary, so nothing would hold the interview to "
-            "the held-out tier"
+            f"the held-out tier; for a run that holds nothing out, say so with {NOTHING_HELD_OUT}"
         )
     return config, raw
 
@@ -1099,6 +1112,7 @@ def _held(
                         "rules_sha256": call.rules_sha256(),
                         "params_sha256": hashlib.sha256(raw).hexdigest(),
                         "held_out_canaries": Quantity(value=len(check.held_out), unit="1"),
+                        "held_out": HELD_OUT_NONE if args.nothing_held_out else HELD_OUT_NAMED,
                         "review_canaries": Quantity(value=len(check.review_material), unit="1"),
                     },
                 )
@@ -1106,6 +1120,8 @@ def _held(
                     f"interview {folder.name} with {args.operator}; write to the model, or "
                     f"{CONFIRM} SHA256, {START} SHA256, {END}"
                 )
+                if args.nothing_held_out:
+                    say(f"[{HELD_OUT_NONE}] no held-out canary is looked for in this interview")
                 for line in typed:
                     held.heard(line)
                     if held.ended is not None:
@@ -1179,6 +1195,14 @@ def add_parser(subparsers: Any) -> None:  # noqa: ANN401 - argparse's private su
         help=(
             "the parameters file the run will be started with, validated as a run's: read for "
             "its held-out canaries and roots, so the interview is held to them too"
+        ),
+    )
+    made.add_argument(
+        NOTHING_HELD_OUT,
+        action="store_true",
+        help=(
+            "the run holds nothing out: allowed only when the parameters name no held-out root "
+            "and no held-out canary, and recorded in the interview's record"
         ),
     )
     made.set_defaults(func=_intake)

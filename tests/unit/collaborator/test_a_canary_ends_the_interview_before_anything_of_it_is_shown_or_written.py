@@ -32,7 +32,7 @@ from collaborator_rig import (
     stream,
 )
 
-from physgate.collaborator.cli import CANARY_SEEN, PROPOSALS_DIR
+from physgate.collaborator.cli import CANARY_SEEN, HELD_OUT_NAMED, HELD_OUT_NONE, PROPOSALS_DIR
 from physgate.collaborator.record import append
 from physgate.collaborator.start import BRIEF_NAME, request_start
 from physgate.orchestrator.canaries import CanaryCheck
@@ -119,7 +119,70 @@ def test_parameters_that_name_no_held_out_canary_refuse_the_interview_before_any
 
     assert held.code == 2 and held.binary.spawns == []
     assert "no held-out canary" in held.error["error"]
+    assert "--nothing-held-out" in held.error["error"]
     assert not held.folder.exists()
+
+
+def test_a_run_that_holds_nothing_out_is_interviewed_only_when_the_person_says_so_and_is_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    none = params_file(tmp_path, held_out_canaries=[])
+
+    held = hold(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        [FIRST_MESSAGE],
+        stream(ask()),
+        params=none,
+        nothing_held_out=True,
+    )
+
+    assert held.code == 0 and len(held.binary.spawns) == 1
+    opened = held.lines[0].arguments
+    assert opened["held_out"] == HELD_OUT_NONE
+    assert opened["held_out_canaries"].value == 0  # type: ignore[union-attr]
+    assert held.said[1] == f"[{HELD_OUT_NONE}] no held-out canary is looked for in this interview"
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        {"held_out_canaries": [HELD_OUT_CANARY]},
+        {"held_out_canaries": [], "held_out": ["/kept/apart"], "held_out_sha256": ["0" * 64]},
+    ],
+    ids=["a canary", "a root"],
+)
+def test_saying_nothing_is_held_out_is_refused_when_the_parameters_name_a_root_or_a_canary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    named: dict[str, object],
+) -> None:
+    some = params_file(tmp_path, **named)
+
+    held = hold(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        [FIRST_MESSAGE],
+        stream(ask()),
+        params=some,
+        nothing_held_out=True,
+    )
+
+    assert held.code == 2 and held.binary.spawns == []
+    assert "name a held-out root or a held-out canary" in held.error["error"]
+    assert not held.folder.exists()
+
+
+def test_the_record_says_the_held_out_canaries_come_from_the_parameters_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    held = hold(tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], stream(ask()))
+
+    assert held.lines[0].arguments["held_out"] == HELD_OUT_NAMED
+    assert not [line for line in held.said if HELD_OUT_NONE in line]
 
 
 def test_the_frozen_brief_is_held_to_the_canaries_again_before_any_start(

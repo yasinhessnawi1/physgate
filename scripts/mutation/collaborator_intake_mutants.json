@@ -1416,8 +1416,8 @@
   {
     "name": "parameters_with_no_held_out_canary_are_taken",
     "file": "src/physgate/collaborator/cli.py",
-    "old": "    if not config.held_out_canaries:",
-    "new": "    if False:",
+    "old": "    elif not config.held_out_canaries:",
+    "new": "    elif False:",
     "tests": [
       "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py"
     ],
@@ -1654,6 +1654,24 @@
     "new": "            problems = ()\n",
     "tests": [
       "tests/unit/collaborator/test_an_interview_ends_in_a_brief_the_person_confirmed_by_its_digest.py"
+    ],
+    "data": [
+      "tests/unit/collaborator/collaborator_rig.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "saying_nothing_is_held_out_takes_any_parameters",
+    "file": "src/physgate/collaborator/cli.py",
+    "old": "        if config.held_out_canaries or config.held_out:",
+    "new": "        if False:",
+    "tests": [
+      "tests/unit/collaborator/test_a_canary_ends_the_interview_before_anything_of_it_is_shown_or_written.py"
     ],
     "data": [
       "tests/unit/collaborator/collaborator_rig.py",
