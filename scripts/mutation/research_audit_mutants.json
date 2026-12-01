@@ -13,7 +13,8 @@
    "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py",
    "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py",
    "tests/unit/orchestrator/test_findings_reach_the_builder_only_between_fixed_markers.py",
-   "tests/unit/orchestrator/test_the_stream_scans_read_each_line_as_its_decoded_text.py"
+   "tests/unit/orchestrator/test_the_stream_scans_read_each_line_as_its_decoded_text.py",
+   "tests/unit/orchestrator/test_each_check_of_the_research_audit_names_what_it_found.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
@@ -169,7 +170,8 @@
   "new": "            elif recorded is None:",
   "tests": [
    "tests/unit/orchestrator/research_audit_rig.py",
-   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py",
+   "tests/unit/orchestrator/test_each_check_of_the_research_audit_names_what_it_found.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
@@ -286,7 +288,8 @@
   "new": "    if line.status is None:",
   "tests": [
    "tests/unit/orchestrator/research_audit_rig.py",
-   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py"
+   "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py",
+   "tests/unit/orchestrator/test_each_check_of_the_research_audit_names_what_it_found.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
@@ -325,7 +328,8 @@
   "new": "            if False:",
   "tests": [
    "tests/unit/orchestrator/research_audit_rig.py",
-   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py",
+   "tests/unit/orchestrator/test_each_check_of_the_research_audit_names_what_it_found.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
@@ -351,7 +355,8 @@
   "new": "                if False:",
   "tests": [
    "tests/unit/orchestrator/research_audit_rig.py",
-   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py"
+   "tests/unit/orchestrator/test_a_blocked_query_result_or_request_voids_the_findings_and_a_refusal_does_not.py",
+   "tests/unit/orchestrator/test_each_check_of_the_research_audit_names_what_it_found.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
@@ -815,7 +820,8 @@
    "tests/unit/orchestrator/test_a_research_session_s_web_record_is_read_whole_or_refused.py",
    "tests/unit/orchestrator/test_every_web_call_in_the_stream_has_its_record_and_every_request_its_call.py",
    "tests/unit/orchestrator/test_findings_reach_the_builder_only_between_fixed_markers.py",
-   "tests/unit/orchestrator/test_the_stream_scans_read_each_line_as_its_decoded_text.py"
+   "tests/unit/orchestrator/test_the_stream_scans_read_each_line_as_its_decoded_text.py",
+   "tests/unit/orchestrator/test_each_check_of_the_research_audit_names_what_it_found.py"
   ],
   "data": [
    "src/physgate/web/operator_block_list.toml"
