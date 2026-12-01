@@ -98,9 +98,9 @@ INTEGRATED_SCHEMA_SHA256 = "6f531bcd22eb1d69b563acd763ca4f73d80ecccd3ccf973c3296
 #: and ec4de60564d1..., in this order.
 INTEGRATED_PROMPT_SHA256 = {
     ("control", "firmware", "integration"): (
-        "7c2f57e91e6aa4d3acb4881719f0d1129f0d36f3653483719ccab0c4fcf912dc"
+        "456e3786e85ddf664ecea850949cb8215a6ba77eb1e04955a5af0edd05dab5a4"
     ),
-    BOTH: "aabad78a5baf147e4052a005a224ea720064a74ecc03f2cd69b09f954c1858c1",
+    BOTH: "dbc74d6ca623a6a36985f786ed7cf154be626410815896cb421e5ddcd06c1b83",
 }
 
 
