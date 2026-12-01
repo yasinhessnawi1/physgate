@@ -768,22 +768,27 @@ class Walk:
                     made.lost = True
                     done = True
             return done
+        there = [made for made in self.sessions if made.work.parent.is_dir()]
         found = self._removed(works, what)
         if found and not self.settling:
             # Nothing of a trial is a person's to remove where it ran, but the whole trial
-            # of an entry its round has stopped: anything else may leave the round nothing
-            # to prove the session by, and it is right to give the pair no verdict then.
-            stopped = what == "trial" and all(self._stands_stopped(x) for x in self.sessions)
-            if not stopped:
-                self.excused = self.excused or "a person removed part of a trial where it ran"
+            # of an entry its round stopped for a cause a once more is given for, once the
+            # round has read and surveyed it: anything else may leave the round nothing to
+            # prove the session by, and it is right to give the pair no verdict then.
+            gone = [made for made in there if not made.work.parent.is_dir()]
+            if what != "trial" or not all(self._may_be_removed(made) for made in gone):
+                self.excused = self.excused or "a person removed what was not theirs to remove"
         return found
 
-    def _stands_stopped(self, made: Session) -> bool:
-        """Whether the session's trial is gone from the work root only under a stop of its entry."""
-        if made.work.parent.is_dir() or not made.lost:
-            return True
+    def _may_be_removed(self, made: Session) -> bool:
+        """Whether a person may take the session's whole trial out of the work root."""
         lines = self._ledger(made.out)
-        return any(x.get("kind") == "stopped" and x.get("index") == made.index for x in lines)
+        stops = {
+            str(x.get("because"))
+            for x in lines
+            if x.get("kind") == "stopped" and x.get("index") == made.index
+        }
+        return bool(stops) and stops <= {"error", "pair", "pins"} and not self._unproved(made)
 
     def _removed(self, works: Path, what: str) -> bool:
         done = False
