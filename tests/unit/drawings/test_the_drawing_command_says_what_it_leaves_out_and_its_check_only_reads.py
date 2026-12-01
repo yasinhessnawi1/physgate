@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from drawing_helpers import PLATE_HASH, Copy, module_with_step
 
+from physgate.build.drawings import position
 from physgate.build.drawings.check import EXIT_PASSES, EXIT_REFUSED, EXIT_STALE
 from physgate.build.drawings.kernel import ENVIRONMENT_VARIABLE
 from physgate.cli import main
@@ -28,6 +29,22 @@ def _help(capsys: pytest.CaptureFixture[str], action: str) -> str:
     with pytest.raises(SystemExit):
         main(["drawing", action, "--help"])
     return " ".join(capsys.readouterr().out.split())
+
+
+@pytest.mark.parametrize("action", ["make", "check"])
+def test_the_help_states_the_limit_of_the_fit_table_s_edition_and_of_the_position_rule(
+    capsys: pytest.CaptureFixture[str], action: str
+) -> None:
+    said = _help(capsys, action)
+    assert "the 1988 edition from a national adoption; not checked against ISO 286:2010" in said
+    assert "transcribed from a secondary source" in said
+    # The help's lines are folded, at a hyphen too: the limit is held by its unhyphenated ends.
+    limit = " ".join(position.LIMIT.split())
+    assert limit[:120] in said and limit[-90:] in said
+    assert "RUNOUT_ZONE_DEFINITION" in said and "they mean nothing here" in said
+    assert "('7' for IT7)" in said and "no independent reader was tried" in said
+    assert "is refused whole" in said
+    assert "whether the drawing is released is the approval queue's to say" in said
 
 
 @pytest.mark.parametrize("action", ["make", "check"])
@@ -54,10 +71,13 @@ def test_the_check_help_says_what_check_defends_against_and_what_it_does_not(
         "a dimension that does not match the part",
     ):
         assert defended in said, defended
-    # What it does not: it redraws nothing.
-    assert "does not redraw the views" in said
+    # The sheet is drawn again from the record and held to the SVG; the views are not projected
+    # again, since that needs the kernel.
+    assert "It draws the sheet again from the record and the projection file" in said
+    assert "holds the SVG to it byte for byte" in said
+    assert "does not project the views again" in said
     for undefended in (
-        "a drawing and its record edited together and their digests written again",
+        "a projection file and its record edited together and their digests written again",
         "a view of another part with the same numbers of lines",
         "a label or a title that says another projection than the lines are drawn in",
     ):
@@ -180,3 +200,37 @@ def test_example_part_refuses_a_length_outside_its_range(
     assert main([*argv, "--tool-environment", str(tmp_path)]) == EXIT_REFUSED
     assert "the plate's length is from 20 to 400 mm" in json.loads(capsys.readouterr().err)["error"]
     assert not module.exists()
+
+
+@pytest.mark.parametrize("action", ["make", "check"])
+def test_the_help_states_what_is_not_drawn_not_dimensioned_and_not_held_and_the_stamp(
+    capsys: pytest.CaptureFixture[str], action: str
+) -> None:
+    said = _help(capsys, action)
+    # A stepped hole refuses the part, as a stated limit.
+    assert "two holes on one axis is refused whole" in said
+    assert "a stepped hole (counterbore, countersink or spotface) is not drawn by this" in said
+    # Only the box and the holes are dimensioned; anything else is named, with the origin.
+    assert "Only the part's box and its holes are dimensioned" in said
+    assert "its sheet and record name what is given no dimension" in said
+    assert "a corner of the part's box, marked on the sheet" in said
+    assert "need not be a point of it" in said
+    # What no tolerance holds.
+    assert "the pattern's place from the part's edges is held by no tolerance" in said
+    # The stamp, and where the release state is shown.
+    assert "Every sheet carries the words NOT FOR MANUFACTURE in its title block" in said
+    assert "the sheet cannot say which it is" in said
+    assert "the operator's page and the assembly manual show that state beside the sheet" in said
+    # The declared size, and how files of the part are read.
+    assert "A fit is looked up at the diameter the role declared" in said
+    assert "is no regular file or is over 64 MiB" in said
+
+
+def test_the_check_help_states_the_limit_of_every_file_it_reads(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    said = _help(capsys, "check")
+    assert "No file is read through a symbolic link" in said
+    assert "8 MiB for a record, a declaration, a projection or an SVG, 64 MiB for a STEP file" in (
+        said
+    )

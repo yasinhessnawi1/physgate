@@ -32,6 +32,7 @@ export const SOURCES = [
   "plan_review",
   "parts",
   "sign_off",
+  "drawing_release",
 ] as const;
 export type QueueSource = (typeof SOURCES)[number];
 

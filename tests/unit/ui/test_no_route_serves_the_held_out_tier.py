@@ -26,6 +26,8 @@ from pathlib import Path
 import pytest
 from ui_concepts_rig import INTEGRATED_SET, build_sets
 from ui_design_files_rig import plant_swept
+from ui_drawings_rig import PART as DRAWN_PART
+from ui_drawings_rig import plant_drawing
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
 from ui_rig import context_over, evaluation_rig, fake_ui, sealed_session, serving, swept
 
@@ -108,6 +110,8 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> World:
             "withheld_whole": tuple(str(r) for r in whole),
         },
     )
+    # A real drawing in the run's drawings folder, so the drawings routes have a record too.
+    plant_drawing(runs / RUN)
     # Real design files in the run's merged modules, so the design-files routes read records.
     plant_swept(runs / RUN)
     return World(
@@ -202,6 +206,8 @@ def _valid(world: World) -> dict[str, str]:
         ),
         "attempt": "1",
         "record": "step_nominal",
+        # The drawings routes: the part whose drawing the run's drawings folder holds.
+        "part": DRAWN_PART,
     }
 
 

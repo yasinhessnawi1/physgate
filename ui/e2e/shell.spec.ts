@@ -21,6 +21,7 @@ const VIEWS = [
   "Gate checks",
   "Design files",
   "Run records",
+  "Drawings",
   "Simulation",
   "Evidence",
   "Concepts",

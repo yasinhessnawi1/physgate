@@ -1,0 +1,258 @@
+{
+  "checks": [
+    {
+      "check": "part",
+      "message": "made from the part as its record now stands: sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151, from exports/plate.step",
+      "verdict": "passes"
+    },
+    {
+      "check": "file",
+      "message": "plate.svg and plate.projection.json are the files the record names, by sha256; the projection is of the record's hash, libraries and lines",
+      "verdict": "passes"
+    },
+    {
+      "check": "views",
+      "message": "front, top, side, isometric: each draws its lines",
+      "verdict": "passes"
+    },
+    {
+      "check": "title block",
+      "message": "part, units, scale, geometry_hash, drawn_from, projection, generator: each shown as recorded",
+      "verdict": "passes"
+    },
+    {
+      "check": "dimensions",
+      "message": "each the part's bounding box rounded half up to 0.1 mm: length_x 110.0 mm (part 110.0 mm), width_y 60.0 mm (part 60.0 mm), height_z 3.0 mm (part 3.0 mm)",
+      "verdict": "passes"
+    }
+  ],
+  "folder": "drawings/plate",
+  "not_for_manufacture": true,
+  "part": "plate",
+  "record": {
+    "agreement_within": {
+      "unit": "mm",
+      "value": 0.05
+    },
+    "drawn_from": {
+      "file": "exports/plate.step",
+      "sha256": "a1efdb7eb5c8baf9be70156d4e08c8bba5e10420e2539bcd682eeedbd24f5ac0",
+      "size": {
+        "unit": "byte",
+        "value": 29987
+      }
+    },
+    "files": {
+      "projection": {
+        "file": "plate.projection.json",
+        "sha256": "fc983885153a0d3e92136fb48e1098bd10f3b5b47fe801866beed6e1bc528e59",
+        "size": {
+          "unit": "byte",
+          "value": 54164
+        }
+      },
+      "svg": {
+        "file": "plate.svg",
+        "sha256": "c99912dc00d348829af24d7948c0750c7e7f6a127a4b9e67b96f7c39cb36e083",
+        "size": {
+          "unit": "byte",
+          "value": 65643
+        }
+      }
+    },
+    "generator": {
+      "name": "physgate drawing",
+      "version": "1"
+    },
+    "geometry_hash": "sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151",
+    "kind": "drawing",
+    "left_out": "not in this drawing: STEP AP242 with product manufacturing information, ISO 286 fits, geometric tolerances and datums, the assembly manual, a PDF, and a person's sign-off; nothing here claims the drawing is fit to manufacture from",
+    "libraries": {
+      "build123d": "0.13.0",
+      "cadquery-ocp-novtk": "8.0.1.1.0"
+    },
+    "overall": {
+      "height_z": {
+        "unit": "mm",
+        "value": 3.0
+      },
+      "length_x": {
+        "unit": "mm",
+        "value": 110.0
+      },
+      "width_y": {
+        "unit": "mm",
+        "value": 60.0
+      }
+    },
+    "part": "plate",
+    "projection_method": "first angle",
+    "rounding": "half up",
+    "scale": {
+      "shown_as": "1:1",
+      "unit": "1",
+      "value": 1.0
+    },
+    "schema": 1,
+    "sheet": {
+      "height": {
+        "unit": "mm",
+        "value": 297.0
+      },
+      "size": "A3 landscape",
+      "width": {
+        "unit": "mm",
+        "value": 420.0
+      }
+    },
+    "shown": "shown, not measured: one drawing composed from the CAD kernel's own projection of one part, checked by rules; not a drawing anyone has made a part from",
+    "shown_to": {
+      "unit": "mm",
+      "value": 0.1
+    },
+    "title_block": {
+      "drawn_from": "exports/plate.step",
+      "generator": "physgate drawing 1",
+      "geometry_hash": "sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151",
+      "part": "plate",
+      "projection": "first angle",
+      "scale": "1:1",
+      "units": "mm"
+    },
+    "units": "mm",
+    "views": [
+      {
+        "hidden_paths": {
+          "unit": "1",
+          "value": 28
+        },
+        "name": "front",
+        "up": {
+          "unit": "1",
+          "value": [0.0, 0.0, 1.0]
+        },
+        "viewed_from": {
+          "unit": "1",
+          "value": [0.0, -1.0, 0.0]
+        },
+        "visible_paths": {
+          "unit": "1",
+          "value": 4
+        }
+      },
+      {
+        "hidden_paths": {
+          "unit": "1",
+          "value": 8
+        },
+        "name": "top",
+        "up": {
+          "unit": "1",
+          "value": [0.0, 1.0, 0.0]
+        },
+        "viewed_from": {
+          "unit": "1",
+          "value": [0.0, 0.0, 1.0]
+        },
+        "visible_paths": {
+          "unit": "1",
+          "value": 8
+        }
+      },
+      {
+        "hidden_paths": {
+          "unit": "1",
+          "value": 36
+        },
+        "name": "side",
+        "up": {
+          "unit": "1",
+          "value": [0.0, 0.0, 1.0]
+        },
+        "viewed_from": {
+          "unit": "1",
+          "value": [-1.0, 0.0, 0.0]
+        },
+        "visible_paths": {
+          "unit": "1",
+          "value": 4
+        }
+      },
+      {
+        "hidden_paths": {
+          "unit": "1",
+          "value": 23
+        },
+        "name": "isometric",
+        "up": {
+          "unit": "1",
+          "value": [0.0, 0.0, 1.0]
+        },
+        "viewed_from": {
+          "unit": "1",
+          "value": [1.0, -1.0, 1.0]
+        },
+        "visible_paths": {
+          "unit": "1",
+          "value": 21
+        }
+      }
+    ]
+  },
+  "record_file": "drawings/plate/plate.drawing.json",
+  "record_sha256": "fa7ca1b6b1552c9c474864a11693ec0d7e03b2a0df636cf36c9528160cdd5d1d",
+  "release": {
+    "claimed_item": null,
+    "decision": null,
+    "item": null,
+    "reason": "the queue holds no release item for this part",
+    "state": "no_item"
+  },
+  "sheet": {
+    "file": "plate.svg",
+    "reason": null,
+    "sha256": "c99912dc00d348829af24d7948c0750c7e7f6a127a4b9e67b96f7c39cb36e083",
+    "size": {
+      "unit": "byte",
+      "value": 65643
+    },
+    "state": "served"
+  },
+  "stale": {
+    "made_from": "sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151",
+    "part_now": "sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151",
+    "reason": null,
+    "state": "current"
+  },
+  "title_block": [
+    {
+      "field": "part",
+      "value": "plate"
+    },
+    {
+      "field": "units",
+      "value": "mm"
+    },
+    {
+      "field": "scale",
+      "value": "1:1"
+    },
+    {
+      "field": "geometry_hash",
+      "value": "sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151"
+    },
+    {
+      "field": "drawn_from",
+      "value": "exports/plate.step"
+    },
+    {
+      "field": "projection",
+      "value": "first angle"
+    },
+    {
+      "field": "generator",
+      "value": "physgate drawing 1"
+    }
+  ],
+  "why_not_for_manufacture": ["no person has released it", "it carries no tolerance, fit or datum"]
+}

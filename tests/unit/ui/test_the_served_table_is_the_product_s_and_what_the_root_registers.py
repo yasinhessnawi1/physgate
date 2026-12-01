@@ -195,6 +195,26 @@ def test_the_routes_class_runs_by_the_comparison_s_own_lists_and_function() -> N
         assert census.tiers.said is tier_publication.refusal_sentence
 
 
+def test_the_table_reads_a_run_s_drawings_in_three_routes_and_acts_in_one_place() -> None:
+    """The drawings routes are the product's own reads; the one route that acts is the decision."""
+    run = "/api/runs/{root:index}/{name:name}"
+    part = "{part:part}"
+    patterns = [route.pattern for route in ROUTES]
+    wanted = [f"{run}/drawings", f"{run}/drawings/{part}", f"{run}/drawings/{part}/svg"]
+    first = patterns.index(wanted[0])
+    assert patterns[first : first + 3] == wanted
+    drawn = ROUTES[first : first + 3]
+    assert {(route.method, route.kind) for route in drawn} == {("GET", "read")}
+    assert [route.handler.__module__ for route in drawn] == ["physgate.ui.drawings"] * 3
+    acting = [(route.method, route.pattern) for route in ROUTES if route.kind != "read"]
+    assert acting == [("POST", f"{run}/queue/decisions")]
+    assert ROUTES[-1].kind == "act"
+    # Nothing registered beside the table answers a drawings path: they are the product's own.
+    compose()
+    assert [r.pattern for r in table.registered() if "/drawings" in r.pattern] == []
+    assert [route.kind for route in served()].count("act") == 1
+
+
 def test_the_table_reads_a_run_s_design_files_in_three_routes_and_acts_in_one_place() -> None:
     """The design-files routes are the product's own reads; the one route that acts is unchanged."""
     run = "/api/runs/{root:index}/{name:name}"

@@ -23,6 +23,8 @@ from pathlib import Path
 import pytest
 from ui_concepts_rig import INTEGRATED_SET, build_sets
 from ui_design_files_rig import plant_swept
+from ui_drawings_rig import PART as DRAWN_PART
+from ui_drawings_rig import plant_drawing
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
 from ui_rig import (
     METHODS,
@@ -88,6 +90,8 @@ def _valid(world: dict[str, Path], run: str) -> dict[str, str]:
         "library_file": "standards",
         "role": "control",
         "candidate": STANDARDS_CANDIDATE,
+        # The drawings routes: the part whose drawing the escalated run's drawings folder holds.
+        "part": DRAWN_PART,
     }
 
 
@@ -127,6 +131,8 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     base = tmp_path_factory.mktemp("world")
     root = real_runs(base)
     escalated_run(base)
+    # A real drawing in the first run's drawings folder, so the drawings routes read a record.
+    plant_drawing(root / RUNS[0])
     # Real design files in the first run's merged modules, so the design-files routes read them.
     plant_swept(root / RUNS[0])
     _replanned_run(base / "replanned", root / REPLANNED)

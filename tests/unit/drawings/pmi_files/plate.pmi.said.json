@@ -1,0 +1,146 @@
+{
+  "grades": [
+    {
+      "hole": "h1",
+      "kernel": "9",
+      "written": "7"
+    },
+    {
+      "hole": "h3",
+      "kernel": "13",
+      "written": "11"
+    },
+    {
+      "hole": "h4",
+      "kernel": "10",
+      "written": "8"
+    }
+  ],
+  "libraries": {
+    "build123d": "0.13.0",
+    "cadquery-ocp-novtk": "8.0.1.1.0"
+  },
+  "read": {
+    "datums": [
+      {
+        "about": "datum",
+        "faces": 1,
+        "letter": "A",
+        "second": 0
+      },
+      {
+        "about": "datum",
+        "faces": 1,
+        "letter": "A",
+        "second": 0
+      },
+      {
+        "about": "datum",
+        "faces": 1,
+        "letter": "A",
+        "second": 0
+      },
+      {
+        "about": "datum",
+        "faces": 1,
+        "letter": "A",
+        "second": 0
+      }
+    ],
+    "dimensions": [
+      {
+        "about": "h1",
+        "faces": 1,
+        "fitted": true,
+        "grade": "IT7",
+        "hole": true,
+        "kind": "Size_Diameter",
+        "letter": "H",
+        "second": 0,
+        "value": 3.2
+      },
+      {
+        "about": "h2",
+        "faces": 1,
+        "fitted": false,
+        "grade": "IT01",
+        "hole": false,
+        "kind": "Size_Diameter",
+        "letter": "None",
+        "second": 0,
+        "value": 3.2
+      },
+      {
+        "about": "h3",
+        "faces": 1,
+        "fitted": true,
+        "grade": "IT11",
+        "hole": true,
+        "kind": "Size_Diameter",
+        "letter": "H",
+        "second": 0,
+        "value": 3.2
+      },
+      {
+        "about": "h4",
+        "faces": 1,
+        "fitted": true,
+        "grade": "IT8",
+        "hole": true,
+        "kind": "Size_Diameter",
+        "letter": "F",
+        "second": 0,
+        "value": 3.2
+      }
+    ],
+    "geometry_hash": "sha256:ff88fca266977bd1de7ea23c66e94b95492e4b3d1f976f49ca4521dac68dd151",
+    "shapes": 1,
+    "tolerances": [
+      {
+        "about": "h1",
+        "datums": [
+          "A"
+        ],
+        "faces": 1,
+        "kind": "Position",
+        "second": 0,
+        "value": 0.2,
+        "zone": "Diameter"
+      },
+      {
+        "about": "h2",
+        "datums": [
+          "A"
+        ],
+        "faces": 1,
+        "kind": "Position",
+        "second": 0,
+        "value": 0.25,
+        "zone": "Diameter"
+      },
+      {
+        "about": "h3",
+        "datums": [
+          "A"
+        ],
+        "faces": 1,
+        "kind": "Position",
+        "second": 0,
+        "value": 0.3,
+        "zone": "Diameter"
+      },
+      {
+        "about": "h4",
+        "datums": [
+          "A"
+        ],
+        "faces": 1,
+        "kind": "Position",
+        "second": 0,
+        "value": 0.35,
+        "zone": "Diameter"
+      }
+    ]
+  },
+  "written": true
+}

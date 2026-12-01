@@ -1,0 +1,29 @@
+{
+  "component": "electrical.motor_driver",
+  "drawings": [],
+  "kind": "component close-out",
+  "netlists": [
+    "board"
+  ],
+  "notes": [
+    "Supply up to 12 V on J1; the driver's stall current is 30 A."
+  ],
+  "schema": 1,
+  "steps": [
+    {
+      "after": [
+        "mount-plate"
+      ],
+      "id": "fit-driver",
+      "text": "Screw the motor driver board to the plate's four bosses."
+    },
+    {
+      "after": [
+        "fit-driver",
+        "fit-encoder"
+      ],
+      "id": "wire-encoder",
+      "text": "Connect the encoder's cable to J2 as the wiring table gives it."
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "decided": [
+    {
+      "decision": "approve",
+      "flag": null,
+      "item_id": "run-1-DRAWING-plate-fa7ca1b6b1552c9c",
+      "kind": "resolution",
+      "resolved_by": "operator",
+      "shown_sha256": "edb9fc4445e610c925a02c7dc419da2117c40dcadec893f92275cdbade900726",
+      "ts": "2026-11-30T19:18:19.056268Z",
+      "verb": "approve"
+    }
+  ],
+  "open": []
+}

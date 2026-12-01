@@ -28,6 +28,8 @@ from ui_design_files_rig import (
     plant_modules,
     write_picture,
 )
+from ui_drawings_rig import PART as DRAWN_PART
+from ui_drawings_rig import plant_drawing
 from ui_rig import RECORDER, context_over, fake_ui, real_runs, sealed_session, serving, swept
 
 from physgate.state.store import journal_records_after
@@ -42,6 +44,10 @@ GAP_TREND = "gap-trend-control.json"
 TIER_STATUS = "tier-status-control.json"
 RUN = "run-observe"
 PRICES = "2026-09-27"
+#: The record and the drawing file of the drawing planted in the run's drawings folder.
+DRAWING = f"drawings/{DRAWN_PART}"
+DRAWING_RECORD = f"drawings/{DRAWN_PART}/{DRAWN_PART}.drawing.json"
+DRAWING_FILE = f"drawings/{DRAWN_PART}/{DRAWN_PART}.svg"
 
 
 @pytest.fixture(scope="module")
@@ -80,13 +86,17 @@ def _routes_reading(planted: str, session: str) -> list[str]:
             f"{run}/graph/history/{NODE}",
             f"{run}/queue",
             f"{run}/queue/items/0",
+            # A run's drawings are held to its parts as they lie now, found from the log.
+            f"{run}/drawings",
+            f"{run}/{DRAWING}",
             # The design-files routes take the run's modules from its log.
             f"{run}/design-files",
             *_design_file_routes(run, BRACKET),
         ],
         "ledger.jsonl": [f"{run}/ledger"],
-        "queue.jsonl": [f"{run}/queue", f"{run}/queue/items/0"],
-        "queue_decisions.jsonl": [f"{run}/queue", f"{run}/queue/items/0"],
+        # One drawing is held to the queue's two files for its release.
+        "queue.jsonl": [f"{run}/queue", f"{run}/queue/items/0", f"{run}/{DRAWING}"],
+        "queue_decisions.jsonl": [f"{run}/queue", f"{run}/queue/items/0", f"{run}/{DRAWING}"],
         "store/journal.jsonl": [
             f"{run}/graph",
             f"{run}/graph/at/1",
@@ -94,6 +104,9 @@ def _routes_reading(planted: str, session: str) -> list[str]:
             f"{run}/graph/diff/0/1",
         ],
         "stream": [f"{run}/trajectories/{session}"],
+        # A run's drawings: the record both routes over one part read, and the drawing file.
+        DRAWING_RECORD: [f"{run}/{DRAWING}", f"{run}/{DRAWING}/svg"],
+        DRAWING_FILE: [f"{run}/{DRAWING}/svg"],
         # A module's design files: each is read by the module's own route and by its image's.
         **{made: _design_file_routes(run, module) for made, module in DESIGN_FILES.items()},
         # A schematic's picture and its record, in the run's pictures folder.
@@ -130,6 +143,8 @@ def _world(built: dict[str, Path], tmp_path: Path) -> dict[str, Path]:
     shutil.copytree(
         built["runs"] / RUN, root / RUN, symlinks=True, ignore=shutil.ignore_patterns("worktrees")
     )
+    # A real drawing in the run's drawings folder, for the drawings routes to read.
+    plant_drawing(root / RUN)
     # Real design files in the run's merged modules, for the design-files routes to read.
     write_picture(plant_modules(root / RUN)[WIRING])
     held = tmp_path / "held"
@@ -175,6 +190,8 @@ PLANTED = (
     "stream",
     "queue.jsonl",
     "queue_decisions.jsonl",
+    DRAWING_RECORD,
+    DRAWING_FILE,
     *DESIGN_FILES,
     *PICTURE_FILES,
 )

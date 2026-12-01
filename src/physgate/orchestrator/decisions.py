@@ -34,7 +34,10 @@ alone deviates, has an attempt or its fix left, and the integration call is not 
 otherwise it records only. **What a decision on a sign-off item does:** an approve signs the values
 it shows; a reject orders the module's one fix, outside its repair budget, once per module per run,
 while it is merged with an attempt left and the integration call is not on the record; otherwise
-the reject records only, for the reason the item states.
+the reject records only, for the reason the item states. **What a decision on a drawing's release
+item does:** nothing in the run. The item is listed by a command after the run's end, and its
+signature is read where the drawing is released; a run opened again takes the decision as one
+that records only, and never halts on it.
 """
 
 from __future__ import annotations
@@ -71,6 +74,7 @@ from physgate.orchestrator.queue import (
     Verb,
     WhyRecordOnly,
     held_windows_of,
+    is_drawing_release_id,
     parses,
     plan_consequence,
     sign_off_consequence,
@@ -650,6 +654,14 @@ def decision_effect(
         return _sign_off_effect(
             state, item, resolution, line_sha256=line_sha256, held=held, fits=sign_off_fits
         )
+    if item.source == "drawing_release":
+        # No run raised it and nothing of a run follows from it: recorded, whatever it says and
+        # whenever it was written. Whether it releases its drawing is judged where the drawing
+        # is released, against the record's bytes.
+        bound = resolution.verb is not None and resolution.shown_sha256 == line_sha256
+        return Taken(
+            effect="none", acts=False, why_not="record_only_source" if bound else "not_bound"
+        )
     if item.source == "plan_review" and resolution.verb is None:
         msg = "a plan's item is decided by approve or reject, and this decision is neither"
         raise QueueItemMismatchError(msg, item=item.item_id)
@@ -1035,12 +1047,15 @@ def require_taken(state: RunState, event: DecisionTaken) -> None:
         if event.verb == "choose":
             msg = "a decision on the integration item records only, and no position is chosen on it"
             raise ValueError(msg)
-        if state.integration_escalated is None or state.integration_escalated.item_id != (
-            event.item_id
-        ):
-            msg = "a decision on an integration item the run did not escalate"
-            raise ValueError(msg)
-        return
+        escalated = state.integration_escalated
+        if escalated is not None and escalated.item_id == event.item_id:
+            return
+        if is_drawing_release_id(event.item_id):
+            # Not the run's own item: a drawing's, listed by a command after the run's end.
+            _require_drawing_release_taken(event)
+            return
+        msg = "a decision on an integration item the run did not escalate"
+        raise ValueError(msg)
     sub = state.subtasks.get(event.subtask_id)
     if sub is None or sub.status != "escalated" or sub.queue_item != event.item_id:
         msg = "a decision on an item its subtask is not waiting on"
@@ -1094,6 +1109,27 @@ def require_taken(state: RunState, event: DecisionTaken) -> None:
         raise ValueError(msg)
     if event.acts and event.verb == "reject" and event.note is None:
         msg = "a reject that acts carries its note"
+        raise ValueError(msg)
+
+
+def _require_drawing_release_taken(event: DecisionTaken) -> None:
+    """Refuse a decision on a drawing's release item that this code could not have taken.
+
+    The log holds no line of the item, which a command lists after the run's end, so the line
+    is told by its id's form, and only where the run escalated no integration item of that id.
+    Its caller has held it to naming no subtask, acting on nothing and choosing no position. It
+    names no attempt and no commit, and says why it records only: its source's reason where it
+    names a verb and the item line it was taken on, and that it was not bound otherwise. It is
+    never held for an operator, so never confirmed.
+    """
+    bound = event.verb is not None and event.shown_sha256 is not None
+    if (event.attempt, event.attempt_commit) != (None, None) or event.why_not not in (
+        ("record_only_source", "not_bound") if bound else ("not_bound",)
+    ):
+        msg = (
+            "a decision on a drawing's release item records only, for its source's reason or "
+            "as one bound to nothing, and names no attempt and no commit"
+        )
         raise ValueError(msg)
 
 

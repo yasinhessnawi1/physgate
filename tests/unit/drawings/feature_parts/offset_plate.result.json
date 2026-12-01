@@ -1,0 +1,93 @@
+{
+  "exports": [
+    {
+      "file": "exports/offset_plate.step",
+      "sha256": "869606e295adf1bb813ebba5bc2bfff37b377fa036fd5c1e13f87d71ccef66a1",
+      "size": {
+        "unit": "byte",
+        "value": 30369
+      }
+    },
+    {
+      "file": "exports/offset_plate.stl",
+      "sha256": "38938977fde230977d8661adef0ee1509e3c10694512158d2d62d60c9e8b1f8c",
+      "size": {
+        "unit": "byte",
+        "value": 101884
+      }
+    }
+  ],
+  "geometry_hash": "sha256:dfbd9292652d3613e07fe04ab7b557e467e6eec8cd491abc49df530192101365",
+  "inputs": {
+    "density": {
+      "source": "a figure for the fixture only",
+      "unit": "kg/m**3",
+      "value": 1240.0
+    }
+  },
+  "kind": "geometry",
+  "libraries": {
+    "build123d": "0.13.0",
+    "cadquery-ocp-novtk": "8.0.1.1.0"
+  },
+  "part": "offset_plate",
+  "schema": 1,
+  "values": {
+    "bounding_box": {
+      "high_corner": {
+        "unit": "m",
+        "value": [
+          0.045,
+          0.025,
+          0.004
+        ]
+      },
+      "low_corner": {
+        "unit": "m",
+        "value": [
+          -0.045,
+          -0.025,
+          -0.004
+        ]
+      }
+    },
+    "centre_of_mass": {
+      "unit": "m",
+      "value": [
+        -4.146521610547241e-05,
+        0.00010040110993005084,
+        2.653773830750262e-06
+      ]
+    },
+    "inertia": {
+      "about": "the centre of mass",
+      "axes": "parallel to the x, y and z the shape was built in",
+      "unit": "kg*m**2",
+      "value": [
+        [
+          9.41515788972847e-06,
+          -5.872895865494067e-08,
+          4.633322928303007e-09
+        ],
+        [
+          -5.872895865494067e-08,
+          2.9952620361350815e-05,
+          -1.3760649534387873e-09
+        ],
+        [
+          4.633322928303007e-09,
+          -1.3760649534387873e-09,
+          3.889788295578163e-05
+        ]
+      ]
+    },
+    "mass": {
+      "unit": "kg",
+      "value": 0.04403813367942528
+    },
+    "volume": {
+      "unit": "m**3",
+      "value": 3.551462393502039e-05
+    }
+  }
+}

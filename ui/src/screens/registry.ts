@@ -85,6 +85,14 @@ export const VIEWS: readonly ViewDef[] = [
     component: lazy(() => import("./run-records/RunRecords")),
   },
   {
+    group: "run",
+    area: "orchestration",
+    slug: "drawings",
+    title: "Drawings",
+    icon: "pencil",
+    component: lazy(() => import("./drawings/Drawings")),
+  },
+  {
     group: "reference",
     area: "reference",
     slug: "library",

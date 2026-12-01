@@ -1,0 +1,602 @@
+{
+  "agreement_within": {
+    "unit": "mm",
+    "value": 0.05
+  },
+  "datum": {
+    "chosen_by": "largest planar face",
+    "corner": {
+      "unit": "mm",
+      "value": [
+        -23.0,
+        -11.0,
+        -0.75
+      ]
+    },
+    "face": {
+      "area": {
+        "unit": "mm**2",
+        "value": 972.196
+      },
+      "centre": {
+        "unit": "mm",
+        "value": [
+          -0.0269,
+          0.0197,
+          -0.75
+        ]
+      },
+      "normal": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          -1.0
+        ]
+      }
+    },
+    "letter": "A",
+    "tie_break": "of faces whose areas are equal to 0.001 mm**2, the one whose centre is lowest along z, then along y, then along x: of two equal faces the lower is the one the part rests on",
+    "u": {
+      "unit": "1",
+      "value": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    "v": {
+      "unit": "1",
+      "value": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    }
+  },
+  "drawn_from": {
+    "file": "exports/bracket.step",
+    "sha256": "454bf53cfba6c77b1a353198b8e6ddb297b6ef1e6b5516eb322ef66eb77e1f02",
+    "size": {
+      "unit": "byte",
+      "value": 30050
+    }
+  },
+  "files": {
+    "features": {
+      "file": "bracket.features.json",
+      "sha256": "3e4fb40c7c8dce60489b9cd64ea47a34c4f0e3c24f46f188c16062bf62c8e72f",
+      "size": {
+        "unit": "byte",
+        "value": 1450
+      }
+    },
+    "projection": {
+      "file": "bracket.projection.json",
+      "sha256": "6d7f2bad54af0e7b24249c0dfca3aad5c77715cf21682bcc0b314abed446f5fe",
+      "size": {
+        "unit": "byte",
+        "value": 28810
+      }
+    },
+    "svg": {
+      "file": "bracket.svg",
+      "sha256": "fc44b1e9d50a7764624a923ad03fea36d8aa2a550c6fba5326a9a2f8ae3264b2",
+      "size": {
+        "unit": "byte",
+        "value": 46228
+      }
+    }
+  },
+  "fit_table": {
+    "file": "iso286.json",
+    "sha256": "b298f857fe354f151732bb2df12080f9d51a4a46a1281bc0dfa80e87b1ea6de0",
+    "source": "ISO 286-1 and ISO 286-2, the ISO system of limits and fits; the 1988 edition from a national adoption; not checked against ISO 286:2010; transcribed from a secondary source; to be checked against the standard's own pages"
+  },
+  "generator": {
+    "name": "physgate drawing",
+    "version": "1"
+  },
+  "geometry_hash": "sha256:2cf8c9aa0d06342f5169039541a4a922d5e9a4cfbb4c0c31fadb824feb8774db",
+  "holes": [
+    {
+      "axis": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "depth": {
+        "unit": "mm",
+        "value": 1.5
+      },
+      "diameter": {
+        "unit": "mm",
+        "value": 3.4
+      },
+      "fit": {
+        "designation": "H13",
+        "grade": "IT13",
+        "letter": "H",
+        "lower": {
+          "unit": "um",
+          "value": 0.0
+        },
+        "upper": {
+          "unit": "um",
+          "value": 180.0
+        }
+      },
+      "id": "h1",
+      "kind": "through",
+      "nominal": {
+        "unit": "mm",
+        "value": 3.4
+      },
+      "position": {
+        "u": {
+          "unit": "mm",
+          "value": 4.5
+        },
+        "v": {
+          "unit": "mm",
+          "value": 16.5
+        }
+      },
+      "position_tolerance": {
+        "datums": [
+          "A"
+        ],
+        "tolerance": {
+          "unit": "mm",
+          "value": 0.4
+        },
+        "zone": "cylindrical"
+      },
+      "tag": "screw_clearance"
+    },
+    {
+      "axis": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "depth": {
+        "unit": "mm",
+        "value": 1.5
+      },
+      "diameter": {
+        "unit": "mm",
+        "value": 3.4
+      },
+      "fit": {
+        "designation": "H13",
+        "grade": "IT13",
+        "letter": "H",
+        "lower": {
+          "unit": "um",
+          "value": 0.0
+        },
+        "upper": {
+          "unit": "um",
+          "value": 180.0
+        }
+      },
+      "id": "h2",
+      "kind": "through",
+      "nominal": {
+        "unit": "mm",
+        "value": 3.4
+      },
+      "position": {
+        "u": {
+          "unit": "mm",
+          "value": 15.5
+        },
+        "v": {
+          "unit": "mm",
+          "value": 5.5
+        }
+      },
+      "position_tolerance": {
+        "datums": [
+          "A"
+        ],
+        "tolerance": {
+          "unit": "mm",
+          "value": 0.4
+        },
+        "zone": "cylindrical"
+      },
+      "tag": "screw_clearance"
+    },
+    {
+      "axis": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "depth": {
+        "unit": "mm",
+        "value": 1.5
+      },
+      "diameter": {
+        "unit": "mm",
+        "value": 4.0
+      },
+      "fit": {
+        "designation": "H7",
+        "grade": "IT7",
+        "letter": "H",
+        "lower": {
+          "unit": "um",
+          "value": 0.0
+        },
+        "upper": {
+          "unit": "um",
+          "value": 12.0
+        }
+      },
+      "id": "h3",
+      "kind": "through",
+      "nominal": {
+        "unit": "mm",
+        "value": 4.0
+      },
+      "position": {
+        "u": {
+          "unit": "mm",
+          "value": 30.5
+        },
+        "v": {
+          "unit": "mm",
+          "value": 5.5
+        }
+      },
+      "position_tolerance": {
+        "datums": [
+          "A"
+        ],
+        "tolerance": {
+          "unit": "mm",
+          "value": 0.05
+        },
+        "zone": "cylindrical"
+      },
+      "tag": "locating_clearance"
+    },
+    {
+      "axis": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "depth": {
+        "unit": "mm",
+        "value": 1.5
+      },
+      "diameter": {
+        "unit": "mm",
+        "value": 3.4
+      },
+      "fit": {
+        "designation": "H13",
+        "grade": "IT13",
+        "letter": "H",
+        "lower": {
+          "unit": "um",
+          "value": 0.0
+        },
+        "upper": {
+          "unit": "um",
+          "value": 180.0
+        }
+      },
+      "id": "h4",
+      "kind": "through",
+      "nominal": {
+        "unit": "mm",
+        "value": 3.4
+      },
+      "position": {
+        "u": {
+          "unit": "mm",
+          "value": 41.5
+        },
+        "v": {
+          "unit": "mm",
+          "value": 16.5
+        }
+      },
+      "position_tolerance": {
+        "datums": [
+          "A"
+        ],
+        "tolerance": {
+          "unit": "mm",
+          "value": 0.4
+        },
+        "zone": "cylindrical"
+      },
+      "tag": "screw_clearance"
+    }
+  ],
+  "kind": "drawing",
+  "left_out": "not in this drawing: any dimension but the part's overall box and its holes (a step, a pocket, a notch or a boss is drawn in the views and named in a note, with no dimension); a stepped hole (a counterbore, a countersink or a spotface: its part is refused whole); any tolerance but the holes' fits and position tolerances, so nothing that holds the holes' pattern to the part's edges; any datum but A, a general tolerance, surface texture, the manufacturing information drawn on the model, a PDF; a person's sign-off is in neither the drawing nor its record, and whether the drawing is released is the approval queue's to say: every sheet says NOT FOR MANUFACTURE, released or not; nothing here claims the drawing is fit to manufacture from",
+  "libraries": {
+    "build123d": "0.13.0",
+    "cadquery-ocp-novtk": "8.0.1.1.0"
+  },
+  "not_dimensioned": [],
+  "overall": {
+    "height_z": {
+      "unit": "mm",
+      "value": 1.5
+    },
+    "length_x": {
+      "unit": "mm",
+      "value": 46.0
+    },
+    "width_y": {
+      "unit": "mm",
+      "value": 22.0
+    }
+  },
+  "part": "bracket",
+  "pmi": {
+    "entities": [
+      {
+        "about": "datum",
+        "entity": "DATUM"
+      },
+      {
+        "about": "datum",
+        "entity": "DATUM_FEATURE"
+      },
+      {
+        "about": "h1",
+        "entity": "DIMENSIONAL_SIZE"
+      },
+      {
+        "about": "h1",
+        "entity": "LIMITS_AND_FITS"
+      },
+      {
+        "about": "h1",
+        "entity": "POSITION_TOLERANCE"
+      },
+      {
+        "about": "h1",
+        "entity": "DATUM_SYSTEM"
+      },
+      {
+        "about": "h1",
+        "entity": "TOLERANCE_ZONE"
+      },
+      {
+        "about": "h2",
+        "entity": "DIMENSIONAL_SIZE"
+      },
+      {
+        "about": "h2",
+        "entity": "LIMITS_AND_FITS"
+      },
+      {
+        "about": "h2",
+        "entity": "POSITION_TOLERANCE"
+      },
+      {
+        "about": "h2",
+        "entity": "DATUM_SYSTEM"
+      },
+      {
+        "about": "h2",
+        "entity": "TOLERANCE_ZONE"
+      },
+      {
+        "about": "h3",
+        "entity": "DIMENSIONAL_SIZE"
+      },
+      {
+        "about": "h3",
+        "entity": "LIMITS_AND_FITS"
+      },
+      {
+        "about": "h3",
+        "entity": "POSITION_TOLERANCE"
+      },
+      {
+        "about": "h3",
+        "entity": "DATUM_SYSTEM"
+      },
+      {
+        "about": "h3",
+        "entity": "TOLERANCE_ZONE"
+      },
+      {
+        "about": "h4",
+        "entity": "DIMENSIONAL_SIZE"
+      },
+      {
+        "about": "h4",
+        "entity": "LIMITS_AND_FITS"
+      },
+      {
+        "about": "h4",
+        "entity": "POSITION_TOLERANCE"
+      },
+      {
+        "about": "h4",
+        "entity": "DATUM_SYSTEM"
+      },
+      {
+        "about": "h4",
+        "entity": "TOLERANCE_ZONE"
+      }
+    ],
+    "file": {
+      "file": "bracket.pmi.step",
+      "sha256": "4af1b3986a8bf6046c638c0c93dd0cce8f42d292fbcb0211e1967038cc24d14f",
+      "size": {
+        "unit": "byte",
+        "value": 34724
+      }
+    },
+    "file_schema": "AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF {1 0 10303 442 1 1 4 }"
+  },
+  "projection_method": "first angle",
+  "rounding": "half up",
+  "scale": {
+    "shown_as": "2:1",
+    "unit": "1",
+    "value": 2.0
+  },
+  "schema": 2,
+  "sheet": {
+    "height": {
+      "unit": "mm",
+      "value": 297.0
+    },
+    "size": "A3 landscape",
+    "width": {
+      "unit": "mm",
+      "value": 420.0
+    }
+  },
+  "shown": "shown, not measured: one drawing composed by rule from the CAD kernel's own projection of one part and from the part's datum, holes, fits and position tolerances as its record holds them, checked by rules; not a drawing anyone has made a part from",
+  "shown_to": {
+    "unit": "mm",
+    "value": 0.1
+  },
+  "title_block": {
+    "drawn_from": "exports/bracket.step",
+    "generator": "physgate drawing 1",
+    "geometry_hash": "sha256:2cf8c9aa0d06342f5169039541a4a922d5e9a4cfbb4c0c31fadb824feb8774db",
+    "part": "bracket",
+    "projection": "first angle",
+    "scale": "2:1",
+    "units": "mm"
+  },
+  "units": "mm",
+  "views": [
+    {
+      "hidden_paths": {
+        "unit": "1",
+        "value": 8
+      },
+      "name": "front",
+      "up": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "viewed_from": {
+        "unit": "1",
+        "value": [
+          0.0,
+          -1.0,
+          0.0
+        ]
+      },
+      "visible_paths": {
+        "unit": "1",
+        "value": 4
+      }
+    },
+    {
+      "hidden_paths": {
+        "unit": "1",
+        "value": 0
+      },
+      "name": "top",
+      "up": {
+        "unit": "1",
+        "value": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      "viewed_from": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "visible_paths": {
+        "unit": "1",
+        "value": 8
+      }
+    },
+    {
+      "hidden_paths": {
+        "unit": "1",
+        "value": 8
+      },
+      "name": "side",
+      "up": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "viewed_from": {
+        "unit": "1",
+        "value": [
+          -1.0,
+          0.0,
+          0.0
+        ]
+      },
+      "visible_paths": {
+        "unit": "1",
+        "value": 4
+      }
+    },
+    {
+      "hidden_paths": {
+        "unit": "1",
+        "value": 27
+      },
+      "name": "isometric",
+      "up": {
+        "unit": "1",
+        "value": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "viewed_from": {
+        "unit": "1",
+        "value": [
+          1.0,
+          -1.0,
+          1.0
+        ]
+      },
+      "visible_paths": {
+        "unit": "1",
+        "value": 25
+      }
+    }
+  ]
+}

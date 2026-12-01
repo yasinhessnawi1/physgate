@@ -41,7 +41,13 @@ pytestmark = pytest.mark.integration
 
 REPO = Path(__file__).resolve().parents[3]
 NAMED = os.environ.get("PHYSGATE_TOOL_ENVIRONMENT", "")
-FILES = ("plate.svg", "plate.drawing.json", "plate.projection.json")
+FILES = (
+    "plate.svg",
+    "plate.drawing.json",
+    "plate.projection.json",
+    "plate.features.json",
+    "plate.pmi.step",
+)
 
 
 def _provision() -> ModuleType:
@@ -122,6 +128,7 @@ def test_the_example_part_is_the_chassis_fixture_s_plate(made: Made) -> None:
     assert sorted(_module_files(made.module)) == [
         "exports/plate.step",
         "exports/plate.stl",
+        "plate.fits.json",
         "plate.result.json",
     ]
 
@@ -169,6 +176,10 @@ def test_a_fresh_drawing_passes_every_check(made: Made, capsys: pytest.CaptureFi
         ("views", "passes"),
         ("title block", "passes"),
         ("dimensions", "passes"),
+        ("datum", "passes"),
+        ("holes", "passes"),
+        ("fits", "passes"),
+        ("pmi", "passes"),
     ]
 
 
@@ -196,7 +207,9 @@ def test_a_longer_plate_makes_the_drawing_stale_and_a_drawing_made_again_passes(
     said = capsys.readouterr().out
     line = next(ln for ln in said.splitlines() if ln.startswith("part "))
     assert "STALE" in line and made_from in line and longer in line
-    # Every other check still passes but the dimensions: the plate is 10 mm longer.
+    # What is held to the part as it now is fails with it, the plate being 10 mm longer: the
+    # dimensions, and the datum and the holes, whose features file is of the older box. What is
+    # held to the drawing's own files still passes.
     assert _run("drawing", "check", str(record), str(part), "--json") == EXIT_STALE
     told = json.loads(capsys.readouterr().out)
     assert {c["check"]: c["verdict"] for c in told["checks"]} == {
@@ -205,6 +218,10 @@ def test_a_longer_plate_makes_the_drawing_stale_and_a_drawing_made_again_passes(
         "views": "passes",
         "title block": "passes",
         "dimensions": "fails",
+        "datum": "fails",
+        "holes": "fails",
+        "fits": "passes",
+        "pmi": "passes",
     }
 
     assert _run("drawing", "make", str(part), "--out", str(out), *tree) == EXIT_PASSES
@@ -297,6 +314,8 @@ def test_an_asymmetric_part_is_drawn_with_each_feature_where_first_angle_puts_it
     told = run_script(env, BRACKET, "BRACKET", str(module))
     part = module / "bracket.result.json"
     assert json.loads(part.read_text(encoding="utf-8"))["geometry_hash"] == told["geometry_hash"]
+    # Its role's declaration: no hole of it has a function a fit serves.
+    (module / "bracket.fits.json").write_text('{"holes": [], "schema": 1}\n', encoding="utf-8")
     tree = ("--tool-environment", str(env))
     assert _run("drawing", "make", str(part), "--out", str(out), *tree) == EXIT_PASSES
     capsys.readouterr()

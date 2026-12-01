@@ -30,9 +30,10 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 from urllib.parse import unquote
 
+from physgate.build.drawings.record import PartName
 from physgate.orchestrator.events import parse_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.queue import LAST_ROUND
@@ -78,6 +79,9 @@ PARAMETERS: Mapping[str, re.Pattern[str]] = {
     "library_file": re.compile(r"^(standards|skill|bounds)$"),
     "role": re.compile(r"^[a-z][a-z0-9_]{0,63}$"),
     "candidate": re.compile(r"^[A-Za-z0-9_-]{1,128}$"),
+    # A part whose drawing a run holds, by the drawing record's own rule for a part's name (its
+    # pattern, not a copy): lowercase, digits, ``_`` and ``-``, so never a separator or a dot.
+    "part": re.compile(get_args(PartName)[1].pattern),
 }
 
 #: The run's configuration file, whose presence makes a directory a run directory.

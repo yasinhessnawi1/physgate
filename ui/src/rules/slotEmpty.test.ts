@@ -15,6 +15,7 @@ describe("with the thesis slot empty", () => {
       "gate-checks",
       "design-files",
       "run-records",
+      "drawings",
       "library",
       "glossary",
       "series",

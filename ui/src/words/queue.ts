@@ -80,6 +80,15 @@ export const SOURCE_WORDS: Readonly<Record<QueueSource, SourceWords>> = {
       "A module whose role owes a person's sign-off merged: it is not complete until you sign " +
       "the values it shows.",
   },
+  drawing_release: {
+    kind: "A drawing to sign off",
+    why:
+      "A drawing made from this run's part asks for a person's sign-off before it reaches a " +
+      "workshop. The item is bound to the drawing's record by the sha256 it shows: approving " +
+      "signs off exactly those bytes, which the release command then releases and no others; " +
+      "rejecting is final for them, and only a drawing made again, with other bytes, is a new " +
+      "item. The run is over, and no decision changes anything in it.",
+  },
 };
 
 /** Said while a page keeps what it read last because its latest read again failed. */
@@ -105,6 +114,7 @@ export const FINDING_VERDICT: Readonly<Record<QueueSource, string | null>> = {
     "Did not pass: the design reviewer did not pass the plan, or reached no verdict on it.",
   parts: null,
   sign_off: null,
+  drawing_release: null,
 };
 
 /**
@@ -204,6 +214,7 @@ const HEADLINES: Readonly<Record<QueueSource, string>> = {
   plan_review: "The plan's review did not pass",
   parts: "A part of the plan to decide",
   sign_off: "A module's values to sign",
+  drawing_release: "A drawing to sign off",
 };
 
 /**

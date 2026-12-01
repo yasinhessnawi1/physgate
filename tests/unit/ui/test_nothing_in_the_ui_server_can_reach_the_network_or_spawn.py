@@ -145,10 +145,21 @@ ALLOWED_MODULES = {
     # The bounds tables as the gate loads them, and the catalogue's energy-store classes.
     "physgate.gate.bounds_table",
     "physgate.gate.catalogue",
+    # The drawings routes. The drawing record's own reader and its rule for a part's name, and
+    # the checker, whose lines the screen shows: both read files and run nothing. Never the
+    # package's command or its kernel module, which start the CAD kernel's interpreter.
+    "physgate.build.drawings.record",
+    "physgate.build.drawings.check",
+    # The reader of a run's parts as they lie now in its merged modules, which a drawing is held
+    # to for stale, and the reader of a release file, whose claim is handed to the queue. Both
+    # read files; the server calls neither module's writer, and a read route can write nothing.
+    "physgate.build.drawings.stale",
+    "physgate.build.drawings.release",
     # The design-files routes. A parts list is a table of quoted fields: the standard library's
     # reader parses text it is handed and opens nothing. The XML parser holds an image of a
-    # schematic to plain shapes and text before a browser is handed it; it fetches nothing, and
-    # a file that declares a document type or an entity is refused before it is parsed.
+    # schematic, and a run's drawing, to plain shapes and text before a browser is handed it;
+    # it fetches nothing, and a file that declares a document type or an entity is refused
+    # before it is parsed.
     "csv",
     "xml.etree",
 }
@@ -205,6 +216,23 @@ def test_the_fence_reaches_the_module_of_every_route_the_root_registers() -> Non
 
     assert _registered() == [Path(str(evidence.__file__))]
     assert set(_registered()) <= set(_sources())
+
+
+def test_the_drawings_routes_import_the_reader_and_the_checker_and_never_the_kernel() -> None:
+    """The drawings package's command and kernel start a process; the server names neither."""
+    readers = {
+        "physgate.build.drawings.record",
+        "physgate.build.drawings.check",
+        "physgate.build.drawings.stale",
+        "physgate.build.drawings.release",
+    }
+    assert readers <= ALLOWED_MODULES
+    assert not {m for m in ALLOWED_MODULES if m.startswith("physgate.build")} - readers
+    planted = PACKAGE / "drawings.py"
+    assert _problems(planted) == []
+    source = planted.read_text()
+    for refused in ("drawings.kernel", "drawings.cli", "drawings.sheet", "subprocess"):
+        assert refused not in source, refused
 
 
 def test_the_design_files_routes_read_a_module_s_files_and_import_no_tool_that_made_them() -> None:
