@@ -384,9 +384,16 @@ def test_a_what_if_is_computed_only_for_this_server_s_own_page(
     assert live.request("GET", target, headers=other)[0] == 403
 
 
-def test_only_the_route_that_computes_is_held_to_this_server_s_own_page() -> None:
+def test_only_the_route_that_computes_and_the_downloads_are_held_to_this_server_s_own_page() -> (
+    None
+):
     held = [route.pattern for route in ROUTES if route.own_page_only]
-    assert held == [f"{RUN}/what-if/{{changes:what_if_changes}}"]
+    # The two downloads are held to the same rule: a page of another site may not save them.
+    assert held == [
+        f"{RUN}/what-if/{{changes:what_if_changes}}",
+        f"{RUN}/build-files/all",
+        f"{RUN}/build-files/{{file:sha256}}",
+    ]
 
 
 def test_another_request_is_answered_while_a_what_if_is_part_way_through_its_computation(

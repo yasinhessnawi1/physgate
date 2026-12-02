@@ -34,6 +34,9 @@ ALLOWED_MODULES = {
     # A stream the allowlist refuses is reported as an error the trajectory check reads.
     "errno",
     "hashlib",
+    # The zip of a run's build files is made in a buffer in memory, never in a file.
+    "io",
+    "zipfile",
     # The action token is compared in constant time.
     "hmac",
     # The action token is escaped into the page's head.
