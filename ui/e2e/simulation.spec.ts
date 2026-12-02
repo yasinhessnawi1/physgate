@@ -93,7 +93,35 @@ interface AttemptAnswer {
   }[];
 }
 
-const rail = (page: Page) => page.locator('nav[aria-label="Simulation records"]');
+/** The picker: the area's task, its list of simulations and its tries. */
+const picker = (page: Page) => page.locator('nav[aria-label="Simulation"]');
+const list = (page: Page) => page.locator(".pg-sim-select select");
+
+/** Chooses the simulation whose name holds ``words`` from the list, as a person would. */
+async function choose(page: Page, words: string) {
+  const value = await list(page)
+    .locator("option", { hasText: words })
+    .first()
+    .getAttribute("value");
+  expect(value, `a simulation named with "${words}"`).not.toBeNull();
+  await list(page).selectOption(value ?? "");
+  await settle(page);
+}
+
+/** Opens a chart's fold of numbers and every sample. */
+async function openNumbers(figure: ReturnType<Page["locator"]>) {
+  await figure.locator("details.pg-plot-numbers > summary").click();
+}
+
+/** Shows the chosen task's earlier tries. */
+async function showTries(page: Page) {
+  await page.getByLabel("Show earlier tries").check();
+}
+
+/** Opens the fold that holds what the gate said about the values read off a record. */
+async function openGate(page: Page) {
+  await page.locator("details.pg-sim-gate-fold > summary").click();
+}
 const table = (page: Page) =>
   page.locator('table[aria-label="What was read off a record, and what the gate said"]');
 const row = (page: Page, quantity: string) =>
@@ -108,7 +136,7 @@ const WHAT_IF_LABEL =
   "WHAT-IF: a harness model run again with changed parameters. Not a result of the design, and not a record of the run.";
 
 /**
- * Nothing scrolls sideways: not the page, the content, the rail, the record or the table of what
+ * Nothing scrolls sideways: not the page, the content, the picker, the record or the table of what
  * was read off a record. A plot's own data region may, and takes the keyboard for it.
  */
 async function noSidewaysScroll(page: Page) {
@@ -117,7 +145,7 @@ async function noSidewaysScroll(page: Page) {
     const root = document.scrollingElement;
     if (root !== null && root.scrollWidth > root.clientWidth + 1) found.push("the page");
     for (const el of document.querySelectorAll<HTMLElement>(
-      ".pg-content, .pg-sim, .pg-sim-rail, .pg-sim-main, .pg-sim-record, .pg-sim-bound .pg-table-wrap, .pg-wi, .pg-wi-result",
+      ".pg-content, .pg-sim, .pg-sim-picker, .pg-sim-main, .pg-sim-record, .pg-sim-bound .pg-table-wrap, .pg-wi, .pg-wi-result",
     ))
       if (el.scrollWidth > el.clientWidth + 1) found.push(el.className);
     return found;
@@ -148,17 +176,15 @@ async function holds(page: Page, seen: Watch, where: string, asked = false) {
   expect(
     await hitAreasShort(
       page,
-      ".pg-btn, .pg-run-link, .pg-seg button, .pg-sim-attempt, .pg-sim-record-link, .pg-wi-pick",
+      ".pg-btn, .pg-run-link, .pg-seg button, .pg-sim-area, .pg-sim-task, .pg-sim-attempt, .pg-chart-thumb, .pg-wi-pick",
     ),
     where,
   ).toEqual([]);
-  // Labels lead: every rail row, plot title, legend key and table row.
+  // Labels lead: every area tab, every simulation in the list, plot title and table row.
   for (const selector of [
-    ".pg-sim-subtask-title",
-    ".pg-sim-attempt",
-    ".pg-sim-record-link",
+    ".pg-sim-area",
+    ".pg-sim-select option",
     ".pg-plot-title",
-    ".pg-sim-key",
     'table[aria-label="What was read off a record, and what the gate said"] tbody tr',
     // The what-if's own rows, where one was asked for.
     ...(asked
@@ -198,23 +224,24 @@ async function holds(page: Page, seen: Watch, where: string, asked = false) {
 
 for (const theme of THEMES) {
   for (const width of WIDTHS) {
-    test(`a recorded run: rail, record, plots and the table, held to the screen's rules (${theme}, ${String(width)})`, async ({
+    test(`a recorded run: areas, picker, one chart and the table, held to the screen's rules (${theme}, ${String(width)})`, async ({
       page,
     }) => {
       const seen = await watch(page);
       await open(page, "run-series", "", theme, width);
-      // It opens on the first subtask that sealed a record, at its merged attempt.
-      await expect(rail(page).locator('.pg-sim-attempt[aria-current="true"]')).toContainText(
-        "Attempt 1",
-      );
-      await expect(rail(page).locator('.pg-sim-attempt[aria-current="true"]')).toContainText(
-        "Merged",
-      );
-      await expect(rail(page).locator(".pg-sim-group-title")).toHaveText([
-        "Edge runs",
-        "Frequency response",
-        "Step",
-      ]);
+      // It opens on the first area that sealed a record, at its merged attempt.
+      await expect(page.locator('.pg-sim-area[aria-current="page"]')).toHaveText("Control");
+      // Its one try is the merged one, so no switch for earlier tries is offered.
+      await expect(page.getByLabel("Show earlier tries")).toHaveCount(0);
+      await expect
+        .poll(() =>
+          list(page)
+            .locator("optgroup")
+            .evaluateAll((all) => all.map((g) => g.getAttribute("label"))),
+        )
+        .toEqual(["Edge runs", "Frequency response", "Step"]);
+      // One chart at a time: a single figure, whatever the record holds.
+      await expect(page.locator("main figure.pg-plot")).toHaveCount(1);
       await expect(page.locator(".pg-sim-record-head")).toContainText("titled by the control role");
       await bindingStylesHold(page);
       await holds(page, seen, `run-series-${theme}-${String(width)}`);
@@ -242,7 +269,13 @@ test("each plot's summary holds the attempt's own numbers, and its data every ro
     expect(summary).toContain(`largest ${String(trace.largest)} m`);
     expect(summary).toContain(`last ${String(trace.last)} m`);
   }
-  await figure.getByRole("button", { name: "Data", exact: true }).click();
+  // Each series has its own colour: the legend's swatches differ.
+  const swatches = await figure
+    .locator(".pg-plot-legend .pg-plot-swatch")
+    .evaluateAll((all) => all.map((s) => getComputedStyle(s).borderTopColor));
+  expect(swatches).toHaveLength(2);
+  expect(new Set(swatches).size).toBe(2);
+  await openNumbers(figure);
   const data = figure.locator("table.pg-plot-table");
   await expect(data.locator("thead th")).toHaveText(["Time [s]", "Position [m]", "Error [m]"]);
   const samples = Number(step?.x.samples);
@@ -263,12 +296,12 @@ test("a loop is drawn as its magnitude and phase in the units recorded, never co
 }) => {
   await watch(page);
   await open(page, "run-series", `&subtask=${S1}&attempt=1&record=loop_nominal`);
-  await expect(page.locator("figure.pg-plot .pg-plot-title")).toHaveText([
-    "Loop magnitude",
-    "Loop phase",
-  ]);
-  const phase = page.locator("figure.pg-plot").nth(1);
-  await phase.getByRole("button", { name: "Data", exact: true }).click();
+  await expect(page.locator('main [role="tab"]')).toHaveText(["Loop magnitude", "Loop phase"]);
+  await expect(page.locator("figure.pg-plot .pg-plot-title")).toHaveText(["Loop magnitude"]);
+  await page.locator('main [role="tab"]', { hasText: "Loop phase" }).click();
+  await expect(page.locator("figure.pg-plot .pg-plot-title")).toHaveText(["Loop phase"]);
+  const phase = page.locator("figure.pg-plot").first();
+  await openNumbers(phase);
   await expect(phase.locator("thead th")).toHaveText([
     "Angular frequency [rad/s]",
     "Loop phase [rad]",
@@ -281,12 +314,11 @@ test("a record changed after its session ended is a sentence in its place, and n
 }) => {
   const seen = await watch(page);
   await open(page, "run-series-tampered");
-  const broken = rail(page).locator(".pg-sim-record-link", { hasText: "Not what was sealed" });
+  const broken = list(page).locator("option", { hasText: "Not what was sealed" });
   await expect(broken).toHaveCount(1);
   // The others still render.
   await expect(page.locator("figure.pg-plot").first()).toBeVisible();
-  await broken.click();
-  await settle(page);
+  await choose(page, "Not what was sealed");
   const state = page.locator(".pg-sim-refused");
   await expect(state.locator("h2")).toHaveText(
     "This record changed after its session ended, so it is not shown.",
@@ -295,7 +327,7 @@ test("a record changed after its session ended is a sentence in its place, and n
   await expect(page.locator("figure.pg-plot")).toHaveCount(0);
   await expect(page.locator(".pg-plot-summary, .pg-sim-produced")).toHaveCount(0);
   await expect(page.locator(".pg-state-error")).toHaveCount(0);
-  await expect(rail(page).locator(".pg-sim-record-link")).toHaveCount(6);
+  await expect(list(page).locator("option")).toHaveCount(6);
   expect(unlisted(seen.api)).toEqual([]);
   expect(seen.outbound).toEqual([]);
 });
@@ -305,11 +337,10 @@ test("an attempt refused before the gate: the quantity could not be read off, an
 }) => {
   await watch(page);
   await open(page, "run-series-refused");
-  // With no choice, the merged attempt of the first subtask.
-  await expect(rail(page).locator('.pg-sim-attempt[aria-current="true"]')).toContainText(
-    "Attempt 3",
-  );
-  await expect(rail(page).locator(".pg-sim-attempt").nth(1)).toContainText(
+  // With no choice, the merged attempt of the first subtask; its earlier tries one switch away.
+  await showTries(page);
+  await expect(picker(page).locator('.pg-sim-attempt[aria-current="true"]')).toContainText("Try 3");
+  await expect(picker(page).locator(".pg-sim-attempt").nth(1)).toContainText(
     "Refused before the gate",
   );
   await open(page, "run-series-refused", `&subtask=${S1}&attempt=2`);
@@ -358,11 +389,11 @@ test("a retried session: what it recorded again is superseded, what it left is s
 }) => {
   await watch(page);
   await open(page, "run-series-retried", `&subtask=${S1}&attempt=1`);
-  const superseded = rail(page).locator("details", { hasText: "Superseded" });
+  const superseded = page.locator("details.pg-sim-fold", { hasText: "Superseded" });
   await superseded.locator("summary").click();
   await expect(superseded.locator("li")).toHaveCount(6);
   await expect(superseded).toContainText("the later one is shown");
-  const aside = rail(page).locator("details", { hasText: "Set aside" });
+  const aside = page.locator("details.pg-sim-fold", { hasText: "Set aside" });
   await aside.locator("summary").click();
   await expect(aside).toContainText("stray_notes.json");
   await expect(aside).toContainText(".half_written.tmp");
@@ -374,15 +405,13 @@ test("a record at the sample bound pages its every row, and a frequency record t
 }) => {
   await watch(page);
   await open(page, "run-series-large");
-  await page.locator(".pg-sim-record-link", { hasText: "long run at the sample bound" }).click();
-  await settle(page);
+  await choose(page, "long run at the sample bound");
   const figure = page.locator("figure.pg-plot").first();
-  await figure.getByRole("button", { name: "Data", exact: true }).click();
+  await openNumbers(figure);
   await expect(figure).toContainText("Rows 1–500 of 100000");
   await figure.getByRole("button", { name: "Next rows" }).click();
   await expect(figure).toContainText("Rows 501–1000 of 100000");
-  await page.locator(".pg-sim-record-link", { hasText: "gain sweep" }).click();
-  await settle(page);
+  await choose(page, "gain sweep");
   await expect(page.locator("figure.pg-plot .pg-plot-title")).toHaveText(["Gain"]);
 });
 
@@ -400,13 +429,12 @@ test("the node links go both ways, and the keyboard reaches a record and moves f
 }) => {
   const seen = await watch(page);
   await open(page, "run-series", `&subtask=${S1}&attempt=1`);
-  // Keyboard: a rail record is a link; choosing one moves focus into the record.
-  const link = rail(page).locator(".pg-sim-record-link", { hasText: "gain 2.5" });
-  await link.focus();
-  await page.keyboard.press("Enter");
-  await settle(page);
+  // Keyboard: the list of simulations takes focus; choosing one moves focus into the record.
+  await list(page).focus();
+  await choose(page, "gain 2.5");
   await expect(page.locator(".pg-sim-record-heading")).toBeFocused();
   // A row's node opens the design graph with that node selected.
+  await openGate(page);
   await row(page, "Phase margin").locator("a.pg-sim-node").click();
   await expect(page.locator(".pg-page-title")).toHaveText("Design graph");
   await settle(page);
@@ -450,10 +478,10 @@ for (const theme of THEMES) {
     await expect(section.locator("h2")).toHaveText("What-if on this run's exported design");
     // The form alone holds no what-if element: nothing is one until one is asked for.
     await expect(page.locator(WHAT_IF_MARKS)).toHaveCount(0);
-    // The rail has listed the attempt's records before they are counted.
-    await expect(rail(page).locator(".pg-sim-record-link").first()).toBeVisible();
+    // The picker has listed the attempt's records before they are counted.
+    await expect(list(page).locator("option").first()).toBeAttached();
     await settle(page);
-    const listed = await rail(page).locator(".pg-sim-record-link").count();
+    const listed = await list(page).locator("option").count();
     expect(listed).toBeGreaterThan(0);
 
     // Pick the law's coefficient on the tilt, as exported -1.03529 1/rad, and give it -1.2.
@@ -477,11 +505,16 @@ for (const theme of THEMES) {
     await expect(result.locator(".pg-whatif")).toHaveText("What-if");
     await expect(result).toContainText("what-if, not a result of the design");
 
-    // One plot per trace, each dashed as a what-if, each drawn.
-    const plots = result.locator("figure.pg-plot.pg-plot-whatif");
-    await expect(plots.locator(".pg-plot-title")).toHaveText(["Tilt", "Ground speed", "Command"]);
-    await expect(plots.locator(".pg-plot-canvas canvas")).toHaveCount(3);
-    await expect(result.locator("figure.pg-plot")).toHaveCount(3);
+    // One plot per trace, one at a time, each dashed as a what-if and drawn when chosen.
+    const thumbs = result.locator('[role="tab"]');
+    await expect(thumbs).toHaveText(["Tilt", "Ground speed", "Command"]);
+    for (const title of ["Tilt", "Ground speed", "Command"]) {
+      await thumbs.filter({ hasText: title }).click();
+      const plots = result.locator("figure.pg-plot.pg-plot-whatif");
+      await expect(plots.locator(".pg-plot-title")).toHaveText([title]);
+      await expect(plots.locator(".pg-plot-canvas canvas")).toHaveCount(1);
+    }
+    await expect(result.locator("figure.pg-plot")).toHaveCount(1);
 
     // The changed parameter, from its exported value to the new one, each with its unit.
     const changed = result.locator(".pg-wi-changed");
@@ -495,10 +528,10 @@ for (const theme of THEMES) {
     await expect(result).toContainText("The base is computed, not recorded");
     await expect(result.locator("table.pg-wi-numbers tbody tr")).toHaveCount(4);
 
-    // The rail lists the run's records as before, and nothing of the what-if.
-    await expect(rail(page).locator(".pg-sim-record-link")).toHaveCount(listed);
-    await expect(rail(page)).not.toContainText(/what-if/i);
-    await expect(rail(page).locator(WHAT_IF_MARKS)).toHaveCount(0);
+    // The picker lists the run's records as before, and nothing of the what-if.
+    await expect(list(page).locator("option")).toHaveCount(listed);
+    await expect(picker(page)).not.toContainText(/what-if/i);
+    await expect(picker(page).locator(WHAT_IF_MARKS)).toHaveCount(0);
     // Nothing of it is a verdict.
     await expect(section.locator('[class*="pg-verdict"]')).toHaveCount(0);
 

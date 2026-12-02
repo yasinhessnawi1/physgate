@@ -228,6 +228,26 @@ function Scenarios({
             })}
           </select>
         </span>
+        {ordered.length > 8 && (
+          <div className="pg-sim-find">
+            <label className="pg-visually-hidden" htmlFor={`${id}-find`}>
+              {SERIES_COPY.pickerFind}
+            </label>
+            <span className="pg-field">
+              <input
+                id={`${id}-find`}
+                type="search"
+                autoComplete="off"
+                placeholder={SERIES_COPY.pickerFindHint}
+                aria-controls={`${id}-list`}
+                value={find}
+                onChange={(event) => {
+                  setFind(event.target.value);
+                }}
+              />
+            </span>
+          </div>
+        )}
         <span className="pg-sim-step">
           {previous === undefined ? (
             <span className="pg-btn pg-btn-browse pg-btn-sm" aria-disabled="true">
@@ -252,26 +272,6 @@ function Scenarios({
           )}
         </span>
       </div>
-      {ordered.length > 8 && (
-        <div className="pg-sim-find">
-          <label className="pg-visually-hidden" htmlFor={`${id}-find`}>
-            {SERIES_COPY.pickerFind}
-          </label>
-          <span className="pg-field">
-            <input
-              id={`${id}-find`}
-              type="search"
-              autoComplete="off"
-              placeholder={SERIES_COPY.pickerFindHint}
-              aria-controls={`${id}-list`}
-              value={find}
-              onChange={(event) => {
-                setFind(event.target.value);
-              }}
-            />
-          </span>
-        </div>
-      )}
     </div>
   );
 }

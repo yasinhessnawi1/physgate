@@ -135,7 +135,8 @@
 }
 
 .pg-sim-find {
-  max-width: 28rem;
+  flex: 0 1 14rem;
+  min-width: 10rem;
 }
 
 .pg-sim-tries-switch {
@@ -387,4 +388,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
+}
+
+.pg-sim-step a,
+.pg-sim-area,
+.pg-sim-task {
+  text-decoration: none;
 }

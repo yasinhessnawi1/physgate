@@ -220,7 +220,7 @@ function Body({
           />
         )}
       </div>
-      {attempt !== null && (
+      {attempt !== null && checks.length > 0 && (
         <details className="pg-details pg-sim-gate-fold">
           <summary>
             {SERIES_COPY.gateFold} · {checks.length}
