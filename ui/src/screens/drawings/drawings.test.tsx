@@ -290,6 +290,8 @@ describe("the screen shows one drawing, read only", () => {
         `${BASE}/drawings`,
         `${BASE}/drawings/plate`,
         `${BASE}/status`,
+        // The run's list of build files, where the assembly manual is found.
+        `${BASE}/build-files`,
       ].sort(),
     );
   });

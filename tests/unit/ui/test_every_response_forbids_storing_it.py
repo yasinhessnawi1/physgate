@@ -15,8 +15,9 @@ from pathlib import Path
 import pytest
 from ui_concepts_rig import INTEGRATED_SET, build_sets
 from ui_design_files_rig import plant_swept
+from ui_drawings_rig import FIXTURE as DRAWN_FIXTURE
 from ui_drawings_rig import PART as DRAWN_PART
-from ui_drawings_rig import plant_drawing
+from ui_drawings_rig import plant_drawing, record_sha256
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
 from ui_rig import (
     METHODS,
@@ -32,6 +33,10 @@ from ui_rig import (
 from physgate.orchestrator.events import SessionEnded, read_events
 from physgate.state.store import journal_records_after
 from physgate.ui.routes import Context
+
+#: The planted drawing's record by its sha256: the id a build file is saved by. Read once,
+#: here, so no sweep counts this read among a route's opens.
+DRAWN_SHA256 = record_sha256(DRAWN_FIXTURE)
 
 RUN = "run-esc"
 
@@ -79,6 +84,8 @@ def _targets(world: dict[str, Path]) -> list[str]:
         "candidate": STANDARDS_CANDIDATE,
         # The drawings routes: the part whose drawing the run's drawings folder holds.
         "part": DRAWN_PART,
+        # A build file to save: the planted drawing's record, by the sha256 its screen shows.
+        "sha256": DRAWN_SHA256,
     }
     targets = ["/", "/no/such/route", "/api/runs/0/..%2f/ledger", "/?query=1"]
     # Every route the command serves, the ones its composition root registers included.
