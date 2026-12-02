@@ -47,6 +47,7 @@ import { StateBanner } from "../../design/components/status/StateBanner";
 import { EmptyState, ErrorState, LoadingState } from "../../design/components/status/States";
 import type { ViewProps } from "../../shell/header";
 import { hrefFor } from "../../shell/route";
+import { Download, DownloadAll, DownloadsFrom } from "../common/Download";
 import { useJson } from "../common/read";
 import { RunSwitcher } from "../common/RunSwitcher";
 import { phaseOfResult, runKey, runSource, useChosenRun } from "../common/runs";
@@ -275,7 +276,8 @@ function Files({ title, rows }: { readonly title: string; readonly rows: readonl
             <tr key={row.file} data-file={row.file} data-standing={row.state}>
               <th scope="row">{fileKind(row.file)}</th>
               <td>
-                <Id value={row.file} copy={false} />
+                <Id value={row.file} copy={false} />{" "}
+                {row.sha256 !== null && <Download sha256={row.sha256} file={row.file} />}
               </td>
               <td>
                 {row.size !== null && <Quantity value={row.size.value} unit={row.size.unit} />}
@@ -344,7 +346,8 @@ function PartPanel({
             <span key="record" className="pg-figure-line">
               <Id value={part.recordFile} copy={false} />{" "}
               <Quantity value={part.recordSize.value} unit={part.recordSize.unit} />{" "}
-              <Id value={part.recordSha256} short={12} name="result record's sha256" />
+              <Id value={part.recordSha256} short={12} name="result record's sha256" />{" "}
+              <Download sha256={part.recordSha256} file={part.recordFile} />
             </span>,
           ],
           ...(part.libraries.length === 0
@@ -401,7 +404,8 @@ function FileLine({ row }: { readonly row: FileRow | undefined }) {
       {COPY.file} <Id value={row.file} copy={false} />{" "}
       {row.size !== null && <Quantity value={row.size.value} unit={row.size.unit} />}{" "}
       {row.sha256 !== null && <Id value={row.sha256} short={12} name={`sha256 of ${row.file}`} />}{" "}
-      <Standing state={row.state} />
+      <Standing state={row.state} />{" "}
+      {row.sha256 !== null && <Download sha256={row.sha256} file={row.file} />}
     </p>
   );
 }
@@ -815,6 +819,9 @@ function CircuitPanels({
                 {COPY.pictureCommit}{" "}
                 <Id value={image.commit} short={12} name="the commit the picture was made from" />
               </>
+            )}{" "}
+            {image.state === "served" && image.sha256 !== null && (
+              <Download sha256={image.sha256} file={image.file} />
             )}
           </p>
         )}
@@ -936,7 +943,9 @@ function Body({
           onRetry={detail.again}
         />
       ) : (
-        <Detail module={detail.result.value} base={base} run={run} config={config} />
+        <DownloadsFrom base={base}>
+          <Detail module={detail.result.value} base={base} run={run} config={config} />
+        </DownloadsFrom>
       )}
     </div>
   );
@@ -1036,6 +1045,11 @@ export default function DesignFiles({ setHeader, query }: ViewProps) {
         showAll={chosen.showAll}
       />
       {lede}
+      {listing.result?.ok === true && listing.result.value.length > 0 && (
+        <div>
+          <DownloadAll base={base} />
+        </div>
+      )}
       {body}
     </div>
   );
