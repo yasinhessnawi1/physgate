@@ -10,6 +10,7 @@ import type {
 } from "../../api/series";
 import { axisLabel } from "../../design/components/plot/Plot";
 import {
+  areasOf,
   attemptTag,
   chooseView,
   groupsOf,
@@ -99,6 +100,36 @@ describe("the attempt the screen opens on", () => {
 
   it("is nothing for a run with no attempt", () => {
     expect(chooseView(listing([]), q(""))).toBeNull();
+  });
+});
+
+describe("the design areas", () => {
+  const roles = listing([
+    listed("sz", 1, { ownerRole: "sizing" }),
+    listed("me", 1, { ownerRole: "mechanical", records: [] }),
+    listed("ct", 1, { ownerRole: "control" }),
+    listed("ot", 1, { ownerRole: "thermal" }),
+    listed("in", 1, { ownerRole: "integration", merged: true }),
+    listed("sz2", 1, { ownerRole: "sizing" }),
+  ]);
+
+  it("list the whole robot first, then control, firmware, sizing and the rest, as the tabs read", () => {
+    expect(areasOf(roles).map((a) => [a.label, a.recorded])).toEqual([
+      ["Whole robot", true],
+      ["Control", true],
+      ["Sizing", true],
+      ["Mechanical", false],
+      ["Thermal", true],
+    ]);
+  });
+
+  it("hold every subtask of one role, in the listing's order", () => {
+    const sizing = areasOf(roles).find((a) => a.role === "sizing");
+    expect(sizing?.subtasks.map((s) => s.subtaskId)).toEqual(["sz", "sz2"]);
+  });
+
+  it("open the screen on the whole robot when the address names nothing", () => {
+    expect(chooseView(roles, q(""))).toMatchObject({ attempt: { subtaskId: "in", attempt: 1 } });
   });
 });
 

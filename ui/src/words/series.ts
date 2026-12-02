@@ -201,10 +201,49 @@ export function recordsCount(n: number, partial: boolean): string {
   return `${String(n)} ${n === 1 ? "record" : "records"}${partial ? " so far" : ""}`;
 }
 
+/**
+ * The design areas the screen's tabs name, by the role a subtask was planned for, in the order
+ * the tabs list them: the whole robot first, since it is the one every reader knows.
+ */
+export const AREA_WORDS: Readonly<Record<string, string>> = {
+  integration: "Whole robot",
+  control: "Control",
+  firmware: "Firmware",
+  sizing: "Sizing",
+  mechanical: "Mechanical",
+  electrical: "Electrical",
+};
+
+/** A design area's tab: its words, or the role as written in sentence case, or "Other". */
+export function areaLabel(role: string | null): string {
+  if (role === null) return "Other";
+  return AREA_WORDS[role] ?? quantityLabel(role);
+}
+
+/** The one line that names the areas with no simulation: "Mechanical and Electrical: none." */
+export function noSimulationsIn(areas: readonly string[]): string {
+  if (areas.length === 0) return "";
+  const named =
+    areas.length === 1
+      ? (areas[0] ?? "")
+      : `${areas.slice(0, -1).join(", ")} and ${areas.at(-1) ?? ""}`;
+  return `${named}: no simulations recorded.`;
+}
+
+/** Where the chosen simulation stands among the area's: "12 of 45". */
+export function ofWords(at: number, total: number): string {
+  return `${String(at)} of ${String(total)}`;
+}
+
+/** What a simulation shows, in one line, from its own columns: "Tilt and duty against time". */
+export function showsWords(traces: readonly string[], x: string): string {
+  return againstWords(traces, x);
+}
+
 /** The screen's fixed sentences and labels. */
 export const SERIES_COPY = {
   title: "Simulation",
-  lede: "What the run's simulations recorded, as each was sealed when its session ended.",
+  lede: "Each simulation the run recorded, one chart at a time.",
   readingRun: "the run's simulation records",
   readingRecord: "the record",
   runError: "The run's simulation records could not be read",
@@ -232,10 +271,23 @@ export const SERIES_COPY = {
   linearMagnitude: "Drawn on a linear scale: the record holds a magnitude of zero or below.",
   linearFrequency:
     "Drawn on a linear frequency scale: the record holds a frequency of zero or below.",
-  slotTitle: "3D and multi-domain views",
-  slotBody:
-    "Tool views, such as a CAD viewer, a KiCad viewer or a co-simulation, appear here once one is added. None is added yet.",
-  railTitle: "Simulation records",
+  areas: "Design areas",
+  pickerLabel: "Simulation",
+  pickerFind: "Find a simulation",
+  pickerFindHint: "Type part of a name",
+  previous: "Previous",
+  next: "Next",
+  task: "Design task",
+  earlierTries: "Show earlier tries",
+  tries: "Tries",
+  earlierTry: "earlier try",
+  charts: "Charts of this simulation",
+  numbers: "Numbers and every sample",
+  figuresLabel: "Lowest, highest and last value, as recorded",
+  lowest: "Lowest",
+  highest: "Highest",
+  last: "Last",
+  gateFold: "What the gate said about these values",
   setAsideTitle: "Set aside",
   supersededTitle: "Superseded",
   notShownGroup: "Records not shown",

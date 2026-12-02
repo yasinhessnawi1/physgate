@@ -12,8 +12,8 @@
  * are shown beside what the model bears of them.
  *
  * One what-if is a read: the model computed as exported (the base) and with the changes, drawn
- * as one plot per trace with the base solid and the what-if dashed, always under the server's
- * label, shown as sent. The base is computed, not recorded, and the section says so in full.
+ * as one plot per trace with the base solid and the what-if dashed, one chart at a time as the
+ * records are, always under the server's label, shown as sent. The base is computed, not recorded, and the section says so in full.
  * Nothing here writes, nothing is added to the run's records, and nothing is given a verdict.
  *
  * A run with no export beside it, or with one the server refuses, shows the server's sentence
@@ -40,8 +40,10 @@ import { Button } from "../../../design/components/actions/Button";
 import { Id } from "../../../design/components/data/Id";
 import { Quantity } from "../../../design/components/data/Quantity";
 import { sourceAttribute } from "../../../design/components/data/source";
+import { ChartStrip } from "../../../design/components/plot/ChartStrip";
 import { Plot, PlotTable } from "../../../design/components/plot/Plot";
 import { PlotFrame } from "../../../design/components/plot/PlotFrame";
+import { Sparkline } from "../../../design/components/plot/Sparkline";
 import { StateBanner } from "../../../design/components/status/StateBanner";
 import { LoadingState, type Refusal } from "../../../design/components/status/States";
 import { WhatIfMarker } from "../../../design/components/status/WhatIfMarker";
@@ -193,30 +195,43 @@ export function WhatIfResult({
         </ul>
       </section>
       <div className="pg-wi-plots">
-        {plots.map((plot) => (
-          <PlotFrame
-            key={plot.key}
-            title={plot.title}
-            subtitle={plot.subtitle}
-            legend={
-              <>
-                <span className="pg-wi-key">
-                  <span className="pg-wi-swatch pg-wi-swatch-base" aria-hidden="true" />
-                  {WHATIF_COPY.baseKey}
-                </span>
-                <span className="pg-wi-key">
-                  <span className="pg-wi-swatch pg-wi-swatch-changed" aria-hidden="true" />
-                  {WHATIF_COPY.changedKey}
-                </span>
-              </>
-            }
-            summary={plot.summary}
-            source={source}
-            whatIf
-            plot={<Plot spec={plot.spec} />}
-            data={<PlotTable spec={plot.spec} />}
-          />
-        ))}
+        <ChartStrip
+          label={WHATIF_COPY.chartsLabel}
+          charts={plots.map((plot) => ({
+            key: plot.key,
+            title: plot.title,
+            thumb: <Sparkline spec={plot.spec} />,
+          }))}
+        >
+          {(key) => {
+            const plot = plots.find((p) => p.key === key);
+            if (plot === undefined) return null;
+            return (
+              <PlotFrame
+                title={plot.title}
+                layout="fold"
+                numbersLabel={WHATIF_COPY.numbersFold}
+                legend={
+                  <>
+                    <span className="pg-wi-key">
+                      <span className="pg-wi-swatch pg-wi-swatch-base" aria-hidden="true" />
+                      {WHATIF_COPY.baseKey}
+                    </span>
+                    <span className="pg-wi-key">
+                      <span className="pg-wi-swatch pg-wi-swatch-changed" aria-hidden="true" />
+                      {WHATIF_COPY.changedKey}
+                    </span>
+                  </>
+                }
+                summary={plot.summary}
+                source={source}
+                whatIf
+                plot={<Plot spec={plot.spec} height={340} />}
+                data={<PlotTable spec={plot.spec} />}
+              />
+            );
+          }}
+        </ChartStrip>
       </div>
       <section className="pg-wi-part" aria-label={WHATIF_COPY.numbersTitle}>
         <h3 className="pg-wi-part-title">{WHATIF_COPY.numbersTitle}</h3>
