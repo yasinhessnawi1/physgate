@@ -201,3 +201,75 @@
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
+
+/* An item, short first: what it is about, one line of what it is for, then what must be seen. */
+.pg-queue-about {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pg-queue-lead {
+  margin: 0;
+  color: var(--color-text-2);
+}
+
+.pg-queue-verdict,
+.pg-queue-seal-broken {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-fail-border);
+  border-radius: var(--radius-control);
+  background: var(--color-fail-bg);
+  color: var(--color-text);
+}
+
+.pg-queue-records-only {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.pg-queue-drawing-link {
+  margin: 0;
+}
+
+/* The parts a run went on with, as small cards: one big figure and its label each. */
+.pg-parts-released-block {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.pg-parts-released-block .pg-parts-released {
+  margin: 0;
+}
+
+.pg-parts-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-parts-count {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 8rem;
+  padding: var(--space-2) var(--space-3);
+}
+
+.pg-parts-count-figure {
+  font-size: var(--type-page-title-size);
+  line-height: var(--type-page-title-line);
+  font-weight: 600;
+}
+
+.pg-parts-count-label {
+  color: var(--color-text-2);
+}

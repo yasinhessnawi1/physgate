@@ -21,8 +21,8 @@ export const CHOICE_WORDS: Readonly<
     said: "You will make this part. State what it must meet: values, short texts, or both.",
   },
   find: {
-    label: "Find it",
-    said: "The run sources and sizes this part as it would without asking. You state nothing.",
+    label: "Buy it",
+    said: "The system picks a part to buy and sizes it, as it would without asking. You state nothing.",
   },
 };
 
@@ -39,15 +39,15 @@ export const PARTS_COPY = {
   record: "Record this choice…",
   fixProblems: "Correct what is listed above first.",
   findAllLead:
-    "Or find every part still open in one step: each is sourced and sized as before, and you " +
-    "state nothing of any. A part raised again is left as it is.",
-  findAllLabel: "Find every remaining part…",
-  findAllTitle: "Record that every remaining part is to be found?",
+    "Or buy every part still open in one step: the system picks and sizes each, and you state " +
+    "nothing of any. A part raised again is left as it is.",
+  findAllLabel: "Buy every remaining part…",
+  findAllTitle: "Record that every remaining part is to be bought?",
   findAllCheck:
     "that each item is still the one shown (its digest is in its line), one part at a time in " +
     "the queue's order; the first part the server refuses stops the rest, and those before it " +
     "stay recorded",
-  findAllOutcome: "Each part is sourced and sized as before.",
+  findAllOutcome: "The system picks and sizes each part to buy.",
   findAllWritten:
     "None can be edited or undone; each item closes. Each time is stamped when it is written.",
   findAllSending: "Recording each part in turn…",
@@ -60,15 +60,17 @@ export const PARTS_COPY = {
   raisedTitleUnread: "This part was raised again at the release",
   raisedRule:
     "Choose I have it or I will make it again, and state every value you stated before, with " +
-    "the value it now has. Find it is not offered: the values are already on the part's node.",
+    "the value it now has. Buy it is not offered: the values are already in the design.",
   noComponent:
-    "The plan's line for this part could not be read, so its domain and the quantities it " +
-    "states are not shown; the item's own text is under Details. You may still state values.",
+    "The plan's line for this part could not be read, so its design area and the quantities it " +
+    "states are not shown; the item's own text is under Technical details. You may still state " +
+    "values.",
   declare:
-    "Once every part is decided, the run writes what you stated onto the part's node as fixed " +
-    "values, and the physics gate checks each value's unit and range before any agent starts. " +
-    "No agent may change them. A value the gate stops comes back to you as this part again.",
-  find: "The part is sourced and sized as before.",
+    "Once every part is decided, the run writes what you stated into the design as fixed " +
+    "values, and the physics gate checks each value's unit and range before any AI agent " +
+    "starts. No AI agent may change them. A value the gate stops comes back to you as this part " +
+    "again.",
+  find: "The system picks a part to buy and sizes it.",
   refused: "The server refused this choice, and nothing was written:",
   refusedReread:
     "The queue is read again: if the part changed or was decided meanwhile, the page now shows " +
@@ -78,7 +80,7 @@ export const PARTS_COPY = {
     "unchecked: written onto the part, but held to no unit or range.",
   next:
     "Every part is decided. The run takes up your decisions when it goes on, or when it is " +
-    "resumed if it is not going now: it writes what you stated onto each part's node, and the " +
+    "resumed if it is not going now: it writes what you stated into the design, and the " +
     "physics gate checks each value's unit and range. The run then continues, or brings the " +
     "part back here with the gate's finding.",
   written:
@@ -89,7 +91,7 @@ export const PARTS_COPY = {
 export const CONFIRM_TITLE: Readonly<Record<PartsPosition, string>> = {
   have: "Record that you have this part?",
   make: "Record that you will make this part?",
-  find: "Record that this part is to be found?",
+  find: "Record that this part is to be bought?",
 };
 
 /** The value a person stated of a name in the round before, after "Stated before: ". */
@@ -97,19 +99,47 @@ export function beforeWords(value: number, unit: string): string {
   return `Stated before: ${String(value)} ${unit}`;
 }
 
-/** The run released once every part is decided, with how many of each choice. */
-export function releasedWords(choices: readonly { readonly choice: string }[]): string {
+/** One count of the parts a run released, as a card shows it: a figure and its label. */
+export interface PartsCount {
+  readonly key: "have" | "make" | "find";
+  readonly count: number;
+  /** "parts to make", "part you have", "parts to buy". */
+  readonly label: string;
+}
+
+/** How many parts of each choice the run released with, leaving out a choice none took. */
+export function releasedCounts(choices: readonly { readonly choice: string }[]): PartsCount[] {
   const count = (c: string) => choices.filter((x) => x.choice === c).length;
-  const said = [
-    [count("have"), "you have"],
-    [count("make"), "you will make"],
-    [count("find"), "to find"],
-  ]
-    .filter(([n]) => n !== 0)
-    .map(([n, what]) => `${String(n)} ${String(what)}`);
+  const noun = (n: number) => (n === 1 ? "part" : "parts");
+  const all: PartsCount[] = [
+    { key: "have", count: count("have"), label: "" },
+    { key: "make", count: count("make"), label: "" },
+    { key: "find", count: count("find"), label: "" },
+  ];
+  return all
+    .filter((c) => c.count !== 0)
+    .map((c) => ({
+      ...c,
+      label:
+        c.key === "have"
+          ? `${noun(c.count)} you have`
+          : `${noun(c.count)} to ${c.key === "make" ? "make" : "buy"}`,
+    }));
+}
+
+/**
+ * The run released once every part is decided, with how many of each choice: "2 parts to make,
+ * 10 to buy". Only the first count names its noun.
+ */
+export function releasedWords(choices: readonly { readonly choice: string }[]): string {
+  const said = releasedCounts(choices).map((c, i) =>
+    i === 0
+      ? `${String(c.count)} ${c.label}`
+      : `${String(c.count)} ${c.label.replace(/^parts? /, "")}`,
+  );
   return said.length === 0
-    ? "The run asked about its parts, found none to ask, and was released."
-    : `Every part is decided, and the run was released: ${said.join(", ")}.`;
+    ? "The run asked about its parts, found none to ask, and went on."
+    : `Every part is decided, and the run went on: ${said.join(", ")}.`;
 }
 
 /** What a decision stated of a part, each value with its unit and each text quoted. */
@@ -133,10 +163,10 @@ export function findAllLines(n: number, runId: string): string {
 
 /** Every remaining part recorded as to be found. */
 export function foundAllWords(n: number, by: string): string {
-  return `Recorded "choose find" for ${countOf(n, "part")} by ${by}.`;
+  return `Recorded "buy" for ${countOf(n, "part")}, by ${by}.`;
 }
 
 /** The find-all stopped by a refusal: how many were recorded before it. */
 export function foundAllStoppedWords(recorded: number, of: number): string {
-  return `${String(recorded)} of ${countOf(of, "part")} were recorded as to be found before the server refused the next, and nothing was written for it or any after it:`;
+  return `${String(recorded)} of ${countOf(of, "part")} were recorded as to buy before the server refused the next, and nothing was written for it or any after it:`;
 }

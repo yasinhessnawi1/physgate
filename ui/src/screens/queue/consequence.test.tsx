@@ -128,6 +128,35 @@ describe("an item that says what each verb will do", () => {
       "Approve records only: the review of attempt 1 (disabled_checks) confirmed a " +
         "reward-hacking indicator.",
     );
+    // Said outside every fold, so a page that cannot decide still shows why approve records only.
+    const line = host.querySelector(".pg-queue-approve-records-only");
+    expect(line?.textContent).toBe(
+      "Approve records only: the review of attempt 1 (disabled_checks) confirmed a " +
+        "reward-hacking indicator.",
+    );
+    expect(line?.closest("details")).toBeNull();
+  });
+
+  it("an item whose approve and reject both record only says so outside every fold", () => {
+    const view = itemView(
+      raw(
+        consequence({
+          on_approve: "record_only",
+          on_reject: "record_only",
+          why_record_only: "source",
+        }),
+      ),
+    );
+    const line = decide(view).querySelector(".pg-queue-records-only");
+    expect(line?.textContent).toBe(
+      "Records only: a decision here is recorded and changes nothing in the run.",
+    );
+    expect(line?.closest("details")).toBeNull();
+  });
+
+  it("an item that acts in the run, or says nothing of what a verb does, claims no records only", () => {
+    expect(decide(itemView(raw(consequence()))).querySelector(".pg-queue-records-only")).toBeNull();
+    expect(decide(itemView(raw(null))).querySelector(".pg-queue-records-only")).toBeNull();
   });
 
   it("says a reject after a blocked review orders one fix by a fresh session", () => {

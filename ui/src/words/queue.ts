@@ -11,92 +11,109 @@
  * and why, computed from its record; the copy for such an item is made from those fields alone.
  * A sentence that promised more than the record says would be a claim born in the interface.
  */
-import type {
-  Consequence,
-  Decided,
-  OnChoose,
-  Position,
-  QueueSource,
-  Taken,
-  WhyRecordOnly,
+import {
+  AFTER_RUN_SOURCES,
+  type Consequence,
+  type Decided,
+  type OnChoose,
+  type Position,
+  type QueueSource,
+  type Taken,
+  type WhyRecordOnly,
 } from "../api/queue";
 import { causeWords, triesWords } from "./review";
 
 export interface SourceWords {
   /** The kind of item, short, for a list row's overline. */
   readonly kind: string;
-  /** Why a person is asked, as a sentence. */
+  /** What the item is, in one short line: the one sentence shown before any fold. */
+  readonly lead: string;
+  /** Why a person is asked, as a sentence, in plain words; the queue shows it behind "Why?". */
   readonly why: string;
 }
 
 export const SOURCE_WORDS: Readonly<Record<QueueSource, SourceWords>> = {
   gate_escalation: {
     kind: "Whole-design gate failure",
-    why: "The finished design failed the gate after every subtask had merged, and no one subtask owns it.",
+    lead: "The finished design did not pass the physics gate.",
+    why:
+      "The finished design failed the physics gate after every design task was merged, and no " +
+      "one design task owns the failure.",
   },
   repair_budget_exhausted: {
     kind: "Repairs used up",
-    why: "The subtask was sent back on every attempt it was allowed, so no repair is left.",
+    lead: "A design task was sent back on every try it had.",
+    why: "The design task was sent back on every try it was allowed, so no repair is left.",
   },
   review_unavailable: {
     kind: "Review reached no verdict",
-    why: "The reviewer could not reach a verdict on the attempt. No repair attempt was spent.",
+    lead: "The reviewer could not reach a verdict on a try.",
+    why: "The reviewer could not reach a verdict on the try. No repair try was spent.",
   },
   review_blocked: {
     kind: "Review blocked",
+    lead: "The reviewer could not decide a safety-critical check.",
     why: "The reviewer could not decide a safety-critical check, because the specification lacks its input.",
   },
   arbitration: {
     kind: "Disputed sizing value",
+    lead: "An AI agent disputes a value that sizing owns.",
     why:
-      "A domain's agent disputes a value that sizing owns. The gate did not settle it, and by " +
-      "the precedence rule it comes to a person: the same quantity was disputed in an earlier " +
-      "attempt, or this was the subtask's last attempt.",
+      "An AI agent of one design area disputes a value that sizing owns. The physics gate did " +
+      "not settle it, and by the precedence rule it comes to a person: the same value was " +
+      "disputed in an earlier try, or this was the design task's last try.",
   },
   escalation_decision: {
     kind: "Sent early to a person",
-    why: "The escalation decision sent the subtask to a person while it still had attempts left.",
+    lead: "The system sent a design task to a person early.",
+    why: "The system sent the design task to a person while it still had tries left.",
   },
   contract: {
     kind: "Interface contract failed",
-    why: "Two merged modules do not both hold an interface fixed at decomposition.",
+    lead: "Two finished modules do not agree on an interface.",
+    why: "Two merged modules do not both hold an interface fixed when the design was split into tasks.",
   },
   plan_review: {
     kind: "The plan's review did not pass",
+    lead: "The reviewer did not pass the design plan.",
     why:
-      "The design reviewer did not pass the plan the decomposition submitted, or reached no " +
-      "verdict on it: in a run that acts on decisions, nothing is dispatched until a person " +
-      "decides; in one that only records them, the run ends with the item open.",
+      "The design reviewer did not pass the plan the system made, or reached no verdict on it: " +
+      "in a run that acts on decisions, nothing is dispatched until a person decides; in one " +
+      "that only records them, the run ends with the item open.",
   },
   parts: {
     kind: "A part of the plan to decide",
+    lead: "Say whether you have this part, will make it, or want it bought.",
     why:
-      "The run asks which parts you already have or will make: nothing is dispatched until " +
-      "you have decided each part of the plan.",
+      "The run asks which parts you already have or will make: no design work starts until you " +
+      "have decided each part of the plan.",
   },
   sign_off: {
     kind: "A standing sign-off",
+    lead: "A module's values need a person's signature.",
     why:
       "A module whose role owes a person's sign-off merged: it is not complete until you sign " +
       "the values it shows.",
   },
   drawing_release: {
     kind: "A drawing to sign off",
+    lead: "A person signs a drawing before a workshop may use it.",
     why:
-      "A drawing made from this run's part asks for a person's sign-off before it reaches a " +
+      "A drawing made from this run's part needs a person's signature before it goes to a " +
       "workshop. The item is bound to the drawing's record by the sha256 it shows: approving " +
-      "signs off exactly those bytes, which the release command then releases and no others; " +
-      "rejecting is final for them, and only a drawing made again, with other bytes, is a new " +
-      "item. The run is over, and no decision changes anything in it.",
+      "signs off exactly those bytes, and no other version of the drawing; rejecting is final " +
+      "for them, and only a drawing made again is a new item. The run is over, and no " +
+      "decision changes anything in it.",
   },
   bom_line: {
     kind: "A failing line of the bill of materials",
+    lead: "A part to buy failed the bill-of-materials check.",
     why:
-      "A part the plan left to find failed the bill-of-materials check after the run ended, " +
-      "against the price sheet whose sha256 the item shows. The item is for the electrical " +
-      "role: rejecting returns the line to that role, with your note recorded for the next " +
-      "run; approving accepts the line as it is, and must say why in its note. The run is " +
-      "over, no decision changes anything in it, and nothing is ordered.",
+      "A part the plan left to buy failed the bill-of-materials check after the run ended, " +
+      "against the price sheet the item shows. The item is for the electrical role: rejecting " +
+      "returns the line to that role, with your note kept for the next run; approving accepts " +
+      "the line as it is, and must say why in its note. The run is over, no decision changes " +
+      "anything in it, and nothing is ordered.",
   },
 };
 
@@ -111,13 +128,14 @@ export const REFRESH_FAILED =
  * source whose finding is a question, not a verdict.
  */
 export const FINDING_VERDICT: Readonly<Record<QueueSource, string | null>> = {
-  gate_escalation: "Did not pass: the gate failed the finished design.",
-  repair_budget_exhausted: "Did not pass: this finding rejected the attempt.",
-  review_unavailable: "No verdict: the review neither passed nor rejected the attempt.",
+  gate_escalation: "Did not pass: the physics gate failed the finished design.",
+  repair_budget_exhausted: "Did not pass: this finding rejected the try.",
+  review_unavailable: "No verdict: the review neither passed nor rejected the try.",
   review_blocked:
     "Did not pass: the review was blocked on a safety-critical check, whatever the finding says is met.",
-  arbitration: "Not settled: a domain disputes the value, and the gate did not decide it.",
-  escalation_decision: "Did not pass: this finding rejected the attempt.",
+  arbitration:
+    "Not settled: a design area disputes the value, and the physics gate did not decide it.",
+  escalation_decision: "Did not pass: this finding rejected the try.",
   contract: "Did not pass: the interface contract does not hold.",
   plan_review:
     "Did not pass: the design reviewer did not pass the plan, or reached no verdict on it.",
@@ -215,11 +233,11 @@ export function bannedIn(text: string): readonly string[] {
 /** The headline of an item, by source: what happened, in a sentence, with no raw record in it. */
 const HEADLINES: Readonly<Record<QueueSource, string>> = {
   gate_escalation: "The finished design failed the gate",
-  repair_budget_exhausted: "A subtask used up its repairs",
+  repair_budget_exhausted: "A design task used up its repairs",
   review_unavailable: "The review reached no verdict",
   review_blocked: "A review could not decide a safety-critical check",
-  arbitration: "A domain disputes a value sizing owns",
-  escalation_decision: "A subtask was sent to a person",
+  arbitration: "A design area disputes a value sizing owns",
+  escalation_decision: "A design task was sent to a person",
   contract: "Two merged modules break an interface contract",
   plan_review: "The plan's review did not pass",
   parts: "A part of the plan to decide",
@@ -260,12 +278,13 @@ const WHY_RECORD_ONLY_WORDS: Readonly<Record<WhyRecordOnly, string>> = {
 /** Each position a person may choose, as its button names it. */
 export const POSITION_WORDS: Readonly<Record<Position, string>> = {
   sizing: "Sizing's value",
-  domain: "The domain's value",
+  domain: "The design area's value",
   producer: "The producer's work",
   consumer: "The consumer's work",
   have: "Have it",
   make: "Make it",
-  find: "Find it",
+  // A part the run finds is one to buy: the run picks and sizes it, and a person orders it.
+  find: "Buy it",
 };
 
 /** What choosing a position does, from what the item says it does. */
@@ -307,12 +326,12 @@ export function chooseWords(c: Consequence, effect: OnChoose): string {
   return `${CHOOSE_WORDS.reopen} ${found}: ${named.join(", ")}.`;
 }
 
-/** Why approve, and choosing the domain's value, cannot be taken while a seal does not hold. */
+/** Why approve, and choosing the design area's value, cannot be taken while a seal does not hold. */
 export const UNSEALED_WORDS = {
   approve:
     "A transcript of this item does not hold its seal, and an approve binds only to sealed work.",
   domain:
-    "A transcript of this item does not hold its seal, and choosing the domain's value carries " +
+    "A transcript of this item does not hold its seal, and choosing the design area's value carries " +
     "the agent's typed value into the graph, so it binds only to sealed work.",
 } as const;
 
@@ -441,6 +460,18 @@ const PART_CHOICE: Readonly<Record<string, string>> = {
   find: "the part is sourced and sized as before.",
 };
 
+/**
+ * Each other position as the command line's sentences name it, after "Choosing ". These
+ * sentences are the command line's own, held equal to its copy by a fixture both read, so they
+ * keep its words where a button says them plainer.
+ */
+const COMMAND_POSITION_WORDS: Readonly<Record<string, string>> = {
+  sizing: "sizing's value",
+  domain: "the domain's value",
+  producer: "the producer's work",
+  consumer: "the consumer's work",
+};
+
 /** One decision's effect, in plain words, with the verb or position it belongs to. */
 export interface Effect {
   readonly key: string;
@@ -481,10 +512,7 @@ export function effectWords(c: Consequence): readonly Effect[] {
   const chosen = Object.entries(c.onChoose ?? {}).map(([position, effect]) => {
     // A part's choice is named by its position, as the command line names it; its radio button
     // says it in full beside the sentence.
-    const label =
-      PART_CHOICE[position] === undefined
-        ? (POSITION_WORDS as Readonly<Record<string, string | undefined>>)[position]
-        : position;
+    const label = PART_CHOICE[position] === undefined ? COMMAND_POSITION_WORDS[position] : position;
     const what =
       PART_CHOICE[position] ??
       chooseWords(c, effect).replace(/^Choose: /, "") +
@@ -663,9 +691,9 @@ export function takenWords(t: Taken, source?: QueueSource): string {
     release: "The run took it: the hold was released, and the plan runs as it stands.",
     end_run: "The run took it: the run ended with no module dispatched.",
     declare:
-      "The run took it: what was stated of the part is written onto its node as fixed values " +
+      "The run took it: what was stated of the part is written onto the design as fixed values " +
       "once every part is decided.",
-    find: "The run took it: the part is sourced and sized as before.",
+    find: "The run took it: the system picks a part to buy and sizes it.",
     none: "The run took it; it changed nothing.",
   };
   const by = t.confirmedBy === null ? "" : ` Confirmed on the command line by ${t.confirmedBy}.`;
@@ -711,4 +739,50 @@ export function diffWords(artefactDiff: string): string {
     `The run branch in the target repository, from commit ${branch[1] ?? ""} to commit ` +
     `${branch[2] ?? ""}. The item carries no diff of its own.`
   );
+}
+
+/**
+ * A record's text as the screen shows it, without the architecture references it cites in
+ * brackets ("(ARCH-110)"): they name a section of a specification, which tells a person deciding
+ * nothing. The text is otherwise word for word as recorded.
+ */
+export function withoutReferences(text: string): string {
+  return text.replace(/\s*\((?:ARCH-\d+)(?:,\s*ARCH-\d+)*\)/g, "").replace(/\s*\bARCH-\d+\b/g, "");
+}
+
+/** What a decision a part's item recorded chose, by its position, as a person says it. */
+const DECIDED_PART: Readonly<Record<string, string>> = {
+  have: "Have it",
+  make: "Make it",
+  find: "Buy",
+};
+
+/**
+ * A recorded decision in plain words: "Approved", "Rejected: <note>", "Buy", "Chose sizing's
+ * value". The queue's own line is kept as written, one fold away.
+ */
+export function decidedWords(d: {
+  readonly decision: string;
+  readonly position?: Position | null | undefined;
+}): string {
+  const said = /^(approve|reject|choose ([a-z_]+))(?::\s*([\s\S]*))?$/.exec(d.decision);
+  if (said === null) return d.decision;
+  const note = said[3] === undefined || said[3].trim() === "" ? "" : `: ${said[3]}`;
+  if (said[1] === "approve") return `Approved${note}`;
+  if (said[1] === "reject") return `Rejected${note}`;
+  const position = d.position ?? said[2] ?? "";
+  const part = DECIDED_PART[position];
+  if (part !== undefined) return `${part}${note}`;
+  const named = (POSITION_WORDS as Readonly<Record<string, string | undefined>>)[position];
+  return named === undefined ? d.decision : `Chose ${named.toLowerCase()}${note}`;
+}
+
+/**
+ * The line shown, never folded, on an item where neither approve nor reject acts in the run: a
+ * decision is recorded only. On an item raised after its run's end, the run is over.
+ */
+export function recordsOnlyLine(source: QueueSource): string {
+  return AFTER_RUN_SOURCES.includes(source)
+    ? "The run is over: a decision here is recorded and changes nothing in the run."
+    : "Records only: a decision here is recorded and changes nothing in the run.";
 }
