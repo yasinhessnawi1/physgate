@@ -6,6 +6,8 @@ import lucide from "../design/icons/LICENSE.txt?raw";
 import instrumentSans from "../design/licences/instrument-sans-OFL.txt?raw";
 import jetbrainsMono from "../design/licences/jetbrains-mono-OFL.txt?raw";
 import tokens from "../design/tokens.json" with { type: "json" };
+import kicanvas from "../vendor/kicanvas/LICENSE.md?raw";
+import kicanvasParts from "../vendor/kicanvas/THIRD_PARTY_NOTICES.txt?raw";
 import "./about.css";
 
 /** What the app bundles, under which licence, with the licence's text. */
@@ -27,6 +29,12 @@ export const BUNDLED = [
     what: "the interface icons",
     licence: "ISC License",
     text: lucide,
+  },
+  {
+    name: "KiCanvas, at commit b031159 with the changes kept beside it",
+    what: "the viewer that draws a schematic in the Design files view",
+    licence: "MIT License, with the notices of the works it carries",
+    text: `${kicanvas}\n${kicanvasParts}`,
   },
 ] as const;
 

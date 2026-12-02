@@ -11,11 +11,13 @@
  * the harness. Beside a parts list the screen shows what the server sends of the
  * bill-of-materials check: each line's verdict and its import VAT and customs flags where the
  * server joined the line by its maker's part number, and every line of the check it joined to
- * none, all labelled as example prices. A schematic's source is never drawn here. A picture of it is shown only when a
- * person had KiCad make one after the run and the server serves it through its record, and
- * then only as an image, where a browser runs no script and loads nothing; the screen says
- * what made it, and says "changed since recorded" in its place when its bytes or the
- * schematic's are not the ones the record names.
+ * none, all labelled as example prices. A schematic is drawn in the page from the module's own
+ * KiCad file by the bundled viewer (``SchematicViewer``), to move, zoom and click a part in. A
+ * picture of it is shown only when a person had KiCad make one after the run and the server
+ * serves it through its record, and then only as an image, where a browser runs no script and
+ * loads nothing; the screen says what made it, and says "changed since recorded" in its place
+ * when its bytes or the schematic's are not the ones the record names. The picture is what is
+ * shown while the drawing is made and wherever it cannot be, and stays one click away after.
  */
 import "./design-files.css";
 
@@ -50,6 +52,7 @@ import { hrefFor } from "../../shell/route";
 import { useJson } from "../common/read";
 import { RunSwitcher } from "../common/RunSwitcher";
 import { phaseOfResult, runKey, runSource, useChosenRun } from "../common/runs";
+import { SchematicViewer, schematicSourceRoute } from "./SchematicViewer";
 import {
   bomFlag,
   bomRegion,
@@ -780,30 +783,37 @@ function CircuitPanels({
         title={COPY.schematicOf(circuit.name)}
         aside={<State icon="minus">{COPY.asRecorded}</State>}
       >
-        {image.state === "served" && image.kicadVersion !== null ? (
-          <figure className="pg-design-sheet">
-            {/* Only ever an image: a browser runs no script in an image and loads nothing. */}
-            <img
-              className="pg-design-sheet-image"
-              src={schematicImageRoute(base, module.subtask)}
-              alt={COPY.imageAlt(circuit.name)}
-            />
-            <figcaption className="pg-design-sheet-caption" data-image="served">
-              {COPY.pictureMade(image.kicadVersion)} {COPY.pictureNotOfTheRun}
-            </figcaption>
-          </figure>
-        ) : image.state === "none" ? (
-          <p className="pg-design-line" data-image="none">
-            {COPY.noImage}
-          </p>
-        ) : (
-          <StateBanner
-            kind="error"
-            title={image.state === "changed" ? COPY.imageChanged : COPY.imageRefused}
-          >
-            {image.reason ?? spaced(image.state)}
-          </StateBanner>
-        )}
+        <SchematicViewer
+          name={circuit.name}
+          source={schematicSourceRoute(base, module.subtask)}
+          pictureServed={image.state === "served" && image.kicadVersion !== null}
+          picture={
+            image.state === "served" && image.kicadVersion !== null ? (
+              <figure className="pg-design-sheet">
+                {/* Only ever an image: a browser runs no script in an image and loads nothing. */}
+                <img
+                  className="pg-design-sheet-image"
+                  src={schematicImageRoute(base, module.subtask)}
+                  alt={COPY.imageAlt(circuit.name)}
+                />
+                <figcaption className="pg-design-sheet-caption" data-image="served">
+                  {COPY.pictureMade(image.kicadVersion)} {COPY.pictureNotOfTheRun}
+                </figcaption>
+              </figure>
+            ) : image.state === "none" ? (
+              <p className="pg-design-line" data-image="none">
+                {COPY.noImage}
+              </p>
+            ) : (
+              <StateBanner
+                kind="error"
+                title={image.state === "changed" ? COPY.imageChanged : COPY.imageRefused}
+              >
+                {image.reason ?? spaced(image.state)}
+              </StateBanner>
+            )
+          }
+        />
         {image.state !== "none" && (
           <p className="pg-panel-note pg-figure-line" data-file={image.file} data-image-line>
             {COPY.pictureFile} <Id value={image.file} copy={false} />{" "}

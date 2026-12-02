@@ -1,0 +1,83 @@
+/* The schematic drawn in the page to explore. Every colour and size is a token; the drawing's
+   own colours are the viewer's, as KiCad's picture keeps KiCad's. */
+
+.pg-schematic-viewer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pg-schematic-viewer-figure {
+  margin: 0;
+}
+
+/* While the drawing is made it is laid out at its full size but not shown, over what the
+   screen shows meanwhile: the viewer needs its size to draw, and the picture stays in view. */
+.pg-schematic-viewer[data-viewer="waiting"] .pg-schematic-viewer-figure {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.pg-schematic-viewer-stage {
+  width: 100%;
+  aspect-ratio: 1.414;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-3);
+}
+
+.pg-schematic-viewer-stage > kicanvas-embed {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--color-surface-3);
+}
+
+.pg-schematic-viewer-caption {
+  margin-top: var(--space-2);
+}
+
+.pg-schematic-viewer-lead {
+  font-weight: 600;
+}
+
+.pg-schematic-viewer-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.pg-schematic-viewer-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.pg-schematic-viewer-field {
+  display: contents;
+}
+
+.pg-schematic-viewer-field dt {
+  color: var(--color-text-2);
+}
+
+.pg-schematic-viewer-field dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pg-schematic-viewer-picture > summary {
+  cursor: pointer;
+  color: var(--color-text-2);
+}
+
+.pg-schematic-viewer-picture[open] > summary {
+  margin-bottom: var(--space-2);
+}
