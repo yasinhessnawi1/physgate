@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { Button } from "../design/components/actions/Button";
 import { Kbd } from "../design/components/actions/Kbd";
 import { Segmented } from "../design/components/actions/Segmented";
-import { Tabs } from "../design/components/actions/Tabs";
+import { TabPanel, Tabs } from "../design/components/actions/Tabs";
 import { ActorBadge } from "../design/components/actor/ActorBadge";
 import { Avatar } from "../design/components/actor/Avatar";
 import { ChangeCard } from "../design/components/collaborator/ChangeCard";
@@ -301,6 +301,9 @@ export default function Gallery() {
               { value: "changes", label: "What changed", icon: "git-compare" },
             ]}
           />
+          <TabPanel idBase="gallery-tabs" value="diagram">
+            <p>The chosen tab names this panel.</p>
+          </TabPanel>
         </Row>
         <Row label="Key">
           <Kbd>⌘K</Kbd>

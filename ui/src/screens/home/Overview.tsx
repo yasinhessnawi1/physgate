@@ -24,7 +24,7 @@ import { Icon } from "../../design/components/icons/Icon";
 import { recordAddress } from "../common/addresses";
 import { Card } from "../../design/components/layout/Card";
 import { StatCard } from "../../design/components/layout/StatCard";
-import { ErrorState, LoadingState } from "../../design/components/status/States";
+import { LoadingState } from "../../design/components/status/States";
 import { hrefFor } from "../../shell/route";
 import { quantityLabel } from "../../words/humanise";
 import type { RunLabel } from "../../words/runs";
@@ -49,6 +49,7 @@ import {
 } from "./glance";
 import { DownloadBase, DownloadEverything, RobotIn3D } from "./slots";
 import { strip } from "./strip";
+import { Unread } from "./Unread";
 import { dollarsWords, durationWords, OVERVIEW_COPY } from "./words";
 
 const Robot: ComponentType<{ readonly base: string }> | null = RobotIn3D;
@@ -217,14 +218,7 @@ function Areas({
   const files = useJson(designFilesRoute(base), modulesListing);
   if (ledger.result === null) return <LoadingState reading="the design areas" rows={2} />;
   if (!ledger.result.ok)
-    return (
-      <ErrorState
-        title="The design areas could not be read"
-        {...ledger.result.refusal}
-        route={ledger.route}
-        onRetry={ledger.again}
-      />
-    );
+    return <Unread title="The design areas could not be read" refusal={ledger.result.refusal} />;
   if (map === null || map.areas.length === 0)
     return <p className="pg-panel-empty">The run planned no design area yet.</p>;
   const details = new Map<string, string>();
@@ -353,25 +347,11 @@ function Result({
   const { listing, at, records, stop } = robot;
   if (listing.result === null) return <LoadingState reading="the simulations" rows={2} />;
   if (!listing.result.ok)
-    return (
-      <ErrorState
-        title="The simulations could not be read"
-        {...listing.result.refusal}
-        route={listing.route}
-        onRetry={listing.again}
-      />
-    );
+    return <Unread title="The simulations could not be read" refusal={listing.result.refusal} />;
   if (at === null) return <p className="pg-panel-empty">{OVERVIEW_COPY.noResult}</p>;
   if (records.result === null) return <LoadingState reading="the simulations" rows={2} />;
   if (!records.result.ok)
-    return (
-      <ErrorState
-        title="The simulations could not be read"
-        {...records.result.refusal}
-        route={records.route}
-        onRetry={records.again}
-      />
-    );
+    return <Unread title="The simulations could not be read" refusal={records.result.refusal} />;
   return (
     <KeyResult
       base={base}

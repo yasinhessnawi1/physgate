@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { RunListing } from "../../api/records";
 import type { AreaId } from "../../shell/areas";
 import type { Route } from "../../shell/route";
-import { chooseHref, chooserRuns, chosenKey, RunChooserView } from "../../shell/RunChooser";
+import { chooseHref, chooserRuns, RunChooserView } from "../../shell/RunChooser";
 import type { RunLabel } from "../../words/runs";
 import { type Phase, phaseOf } from "../../words/standing";
 import { useStatuses } from "../home/data";
@@ -58,7 +58,11 @@ export function RunChooser({
   // it names the run the navigation carries.
   const wanted = route.query.get("run") ?? (active ? null : remembered);
   const readable = useMemo(() => listed.filter((r) => r.error === null), [listed]);
-  const shownRun = readable.find((r) => runKey(r) === wanted) ?? readable[0] ?? null;
+  // With no run named, a screen chooses its own (Home the run going, Settings the newest), so
+  // the chooser names one only when a single run can be read and every screen shows it.
+  const shownRun =
+    readable.find((r) => runKey(r) === wanted) ??
+    (wanted === null && readable.length === 1 ? (readable[0] ?? null) : null);
   const asked = useMemo(
     () => (open ? readable : shownRun === null ? [] : [shownRun]),
     [open, readable, shownRun],
@@ -87,7 +91,7 @@ export function RunChooser({
     <div ref={box} className="pg-chooser-box">
       <RunChooserView
         runs={runs}
-        chosen={list.result === null ? null : chosenKey(runs, wanted)}
+        chosen={list.result === null || shownRun === null ? null : runKey(shownRun)}
         {...(list.result === null && wanted !== null ? { named: wanted } : {})}
         open={open}
         onOpen={setOpen}

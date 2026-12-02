@@ -1392,10 +1392,12 @@ kbd,
   overflow-wrap: anywhere;
 }
 
-/* A card shows the plain name only; its key stays in the markup for the inspector's links and is
-   said on hover, in the card's title. */
+/* A card shows the plain name only. Its key is still read in the card's name (an inline span of
+   no size), and said on hover, in the card's title. */
 .pg-node .pg-node-id {
-  display: none;
+  display: inline;
+  font-size: 0;
+  line-height: 0;
 }
 
 .pg-node-id {

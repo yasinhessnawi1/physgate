@@ -175,11 +175,7 @@ export function RunChooserView({
         <span className="pg-chooser-current">
           {current === undefined ? (
             <span className="pg-chooser-label">
-              {named === undefined
-                ? runs.length === 0
-                  ? "Choose a run"
-                  : "No run yet"
-                : `Run ${named.split("/").slice(1).join("/")}`}
+              {named === undefined ? "Choose a run" : `Run ${named.split("/").slice(1).join("/")}`}
             </span>
           ) : (
             <>

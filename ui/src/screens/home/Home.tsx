@@ -446,7 +446,7 @@ function NeedsYou({
                 <span className="pg-need-meta">
                   <RunName label={labels.get(runKey(read.run))} fallback={`Run ${read.run.name}`} />
                 </span>
-                <span className="pg-btn pg-btn-act pg-btn-sm pg-need-open">Open</span>
+                <span className="pg-need-open">Open</span>
               </a>
               <details className="pg-details pg-need-more">
                 <summary className="pg-hit">Why?</summary>
@@ -631,7 +631,7 @@ export default function Home({ setHeader, query }: ViewProps) {
           <RecentActivity reads={read} />
         </div>
       )}
-      {listed.length > 1 && (
+      {(listed.length > 1 || readable.length < listed.length) && (
         <Runs
           runs={all ? ordered : ordered.filter((r) => r.error !== null || targets.includes(r))}
           reads={reads}

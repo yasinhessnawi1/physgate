@@ -4,10 +4,11 @@
  * holds every record, every trace and the data.
  */
 import { type AttemptRecords, recordRoute, recordSamples } from "../../api/series";
-import { ErrorState, LoadingState } from "../../design/components/status/States";
+import { LoadingState } from "../../design/components/status/States";
 import { quantityLabel } from "../../words/humanise";
 import { recordAddress } from "../common/addresses";
 import { useJson } from "../common/read";
+import { Unread } from "./Unread";
 import { type KeyAttempt, keyRecord, keyTrace } from "./glance";
 import { OVERVIEW_COPY } from "./words";
 
@@ -99,14 +100,7 @@ function Chart({
   const samples = useJson(recordRoute(base, at.subtask, at.attempt, record), recordSamples);
   if (samples.result === null) return <LoadingState reading="the simulation" rows={2} />;
   if (!samples.result.ok)
-    return (
-      <ErrorState
-        title="The simulation could not be read"
-        {...samples.result.refusal}
-        route={samples.route}
-        onRetry={samples.again}
-      />
-    );
+    return <Unread title="The simulation could not be read" refusal={samples.result.refusal} />;
   const { x, traces } = samples.result.value;
   const trace = keyTrace(traces);
   if (trace === null) return <p className="pg-panel-empty">{OVERVIEW_COPY.noResult}</p>;
