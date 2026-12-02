@@ -1923,3 +1923,291 @@ kbd,
     padding-left: var(--space-4);
   }
 }
+
+/* -- series colours ---------------------------------------------------------------------------- */
+/* One colour per line of a chart, in order. Each is a reserved hue of the tokens that no verdict
+   uses, so a line never reads as a pass or a fail; both themes follow the tokens they name. */
+:root {
+  --color-series-1: var(--color-accent);
+  --color-series-2: var(--color-whatif);
+  --color-series-3: var(--color-actor-agent);
+  --color-series-4: var(--color-actor-human);
+  --color-series-5: var(--color-actor-collaborator);
+  --color-series-6: var(--color-live);
+}
+
+/* -- tabs ------------------------------------------------------------------------------------ */
+/* A tab switches a whole section: underlined, larger than a filter, the chosen one in the accent. */
+.pg-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.pg-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-touch-min);
+  margin-bottom: -1px;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-2);
+  font: inherit;
+  font-size: var(--type-section-title-size);
+  font-weight: 600;
+  cursor: pointer;
+  --pg-icon-size: 15px;
+}
+
+.pg-tab:hover {
+  color: var(--color-text);
+}
+
+.pg-tab[aria-selected="true"] {
+  color: var(--color-text);
+  border-bottom-color: var(--color-accent);
+}
+
+.pg-tab:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.pg-tab-count {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text-2);
+  font-family: var(--font-mono);
+  font-size: var(--type-label-size);
+  font-weight: 500;
+}
+
+.pg-tab[aria-selected="true"] .pg-tab-count {
+  background: var(--color-accent-bg);
+  color: var(--color-accent);
+}
+
+.pg-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+  min-width: 0;
+}
+
+/* -- segmented: a filter or a toggle, its choice plainly marked ------------------------------- */
+.pg-seg button[aria-pressed="true"] {
+  background: var(--color-action);
+  color: var(--color-action-text);
+  box-shadow: none;
+}
+
+.pg-seg button[aria-pressed="true"]:hover:not(:disabled) {
+  color: var(--color-action-text);
+  background: var(--color-action-hover);
+}
+
+.pg-seg-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pg-seg-field > .pg-label {
+  color: var(--color-text-2);
+}
+
+/* -- dots: a state as a colour, its word on hover --------------------------------------------- */
+.pg-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-unchecked);
+  vertical-align: middle;
+}
+
+.pg-dot-pass {
+  background: var(--color-pass);
+}
+
+.pg-dot-warn {
+  background: var(--color-warn);
+}
+
+.pg-dot-fail {
+  background: var(--color-fail);
+}
+
+.pg-dot-live {
+  background: var(--color-live);
+}
+
+/* -- card ------------------------------------------------------------------------------------ */
+.pg-ucard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--pad-card);
+  min-width: 0;
+}
+
+.pg-ucard-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pg-ucard-title {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--type-section-title-size);
+  line-height: var(--type-section-title-line);
+  font-weight: 600;
+}
+
+.pg-ucard-aside {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The lead is one line: a longer sentence belongs in a fold. */
+.pg-ucard-lead {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pg-ucard-foot {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+/* -- stat card: one figure, large ------------------------------------------------------------ */
+.pg-stat {
+  position: relative;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-areas:
+    "icon figure"
+    "icon label"
+    "spark spark";
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-width: 0;
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--elevation-card);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+/* The colour bar on the left edge says how the figure stands. */
+.pg-stat::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-2) auto var(--space-2) var(--space-1);
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+}
+
+.pg-stat-pass::before {
+  background: var(--color-pass);
+}
+
+.pg-stat-warn::before {
+  background: var(--color-warn);
+}
+
+.pg-stat-fail::before {
+  background: var(--color-fail);
+}
+
+.pg-stat-live::before {
+  background: var(--color-live);
+}
+
+.pg-stat-quiet::before {
+  background: var(--color-unchecked-border);
+}
+
+.pg-stat-quiet .pg-stat-figure {
+  color: var(--color-text-2);
+}
+
+.pg-stat-link:hover {
+  border-color: var(--color-accent-border);
+}
+
+.pg-stat-link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.pg-stat-icon {
+  grid-area: icon;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+  color: var(--color-text-2);
+}
+
+.pg-stat-figure {
+  grid-area: figure;
+  font-family: var(--font-mono);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.pg-stat-label {
+  grid-area: label;
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+}
+
+.pg-stat-spark {
+  grid-area: spark;
+  width: 100%;
+  height: 24px;
+  margin-top: var(--space-2);
+}
+
+.pg-stat-spark polyline {
+  fill: none;
+  stroke: var(--color-series-1);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.pg-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-3);
+}
