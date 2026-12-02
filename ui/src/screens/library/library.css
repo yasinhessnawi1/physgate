@@ -36,3 +36,16 @@
 .pg-lib-tech {
   font-size: var(--type-label-size);
 }
+
+/* A row's Open link keeps its whole touch target now that a row holds one line: the link is
+   padded to the target's height, so the header above never covers its upper edge. */
+td .pg-lib-open:not(.pg-lib-doc) {
+  display: inline-block;
+  padding-block: var(--space-5);
+}
+
+/* A section's Technical details fold sits a full touch target below the table above it, so its
+   summary's own target never covers the last row's link. */
+.pg-panel > .pg-lib-tech {
+  margin-top: var(--space-7);
+}

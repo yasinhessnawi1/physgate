@@ -284,7 +284,7 @@ test("a proposed change shows what promoting it would do, in words, with no act"
   await expect(inspector.locator('[data-fact="after"] .pg-quantity')).toContainText("B");
   await expect(inspector).toContainText("Changed lines (a view of the file before and after)");
   await expect(inspector).toContainText(
-    "Promotion is done by a person at a terminal, by design: no agent session can change what later runs read.",
+    "Only a person approves a change, and not on this page: no AI agent can change what later runs read.",
   );
   // Added lines in the accent, removed ones struck through: never a verdict's red or green.
   for (const del of await styles(page, ".pg-inspector-region del", ["text-decoration-line"]))

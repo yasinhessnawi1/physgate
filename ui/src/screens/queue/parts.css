@@ -273,3 +273,9 @@
 .pg-parts-count-label {
   color: var(--color-text-2);
 }
+
+/* The buy-all button keeps its whole touch target: the fold that follows it starts a full target
+   height away, so its summary's own target never covers the button's lower edge. */
+.pg-parts-find-all {
+  margin-bottom: var(--space-7);
+}
