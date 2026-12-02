@@ -16,7 +16,17 @@ from collections.abc import Iterable
 
 import physgate.ui.design_files as design_files
 import physgate.ui.schematic_source as schematic_source
-from physgate.ui import actions, concepts, downloads, drawings, library, readers, simulation, whatif
+from physgate.ui import (
+    actions,
+    concepts,
+    downloads,
+    drawings,
+    library,
+    models3d,
+    readers,
+    simulation,
+    whatif,
+)
 from physgate.ui.guard import require_registered
 from physgate.ui.routes import Route, asset, engine_catalogue, index, runs
 
@@ -106,6 +116,12 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", f"{RUN}/drawings", "read", drawings.listing),
     Route("GET", f"{RUN}/drawings/{{part:part}}", "read", drawings.drawing),
     Route("GET", f"{RUN}/drawings/{{part:part}}/svg", "read", drawings.svg),
+    # 3D views: a run's parts' GLB files, each served only as a file its record beside it lists,
+    # and the kit's own model named at start and held in memory (404 when none was named).
+    Route("GET", f"{RUN}/models", "read", models3d.listing),
+    Route("GET", f"{RUN}/models/{{part:part}}/{{file:model_file}}", "read", models3d.model),
+    Route("GET", "/api/kit-model", "read", models3d.kit_record),
+    Route("GET", f"/api/kit-model/{models3d.KIT_FILE}", "read", models3d.kit_model),
     # The run's build files to save: the list, all of them in one zip made in memory, and one by
     # the sha256 its screen shows. The two downloads are asked for from this server's page only.
     Route("GET", f"{RUN}/build-files", "read", downloads.listing),

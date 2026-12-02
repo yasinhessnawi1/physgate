@@ -37,6 +37,9 @@ const ROUTES: readonly RegExp[] = [
   /^\/api\/runs\/0\/[^/]+\/drawings$/,
   /^\/api\/runs\/0\/[^/]+\/drawings\/[a-z0-9][a-z0-9_-]*$/,
   /^\/api\/runs\/0\/[^/]+\/drawings\/[a-z0-9][a-z0-9_-]*\/svg$/,
+  // Each part's 3D view, beside its sheet: the run's models, and a model file one lists.
+  /^\/api\/runs\/0\/[^/]+\/models$/,
+  /^\/api\/runs\/0\/[^/]+\/models\/[a-z0-9][a-z0-9_-]*\/[A-Za-z0-9_][A-Za-z0-9._-]*\.glb$/,
   // The run's list of build files, where the assembly manual is found.
   /^\/api\/runs\/0\/[^/]+\/build-files$/,
 ];

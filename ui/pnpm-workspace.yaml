@@ -7,3 +7,7 @@
 minimumReleaseAge: 10080
 strictDepBuilds: true
 onlyBuiltDependencies: []
+# The 3D viewer's engine lists a colour picker its own website uses; the engine never imports it,
+# and the picker brings core-js, whose install script would run. It is left out of the tree.
+overrides:
+  "online-3d-viewer>@simonwep/pickr": "-"

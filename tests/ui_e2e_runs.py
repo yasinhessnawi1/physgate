@@ -17,7 +17,9 @@ and two runs of the scripted run on the reference brief held for their parts (se
 files of a mechanical and an electrical module in their merged work, one case each (see
 ``ui_design_files_rig.design_file_runs``), for the Design files screen. Last, seven of the runs
 get a ``drawings`` folder holding a real drawing, one case each (see
-``ui_drawings_rig.drawing_runs``), for the Drawings screen.
+``ui_drawings_rig.drawing_runs``), for the Drawings screen, and the run whose drawing is read
+as made gets the plate's real 3D view beside it, with a kit's model of the same bytes in ``kit``
+beside the runs, for the 3D views' own server (see ``ui_models_rig.model_runs``).
 Beside the runs, never inside them, ``live/runs`` holds one run still going whose log ends in a
 line the writer has only half written, the rest of that line kept in ``live/rest-of-line``: the
 browser test that follows a running log starts a server of its own over that root and finishes
@@ -50,6 +52,7 @@ from ui_design_files_rig import design_file_runs
 from ui_drawings_rig import drawing_runs
 from ui_evidence_rig import evidence_runs
 from ui_library_rig import build_library
+from ui_models_rig import model_runs
 from ui_parts_rig import parts_runs
 from ui_rig import contract_run, escalated_run, evaluation_rig, real_runs, unavailable_run
 from ui_series_rig import series_runs
@@ -188,6 +191,7 @@ def main(argv: list[str]) -> int:
     parts_runs(out, runs)
     design_file_runs(runs)
     drawing_runs(runs)
+    model_runs(runs, out)
     evidence_runs(out / "evidence")
     live_run(out, runs)
     # One run with a whole-design export beside it, never in it, for the what-if form.
