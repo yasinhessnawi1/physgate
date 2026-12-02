@@ -40,7 +40,7 @@ from physgate.evaluation.per_role.arms import raw, whole_tree
 from physgate.evaluation.tiers.store import PLACE, _session_runs, work_root
 from physgate.evaluation.tiers.task import parse_task
 from physgate.orchestrator.dispatch import _LSTART
-from physgate.orchestrator.processes import Proc, started_at, tree
+from physgate.orchestrator.processes import Proc, command_of, started_at, tree
 
 WRITER = (
     "import os, sys, time\n"
@@ -321,6 +321,73 @@ def test_an_empty_id_after_its_flag_proves_no_session(tmp_path: Path) -> None:
         leader.wait()
 
 
+#: Replaces itself, by ``execve``, with this interpreter run with the arguments and environment
+#: given as JSON: an empty first argument and an environment string with no ``=`` are allowed,
+#: which Python's own ``execve`` refuses.
+EXECS = (
+    "import ctypes, json, sys\n"
+    "argv, env = json.loads(sys.argv[1]), json.loads(sys.argv[2])\n"
+    "def strings(items):\n"
+    "    return (ctypes.c_char_p * (len(items) + 1))(*[i.encode() for i in items], None)\n"
+    "libc = ctypes.CDLL(None, use_errno=True)\n"
+    "libc.execve(sys.executable.encode(), strings(argv), strings(env))\n"
+    "sys.exit(f'execve failed: {ctypes.get_errno()}')\n"
+)
+
+
+def test_an_id_in_the_environment_after_an_empty_first_argument_is_never_an_argument(
+    tmp_path: Path,
+) -> None:
+    # The arguments end on the flag and the environment begins with the id. Read as one run of
+    # strings with an empty first argument skipped as padding, the id would complete the pair.
+    argv = ["", "-c", "import time; time.sleep(300)", "--session-id"]
+    env = [SID, "A=1"]
+    leader = subprocess.Popen(
+        [sys.executable, "-c", EXECS, json.dumps(argv), json.dumps(env)],
+        start_new_session=True,
+    )
+    try:
+        deadline = time.monotonic() + 20
+        line = None
+        while time.monotonic() < deadline and "--session-id" not in (line or ""):
+            line = command_of(leader.pid)
+            time.sleep(0.05)
+        assert line is not None and "--session-id" in line, "the process was not replaced"
+        started = started_at(leader.pid)
+        assert started is not None
+        found = whole_tree.arguments_and_environment(leader.pid)
+        assert found is None or SID not in found[0]
+        assert not whole_tree.leads_still(leader.pid, started, SID)
+        assert whole_tree.end_left_tree(leader.pid, started, 0.2, SID) == []
+        time.sleep(0.3)
+        assert leader.poll() is None, "a leader was signalled on an id from its environment"
+    finally:
+        _kill([leader.pid])
+        leader.wait()
+
+
+def test_the_start_is_asked_after_the_arguments_are_read(
+    session: tuple[subprocess.Popen[bytes], str, list[int], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The pid is another's by the time its arguments have been read: they are not the session's.
+    process, started, _children, _made = session
+    read = []
+    real = whole_tree.arguments_and_environment
+
+    def arguments(pid: int) -> tuple[list[str], list[str]] | None:
+        read.append(pid)
+        return real(pid)
+
+    def start(pid: int) -> str | None:
+        return NEVER if read else started
+
+    monkeypatch.setattr(whole_tree, "arguments_and_environment", arguments)
+    monkeypatch.setattr(whole_tree, "started_at", start)
+    assert not whole_tree.leads_still(process.pid, started, SID)
+    assert read == [process.pid]
+
+
 def test_the_marker_is_read_from_the_environment_alone_never_from_the_arguments(
     tmp_path: Path,
 ) -> None:
@@ -520,6 +587,46 @@ def test_a_resume_stops_a_session_its_round_left_with_everything_the_session_sta
     process.wait()
     assert _wait_gone(children) == []
     assert _never_made_again(made)
+
+
+def test_a_resume_judges_each_session_of_an_entry_by_its_own_release_line(
+    session: tuple[subprocess.Popen[bytes], str, list[int], Path], tmp_path: Path
+) -> None:
+    # Two sessions of one entry: the first's release line names another live process with its
+    # own id. The place of the second is judged by the second's line alone: its session is
+    # stopped, and the process the first line names is never signalled.
+    process, started, children, made = session
+    other = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(300)", "--session-id", "s-other"],
+        start_new_session=True,
+    )
+    try:
+        deadline = time.monotonic() + 20
+        other_start = None
+        while other_start is None and time.monotonic() < deadline:
+            other_start = started_at(other.pid)
+        first = {"pid": other.pid, "started": other_start, "session_id": "s-other"}
+        second = {"pid": process.pid, "started": started, "session_id": SID}
+        store = tmp_path / "store"
+        place = work_root(store, "control") / "baseline-0123456789abcdef-0000-2"
+        sdir = place / PLACE / "session"
+        sdir.mkdir(parents=True)
+        (sdir / "process.json").write_text(json.dumps({**second, "kind": "raw"}))
+        released = {"kind": runner.RELEASED, "index": 0}
+        ledger = runner.Ledger(
+            tmp_path / "ledger.jsonl",
+            [{**released, "session": 1, **first}, {**released, "session": 2, **second}],
+        )
+        assert runner.stop_own_left_sessions(store, "control", frozenset({place}), ledger) == [
+            place.name
+        ]
+        assert _ended(process, within=15), "the second session was not stopped"
+        assert _wait_gone(children) == []
+        assert _never_made_again(made)
+        assert other.poll() is None, "the process another session's line names was signalled"
+    finally:
+        _kill([other.pid])
+        other.wait()
 
 
 def test_a_resume_signals_by_its_own_ledger_never_by_the_facts_in_the_session_s_place(
