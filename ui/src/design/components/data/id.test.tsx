@@ -84,7 +84,8 @@ describe("each toggle names what it opens", () => {
   it("its accessible name names the id, closed and open", () => {
     const host = mount(<Id value={HASH} short={8} name="manifest id" />);
     const toggle = host.querySelector<HTMLButtonElement>("button.pg-id-whole");
-    expect(toggle?.getAttribute("aria-label")).toBe("Show the manifest id");
+    // It holds the visible word too, so the name a reader sees reaches the control.
+    expect(toggle?.getAttribute("aria-label")).toBe("Fingerprint: show the manifest id");
     act(() => {
       toggle?.click();
     });

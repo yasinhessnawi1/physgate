@@ -86,6 +86,8 @@ export function Id({
   }
   const word = UUID.test(value) ? "Id" : "Fingerprint";
   const what = name ?? word.toLowerCase();
+  // The accessible name holds the visible word, so a reader who says what they see reaches it.
+  const closed = name === undefined ? `Show the ${what}` : `${word}: show the ${what}`;
   return (
     <span className="pg-id-wrap pg-id-print" data-fingerprint="">
       <span className="pg-id" hidden={!open}>
@@ -95,7 +97,7 @@ export function Id({
         type="button"
         className="pg-id-whole pg-hit"
         aria-expanded={open}
-        aria-label={open ? `Hide the ${what}` : `Show the ${what}`}
+        aria-label={open ? `Hide the ${what}` : closed}
         {...(name === undefined ? {} : { title: name })}
         onClick={() => {
           setOpen((was) => !was);
