@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import type { Verdict } from "../verdict/verdict";
 import { VerdictBadge } from "../verdict/VerdictBadge";
 import { WhatIfMarker } from "../status/WhatIfMarker";
@@ -36,6 +38,9 @@ export type FigureProps =
     })
   | (Shown & { readonly whatIf: WhatIf; readonly source?: never; readonly verdict?: never });
 
+/** The height of a control's hit area: the compact source chip's. */
+const TOUCH_HEIGHT: CSSProperties = { minHeight: "var(--size-touch-min)" };
+
 export class WhatIfVerdictError extends Error {
   constructor() {
     super("a what-if value is never given a verdict: nothing judged it");
@@ -60,10 +65,12 @@ export function Figure(props: FigureProps) {
     );
   }
   const { source } = props;
+  // A named source is drawn as the compact chip, a control with a 44 px hit area. The figure
+  // keeps that height, so two figures one above the other never lay one hit area over the other.
   return (
     <span
       className="pg-figure"
-      {...(source === null ? {} : { "data-source": sourceAttribute(source) })}
+      {...(source === null ? {} : { "data-source": sourceAttribute(source), style: TOUCH_HEIGHT })}
     >
       {props.atLeast === true && <span className="pg-at-least">at least</span>}
       <Quantity

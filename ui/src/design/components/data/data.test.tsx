@@ -151,6 +151,16 @@ describe("every figure names its source", () => {
     expect(figure).toContain('data-source="run r-1@0123456"');
   });
 
+  it("a figure whose chip is a control keeps the control's 44 px height, so stacked figures never cover each other's chip", () => {
+    const figure = renderToStaticMarkup(<Figure value={1} unit="A" source={SOURCE} />);
+    expect(figure).toMatch(
+      /^<span class="pg-figure"[^>]*style="min-height:var\(--size-touch-min\)"/,
+    );
+    // With no source the chip is the dashed words, no control: nothing to make room for.
+    const none = renderToStaticMarkup(<Figure value={1} unit="A" source={null} />);
+    expect(none).not.toContain("min-height");
+  });
+
   it("says when a figure has no source, dashed", () => {
     for (const id of [null, "", "  "]) {
       const html = renderToStaticMarkup(<SourceChip id={id} commit="abc" />);
