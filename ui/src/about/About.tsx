@@ -11,6 +11,8 @@ import onlineViewer from "../models3d/licences/online-3d-viewer-MIT.txt?raw";
 import regexpToAst from "../models3d/licences/regexp-to-ast-MIT.txt?raw";
 import three from "../models3d/licences/three-MIT.txt?raw";
 import tokens from "../design/tokens.json" with { type: "json" };
+import kicanvas from "../vendor/kicanvas/LICENSE.md?raw";
+import kicanvasParts from "../vendor/kicanvas/THIRD_PARTY_NOTICES.txt?raw";
 import "./about.css";
 
 /** What the app bundles, under which licence, with the licence's text. */
@@ -62,6 +64,12 @@ export const BUNDLED = [
     what: "a part of Chevrotain",
     licence: "MIT License",
     text: regexpToAst,
+  },
+  {
+    name: "KiCanvas, at commit b031159 with the changes kept beside it",
+    what: "the viewer that draws a schematic in the Design files view",
+    licence: "MIT License, with the notices of the works it carries",
+    text: `${kicanvas}\n${kicanvasParts}`,
   },
 ] as const;
 

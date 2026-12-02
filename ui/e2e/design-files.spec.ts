@@ -41,6 +41,8 @@ const ROUTES: readonly RegExp[] = [
   /^\/api\/runs\/0\/[^/]+\/design-files$/,
   /^\/api\/runs\/0\/[^/]+\/design-files\/[A-Za-z0-9][A-Za-z0-9_-]*$/,
   /^\/api\/runs\/0\/[^/]+\/design-files\/[A-Za-z0-9][A-Za-z0-9_-]*\/schematic$/,
+  // The schematic as KiCad wrote it, which the page draws to explore.
+  /^\/api\/runs\/0\/[^/]+\/design-files\/[A-Za-z0-9][A-Za-z0-9_-]*\/schematic\/source$/,
 ];
 
 function unlisted(paths: Iterable<string>): string[] {
@@ -206,6 +208,85 @@ for (const theme of THEMES) {
     expect([...seen.api]).toContain(`/api/runs/0/${AS_MADE}/design-files/${wiring}`);
     expect(dialogs).toEqual([]);
   });
+}
+
+test("the schematic is drawn in the page from the module's file: moved, zoomed, a part clicked, KiCad's picture kept", async ({
+  page,
+}) => {
+  const seen = await watch(page);
+  const [, wiring] = await modules(page, AS_MADE);
+
+  // The route: the module's KiCad file as text, the bytes the run left.
+  const route = `/api/runs/0/${AS_MADE}/design-files/${wiring}/schematic/source`;
+  const answer = await page.request.get(route);
+  expect(answer.status()).toBe(200);
+  expect(answer.headers()["content-type"]).toBe("text/plain; charset=utf-8");
+  expect(answer.headers()["x-content-type-options"]).toBe("nosniff");
+  expect((await answer.text()).startsWith("(kicad_sch")).toBe(true);
+
+  // The screen: the drawing, its caption, and KiCad's picture one click away.
+  await open(page, AS_MADE, wiring);
+  const schematic = page.locator('section[aria-label="Schematic sensor_wiring"]');
+  const viewer = schematic.locator(".pg-schematic-viewer");
+  await expect(viewer).toHaveAttribute("data-viewer", "drawn", { timeout: 30_000 });
+  await expect(viewer).toContainText(
+    "The circuit the run designed: drag to move, scroll to zoom, click a part.",
+  );
+  await expect(schematic.locator("canvas")).toHaveCount(1);
+  const kept = schematic.locator("details.pg-schematic-viewer-picture");
+  await expect(kept.locator("summary")).toHaveText("KiCad's own picture of this schematic");
+  await expect(kept.locator("img")).toHaveCount(1);
+  const part = schematic.locator('section[aria-label="The part you clicked"]');
+  await expect(part).toHaveAttribute("data-chosen", "none");
+
+  // A click on the capacitor, found where the viewer itself places it, names it by its fields.
+  const at = async () =>
+    viewer.evaluate((box) => {
+      const element = box
+        .querySelector("kicanvas-embed")
+        ?.shadowRoot?.querySelector("kc-schematic-app")
+        ?.shadowRoot?.querySelector("kc-schematic-viewer");
+      if (element === null || element === undefined) return null;
+      const inside = (element as unknown as { readonly viewer: ViewerInside }).viewer;
+      const capacitor = [...inside.schematic.symbols.values()].find(
+        (symbol) => symbol.lib_id === "Device:C",
+      );
+      if (capacitor === undefined) return null;
+      const screen = inside.viewport.camera.world_to_screen(capacitor.at.position);
+      const rect = element.getBoundingClientRect();
+      return { x: rect.left + screen.x, y: rect.top + screen.y };
+    });
+  await viewer.locator(".pg-schematic-viewer-stage").scrollIntoViewIfNeeded();
+  const capacitor = await at();
+  if (capacitor === null) throw new Error("the viewer places no capacitor");
+  await page.mouse.click(capacitor.x, capacitor.y);
+  await expect(part).toHaveAttribute("data-chosen", "part");
+  await expect(part).toContainText("C1");
+  await expect(part).toContainText("10u");
+  await expect(part).toContainText("Device:C");
+
+  // Scrolled, it zooms; dragged, it moves; neither is a click that chooses another part.
+  const before = await at();
+  await page.mouse.move(capacitor.x, capacitor.y);
+  await page.mouse.wheel(0, -400);
+  await page.mouse.down();
+  await page.mouse.move(capacitor.x - 120, capacitor.y - 60, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => JSON.stringify(await at())).not.toBe(JSON.stringify(before));
+  await expect(part).toContainText("C1");
+
+  await rulesHold(page, seen, "design-files-wiring-drawn");
+  expect([...seen.api]).toContain(route);
+});
+
+/** What the drawn viewer carries, read only to find where it places a part. */
+interface ViewerInside {
+  readonly schematic: {
+    readonly symbols: Map<string, { lib_id: string; at: { position: unknown } }>;
+  };
+  readonly viewport: {
+    readonly camera: { world_to_screen(at: unknown): { x: number; y: number } };
+  };
 }
 
 test("a STEP whose bytes changed after its record was written is marked as changed, never as recorded", async ({

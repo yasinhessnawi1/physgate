@@ -1,6 +1,7 @@
 /**
- * What the Simulation screen shows, worked out from the server's answers and nothing else: which
- * attempt and record it opens on, each attempt's tag, the rail's groups, and each record's plots.
+ * What the Simulation screen shows, worked out from the server's answers and nothing else: its
+ * design areas, which attempt and record it opens on, each attempt's tag, the picker's groups,
+ * and each record's plots.
  *
  * Nothing here computes over a record's samples. A plot is the sealed columns as they are, split
  * by unit and in recorded order; its summary is the server's summary of the same columns.
@@ -21,6 +22,8 @@ import type { Source } from "../../design/components/data/source";
 import {
   againstWords,
   type AttemptTag,
+  AREA_WORDS,
+  areaLabel,
   groupLabel,
   joinedLabels,
   plotSummary,
@@ -37,9 +40,7 @@ export function readAttempts(listing: SeriesListing): readonly ListedAttempt[] {
 }
 
 /** Each subtask, in the order its first attempt is listed, with its attempts in that order. */
-export function subtasksOf(
-  listing: SeriesListing,
-): readonly { readonly subtaskId: string; readonly attempts: readonly ListedAttempt[] }[] {
+export function subtasksOf(listing: SeriesListing): readonly SubtaskAttempts[] {
   const found = new Map<string, ListedAttempt[]>();
   for (const attempt of readAttempts(listing)) {
     const kept = found.get(attempt.subtaskId);
@@ -53,8 +54,63 @@ function sealedAny(attempt: ListedAttempt): boolean {
   return attempt.records.length > 0;
 }
 
+/** A subtask and its attempts, in the order the listing gives them. */
+export interface SubtaskAttempts {
+  readonly subtaskId: string;
+  readonly attempts: readonly ListedAttempt[];
+}
+
+/** A design area: the subtasks planned for one role, and the words its tab is named by. */
+export interface Area {
+  readonly role: string | null;
+  readonly label: string;
+  readonly subtasks: readonly SubtaskAttempts[];
+  /** Whether any attempt of any of its subtasks sealed a record. */
+  readonly recorded: boolean;
+}
+
+/** Where a role's tab stands: the named areas in their order, every other role after them. */
+function areaRank(role: string | null): number {
+  const order = Object.keys(AREA_WORDS);
+  const at = role === null ? -1 : order.indexOf(role);
+  return at === -1 ? order.length : at;
+}
+
+/**
+ * The run's design areas, one per role its subtasks were planned for: the whole robot first, then
+ * control, firmware, sizing, mechanical and electrical, then any other role in the order the
+ * listing first names it. Each holds its subtasks in listing order.
+ */
+export function areasOf(listing: SeriesListing): readonly Area[] {
+  const found = new Map<string | null, SubtaskAttempts[]>();
+  for (const subtask of subtasksOf(listing)) {
+    const role = subtask.attempts[0]?.ownerRole ?? null;
+    const kept = found.get(role);
+    if (kept === undefined) found.set(role, [subtask]);
+    else kept.push(subtask);
+  }
+  return [...found]
+    .map(([role, subtasks]) => ({
+      role,
+      label: areaLabel(role),
+      subtasks,
+      recorded: subtasks.some((s) => s.attempts.some(sealedAny)),
+    }))
+    .sort((a, b) => areaRank(a.role) - areaRank(b.role));
+}
+
+/** The area a subtask is planned for. */
+export function areaOf(areas: readonly Area[], subtaskId: string): Area | undefined {
+  return areas.find((a) => a.subtasks.some((s) => s.subtaskId === subtaskId));
+}
+
+/** The subtask an area opens on: its first that sealed a record, or else its first. */
+export function openingSubtask(area: Area): SubtaskAttempts | undefined {
+  return area.subtasks.find((s) => s.attempts.some(sealedAny)) ?? area.subtasks[0];
+}
+
 /** The merged attempt of a subtask, or else its latest. */
-function openingAttempt(attempts: readonly ListedAttempt[]): ListedAttempt | undefined {
+export function openingAttempt(attempts: readonly ListedAttempt[]): ListedAttempt | undefined {
   return (
     attempts.find((a) => a.merged) ??
     attempts.reduce<ListedAttempt | undefined>(
@@ -71,15 +127,17 @@ export interface Choice {
 }
 
 /**
- * What the screen opens on. A choice the address makes always wins; with none, the first
- * subtask in log order that sealed a record, at its merged attempt or else its latest.
+ * What the screen opens on. A choice the address makes always wins; with none, the first area in
+ * the tabs' order that sealed a record, at its first subtask that did, at its merged attempt or
+ * else its latest.
  */
 export function chooseView(listing: SeriesListing, query: URLSearchParams): Choice | null {
   const subtasks = subtasksOf(listing);
   const wanted = query.get("subtask");
+  const firstRecorded = areasOf(listing).find((a) => a.recorded);
   const subtask =
     subtasks.find((s) => s.subtaskId === wanted) ??
-    subtasks.find((s) => s.attempts.some(sealedAny)) ??
+    (firstRecorded === undefined ? undefined : openingSubtask(firstRecorded)) ??
     subtasks[0];
   if (subtask === undefined) return null;
   const n = Number(query.get("attempt"));
@@ -112,7 +170,7 @@ export function attemptTag(
   return runGoing ? "in-progress" : "not-merged";
 }
 
-/** One of the rail's groups: its label, and its records in the order the server sent them. */
+/** One of the picker's groups: its label, and its records in the order the server sent them. */
 export interface RecordGroup {
   readonly key: string;
   readonly label: string;
@@ -120,7 +178,7 @@ export interface RecordGroup {
 }
 
 /**
- * The rail's groups of an attempt's records: the role's own groups, in first-seen order, with
+ * The picker's groups of an attempt's records: the role's own groups, in first-seen order, with
  * "Not grouped" for a record the role gave none; then every record that is not shown (refused
  * on its seal, held as unreadable, or not readable here), whose group the screen cannot know.
  */
@@ -151,6 +209,8 @@ export interface PlotPlan {
   /** Each trace's label, for the frame's legend. */
   readonly legend: readonly string[];
   readonly summary: string;
+  /** The server's summary of each trace the plot draws, in its order. */
+  readonly columns: readonly ColumnSummary[];
   /** Why a scale is linear where a log scale was the rule, or ``null``. */
   readonly note: string | null;
   readonly spec: PlotSpec;
@@ -195,6 +255,7 @@ function plan(
     subtitle: againstWords(names, x.name),
     legend: names.map(traceLabel),
     summary: plotSummary(summaries, xSummary),
+    columns: summaries,
     note,
     spec: {
       title,

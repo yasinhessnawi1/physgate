@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 import physgate.ui.design_files as design_files
+import physgate.ui.schematic_source as schematic_source
 from physgate.ui import (
     actions,
     concepts,
@@ -79,6 +80,13 @@ ROUTES: tuple[Route, ...] = (
         f"{RUN}/design-files/{{subtask:subtask}}/schematic",
         "read",
         design_files.schematic_image,
+    ),
+    # The module's schematic as KiCad wrote it, for the page to draw: its one file, as text.
+    Route(
+        "GET",
+        f"{RUN}/design-files/{{subtask:subtask}}/schematic/source",
+        "read",
+        schematic_source.schematic_source,
     ),
     Route("GET", f"{RUN}/queue", "read", readers.queue),
     Route("GET", f"{RUN}/queue/items/{{position:index}}", "read", readers.queue_item),

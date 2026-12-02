@@ -98,6 +98,14 @@ export async function getJson<T>(
   return answer.ok ? guarded(answer.value, guard) : answer;
 }
 
+/**
+ * A text document as the server sent it, unparsed: for a file the page hands on as text (a
+ * schematic the viewer draws), never one it shows as a record.
+ */
+export async function getText(path: string, options: ReadOptions = {}): Promise<Result<string>> {
+  return request(path, options);
+}
+
 /** A JSON-lines document: every line held to ``guard``; one bad line refuses the whole. */
 export async function getLines<T>(
   path: string,
