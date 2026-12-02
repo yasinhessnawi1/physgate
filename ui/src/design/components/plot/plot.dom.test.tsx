@@ -209,7 +209,11 @@ describe("one chart at a time", () => {
       </ChartStrip>,
     );
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    expect(tabs.map((t) => t.textContent)).toEqual(["aFirst chart", "bSecond chart", "cThird chart"]);
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      "aFirst chart",
+      "bSecond chart",
+      "cThird chart",
+    ]);
     expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
     expect([...host.querySelectorAll(".shown")].map((p) => p.textContent)).toEqual(["a"]);
     act(() => {

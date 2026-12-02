@@ -518,9 +518,7 @@ describe("reading the run's records", () => {
     );
     expect(picker(host)).toBeNull();
     expect(host.querySelector("table")).toBeNull();
-    expect(host.textContent).toContain(
-      "Each simulation the run recorded, one chart at a time.",
-    );
+    expect(host.textContent).toContain("Each simulation the run recorded, one chart at a time.");
   });
 
   it("names what was refused in a sentence, with Details and Read again, and nothing partial", async () => {
@@ -740,6 +738,8 @@ describe("the picker", () => {
     expect(find).not.toBeNull();
     act(() => {
       if (find === null) return;
+      // The native setter, so React sees a typed value rather than one it set itself.
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- called on the input below
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       set?.call(find, "push");
       find.dispatchEvent(new Event("input", { bubbles: true }));

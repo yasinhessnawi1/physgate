@@ -29,14 +29,7 @@ import {
   unreadWords,
 } from "../../words/series";
 import { recordAddress } from "../common/addresses";
-import {
-  type Area,
-  areaOf,
-  attemptTag,
-  groupsOf,
-  openingAttempt,
-  openingSubtask,
-} from "./model";
+import { type Area, areaOf, attemptTag, groupsOf, openingAttempt, openingSubtask } from "./model";
 import { withoutAbsolutePaths } from "./paths";
 import { Tag } from "./Tag";
 
@@ -358,8 +351,9 @@ export function ScenarioPicker({
   readonly going: boolean;
 }) {
   const area = areaOf(areas, chosen.subtaskId);
-  const attempts =
-    area?.subtasks.find((s) => s.subtaskId === chosen.subtaskId)?.attempts ?? [chosen];
+  const attempts = area?.subtasks.find((s) => s.subtaskId === chosen.subtaskId)?.attempts ?? [
+    chosen,
+  ];
   const earlier = openingAttempt(attempts)?.attempt !== chosen.attempt;
   const [tries, setTries] = useState(earlier);
   const unread = listing.attempts.filter((a): a is Unread => a.kind === "unread");

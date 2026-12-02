@@ -520,20 +520,31 @@ describe("one what-if, asked for and drawn", () => {
     expect(text(result)).toContain("It is not a recording of the run.");
   });
 
-  it("draws one dashed plot per trace, each with its source, and the numbers of both side by side", async () => {
+  it("draws one dashed plot per trace, one at a time, each with its source, and the numbers of both side by side", async () => {
     const host = await computed();
-    const plots = [...host.querySelectorAll("figure.pg-plot")];
-    expect(plots.map((p) => text(p.querySelector(".pg-plot-title")))).toEqual([
-      "Tilt",
-      "Ground speed",
-      "Command",
-    ]);
-    expect(plots.every((p) => p.classList.contains("pg-plot-whatif"))).toBe(true);
-    expect(plots.every((p) => p.querySelector(".pg-plot-canvas") !== null)).toBe(true);
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('.pg-wi-result [role="tab"]')];
+    expect(tabs.map((t) => text(t))).toEqual(["Tilt", "Ground speed", "Command"]);
     const commit = servedRun.source.export_record.law_commit;
-    expect(plots[0]?.getAttribute("data-source")).toBe(
-      `whole-design export of run r-observe@${commit}`,
-    );
+    for (const [i, tab] of tabs.entries()) {
+      act(() => {
+        tab.click();
+      });
+      const plots = [...host.querySelectorAll("figure.pg-plot")];
+      expect(plots.map((p) => text(p.querySelector(".pg-plot-title")))).toEqual([
+        ["Tilt", "Ground speed", "Command"][i],
+      ]);
+      expect(plots[0]?.classList.contains("pg-plot-whatif")).toBe(true);
+      expect(plots[0]?.querySelector(".pg-plot-canvas")).not.toBeNull();
+      expect(plots[0]?.getAttribute("data-source")).toBe(
+        `whole-design export of run r-observe@${commit}`,
+      );
+    }
+    // Each thumbnail draws the base solid and the what-if dashed.
+    expect(
+      [...(tabs[0]?.querySelectorAll("polyline") ?? [])].map(
+        (l) => (l as unknown as HTMLElement).style.strokeDasharray,
+      ),
+    ).toEqual(["", "4 3"]);
     const rows = [...host.querySelectorAll("table.pg-wi-numbers tbody tr")];
     expect(rows.length).toBe(4);
     const cells = (row: Element | undefined) => [...(row?.querySelectorAll("td") ?? [])].map(text);

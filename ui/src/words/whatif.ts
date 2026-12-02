@@ -46,6 +46,8 @@ export const WHATIF_COPY = {
   baseColumn: "Base (computed)",
   changedColumn: "What-if",
   baseKey: "Base, as exported: computed, not recorded",
+  chartsLabel: "Charts of this what-if",
+  numbersFold: "Numbers and every sample",
   changedKey: "What-if",
   steadySpeed: "Steady ground speed: the lowest sliding mean in the hold window",
   peakTilt: "Largest tilt from the push on",
