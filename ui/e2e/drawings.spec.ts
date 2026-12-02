@@ -37,6 +37,8 @@ const ROUTES: readonly RegExp[] = [
   /^\/api\/runs\/0\/[^/]+\/drawings$/,
   /^\/api\/runs\/0\/[^/]+\/drawings\/[a-z0-9][a-z0-9_-]*$/,
   /^\/api\/runs\/0\/[^/]+\/drawings\/[a-z0-9][a-z0-9_-]*\/svg$/,
+  // The run's list of build files, where the assembly manual is found.
+  /^\/api\/runs\/0\/[^/]+\/build-files$/,
 ];
 
 function unlisted(paths: Iterable<string>): string[] {

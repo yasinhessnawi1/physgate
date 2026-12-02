@@ -329,6 +329,9 @@ class Handler(BaseHTTPRequestHandler):
         if allow is not None:
             self.send_header("Allow", ", ".join(sorted(allow)))
         self.send_header("Content-Type", response.content_type)
+        if response.download is not None:
+            # A file to save, never a page to show: the name is a plain one, checked when made.
+            self.send_header("Content-Disposition", f'attachment; filename="{response.download}"')
         self.send_header("Content-Length", str(len(response.body)))
         self.end_headers()
         if self.command != "HEAD":

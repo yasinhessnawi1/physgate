@@ -13,6 +13,7 @@ mod channel;
 mod checkout;
 mod commands;
 mod config;
+mod download;
 mod engine;
 mod instance;
 mod keychain;
@@ -37,7 +38,7 @@ mod walkthrough;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 use crate::config::Paths;
@@ -115,11 +116,14 @@ fn claim_or_exit(paths: &Paths) -> (Option<std::os::unix::net::UnixListener>, Op
 }
 
 /// The one window, with its navigation gate: it goes only where the gate allows, opens no
-/// other window, and logs every refusal with any action token withheld.
+/// other window, saves only a build file of the running server to the place the person chose,
+/// and logs every refusal with any action token withheld.
 fn build_window(app: &tauri::App, shell: &Shell) -> tauri::Result<()> {
     let gate = shell.gate();
+    let download_gate = shell.gate();
     let refusals = shell.paths.clone();
     let new_windows = shell.paths.clone();
+    let downloads = shell.paths.clone();
     // The window's first load: the app's own page with no state in its address, which shows
     // only "Starting". One ticket, for exactly the address the webview reports.
     gate.first_load();
@@ -147,6 +151,32 @@ fn build_window(app: &tauri::App, shell: &Shell) -> tauri::Result<()> {
                 &format!("new window refused: {}", navigation::loggable(&url)),
             );
             NewWindowResponse::Deny
+        })
+        // A build file the served page saves: WebKit asks where, on the main thread, and the
+        // person chooses in the save dialog; anything else is refused and nothing is written.
+        .on_download(move |_, event| match event {
+            DownloadEvent::Requested { url, destination } => {
+                match download::requested(&download_gate, &url, destination, download::save_dialog)
+                {
+                    Ok(()) => true,
+                    Err(why) => {
+                        config::note(
+                            &downloads,
+                            &format!("download refused: {}: {why}", navigation::loggable(&url)),
+                        );
+                        false
+                    }
+                }
+            }
+            DownloadEvent::Finished { url, success, .. } => {
+                let said = if success { "saved" } else { "failed" };
+                config::note(
+                    &downloads,
+                    &format!("download {said}: {}", navigation::loggable(&url)),
+                );
+                true
+            }
+            _ => false,
         });
     if shell.tour().is_some() {
         window = window.initialization_script(tour::WATCH_SCRIPT);

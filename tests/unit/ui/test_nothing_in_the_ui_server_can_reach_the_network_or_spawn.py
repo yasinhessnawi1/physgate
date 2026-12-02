@@ -34,6 +34,9 @@ ALLOWED_MODULES = {
     # A stream the allowlist refuses is reported as an error the trajectory check reads.
     "errno",
     "hashlib",
+    # The zip of a run's build files is made in a buffer in memory, never in a file.
+    "io",
+    "zipfile",
     # The action token is compared in constant time.
     "hmac",
     # The action token is escaped into the page's head.
@@ -283,6 +286,8 @@ def test_the_design_files_routes_read_a_module_s_files_and_import_no_tool_that_m
         "physgate.orchestrator.events",
         "physgate.orchestrator.exceptions",
         "physgate.ui.exceptions",
+        # The names no screen lists, shared with the downloads.
+        "physgate.ui.names",
         "physgate.ui.readers",
         "physgate.ui.routes",
     }

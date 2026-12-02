@@ -23,6 +23,7 @@ import {
   drawingsRoute,
   sheetRoute,
 } from "../../api/drawings";
+import { stepFileOf } from "../../api/buildFiles";
 import type { RunConfig } from "../../api/records";
 import { Id } from "../../design/components/data/Id";
 import { Quantity } from "../../design/components/data/Quantity";
@@ -34,10 +35,12 @@ import { EmptyState, ErrorState, LoadingState } from "../../design/components/st
 import { VerdictBadge } from "../../design/components/verdict/VerdictBadge";
 import type { ViewProps } from "../../shell/header";
 import { hrefFor } from "../../shell/route";
+import { Download, DOWNLOAD_COPY, DownloadAll, DownloadsFrom } from "../common/Download";
 import { useJson } from "../common/read";
 import { RunSwitcher } from "../common/RunSwitcher";
 import { phaseOfResult, runKey, runSource, useChosenRun } from "../common/runs";
 import { Later } from "./Later";
+import { Manual } from "../common/Manual";
 import {
   CHECK_NAMES,
   DIMENSION_NAMES,
@@ -191,7 +194,8 @@ function Sheet({ drawing, base }: { readonly drawing: DrawingDetail; readonly ba
       <p className="pg-panel-note pg-figure-line">
         {DRAWINGS_COPY.sheetFile} <Id value={sheet.file} copy={false} />{" "}
         <Quantity value={sheet.size.value} unit={sheet.size.unit} />{" "}
-        <Id value={sheet.sha256} short={12} name="drawing file's sha256" />
+        <Id value={sheet.sha256} short={12} name="drawing file's sha256" />{" "}
+        {sheet.state === "served" && <Download sha256={sheet.sha256} file={sheet.file} />}
       </p>
     </section>
   );
@@ -309,6 +313,7 @@ function Detail({
 }) {
   const { record, stale } = drawing;
   const source = runSource(config);
+  const step = stepFileOf(drawing.later);
   return (
     <article
       className="pg-drawing"
@@ -415,11 +420,18 @@ function Detail({
                 DRAWINGS_COPY.recordFile,
                 <span key="record" className="pg-figure-line">
                   <Id value={drawing.recordFile} copy={false} />{" "}
-                  <Id value={drawing.recordSha256} short={12} name="record's sha256" />
+                  <Id value={drawing.recordSha256} short={12} name="record's sha256" />{" "}
+                  <Download sha256={drawing.recordSha256} file={drawing.recordFile} />
                 </span>,
               ],
             ]}
           />
+          {step !== null && (
+            <p className="pg-panel-note pg-figure-line" data-step-file={step.file}>
+              {DOWNLOAD_COPY.stepFile} <Id value={step.file} copy={false} />{" "}
+              <Download sha256={step.sha256} file={step.file} />
+            </p>
+          )}
           {record.shown !== null && (
             <p className="pg-panel-note">
               <span className="pg-label">{DRAWINGS_COPY.whatIsShown}</span> {record.shown}.
@@ -492,7 +504,9 @@ function Body({
           onRetry={detail.again}
         />
       ) : (
-        <Detail drawing={detail.result.value} base={base} run={run} config={config} />
+        <DownloadsFrom base={base}>
+          <Detail drawing={detail.result.value} base={base} run={run} config={config} />
+        </DownloadsFrom>
       )}
     </div>
   );
@@ -593,7 +607,13 @@ export default function Drawings({ setHeader, query }: ViewProps) {
         showAll={chosen.showAll}
       />
       {lede}
+      {listing.result?.ok === true && listing.result.value.length > 0 && (
+        <div>
+          <DownloadAll base={base} />
+        </div>
+      )}
       {body}
+      {config?.ok === true && <Manual base={base} />}
     </div>
   );
 }
