@@ -212,7 +212,9 @@ for (const theme of THEMES) {
       const rows = page.locator('section[aria-label="Recent activity"] .pg-trow');
       await expect(rows).toHaveCount(8);
       for (const row of await rows.all()) await expect(row.locator(".pg-actor")).toHaveCount(1);
-      await expect(page.locator('section[aria-label="System"]')).toBeVisible();
+      // The run overview leads; the per-run system table is gone from Home (Run records holds it).
+      await expect(page.locator('section[aria-label="Run overview"]')).toBeVisible();
+      await expect(page.locator('section[aria-label="System"]')).toHaveCount(0);
       await bindingStylesHold(page);
       await nothingCut(page);
       await common(page, seen, `home-${theme}-${String(width)}`);
@@ -418,7 +420,7 @@ for (const theme of THEMES) {
     await open(page, theme, "/orchestration/design-graph?run=0/drive-observe&view=table", 1280);
     await expect(page.locator('section[aria-label="Nodes"] tbody tr')).toHaveCount(6);
     await nothingCut(page);
-    await page.getByRole("button", { name: "Changes" }).click();
+    await page.getByRole("tab", { name: "What changed" }).click();
     await page.getByRole("button", { name: "Show the changes" }).click();
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
     await page.goto(
@@ -529,7 +531,7 @@ test("under a domain filter the nodes table resolves every edge over the whole g
   await expect(page.locator("button.pg-node")).toHaveCount(4);
   await page.locator('[aria-label="Domain filter"] button', { hasText: /^Control$/ }).click();
   await expect(page.locator("button.pg-node")).toHaveCount(1);
-  await page.getByRole("button", { name: "Table" }).click();
+  await page.getByRole("tab", { name: /^List/ }).click();
   const table = page.locator('section[aria-label="Nodes"]');
   await expect(table.locator("tbody tr")).toHaveCount(1);
   await expect(table).not.toContainText("not in the graph");

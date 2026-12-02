@@ -1,19 +1,10 @@
 // @vitest-environment happy-dom
 import { renderToStaticMarkup } from "react-dom/server";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { describe, expect, it } from "vitest";
 
 import type { RunListing } from "../../api/records";
 import type { RunRead } from "./data";
 import { Runs } from "./Home";
-
-const SCREENS_CSS = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), "..", "screens.css"),
-  "utf8",
-);
 
 const listing = (name: string, started: string): RunListing => ({
   root: 0,
@@ -46,7 +37,7 @@ const read = (run: RunListing, brief: string): RunRead =>
   }) as unknown as RunRead;
 
 describe("Home's run list reads in one order, newest first, never grouped so dates jump", () => {
-  it("lists the runs as given, one table body, the brief as a plain column", () => {
+  it("lists the runs as given, one table body, with no column of the brief's digest", () => {
     const newer = listing("bench-12", "2026-11-16T19:52:00Z");
     const older = listing("bench-4", "2026-11-03T17:17:00Z");
     const html = renderToStaticMarkup(
@@ -64,23 +55,21 @@ describe("Home's run list reads in one order, newest first, never grouped so dat
     expect(html).not.toContain("Runs of one brief");
     expect(html.match(/<tbody/g)?.length).toBe(1);
     expect(html.indexOf("bench-12")).toBeLessThan(html.indexOf("bench-4"));
-    expect(html).toContain(">Brief<");
+    expect(html).not.toContain(">Brief<");
     expect(html.match(/data-phase="halted"/g)?.length).toBe(2);
   });
 
-  it("the brief's digest stays on one line in its column", () => {
+  it("shows no fingerprint of the brief: the run records keep it", () => {
     const run = listing("bench-12", "2026-11-16T19:52:00Z");
-    const host = document.createElement("div");
-    host.innerHTML = renderToStaticMarkup(
+    const html = renderToStaticMarkup(
       <Runs
         runs={[run]}
         reads={new Map([["0/bench-12", read(run, "c".repeat(64))]])}
         labels={new Map()}
       />,
     );
-    const cell = host.querySelector("td.pg-runs-brief");
-    expect(cell?.textContent ?? "").toContain("cccccccc");
-    expect(SCREENS_CSS).toMatch(/\.pg-runs-brief\s*\{[^}]*white-space: nowrap/);
+    expect(html).not.toContain("cccccccc");
+    expect(html).not.toContain("pg-runs-brief");
   });
 
   it("names its order: going, waiting on a person, then halted or stopped, then newest first", () => {

@@ -1,8 +1,10 @@
 /**
- * Home: the runs on this machine, grouped by the brief they ran; the run still going, with its
- * subtasks, its gate tally and its cost so far; the queue items waiting for a person; the latest
- * events across the runs; and each run's system as it recorded it. Every figure is read from a
- * run's records and names its source; every count Home makes is labelled as a view.
+ * Home: first the run overview (one run, read in five seconds: how it ended, its headline
+ * figures, how its design areas connect, what it made and one key result); then the run still
+ * going, with its subtasks, its gate tally and its cost so far; the queue items waiting for a
+ * person; the latest events across the runs; and, when there is more than one run, the runs on
+ * this machine. What physgate is sits behind a fold at the top. Every figure is read from a
+ * run's records; every count Home makes is labelled as a view.
  */
 import { useEffect, useMemo, useState } from "react";
 
@@ -12,7 +14,7 @@ import { type CostRecord, costRecord, priceDates } from "../../api/records";
 import { gateCheck } from "../../api/run";
 import { Button } from "../../design/components/actions/Button";
 import { Figure } from "../../design/components/data/Figure";
-import { Id } from "../../design/components/data/Id";
+import { Icon } from "../../design/components/icons/Icon";
 import { SourceChip } from "../../design/components/data/SourceChip";
 import { type Source, sourceAttribute } from "../../design/components/data/source";
 import { Term } from "../../design/components/help/Term";
@@ -24,19 +26,19 @@ import { OsLayerBadge } from "../../design/components/system/OsLayerBadge";
 import { GateModeBadge } from "../../design/components/verdict/GateMode";
 import { Tally } from "../../design/components/verdict/Tally";
 import { tallyOfChecks } from "../../design/tally";
-import { RobotPanel } from "../../models3d/RobotPanel";
 import type { ViewProps } from "../../shell/header";
 import { hrefFor } from "../../shell/route";
 import { SOURCE_WORDS } from "../../words/queue";
 import { clockTime, type RunLabel, utc } from "../../words/runs";
 import { CostCaveat } from "../common/cost";
-import { EngineWords } from "../common/engine";
 import { useJson, useLines } from "../common/read";
 import { RowView } from "../common/RowView";
+import { OVERVIEW_COPY } from "./words";
 import { type Row, rowsOf } from "../common/rows";
 import { runBase, runKey, runSource, useLabels, useRunList } from "../common/runs";
 import { phaseOf, standingOf } from "../../words/standing";
 import { NoRunsYet } from "./NoRunsYet";
+import { Overview } from "./Overview";
 import { type RunEnd, recordedEnd, runEnd, unsignedEnd, waitingFor } from "./runEnd";
 import {
   activeRun,
@@ -229,7 +231,6 @@ export function Runs({
               <th scope="col">
                 <Term term="os-layer">OS layer</Term>
               </th>
-              <th scope="col">Brief</th>
             </tr>
           </thead>
           <tbody>
@@ -241,16 +242,11 @@ export function Runs({
                   </a>
                 </td>
                 <td>{statusWords(read, stale?.get(runKey(run)))}</td>
-                <td>{run.gateMode !== null && <GateModeBadge mode={run.gateMode} />}</td>
                 <td>
-                  <OsLayerBadge layer={run.osLayer} />
+                  {run.gateMode !== null && <GateModeBadge mode={run.gateMode} quiet={false} />}
                 </td>
-                <td className="pg-runs-brief">
-                  {read?.config.ok === true && (
-                    <span title="The digest of the brief the run read: runs of one brief share it">
-                      <Id value={read.config.value.briefSha256.slice(0, 8)} copy={false} />
-                    </span>
-                  )}
+                <td>
+                  <OsLayerBadge layer={run.osLayer} quiet={false} />
                 </td>
               </tr>
             ))}
@@ -276,7 +272,6 @@ export function Runs({
                     </span>
                   )
                 )}
-                <Id value={run.name} copy={false} />
               </li>
             );
           })}
@@ -446,14 +441,17 @@ function NeedsYou({
                   new URLSearchParams({ run: runKey(read.run), item: item.itemId }),
                 )}
               >
-                <span className="pg-need-why">{SOURCE_WORDS[item.source].why}</span>
+                <Icon name="inbox" size={18} />
+                <span className="pg-need-kind">{SOURCE_WORDS[item.source].kind}</span>
                 <span className="pg-need-meta">
                   <RunName label={labels.get(runKey(read.run))} fallback={`Run ${read.run.name}`} />
-                  {" · "}
-                  {SOURCE_WORDS[item.source].kind}
                 </span>
+                <span className="pg-need-open">Open</span>
               </a>
-              <Id value={item.itemId} copy={false} />
+              <details className="pg-details pg-need-more">
+                <summary className="pg-hit">Why?</summary>
+                <p className="pg-need-why">{SOURCE_WORDS[item.source].why}</p>
+              </details>
             </li>
           ))}
           {refused.map((read) =>
@@ -512,70 +510,6 @@ function RecentActivity({ reads }: { readonly reads: readonly RunRead[] }) {
   );
 }
 
-function SystemPanel({
-  reads,
-  labels,
-}: {
-  readonly reads: readonly RunRead[];
-  readonly labels: ReadonlyMap<string, RunLabel>;
-}) {
-  const readable = reads.filter((r) => r.config.ok);
-  return (
-    <section className="pg-card pg-panel" aria-label="System">
-      <header className="pg-panel-head">
-        <h2 className="pg-panel-title">System, as each run recorded it</h2>
-      </header>
-      <div className="pg-table-wrap" role="region" aria-label="System, per run" tabIndex={0}>
-        <table className="pg-table" aria-label="System, per run">
-          <thead>
-            <tr>
-              <th scope="col">Run</th>
-              <th scope="col">Gate mode</th>
-              <th scope="col">Engine · auth</th>
-              <th scope="col">Builder models</th>
-              <th scope="col">Reviewer models</th>
-              <th scope="col">
-                <Term term="os-layer">OS layer</Term>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {readable.map((read) =>
-              read.config.ok ? (
-                <tr key={runKey(read.run)}>
-                  <td>
-                    <RunName
-                      label={labels.get(runKey(read.run))}
-                      fallback={`Run ${read.run.name}`}
-                    />
-                  </td>
-                  <td>
-                    <GateModeBadge mode={read.config.value.gateMode} />
-                  </td>
-                  <td>
-                    <EngineWords auth={read.config.value.auth} />
-                  </td>
-                  <td className="mono">
-                    {[...new Set(Object.values(read.config.value.roleModels))].join(", ") ||
-                      "not recorded"}
-                  </td>
-                  <td className="mono">
-                    {[...new Set(Object.values(read.config.value.reviewerModels))].join(", ") ||
-                      "not recorded"}
-                  </td>
-                  <td>
-                    <OsLayerBadge layer={read.run.osLayer} />
-                  </td>
-                </tr>
-              ) : null,
-            )}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
 /**
  * What this page is, said first, for a person who has not seen it before: what a run is, what
  * stands between an agent's work and the design, and what Home lists.
@@ -597,7 +531,7 @@ export function HomeIntro() {
   );
 }
 
-export default function Home({ setHeader }: ViewProps) {
+export default function Home({ setHeader, query }: ViewProps) {
   const runs = useRunList();
   const [all, setAll] = useState(false);
   const listed = useMemo(() => (runs?.ok === true ? runs.value : []), [runs]);
@@ -611,7 +545,11 @@ export default function Home({ setHeader }: ViewProps) {
   // The order is settled once and moved only when a minute's re-read ends, so a row does not
   // move under a person's pointer as the statuses answer.
   const phases = useOrderPhases(answered, settled, minutes, readable.map(runKey).join(","));
-  const targets = readTargets(listed, all, phases);
+  // The run the address names is read in full even when it is not among the first runs.
+  const wantedRun = listed.find((r) => r.error === null && runKey(r) === query.get("run"));
+  const first = readTargets(listed, all, phases);
+  const targets =
+    wantedRun === undefined || first.includes(wantedRun) ? first : [...first, wantedRun];
   const reads = useRunReads(settled ? targets : NO_TARGETS, statuses);
   const starts = useMemo(
     () => new Map([...reads].map(([k, read]) => [k, startOfRead(read)] as const)),
@@ -625,11 +563,20 @@ export default function Home({ setHeader }: ViewProps) {
   const active = activeRun(read);
   const activeLabel = active === undefined ? undefined : labels.get(runKey(active.run));
   const activeConfig = active?.config.ok === true ? active.config.value : undefined;
+  // The run the overview shows: the one the address names, else the run going, else the first
+  // in Home's order whose configuration and log were read.
+  const wanted = query.get("run");
+  const shown = [read.find((r) => runKey(r.run) === wanted), active, ...read].find(
+    (r): r is RunRead => r !== undefined && r.config.ok && r.events.ok,
+  );
+  const shownLabel = shown === undefined ? undefined : labels.get(runKey(shown.run));
   useEffect(() => {
     if (runs?.ok === true && runs.value.length === 0)
       setHeader({ title: "Home", runState: "none" });
     else if (runs?.ok === false) setHeader({ title: "Home", runState: "unread" });
     else if (activeConfig !== undefined)
+      // The top bar names a run going, as before; an ended run is named by the overview's own
+      // headline and the navigation's chooser, so the bar stays one row.
       setHeader({
         title: "Home",
         source: runSource(activeConfig),
@@ -647,21 +594,30 @@ export default function Home({ setHeader }: ViewProps) {
     );
   if (runs.value.length === 0) return <NoRunsYet />;
   const pending = targets.length - read.length;
-  // The robot in 3D, of the run going or else the first run in Home's order whose record reads.
-  const pictured = [active, ...read].find((r) => r?.config.ok === true);
   const ordered = homeOrder(listed, phases);
   return (
     <div className="pg-screen pg-home">
-      <HomeIntro />
-      <header className="pg-screen-head">
-        <p className="pg-screen-lead">
-          {readable.length === 0
-            ? "No run here can be read; each says why below."
-            : active === undefined
-              ? "No run is going now."
+      <details className="pg-details pg-home-about">
+        <summary className="pg-hit">{OVERVIEW_COPY.whatIsPhysgate}</summary>
+        <HomeIntro />
+      </details>
+      {(readable.length === 0 || active !== undefined) && (
+        <header className="pg-screen-head">
+          <p className="pg-screen-lead">
+            {readable.length === 0
+              ? "No run here can be read; each says why below."
               : "One run is still going; its figures are partial and read so far."}
-        </p>
-      </header>
+          </p>
+        </header>
+      )}
+      {shown !== undefined && (
+        <Overview
+          key={runKey(shown.run)}
+          read={shown}
+          label={shownLabel}
+          standing={statusWords(shown, stale.get(runKey(shown.run)))}
+        />
+      )}
       {readable.length === 0 && (
         <EmptyState title="No run here can be read">
           Each run listed below says why it could not be read.
@@ -669,19 +625,20 @@ export default function Home({ setHeader }: ViewProps) {
       )}
       {pending > 0 && <LoadingState reading="the runs' records" rows={1} />}
       {active !== undefined && <ActiveRun read={active} label={activeLabel} />}
-      {pictured !== undefined && <RobotPanel base={runBase(pictured.run)} />}
       {readable.length > 0 && (
         <div className="pg-home-grid">
           <NeedsYou reads={read} labels={labels} />
           <RecentActivity reads={read} />
         </div>
       )}
-      <Runs
-        runs={all ? ordered : ordered.filter((r) => r.error !== null || targets.includes(r))}
-        reads={reads}
-        labels={labels}
-        stale={stale}
-      />
+      {(listed.length > 1 || readable.length < listed.length) && (
+        <Runs
+          runs={all ? ordered : ordered.filter((r) => r.error !== null || targets.includes(r))}
+          reads={reads}
+          labels={labels}
+          stale={stale}
+        />
+      )}
       {readable.length > targets.length && (
         <Button
           onClick={() => {
@@ -691,7 +648,6 @@ export default function Home({ setHeader }: ViewProps) {
           Show all runs
         </Button>
       )}
-      {read.length > 0 && <SystemPanel reads={read} labels={labels} />}
     </div>
   );
 }

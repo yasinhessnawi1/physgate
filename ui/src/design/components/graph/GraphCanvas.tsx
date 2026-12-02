@@ -111,22 +111,69 @@ export function layoutGraph(
   const known = new Set(sorted.map((n) => n.id));
   const heightOf = (node: CanvasNode) =>
     Math.max(NODE_MIN_HEIGHT, heights.get(node.id) ?? guessHeight(node));
-  for (const node of sorted) graph.setNode(node.id, { width: NODE_WIDTH, height: heightOf(node) });
   const drawn = [...edges]
     .filter((e) => known.has(e.from) && known.has(e.to))
     .sort((a, b) => `${a.from}>${a.to}`.localeCompare(`${b.from}>${b.to}`));
+  // Left to right, cards linked to no other are placed by domain after the layout (``byDomain``),
+  // so the layout is of the linked cards alone and leaves no gap where the others were.
+  const linked = new Set(drawn.flatMap((e) => [e.from, e.to]));
+  const apart = direction === "LR" && sorted.filter((n) => !linked.has(n.id)).length >= 2;
+  for (const node of sorted)
+    if (!apart || linked.has(node.id))
+      graph.setNode(node.id, { width: NODE_WIDTH, height: heightOf(node) });
   for (const edge of drawn) graph.setEdge(edge.from, edge.to);
   dagre.layout(graph);
   const label = graph.graph();
-  return {
+  const placed = sorted.map((node) => {
+    const at = graph.hasNode(node.id) ? graph.node(node.id) : { x: 0, y: 0 };
+    return { node, x: at.x ?? 0, y: at.y ?? 0, height: heightOf(node) };
+  });
+  const laid = {
     direction,
-    nodes: sorted.map((node) => {
-      const at = graph.node(node.id);
-      return { node, x: at.x ?? 0, y: at.y ?? 0, height: heightOf(node) };
-    }),
+    nodes: placed,
     edges: drawn.map((edge) => ({ edge, points: graph.edge(edge.from, edge.to).points ?? [] })),
-    width: label.width ?? 0,
-    height: label.height ?? 0,
+    width: linked.size === 0 && apart ? 0 : (label.width ?? 0),
+    height: linked.size === 0 && apart ? 0 : (label.height ?? 0),
+  };
+  return direction === "LR" ? byDomain(laid, drawn) : laid;
+}
+
+/** The space between two columns of cards, and between two cards of one column. */
+const COLUMN_GAP = 56;
+const CARD_GAP = 24;
+const MARGIN = 16;
+
+/**
+ * Cards linked to no other are not left in one tall column: each domain's are stacked in a column
+ * of their own, the domains side by side to the right of the linked cards, in the order of their
+ * names. Linked cards keep the layout dagre gave them.
+ */
+function byDomain(layout: Layout, edges: readonly CanvasEdge[]): Layout {
+  const linked = new Set(edges.flatMap((e) => [e.from, e.to]));
+  const alone = layout.nodes.filter((p) => !linked.has(p.node.id));
+  if (alone.length < 2) return layout;
+  const kept = layout.nodes.filter((p) => linked.has(p.node.id));
+  let left =
+    kept.length === 0 ? MARGIN : Math.max(...kept.map((p) => p.x + NODE_WIDTH / 2)) + COLUMN_GAP;
+  const domains = [...new Set(alone.map((p) => p.node.domain))].sort();
+  const moved: Placed[] = [];
+  let bottom = layout.height;
+  for (const domain of domains) {
+    let top = MARGIN;
+    for (const p of alone.filter((q) => q.node.domain === domain)) {
+      moved.push({ ...p, x: left + NODE_WIDTH / 2, y: top + p.height / 2 });
+      top += p.height + CARD_GAP;
+    }
+    bottom = Math.max(bottom, top - CARD_GAP + MARGIN);
+    left += NODE_WIDTH + COLUMN_GAP;
+  }
+  // Cards first in the order the layout listed them, so the reading order holds its ties.
+  const at = new Map(moved.map((p) => [p.node.id, p] as const));
+  return {
+    ...layout,
+    nodes: layout.nodes.map((p) => at.get(p.node.id) ?? p),
+    width: Math.max(layout.width, left - COLUMN_GAP + MARGIN),
+    height: bottom,
   };
 }
 

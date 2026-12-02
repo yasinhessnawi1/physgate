@@ -13,6 +13,7 @@ import type { RunConfig } from "../../api/records";
 import { type GateCheck, gateCheck } from "../../api/run";
 import { Button } from "../../design/components/actions/Button";
 import { Segmented } from "../../design/components/actions/Segmented";
+import { TabPanel, Tabs } from "../../design/components/actions/Tabs";
 import { SourceChip } from "../../design/components/data/SourceChip";
 import { type Source, sourceAttribute } from "../../design/components/data/source";
 import { GraphCanvas } from "../../design/components/graph/GraphCanvas";
@@ -212,45 +213,25 @@ function Explorer({
   usePaletteEntries(entries);
   return (
     <div className="pg-screen pg-graph-screen">
-      <div className="pg-toolbar">
-        <Segmented
-          label="Show the graph as"
-          value={mode}
-          onChange={(m) => {
-            go(withQuery(query, { view: m === "graph" ? null : m }));
-          }}
-          options={[
-            { value: "graph", label: "Graph", icon: "network" },
-            { value: "table", label: "Table", icon: "table" },
-            { value: "diff", label: "Changes", icon: "git-compare" },
-          ]}
-        />
+      <Tabs
+        label="Show the design as"
+        idBase="design-graph"
+        value={mode}
+        onChange={(m) => {
+          go(withQuery(query, { view: m === "graph" ? null : m }));
+        }}
+        tabs={[
+          { value: "graph", label: "Diagram", icon: "network" },
+          { value: "table", label: "List", icon: "table", count: graph.nodes.length },
+          { value: "diff", label: "What changed", icon: "git-compare" },
+        ]}
+      />
+      <TabPanel idBase="design-graph" value={mode}>
         {mode !== "diff" && (
-          <>
-            <label className="pg-label" htmlFor="revision">
-              Revision
-            </label>
-            <span className="pg-field">
-              <select
-                id="revision"
-                value={graph.revision}
-                onChange={(e) => {
-                  go(withQuery(query, { rev: e.target.value, node: null }));
-                }}
-              >
-                {Array.from(
-                  { length: graph.headRevision + 1 },
-                  (_, i) => graph.headRevision - i,
-                ).map((r) => (
-                  <option key={r} value={r}>
-                    r{r}
-                    {r === graph.headRevision ? " · latest" : ""}
-                  </option>
-                ))}
-              </select>
-            </span>
+          <div className="pg-toolbar">
             <Segmented
               label="Domain filter"
+              caption="Show:"
               value={domain ?? ALL}
               onChange={(d) => {
                 go(withQuery(query, { domain: d === ALL ? null : d }));
@@ -260,80 +241,91 @@ function Explorer({
                 ...domains.map((d) => ({ value: d, label: DOMAIN_WORDS[d] ?? d })),
               ]}
             />
-          </>
+            {graph.revision !== graph.headRevision && (
+              <span className="pg-panel-note">
+                Showing revision r{graph.revision}, not the latest.{" "}
+                <a className="pg-hit" href={withQuery(query, { rev: null, node: null })}>
+                  Show the latest
+                </a>
+              </span>
+            )}
+          </div>
         )}
-      </div>
-      {mode === "diff" ? (
-        <>
-          <CompareForm
-            head={graph.headRevision}
-            initial={diff ?? [Math.max(graph.headRevision - 1, 0), graph.headRevision]}
-            onShow={(from, to) => {
-              go(diffHref(from, to));
-            }}
+        {mode === "diff" ? (
+          <>
+            <CompareForm
+              head={graph.headRevision}
+              initial={diff ?? [Math.max(graph.headRevision - 1, 0), graph.headRevision]}
+              onShow={(from, to) => {
+                go(diffHref(from, to));
+              }}
+            />
+            {diff === null ? (
+              <EmptyState title="Choose two revisions to compare" icon="git-compare">
+                The store's own list of changes between them is shown, with each changed node's
+                quantities at both.
+              </EmptyState>
+            ) : diffRead.result === null ? (
+              <LoadingState reading="the change list" />
+            ) : diffRead.result.ok ? (
+              <DiffView diff={diffRead.result.value} source={source} />
+            ) : (
+              <ErrorState
+                title="The changes between these revisions could not be read"
+                {...diffRead.result.refusal}
+                route={diffRead.route}
+                onRetry={diffRead.again}
+              />
+            )}
+          </>
+        ) : mode === "table" ? (
+          <NodesTable
+            nodes={shown}
+            all={graph.nodes}
+            verdicts={verdicts}
+            gateMode={config.gateMode}
+            source={source}
+            hrefFor={(id) => withQuery(query, { node: id })}
           />
-          {diff === null ? (
-            <EmptyState title="Choose two revisions to compare" icon="git-compare">
-              The store's own list of changes between them is shown, with each changed node's
-              quantities at both.
-            </EmptyState>
-          ) : diffRead.result === null ? (
-            <LoadingState reading="the change list" />
-          ) : diffRead.result.ok ? (
-            <DiffView diff={diffRead.result.value} source={source} />
-          ) : (
-            <ErrorState
-              title="The changes between these revisions could not be read"
-              {...diffRead.result.refusal}
-              route={diffRead.route}
-              onRetry={diffRead.again}
-            />
-          )}
-        </>
-      ) : mode === "table" ? (
-        <NodesTable
-          nodes={shown}
-          all={graph.nodes}
-          verdicts={verdicts}
-          gateMode={config.gateMode}
-          source={source}
-          hrefFor={(id) => withQuery(query, { node: id })}
-        />
-      ) : (
-        <section
-          className="pg-card pg-panel"
-          aria-label="Graph"
-          data-source={sourceAttribute(source)}
-        >
-          <p className="pg-panel-note">
-            {graphViewWords(shown.length, drawn.length, graph.revision)}
-            Arrows point from the node that constrains to the one it constrains; an edge between two
-            domains is dashed.
-          </p>
-          {shown.length === 0 ? (
-            <EmptyState title="The graph holds no nodes at this revision" />
-          ) : (
-            <GraphCanvas
-              nodes={canvasNodes}
-              edges={drawn}
-              selected={selected?.id ?? null}
-              onSelect={select}
-              gateMode={config.gateMode}
-            />
-          )}
-          {missing.length > 0 && (
-            <p className="pg-panel-note">
-              Edges to nodes the graph does not hold at this revision:{" "}
-              {missing.map(([from, to]) => (
-                <span key={`${from}>${to}`} className="mono">
-                  {from} → {to}{" "}
-                </span>
-              ))}
-            </p>
-          )}
-          <SourceChip {...source} />
-        </section>
-      )}
+        ) : (
+          <section
+            className="pg-card pg-panel"
+            aria-label="Graph"
+            data-source={sourceAttribute(source)}
+          >
+            <details className="pg-details">
+              <summary className="pg-hit">How to read this</summary>
+              <p className="pg-panel-note">
+                {graphViewWords(shown.length, drawn.length, graph.revision)}
+                Arrows point from the node that constrains to the one it constrains; an edge between
+                two domains is dashed.
+              </p>
+            </details>
+            {shown.length === 0 ? (
+              <EmptyState title="The graph holds no nodes at this revision" />
+            ) : (
+              <GraphCanvas
+                nodes={canvasNodes}
+                edges={drawn}
+                selected={selected?.id ?? null}
+                onSelect={select}
+                gateMode={config.gateMode}
+              />
+            )}
+            {missing.length > 0 && (
+              <p className="pg-panel-note">
+                Edges to nodes the graph does not hold at this revision:{" "}
+                {missing.map(([from, to]) => (
+                  <span key={`${from}>${to}`} className="mono">
+                    {from} → {to}{" "}
+                  </span>
+                ))}
+              </p>
+            )}
+            <SourceChip {...source} />
+          </section>
+        )}
+      </TabPanel>
       {selected !== null && (
         <InspectorPortal>
           <NodeInspector

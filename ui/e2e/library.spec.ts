@@ -85,7 +85,7 @@ async function open(page: Page, theme: string, query = "", width = 1440) {
 }
 
 function section(page: Page, name: string) {
-  return page.locator('[aria-label="Library sections"]').getByRole("button", { name });
+  return page.locator('[aria-label="Library sections"]').getByRole("tab", { name });
 }
 
 /**
@@ -121,7 +121,7 @@ async function holds(page: Page, seen: Watch, where: string) {
   ).toEqual([]);
   await noSidewaysScroll(page);
   expect(
-    await hitAreasShort(page, ".pg-seg button, .pg-lib-open, main .pg-id-copy"),
+    await hitAreasShort(page, ".pg-tab, .pg-seg button, .pg-lib-open, main .pg-id-copy"),
     where,
   ).toEqual([]);
   // Every value is a quantity inside a record that names its source.
@@ -158,7 +158,7 @@ for (const theme of THEMES) {
         await section(page, name).click();
         await expect(page.locator(READY[name])).toBeVisible();
         await settle(page);
-        await expect(section(page, name)).toHaveAttribute("aria-pressed", "true");
+        await expect(section(page, name)).toHaveAttribute("aria-selected", "true");
         expect(await idsLead(page, "main table tbody tr td:first-child")).toEqual([]);
         await holds(page, seen, `${name}-${theme}-${String(width)}`);
       }
@@ -170,15 +170,12 @@ test("the sections are reached from the keyboard alone", async ({ page }) => {
   await watch(page);
   await open(page, "light");
   await section(page, "Standards").focus();
-  for (const [key, name] of [
-    ["Tab", "Skills"],
-    ["Tab", "Reviewer rubrics"],
-  ] as const) {
-    await page.keyboard.press(key);
+  // The sections are a tab list: the arrow keys move to the next tab and choose it.
+  for (const name of ["Skills", "Reviewer rubrics"] as const) {
+    await page.keyboard.press("ArrowRight");
     await expect(section(page, name)).toBeFocused();
-    await page.keyboard.press(name === "Skills" ? "Enter" : "Space");
     await settle(page);
-    await expect(section(page, name)).toHaveAttribute("aria-pressed", "true");
+    await expect(section(page, name)).toHaveAttribute("aria-selected", "true");
   }
   await expect(page.getByText("Rubric text is not shown here")).toBeVisible();
 });

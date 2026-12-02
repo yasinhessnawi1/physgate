@@ -12,6 +12,9 @@ import type { AreaId } from "../shell/areas";
 import type { GroupId } from "../shell/groups";
 import type { ViewProps } from "../shell/header";
 
+/** The run chooser the shell draws at the top of its navigation, for every screen. */
+export { RunChooser } from "./common/RunSwitcher";
+
 export interface ViewDef {
   /** The navigation group it is listed under. */
   readonly group: GroupId;
@@ -23,6 +26,11 @@ export interface ViewDef {
   readonly component: ComponentType<ViewProps>;
   /** It shows its selection in the shell's inspector region. */
   readonly inspector?: boolean;
+  /**
+   * It shows one run, the one the navigation's chooser names: the chooser reads the runs on it.
+   * On any other screen the chooser reads nothing until it is opened.
+   */
+  readonly run?: boolean;
 }
 
 export const VIEWS: readonly ViewDef[] = [
@@ -30,6 +38,7 @@ export const VIEWS: readonly ViewDef[] = [
     group: "home",
     area: "home",
     slug: "overview",
+    run: true,
     title: "Home",
     icon: "layout-dashboard",
     component: lazy(() => import("./home/Home")),
@@ -38,6 +47,7 @@ export const VIEWS: readonly ViewDef[] = [
     group: "home",
     area: "collaboration",
     slug: "approval-queue",
+    run: true,
     title: "Queue",
     icon: "inbox",
     component: lazy(() => import("./queue/Queue")),
@@ -46,6 +56,7 @@ export const VIEWS: readonly ViewDef[] = [
     group: "run",
     area: "orchestration",
     slug: "run-timeline",
+    run: true,
     title: "Run timeline",
     icon: "activity",
     component: lazy(() => import("./run-timeline/RunTimeline")),
@@ -55,6 +66,7 @@ export const VIEWS: readonly ViewDef[] = [
     group: "run",
     area: "orchestration",
     slug: "design-graph",
+    run: true,
     title: "Design graph",
     icon: "network",
     component: lazy(() => import("./design-graph/DesignGraph")),
@@ -64,6 +76,7 @@ export const VIEWS: readonly ViewDef[] = [
     group: "run",
     area: "orchestration",
     slug: "gate-checks",
+    run: true,
     title: "Gate checks",
     icon: "shield-check",
     component: lazy(() => import("./gate-checks/GateChecks")),
@@ -72,6 +85,7 @@ export const VIEWS: readonly ViewDef[] = [
     group: "run",
     area: "orchestration",
     slug: "design-files",
+    run: true,
     title: "Design files",
     icon: "package",
     component: lazy(() => import("./design-files/DesignFiles")),
@@ -80,6 +94,7 @@ export const VIEWS: readonly ViewDef[] = [
     group: "run",
     area: "home",
     slug: "run-records",
+    run: true,
     title: "Run records",
     icon: "file-text",
     component: lazy(() => import("./run-records/RunRecords")),
@@ -88,6 +103,7 @@ export const VIEWS: readonly ViewDef[] = [
     group: "run",
     area: "orchestration",
     slug: "drawings",
+    run: true,
     title: "Drawings",
     icon: "pencil",
     component: lazy(() => import("./drawings/Drawings")),
@@ -113,6 +129,7 @@ export const VIEWS: readonly ViewDef[] = [
     group: "analyse",
     area: "simulation",
     slug: "series",
+    run: true,
     title: "Simulation",
     icon: "chart-line",
     component: lazy(() => import("./simulation/Simulation")),
@@ -135,6 +152,7 @@ export const VIEWS: readonly ViewDef[] = [
     group: "settings",
     area: "home",
     slug: "settings",
+    run: true,
     title: "Settings",
     icon: "settings",
     component: lazy(() => import("./settings/Settings")),

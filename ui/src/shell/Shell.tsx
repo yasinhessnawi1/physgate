@@ -24,7 +24,7 @@ import { EmptyState, LoadingState } from "../design/components/status/States";
 import { OsLayerBadge } from "../design/components/system/OsLayerBadge";
 import { GateModeBadge } from "../design/components/verdict/GateMode";
 import markUrl from "../design/brand/mark.svg?url";
-import type { ViewDef } from "../screens/registry";
+import { RunChooser, type ViewDef } from "../screens/registry";
 import { DisplayContext, useDisplayState } from "./display";
 import { type Group, GROUPS, groupById } from "./groups";
 import type { Header } from "./header";
@@ -105,6 +105,14 @@ export function Shell({
 }) {
   const route = useRoute();
   useShortcuts(route.query);
+  // The run chosen last: a screen reached by the navigation keeps showing it.
+  const named = route.query.get("run");
+  const [lastRun, setLastRun] = useState<string | null>(named);
+  if (named !== null && named !== lastRun) setLastRun(named);
+  const runQuery = (): URLSearchParams | undefined => {
+    const run = named ?? lastRun;
+    return run === null ? undefined : new URLSearchParams({ run });
+  };
   const display = useDisplayState();
   /** The content region, which the skip link focuses. */
   const contentRef = useRef<HTMLElement>(null);
@@ -179,7 +187,7 @@ export function Shell({
     (a, b) => GROUPS.findIndex((g) => g.id === a.group) - GROUPS.findIndex((g) => g.id === b.group),
   );
   const goTo: PaletteEntry[] = byGroup.map((v) => {
-    const run = route.query.get("run");
+    const run = named ?? lastRun;
     return {
       id: `go-${v.area}-${v.slug}`,
       section: "Go to",
@@ -246,7 +254,7 @@ export function Shell({
               <a
                 className={v === view ? "pg-nav-link pg-nav-link-on" : "pg-nav-link"}
                 aria-current={v === view ? "page" : undefined}
-                href={hrefFor(v.area, v.slug)}
+                href={hrefFor(v.area, v.slug, runQuery())}
                 title={v.title}
               >
                 <Icon name={v.icon} size={16} />
@@ -304,6 +312,7 @@ export function Shell({
                 }}
               />
             </div>
+            <RunChooser route={route} active={view?.run === true} remembered={lastRun} />
             {GROUPS.filter((g) => g.foot !== true).map(navGroup)}
             <div className="pg-nav-foot">
               {GROUPS.filter((g) => g.foot === true).map(navGroup)}

@@ -320,18 +320,56 @@
 }
 
 .pg-need-link {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0);
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  grid-template-areas:
+    "icon kind open"
+    "icon meta open";
+  align-items: center;
+  gap: 0 var(--space-3);
   flex: 1 1 20rem;
-  min-height: var(--size-touch-min);
-  justify-content: center;
+  min-height: calc(var(--size-touch-min) + var(--space-3));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-warn-border);
+  border-radius: var(--radius-card);
+  background: var(--color-warn-bg);
   color: var(--color-text);
   text-decoration: none;
 }
 
-.pg-need-why {
+.pg-need-link > .pg-icon {
+  grid-area: icon;
+  color: var(--color-warn);
+}
+
+.pg-need-kind {
+  grid-area: kind;
   font-weight: 600;
+}
+
+.pg-need-link .pg-need-meta {
+  grid-area: meta;
+}
+
+/* What the whole card's link leads to, drawn as a small solid label: the card is the target. */
+.pg-need-open {
+  grid-area: open;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-action);
+  color: var(--color-action-text);
+  font-size: var(--type-label-size);
+  font-weight: 600;
+}
+
+.pg-need-more {
+  flex-basis: 100%;
+  margin-top: var(--space-1);
+}
+
+.pg-need-why {
+  margin: 0;
+  color: var(--color-text-2);
 }
 
 .pg-need-meta {
@@ -1077,9 +1115,414 @@
   margin: 0 0 var(--space-2);
 }
 
-/* The brief's short digest on Home's run list stays on one line. */
-.pg-runs-brief {
+/* What physgate is: one line, opened on demand. */
+.pg-home-about > summary {
+  font-size: var(--type-body-size);
+}
+
+/* -- the run overview -------------------------------------------------------------------------- */
+.pg-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.pg-overview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.pg-overview-title {
+  margin: 0;
+  font-size: var(--type-page-title-size);
+  line-height: var(--type-page-title-line);
+  font-weight: 600;
+}
+
+.pg-overview-standing {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* With the robot in 3D: the picture leads at about three fifths of the width, the figures beside
+   it. Without it, the figures take the whole row. */
+.pg-overview-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.pg-overview-top-hero {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.pg-overview-top-hero .pg-stats {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+/* -- the whole robot's check: the run's central result, said first ------------------------------ */
+.pg-robot-check {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  grid-template-areas:
+    "icon head open"
+    "icon sub open";
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid;
+  border-left-width: 6px;
+  border-radius: var(--radius-card);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.pg-robot-check-fail {
+  border-color: var(--color-fail-border);
+  border-left-color: var(--color-fail);
+  background: var(--color-fail-bg);
+}
+
+.pg-robot-check-fail > .pg-icon {
+  color: var(--color-fail);
+}
+
+.pg-robot-check-pass {
+  border-color: var(--color-pass-border);
+  border-left-color: var(--color-pass);
+  background: var(--color-pass-bg);
+}
+
+.pg-robot-check-pass > .pg-icon {
+  color: var(--color-pass);
+}
+
+.pg-robot-check > .pg-icon {
+  grid-area: icon;
+}
+
+.pg-robot-check:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.pg-robot-check-head {
+  grid-area: head;
+  font-size: var(--type-section-title-size);
+  line-height: var(--type-section-title-line);
+  font-weight: 600;
+}
+
+.pg-robot-check-sub {
+  grid-area: sub;
+  color: var(--color-text-2);
+}
+
+.pg-robot-check-open {
+  grid-area: open;
+  font-weight: 600;
   white-space: nowrap;
+}
+
+/* -- the design areas' block diagram ----------------------------------------------------------- */
+.pg-areamap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-x: auto;
+}
+
+.pg-areamap-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  font-family: var(--font-sans);
+}
+
+.pg-areamap-link path {
+  fill: none;
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5;
+}
+
+.pg-areamap-head {
+  fill: var(--color-border-strong);
+}
+
+.pg-areamap-link text {
+  fill: var(--color-text-2);
+  font-size: 11px;
+  paint-order: stroke;
+  stroke: var(--color-surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.pg-areamap-box rect {
+  fill: var(--color-surface);
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5;
+}
+
+.pg-areamap-box .pg-areamap-bar {
+  stroke: none;
+  fill: var(--color-unchecked-border);
+}
+
+.pg-areamap-box:hover rect:first-of-type,
+.pg-areamap-box:focus-visible rect:first-of-type {
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+
+.pg-areamap-box:focus-visible {
+  outline: none;
+}
+
+.pg-tone-pass rect:first-of-type {
+  fill: var(--color-pass-bg);
+  stroke: var(--color-pass-border);
+}
+
+.pg-tone-pass .pg-areamap-bar {
+  fill: var(--color-pass);
+}
+
+.pg-tone-warn rect:first-of-type {
+  fill: var(--color-warn-bg);
+  stroke: var(--color-warn-border);
+}
+
+.pg-tone-warn .pg-areamap-bar {
+  fill: var(--color-warn);
+}
+
+.pg-tone-fail rect:first-of-type {
+  fill: var(--color-fail-bg);
+  stroke: var(--color-fail-border);
+}
+
+.pg-tone-fail .pg-areamap-bar {
+  fill: var(--color-fail);
+}
+
+.pg-tone-live rect:first-of-type {
+  fill: var(--color-live-bg);
+  stroke: var(--color-live-border);
+}
+
+.pg-tone-live .pg-areamap-bar {
+  fill: var(--color-live);
+}
+
+.pg-areamap-name {
+  fill: var(--color-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pg-areamap-sub {
+  fill: var(--color-text-2);
+  font-size: 12px;
+}
+
+.pg-areamap-reason {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-warn-border);
+  border-radius: var(--radius-control);
+  background: var(--color-warn-bg);
+}
+
+.pg-areamap-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+}
+
+.pg-areamap-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* -- what the run made: tiles ------------------------------------------------------------------ */
+.pg-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.pg-tile-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.pg-tile-open:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+a.pg-tile-open:hover .pg-tile-face {
+  border-color: var(--color-accent-border);
+}
+
+.pg-tile-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 112px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+  color: var(--color-text-2);
+}
+
+/* A drawing or a schematic is drawn on light paper in either theme, as it is printed: the dark
+   theme's paper is its text colour, which is near white there. */
+.pg-tile-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--color-surface);
+}
+
+[data-theme="dark"] .pg-tile-face img {
+  background: var(--color-text);
+}
+
+.pg-tile-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pg-tile-detail {
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+  overflow-wrap: anywhere;
+}
+
+.pg-tile-download {
+  font-size: var(--type-label-size);
+}
+
+.pg-tile-off {
+  border-style: dashed;
+  background: transparent;
+}
+
+.pg-tile-off .pg-tile-face {
+  background: transparent;
+  color: var(--color-text-3);
+}
+
+/* -- one key result ---------------------------------------------------------------------------- */
+.pg-keyresult {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.pg-keyresult:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.pg-keyresult-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+}
+
+.pg-keyresult-name {
+  font-weight: 600;
+}
+
+.pg-keyresult-figures {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+}
+
+.pg-keyresult-figures strong {
+  color: var(--color-text);
+}
+
+.pg-keyresult-chart {
+  width: 100%;
+  height: 180px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+}
+
+.pg-keyresult:hover .pg-keyresult-chart {
+  border-color: var(--color-accent-border);
+}
+
+.pg-keyresult-line {
+  fill: none;
+  stroke: var(--color-series-1);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.pg-keyresult-limit {
+  stroke: var(--color-fail);
+  stroke-dasharray: 6 4;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.pg-keyresult-stop strong {
+  color: var(--color-fail);
+}
+
+.pg-keyresult-zero {
+  stroke: var(--color-border-strong);
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+@media (max-width: 1100px) {
+  .pg-overview-top-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* -- below 760 px: a row's value wraps rather than pushing the page sideways ----------------- */

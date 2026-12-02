@@ -63,3 +63,52 @@ describe("the graph layout", () => {
     expect(Math.abs(a.y - b.y)).toBeGreaterThanOrEqual(200);
   });
 });
+
+describe("cards linked to no other", () => {
+  const node = (id: string, domain: "electrical" | "mechanical" | "control") => ({
+    id,
+    label: id,
+    kind: "component",
+    domain,
+  });
+  const nodes = [
+    node("control.a", "control"),
+    node("control.b", "control"),
+    node("electrical.cap", "electrical"),
+    node("electrical.cable", "electrical"),
+    node("mechanical.bracket", "mechanical"),
+  ];
+  const layout = layoutGraph(nodes, [{ from: "control.a", to: "control.b" }]);
+  const at = (id: string) => layout.nodes.find((p) => p.node.id === id);
+
+  it("stand in one column per domain, to the right of the linked cards, domains by name", () => {
+    const linkedRight = Math.max(at("control.a")?.x ?? 0, at("control.b")?.x ?? 0);
+    const electrical = at("electrical.cap")?.x ?? 0;
+    expect(at("electrical.cable")?.x).toBe(electrical);
+    expect(electrical).toBeGreaterThan(linkedRight);
+    expect(at("mechanical.bracket")?.x).toBe(electrical + NODE_WIDTH + 56);
+    expect(layout.width).toBeGreaterThanOrEqual(
+      (at("mechanical.bracket")?.x ?? 0) + NODE_WIDTH / 2,
+    );
+  });
+
+  it("stack within their column without overlapping", () => {
+    const [first, second] = [at("electrical.cable"), at("electrical.cap")];
+    if (first === undefined || second === undefined) throw new Error("not placed");
+    const [upper, lower] = first.y < second.y ? [first, second] : [second, first];
+    expect(lower.y - lower.height / 2).toBeGreaterThanOrEqual(upper.y + upper.height / 2);
+  });
+
+  it("leave the linked cards at the top, with no room kept where the others would have been", () => {
+    const top = Math.min(at("control.a")?.y ?? 0, at("control.b")?.y ?? 0);
+    expect(top).toBeLessThan(200);
+  });
+
+  it("are left where the layout put them when stacked top down", () => {
+    const narrow = layoutGraph(nodes, [{ from: "control.a", to: "control.b" }], new Map(), "TB");
+    const xs = new Set(
+      narrow.nodes.filter((p) => p.node.domain === "electrical").map((p) => Math.round(p.x)),
+    );
+    expect(xs.size).toBe(2);
+  });
+});

@@ -25,6 +25,7 @@
 .pg-nav {
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
   overflow-y: auto;
   gap: var(--space-5);
   padding: var(--space-4) var(--space-3);
@@ -574,4 +575,192 @@
   min-height: 44px;
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-border);
+}
+
+/* -- the run chooser, at the top of the navigation --------------------------------------------- */
+.pg-chooser-box {
+  position: relative;
+}
+
+.pg-chooser-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-areas:
+    "over chev"
+    "current chev";
+  align-items: center;
+  gap: 0 var(--space-2);
+  width: 100%;
+  min-height: var(--size-touch-min);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pg-chooser-button:hover,
+.pg-chooser-button[aria-expanded="true"] {
+  background: var(--color-surface-2);
+}
+
+.pg-chooser-button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.pg-chooser-button > .pg-icon {
+  grid-area: chev;
+  color: var(--color-text-2);
+}
+
+.pg-chooser-over {
+  grid-area: over;
+  color: var(--color-text-2);
+  font-size: var(--type-badge-size);
+  font-weight: 600;
+  letter-spacing: var(--type-badge-tracking);
+  text-transform: uppercase;
+}
+
+.pg-chooser-current {
+  grid-area: current;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-weight: 600;
+}
+
+.pg-chooser-current .pg-chooser-status-word,
+.pg-chooser-current .pg-chooser-status .pg-icon {
+  display: none;
+}
+
+.pg-chooser-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pg-chooser-pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  width: 100%;
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  box-shadow: var(--elevation-popover);
+}
+
+.pg-chooser-pop[hidden] {
+  display: none;
+}
+
+.pg-chooser-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  color: var(--color-text-2);
+}
+
+.pg-chooser-search:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.pg-chooser-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--size-touch-min);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  outline: none;
+}
+
+.pg-chooser-list {
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.pg-chooser-option {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--size-touch-min);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.pg-chooser-option .pg-chooser-status {
+  grid-row: span 2;
+}
+
+.pg-chooser-option:hover,
+.pg-chooser-active {
+  background: var(--color-surface-2);
+}
+
+.pg-chooser-option[aria-selected="true"] {
+  background: var(--color-accent-bg);
+  font-weight: 600;
+}
+
+.pg-chooser-option[aria-disabled="true"] {
+  color: var(--color-text-3);
+  cursor: default;
+}
+
+.pg-chooser-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+}
+
+.pg-chooser-option .pg-chooser-status-word {
+  display: none;
+}
+
+.pg-chooser-why,
+.pg-chooser-none {
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+}
+
+.pg-chooser-none {
+  padding: var(--space-2) var(--space-3);
+}
+
+/* With the navigation collapsed, the chooser is its status dot alone. */
+.pg-shell[data-nav="collapsed"] .pg-chooser-over,
+.pg-shell[data-nav="collapsed"] .pg-chooser-label,
+.pg-shell[data-nav="collapsed"] .pg-chooser-button > .pg-icon {
+  display: none;
+}
+
+.pg-shell[data-nav="collapsed"] .pg-chooser-button {
+  grid-template-columns: 1fr;
+  grid-template-areas: "current";
+  justify-items: center;
+  padding: var(--space-2);
 }

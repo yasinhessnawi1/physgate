@@ -180,7 +180,7 @@ describe("the gap trend's guard", () => {
 describe("the gap trend on the page", () => {
   it("is a tab of its own, read from its route alone, the runs not asked for", async () => {
     const host = await mount();
-    const tabs = [...host.querySelectorAll('[role="group"][aria-label="What to show"] button')];
+    const tabs = [...host.querySelectorAll('[role="tablist"][aria-label="What to show"] button')];
     expect(tabs.map((b) => text(b))).toEqual(["Runs", "Gaps", "Spend", "Compare", "Catches"]);
     expect(host.querySelector('section[data-tab="gaps"]')).not.toBeNull();
     expect([...asked].sort()).toEqual([GAPS_ROUTE, TIERS_ROUTE].sort());

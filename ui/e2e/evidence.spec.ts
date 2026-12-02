@@ -151,7 +151,7 @@ test("the screen is listed under Analyse, after Simulation, and its tabs change 
   await open(page, "");
   const analyse = page.locator('nav[aria-label="Areas"] section').filter({ hasText: "Analyse" });
   await expect(analyse.locator(".pg-nav-link")).toHaveText(["Simulation", "Evidence", "Concepts"]);
-  await page.getByRole("button", { name: "Catches", exact: true }).click();
+  await page.getByRole("tab", { name: "Catches", exact: true }).click();
   await settle(page);
   expect(page.url()).toContain("tab=catches");
   await expect(page.locator('section[data-tab="catches"]')).toBeVisible();
