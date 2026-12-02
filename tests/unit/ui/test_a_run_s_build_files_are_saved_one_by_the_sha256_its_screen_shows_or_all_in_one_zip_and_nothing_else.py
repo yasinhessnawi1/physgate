@@ -395,3 +395,21 @@ def test_the_downloads_module_imports_no_tool_that_writes_a_file_or_starts_one()
     assert not imported & {"tempfile", "shutil", "subprocess", "socket", "importlib"}
     # The zip is written into a buffer in memory: the only thing a ZipFile is given.
     assert "zipfile.ZipFile(buffer," in source and "io.BytesIO()" in source
+
+
+def test_a_run_of_the_longest_name_a_request_may_give_still_has_its_zip_named(
+    run_dir: Path, modules: dict[str, Planted], tmp_path: Path
+) -> None:
+    longest = "r" * 128
+    assert PARAMETERS["name"].fullmatch(longest) is not None
+    run_dir.rename(run_dir.parent / longest)
+    context = context_over(run_dir.parent, ui_root=fake_ui(tmp_path / "checkout"))
+    with serving(context, ROUTES) as live:
+        status, headers, body = live.request(
+            "GET", f"/api/runs/0/{longest}/build-files/all", headers=SAME
+        )
+    assert status == 200, body[:300]
+    short = "r" * downloads.MAX_TOP
+    assert headers["content-disposition"] == f'attachment; filename="{short}-build-files.zip"'
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        assert {name.split("/")[0] for name in archive.namelist()} == {short}

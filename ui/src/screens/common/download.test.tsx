@@ -174,8 +174,10 @@ describe("the Design files screen saves a module's files", () => {
       circuits: { image: Record<string, unknown> }[];
       files: { file: string; sha256: string | null }[];
     };
-    served.circuits[0].image = {
-      ...served.circuits[0].image,
+    const [circuit] = served.circuits;
+    if (circuit === undefined) throw new Error("the served module has no schematic");
+    circuit.image = {
+      ...circuit.image,
       state: "served",
       sha256: PICTURE_SHA,
       kicad_version: "10.0.8",
@@ -202,7 +204,7 @@ describe("the Design files screen saves a module's files", () => {
         saves: true,
       });
     expect(shown).toContainEqual({
-      name: `Download ${String(served.circuits[0].image.file)}`,
+      name: `Download ${String(circuit.image.file)}`,
       href: `${BASE}/build-files/${PICTURE_SHA}`,
       saves: true,
     });
@@ -217,7 +219,8 @@ describe("the Design files screen saves a module's files", () => {
       [`${BASE}/design-files/${BRACKET}`]: [200, bracket],
     };
     const host = await mount("design", `run=0/run-7&module=${BRACKET}`);
-    const part = bracket.parts[0];
+    const [part] = bracket.parts;
+    if (part === undefined) throw new Error("the served module has no part");
     expect(links(host)).toContainEqual({
       name: `Download ${part.record_file}`,
       href: `${BASE}/build-files/${part.record_sha256}`,
@@ -240,15 +243,16 @@ describe("a download link", () => {
       );
     });
     const [one, all] = [...host.querySelectorAll("a")];
+    if (one === undefined || all === undefined) throw new Error("two links are drawn");
     for (const link of [one, all]) {
       expect(link.tabIndex).toBe(0);
       link.focus();
       expect(document.activeElement).toBe(link);
       expect(link.querySelector('[data-icon="download"]')).not.toBeNull();
     }
-    expect(one.textContent).toBe("Download");
+    expect(one.textContent.trim()).toBe("Download");
     expect(one.getAttribute("aria-label")).toBe("Download exports/x.csv");
-    expect(all.textContent).toBe("Download all build files");
+    expect(all.textContent.trim()).toBe("Download all build files");
   });
 
   it("is not drawn without a run, or for anything but a sha256 the server takes", () => {

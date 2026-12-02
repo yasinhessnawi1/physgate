@@ -58,6 +58,8 @@ MAX_FILE_BYTES = 64 << 20
 MAX_ZIP_BYTES = 128 << 20
 #: The most files one zip holds.
 MAX_ZIP_FILES = 2048
+#: The most of a run's name the zip's name and its folder carry: room is left for the ending.
+MAX_TOP = 100
 #: The time every entry of a zip carries: the earliest a zip can say, so the bytes repeat.
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 ZIP_TYPE = "application/zip"
@@ -379,7 +381,8 @@ def everything(context: Context, params: Mapping[str, str]) -> Response:
     if len(found) > MAX_ZIP_FILES:
         msg = f"the run has more than {MAX_ZIP_FILES} build files, so no zip is made"
         raise DownloadRefusedError(msg)
-    top = download_name(params["name"])
+    # A run's name may be as long as a download's whole name may be: cut so the zip's name fits.
+    top = download_name(params["name"])[:MAX_TOP]
     buffer = io.BytesIO()
     total = 0
     with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
