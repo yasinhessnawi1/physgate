@@ -329,7 +329,12 @@ function ActiveRun({
         />
       ) : (
         (() => {
-          const cells = strip(ledger.result.value, events, status);
+          const cells = strip(
+            ledger.result.value,
+            events,
+            status,
+            read.queue.ok ? read.queue.value.decided : [],
+          );
           const counts = stripCounts(cells);
           return (
             <div className="pg-strip-block">

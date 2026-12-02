@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { type RunEvent, runEvent } from "../../api/events";
+import type { Decided } from "../../api/queue";
 import { type LedgerLine, ledgerLine } from "../../api/records";
 import { runStatus } from "../../api/run";
 import type { AttemptRecords, SeriesListing } from "../../api/series";
@@ -402,6 +403,23 @@ describe("an escalation a person decided is shown as decided, never as waiting",
     expect(strip([merged], [...approved, at("merged", "electrical")], idle)[0]?.state).toBe(
       "merged",
     );
+  });
+
+  it("in a run that only records decisions, the queue's decision settles the escalation", () => {
+    const sent = [at("escalated", "electrical", { itemId: "run-electrical-1" })];
+    const decision = (word: string) =>
+      [{ itemId: "run-electrical-1", decision: word }] as unknown as Decided[];
+    expect(escalations(sent, decision("reject: rejected")).get("electrical")).toBe("rejected");
+    expect(escalations(sent, decision("approve: recorded, merges nothing")).has("electrical")).toBe(
+      false,
+    );
+    // Approved and merged nothing: the subtask reads as its ledger has it, never as waiting.
+    expect(strip([line("electrical")], sent, idle, decision("approve: ok"))[0]?.state).toBe(
+      "tried",
+    );
+    // Another item's decision settles nothing here.
+    const other = [{ itemId: "other", decision: "reject" }] as unknown as Decided[];
+    expect(escalations(sent, other).get("electrical")).toBe("set-aside");
   });
 
   it("a rejection that is not a person's leaves the escalation as it stands", () => {

@@ -8,6 +8,7 @@
  * attempted and is none of these says so. The counts are a view over the ledger.
  */
 import type { RunEvent } from "../../api/events";
+import type { Decided } from "../../api/queue";
 import type { LedgerLine } from "../../api/records";
 import type { RunStatus } from "../../api/run";
 
@@ -50,23 +51,42 @@ export function latestLines(lines: readonly LedgerLine[]): readonly LedgerLine[]
   });
 }
 
+/** Whether a queue decision is a rejection: the queue writes it as its word, then a reason. */
+function isRejection(decision: string): boolean {
+  return /^\s*reject\b/i.test(decision);
+}
+
 /**
  * Where each escalated subtask's escalation stands, read in the log's order: set aside while no
  * decision on it is logged, rejected once a person's rejection is, and absent once the subtask
- * merged, was returned for another attempt or was reopened (a decision acted on it).
+ * merged, was returned for another attempt or was reopened (a decision acted on it). The queue's
+ * decisions (``decided``) settle the rest: a run that only records decisions logs none, so its
+ * escalation's item, decided in the queue, is rejected or approved there; an approved one is
+ * absent, and its subtask reads as what its ledger says came of it.
  */
 export function escalations(
   events: readonly RunEvent[],
+  decided: readonly Decided[] = [],
 ): ReadonlyMap<string, "set-aside" | "rejected"> {
   const found = new Map<string, "set-aside" | "rejected">();
+  const items = new Map<string, string>();
   for (const e of events) {
-    if (e.kind === "escalated") found.set(e.subtask, "set-aside");
-    else if (e.kind === "subtask_rejected" && e.by === "person") found.set(e.subtask, "rejected");
+    if (e.kind === "escalated") {
+      found.set(e.subtask, "set-aside");
+      items.set(e.subtask, e.itemId);
+    } else if (e.kind === "subtask_rejected" && e.by === "person") found.set(e.subtask, "rejected");
     else if (
       (e.kind === "merged" || e.kind === "attempt_returned" || e.kind === "subtask_reopened") &&
       found.get(e.subtask) === "set-aside"
     )
       found.delete(e.subtask);
+  }
+  for (const [subtask, standing] of [...found]) {
+    if (standing !== "set-aside") continue;
+    const decision = decided.findLast((d) => d.itemId === items.get(subtask));
+    if (decision === undefined) continue;
+    if (isRejection(decision.decision)) found.set(subtask, "rejected");
+    else found.delete(subtask);
   }
   return found;
 }
@@ -75,8 +95,9 @@ export function strip(
   lines: readonly LedgerLine[],
   events: readonly RunEvent[],
   status: RunStatus,
+  queueDecided: readonly Decided[] = [],
 ): readonly StripCell[] {
-  const decided = escalations(events);
+  const decided = escalations(events, queueDecided);
   return latestLines(lines).map((line) => {
     const state: StripState =
       line.mergeCommit !== null

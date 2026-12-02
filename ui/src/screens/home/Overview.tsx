@@ -197,10 +197,15 @@ function useAreas(read: RunRead) {
     if (!read.events.ok || !read.status.ok || ledger.result?.ok !== true) return null;
     return areaMap(
       read.events.value,
-      strip(ledger.result.value, read.events.value, read.status.value),
+      strip(
+        ledger.result.value,
+        read.events.value,
+        read.status.value,
+        read.queue.ok ? read.queue.value.decided : [],
+      ),
       read.status.value.completion.modules,
     );
-  }, [read.events, read.status, ledger.result]);
+  }, [read.events, read.status, read.queue, ledger.result]);
   return { ledger, map };
 }
 
