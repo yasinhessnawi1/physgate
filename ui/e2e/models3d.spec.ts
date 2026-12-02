@@ -61,8 +61,17 @@ test("a part's 3D view is drawn beside its sheet, its parts listed, moved by key
   const panel = page.locator('section[aria-label="3D view"]');
   const figure = panel.locator("figure");
   await drawn(figure);
-  await expect(figure.locator("figcaption")).toContainText("Not for measuring");
-  await expect(figure.getByRole("list", { name: "Parts in this model" })).toContainText("plate");
+  await expect(figure.locator("figcaption")).toContainText("not to measure");
+  await expect(figure.getByRole("list", { name: "Parts in this model" })).toContainText("Plate");
+  // Icon controls, each a 44 px target, named for a reader who cannot see the icon.
+  const controls = await figure.getByRole("toolbar").getByRole("button").all();
+  expect(controls.length).toBe(8);
+  for (const control of controls) {
+    const box = await control.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
+  await expect(figure.locator("details summary")).toHaveText("Details");
   const stage = figure.getByRole("application");
   await stage.focus();
   await page.keyboard.press("ArrowRight");

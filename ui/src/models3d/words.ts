@@ -29,8 +29,8 @@ export const MODEL_COPY = {
   unreadRow: "A 3D view's record could not be read",
   controls: "Turn, move and zoom the 3D view",
   hint:
-    "Arrow keys turn it, Shift with an arrow moves it, + and − zoom, F fits it again. With a " +
-    "mouse: drag to turn, right-drag to move, the wheel to zoom.",
+    "Drag to turn, right-drag to move, the wheel to zoom. With the view chosen: arrows turn it, " +
+    "Shift with an arrow moves it, + and − zoom, F fits it again.",
   turnLeft: "Turn left",
   turnRight: "Turn right",
   tiltUp: "Tilt up",
@@ -39,22 +39,22 @@ export const MODEL_COPY = {
   zoomOut: "Zoom out",
   fit: "Fit",
   partsTitle: "Parts in this model",
+  details: "Details",
+  madeFrom: "Made from",
+  trianglesTitle: "Triangles",
+  helpButton: "How to move the view",
   noColour: "no colour in the file: drawn in the default shade",
   morePartsOf: (n: number) => `and ${String(n)} more parts, not listed`,
-  placed: (n: number) => `× ${String(n)}`,
   choosePart: "Part designed by this run",
   viewOf: (what: string) => `3D view of ${what}`,
-  partCaption: (part: string, step: string) =>
-    `${part}, as its STEP file ${step} describes it, tessellated for looking at. Not for ` +
-    "measuring: the drawing holds the dimensions.",
+  partCaption: (part: string) => `${part}: to look at, not to measure; the sheet has the sizes.`,
   designedCaption: (part: string) =>
-    `${part}, designed by this run. Shown beside the kit, not on it: the run chose no mounting ` +
-    "position.",
-  kitCaption: (title: string) =>
-    `${title}, as its maker publishes it. Nothing of this run is placed on it.`,
+    `${part}, beside the kit, not on it: the run chose no mounting position.`,
+  kitCaption: "As its maker publishes it. Nothing of this run is placed on it.",
+  publishedAt: "Published at",
   facts: "Model file",
   triangles: (n: number) => `${n.toLocaleString("en-GB")} triangles`,
-  within: "tessellated within",
+  within: "Tessellated within",
 } as const;
 
 /** Whether a published model's address is its maker Pololu's own. */

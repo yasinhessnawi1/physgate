@@ -13,6 +13,7 @@ import { ErrorState, LoadingState } from "../design/components/status/States";
 import { useJson } from "../screens/common/read";
 import type { EngineLoader } from "./engine";
 import { ModelViewer } from "./ModelViewer";
+import { partWords } from "./partNames";
 import { MODEL_COPY } from "./words";
 
 /** The rows of ``part``: the served one first, by file name, then any that were refused. */
@@ -51,8 +52,9 @@ export function PartModel({
         <ModelViewer
           key={modelFileRoute(base, part, first.facts.glbFile)}
           url={modelFileRoute(base, part, first.facts.glbFile)}
-          label={MODEL_COPY.viewOf(part)}
-          caption={MODEL_COPY.partCaption(part, first.facts.stepFile)}
+          label={MODEL_COPY.viewOf(partWords(part))}
+          tag={MODEL_COPY.designed}
+          caption={MODEL_COPY.partCaption(partWords(part))}
           facts={first.facts}
           {...(engine === undefined ? {} : { engine })}
         />

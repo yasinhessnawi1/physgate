@@ -1,5 +1,6 @@
 /**
- * One model in 3D: the drawing, its controls, a plain caption, and the parts it holds.
+ * One model in 3D: the drawing, its icon controls, one short caption line, the parts it holds in
+ * plain words with their colours, and the file's details folded away.
  *
  * The drawing turns, moves and zooms by mouse, by touch, by the buttons beside it and by the
  * keyboard once it has the focus; the buttons are reached with Tab like any other. The parts are
@@ -12,8 +13,11 @@ import "./models3d.css";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import type { ModelFacts, ModelPart } from "../api/models";
+import { Button } from "../design/components/actions/Button";
 import { Quantity } from "../design/components/data/Quantity";
+import type { IconName } from "../design/components/icons/Icon";
 import { type EngineLoader, loadEngine, type ViewerHandle } from "./engine";
+import { partWords } from "./partNames";
 import { MODEL_COPY } from "./words";
 
 /** One turn of a key or a button, in degrees; one step of zoom. */
@@ -33,50 +37,75 @@ export interface ModelViewerProps {
   readonly label: string;
   /** A short tag shown over the view: whose model it is. */
   readonly tag?: string;
-  /** The plain sentence under it. */
+  /** The one short line under it. */
   readonly caption: ReactNode;
   readonly facts: ModelFacts;
+  /** More about the file, shown in its folded details (where a published model came from). */
+  readonly more?: ReactNode;
   readonly engine?: EngineLoader;
 }
 
 function PartLine({ part }: { readonly part: ModelPart }) {
+  const [colour] = part.colours;
   return (
     <li className="pg-model-part">
-      <span className="pg-model-swatches" aria-hidden="true">
-        {part.colours.length === 0 ? (
-          <span className="pg-model-swatch pg-model-swatch-none" />
-        ) : (
-          part.colours.map((colour) => (
-            <span key={colour} className="pg-model-swatch" style={{ backgroundColor: colour }} />
-          ))
-        )}
-      </span>
-      <span className="pg-model-part-name">{part.name}</span>
-      {part.instances > 1 && <span className="pg-muted">{MODEL_COPY.placed(part.instances)}</span>}
+      {colour === undefined ? (
+        <span className="pg-model-swatch pg-model-swatch-none" aria-hidden="true" />
+      ) : (
+        <span className="pg-model-swatch" aria-hidden="true" style={{ backgroundColor: colour }} />
+      )}
+      <span className="pg-model-part-name">{partWords(part.name, part.instances)}</span>
       <span className="pg-visually-hidden">
-        {part.colours.length === 0 ? MODEL_COPY.noColour : `colours ${part.colours.join(", ")}`}
+        {colour === undefined ? MODEL_COPY.noColour : `colour ${colour}`}
       </span>
     </li>
   );
 }
 
+/** The parts the model holds, in plain words, each with its colour. */
 export function PartList({ facts }: { readonly facts: ModelFacts }) {
   return (
-    <div className="pg-model-parts">
-      <h4 className="pg-label">{MODEL_COPY.partsTitle}</h4>
-      <ul aria-label={MODEL_COPY.partsTitle}>
-        {facts.parts.map((part) => (
-          <PartLine key={`${part.name} ${part.colours.join(" ")}`} part={part} />
-        ))}
-      </ul>
-      {facts.moreParts > 0 && <p className="pg-muted">{MODEL_COPY.morePartsOf(facts.moreParts)}</p>}
-      <p className="pg-panel-note pg-figure-line">
-        {MODEL_COPY.facts} <span className="mono">{facts.glbFile}</span>{" "}
-        <Quantity value={facts.glbSize.value} unit={facts.glbSize.unit} /> ·{" "}
-        {MODEL_COPY.triangles(facts.triangles)} · {MODEL_COPY.within}{" "}
-        <Quantity value={facts.linearDeflection.value} unit={facts.linearDeflection.unit} />
-      </p>
-    </div>
+    <ul className="pg-model-parts" aria-label={MODEL_COPY.partsTitle}>
+      {facts.parts.map((part) => (
+        <PartLine key={`${part.name} ${part.colours.join(" ")}`} part={part} />
+      ))}
+      {facts.moreParts > 0 && (
+        <li className="pg-muted">{MODEL_COPY.morePartsOf(facts.moreParts)}</li>
+      )}
+    </ul>
+  );
+}
+
+/** What the file is, folded away: its name, size, triangles, deflection, and what it came from. */
+function Details({ facts, more }: { readonly facts: ModelFacts; readonly more?: ReactNode }) {
+  return (
+    <details className="pg-details pg-model-details">
+      <summary>{MODEL_COPY.details}</summary>
+      <dl className="pg-model-facts">
+        <div>
+          <dt>{MODEL_COPY.facts}</dt>
+          <dd>
+            <span className="mono">{facts.glbFile}</span>{" "}
+            <Quantity value={facts.glbSize.value} unit={facts.glbSize.unit} />
+          </dd>
+        </div>
+        <div>
+          <dt>{MODEL_COPY.madeFrom}</dt>
+          <dd className="mono">{facts.stepFile}</dd>
+        </div>
+        <div>
+          <dt>{MODEL_COPY.trianglesTitle}</dt>
+          <dd>{MODEL_COPY.triangles(facts.triangles)}</dd>
+        </div>
+        <div>
+          <dt>{MODEL_COPY.within}</dt>
+          <dd>
+            <Quantity value={facts.linearDeflection.value} unit={facts.linearDeflection.unit} />
+          </dd>
+        </div>
+      </dl>
+      {more}
+    </details>
   );
 }
 
@@ -159,15 +188,15 @@ export function keyMove(key: string, shift: boolean): Move | undefined {
   return (shift ? SHIFTED[key] : undefined) ?? KEYS[key];
 }
 
-/** The buttons beside the view, in order. */
-const BUTTONS: readonly (readonly [string, Move])[] = [
-  [MODEL_COPY.turnLeft, "left"],
-  [MODEL_COPY.turnRight, "right"],
-  [MODEL_COPY.tiltUp, "up"],
-  [MODEL_COPY.tiltDown, "down"],
-  [MODEL_COPY.zoomIn, "in"],
-  [MODEL_COPY.zoomOut, "out"],
-  [MODEL_COPY.fit, "fit"],
+/** The buttons beside the view, in order: each an icon, named for a reader who cannot see it. */
+const BUTTONS: readonly (readonly [string, IconName, Move])[] = [
+  [MODEL_COPY.turnLeft, "rotate-ccw", "left"],
+  [MODEL_COPY.turnRight, "rotate-cw", "right"],
+  [MODEL_COPY.tiltUp, "arrow-up", "up"],
+  [MODEL_COPY.tiltDown, "arrow-down", "down"],
+  [MODEL_COPY.zoomIn, "plus", "in"],
+  [MODEL_COPY.zoomOut, "minus", "out"],
+  [MODEL_COPY.fit, "scan", "fit"],
 ];
 
 export function ModelViewer({
@@ -176,6 +205,7 @@ export function ModelViewer({
   tag,
   caption,
   facts,
+  more,
   engine = loadEngine,
 }: ModelViewerProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -183,6 +213,7 @@ export function ModelViewer({
   const [shown, setShown] = useState<Shown>({ state: "loading" });
   const hint = useId();
   const status = useId();
+  const [helping, setHelping] = useState(false);
 
   useEffect(() => {
     const box = host.current;
@@ -255,25 +286,38 @@ export function ModelViewer({
         </p>
       </div>
       <div className="pg-model-controls" role="toolbar" aria-label={MODEL_COPY.controls}>
-        {BUTTONS.map(([name, move]) => (
-          <button
+        {BUTTONS.map(([name, icon, move]) => (
+          <Button
             key={name}
-            type="button"
-            className="pg-btn pg-btn-ghost pg-btn-sm"
+            variant="ghost"
+            icon={icon}
+            title={name}
             disabled={!ready}
             onClick={() => {
               if (view.current !== null) apply(view.current, move);
             }}
-          >
-            {name}
-          </button>
+          />
         ))}
+        <button
+          type="button"
+          className="pg-btn pg-btn-ghost pg-btn-icon pg-model-help"
+          aria-label={MODEL_COPY.helpButton}
+          title={MODEL_COPY.helpButton}
+          aria-expanded={helping}
+          aria-controls={hint}
+          onClick={() => {
+            setHelping((was) => !was);
+          }}
+        >
+          ?
+        </button>
       </div>
-      <p id={hint} className="pg-panel-note">
+      <p id={hint} className="pg-panel-note" hidden={!helping}>
         {MODEL_COPY.hint}
       </p>
       <figcaption className="pg-model-caption">{caption}</figcaption>
       <PartList facts={facts} />
+      <Details facts={facts} {...(more === undefined ? {} : { more })} />
     </figure>
   );
 }

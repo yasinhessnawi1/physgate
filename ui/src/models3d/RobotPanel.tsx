@@ -26,6 +26,7 @@ import { EmptyState, ErrorState, LoadingState } from "../design/components/statu
 import { type Read, useJson } from "../screens/common/read";
 import type { EngineLoader } from "./engine";
 import { ModelViewer } from "./ModelViewer";
+import { partWords } from "./partNames";
 import { isPololu, MODEL_COPY } from "./words";
 
 function Kit({
@@ -53,18 +54,18 @@ function Kit({
         url={route}
         label={tag}
         tag={tag}
-        caption={
-          <>
-            {MODEL_COPY.kitCaption(facts.source?.title ?? facts.stepFile)}
-            {facts.source !== null && (
-              <>
-                {" "}
-                <span className="mono">{facts.source.url}</span>
-              </>
-            )}
-          </>
-        }
+        caption={MODEL_COPY.kitCaption}
         facts={facts}
+        {...(facts.source === null
+          ? {}
+          : {
+              more: (
+                <p className="pg-panel-note">
+                  {facts.source.title}. {MODEL_COPY.publishedAt}{" "}
+                  <span className="mono">{facts.source.url}</span>
+                </p>
+              ),
+            })}
         {...(engine === undefined ? {} : { engine })}
       />
     </div>
@@ -115,7 +116,7 @@ function Designed({
                 setChosen(key(row));
               }}
             >
-              {row.part}
+              {partWords(row.part)}
             </button>
           ))}
         </div>
@@ -123,9 +124,9 @@ function Designed({
       <ModelViewer
         key={url}
         url={url}
-        label={`${MODEL_COPY.designed}: ${shown.part}`}
+        label={`${MODEL_COPY.designed}: ${partWords(shown.part)}`}
         tag={MODEL_COPY.designed}
-        caption={MODEL_COPY.designedCaption(shown.part)}
+        caption={MODEL_COPY.designedCaption(partWords(shown.part))}
         facts={shown.facts}
         {...(engine === undefined ? {} : { engine })}
       />

@@ -18,7 +18,9 @@ import { NO_WEBGL, type ViewerEngine, type ViewerEvents, type ViewerHandle } fro
 import { keyMove, ModelViewer } from "./ModelViewer";
 import { PartModel } from "./PartModel";
 import { RobotPanel } from "./RobotPanel";
+import { partWords } from "./partNames";
 import { MODEL_COPY } from "./words";
+import { BUNDLED } from "../about/About";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -155,8 +157,8 @@ describe("one model in 3D", () => {
     expect(engine.opened.map((o) => o.url)).toEqual(["/m.glb"]);
     expect(text(host.querySelector("figcaption"))).toBe("plate, as its STEP file describes it.");
     const parts = host.querySelector(`ul[aria-label="${MODEL_COPY.partsTitle}"]`);
-    expect(text(parts)).toContain("bracket");
-    expect(text(parts)).toContain("colours #ff0000");
+    expect(text(parts)).toContain("Bracket");
+    expect(text(parts)).toContain("colour #ff0000");
     const swatch = parts?.querySelector<HTMLElement>(".pg-model-swatch");
     expect(swatch?.style.backgroundColor).not.toBe("");
     expect(text(host)).toContain(MODEL_COPY.loading);
@@ -167,8 +169,9 @@ describe("one model in 3D", () => {
     const host = await mount(
       <ModelViewer url="/m.glb" label="v" caption="c" facts={served()} engine={engine.loader} />,
     );
-    const buttons = [...host.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')];
-    expect(buttons.map((b) => text(b))).toEqual([
+    const all = [...host.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')];
+    // Icons, each named for a reader who cannot see it; the last is the help, open at once.
+    expect(all.map((b) => b.getAttribute("aria-label"))).toEqual([
       "Turn left",
       "Turn right",
       "Tilt up",
@@ -176,7 +179,10 @@ describe("one model in 3D", () => {
       "Zoom in",
       "Zoom out",
       "Fit",
+      MODEL_COPY.helpButton,
     ]);
+    const buttons = all.slice(0, 7);
+    expect(buttons.every((b) => b.querySelector(".pg-icon") !== null && text(b) === "")).toBe(true);
     expect(buttons.every((b) => b.disabled)).toBe(true);
     act(() => {
       engine.opened[0]?.events.onLoaded();
@@ -223,7 +229,7 @@ describe("one model in 3D", () => {
       <ModelViewer url="/m.glb" label="v" caption="c" facts={served()} engine={engine.loader} />,
     );
     expect(text(host.querySelector('[role="status"]'))).toContain(NO_WEBGL);
-    expect(text(host)).toContain("bracket");
+    expect(text(host)).toContain("Bracket");
   });
 
   it("gives the drawing back when it is taken off the page", async () => {
@@ -245,7 +251,10 @@ describe("a part's 3D view beside its sheet", () => {
     const engine = standIn();
     const host = await mount(<PartModel base={BASE} part="plate" engine={engine.loader} />);
     expect(engine.opened.map((o) => o.url)).toEqual([`${BASE}/models/plate/plate.pmi.glb`]);
-    expect(text(host.querySelector("figcaption"))).toContain("Not for measuring");
+    expect(text(host.querySelector("figcaption"))).toBe(
+      "Plate: to look at, not to measure; the sheet has the sizes.",
+    );
+    expect(text(host.querySelector(".pg-model-tag"))).toBe("Designed by this run");
   });
 
   it("says there is none yet for a part with no model", async () => {
@@ -308,5 +317,84 @@ describe("the robot in 3D", () => {
     const host = await mount(<RobotPanel base={BASE} engine={engine.loader} />);
     expect(text(host)).toContain(MODEL_COPY.noPartsTitle);
     expect(engine.opened.map((o) => o.url)).toEqual(["/api/kit-model/model.glb"]);
+  });
+});
+
+describe("the views say little under each drawing, and keep the rest folded", () => {
+  it("names the kit's and the run's parts in plain words", () => {
+    expect(partWords("wheel_black", 2)).toBe("Wheels (2)");
+    expect(partWords("chassis")).toBe("Chassis");
+    expect(partWords("battery-cover")).toBe("Battery cover");
+    expect(partWords("bal01a01")).toBe("Control board");
+    expect(partWords("sensor_bracket")).toBe("Sensor bracket");
+    expect(partWords("left_motor-mount")).toBe("Left motor mount");
+    expect(partWords("bracket", 3)).toBe("Bracket (3)");
+  });
+
+  it("keeps the file's name, size, triangles and deflection in a Details fold, not in the caption", async () => {
+    const engine = standIn();
+    const host = await mount(
+      <ModelViewer
+        url="/m.glb"
+        label="v"
+        caption="one line"
+        facts={served()}
+        more={<p>published elsewhere</p>}
+        engine={engine.loader}
+      />,
+    );
+    const details = host.querySelector("details");
+    expect(text(details?.querySelector("summary") ?? null)).toBe("Details");
+    expect(details?.open).toBe(false);
+    for (const said of [
+      "plate.pmi.glb",
+      "plate.pmi.step",
+      "1 triangles",
+      "0.02",
+      "published elsewhere",
+    ])
+      expect(text(details ?? null)).toContain(said);
+    expect(text(host.querySelector("figcaption"))).toBe("one line");
+    const outside = text(host).replace(text(details ?? null), "");
+    expect(outside).not.toContain("plate.pmi.glb");
+    // The help is in the page only behind its button (the next row).
+    expect(host.querySelector<HTMLElement>("p[hidden]")?.textContent).toBe(MODEL_COPY.hint);
+  });
+
+  it("shows how to move the view only when its ? button is pressed", async () => {
+    const engine = standIn();
+    const host = await mount(
+      <ModelViewer url="/m.glb" label="v" caption="c" facts={served()} engine={engine.loader} />,
+    );
+    const help = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${MODEL_COPY.helpButton}"]`,
+    );
+    const hint = host.querySelector<HTMLElement>(
+      `#${CSS.escape(help?.getAttribute("aria-controls") ?? "")}`,
+    );
+    expect(text(help)).toBe("?");
+    expect(hint?.hidden).toBe(true);
+    act(() => {
+      help?.click();
+    });
+    expect(help?.getAttribute("aria-expanded")).toBe("true");
+    expect(hint?.hidden).toBe(false);
+    expect(text(hint ?? null)).toBe(MODEL_COPY.hint);
+  });
+
+  it("lists the licence of every library the 3D engine's chunk carries", () => {
+    const names = BUNDLED.map((b) => b.name.split(",")[0]);
+    for (const library of [
+      "Online 3D Viewer's engine",
+      "three.js",
+      "fflate",
+      "Chevrotain",
+      "regexp-to-ast",
+    ])
+      expect(names).toContain(library);
+    const chevrotain = BUNDLED.find((b) => b.name.startsWith("Chevrotain"));
+    expect(chevrotain?.licence).toBe("Apache License 2.0");
+    expect(chevrotain?.text).toContain("Apache License");
+    expect(chevrotain?.text).toContain("Version 2.0, January 2004");
   });
 });
