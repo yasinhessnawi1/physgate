@@ -109,8 +109,9 @@ def _routes_reading(planted: str, session: str) -> list[str]:
         DRAWING_FILE: [f"{run}/{DRAWING}/svg"],
         # A module's design files: each is read by the module's own route and by its image's.
         **{made: _design_file_routes(run, module) for made, module in DESIGN_FILES.items()},
-        # A schematic's picture and its record, in the run's pictures folder.
-        **{made: _design_file_routes(run, WIRING) for made in PICTURE_FILES},
+        # A schematic's picture and its record, in the run's pictures folder: read by the module's
+        # own route and its image's, never by the route that serves the schematic's source.
+        **{made: _design_file_routes(run, WIRING)[:2] for made in PICTURE_FILES},
     }[planted]
 
 
@@ -133,8 +134,16 @@ PICTURE_FILES = {
 
 
 def _design_file_routes(run: str, module: str) -> list[str]:
-    """The routes that read a file of the slice module ``module``, which fill in its subtask."""
-    return [f"{run}/design-files/<{module}>", f"{run}/design-files/<{module}>/schematic"]
+    """The routes that read a file of the slice module ``module``, which fill in its subtask.
+
+    The route that serves a module's schematic as KiCad wrote it measures every file of the
+    module, as the image's does, to hold the schematic to the module's records.
+    """
+    return [
+        f"{run}/design-files/<{module}>",
+        f"{run}/design-files/<{module}>/schematic",
+        f"{run}/design-files/<{module}>/schematic/source",
+    ]
 
 
 def _world(built: dict[str, Path], tmp_path: Path) -> dict[str, Path]:
