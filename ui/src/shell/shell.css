@@ -10,11 +10,24 @@
  * bar over the dock's rail, the last column, and take its control's hit area.
  */
 .pg-shell {
+  position: relative;
   display: grid;
   grid-template-columns: var(--size-sidebar) minmax(0, 1fr) var(--size-dock-collapsed);
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: var(--color-bg);
+}
+
+/* The window is the app's frame, not a page: it never scrolls, only the content does. Anything
+   positioned out of sight (a heading read but not shown) is held inside the shell's clip. */
+@media (min-width: 761px) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
 }
 
 .pg-shell[data-nav="collapsed"] {
@@ -23,12 +36,13 @@
 
 /* -- navigation ------------------------------------------------------------------------------ */
 .pg-nav {
+  position: relative;
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
   overflow-y: auto;
-  gap: var(--space-5);
-  padding: var(--space-4) var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3);
   border-right: 1px solid var(--color-border);
   background: var(--color-surface);
   min-width: 0;
@@ -77,17 +91,64 @@
 .pg-nav-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 6px;
 }
 
+/* A group's heading opens and closes it. It is 32 px tall with 6 px clear above and below, so its
+   44 px hit area overlaps no link. */
 .pg-nav-heading {
-  margin: 0 var(--space-3);
+  margin: 6px 0 0;
   font-size: var(--type-badge-size);
   line-height: var(--type-badge-line);
   font-weight: 600;
   letter-spacing: var(--type-badge-tracking);
   text-transform: uppercase;
   color: var(--color-text-2);
+}
+
+.pg-nav-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pg-nav-toggle:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+/* The caret: drawn, not an icon file. Down when the group is open, right when it is closed. */
+.pg-nav-toggle::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border-right: 1.5px solid currentcolor;
+  border-bottom: 1.5px solid currentcolor;
+  transform: rotate(45deg);
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+.pg-nav-toggle[aria-expanded="false"]::after {
+  transform: rotate(-45deg);
+}
+
+.pg-nav-items[hidden] {
+  display: none;
 }
 
 .pg-nav-items {
@@ -124,8 +185,16 @@
 .pg-nav-foot {
   margin-top: auto;
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+/* Settings and About side by side: one row of the menu's height, not two. */
+.pg-nav-foot > * {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .pg-nav-note {
@@ -137,7 +206,7 @@
 
 .pg-shell[data-nav="collapsed"] .pg-brand-words,
 .pg-shell[data-nav="collapsed"] .pg-nav-word,
-.pg-shell[data-nav="collapsed"] .pg-nav-heading,
+.pg-shell[data-nav="collapsed"] .pg-nav-toggle-word,
 .pg-shell[data-nav="collapsed"] .pg-nav-note {
   position: absolute;
   width: 1px;
@@ -151,9 +220,14 @@
   flex-direction: column;
 }
 
-.pg-shell[data-nav="collapsed"] .pg-nav-link {
+.pg-shell[data-nav="collapsed"] .pg-nav-link,
+.pg-shell[data-nav="collapsed"] .pg-nav-toggle {
   justify-content: center;
   padding: 0;
+}
+
+.pg-shell[data-nav="collapsed"] .pg-nav-foot {
+  flex-direction: column;
 }
 
 /* -- main, top bar ---------------------------------------------------------------------------- */
@@ -332,11 +406,14 @@
   min-height: 0;
 }
 
+/* The one region that scrolls. Its scroll bar's gutter is kept whether or not the page is long,
+   so a chart sized when the page was short is not cut once the page grows. */
 .pg-content {
   flex: 1;
   min-width: 0;
   max-width: var(--size-content-max);
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: var(--space-7);
 }
 
@@ -497,6 +574,10 @@
   .pg-shell[data-nav="collapsed"] {
     display: block;
     height: auto;
+    overflow: visible;
+  }
+
+  .pg-nav {
     overflow: visible;
   }
 

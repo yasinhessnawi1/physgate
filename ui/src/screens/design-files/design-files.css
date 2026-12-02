@@ -90,9 +90,14 @@
   overflow-wrap: anywhere;
 }
 
+/* A wide table scrolls sideways in its own frame. The frame's block padding holds the 44 px hit
+   areas of the last row's links, which reach a few pixels past the table: without it they would
+   count as overflow and draw a scroll bar beside a table that does not scroll. */
 .pg-design-scroll {
   min-width: 0;
   overflow-x: auto;
+  padding-block: 6px;
+  margin-block: -6px;
 }
 
 .pg-design-table {
@@ -161,6 +166,28 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-1);
+}
+
+/* A file's name and download, and under them, only where it is not the recorded file, why. */
+.pg-design-file {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+/* Not the bytes its record names: said in red on the file's own row. */
+.pg-design-warning {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-fail-border);
+  border-radius: var(--radius-control);
+  background: var(--color-fail-bg);
+  color: var(--color-fail);
+}
+
+.pg-design-exact {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .pg-design-list {

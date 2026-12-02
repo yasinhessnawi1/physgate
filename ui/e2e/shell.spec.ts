@@ -5,7 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
 import { RUNS } from "../playwright.config";
-import { cspViolations, THEMES, watch } from "./support";
+import { cspViolations, hitAreasShort, THEMES, watch } from "./support";
 
 /**
  * The shell in the browser, over the real server: the palette, notifications, the dock, theme
@@ -377,4 +377,43 @@ for (const theme of THEMES) {
       ).toEqual([]);
     });
   }
+}
+
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 800],
+] as const) {
+  test(`the window is the app's frame: it never scrolls, the menu fits without a scroll bar (${String(width)}x${String(height)})`, async ({
+    page,
+  }) => {
+    await watch(page);
+    await page.setViewportSize({ width, height });
+    await page.goto(`/?theme=dark#/orchestration/design-files?run=0/run-clean`);
+    await settle(page);
+    const frame = await page.evaluate(() => {
+      const nav = document.querySelector<HTMLElement>(".pg-nav");
+      const root = document.documentElement;
+      return {
+        window: root.scrollHeight - root.clientHeight,
+        menu: nav === null ? -1 : nav.scrollHeight - nav.clientHeight,
+      };
+    });
+    expect(frame).toEqual({ window: 0, menu: 0 });
+    // The screen's own group is open; every group's heading is a whole 44 px target.
+    await expect(page.locator('section[aria-label="This run"]')).toHaveAttribute(
+      "data-open",
+      "yes",
+    );
+    expect(await hitAreasShort(page, ".pg-nav-toggle")).toEqual([]);
+    // A closed group opens from its heading, and the menu still fits.
+    const closed = page.locator('.pg-nav-toggle[aria-expanded="false"]');
+    if ((await closed.count()) > 0) {
+      await closed.first().click();
+      const menu = await page.evaluate(() => {
+        const nav = document.querySelector<HTMLElement>(".pg-nav");
+        return nav === null ? -1 : nav.scrollHeight - nav.clientHeight;
+      });
+      expect(menu).toBe(0);
+    }
+  });
 }

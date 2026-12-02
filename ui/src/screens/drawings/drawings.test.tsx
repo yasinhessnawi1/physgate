@@ -538,8 +538,8 @@ describe("the screen shows one drawing, read only", () => {
       "0dimensionless",
       "0dimensionless",
       "1dimensionless",
-      "12um",
-      "0um",
+      "12µm",
+      "0µm",
       "0.1mm",
     ]);
     // A field the record holds as nothing is said to be none, never left out.

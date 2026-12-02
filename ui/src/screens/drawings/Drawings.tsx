@@ -194,7 +194,7 @@ function Sheet({ drawing, base }: { readonly drawing: DrawingDetail; readonly ba
       )}
       <p className="pg-panel-note pg-figure-line">
         {DRAWINGS_COPY.sheetFile} <Id value={sheet.file} copy={false} />{" "}
-        <Quantity value={sheet.size.value} unit={sheet.size.unit} />{" "}
+        <Quantity value={sheet.size.value} unit={sheet.size.unit} readable />{" "}
         <Id value={sheet.sha256} short={12} name="drawing file's sha256" />{" "}
         {sheet.state === "served" && <Download sha256={sheet.sha256} file={sheet.file} />}
       </p>

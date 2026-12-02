@@ -5,7 +5,7 @@
  */
 export const DESIGN_FILES_COPY = {
   title: "Design files",
-  lede: "What this run's modules made: a part with its mass properties and its exported files, a schematic with its rules-check report, its netlist and its parts list. Everything is shown as the module recorded it. Nothing here decides or changes anything.",
+  lede: "What this run's modules made: a part with its mass properties and its exported files, a schematic with its rules-check report, its netlist and its parts list. Everything is shown as the module recorded it, each figure to three significant figures in the unit an engineer reads it in; hover a figure for the exact recorded value. Nothing here decides or changes anything.",
   noRunTitle: "No run to show yet",
   noRunBody: "A run's design files appear here once a run is recorded on this machine.",
   readingRun: "the run's design files",
@@ -24,7 +24,9 @@ export const DESIGN_FILES_COPY = {
   folder: "Folder in the run",
   merged: "Merged",
   notMerged: "The run's log records no merge of this module",
-  mergedAt: (attempt: number) => `Attempt ${String(attempt)}, merge`,
+  mergedAt: (attempt: number) => `Attempt ${String(attempt)}`,
+  mergeCommit: "Merge commit",
+  moduleDetails: "Technical details (the merge commit)",
   asRecorded: "As the module recorded it",
   notCheckedTitle: "Not checked by the harness",
   notCheckedBody:
@@ -49,8 +51,9 @@ export const DESIGN_FILES_COPY = {
   file: "File",
   kind: "What it is",
   size: "Size",
-  sha256: "sha256",
-  standing: "Against its record",
+  filesDetails: "Technical details (each file's sha256 and its record)",
+  valuesDetails: "Technical details (fingerprints and the exact recorded figures)",
+  recordFingerprint: "Result record's sha256 and size",
   recordedAs: "Its record names",
   drawingLink: "Open this part's drawing",
   noDrawing: "No drawing of this part has been made.",
