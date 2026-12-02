@@ -19,6 +19,8 @@ interface Shown {
   readonly decimals?: number;
   /** The figure is a lower bound: it reads "at least" before its number. */
   readonly atLeast?: boolean;
+  /** Three significant figures and an SI prefix, the exact figure in the hover (see Quantity). */
+  readonly readable?: boolean;
 }
 
 /**
@@ -70,6 +72,7 @@ export function Figure(props: FigureProps) {
         {...(props.size === undefined ? {} : { size: props.size })}
         {...(props.partial === undefined ? {} : { partial: props.partial })}
         {...(props.decimals === undefined ? {} : { decimals: props.decimals })}
+        {...(props.readable === undefined ? {} : { readable: props.readable })}
       />
       {props.verdict !== undefined && <VerdictBadge verdict={props.verdict} />}
       <SourceChip id={source?.id ?? null} commit={source?.commit ?? null} />

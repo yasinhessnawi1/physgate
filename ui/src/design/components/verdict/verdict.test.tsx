@@ -103,3 +103,34 @@ describe("an observe-mode result is never drawn as a filled pass or fail", () =>
     expect(words[2]).toContain("Gate off");
   });
 });
+
+describe("the gate on, the normal mode, is quiet; an unusual mode shows its words", () => {
+  it("on is a grey shield, its words on hover and in a visually hidden span only", () => {
+    const html = renderToStaticMarkup(<GateModeBadge mode="on" />);
+    expect(html).toContain("data-quiet");
+    expect(html).toContain('data-icon="shield-check"');
+    expect(html).toContain('<span class="pg-visually-hidden">Gate on</span>');
+    expect(html).toMatch(/title="Gate on: [^"]+"/);
+    // Strip the hidden words: no other text is drawn.
+    const drawn = html
+      .replace('<span class="pg-visually-hidden">Gate on</span>', "")
+      .replace(/<[^>]*>/g, "");
+    expect(drawn).toBe("");
+  });
+
+  it("on can be drawn with its words, where the badge is the only value", () => {
+    const html = renderToStaticMarkup(<GateModeBadge mode="on" quiet={false} />);
+    expect(html).not.toContain("data-quiet");
+    expect(html).not.toContain("pg-visually-hidden");
+    expect(html.replace(/<[^>]*>/g, "")).toBe("Gate on");
+  });
+
+  it.each([
+    ["observe", "Observe · not gated"],
+    ["off", "Gate off"],
+  ] as const)("%s is never quiet: it draws its words", (mode, words) => {
+    const html = renderToStaticMarkup(<GateModeBadge mode={mode} quiet />);
+    expect(html).not.toContain("data-quiet");
+    expect(html.replace(/<[^>]*>/g, "")).toBe(words);
+  });
+});
