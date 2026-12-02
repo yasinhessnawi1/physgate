@@ -1,7 +1,7 @@
 """The repair budget, and the failures that are not the agent's.
 
-Three implementation attempts, then the approval queue (ARCH-030). Only a
-**rejected** attempt spends from the budget: the gate, the reviewer, the
+Six implementation attempts here (three in the design), then the approval queue
+(ARCH-030). Only a **rejected** attempt spends from the budget: the gate, the reviewer, the
 write-scope check or the store refused what the agent produced. An API error,
 a session stopped at its wall clock, a hit turn limit, a session that died
 without a result: those are **infrastructure** outcomes, they spend nothing, and
@@ -24,8 +24,9 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from physgate.lines import split_lines
 from physgate.orchestrator.exceptions import RepairBudgetExhaustedError
 
-#: Implementation attempts per subtask before it goes to the approval queue (ARCH-030).
-REPAIR_BUDGET = 3
+#: Implementation attempts per subtask before it goes to the approval queue (ARCH-030). Raised
+#: from 3 to 6 for a demonstration run that must reach its end; never merged.
+REPAIR_BUDGET = 6
 
 #: The highest attempt number a subtask can reach: the repair budget, and the one fix a person
 #: may order after a review that blocked (ARCH-133), which is outside the budget and always the

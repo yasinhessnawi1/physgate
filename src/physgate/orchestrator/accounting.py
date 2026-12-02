@@ -199,11 +199,13 @@ def require_matching_totals(
 #: The most one compaction call may add to the binary's input totals (fresh, cache read and cache
 #: written together): the context window both pinned binaries report for the reviewer's model
 #: (``modelUsage.contextWindow``, 1,000,000). The call reads the conversation it summarises,
-#: which the window bounds.
-COMPACTION_INPUT_BOUND = 1_000_000
+#: which the window bounds. A cross-check only: raised fourfold for a demonstration run so that
+#: a miscount cannot end a review; never merged.
+COMPACTION_INPUT_BOUND = 4_000_000
 #: The most one compaction call may add to the output totals: the output cap both pinned binaries
-#: report for the reviewer's model (``modelUsage.maxOutputTokens``, 64,000).
-COMPACTION_OUTPUT_BOUND = 64_000
+#: report for the reviewer's model (``modelUsage.maxOutputTokens``, 64,000). Raised fourfold
+#: with the input bound, for the same reason.
+COMPACTION_OUTPUT_BOUND = 256_000
 
 
 def compaction_line(

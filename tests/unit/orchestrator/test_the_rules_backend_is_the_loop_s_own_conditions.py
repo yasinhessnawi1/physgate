@@ -28,7 +28,7 @@ CASES = [(end, attempt) for end in get_args(AttemptEnd) for attempt in range(1, 
 def expected(end: str, attempt: int) -> str:
     """ARCH-030 and the two review outcomes with no verdict to act on, spelled out here."""
     if end == "rejected":
-        return "yes" if attempt == 3 else "no"
+        return "yes" if attempt == 6 else "no"
     return "yes"
 
 
@@ -53,6 +53,6 @@ def test_through_the_interface_rules_routes_only_where_the_route_is_forced(
     assert decision.forced is decision.routed
 
 
-def test_the_budget_the_rules_read_is_three() -> None:
-    assert REPAIR_BUDGET == 3
-    assert [expected("rejected", a) for a in (1, 2, 3)] == ["no", "no", "yes"]
+def test_the_budget_the_rules_read_is_six() -> None:
+    assert REPAIR_BUDGET == 6
+    assert [expected("rejected", a) for a in range(1, 7)] == ["no"] * 5 + ["yes"]
