@@ -129,11 +129,6 @@
   gap: var(--space-2);
 }
 
-.pg-sim-step [aria-disabled="true"] {
-  opacity: 0.45;
-  pointer-events: none;
-}
-
 .pg-sim-find {
   flex: 0 1 14rem;
   min-width: 10rem;

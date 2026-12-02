@@ -8,6 +8,7 @@
 import { useId, useState } from "react";
 
 import type { Result } from "../../api/client";
+import { Button } from "../../design/components/actions/Button";
 import type {
   AttemptRecord,
   AttemptRecords,
@@ -250,9 +251,9 @@ function Scenarios({
         )}
         <span className="pg-sim-step">
           {previous === undefined ? (
-            <span className="pg-btn pg-btn-browse pg-btn-sm" aria-disabled="true">
+            <Button size="sm" disabled>
               {SERIES_COPY.previous}
-            </span>
+            </Button>
           ) : (
             <a className="pg-btn pg-btn-browse pg-btn-sm" href={previous}>
               {SERIES_COPY.previous}
@@ -262,9 +263,9 @@ function Scenarios({
             {ofWords(at + 1, ordered.length)}
           </span>
           {next === undefined ? (
-            <span className="pg-btn pg-btn-browse pg-btn-sm" aria-disabled="true">
+            <Button size="sm" disabled>
               {SERIES_COPY.next}
-            </span>
+            </Button>
           ) : (
             <a className="pg-btn pg-btn-browse pg-btn-sm" href={next}>
               {SERIES_COPY.next}
