@@ -4,7 +4,10 @@
  */
 import lucide from "../design/icons/LICENSE.txt?raw";
 import instrumentSans from "../design/licences/instrument-sans-OFL.txt?raw";
+import fflate from "../design/licences/fflate-MIT.txt?raw";
 import jetbrainsMono from "../design/licences/jetbrains-mono-OFL.txt?raw";
+import onlineViewer from "../design/licences/online-3d-viewer-MIT.txt?raw";
+import three from "../design/licences/three-MIT.txt?raw";
 import tokens from "../design/tokens.json" with { type: "json" };
 import "./about.css";
 
@@ -27,6 +30,24 @@ export const BUNDLED = [
     what: "the interface icons",
     licence: "ISC License",
     text: lucide,
+  },
+  {
+    name: "Online 3D Viewer's engine, version 0.18.0",
+    what: "the 3D views of a run's parts and of the kit",
+    licence: "MIT License",
+    text: onlineViewer,
+  },
+  {
+    name: "three.js, version 0.176.0",
+    what: "what the 3D views draw with",
+    licence: "MIT License",
+    text: three,
+  },
+  {
+    name: "fflate, version 0.8.2",
+    what: "the 3D engine's decompression",
+    licence: "MIT License",
+    text: fflate,
   },
 ] as const;
 
