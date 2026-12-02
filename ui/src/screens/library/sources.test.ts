@@ -40,8 +40,8 @@ describe("the screen's sources", () => {
     const block = OURS.find((f) => f.path === "words/library.ts");
     expect(block).toBeDefined();
     const planted = (block?.text ?? "").replace(
-      "cannot promote or discard it.",
-      `cannot promote or discard it. ${["physgate", "knowledge", "promote", "x"].join(" ")}`,
+      "cannot approve or discard it.",
+      `cannot approve or discard it. ${["physgate", "knowledge", "promote", "x"].join(" ")}`,
     );
     expect(planted).not.toBe(block?.text);
     expect(shownText("words/library.ts", planted).some(namesACommand)).toBe(true);
