@@ -13,8 +13,12 @@ it differs, no picture is made and the line says so, because the screen shows th
 the picture.
 
 **Made by the provisioned KiCad**, contained (:mod:`.kicad`), then set to repeat its bytes
-(:func:`.record.repeatable`) and judged by the rule the operator UI serves a picture under
-(:func:`physgate.ui.design_files.svg_refusal`): a picture the screen would refuse is not written.
+and its strokes joined into lines (:func:`.record.repeatable`) and judged by the rule the
+operator UI serves a picture under (:func:`physgate.ui.design_files.svg_refusal`): a picture the
+screen would refuse is not written. That includes its size: the screen reads at most
+:data:`physgate.ui.design_files.MAX_SVG_BYTES`, a bound on what judging a picture costs in
+memory, and that one constant is the bound here, so a picture over it is refused, never let
+through by a bound of its own.
 
 **Where.** ``<run>/schematics/<module directory>/<name>.svg`` with ``<name>.picture.json`` beside
 it, or beneath ``--out``. The same convention as a run's drawings folder: a folder of derived
@@ -71,7 +75,8 @@ from physgate.build.schematics.record import (
 )
 from physgate.orchestrator.exceptions import GitError
 from physgate.orchestrator.git import git, git_blob
-from physgate.ui.design_files import MAX_SVG_BYTES, svg_refusal
+from physgate.ui.design_files import MAX_SVG_BYTES as MAX_SVG_BYTES  # noqa: PLC0414 - the bound
+from physgate.ui.design_files import svg_refusal
 
 #: The run's event log, the most of it that is read, and where its merged modules lie.
 EVENTS = "events.jsonl"
@@ -449,8 +454,10 @@ DESCRIPTION = (
     "own command-line program exports those bytes as SVG, contained as the harness contains it "
     "when it makes a module's exports again (the KiCad root and the system read, one folder "
     "written, no network); the opening and the time in the title are set so the same schematic "
-    "gives the same bytes, and each style declaration is written as an attribute so a page that "
-    "forbids inline styles still paints it. Written as <name>.svg with <name>.picture.json "
+    "gives the same bytes, each style declaration is written as an attribute so a page that "
+    "forbids inline styles still paints it, and the strokes KiCad writes one path each (every "
+    "glyph of its text) are joined into lines where their paint draws them the same, so a "
+    "sheet with notes fits what the screen reads. Written as <name>.svg with <name>.picture.json "
     "into the run's "
     f"{PICTURES} folder, one folder per module directory, or beneath --out. A schematic that "
     "cannot be pictured is listed with its reason and the others are still made. Refused while "

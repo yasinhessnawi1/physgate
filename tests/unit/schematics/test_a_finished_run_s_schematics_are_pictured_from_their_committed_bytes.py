@@ -13,7 +13,10 @@ KiCad's own bytes, so no row here needs KiCad. Held:
 - nothing is written while a command drives the run, into a folder inside the run that is not
   that one, or through a link;
 - whatever the program does other than leave the one picture is no picture; and a picture the
-  screen would refuse is never written.
+  screen would refuse is never written;
+- a sheet with as much text as a real run's, whose export is over what the screen reads, is
+  pictured within it once KiCad's strokes are joined into lines; one with twice as much is
+  still refused, in words, by the screen's own bound.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -28,12 +32,14 @@ from schematic_helpers import (
     KICAD_S_OWN,
     MODULE,
     PICTURE,
+    REAL_RUN_EXPORT_BYTES,
     SCHEMATIC,
     STEM,
     VERSION,
     Run,
     StandIn,
     finished_run,
+    kicad_shaped,
     stand_in_kicad,
     tree_of,
 )
@@ -44,6 +50,7 @@ from physgate.build.schematics.kicad import Kicad
 from physgate.build.schematics.run import RunError, exit_status, picture_run
 from physgate.oslayer.containment import ContainmentError
 from physgate.oslayer.regeneration import RegenerationBoundError
+from physgate.ui import design_files
 
 
 @pytest.fixture
@@ -478,6 +485,37 @@ def test_a_picture_larger_than_the_screen_reads_is_never_written(
 ) -> None:
     monkeypatch.setattr(run, "MAX_SVG_BYTES", len(PICTURE) - 1)
     assert "the screen reads at most" in _not_pictured(made, kicad, StandIn())
+
+
+def test_the_bound_a_picture_is_held_to_is_the_one_the_screen_reads_by() -> None:
+    """One number: never a bound of the command's own that the screen would then refuse."""
+    assert run.MAX_SVG_BYTES == design_files.MAX_SVG_BYTES == 512 << 10
+
+
+def test_a_sheet_with_as_much_text_as_a_real_run_s_is_pictured_within_what_the_screen_reads(
+    made: Run, kicad: Kicad
+) -> None:
+    """KiCad writes every stroke of every glyph as a path; a real run's sheet came to 651 kB."""
+    exported = kicad_shaped(REAL_RUN_EXPORT_BYTES)
+    assert len(exported) >= REAL_RUN_EXPORT_BYTES > design_files.MAX_SVG_BYTES
+    (line,) = _run(made, kicad, StandIn({f"{STEM}.svg": exported})).lines
+    assert (line.change, line.reason) == ("made", None)
+    picture = _picture(made).read_bytes()
+    assert len(picture) <= design_files.MAX_SVG_BYTES
+    assert design_files.svg_refusal(picture) is None
+    assert record.expanded(picture).count(b"\nL") > 10 * picture.count(b"<path ")
+
+
+def test_a_sheet_whose_joined_picture_is_still_over_what_the_screen_reads_is_refused_in_words(
+    made: Run, kicad: Kicad
+) -> None:
+    exported = kicad_shaped(2 * REAL_RUN_EXPORT_BYTES + 100_000)
+    said = _not_pictured(made, kicad, StandIn({f"{STEM}.svg": exported}))
+    assert re.fullmatch(
+        rf"the picture holds [0-9]+ bytes and the screen reads at most {512 << 10}, so it is "
+        "not written",
+        said,
+    ), said
 
 
 def test_bytes_that_are_not_as_kicad_writes_them_are_no_picture(made: Run, kicad: Kicad) -> None:

@@ -33,8 +33,8 @@ MERGED_WORK = ("worktrees", "_integration")
 #: Where a run keeps the pictures of its schematics, written here independently too.
 PICTURES = "schematics"
 #: A picture KiCad 10.0.8 itself made of the wiring's schematic, as the command that makes
-#: pictures after a run writes it: KiCad's bytes with the opening and the title's time set and
-#: each style declaration written as an attribute.
+#: pictures after a run writes it: KiCad's bytes with the opening and the title's time set,
+#: each style declaration written as an attribute and its strokes joined into lines.
 REAL_PICTURE_AT = (
     Path(__file__).resolve().parent / "unit" / "schematics" / "fixtures" / f"{CIRCUIT}.svg"
 )
@@ -183,6 +183,9 @@ def picture_record(planted: Planted, picture: bytes) -> dict[str, Any]:
             "the time of export in the title set to 2000-01-01T00:00:00",
             "each style declaration written as the presentation attribute of the same name "
             "and value",
+            "each run of two-point line paths under no fill, round caps and joins, no dashes and "
+            "full stroke opacity written as one path, a segment starting where the last ended "
+            "continuing it",
         ],
     }
 
