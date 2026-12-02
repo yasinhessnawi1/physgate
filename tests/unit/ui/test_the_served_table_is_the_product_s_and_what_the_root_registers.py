@@ -215,8 +215,12 @@ def test_the_table_reads_a_run_s_drawings_in_three_routes_and_acts_in_one_place(
     assert [route.kind for route in served()].count("act") == 1
 
 
-def test_the_table_reads_a_run_s_design_files_in_three_routes_and_acts_in_one_place() -> None:
-    """The design-files routes are the product's own reads; the one route that acts is unchanged."""
+def test_the_table_reads_a_run_s_design_files_in_four_routes_and_acts_in_one_place() -> None:
+    """The design-files routes are the product's own reads; the one route that acts is unchanged.
+
+    The fourth serves a module's schematic as KiCad wrote it, for the page to draw, from its own
+    module beside the design-files readers.
+    """
     run = "/api/runs/{root:index}/{name:name}"
     module = "{subtask:subtask}"
     patterns = [route.pattern for route in ROUTES]
@@ -224,13 +228,17 @@ def test_the_table_reads_a_run_s_design_files_in_three_routes_and_acts_in_one_pl
         f"{run}/design-files",
         f"{run}/design-files/{module}",
         f"{run}/design-files/{module}/schematic",
+        f"{run}/design-files/{module}/schematic/source",
     ]
     first = patterns.index(wanted[0])
-    assert patterns[first : first + 3] == wanted
+    assert patterns[first : first + 4] == wanted
     assert [p for p in patterns if "/design-files" in p] == wanted
-    made = ROUTES[first : first + 3]
+    made = ROUTES[first : first + 4]
     assert {(route.method, route.kind) for route in made} == {("GET", "read")}
-    assert [route.handler.__module__ for route in made] == ["physgate.ui.design_files"] * 3
+    assert [route.handler.__module__ for route in made] == [
+        *["physgate.ui.design_files"] * 3,
+        "physgate.ui.schematic_source",
+    ]
     acting = [(route.method, route.pattern) for route in ROUTES if route.kind != "read"]
     assert acting == [("POST", f"{run}/queue/decisions")]
     assert ROUTES[-1].kind == "act"

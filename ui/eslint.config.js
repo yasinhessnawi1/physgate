@@ -9,7 +9,10 @@ const THESIS = {
 };
 
 export default tseslint.config(
-  { ignores: ["dist", "node_modules", "test-results", "playwright-report", "scripts"] },
+  {
+    // KiCanvas, built from its own pinned source by the script beside it: not this app's code.
+    ignores: ["dist", "node_modules", "test-results", "playwright-report", "scripts", "src/vendor"],
+  },
   ...tseslint.configs.strictTypeChecked,
   {
     languageOptions: {
