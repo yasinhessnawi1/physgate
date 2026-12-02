@@ -391,14 +391,22 @@ for (const [width, height] of [
     await page.goto(`/?theme=dark#/orchestration/design-files?run=0/run-clean`);
     await settle(page);
     const frame = await page.evaluate(() => {
-      const nav = document.querySelector<HTMLElement>(".pg-nav");
+      const over = (selector: string) => {
+        const el = document.querySelector<HTMLElement>(selector);
+        return el === null ? -1 : el.scrollHeight - el.clientHeight;
+      };
+      // A link scrolled into view moves the content, never the frame.
+      [...document.querySelectorAll("main a")].at(-1)?.scrollIntoView({ block: "center" });
       const root = document.documentElement;
       return {
         window: root.scrollHeight - root.clientHeight,
-        menu: nav === null ? -1 : nav.scrollHeight - nav.clientHeight,
+        scrolled: root.scrollTop + document.body.scrollTop,
+        shell: over(".pg-shell"),
+        body: over(".pg-body"),
+        menu: over(".pg-nav"),
       };
     });
-    expect(frame).toEqual({ window: 0, menu: 0 });
+    expect(frame).toEqual({ window: 0, scrolled: 0, shell: 0, body: 0, menu: 0 });
     // The screen's own group is open; every group's heading is a whole 44 px target.
     await expect(page.locator('section[aria-label="This run"]')).toHaveAttribute(
       "data-open",

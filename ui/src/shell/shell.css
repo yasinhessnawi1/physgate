@@ -16,16 +16,20 @@
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
+  overflow: clip;
   background: var(--color-bg);
 }
 
 /* The window is the app's frame, not a page: it never scrolls, only the content does. Anything
-   positioned out of sight (a heading read but not shown) is held inside the shell's clip. */
+   positioned out of sight (a heading read but not shown) is held inside the shell's clip. The
+   clip, unlike a hidden overflow, cannot be scrolled by a script either: a link scrolled into
+   view moves the content, never the frame. */
 @media (min-width: 761px) {
   html,
   body {
     height: 100%;
     overflow: hidden;
+    overflow: clip;
     overscroll-behavior: none;
   }
 }
@@ -407,8 +411,11 @@
 }
 
 /* The one region that scrolls. Its scroll bar's gutter is kept whether or not the page is long,
-   so a chart sized when the page was short is not cut once the page grows. */
+   so a chart sized when the page was short is not cut once the page grows. It is positioned, so
+   what a screen places out of sight (a label read but not shown) scrolls with it and never
+   reaches past the frame. */
 .pg-content {
+  position: relative;
   flex: 1;
   min-width: 0;
   max-width: var(--size-content-max);
