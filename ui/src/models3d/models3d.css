@@ -2,18 +2,25 @@
    colour and size is a token; the drawing's background is see-through, so the card's colour, light
    or dark, is behind the model. */
 
+/* The sheet beside its 3D view only where the sheet keeps the width it is drawn at (its image is
+   at least 640 px, which a narrower column would scroll sideways): otherwise the 3D view goes
+   under the sheet, and the sheet has the whole width, as it had before there was a 3D view. */
 .pg-model-beside {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-4);
-  align-items: start;
+  align-items: flex-start;
   min-width: 0;
 }
 
-@media (max-width: 1100px) {
-  .pg-model-beside {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.pg-model-beside > :first-child {
+  flex: 999 1 720px;
+  min-width: min(100%, 720px);
+}
+
+.pg-model-beside > :last-child {
+  flex: 1 1 360px;
+  min-width: 0;
 }
 
 .pg-model {
