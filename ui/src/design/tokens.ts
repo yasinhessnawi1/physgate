@@ -40,6 +40,14 @@ function colors(theme: Theme): Declarations {
   ]);
 }
 
+/** A chart's line colours, ``--color-series-N``: the operator UI's stylesheet only. */
+function chart(theme: Theme): Declarations {
+  return Object.entries(tokens.chart[theme]).map(([name, value]): [string, string] => [
+    `color-${name}`,
+    value,
+  ]);
+}
+
 function elevation(theme: Theme): Declarations {
   return Object.entries(tokens.elevation[theme]).map(([name, value]): [string, string] => [
     `elevation-${name}`,
@@ -112,8 +120,13 @@ function shared(): Declarations {
 export function tokensCss(): string {
   const reduced = durations().map(([name]): [string, string] => [`motion-${name}`, "0ms"]);
   return [
-    block(':root, [data-theme="light"]', [...shared(), ...colors("light"), ...elevation("light")]),
-    block('[data-theme="dark"]', [...colors("dark"), ...elevation("dark")]),
+    block(':root, [data-theme="light"]', [
+      ...shared(),
+      ...colors("light"),
+      ...chart("light"),
+      ...elevation("light"),
+    ]),
+    block('[data-theme="dark"]', [...colors("dark"), ...chart("dark"), ...elevation("dark")]),
     block(':root, [data-density="compact"]', [...type("compact"), ...density("compact")]),
     block('[data-density="comfortable"]', [...type("comfortable"), ...density("comfortable")]),
     `@media (prefers-reduced-motion: reduce) {\n${block(":root", reduced)}}\n`,

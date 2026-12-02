@@ -1924,18 +1924,6 @@ kbd,
   }
 }
 
-/* -- series colours ---------------------------------------------------------------------------- */
-/* One colour per line of a chart, in order. Each is a reserved hue of the tokens that no verdict
-   uses, so a line never reads as a pass or a fail; both themes follow the tokens they name. */
-:root {
-  --color-series-1: var(--color-accent);
-  --color-series-2: var(--color-whatif);
-  --color-series-3: var(--color-actor-agent);
-  --color-series-4: var(--color-actor-human);
-  --color-series-5: var(--color-actor-collaborator);
-  --color-series-6: var(--color-live);
-}
-
 /* -- tabs ------------------------------------------------------------------------------------ */
 /* A tab switches a whole section: underlined, larger than a filter, the chosen one in the accent. */
 .pg-tabs {
@@ -2211,4 +2199,95 @@ kbd,
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: var(--space-3);
+}
+
+/* -- tables: zebra rows, a row's details, and the columns a person adds ----------------------- */
+/* Every table's alternate rows are a shade off the surface, raw tables of the screens too. */
+.pg-table tbody tr:nth-child(even) td,
+.pg-data-table .pg-table tbody tr.pg-row-even td {
+  background: var(--color-bg);
+}
+
+.pg-data-table .pg-table tbody tr:nth-child(even):not(.pg-row-even) td {
+  background: transparent;
+}
+
+.pg-table tbody tr:hover td,
+.pg-data-table .pg-table tbody tr.pg-row-even:hover td {
+  background: var(--color-surface-2);
+}
+
+.pg-th-more,
+.pg-td-more {
+  width: var(--size-touch-min);
+  padding: 0;
+  text-align: center;
+}
+
+.pg-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-2);
+  cursor: pointer;
+}
+
+.pg-more .pg-icon {
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+.pg-more[aria-expanded="true"] .pg-icon {
+  transform: rotate(90deg);
+}
+
+.pg-more:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+.pg-row-details td {
+  padding: var(--space-3) var(--space-4) var(--space-4) calc(var(--size-touch-min) + var(--space-2));
+  background: var(--color-surface-2);
+  white-space: normal;
+  color: var(--color-text-2);
+}
+
+.pg-columns {
+  align-self: flex-end;
+  position: relative;
+  font-size: var(--type-label-size);
+}
+
+.pg-columns > summary {
+  cursor: pointer;
+  color: var(--color-text-2);
+}
+
+.pg-columns-menu {
+  position: absolute;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 200px;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--elevation-popover);
+}
+
+.pg-columns-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-touch-min);
+  cursor: pointer;
 }

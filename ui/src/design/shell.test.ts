@@ -27,8 +27,11 @@ const STATUS = join(DESKTOP, "status");
 const WALKTHROUGH = join(DESKTOP, "src-tauri", "src", "walkthrough.rs");
 const ENGINES = join(DESKTOP, "onboarding", "engines.json");
 
-/** The app's own token stylesheet, as it was before the shell's copy was added beside it. */
-const APP_TOKENS_SHA256 = "e8b66bfce78ecf2b24a807647a1310505fe7c0ccf9daff82fb3b1689e69d5097";
+/**
+ * The app's own token stylesheet, as it was before the shell's copy was added beside it, with the
+ * chart's line colours added since (the app's sheet alone: the shell's copy has no chart).
+ */
+const APP_TOKENS_SHA256 = "60ac38a6dd3625f003c35b9749966388956281849bce8a4a5aa8774ed2351448";
 
 const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 const text = (path: string): string => readFileSync(path, "utf8");

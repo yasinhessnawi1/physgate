@@ -13,6 +13,7 @@ import {
   DOMAINS,
   durations,
   oklchOf,
+  shellTokensCss,
   THEMES,
   tokensCss,
 } from "./tokens";
@@ -246,5 +247,35 @@ describe("the colour arithmetic", () => {
 
   it("refuses a colour form the token file does not use", () => {
     expect(() => oklchOf("rebeccapurple")).toThrow(/not a colour/);
+  });
+});
+
+describe("a chart's line colours", () => {
+  const sheet = tokensCss();
+  it("are six per theme, named --color-series-1 to 6, in the app's light and dark blocks", () => {
+    for (const theme of ["light", "dark"] as const) {
+      const series = Object.entries(tokens.chart[theme]);
+      expect(series.map(([name]) => name)).toEqual(
+        [1, 2, 3, 4, 5, 6].map((n) => `series-${String(n)}`),
+      );
+      for (const [name, value] of series) expect(sheet).toContain(`--color-${name}: ${value};`);
+    }
+  });
+
+  it("differ in each theme, and are none of the colours that mean a verdict", () => {
+    for (const theme of ["light", "dark"] as const) {
+      const values = Object.values(tokens.chart[theme]);
+      expect(new Set(values).size).toBe(6);
+      const verdicts = [
+        tokens.color[theme].pass,
+        tokens.color[theme].fail,
+        tokens.color[theme].warn,
+      ];
+      for (const v of values) expect(verdicts).not.toContain(v);
+    }
+  });
+
+  it("stay out of the desktop pages' copy, which draws no chart", () => {
+    expect(shellTokensCss()).not.toContain("--color-series-");
   });
 });
