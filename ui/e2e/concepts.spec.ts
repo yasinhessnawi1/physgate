@@ -128,11 +128,11 @@ for (const theme of THEMES) {
       await expect(page.locator(".pg-concepts [class*='pg-verdict']")).toHaveCount(0);
       await holds(page, `one set (${at})`);
 
-      // Nothing on the page decides: no button but an id's "Show whole", no field, no form.
+      // Nothing on the page decides: no button but a fingerprint's toggle, no field, no form.
       const controls = await page
         .locator(".pg-concepts button")
         .evaluateAll((all) => [...new Set(all.map((el) => el.textContent.trim()))]);
-      expect(controls).toEqual(["Show whole"]);
+      expect(controls).toEqual(["Fingerprint"]);
       await expect(page.locator(".pg-concepts form, .pg-concepts input")).toHaveCount(0);
 
       // The page only read, and of this screen's routes only the two.
