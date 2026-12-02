@@ -35,7 +35,6 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Self, TypeVar
-from urllib.parse import urljoin
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -279,6 +278,8 @@ WINDOW_OVERLAP = 1024
 #: Where a link a text shows begins and ends: an address with its scheme.
 _URL_IN_TEXT = re.compile(r"(?i)https?://[^\s\"'<>()\[\]{}`|^\\]+")
 _URL_TRAIL = ".,;:!?*'\""
+#: A reference that carries its own scheme and authority (RFC 3986 section 4.3).
+_ABSOLUTE_REFERENCE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
 #: How much of a compressed stream is fed to the decompressor at once, so what a broken stream
 #: gave before its break is kept.
 _INFLATE_CHUNK = 4096
@@ -527,7 +528,15 @@ def _redirect_target(line: RequestLine) -> str | None:
         return None
     if line.status is None or not 300 <= line.status < 400:  # noqa: PLR2004 - the 3xx class
         return None
-    return _host(urljoin(line.target, line.location))
+    # Only the host is wanted, so the reference is read as a client resolves it, without a URL
+    # library (this package reaches nothing of the network's modules): with its own scheme and
+    # authority it names its host; with an authority alone, the request's scheme's; otherwise
+    # it is a path on the request's own host.
+    if _ABSOLUTE_REFERENCE.match(line.location):
+        return _host(line.location)
+    if line.location.startswith("//"):
+        return _host(f"https:{line.location}")
+    return _target_host(line.target)
 
 
 def _place(url: str) -> tuple[str, str, str] | None:

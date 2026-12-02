@@ -175,11 +175,11 @@ def designation(key: str) -> Designation:
     """A read name split into its base, its parts and its year, for the series rule."""
     year: str | None = None
     rest = key
-    found = _YEAR.match(key)
+    found = _YEAR.fullmatch(key)
     if found is not None:
         rest, year = found["rest"], found["year"]
     parts: tuple[str, ...] = ()
-    split = _PARTS.match(rest)
+    split = _PARTS.fullmatch(rest)
     if split is not None:
         rest = split["base"]
         parts = tuple(split["parts"].lstrip("-").split("-"))
@@ -399,7 +399,7 @@ def sections(text: str) -> dict[str, list[str]]:
         if _FENCE.match(line):
             fenced = not fenced
             continue
-        found = None if fenced else _HEADING.match(line)
+        found = None if fenced else _HEADING.fullmatch(line)
         if found is not None:
             headings.append((number, len(found["marks"]), found["text"]))
     out: dict[str, list[str]] = {}

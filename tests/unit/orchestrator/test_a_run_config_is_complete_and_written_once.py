@@ -20,8 +20,12 @@ from physgate.orchestrator.run_config import (
     write_run_config,
 )
 
+#: The one field a run's parameters may leave out: research, whose absence is ``off``, as in
+#: every run recorded before the switch existed (the register's row names it as the exception).
+OPTIONAL = frozenset({"research"})
 
-@pytest.mark.parametrize("field", sorted(RunConfig.model_fields))
+
+@pytest.mark.parametrize("field", sorted(set(RunConfig.model_fields) - OPTIONAL))
 def test_a_run_without_any_one_input_does_not_start(field: str) -> None:
     complete = make_config().model_dump()
     del complete[field]
@@ -190,3 +194,12 @@ def test_the_os_layer_s_state_is_recorded_and_an_older_run_keeps_its_digest(
     legacy = tmp_path / "legacy.json"
     legacy.write_bytes(older.canonical_bytes())
     assert load_run_config(legacy).os_layer is None
+
+
+def test_the_one_input_a_run_may_leave_out_is_research_and_it_reads_as_off() -> None:
+    complete = make_config().model_dump()
+    del complete["research"]
+    assert RunConfig.model_validate(complete).research == "off"
+    assert {
+        name for name, field in RunConfig.model_fields.items() if not field.is_required()
+    } == OPTIONAL

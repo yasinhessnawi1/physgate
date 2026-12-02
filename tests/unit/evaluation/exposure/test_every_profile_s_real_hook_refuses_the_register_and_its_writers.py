@@ -70,6 +70,8 @@ def _install(base: Path, profile: str, made: StandInStore) -> tuple[list[str], P
         given = base / "given"
         given.mkdir(exist_ok=True)
         (base / "ca.pem").write_text("x\n")
+        record = base / "records" / "web"
+        record.mkdir(parents=True, exist_ok=True)
         fields.update(
             role=None,
             own_branch=None,
@@ -78,6 +80,7 @@ def _install(base: Path, profile: str, made: StandInStore) -> tuple[list[str], P
             web_proxy="127.0.0.1:18080",
             web_ca_file=str(base / "ca.pem"),
             web_endpoint="https://api.anthropic.com",
+            web_record=str(record),
         )
     done = install(InstallRequest(**fields), REGISTRY)
     settings = json.loads(done.settings_path.read_text())
