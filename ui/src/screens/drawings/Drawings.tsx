@@ -40,6 +40,7 @@ import { useJson } from "../common/read";
 import { RunSwitcher } from "../common/RunSwitcher";
 import { phaseOfResult, runKey, runSource, useChosenRun } from "../common/runs";
 import { Later } from "./Later";
+import { Manual } from "../common/Manual";
 import {
   CHECK_NAMES,
   DIMENSION_NAMES,
@@ -612,6 +613,7 @@ export default function Drawings({ setHeader, query }: ViewProps) {
         </div>
       )}
       {body}
+      {config?.ok === true && <Manual base={base} />}
     </div>
   );
 }

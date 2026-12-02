@@ -152,7 +152,7 @@ describe("the Drawings screen saves a drawing's files", () => {
       { name: "Download plate.pmi.step", href: `${BASE}/build-files/${STEP_SHA}`, saves: true },
     ]);
     expect(host.querySelector("[data-step-file]")?.textContent).toContain("STEP file (AP242)");
-    expect(asked.filter((route) => route.includes("/build-files"))).toEqual([]);
+    expect(asked.filter((route) => route.includes("/build-files/"))).toEqual([]);
   });
 
   it("offers no sheet the server refuses to serve", async () => {
@@ -165,6 +165,53 @@ describe("the Drawings screen saves a drawing's files", () => {
     const names = links(host).map((link) => link.name);
     expect(names).not.toContain("Download plate.svg");
     expect(names).toContain("Download drawings/plate/plate.drawing.json");
+  });
+});
+
+describe("the Drawings screen lists the run's assembly manual", () => {
+  const MD = "a".repeat(64);
+  const RECORD = "b".repeat(64);
+
+  it("names its document and its inputs' record, each with its download", async () => {
+    answers = {
+      ...common(),
+      [`${BASE}/drawings`]: [200, drawingsListing],
+      [`${BASE}/drawings/plate`]: [200, plate],
+      [`${BASE}/build-files`]: [
+        200,
+        {
+          files: [
+            { file: "drawings/plate/plate.svg", sha256: plate.sheet.sha256, kind: "drawing" },
+            { file: "manual/manual.md", sha256: MD, kind: "manual" },
+            { file: "manual/manual.inputs.json", sha256: RECORD, kind: "manual" },
+          ],
+        },
+      ],
+    };
+    const host = await mount("drawings", "run=0/run-7");
+    const manual = host.querySelector('section[aria-label="Assembly manual"]');
+    expect(manual).not.toBeNull();
+    expect(manual === null ? [] : links(manual)).toEqual([
+      { name: "Download manual/manual.md", href: `${BASE}/build-files/${MD}`, saves: true },
+      {
+        name: "Download manual/manual.inputs.json",
+        href: `${BASE}/build-files/${RECORD}`,
+        saves: true,
+      },
+    ]);
+  });
+
+  it("says a run has none, and shows no link for it", async () => {
+    answers = {
+      ...common(),
+      [`${BASE}/drawings`]: [200, drawingsListing],
+      [`${BASE}/drawings/plate`]: [200, plate],
+      [`${BASE}/build-files`]: [200, { files: [] }],
+    };
+    const host = await mount("drawings", "run=0/run-7");
+    const manual = host.querySelector('section[aria-label="Assembly manual"]');
+    expect(manual?.textContent).toContain("No assembly manual is in this run's folder.");
+    expect(manual?.querySelector("a")).toBeNull();
   });
 });
 
@@ -209,7 +256,7 @@ describe("the Design files screen saves a module's files", () => {
       saves: true,
     });
     expect(shown.every((link) => link.saves)).toBe(true);
-    expect(asked.filter((route) => route.includes("/build-files"))).toEqual([]);
+    expect(asked.filter((route) => route.includes("/build-files/"))).toEqual([]);
   });
 
   it("offers a part's result record", async () => {
