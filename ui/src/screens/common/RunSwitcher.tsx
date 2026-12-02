@@ -44,11 +44,17 @@ export function RunChooser({
   route,
   active,
   remembered,
+  shown = null,
 }: {
   readonly route: Route;
   readonly active: boolean;
   /** The run the navigation carries, when the address names none. */
   readonly remembered: string | null;
+  /**
+   * The run the screen says it shows, by its key: with no run in the address a screen chooses
+   * its own, and the chooser names that one rather than asking for a choice.
+   */
+  readonly shown?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const list = useJson(active || open ? "/api/runs" : null, runListing);
@@ -56,7 +62,7 @@ export function RunChooser({
   const labels = useLabels(listed, new Map());
   // A screen that shows a run reads it from the address alone, so the chooser does too; elsewhere
   // it names the run the navigation carries.
-  const wanted = route.query.get("run") ?? (active ? null : remembered);
+  const wanted = route.query.get("run") ?? (active ? shown : remembered);
   const readable = useMemo(() => listed.filter((r) => r.error === null), [listed]);
   // With no run named, a screen chooses its own (Home the run going, Settings the newest), so
   // the chooser names one only when a single run can be read and every screen shows it.

@@ -386,7 +386,12 @@ export function Shell({
                 }}
               />
             </div>
-            <RunChooser route={route} active={view?.run === true} remembered={lastRun} />
+            <RunChooser
+              route={route}
+              active={view?.run === true}
+              remembered={lastRun}
+              shown={header?.run?.key ?? null}
+            />
             {GROUPS.filter((g) => g.foot !== true).map(navGroup)}
             <div className="pg-nav-foot">
               {GROUPS.filter((g) => g.foot === true).map(navGroup)}
