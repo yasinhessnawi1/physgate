@@ -7,7 +7,7 @@ import { gateCheck, type GateCheck } from "../../api/run";
 import type { GateMode } from "../../design/components/verdict/GateMode";
 import { Tally } from "../../design/components/verdict/Tally";
 import { tallyOfChecks } from "../../design/tally";
-import { ChecksTable, kept } from "./ChecksTable";
+import { CheckCards, CheckHeadline, ChecksTable, headlineOf, kept } from "./ChecksTable";
 import { PairedBody } from "./PairedRun";
 import { pairable } from "./pairing";
 
@@ -102,6 +102,10 @@ describe("unchecked is its own category", () => {
     expect(kept(every("on"), "unchecked")).toHaveLength(2);
     expect(kept(every("on"), "not-passed")).toHaveLength(4);
     expect(kept(every("on"), "all")).toHaveLength(6);
+    // Problems are what failed or warned: never an unchecked value, never a pass.
+    expect(kept(every("on"), "problems").map((c) => c.outcome)).toEqual(["fail", "warn"]);
+    expect(kept(every("on"), "all", "equilibrium")).toHaveLength(1);
+    expect(kept(every("on"), "problems", "equilibrium")).toHaveLength(0);
   });
 });
 
@@ -116,12 +120,30 @@ describe("every gate figure shows its mode", () => {
     expect(html).not.toMatch(/verdict-(pass|fail|warn)/);
   });
 
-  it("each row leads with the check in words, its id after it, and a source", () => {
+  it("each row leads with the check in words; its id and the reviewer's answer are in its fold", () => {
     const html = table([check("fail", "on")]);
     expect(html.indexOf("Plausible value check")).toBeLessThan(html.indexOf("check 2 · seq 11"));
-    expect(html).toContain("Subtask 1 · attempt 1");
-    expect(html).toContain("pg-source");
-    expect(html).toContain("Reviewer approved before the gate?");
+    expect(html).toContain("Subtask 1 · try 1");
+    const host = document.createElement("div");
+    host.innerHTML = html;
+    const fold = host.querySelector("td details");
+    expect(fold?.textContent).toContain("check 2 · seq 11");
+    expect(fold?.textContent).toContain("No reviewer had read it before the gate.");
+    // A failed check's fold is open: what the gate wrote about a failure is never hidden.
+    expect(fold?.hasAttribute("open")).toBe(true);
+    // The outcome is never in a fold.
+    expect(host.querySelector("td details .pg-verdict-fail")).toBeNull();
+    expect(host.querySelector("td .pg-verdict-fail")).not.toBeNull();
+    expect(html).not.toContain("Reviewer approved before the gate?");
+  });
+
+  it("a row that did not fail keeps what the gate wrote one click away", () => {
+    const host = document.createElement("div");
+    host.innerHTML = table([check("unchecked", "on")]);
+    const fold = host.querySelector("td details");
+    expect(fold?.hasAttribute("open")).toBe(false);
+    expect(fold?.querySelector("summary")?.textContent).toBe("What the gate wrote");
+    expect(host.querySelector("td details .pg-verdict-unchecked")).toBeNull();
   });
 });
 
@@ -250,5 +272,65 @@ describe("a run is read against another only of the same brief and seed", () => 
     );
     expect(off).toContain("pg-gate-off");
     expect(off).toContain("The gate did not run");
+  });
+});
+
+describe("the headline and the cards read the run's checks in figures", () => {
+  it("counts the passes on a real value apart from the passes over nothing", () => {
+    expect(headlineOf(every("on"))).toEqual({
+      passedOnValues: 1,
+      nothingToCheck: 1,
+      failed: 1,
+      warned: 1,
+      unchecked: 2,
+    });
+    const text = renderToStaticMarkup(
+      <CheckHeadline checks={every("on")} observed={false} partial={false} />,
+    ).replace(/<[^>]+>/g, "");
+    expect(text).toContain("1 passed on real values");
+    expect(text).toContain("1 failed");
+    expect(text).toContain("1 warned");
+    expect(text).toContain("2 not checked");
+  });
+
+  it("under observe says a failure was not enforced, and draws no filled verdict", () => {
+    const html = renderToStaticMarkup(
+      <>
+        <CheckHeadline checks={every("observe")} observed partial={false} />
+        <CheckCards checks={every("observe")} observed chosen={null} onChoose={() => undefined} />
+      </>,
+    );
+    expect(html.replace(/<[^>]+>/g, "")).toContain("1 would have failed (not enforced)");
+    expect(html).not.toMatch(/verdict-(pass|fail|warn)/);
+    expect(html).not.toContain("pg-headline-fail");
+    expect(html).not.toContain("pg-bar-fail");
+  });
+
+  it("while the run goes, says the figures are so far", () => {
+    expect(
+      renderToStaticMarkup(<CheckHeadline checks={every("on")} observed={false} partial />),
+    ).toContain("so far");
+  });
+
+  it("draws one card per kind of check recorded, each with its short name and bar", () => {
+    const html = renderToStaticMarkup(
+      <CheckCards
+        checks={every("on")}
+        observed={false}
+        chosen="magnitude"
+        onChoose={() => undefined}
+      />,
+    );
+    const host = document.createElement("div");
+    host.innerHTML = html;
+    const cards = [...host.querySelectorAll(".pg-check-card")];
+    expect(cards.map((c) => c.querySelector(".pg-check-card-head")?.textContent)).toEqual([
+      "Plausible values",
+      "Static balance",
+    ]);
+    expect(cards[0]?.getAttribute("aria-pressed")).toBe("true");
+    expect(cards[0]?.querySelector(".pg-bar-fail")).not.toBeNull();
+    expect(cards[0]?.textContent).toContain("2 did not pass");
+    expect(cards[1]?.textContent).toContain("1 nothing to check");
   });
 });

@@ -1,36 +1,56 @@
 /**
- * The gate's per-check records in five columns: the check (its name in words, what it looked at,
- * its id), its outcome in the mode it ran in, what it measured against its bound, whether a
- * reviewer had approved the work before the gate, and the source. Grouped by the gate call they
- * came from; where a check did not pass, the gate's own message is under its name. Records of one
- * check over one subject in one call, with one outcome, read as one row with their count, each
- * record's own message and measure kept on its line.
+ * The gate's per-check records, read the way an engineer reads a test report: at the top one
+ * headline and one card per kind of check, each with a bar of what passed on a real value, what
+ * had nothing to check, what the gate could not judge and what failed; below, a table of three
+ * columns (the check in words with what it looked at, its outcome in the mode it ran in, the
+ * value against its limit), grouped by the design task and try the gate call came from. The
+ * gate's own sentence for a record, its id and whether a reviewer had approved the work before
+ * the gate are one click away in each row's fold; a failed check's fold is open. Records of one
+ * check over one subject in one call, with one outcome, read as one row with their count.
  */
-import type { GateCheck } from "../../api/run";
+import type { CheckName as CheckKind, GateCheck } from "../../api/run";
+import { CHECK_NAMES } from "../../api/run";
 import { Id } from "../../design/components/data/Id";
-import { SourceChip } from "../../design/components/data/SourceChip";
 import type { Source } from "../../design/components/data/source";
+import { Icon } from "../../design/components/icons/Icon";
 import { GateOutcome } from "../../design/components/verdict/GateMode";
+import { tallyOfChecks } from "../../design/tally";
+import { CHECK_WORDS } from "../../words/checks";
 import { Bound, CheckName, checkId, Measured, sentenceOf, subjectOf } from "../common/checks";
 
-/** Which records a filter keeps. */
-export type Filter = "all" | "not-passed" | "unchecked";
+/**
+ * Which records a filter keeps: the problems (what failed or warned), what the gate could not
+ * judge, everything, or everything that did not pass.
+ */
+export type Filter = "problems" | "unchecked" | "all" | "not-passed";
 
-export function kept(checks: readonly GateCheck[], filter: Filter): readonly GateCheck[] {
-  if (filter === "not-passed") return checks.filter((c) => c.outcome !== "pass");
-  if (filter === "unchecked") return checks.filter((c) => c.outcome === "unchecked");
-  return checks;
+export function kept(
+  checks: readonly GateCheck[],
+  filter: Filter,
+  kind: CheckKind | null = null,
+): readonly GateCheck[] {
+  const ofKind = kind === null ? checks : checks.filter((c) => c.name === kind);
+  if (filter === "problems")
+    return ofKind.filter((c) => c.outcome === "fail" || c.outcome === "warn");
+  if (filter === "not-passed") return ofKind.filter((c) => c.outcome !== "pass");
+  if (filter === "unchecked") return ofKind.filter((c) => c.outcome === "unchecked");
+  return ofKind;
 }
 
+/** Whether a reviewer had approved the work before the gate ran, in words. */
 function reviewer(passed: boolean | null): string {
-  return passed === null ? "not reviewed" : passed ? "yes" : "no";
+  return passed === null
+    ? "No reviewer had read it before the gate."
+    : passed
+      ? "A reviewer had approved it before the gate."
+      : "A reviewer had not approved it before the gate.";
 }
 
-/** The gate call a record came from, in words. */
+/** The gate call a record came from, in words: the design task and its try, or the whole robot. */
 export function callOf(check: GateCheck, names: ReadonlyMap<string, string>): string {
   return check.subtask === "integration"
-    ? "The whole design, after every subtask merged"
-    : `${names.get(check.subtask) ?? check.subtask} · attempt ${String(check.attempt ?? "")}`;
+    ? "The whole design, after every design task was accepted"
+    : `${names.get(check.subtask) ?? check.subtask} · try ${String(check.attempt ?? "")}`;
 }
 
 /** What makes two records of one gate call alike enough to share a row. */
@@ -58,9 +78,144 @@ export function rowsOf(checks: readonly GateCheck[]): readonly (readonly GateChe
   return rows;
 }
 
+/** The figures a person reads first, from the one tally: what passed on a value, and the rest. */
+export interface Headline {
+  readonly passedOnValues: number;
+  readonly nothingToCheck: number;
+  readonly failed: number;
+  readonly warned: number;
+  readonly unchecked: number;
+}
+
+export function headlineOf(checks: readonly GateCheck[]): Headline {
+  const t = tallyOfChecks(checks);
+  const nothing = t.overNothing ?? 0;
+  return {
+    passedOnValues: t.pass - nothing,
+    nothingToCheck: nothing,
+    failed: t.fail,
+    warned: t.warn,
+    unchecked: t.unchecked,
+  };
+}
+
 /**
- * The counts a person cannot read alone, in a sentence each: what unchecked means, and what a
- * pass over nothing is. Nothing is said of a count that is zero.
+ * The run's checks in one line of figures, each with its icon, colour and word. Under observe a
+ * failure did not stop the work, and the line says so; while the run goes, the figures are so far.
+ */
+export function CheckHeadline({
+  checks,
+  observed,
+  partial,
+}: {
+  readonly checks: readonly GateCheck[];
+  readonly observed: boolean;
+  readonly partial: boolean;
+}) {
+  const h = headlineOf(checks);
+  const problem = observed ? "pg-headline-observed" : "pg-headline-fail";
+  return (
+    <p className="pg-check-headline">
+      <span className="pg-headline-figure pg-headline-pass">
+        <Icon name="check" />
+        <strong>{h.passedOnValues}</strong>{" "}
+        {observed ? "would have passed on real values" : "passed on real values"}
+      </span>
+      <span className={`pg-headline-figure ${h.failed > 0 ? problem : "pg-headline-quiet"}`}>
+        <Icon name="x" />
+        <strong>{h.failed}</strong> {observed ? "would have failed (not enforced)" : "failed"}
+      </span>
+      {h.warned > 0 && (
+        <span className={`pg-headline-figure ${observed ? problem : "pg-headline-warn"}`}>
+          <Icon name="circle-dot" />
+          <strong>{h.warned}</strong> {observed ? "would have warned" : "warned"}
+        </span>
+      )}
+      <span className="pg-headline-figure pg-headline-unchecked">
+        <Icon name="minus" />
+        <strong>{h.unchecked}</strong> not checked (no rule for them yet)
+      </span>
+      {partial && <span className="pg-headline-note">so far: the run is still going</span>}
+    </p>
+  );
+}
+
+/**
+ * One card per kind of check the run recorded: its picture and short name, how many passed on a
+ * real value, and a bar of the four kinds of record. Pressing a card narrows the table to it.
+ */
+export function CheckCards({
+  checks,
+  observed,
+  chosen,
+  onChoose,
+}: {
+  readonly checks: readonly GateCheck[];
+  readonly observed: boolean;
+  readonly chosen: CheckKind | null;
+  readonly onChoose: (kind: CheckKind | null) => void;
+}) {
+  const kinds = CHECK_NAMES.filter((name) => checks.some((c) => c.name === name));
+  return (
+    <ul className="pg-check-cards" aria-label="Each kind of check">
+      {kinds.map((kind) => {
+        const h = headlineOf(checks.filter((c) => c.name === kind));
+        const words = CHECK_WORDS[kind];
+        const problems = h.failed + h.warned;
+        const problemClass = observed ? "pg-headline-observed" : "pg-headline-fail";
+        const parts = [
+          `${String(h.passedOnValues)} ${observed ? "would have passed" : "passed"}`,
+          ...(problems > 0
+            ? [`${String(problems)} ${observed ? "would not have passed" : "did not pass"}`]
+            : []),
+          ...(h.nothingToCheck > 0 ? [`${String(h.nothingToCheck)} nothing to check`] : []),
+          ...(h.unchecked > 0 ? [`${String(h.unchecked)} not checked`] : []),
+        ];
+        return (
+          <li key={kind}>
+            <button
+              type="button"
+              className="pg-check-card"
+              aria-pressed={chosen === kind}
+              title={words.explains}
+              onClick={() => {
+                onChoose(chosen === kind ? null : kind);
+              }}
+            >
+              <span className="pg-check-card-head">
+                <Icon name={words.icon} />
+                {words.short}
+              </span>
+              {problems > 0 ? (
+                <span className={`pg-check-card-figure ${problemClass}`}>
+                  <Icon name="x" /> {problems}
+                </span>
+              ) : (
+                <span className="pg-check-card-figure pg-headline-pass">
+                  <Icon name="check" /> {h.passedOnValues}
+                </span>
+              )}
+              <span className="pg-check-bar" aria-hidden="true">
+                <span className="pg-bar-pass" style={{ flexGrow: h.passedOnValues }} />
+                <span
+                  className={observed ? "pg-bar-observed" : "pg-bar-fail"}
+                  style={{ flexGrow: problems }}
+                />
+                <span className="pg-bar-nothing" style={{ flexGrow: h.nothingToCheck }} />
+                <span className="pg-bar-unchecked" style={{ flexGrow: h.unchecked }} />
+              </span>
+              <span className="pg-check-card-label">{parts.join(" · ")}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * The counts a person cannot read alone, in a sentence each: what "not checked" means, and what
+ * "nothing to check" is. Nothing is said of a count that is zero.
  */
 export function CountsExplained({
   unchecked,
@@ -74,48 +229,47 @@ export function CountsExplained({
     <ul className="pg-panel-note pg-counts-explained">
       {unchecked > 0 && (
         <li>
-          Unchecked ({unchecked}): the gate could not judge these values, for example a quantity its
-          catalogue does not know, so they are neither passed nor failed.
+          Not checked ({unchecked}): the gate has no rule for these values yet, for example a
+          quantity its catalogue does not know, so they are neither passed nor failed.
         </li>
       )}
       {overNothing > 0 && (
         <li>
-          A pass over nothing ({overNothing}): the check ran but found no value to look at; it is a
-          pass as the gate wrote it, not a value shown to be right.
+          Nothing to check ({overNothing}): the check ran but found no value to look at; the gate
+          wrote it as a pass, but no value was shown to be right.
         </li>
       )}
     </ul>
   );
 }
 
-function CheckRow({
-  row,
-  source,
-}: {
-  readonly row: readonly GateCheck[];
-  readonly source: Source;
-}) {
+function CheckRow({ row }: { readonly row: readonly GateCheck[] }) {
   const [check] = row;
   if (check === undefined) return null;
   const many = row.length > 1;
+  const passed = check.outcome === "pass";
   return (
     <tr>
       <td className="pg-wrap">
         <CheckName check={check} />
-        <Id value={checkId(check)} copy={false} />
         {many && <span className="pg-check-count">{row.length} records</span>}
-        {check.outcome !== "pass" &&
-          (many ? (
-            <ul className="pg-why-list">
-              {row.map((c, i) => (
-                <li key={i} className="pg-why-line">
-                  {sentenceOf(c.message)}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <span className="pg-why-line">{sentenceOf(check.message)}</span>
-          ))}
+        <details className="pg-details pg-check-fold" open={check.outcome === "fail"}>
+          <summary>{passed ? "Details" : "What the gate wrote"}</summary>
+          {!passed &&
+            (many ? (
+              <ul className="pg-why-list">
+                {row.map((c, i) => (
+                  <li key={i} className="pg-why-line">
+                    {sentenceOf(c.message)}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span className="pg-why-line">{sentenceOf(check.message)}</span>
+            ))}
+          <span className="pg-why-line">{reviewer(check.reviewerHadPassed)}</span>
+          <Id value={checkId(check)} copy={false} />
+        </details>
       </td>
       <td>
         <GateOutcome mode={check.mode} outcome={check.outcome} />
@@ -145,10 +299,6 @@ function CheckRow({
           </>
         )}
       </td>
-      <td className="pg-wrap">{reviewer(check.reviewerHadPassed)}</td>
-      <td>
-        <SourceChip {...source} compact />
-      </td>
     </tr>
   );
 }
@@ -156,12 +306,12 @@ function CheckRow({
 export function ChecksTable({
   checks,
   names,
-  source,
 }: {
   readonly checks: readonly GateCheck[];
   /** Each subtask's name as a person reads it. */
   readonly names: ReadonlyMap<string, string>;
-  readonly source: Source;
+  /** Where the records come from: the panel around the table shows it once. */
+  readonly source?: Source;
 }) {
   const calls: { key: string; label: string; rows: GateCheck[] }[] = [];
   for (const check of checks) {
@@ -174,28 +324,26 @@ export function ChecksTable({
     <div
       className="pg-table-wrap"
       role="region"
-      aria-label="Gate checks, by gate call"
+      aria-label="Gate checks, by design task"
       tabIndex={0}
     >
-      <table className="pg-table pg-checks-table" aria-label="Gate checks">
+      <table className="pg-table pg-checks-table pg-checks-table-plain" aria-label="Gate checks">
         <thead>
           <tr>
             <th scope="col">Check</th>
             <th scope="col">Outcome</th>
-            <th scope="col">Value · bound</th>
-            <th scope="col">Reviewer approved before the gate?</th>
-            <th scope="col">Source</th>
+            <th scope="col">Value against its limit</th>
           </tr>
         </thead>
         {calls.map((group) => (
           <tbody key={group.key}>
             <tr className="pg-group-row">
-              <th scope="rowgroup" colSpan={5}>
-                {group.label} <Id value={`seq ${group.key}`} copy={false} />
+              <th scope="rowgroup" colSpan={3}>
+                {group.label}
               </th>
             </tr>
             {rowsOf(group.rows).map((row, index) => (
-              <CheckRow key={`${group.key}-${String(index)}`} row={row} source={source} />
+              <CheckRow key={`${group.key}-${String(index)}`} row={row} />
             ))}
           </tbody>
         ))}

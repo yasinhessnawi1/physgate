@@ -1,12 +1,13 @@
 /**
  * The harness terms a screen uses, each with one plain sentence. One table: the inline
  * explanations read it, and the Glossary screen lists it, group by group. Written for a
- * first-year mechatronics student: the engineering terms stay, the harness's own words are
- * explained.
+ * mechanical engineer: the control, firmware and electronics terms the screens use are explained
+ * first, then the harness's own words.
  */
 import { DECISION_COPY } from "../../../words/queue";
 
 export const GLOSSARY_GROUPS = [
+  "For mechanical engineers",
   "The gate and its verdicts",
   "How a run works",
   "The queue",
@@ -23,10 +24,212 @@ export interface GlossaryEntry {
 }
 
 export const GLOSSARY = {
+  // The control, firmware and electronics words a mechanical engineer meets on these screens,
+  // and the app's own words for the steps of a run, each in one plain line. Listed first.
+  "physics-gate": {
+    term: "Physics gate",
+    means:
+      "The automatic physics check every design must pass before a reviewer reads it: units, loads, power, heat and sizing.",
+    group: "For mechanical engineers",
+  },
+  "design-task": {
+    term: "Design task",
+    means:
+      "One piece of the design given to one AI agent, such as sizing the motors or drawing the sensor bracket.",
+    group: "For mechanical engineers",
+  },
+  try: {
+    term: "Try",
+    means:
+      "One go at a design task: the agent's work, the physics gate's checks and the review. A failed try may be followed by another.",
+    group: "For mechanical engineers",
+  },
+  "ai-agent": {
+    term: "AI agent",
+    means:
+      "A language model given one design task and the tools for it (CAD script, circuit tools, simulation).",
+    group: "For mechanical engineers",
+  },
+  reviewer: {
+    term: "Reviewer",
+    means:
+      "A second AI, of a different model, that reads a try after it passes the physics gate and accepts or rejects it.",
+    group: "For mechanical engineers",
+  },
+  "design-area": {
+    term: "Design area",
+    means:
+      "One discipline of the design: sizing, mechanical, electrical, control, firmware, or the whole robot (integration).",
+    group: "For mechanical engineers",
+  },
+  "design-graph": {
+    term: "Design graph",
+    means:
+      "Every part and every agreed value of the design, with arrows from a value to the parts it limits.",
+    group: "For mechanical engineers",
+  },
+  interface: {
+    term: "Interface",
+    means:
+      "Values two design areas agree on, such as the drive's gear ratio that both control and firmware use.",
+    group: "For mechanical engineers",
+  },
+  sizing: {
+    term: "Sizing",
+    means:
+      "The first design task: it picks the motors, gears and supply and fixes the values the others build on.",
+    group: "For mechanical engineers",
+  },
+  integration: {
+    term: "Integration",
+    means: "The whole robot put together from every design area's work, checked as one.",
+    group: "For mechanical engineers",
+  },
+  "control-loop": {
+    term: "Control loop",
+    means:
+      "The software that keeps the robot upright: it measures the tilt and drives the motors, many times a second.",
+    group: "For mechanical engineers",
+  },
+  "feedback-gain": {
+    term: "Feedback gain",
+    means:
+      "How hard the control loop pushes back for each unit of error, for example of tilt or of tilt rate.",
+    group: "For mechanical engineers",
+  },
+  bode: {
+    term: "Bode plot (loop gain and phase)",
+    means: "How strongly and how late the control loop reacts to a disturbance at each frequency.",
+    group: "For mechanical engineers",
+  },
+  "stability-margins": {
+    term: "Gain and phase margin",
+    means:
+      "How far the control loop is from oscillating: the extra gain, or the extra lag, it could take before it shakes.",
+    group: "For mechanical engineers",
+  },
+  crossover: {
+    term: "Crossover frequency",
+    means:
+      "The frequency at which the control loop's gain drops to one: roughly how fast it can correct a disturbance.",
+    group: "For mechanical engineers",
+  },
+  "delay-margin": {
+    term: "Delay margin",
+    means:
+      "How much extra time delay, in the sensor or the program, the control loop could take before it becomes unstable.",
+    group: "For mechanical engineers",
+  },
+  firmware: {
+    term: "Firmware",
+    means: "The program that runs on the robot's own small computer, the microcontroller board.",
+    group: "For mechanical engineers",
+  },
+  "update-rate": {
+    term: "Update rate",
+    means: "How many times a second the firmware reads the sensors and sets the motors, in Hz.",
+    group: "For mechanical engineers",
+  },
+  imu: {
+    term: "IMU (gyro and accelerometer)",
+    means:
+      "The motion sensor that measures the robot's tilt and tilt rate; its output data rate is how often it gives a new reading.",
+    group: "For mechanical engineers",
+  },
+  encoder: {
+    term: "Encoder",
+    means:
+      "A sensor on the motor shaft that counts its turns; counts per revolution is its resolution.",
+    group: "For mechanical engineers",
+  },
+  duty: {
+    term: "Duty (duty cycle)",
+    means:
+      "The fraction of the full supply voltage the motor driver applies, from 0 (off) to 1 (full).",
+    group: "For mechanical engineers",
+  },
+  gearmotor: {
+    term: "Gearmotor",
+    means: "A small DC motor with its gearbox; the gear ratio is motor turns per output turn.",
+    group: "For mechanical engineers",
+  },
+  "stall-current": {
+    term: "Stall current and stall torque",
+    means:
+      "The current a motor draws, and the torque it gives, when it is held still at full voltage: its worst-case load.",
+    group: "For mechanical engineers",
+  },
+  "no-load-speed": {
+    term: "No-load speed",
+    means: "How fast a motor turns at full voltage with nothing to drive.",
+    group: "For mechanical engineers",
+  },
+  "back-emf": {
+    term: "Back-EMF constant",
+    means:
+      "The voltage a turning motor generates per unit of speed; the same number links its current to its torque.",
+    group: "For mechanical engineers",
+  },
+  "armature-inductance": {
+    term: "Armature inductance",
+    means:
+      "The motor winding's resistance to a fast change of current; it slows how quickly the torque can change.",
+    group: "For mechanical engineers",
+  },
+  "bypass-capacitor": {
+    term: "Bypass capacitor",
+    means:
+      "A capacitor next to a sensor's supply pins that smooths short dips and spikes in its voltage.",
+    group: "For mechanical engineers",
+  },
+  schematic: {
+    term: "Schematic",
+    means: "The wiring diagram of the electronics: which parts there are and how they connect.",
+    group: "For mechanical engineers",
+  },
+  netlist: {
+    term: "Netlist",
+    means: "The list of which pins are wired together, read from the schematic.",
+    group: "For mechanical engineers",
+  },
+  erc: {
+    term: "ERC (electrical rules check)",
+    means:
+      "KiCad's automatic check of the schematic for wiring mistakes, such as an unconnected pin.",
+    group: "For mechanical engineers",
+  },
+  i2c: {
+    term: "I²C",
+    means: "The two-wire bus the microcontroller uses to read the motion sensor.",
+    group: "For mechanical engineers",
+  },
+  bom: {
+    term: "Bill of materials (BOM)",
+    means: "The list of parts to make or buy, with quantities, part numbers and prices.",
+    group: "For mechanical engineers",
+  },
+  ap242: {
+    term: "STEP AP242",
+    means:
+      "The STEP format that carries dimensions and tolerances inside the 3D model, so CAM or inspection software can read them.",
+    group: "For mechanical engineers",
+  },
+  pmi: {
+    term: "PMI",
+    means:
+      "Product and manufacturing information: the dimensions and tolerances carried in the 3D model.",
+    group: "For mechanical engineers",
+  },
+  "drawing-sign-off": {
+    term: "Drawing sign-off",
+    means:
+      "A person's approval of one drawing, exactly as shown, before it may go to a workshop. Until then it is marked not for manufacture.",
+    group: "For mechanical engineers",
+  },
   gate: {
     term: "Gate",
     means:
-      "The physics checks a design must pass before any reviewer sees it: units, power, sizing and the like. It is a deterministic checker, not a model.",
+      "The physics checks a design must pass before any reviewer sees it: units, power, sizing and the like. It is fixed code, not an AI.",
     group: "The gate and its verdicts",
   },
   "gate-on": {
