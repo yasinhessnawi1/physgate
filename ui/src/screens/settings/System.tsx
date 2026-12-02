@@ -60,7 +60,7 @@ function Mono({ children }: { readonly children: string }) {
 function OsLayerValue({ layer }: { readonly layer: RecordedOsLayer }) {
   if (layer.kind === "present")
     return layer.mechanism === "seatbelt" || layer.mechanism === "bubblewrap" ? (
-      <OsLayerBadge layer={{ state: "present", mechanism: layer.mechanism }} />
+      <OsLayerBadge layer={{ state: "present", mechanism: layer.mechanism }} quiet={false} />
     ) : (
       <>
         {OS_LAYER_STATE_WORDS.present} ·{" "}
@@ -235,7 +235,7 @@ function GateFacts({ system }: { readonly system: RecordedSystem }) {
             {(mode) =>
               isGateMode(mode) ? (
                 <>
-                  <GateModeBadge mode={mode} />
+                  <GateModeBadge mode={mode} quiet={false} />
                   {mode === "observe" && (
                     <>
                       {" "}

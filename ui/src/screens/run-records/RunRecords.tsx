@@ -207,7 +207,7 @@ function Records({
             <Term term="physics-gate">Physics gate</Term>
           </dt>
           <dd>
-            <GateModeBadge mode={config.gateMode} />
+            <GateModeBadge mode={config.gateMode} quiet={false} />
           </dd>
         </dl>
         <details className="pg-details pg-technical">
@@ -261,7 +261,7 @@ function Records({
               <Term term="os-layer">OS layer</Term>
             </dt>
             <dd>
-              <OsLayerBadge layer={config.osLayer} />
+              <OsLayerBadge layer={config.osLayer} quiet={false} />
             </dd>
           </dl>
           <SourceChip {...source} />

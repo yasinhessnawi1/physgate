@@ -67,7 +67,7 @@ export function PairedRun({
                   title={labels.get(key)?.detail}
                 >
                   <span className="pg-run-link-label">{labelOf(key)}</span>
-                  <GateModeBadge mode={config.gateMode} />
+                  <GateModeBadge mode={config.gateMode} quiet={false} />
                 </a>
               </li>
             ))}
@@ -100,7 +100,7 @@ export function PairedBody({
     <div className="pg-paired-body" data-source={sourceAttribute(runSource(config))}>
       <div className="pg-figure-line">
         <span className="pg-run-name">{label}</span>
-        <GateModeBadge mode={config.gateMode} />
+        <GateModeBadge mode={config.gateMode} quiet={false} />
       </div>
       {config.gateMode === "off" ? (
         <p className="pg-muted">The gate did not run in this run: no check result exists.</p>
