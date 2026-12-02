@@ -26,7 +26,6 @@ import { OsLayerBadge } from "../../design/components/system/OsLayerBadge";
 import { GateModeBadge } from "../../design/components/verdict/GateMode";
 import { Tally } from "../../design/components/verdict/Tally";
 import { tallyOfChecks } from "../../design/tally";
-import { RobotPanel } from "../../models3d/RobotPanel";
 import type { ViewProps } from "../../shell/header";
 import { hrefFor } from "../../shell/route";
 import { SOURCE_WORDS } from "../../words/queue";
@@ -595,8 +594,6 @@ export default function Home({ setHeader, query }: ViewProps) {
     );
   if (runs.value.length === 0) return <NoRunsYet />;
   const pending = targets.length - read.length;
-  // The robot in 3D, of the run going or else the first run in Home's order whose record reads.
-  const pictured = [active, ...read].find((r) => r?.config.ok === true);
   const ordered = homeOrder(listed, phases);
   return (
     <div className="pg-screen pg-home">
@@ -628,7 +625,6 @@ export default function Home({ setHeader, query }: ViewProps) {
       )}
       {pending > 0 && <LoadingState reading="the runs' records" rows={1} />}
       {active !== undefined && <ActiveRun read={active} label={activeLabel} />}
-      {pictured !== undefined && <RobotPanel base={runBase(pictured.run)} />}
       {readable.length > 0 && (
         <div className="pg-home-grid">
           <NeedsYou reads={read} labels={labels} />

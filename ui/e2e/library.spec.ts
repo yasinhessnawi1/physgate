@@ -121,7 +121,7 @@ async function holds(page: Page, seen: Watch, where: string) {
   ).toEqual([]);
   await noSidewaysScroll(page);
   expect(
-    await hitAreasShort(page, ".pg-seg button, .pg-lib-open, main .pg-id-copy"),
+    await hitAreasShort(page, ".pg-tab, .pg-seg button, .pg-lib-open, main .pg-id-copy"),
     where,
   ).toEqual([]);
   // Every value is a quantity inside a record that names its source.
