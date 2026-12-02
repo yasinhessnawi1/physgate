@@ -222,7 +222,7 @@ export function AreaMap({
           </strong>{" "}
           {openedReason}{" "}
           <a className="pg-hit" href={hrefOf(opened)}>
-            Open its design →
+            Open its record →
           </a>
         </p>
       )}
