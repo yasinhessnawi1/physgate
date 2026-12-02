@@ -1,0 +1,58 @@
+{
+  "file": "model.glb",
+  "record": {
+    "cap": {
+      "unit": "byte",
+      "value": 50331648
+    },
+    "glb": {
+      "file": "balboa-balancing-robot-kit.glb",
+      "sha256": "457245e717e75c8624b06e34dc89f1e985bb0ccb04a2b2428fd092155c47dd86",
+      "size": {
+        "unit": "byte",
+        "value": 660
+      }
+    },
+    "kind": "model_3d",
+    "libraries": {
+      "cadquery-ocp-novtk": "a test's"
+    },
+    "more_parts": 0,
+    "parts": [
+      {
+        "colours": ["#ff0000"],
+        "instances": 1,
+        "name": "bracket"
+      }
+    ],
+    "schema": 1,
+    "shown": "a view of the part's shape for a screen: its STEP file tessellated into triangles by the CAD kernel, within the deflection named here; not a file to make the part from (the STEP file is), and no dimension is read from it",
+    "source": {
+      "title": "3D model of the assembled Balboa Balancing Robot",
+      "url": "https://www.pololu.com/file/0J1309/balboa-balancing-robot-kit.step"
+    },
+    "step": {
+      "file": "balboa-balancing-robot-kit.step",
+      "sha256": "26bc00aab228090c3200c04badb0b00620df848f2fef515cd61dff8a07e85a7c",
+      "size": {
+        "unit": "byte",
+        "value": 62
+      }
+    },
+    "tessellation": {
+      "angular_deflection": {
+        "unit": "rad",
+        "value": 0.35
+      },
+      "linear_deflection": {
+        "unit": "mm",
+        "value": 0.02
+      },
+      "tried": []
+    },
+    "triangles": {
+      "unit": "triangle",
+      "value": 1
+    }
+  }
+}

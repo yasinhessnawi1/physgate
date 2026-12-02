@@ -30,6 +30,7 @@ from ui_drawings_rig import FIXTURE as DRAWN_FIXTURE
 from ui_drawings_rig import PART as DRAWN_PART
 from ui_drawings_rig import plant_drawing, record_sha256
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
+from ui_models_rig import plant_kit, plant_model
 from ui_rig import context_over, evaluation_rig, fake_ui, sealed_session, serving, swept
 from ui_what_if_rig import export_beside
 
@@ -37,7 +38,7 @@ from physgate.orchestrator.events import SessionEnded, read_events
 from physgate.orchestrator.protocols import QuantityRef
 from physgate.orchestrator.run_config import load_run_config
 from physgate.state.store import journal_records_after
-from physgate.ui import engines
+from physgate.ui import engines, kit
 from physgate.ui.routes import Route
 
 #: The planted drawing's record by its sha256: the id a build file is saved by. Read once,
@@ -79,6 +80,8 @@ class World:
     ui: Path
     #: The fixture library, so the library's routes have a record to serve too.
     library: Path
+    #: The kit's model, named at start, so the kit's routes serve a record too.
+    kit: Path
     #: The folder of concept alternatives, so the concept routes have a record to serve too.
     concepts: Path
 
@@ -118,6 +121,7 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> World:
     )
     # A real drawing in the run's drawings folder, so the drawings routes have a record too.
     plant_drawing(runs / RUN)
+    plant_model(runs / RUN, DRAWN_PART)
     # Real design files in the run's merged modules, so the design-files routes read records.
     plant_swept(runs / RUN)
     # A whole-design export beside the run, so the what-if routes step a law and answer.
@@ -129,6 +133,7 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> World:
         ui=fake_ui(base / "checkout"),
         library=build_library(base / "checkout").root,
         concepts=build_sets(base),
+        kit=plant_kit(base / "kit"),
     )
 
 
@@ -154,7 +159,11 @@ def _serve(world: World, *targets: str) -> list[tuple[str, int, bytes]]:
         library=world.library,
         concepts=world.concepts,
     )
-    context = replace(context, engines=engines.load(REPO, context.allowlist))
+    context = replace(
+        context,
+        engines=engines.load(REPO, context.allowlist),
+        kit=kit.load(str(world.kit), held_out=held_out, answer_keys=(), harness=None),
+    )
     with serving(context) as live:
         for target in targets:
             status, _, body = live.request("GET", target)
@@ -218,6 +227,8 @@ def _valid(world: World) -> dict[str, str]:
         "record": "step_nominal",
         # The drawings routes: the part whose drawing the run's drawings folder holds.
         "part": DRAWN_PART,
+        # The 3D views' route: the model the converter wrote beside that drawing's STEP file.
+        "model_file": f"{DRAWN_PART}.pmi.glb",
         # A build file to save: the planted drawing's record, by the sha256 its screen shows.
         "sha256": DRAWN_SHA256,
     }

@@ -1,0 +1,52 @@
+{
+ "cap": {
+  "unit": "byte",
+  "value": 50331648
+ },
+ "glb": {
+  "file": "plate.pmi.glb",
+  "sha256": "cf6ae9739c03b61769aac111efb15346e4a583e3476700050de947fd52003fd5",
+  "size": {
+   "unit": "byte",
+   "value": 22376
+  }
+ },
+ "kind": "model_3d",
+ "libraries": {
+  "build123d": "0.13.0",
+  "cadquery-ocp-novtk": "8.0.1.1.0"
+ },
+ "more_parts": 0,
+ "parts": [
+  {
+   "colours": [],
+   "instances": 1,
+   "name": "plate"
+  }
+ ],
+ "schema": 1,
+ "shown": "a view of the part's shape for a screen: its STEP file tessellated into triangles by the CAD kernel, within the deflection named here; not a file to make the part from (the STEP file is), and no dimension is read from it",
+ "step": {
+  "file": "plate.pmi.step",
+  "sha256": "328a8c10c7ceb99e350fe02268528a4f2e380a3aa68d46c128a1b8df163947d7",
+  "size": {
+   "unit": "byte",
+   "value": 34568
+  }
+ },
+ "tessellation": {
+  "angular_deflection": {
+   "unit": "rad",
+   "value": 0.35
+  },
+  "linear_deflection": {
+   "unit": "mm",
+   "value": 0.02
+  },
+  "tried": []
+ },
+ "triangles": {
+  "unit": "triangle",
+  "value": 604
+ }
+}

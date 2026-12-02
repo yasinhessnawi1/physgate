@@ -17,6 +17,11 @@ without the flag, the server reads no library. Its reviewers' folder is never re
 never measured. It is no run root: nothing scans it for runs, and its own two routes alone read
 it. One that fails a root's checks, or overlaps a run root or the library, refuses the start.
 
+``--kit-model`` names one GLB file made from a kit maker's published model, with the record the
+converter writes beside it: read once at start, held in memory and served as that file alone,
+beside a run's own parts. Without it there is no kit model; one whose folder or file is not there
+is a warning and no kit model; one that is there and fails its checks refuses the start.
+
 ``--operator`` names the person decisions taken in the UI are recorded under, and the
 command then prints ``operator_url``: the app's address with this start's action token in
 its fragment. Only a page opened at that address can decide; the token is served by no
@@ -95,6 +100,12 @@ def add_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) 
         default=None,
         help="one folder of concept alternatives sets to show; they are never measured",
     )
+    p.add_argument(
+        "--kit-model",
+        default=None,
+        help="one GLB file of the kit as its maker models it, with its record beside it; "
+        "read once at start and shown beside a run's parts (default: none)",
+    )
     p.add_argument("--bind", default=DEFAULT_BIND, help="127.0.0.1 or ::1; nothing else")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument(
@@ -119,7 +130,7 @@ def _fail(message: str, **context: str) -> int:
 
 
 def _serve(args: argparse.Namespace) -> int:
-    from physgate.ui import assets, concepts, engines
+    from physgate.ui import assets, concepts, engines, kit
     from physgate.ui.exceptions import StartupRefusedError
     from physgate.ui.paths import Allowlist
     from physgate.ui.routes import Context
@@ -144,6 +155,17 @@ def _serve(args: argparse.Namespace) -> int:
                 answer_keys=args.answer_key,
                 harness=harness_root(),
             )
+        # Read once, here, before the server listens: no request reads the kit's model again.
+        # A kit model whose folder or file is not there turns the kit off, with a warning; one
+        # that is there and fails a check refuses the start.
+        kit_model, kit_warning = kit.load_or_none(
+            args.kit_model,
+            held_out=args.held_out,
+            answer_keys=args.answer_key,
+            harness=harness_root(),
+        )
+        if kit_warning is not None:
+            print(json.dumps({"warning": kit_warning}, sort_keys=True), file=sys.stderr)
         # Read once, here, before the server listens: no request reads the catalogue again.
         catalogue = engines.load(harness_root(), allowlist)
         ui_root = _ui_root()
@@ -152,7 +174,13 @@ def _serve(args: argparse.Namespace) -> int:
             raise StartupRefusedError(msg)
         built = assets.load(ui_root)
         server = make_server(
-            Context(allowlist=allowlist, assets=built, operator=args.operator, engines=catalogue),
+            Context(
+                allowlist=allowlist,
+                assets=built,
+                operator=args.operator,
+                engines=catalogue,
+                kit=kit_model,
+            ),
             bind=args.bind,
             port=args.port,
             # The product's routes and the reads the command's composition root registered.
@@ -184,6 +212,7 @@ def _serve(args: argparse.Namespace) -> int:
                     ),
                     "refused": list(allowlist.refused),
                     "library": None if allowlist.library is None else str(allowlist.library.path),
+                    "kit_model": None if kit_model is None else args.kit_model,
                 },
                 indent=1,
                 sort_keys=True,

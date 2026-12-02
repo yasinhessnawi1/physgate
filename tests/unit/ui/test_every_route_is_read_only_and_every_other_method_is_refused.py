@@ -27,6 +27,7 @@ from ui_drawings_rig import FIXTURE as DRAWN_FIXTURE
 from ui_drawings_rig import PART as DRAWN_PART
 from ui_drawings_rig import plant_drawing, record_sha256
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
+from ui_models_rig import plant_kit, plant_model
 from ui_rig import (
     METHODS,
     RECORDER,
@@ -44,7 +45,7 @@ from ui_what_if_rig import export_beside
 
 from physgate.orchestrator.events import SessionEnded, read_events
 from physgate.state.store import journal_records_after
-from physgate.ui import actions, engines
+from physgate.ui import actions, engines, kit
 from physgate.ui.exceptions import UnregisteredKindError
 from physgate.ui.routes import PARAMETERS, Context, Response, Route, json_response
 from physgate.ui.table import ROUTES, RUN
@@ -100,6 +101,8 @@ def _valid(world: dict[str, Path], run: str) -> dict[str, str]:
         "candidate": STANDARDS_CANDIDATE,
         # The drawings routes: the part whose drawing the escalated run's drawings folder holds.
         "part": DRAWN_PART,
+        # The 3D views' route: the model the converter wrote beside that drawing's STEP file.
+        "model_file": f"{DRAWN_PART}.pmi.glb",
         # A build file to save: the planted drawing's record, by the sha256 its screen shows.
         "sha256": DRAWN_SHA256,
     }
@@ -143,6 +146,8 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     escalated_run(base)
     # A real drawing in the first run's drawings folder, so the drawings routes read a record.
     plant_drawing(root / RUNS[0])
+    # A 3D view beside that drawing, as the converter writes one, so the models routes read one.
+    plant_model(root / RUNS[0], DRAWN_PART)
     # Real design files in the first run's merged modules, so the design-files routes read them.
     plant_swept(root / RUNS[0])
     # A whole-design export beside the run, so the what-if routes step a law and answer.
@@ -159,6 +164,8 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
         "ui": ui,
         "library": library,
         "concepts": build_sets(base),
+        # The kit's model, named at start, so the kit's routes answer like every other read.
+        "kit": plant_kit(base / "kit"),
     }
 
 
@@ -189,7 +196,11 @@ def _context(world: dict[str, Path]) -> Context:
     )
     # The checkout's own engine catalogue, read as the command reads it at start, so its route
     # answers 200 in the sweep like every other read.
-    return replace(context, engines=engines.load(REPO, context.allowlist))
+    return replace(
+        context,
+        engines=engines.load(REPO, context.allowlist),
+        kit=kit.load(str(world["kit"]), held_out=(), answer_keys=(), harness=None),
+    )
 
 
 def test_every_route_is_a_read_but_exactly_one_action_whose_handler_is_the_decision() -> None:

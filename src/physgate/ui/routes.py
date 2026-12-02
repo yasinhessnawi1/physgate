@@ -45,6 +45,7 @@ from physgate.ui.assets import Assets
 from physgate.ui.engines import ABSENT, EngineCatalogue
 from physgate.ui.exceptions import PathRefusedError, UIError
 from physgate.ui.guard import RouteKind, require_registered
+from physgate.ui.kit import KitModel
 from physgate.ui.paths import Allowlist
 from physgate.ui.views import ViewRegister
 
@@ -85,6 +86,9 @@ PARAMETERS: Mapping[str, re.Pattern[str]] = {
     # A part whose drawing a run holds, by the drawing record's own rule for a part's name (its
     # pattern, not a copy): lowercase, digits, ``_`` and ``-``, so never a separator or a dot.
     "part": re.compile(get_args(PartName)[1].pattern),
+    # A part's 3D view, by the name of its GLB file as the record beside it names it: a plain
+    # file name ending ``.glb``, so never a separator, a leading dot or any other kind of file.
+    "model_file": re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,251}\.glb$"),
     # A build file a screen offers, by the sha256 the screen shows beside it: lowercase hex alone.
     "sha256": re.compile(r"^[0-9a-f]{64}$"),
     # The changes of one what-if: one to eight ``name=value`` by commas, each a parameter's name
@@ -139,7 +143,8 @@ class Context:
     Without one, every action route is refused. ``engines`` is the checkout's engine catalogue
     as the command read it at start, before listening; no request reads it again. ``views`` is
     the register of the item views this server rendered, which a decision's review time starts
-    from.
+    from. ``kit`` is the kit's own 3D model named at start (``--kit-model``), read then and held
+    in memory, or ``None`` when none was named.
     """
 
     allowlist: Allowlist
@@ -147,6 +152,7 @@ class Context:
     operator: str | None = None
     engines: EngineCatalogue = ABSENT
     views: ViewRegister = field(default_factory=ViewRegister)
+    kit: KitModel | None = None
 
 
 _body: ContextVar[bytes | None] = ContextVar("physgate_ui_request_body", default=None)

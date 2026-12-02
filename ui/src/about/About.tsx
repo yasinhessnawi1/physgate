@@ -4,7 +4,12 @@
  */
 import lucide from "../design/icons/LICENSE.txt?raw";
 import instrumentSans from "../design/licences/instrument-sans-OFL.txt?raw";
+import chevrotain from "../models3d/licences/chevrotain-Apache-2.0.txt?raw";
+import fflate from "../models3d/licences/fflate-MIT.txt?raw";
 import jetbrainsMono from "../design/licences/jetbrains-mono-OFL.txt?raw";
+import onlineViewer from "../models3d/licences/online-3d-viewer-MIT.txt?raw";
+import regexpToAst from "../models3d/licences/regexp-to-ast-MIT.txt?raw";
+import three from "../models3d/licences/three-MIT.txt?raw";
 import tokens from "../design/tokens.json" with { type: "json" };
 import kicanvas from "../vendor/kicanvas/LICENSE.md?raw";
 import kicanvasParts from "../vendor/kicanvas/THIRD_PARTY_NOTICES.txt?raw";
@@ -29,6 +34,36 @@ export const BUNDLED = [
     what: "the interface icons",
     licence: "ISC License",
     text: lucide,
+  },
+  {
+    name: "Online 3D Viewer's engine, version 0.18.0",
+    what: "the 3D views of a run's parts and of the kit",
+    licence: "MIT License",
+    text: onlineViewer,
+  },
+  {
+    name: "three.js, version 0.176.0",
+    what: "what the 3D views draw with",
+    licence: "MIT License",
+    text: three,
+  },
+  {
+    name: "fflate, version 0.8.2",
+    what: "the 3D engine's decompression",
+    licence: "MIT License",
+    text: fflate,
+  },
+  {
+    name: "Chevrotain, version 9.0.1",
+    what: "a parser three.js bundles in its VRML loader, which the 3D engine carries",
+    licence: "Apache License 2.0",
+    text: chevrotain,
+  },
+  {
+    name: "regexp-to-ast, version 0.5.0",
+    what: "a part of Chevrotain",
+    licence: "MIT License",
+    text: regexpToAst,
   },
   {
     name: "KiCanvas, at commit b031159 with the changes kept beside it",
