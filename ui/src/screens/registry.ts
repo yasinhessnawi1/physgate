@@ -12,6 +12,9 @@ import type { AreaId } from "../shell/areas";
 import type { GroupId } from "../shell/groups";
 import type { ViewProps } from "../shell/header";
 
+/** The run chooser the shell draws at the top of its navigation, for every screen. */
+export { RunChooser } from "./common/RunSwitcher";
+
 export interface ViewDef {
   /** The navigation group it is listed under. */
   readonly group: GroupId;

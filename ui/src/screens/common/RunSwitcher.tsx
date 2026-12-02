@@ -1,26 +1,24 @@
 /**
- * The runs a screen can show, each a link led by its label, with its gate mode and its id after
- * it, smaller. The chosen one is marked. A run the server could not read says why.
+ * Choosing the run. The run is chosen once, at the top of the navigation, for every screen:
+ * ``RunChooser`` reads the runs and where each stands and draws the shell's chooser; the registry
+ * hands it to the shell. A screen that still mounts ``RunSwitcher`` draws nothing there; its
+ * props are kept so every screen that mounts it builds unchanged.
+ *
+ * Where each run stands is read only while the list is open (and for the chosen run always), so
+ * the chooser adds no reads to a screen nobody is choosing on.
  */
-import type { RunListing } from "../../api/records";
-import { Button } from "../../design/components/actions/Button";
-import { Id } from "../../design/components/data/Id";
-import { GateModeBadge } from "../../design/components/verdict/GateMode";
-import type { AreaId } from "../../shell/areas";
-import { hrefFor } from "../../shell/route";
-import type { RunLabel } from "../../words/runs";
-import { FIRST_RUNS, runKey } from "./runs";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-export function RunSwitcher({
-  runs,
-  chosen,
-  labels,
-  area,
-  slug,
-  keep,
-  allShown,
-  showAll,
-}: {
+import type { RunListing } from "../../api/records";
+import type { AreaId } from "../../shell/areas";
+import type { Route } from "../../shell/route";
+import { chooseHref, chooserRuns, chosenKey, RunChooserView } from "../../shell/RunChooser";
+import type { RunLabel } from "../../words/runs";
+import { type Phase, phaseOf } from "../../words/standing";
+import { useStatuses } from "../home/data";
+import { runKey, useLabels, useRunList } from "./runs";
+
+export interface RunSwitcherProps {
   readonly runs: readonly RunListing[];
   readonly chosen: RunListing | undefined;
   readonly labels: ReadonlyMap<string, RunLabel>;
@@ -30,56 +28,55 @@ export function RunSwitcher({
   readonly keep?: URLSearchParams;
   readonly allShown: boolean;
   readonly showAll: () => void;
-}) {
-  const shown = allShown ? runs : runs.filter((run, i) => i < FIRST_RUNS || run === chosen);
-  const chosenLabel = chosen === undefined ? undefined : labels.get(runKey(chosen));
+}
+
+/** Nothing: the navigation's run chooser is the one place a run is chosen. */
+export const RunSwitcher: (props: RunSwitcherProps) => null = () => null;
+
+/** The chooser over the runs the server lists, for the screen ``route`` shows. */
+export function RunChooser({ route }: { readonly route: Route }) {
+  const list = useRunList();
+  const [open, setOpen] = useState(false);
+  const listed = useMemo(() => (list?.ok === true ? list.value : []), [list]);
+  const labels = useLabels(listed, new Map());
+  const wanted = route.query.get("run");
+  const readable = useMemo(() => listed.filter((r) => r.error === null), [listed]);
+  const shownKey = readable.find((r) => runKey(r) === wanted) ?? readable[0] ?? null;
+  const asked = useMemo(
+    () => (open ? readable : shownKey === null ? [] : [shownKey]),
+    [open, readable, shownKey],
+  );
+  const { found } = useStatuses(asked);
+  const phases = useMemo(() => {
+    const out = new Map<string, Phase>();
+    for (const [k, status] of found) if (status.ok) out.set(k, phaseOf(status.value));
+    return out;
+  }, [found]);
+  const runs = chooserRuns(listed, labels, phases);
+  // Click outside the chooser closes it.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: MouseEvent) => {
+      if (box.current !== null && !box.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", away);
+    return () => {
+      document.removeEventListener("mousedown", away);
+    };
+  }, [open]);
+  if (list?.ok !== true || listed.length === 0) return null;
   return (
-    <nav className="pg-runs" aria-label="Runs">
-      <details className="pg-runs-menu">
-        <summary className="pg-runs-summary pg-hit">
-          {/* The header names the run shown; this line offers another, and names it to a reader. */}
-          <span className="pg-visually-hidden">
-            Showing {chosenLabel?.label ?? (chosen === undefined ? "no run" : `Run ${chosen.name}`)}
-            .{" "}
-          </span>
-          Choose another run
-        </summary>
-        <ul className="pg-runs-list">
-          {shown.map((run) => {
-            const key = runKey(run);
-            const on = run === chosen;
-            const query = new URLSearchParams(keep);
-            query.set("run", key);
-            const label = labels.get(key);
-            return (
-              <li key={key} className="pg-runs-item">
-                {run.error === null ? (
-                  <a
-                    className={on ? "pg-run-link pg-run-link-on pg-hit" : "pg-run-link pg-hit"}
-                    aria-current={on ? "page" : undefined}
-                    href={hrefFor(area, slug, query)}
-                    title={label?.detail}
-                  >
-                    <span className="pg-run-link-label">{label?.label ?? `Run ${run.name}`}</span>
-                    {run.gateMode !== null && <GateModeBadge mode={run.gateMode} />}
-                  </a>
-                ) : (
-                  <span className="pg-run-link pg-run-link-unread">
-                    <span className="pg-run-link-label">Run {run.name} could not be read</span>
-                    <span className="pg-run-why">{run.error}</span>
-                  </span>
-                )}
-                <Id value={run.name} copy={false} />
-              </li>
-            );
-          })}
-        </ul>
-        {!allShown && shown.length < runs.length && (
-          <Button size="sm" onClick={showAll}>
-            Show all runs
-          </Button>
-        )}
-      </details>
-    </nav>
+    <div ref={box} className="pg-chooser-box">
+      <RunChooserView
+        runs={runs}
+        chosen={chosenKey(runs, wanted)}
+        open={open}
+        onOpen={setOpen}
+        onChoose={(key) => {
+          window.location.hash = chooseHref(route, key).slice(1);
+        }}
+      />
+    </div>
   );
 }

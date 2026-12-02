@@ -345,6 +345,55 @@ describe("a two-key shortcut survives a change of route between its keys", () =>
   });
 });
 
+describe("the run chosen applies to every screen", () => {
+  const views: ViewDef[] = [
+    {
+      group: "run",
+      area: "orchestration",
+      slug: "gate-checks",
+      title: "Gate checks",
+      icon: "shield-check",
+      component: () => <p>checks</p>,
+    },
+    {
+      group: "run",
+      area: "orchestration",
+      slug: "run-timeline",
+      title: "Run timeline",
+      icon: "activity",
+      component: () => <p>timeline</p>,
+    },
+  ];
+  const hrefs = (host: HTMLElement) =>
+    [...host.querySelectorAll('nav[aria-label="Areas"] section a.pg-nav-link')].map((a) =>
+      a.getAttribute("href"),
+    );
+
+  it("every screen's link in the navigation carries the run the address names", () => {
+    window.location.hash = "#/orchestration/gate-checks?run=0/b";
+    const host = mount(views);
+    expect(hrefs(host)).toEqual([
+      "#/orchestration/gate-checks?run=0%2Fb",
+      "#/orchestration/run-timeline?run=0%2Fb",
+    ]);
+  });
+
+  it("keeps the run on a screen whose address names none, such as the glossary's", () => {
+    window.location.hash = "#/orchestration/gate-checks?run=0/b";
+    const host = mount(views);
+    act(() => {
+      window.location.hash = "#/reference/glossary";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(hrefs(host)[1]).toBe("#/orchestration/run-timeline?run=0%2Fb");
+  });
+
+  it("carries no run before one is chosen", () => {
+    const host = mount(views);
+    expect(hrefs(host)).toEqual(["#/orchestration/gate-checks", "#/orchestration/run-timeline"]);
+  });
+});
+
 describe("the navigation's foot: how this app is set up", () => {
   /** A view under the foot group, drawing nothing of its own. */
   const settings: ViewDef = {

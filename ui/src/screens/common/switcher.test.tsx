@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * The run switcher does not name the run a third time: the header names it; the switcher offers
- * another, and says which is shown only to a screen reader.
+ * A screen no longer draws its own list of runs: the run is chosen once, in the navigation, for
+ * every screen. A screen that still mounts the switcher draws nothing there.
  */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -19,26 +19,20 @@ const RUN: RunListing = {
   error: null,
   started: "2026-11-16T19:52:00Z",
 };
-const LABEL = "Run bench-12 · 16 Nov, 19:52";
 
-describe("the run switcher names the run shown once, for a screen reader", () => {
-  it("its visible line offers another run and does not repeat the run's name", () => {
-    const host = document.createElement("div");
-    host.innerHTML = renderToStaticMarkup(
+describe("a screen's own run switcher", () => {
+  it("draws nothing: the navigation's chooser is the one place a run is chosen", () => {
+    const html = renderToStaticMarkup(
       <RunSwitcher
-        runs={[RUN]}
+        runs={[RUN, { ...RUN, name: "bench-13" }]}
         chosen={RUN}
-        labels={new Map([["0/bench-12", { label: LABEL, detail: "d" }]])}
+        labels={new Map()}
         area="orchestration"
         slug="run-timeline"
         allShown
         showAll={() => undefined}
       />,
     );
-    const summary = host.querySelector("summary");
-    const copy = summary?.cloneNode(true) as HTMLElement | undefined;
-    for (const hidden of copy?.querySelectorAll(".pg-visually-hidden") ?? []) hidden.remove();
-    expect(copy?.textContent.trim()).toBe("Choose another run");
-    expect(summary?.querySelector(".pg-visually-hidden")?.textContent).toContain(LABEL);
+    expect(html).toBe("");
   });
 });
