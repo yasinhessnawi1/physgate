@@ -13,7 +13,7 @@ import "./evidence.css";
 
 import { useEffect } from "react";
 
-import { Segmented } from "../../design/components/actions/Segmented";
+import { panelId, tabId, Tabs } from "../../design/components/actions/Tabs";
 import { EmptyState, ErrorState, LoadingState } from "../../design/components/status/States";
 import { useJson } from "../../screens/common/read";
 import type { ViewProps } from "../../shell/header";
@@ -109,15 +109,23 @@ export default function Evidence({ setHeader, query }: ViewProps) {
   return (
     <div className="pg-screen pg-evidence">
       <p className="pg-screen-lead">{EVIDENCE_COPY.lead}</p>
-      <Segmented
+      <Tabs
         label={EVIDENCE_COPY.tabs}
+        idBase="evidence"
         value={tab}
         onChange={(next) => {
           go(evidenceAddress(query, { tab: next }));
         }}
-        options={TABS.map((value) => ({ value, label: TAB_WORDS[value] }))}
+        tabs={TABS.map((value) => ({ value, label: TAB_WORDS[value] }))}
       />
-      <section className="evidence-panel" aria-label={TAB_WORDS[tab]} data-tab={tab}>
+      <section
+        className="evidence-panel"
+        role="tabpanel"
+        id={panelId("evidence")}
+        aria-labelledby={tabId("evidence", tab)}
+        aria-label={TAB_WORDS[tab]}
+        data-tab={tab}
+      >
         {tab === "gaps" ? (
           <>
             <TierPanel />

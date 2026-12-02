@@ -137,9 +137,9 @@ describe("the screen", () => {
     });
     await settle();
     expect(title).toBe("Evidence");
-    const tabs = [...host.querySelectorAll('[role="group"][aria-label="What to show"] button')];
+    const tabs = [...host.querySelectorAll('[role="tablist"][aria-label="What to show"] button')];
     expect(tabs.map((b) => text(b))).toEqual(["Runs", "Gaps", "Spend", "Compare", "Catches"]);
-    expect(tabs[0]?.getAttribute("aria-pressed")).toBe("true");
+    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
     expect(host.querySelector('section[data-tab="runs"]')).not.toBeNull();
   });
 

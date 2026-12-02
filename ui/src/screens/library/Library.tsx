@@ -21,7 +21,7 @@ import {
   RATINGS_ROUTE,
   ratings as ratingsGuard,
 } from "../../api/library";
-import { Segmented } from "../../design/components/actions/Segmented";
+import { TabPanel, Tabs } from "../../design/components/actions/Tabs";
 import { Id } from "../../design/components/data/Id";
 import { EmptyState, ErrorState, LoadingState } from "../../design/components/status/States";
 import type { ViewProps } from "../../shell/header";
@@ -111,13 +111,14 @@ function Sections({
     ) : null;
   return (
     <>
-      <Segmented
+      <Tabs
         label="Library sections"
+        idBase="library"
         value={tab}
         onChange={(next) => {
           go(withQuery(query, { tab: next === "standards" ? null : next, open: null }));
         }}
-        options={[
+        tabs={[
           { value: "standards", label: "Standards" },
           { value: "skills", label: "Skills" },
           { value: "rubrics", label: "Reviewer rubrics" },
@@ -125,7 +126,9 @@ function Sections({
           { value: "ratings", label: "Data-sheet ratings" },
         ]}
       />
-      {body}
+      <TabPanel idBase="library" value={tab}>
+        {body}
+      </TabPanel>
       {inspector !== null && <InspectorPortal>{inspector}</InspectorPortal>}
     </>
   );
@@ -170,10 +173,11 @@ export default function Library({ setHeader, query }: ViewProps) {
     <div className="pg-screen pg-library">
       <header className="pg-screen-head">
         {lede}
-        <span className="pg-lib-count">
-          {promotionsCount(read.result.value.promotions)}
+        <span className="pg-lib-count">{promotionsCount(read.result.value.promotions)}</span>
+        <details className="pg-details pg-lib-where">
+          <summary className="pg-hit">Technical details</summary>
           <Id value={PROMOTIONS_PATH} copy={false} />
-        </span>
+        </details>
       </header>
       <Sections listing={read.result.value} tab={tab} open={open} query={query} />
     </div>

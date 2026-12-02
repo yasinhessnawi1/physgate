@@ -400,7 +400,8 @@ describe("the page", () => {
       "Proposed · 4",
       "Data-sheet ratings",
     ]);
-    expect(tabs(host).map((b) => b.getAttribute("aria-pressed"))).toEqual([
+    // The sections are tabs: the chosen one is selected, as a tab list says it.
+    expect(tabs(host).map((b) => b.getAttribute("aria-selected"))).toEqual([
       "true",
       "false",
       "false",
