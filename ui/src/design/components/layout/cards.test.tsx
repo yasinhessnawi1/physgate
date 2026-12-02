@@ -51,7 +51,9 @@ describe("a stat card", () => {
     const linked = renderToStaticMarkup(
       <StatCard figure="7" label="design tasks" href="#/orchestration/run-timeline" />,
     );
-    expect(linked).toMatch(/^<a class="pg-stat pg-stat-link" href="#\/orchestration\/run-timeline"/);
+    expect(linked).toMatch(
+      /^<a class="pg-stat pg-stat-link" href="#\/orchestration\/run-timeline"/,
+    );
   });
 
   it("draws a small line only from two values or more", () => {

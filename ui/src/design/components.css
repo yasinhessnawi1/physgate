@@ -2176,9 +2176,10 @@ kbd,
 
 .pg-stat-figure {
   grid-area: figure;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 28px;
   line-height: 34px;
+  white-space: nowrap;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;

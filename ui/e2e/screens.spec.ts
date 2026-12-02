@@ -212,7 +212,9 @@ for (const theme of THEMES) {
       const rows = page.locator('section[aria-label="Recent activity"] .pg-trow');
       await expect(rows).toHaveCount(8);
       for (const row of await rows.all()) await expect(row.locator(".pg-actor")).toHaveCount(1);
-      await expect(page.locator('section[aria-label="System"]')).toBeVisible();
+      // The run overview leads; the per-run system table is gone from Home (Run records holds it).
+      await expect(page.locator('section[aria-label="Run overview"]')).toBeVisible();
+      await expect(page.locator('section[aria-label="System"]')).toHaveCount(0);
       await bindingStylesHold(page);
       await nothingCut(page);
       await common(page, seen, `home-${theme}-${String(width)}`);

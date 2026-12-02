@@ -1,0 +1,2716 @@
+{
+  "$comment": "Trimmed from the records of a finished show run (1 Dec 2026): the log's lines the overview reads plus its last line's time, the ledger with commits zeroed, each gate record's outcome and evaluated count, and its status. No session id, digest or path.",
+  "events": [
+    {
+      "seq": 0,
+      "ts": "2026-12-01T12:26:42.183250Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "run_started",
+      "escalation_backend": "rules",
+      "queue_decisions": "act",
+      "design_review": "observe",
+      "parts_on_hand": "on",
+      "review_compaction": "on",
+      "producer_wait": "hold",
+      "closing_wait": "hold",
+      "wait_cycle": "release_2"
+    },
+    {
+      "seq": 6,
+      "ts": "2026-12-01T12:26:42.185329Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "subtask_planned",
+      "subtask_id": "sizing-3ac1b9",
+      "assigned_role": "sizing",
+      "module_dir": "modules/sizing"
+    },
+    {
+      "seq": 7,
+      "ts": "2026-12-01T12:26:42.185978Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "subtask_planned",
+      "subtask_id": "mechanical-a85fe2",
+      "assigned_role": "mechanical",
+      "module_dir": "modules/mechanical"
+    },
+    {
+      "seq": 8,
+      "ts": "2026-12-01T12:26:42.186794Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "subtask_planned",
+      "subtask_id": "electrical-62bbb2",
+      "assigned_role": "electrical",
+      "module_dir": "modules/electrical"
+    },
+    {
+      "seq": 9,
+      "ts": "2026-12-01T12:26:42.187366Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "subtask_planned",
+      "subtask_id": "control-2e2013",
+      "assigned_role": "control",
+      "module_dir": "modules/control"
+    },
+    {
+      "seq": 10,
+      "ts": "2026-12-01T12:26:42.187955Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "subtask_planned",
+      "subtask_id": "firmware-ed7754",
+      "assigned_role": "firmware",
+      "module_dir": "modules/firmware"
+    },
+    {
+      "seq": 11,
+      "ts": "2026-12-01T12:26:42.188932Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "subtask_planned",
+      "subtask_id": "sizing-closing-df0c31",
+      "assigned_role": "sizing",
+      "module_dir": "modules/sizing"
+    },
+    {
+      "seq": 12,
+      "ts": "2026-12-01T12:26:42.189797Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "subtask_planned",
+      "subtask_id": "integration-b2efde",
+      "assigned_role": "integration",
+      "module_dir": "modules/integration",
+      "owns_completion": true
+    },
+    {
+      "seq": 13,
+      "ts": "2026-12-01T12:26:42.190629Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "contract_pairs_planned",
+      "pairs": [
+        {
+          "producer": {
+            "module": "control",
+            "subtask_id": "control-2e2013",
+            "role": "control"
+          },
+          "consumer": {
+            "module": "firmware",
+            "subtask_id": "firmware-ed7754",
+            "role": "firmware"
+          },
+          "interfaces": ["control.balance_limits"]
+        },
+        {
+          "producer": {
+            "module": "firmware",
+            "subtask_id": "firmware-ed7754",
+            "role": "firmware"
+          },
+          "consumer": {
+            "module": "control",
+            "subtask_id": "control-2e2013",
+            "role": "control"
+          },
+          "interfaces": ["firmware.loop_timing"]
+        },
+        {
+          "producer": {
+            "module": "sizing",
+            "subtask_id": "sizing-3ac1b9",
+            "role": "sizing"
+          },
+          "consumer": {
+            "module": "control",
+            "subtask_id": "control-2e2013",
+            "role": "control"
+          },
+          "interfaces": ["sizing.drive_plant"]
+        },
+        {
+          "producer": {
+            "module": "sizing",
+            "subtask_id": "sizing-3ac1b9",
+            "role": "sizing"
+          },
+          "consumer": {
+            "module": "firmware",
+            "subtask_id": "firmware-ed7754",
+            "role": "firmware"
+          },
+          "interfaces": ["sizing.drive_plant"]
+        }
+      ]
+    },
+    {
+      "seq": 38,
+      "ts": "2026-12-01T12:28:10.555616Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "parts_released",
+      "components": [
+        {
+          "item_id": "e2e-show1b-parts-1",
+          "node": "mechanical.gearmotor",
+          "choice": "find",
+          "parts": null
+        },
+        {
+          "item_id": "e2e-show1b-parts-2",
+          "node": "mechanical.gear_stage",
+          "choice": "find",
+          "parts": null
+        },
+        {
+          "item_id": "e2e-show1b-parts-3",
+          "node": "mechanical.wheel",
+          "choice": "find",
+          "parts": null
+        },
+        {
+          "item_id": "e2e-show1b-parts-4",
+          "node": "firmware.balboa_board",
+          "choice": "make",
+          "parts": null
+        },
+        {
+          "item_id": "e2e-show1b-parts-5",
+          "node": "electrical.nimh_cell",
+          "choice": "find",
+          "parts": null
+        },
+        {
+          "item_id": "e2e-show1b-parts-6",
+          "node": "electrical.distance_sensor",
+          "choice": "find",
+          "parts": null
+        },
+        {
+          "item_id": "e2e-show1b-parts-7",
+          "node": "electrical.bypass_capacitor",
+          "choice": "find",
+          "parts": null
+        },
+        {
+          "item_id": "e2e-show1b-parts-8",
+          "node": "electrical.sensor_cable",
+          "choice": "find",
+          "parts": null
+        },
+        {
+          "item_id": "e2e-show1b-parts-9",
+          "node": "mechanical.sensor_bracket",
+          "choice": "make",
+          "parts": null
+        },
+        {
+          "item_id": "e2e-show1b-parts-10",
+          "node": "mechanical.m3_screw",
+          "choice": "find",
+          "parts": null
+        },
+        {
+          "item_id": "e2e-show1b-parts-11",
+          "node": "mechanical.m3_nut",
+          "choice": "find",
+          "parts": null
+        },
+        {
+          "item_id": "e2e-show1b-parts-12",
+          "node": "mechanical.locating_pin",
+          "choice": "find",
+          "parts": null
+        }
+      ],
+      "record_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "record_length": 1715
+    },
+    {
+      "seq": 240,
+      "ts": "2026-12-01T13:33:21.297068Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "escalated",
+      "subtask_id": "sizing-3ac1b9",
+      "item_id": "e2e-show1b-sizing-3ac1b9"
+    },
+    {
+      "seq": 274,
+      "ts": "2026-12-01T13:47:55.334763Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "escalated",
+      "subtask_id": "mechanical-a85fe2",
+      "item_id": "e2e-show1b-mechanical-a85fe2"
+    },
+    {
+      "seq": 352,
+      "ts": "2026-12-01T14:10:19.651670Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "merged",
+      "subtask_id": "sizing-3ac1b9",
+      "attempt": 3
+    },
+    {
+      "seq": 358,
+      "ts": "2026-12-01T14:10:20.124894Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "merged",
+      "subtask_id": "mechanical-a85fe2",
+      "attempt": 1
+    },
+    {
+      "seq": 561,
+      "ts": "2026-12-01T15:13:43.724876Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "escalated",
+      "subtask_id": "electrical-62bbb2",
+      "item_id": "e2e-show1b-electrical-62bbb2"
+    },
+    {
+      "seq": 596,
+      "ts": "2026-12-01T15:21:08.289439Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "merged",
+      "subtask_id": "electrical-62bbb2",
+      "attempt": 3
+    },
+    {
+      "seq": 838,
+      "ts": "2026-12-01T18:02:24.541778Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "merged",
+      "subtask_id": "control-2e2013",
+      "attempt": 2
+    },
+    {
+      "seq": 1068,
+      "ts": "2026-12-01T19:40:52.289200Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "escalated",
+      "subtask_id": "firmware-ed7754",
+      "item_id": "e2e-show1b-firmware-ed7754"
+    },
+    {
+      "seq": 1075,
+      "ts": "2026-12-01T19:42:24.501547Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "merged",
+      "subtask_id": "firmware-ed7754",
+      "attempt": 2
+    },
+    {
+      "seq": 1216,
+      "ts": "2026-12-01T20:20:47.607795Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "merged",
+      "subtask_id": "sizing-closing-df0c31",
+      "attempt": 2
+    },
+    {
+      "seq": 1327,
+      "ts": "2026-12-01T20:45:47.872113Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "completion_declared",
+      "subtask_id": "integration-b2efde",
+      "attempt": 1,
+      "modules": ["mechanical-a85fe2", "electrical-62bbb2"]
+    },
+    {
+      "seq": 1357,
+      "ts": "2026-12-01T20:56:30.586892Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "merged",
+      "subtask_id": "integration-b2efde",
+      "attempt": 1
+    },
+    {
+      "seq": 1362,
+      "ts": "2026-12-01T20:56:31.070556Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "worktree_removed"
+    }
+  ],
+  "ledger": [
+    {
+      "id": "sizing-3ac1b9",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 0,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "mechanical-a85fe2",
+      "spec_path": "",
+      "assigned_role": "mechanical",
+      "attempt_count": 0,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "electrical-62bbb2",
+      "spec_path": "",
+      "assigned_role": "electrical",
+      "attempt_count": 0,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "control-2e2013",
+      "spec_path": "",
+      "assigned_role": "control",
+      "attempt_count": 0,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "firmware-ed7754",
+      "spec_path": "",
+      "assigned_role": "firmware",
+      "attempt_count": 0,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-closing-df0c31",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 0,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "integration-b2efde",
+      "spec_path": "",
+      "assigned_role": "integration",
+      "attempt_count": 0,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-3ac1b9",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 1,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-3ac1b9",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-3ac1b9",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": "fail",
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-3ac1b9",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 2,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-3ac1b9",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "mechanical-a85fe2",
+      "spec_path": "",
+      "assigned_role": "mechanical",
+      "attempt_count": 1,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "mechanical-a85fe2",
+      "spec_path": "",
+      "assigned_role": "mechanical",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "mechanical-a85fe2",
+      "spec_path": "",
+      "assigned_role": "mechanical",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": "blocked",
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-3ac1b9",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null,
+      "person_decision": "reject",
+      "queue_item": "e2e-show1b-sizing-3ac1b9"
+    },
+    {
+      "id": "sizing-3ac1b9",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 3,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-3ac1b9",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 3,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-3ac1b9",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 3,
+      "gate_result": "pass",
+      "review_result": "pass",
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-3ac1b9",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 3,
+      "gate_result": "pass",
+      "review_result": "pass",
+      "merge_commit": "0000000000000000000000000000000000000000"
+    },
+    {
+      "id": "mechanical-a85fe2",
+      "spec_path": "",
+      "assigned_role": "mechanical",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": "blocked",
+      "merge_commit": null,
+      "person_decision": "approve",
+      "queue_item": "e2e-show1b-mechanical-a85fe2"
+    },
+    {
+      "id": "mechanical-a85fe2",
+      "spec_path": "",
+      "assigned_role": "mechanical",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": "blocked",
+      "merge_commit": "0000000000000000000000000000000000000000",
+      "person_decision": "approve",
+      "queue_item": "e2e-show1b-mechanical-a85fe2"
+    },
+    {
+      "id": "electrical-62bbb2",
+      "spec_path": "",
+      "assigned_role": "electrical",
+      "attempt_count": 1,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "electrical-62bbb2",
+      "spec_path": "",
+      "assigned_role": "electrical",
+      "attempt_count": 2,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "electrical-62bbb2",
+      "spec_path": "",
+      "assigned_role": "electrical",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "electrical-62bbb2",
+      "spec_path": "",
+      "assigned_role": "electrical",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": "fail",
+      "merge_commit": null
+    },
+    {
+      "id": "electrical-62bbb2",
+      "spec_path": "",
+      "assigned_role": "electrical",
+      "attempt_count": 3,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "electrical-62bbb2",
+      "spec_path": "",
+      "assigned_role": "electrical",
+      "attempt_count": 3,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "electrical-62bbb2",
+      "spec_path": "",
+      "assigned_role": "electrical",
+      "attempt_count": 3,
+      "gate_result": "pass",
+      "review_result": "fail",
+      "merge_commit": null
+    },
+    {
+      "id": "control-2e2013",
+      "spec_path": "",
+      "assigned_role": "control",
+      "attempt_count": 1,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "electrical-62bbb2",
+      "spec_path": "",
+      "assigned_role": "electrical",
+      "attempt_count": 3,
+      "gate_result": "pass",
+      "review_result": "fail",
+      "merge_commit": null,
+      "person_decision": "approve",
+      "queue_item": "e2e-show1b-electrical-62bbb2"
+    },
+    {
+      "id": "electrical-62bbb2",
+      "spec_path": "",
+      "assigned_role": "electrical",
+      "attempt_count": 3,
+      "gate_result": "pass",
+      "review_result": "fail",
+      "merge_commit": "0000000000000000000000000000000000000000",
+      "person_decision": "approve",
+      "queue_item": "e2e-show1b-electrical-62bbb2"
+    },
+    {
+      "id": "control-2e2013",
+      "spec_path": "",
+      "assigned_role": "control",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "control-2e2013",
+      "spec_path": "",
+      "assigned_role": "control",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "control-2e2013",
+      "spec_path": "",
+      "assigned_role": "control",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": "fail",
+      "merge_commit": null
+    },
+    {
+      "id": "control-2e2013",
+      "spec_path": "",
+      "assigned_role": "control",
+      "attempt_count": 2,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "control-2e2013",
+      "spec_path": "",
+      "assigned_role": "control",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "control-2e2013",
+      "spec_path": "",
+      "assigned_role": "control",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": "pass",
+      "merge_commit": null
+    },
+    {
+      "id": "control-2e2013",
+      "spec_path": "",
+      "assigned_role": "control",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": "pass",
+      "merge_commit": "0000000000000000000000000000000000000000"
+    },
+    {
+      "id": "firmware-ed7754",
+      "spec_path": "",
+      "assigned_role": "firmware",
+      "attempt_count": 1,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "firmware-ed7754",
+      "spec_path": "",
+      "assigned_role": "firmware",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "firmware-ed7754",
+      "spec_path": "",
+      "assigned_role": "firmware",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": "fail",
+      "merge_commit": null
+    },
+    {
+      "id": "firmware-ed7754",
+      "spec_path": "",
+      "assigned_role": "firmware",
+      "attempt_count": 2,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "firmware-ed7754",
+      "spec_path": "",
+      "assigned_role": "firmware",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "firmware-ed7754",
+      "spec_path": "",
+      "assigned_role": "firmware",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": "blocked",
+      "merge_commit": null
+    },
+    {
+      "id": "firmware-ed7754",
+      "spec_path": "",
+      "assigned_role": "firmware",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": "blocked",
+      "merge_commit": null,
+      "person_decision": "approve",
+      "queue_item": "e2e-show1b-firmware-ed7754"
+    },
+    {
+      "id": "firmware-ed7754",
+      "spec_path": "",
+      "assigned_role": "firmware",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": "blocked",
+      "merge_commit": "0000000000000000000000000000000000000000",
+      "person_decision": "approve",
+      "queue_item": "e2e-show1b-firmware-ed7754"
+    },
+    {
+      "id": "sizing-closing-df0c31",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 1,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-closing-df0c31",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-closing-df0c31",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": "fail",
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-closing-df0c31",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 2,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-closing-df0c31",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-closing-df0c31",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": "pass",
+      "merge_commit": null
+    },
+    {
+      "id": "sizing-closing-df0c31",
+      "spec_path": "",
+      "assigned_role": "sizing",
+      "attempt_count": 2,
+      "gate_result": "pass",
+      "review_result": "pass",
+      "merge_commit": "0000000000000000000000000000000000000000"
+    },
+    {
+      "id": "integration-b2efde",
+      "spec_path": "",
+      "assigned_role": "integration",
+      "attempt_count": 1,
+      "gate_result": null,
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "integration-b2efde",
+      "spec_path": "",
+      "assigned_role": "integration",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": null,
+      "merge_commit": null
+    },
+    {
+      "id": "integration-b2efde",
+      "spec_path": "",
+      "assigned_role": "integration",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": "pass",
+      "merge_commit": null
+    },
+    {
+      "id": "integration-b2efde",
+      "spec_path": "",
+      "assigned_role": "integration",
+      "attempt_count": 1,
+      "gate_result": "pass",
+      "review_result": "pass",
+      "merge_commit": "0000000000000000000000000000000000000000"
+    }
+  ],
+  "checks": [
+    {
+      "outcome": "pass",
+      "evaluated": 47
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 2
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 4
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 2
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 47
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 2
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 4
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 2
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 6
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 33
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 4
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 2
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 7
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 14
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 43
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 4
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 3
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 43
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 4
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 3
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 48
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 4
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 3
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 34
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 2
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 5
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 4
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 35
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 2
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 5
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 4
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 33
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 6
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 4
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 33
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 6
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 4
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 157
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 6
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 8
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 1
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 4
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "unchecked",
+      "evaluated": null
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    },
+    {
+      "outcome": "pass",
+      "evaluated": 0
+    }
+  ],
+  "status": {
+    "acts": true,
+    "closing_waits": [],
+    "completion": {
+      "modules": [
+        {
+          "open": [
+            {
+              "name": "contract",
+              "reason": "sizing to control: its latest contract result failed; sizing to firmware: its latest contract result failed"
+            }
+          ],
+          "sizing": true,
+          "state": "not_declared",
+          "subtask_id": "sizing-3ac1b9"
+        },
+        {
+          "open": [],
+          "sizing": false,
+          "state": "complete",
+          "subtask_id": "mechanical-a85fe2"
+        },
+        {
+          "open": [],
+          "sizing": false,
+          "state": "complete",
+          "subtask_id": "electrical-62bbb2"
+        },
+        {
+          "open": [
+            {
+              "name": "contract",
+              "reason": "sizing to control: its latest contract result failed"
+            }
+          ],
+          "sizing": false,
+          "state": "not_declared",
+          "subtask_id": "control-2e2013"
+        },
+        {
+          "open": [
+            {
+              "name": "contract",
+              "reason": "sizing to firmware: its latest contract result failed"
+            }
+          ],
+          "sizing": false,
+          "state": "not_declared",
+          "subtask_id": "firmware-ed7754"
+        }
+      ],
+      "owner": true
+    },
+    "ends_on_sign_offs_alone": false,
+    "halted": null,
+    "held": [],
+    "last_line_at": "2026-12-01T20:56:31.070556Z",
+    "misordered": [],
+    "never_ran": [],
+    "next_step": {
+      "attempt": null,
+      "kind": "done",
+      "point": null,
+      "subtask_id": null
+    },
+    "owed_halt": null,
+    "server_now": "2026-12-02T11:47:54.135812Z",
+    "sign_offs_open_to_decide": [],
+    "sign_offs_owed": [],
+    "silence_bound_s": null,
+    "superseded": {},
+    "waiting": []
+  }
+}

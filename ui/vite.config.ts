@@ -10,6 +10,14 @@ import { thesisViews } from "./src/thesisSlot.ts";
 /** The thesis folder's list of views: the slot holds it when the folder ships, and none if not. */
 const THESIS_VIEWS = fileURLToPath(new URL("./src/thesis/views.ts", import.meta.url));
 
+/**
+ * The thesis views the build carries: none when ``PHYSGATE_UI_NO_THESIS=1`` (a build for an
+ * audience that is not the thesis's, such as a company workshop), or when the folder is absent.
+ */
+export function thesisFolder(env: NodeJS.ProcessEnv, present: boolean): string | null {
+  return env.PHYSGATE_UI_NO_THESIS === "1" || !present ? null : THESIS_VIEWS;
+}
+
 const TOKENS_ID = "virtual:physgate-tokens.css";
 const RESOLVED_TOKENS_ID = "\0physgate-tokens.css";
 
@@ -31,7 +39,7 @@ function designTokens(): Plugin {
 // Every asset lands flat in `assets/`, which is all the server loads.
 export default defineConfig({
   base: "/",
-  plugins: [designTokens(), thesisViews(existsSync(THESIS_VIEWS) ? THESIS_VIEWS : null)],
+  plugins: [designTokens(), thesisViews(thesisFolder(process.env, existsSync(THESIS_VIEWS)))],
   build: {
     outDir: "dist",
     emptyOutDir: true,
