@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import type { Verdict } from "../verdict/verdict";
 import { VerdictBadge } from "../verdict/VerdictBadge";
 import { WhatIfMarker } from "../status/WhatIfMarker";
@@ -19,6 +21,8 @@ interface Shown {
   readonly decimals?: number;
   /** The figure is a lower bound: it reads "at least" before its number. */
   readonly atLeast?: boolean;
+  /** Three significant figures and an SI prefix, the exact figure in the hover (see Quantity). */
+  readonly readable?: boolean;
 }
 
 /**
@@ -33,6 +37,9 @@ export type FigureProps =
       readonly whatIf?: never;
     })
   | (Shown & { readonly whatIf: WhatIf; readonly source?: never; readonly verdict?: never });
+
+/** The height of a control's hit area: the compact source chip's. */
+const TOUCH_HEIGHT: CSSProperties = { minHeight: "var(--size-touch-min)" };
 
 export class WhatIfVerdictError extends Error {
   constructor() {
@@ -58,10 +65,12 @@ export function Figure(props: FigureProps) {
     );
   }
   const { source } = props;
+  // A named source is drawn as the compact chip, a control with a 44 px hit area. The figure
+  // keeps that height, so two figures one above the other never lay one hit area over the other.
   return (
     <span
       className="pg-figure"
-      {...(source === null ? {} : { "data-source": sourceAttribute(source) })}
+      {...(source === null ? {} : { "data-source": sourceAttribute(source), style: TOUCH_HEIGHT })}
     >
       {props.atLeast === true && <span className="pg-at-least">at least</span>}
       <Quantity
@@ -70,6 +79,7 @@ export function Figure(props: FigureProps) {
         {...(props.size === undefined ? {} : { size: props.size })}
         {...(props.partial === undefined ? {} : { partial: props.partial })}
         {...(props.decimals === undefined ? {} : { decimals: props.decimals })}
+        {...(props.readable === undefined ? {} : { readable: props.readable })}
       />
       {props.verdict !== undefined && <VerdictBadge verdict={props.verdict} />}
       <SourceChip id={source?.id ?? null} commit={source?.commit ?? null} />
