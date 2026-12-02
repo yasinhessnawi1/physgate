@@ -23,9 +23,12 @@
   pointer-events: none;
 }
 
+/* The wheel zooms the drawing wherever the pointer is on it, so the drawing never fills the
+   view: there is always page above or below it to scroll on. */
 .pg-schematic-viewer-stage {
   width: 100%;
   aspect-ratio: 1.414;
+  max-height: 60vh;
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
