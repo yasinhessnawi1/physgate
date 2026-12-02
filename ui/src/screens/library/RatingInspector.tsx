@@ -1,8 +1,8 @@
 /**
  * One rating's whole record in the inspector: for a range or an envelope, its values with their
  * units, its component class, its full source citation, when it was retrieved and confirmed, its
- * note, and the bounds file it comes from with that file's digest and a way to open it; for an
- * energy-store class, its rated discharge and its citation in the gate's catalogue.
+ * note, and a way to open the bounds file it comes from; for an energy-store class, its rated
+ * discharge and its citation. Keys, paths and digests are in the technical details.
  */
 import type { Ratings as RatingsRecord } from "../../api/library";
 import { Id } from "../../design/components/data/Id";
@@ -14,7 +14,7 @@ import { EmptyState } from "../../design/components/status/States";
 import { quantityLabel } from "../../words/humanise";
 import { documentLabel, LIBRARY_COPY } from "../../words/library";
 import type { Open } from "./model";
-import { useFocusOnOpen } from "./parts";
+import { Technical, useFocusOnOpen } from "./parts";
 import { GateDigest, RangeOf, storeLabel, tableRole } from "./Ratings";
 
 export function RatingInspector({
@@ -56,13 +56,28 @@ export function RatingInspector({
               <dd>{store.source}</dd>
               <dt>Confirmed</dt>
               <dd>{store.confirmed}</dd>
+            </dl>
+          </InspectorSection>
+          {ratings.gateDigest.state === "refused" && (
+            // No gate is built from this library: said outside any fold.
+            <dl className="pg-facts">
               <dt>{LIBRARY_COPY.gateDigest}</dt>
               <dd>
                 <GateDigest digest={ratings.gateDigest} labelled={false} />
               </dd>
             </dl>
+          )}
+          <Technical>
+            {ratings.gateDigest.state !== "refused" && (
+              <dl className="pg-facts">
+                <dt>{LIBRARY_COPY.gateDigest}</dt>
+                <dd>
+                  <GateDigest digest={ratings.gateDigest} labelled={false} />
+                </dd>
+              </dl>
+            )}
             <SourceChip id={LIBRARY_COPY.catalogue} commit={null} />
-          </InspectorSection>
+          </Technical>
         </div>
       </Inspector>
     );
@@ -80,7 +95,6 @@ export function RatingInspector({
           {quantityLabel(rating.key)}
         </span>
       }
-      badges={<Id value={rating.key} copy={false} />}
     >
       <div data-source={sourceAttribute({ id: table.path, commit: null })}>
         <InspectorSection label="Rating">
@@ -112,21 +126,27 @@ export function RatingInspector({
           </dl>
         </InspectorSection>
         <InspectorSection label="File">
+          <a className="pg-hit pg-lib-open" href={hrefFile(role)}>
+            {LIBRARY_COPY.openTheFile}
+          </a>
+        </InspectorSection>
+        <Technical>
           <dl className="pg-facts">
-            <dt>Path</dt>
+            <dt>Key</dt>
+            <dd>
+              <Id value={rating.key} copy={false} />
+            </dd>
+            <dt>{LIBRARY_COPY.path}</dt>
             <dd>
               <Id value={table.path} />
             </dd>
-            <dt>sha256</dt>
+            <dt>{LIBRARY_COPY.fingerprint}</dt>
             <dd>
               <Id value={table.sha256} />
             </dd>
           </dl>
           <SourceChip id={table.path} commit={null} compact />
-          <a className="pg-hit pg-lib-open" href={hrefFile(role)}>
-            {LIBRARY_COPY.openTheFile}
-          </a>
-        </InspectorSection>
+        </Technical>
       </div>
     </Inspector>
   );

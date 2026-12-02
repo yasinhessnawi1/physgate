@@ -183,18 +183,21 @@ test("the sections are reached from the keyboard alone", async ({ page }) => {
   await expect(page.getByText("Rubric text is not shown here")).toBeVisible();
 });
 
-test("standards: each file's state, by its bytes; a domain's chip for the five domains only", async ({
+test("standards: a file's state tagged only when it says something; every role the same chip", async ({
   page,
 }) => {
   await watch(page);
   await open(page, "light");
   const table = page.locator('table[aria-label="Standards"]');
   const row = (label: string) => table.locator("tbody tr", { hasText: label });
-  await expect(row("Control standards").locator(".pg-status")).toHaveText("Matches its promotion");
-  await expect(row("Electrical standards").locator(".pg-status")).toHaveText("No digest recorded");
-  await expect(row("Cross-domain standards").locator(".pg-status")).toHaveText("Never promoted");
-  await expect(row("Sizing standards").locator(".pg-status")).toHaveText("Matches its promotion");
-  await expect(row("Sizing standards").locator(".pg-domain")).toHaveCount(0);
+  // A file that matches its approval is silence; the others say what they are.
+  await expect(row("Control standards").locator(".pg-status, .pg-lib-changed")).toHaveCount(0);
+  await expect(row("Electrical standards").locator(".pg-status")).toHaveText(
+    "Cannot be checked against its approval",
+  );
+  await expect(row("Cross-domain standards").locator(".pg-status")).toHaveText("Not approved");
+  await expect(row("Sizing standards").locator(".pg-status, .pg-lib-changed")).toHaveCount(0);
+  await expect(row("Sizing standards").locator(".pg-domain-role")).toHaveCount(1);
   await expect(row("Control standards").locator(".pg-domain-control")).toHaveText("Control");
   await expect(row("Cross-domain standards").locator(".pg-domain-cross")).toHaveCount(1);
   await expect(row("Control standards").locator(".pg-actor-human")).toHaveText(/Yasin Hessnawi/);
@@ -248,7 +251,7 @@ test("a link inside the library and a misnamed staged file are rows of their own
     "This file is a link, so it is not read.",
   );
   await expect(skills.filter({ hasText: "Control skill" })).toContainText(
-    "Differs from every promotion",
+    "Changed since approved",
   );
   await section(page, "Proposed · 4").click();
   await settle(page);
@@ -342,7 +345,7 @@ test("ratings: whole values with their units, a source on each, every record one
   await settle(page);
   await expect(inspector.locator(".pg-inspector-title")).toHaveText("Electrical bounds");
   await expect(inspector.locator(".pg-lib-text")).toContainText("sample_rate");
-  await expect(inspector.locator(".pg-status").first()).toHaveText("Never promoted");
+  await expect(inspector.locator(".pg-status").first()).toHaveText("Not approved");
   await holds(page, seen, "ratings-inspector");
 });
 

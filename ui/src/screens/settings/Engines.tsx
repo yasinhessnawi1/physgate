@@ -1,6 +1,7 @@
 /**
- * The engines the desktop app's engine step offers, as this checkout's catalogue lists them, with
- * the file and digest they were read from. An engine the catalogue does not list as available is
+ * The engines the desktop app's engine step offers, as this checkout's catalogue lists them; the
+ * file and digest they were read from, and each engine's and model's id, are in the technical
+ * details (an id is also its name's hover title). An engine the catalogue does not list as available is
  * drawn and inert: nothing on any engine's row is a control. A model the catalogue marks as a
  * default is the catalogue's default, never a run's.
  */
@@ -59,7 +60,9 @@ function EngineRow({ engine }: { readonly engine: Engine }) {
       data-status={engine.status.kind === "read" ? engine.status.value : ""}
     >
       <div className="pg-engine-head">
-        <span className="pg-engine-name">{engine.name}</span> <Id value={engine.id} copy={false} />
+        <span className="pg-engine-name" title={engine.id}>
+          {engine.name}
+        </span>
         <span className="pg-engine-status">
           {engine.status.kind === "absent" ? (
             <span className="pg-muted">{C.noStatus}</span>
@@ -85,8 +88,8 @@ function EngineRow({ engine }: { readonly engine: Engine }) {
         <ul className="pg-engine-models" aria-label={`${C.models}: ${engine.name}`}>
           {engine.models.value.map((model, i) =>
             model.kind === "read" ? (
-              <li key={model.id} className="pg-engine-model">
-                {model.label} <Id value={model.id} copy={false} />
+              <li key={model.id} className="pg-engine-model" title={model.id}>
+                {model.label}
                 {marks(engine, model.id)}
               </li>
             ) : (
@@ -168,23 +171,6 @@ function Catalogue({ catalogue }: { readonly catalogue: EngineCatalogue }) {
   const read = catalogue.engines.flatMap((e) => (e.kind === "read" ? [e.engine] : []));
   return (
     <>
-      <dl className="pg-facts">
-        <Fact field="source" label={C.catalogueSourceLabel}>
-          <span
-            className="pg-source pg-catalogue-source"
-            role="note"
-            aria-label={`Source: ${catalogueSource(catalogue.file)}`}
-          >
-            <span className="pg-source-id">{catalogueSource(catalogue.file)}</span>
-          </span>
-        </Fact>
-        <Fact field="digest" label={C.catalogueDigest}>
-          <Id value={catalogue.sha256} copy={false} />
-        </Fact>
-        <Fact field="size" label={C.catalogueSize}>
-          <Quantity {...catalogue.length} />
-        </Fact>
-      </dl>
       <ul className="pg-engines">
         {catalogue.engines.map((entry, i) =>
           entry.kind === "read" ? (
@@ -204,6 +190,42 @@ function Catalogue({ catalogue }: { readonly catalogue: EngineCatalogue }) {
           ),
       )}
       <p className="pg-panel-note">{C.engineChosenWhere}</p>
+      <details className="pg-details pg-technical">
+        <summary>{C.technical}</summary>
+        <dl className="pg-facts">
+          <Fact field="source" label={C.catalogueSourceLabel}>
+            <span
+              className="pg-source pg-catalogue-source"
+              role="note"
+              aria-label={`Source: ${catalogueSource(catalogue.file)}`}
+            >
+              <span className="pg-source-id">{catalogueSource(catalogue.file)}</span>
+            </span>
+          </Fact>
+          <Fact field="digest" label={C.catalogueDigest}>
+            <Id value={catalogue.sha256} copy={false} />
+          </Fact>
+          <Fact field="size" label={C.catalogueSize}>
+            <Quantity {...catalogue.length} />
+          </Fact>
+        </dl>
+        <ul className="pg-list" aria-label="Engine and model ids">
+          {read.map((engine) => (
+            <li key={engine.id}>
+              {engine.name} <Id value={engine.id} copy={false} />
+              {engine.models.kind === "read" &&
+                engine.models.value.map((model) =>
+                  model.kind === "read" ? (
+                    <span key={model.id}>
+                      {" · "}
+                      <Id value={model.id} copy={false} />
+                    </span>
+                  ) : null,
+                )}
+            </li>
+          ))}
+        </ul>
+      </details>
     </>
   );
 }

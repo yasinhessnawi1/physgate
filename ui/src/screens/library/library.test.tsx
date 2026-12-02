@@ -422,7 +422,7 @@ describe("the page", () => {
 });
 
 describe("standards and skills", () => {
-  it("one row per standards file, led by its label, the path under it", async () => {
+  it("one row per standards file, led by its label, its path only in the inspector", async () => {
     const host = await mount();
     const found = rows(host, "Standards");
     expect(found.map((r) => firstText(r))).toEqual([
@@ -435,24 +435,37 @@ describe("standards and skills", () => {
       "Sizing standards",
     ]);
     for (const r of found) expect(firstText(r)).not.toMatch(AN_ID);
-    expect(found[0]?.textContent).toContain("knowledge/control/standards.md");
+    expect(found[0]?.textContent).not.toContain("knowledge/control/standards.md");
   });
 
-  it("shows each state as a neutral tag, never a verdict", async () => {
+  it("tags a state only when it says something, never as a verdict", async () => {
     const host = await mount();
     const tags = rows(host, "Standards").map(
-      (r) => r.querySelector(".pg-status")?.textContent ?? "",
+      (r) => r.querySelector(".pg-status, .pg-lib-changed")?.textContent ?? "",
     );
     expect(tags).toEqual([
-      "Matches its promotion",
-      "Never promoted",
-      "Matches its promotion",
-      "No digest recorded",
+      "",
+      "Not approved",
+      "",
+      "Cannot be checked against its approval",
       "Refused",
-      "Differs from every promotion",
-      "Matches its promotion",
+      "Changed since approved",
+      "",
     ]);
     expect(host.querySelector("table")?.innerHTML).not.toMatch(/pg-verdict|[✓✕]/);
+    expect(host.querySelector("table")?.textContent).not.toContain("Matches its promotion");
+  });
+
+  it("a file changed since its approval is a red tag in its row, never folded away", async () => {
+    const host = await mount();
+    const changed = rows(host, "Standards")[5]?.querySelector(".pg-lib-changed");
+    expect(changed?.textContent).toBe("Changed since approved");
+    expect(changed?.closest("details")).toBeNull();
+    expect(changed?.getAttribute("aria-label")).toContain(LIBRARY_COPY.changedSinceApproved);
+    // Never approved is said in the row too, outside any fold.
+    const never = rows(host, "Standards")[1]?.querySelector(".pg-status");
+    expect(never?.textContent).toBe("Not approved");
+    expect(never?.closest("details")).toBeNull();
   });
 
   it("keeps a row it could not read, with its reason as a sentence, and every other row", async () => {
@@ -481,7 +494,7 @@ describe("standards and skills", () => {
     expect(time?.getAttribute("title")).toBe("2026-10-21 15:07:08 UTC");
   });
 
-  it("draws a domain's chip for the schema's five domains only", async () => {
+  it("draws every role as the same chip, a domain's in its own colour", async () => {
     const host = await mount();
     const chips = rows(host, "Standards").map(
       (r) => r.querySelector(".pg-domain")?.className ?? null,
@@ -489,24 +502,27 @@ describe("standards and skills", () => {
     expect(chips).toEqual([
       "pg-domain pg-domain-control",
       "pg-domain pg-domain-cross",
-      null,
+      "pg-domain pg-domain-role",
       "pg-domain pg-domain-electrical",
       "pg-domain pg-domain-firmware",
-      null,
-      null,
+      "pg-domain pg-domain-role",
+      "pg-domain pg-domain-role",
     ]);
     const sizing = rows(host, "Standards")[6];
     expect(sizing?.textContent).toContain("Sizing");
   });
 
-  it("shows a seven-character digest, the whole one copyable", async () => {
+  it("shows no digest, no path and no digest column in a row", async () => {
     const host = await mount();
     const first = rows(host, "Standards")[0];
-    expect(first?.querySelector(".pg-id")?.textContent).toBe("knowledge/control/standards.md");
-    const digest = first?.querySelector(".pg-lib-digest");
-    expect(digest?.textContent).toBe("aaaaaaa");
-    expect(digest?.getAttribute("title")).toBe(SHA("a"));
-    expect(first?.querySelector(`button[aria-label="Copy ${SHA("a")}"]`)).not.toBeNull();
+    expect(first?.querySelector(".pg-id")).toBeNull();
+    expect(first?.querySelector(".pg-lib-digest")).toBeNull();
+    expect(first?.textContent).not.toContain("aaaaaaa");
+    const heads = [...host.querySelectorAll('table[aria-label="Standards"] th')].map(
+      (h) => h.textContent,
+    );
+    expect(heads).not.toContain("sha256");
+    expect(heads).not.toContain("State");
   });
 
   it("opens a file from its row", async () => {
@@ -520,7 +536,7 @@ describe("standards and skills", () => {
     const host = await mount("tab=skills");
     const found = rows(host, "Skills");
     expect(found.map((r) => firstText(r))).toEqual(["Control skill", "Electrical skill"]);
-    expect(found[0]?.textContent).toContain("Differs from every promotion");
+    expect(found[0]?.textContent).toContain("Changed since approved");
     expect(found[1]?.textContent).toContain("This file is a link, so it is not read.");
   });
 
@@ -553,6 +569,21 @@ describe("one file, in the inspector", () => {
     expect(text?.querySelector("b")).toBeNull();
     expect(panel.querySelector('[data-fact="size"]')?.textContent).toBe("52B");
     expect(panel.textContent).toContain(SHA("a"));
+    // The path, size and digest are technical details, folded.
+    expect(panel.querySelector('[data-fact="size"]')?.closest("details")).not.toBeNull();
+    expect(panel.querySelector(".pg-banner-error")).toBeNull();
+  });
+
+  it("a file changed since its approval says so first, in red, outside any fold", async () => {
+    serve({
+      "/api/library/files/standards/control": [200, { ...FILE, state: "differs", wrote: null }],
+    });
+    await mount("open=file:standards/control");
+    const panel = inspector();
+    const banner = panel.querySelector(".pg-banner-error");
+    expect(banner?.textContent).toBe(LIBRARY_COPY.changedSinceApproved);
+    expect(banner?.closest("details")).toBeNull();
+    expect(panel.querySelector(".pg-lib-changed")?.textContent).toBe("Changed since approved");
   });
 
   it("names the file as its source, with no commit, dashed", async () => {
@@ -564,14 +595,18 @@ describe("one file, in the inspector", () => {
     );
   });
 
-  it("marks the line that wrote the file, and a line with no digest says so", async () => {
+  it("marks the line that wrote the file, and a line with no digest says so in the fold", async () => {
     await mount("open=file:standards/control");
     const entries = [...inspector().querySelectorAll(".pg-lib-history li")];
     expect(entries).toHaveLength(3);
     expect(entries[2]?.textContent).toContain(LIBRARY_COPY.wroteThisFile);
     expect(entries[0]?.textContent).not.toContain(LIBRARY_COPY.wroteThisFile);
-    expect(entries[1]?.textContent).toContain(LIBRARY_COPY.noDigest);
-    expect(entries[0]?.textContent).toContain("9999999");
+    expect(entries[0]?.textContent).not.toContain("9999999");
+    const prints = [...inspector().querySelectorAll(".pg-lib-prints li")];
+    expect(prints).toHaveLength(3);
+    expect(prints[1]?.textContent).toContain(LIBRARY_COPY.noDigest);
+    expect(prints[0]?.textContent).toContain("9999999");
+    expect(prints[0]?.closest("details")).not.toBeNull();
   });
 
   it("moves focus into the inspector", async () => {
@@ -606,7 +641,7 @@ describe("reviewer rubrics", () => {
     expect(found[0]?.querySelector(".pg-lib-digest")?.textContent).toBe("fffffff");
     expect(found[0]?.querySelector("time")?.getAttribute("datetime")).toBe("2026-10-08T12:00:00Z");
     expect(found[1]?.textContent).toContain(LIBRARY_COPY.noDigest);
-    expect(found[0]?.textContent).toContain("2 promotions");
+    expect(found[0]?.textContent).toContain("2 approvals");
   });
 
   it("opens nothing and states nothing: the file's bytes are never read", async () => {
@@ -773,6 +808,31 @@ describe("data-sheet ratings", () => {
     );
   });
 
+  it("a range of a ratio reads as its two numbers, with no unit word", async () => {
+    const ratio = {
+      quantity: "duty_cycle",
+      kind: "ratio",
+      low: { value: 0, unit: "1" },
+      high: { value: 1, unit: "dimensionless" },
+      class: "a motor driver's duty",
+      source: "A fixture source.",
+      retrieved: "2026-10-19",
+      confirmed: "2026-10-19",
+      note: "",
+    };
+    const [cross, electrical] = RATINGS.tables;
+    serve({
+      "/api/library/ratings": [
+        200,
+        { ...RATINGS, tables: [cross, { ...electrical, ranges: [ratio] }] },
+      ],
+    });
+    const host = await mount("tab=ratings");
+    const range = rows(host, "Electrical bounds ranges")[0]?.querySelector(".pg-lib-range");
+    expect(range?.textContent).toBe("0to1");
+    expect(range?.textContent).not.toContain("dimensionless");
+  });
+
   it("every rating names its file as its source, with no commit, dashed", async () => {
     const host = await mount("tab=ratings");
     for (const table of ["Electrical bounds ranges", "Cross-domain bounds envelopes"]) {
@@ -858,6 +918,8 @@ describe("data-sheet ratings", () => {
     const host = await mount("tab=ratings");
     const shown = host.querySelector('.pg-lib-gate-digest[data-state="refused"]');
     expect(shown?.textContent).toContain(`No gate digest: ${reason}`);
+    // Something is wrong, so it is said outside any fold.
+    expect(shown?.closest("details")).toBeNull();
     expect(host.querySelector('.pg-lib-gate-digest[data-state="read"]')).toBeNull();
     expect(host.textContent).not.toContain(SHA("3"));
     expect(rows(host, "Energy store classes")).toHaveLength(1);

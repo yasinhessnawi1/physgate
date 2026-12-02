@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { namesACommand } from "../rules/commands";
 import { bannedIn } from "./queue";
 import {
+  approvalsCount,
   candidateErrorWords,
   candidateLabel,
   documentErrorWords,
@@ -13,6 +14,7 @@ import {
   promotionsCount,
   proposedTab,
   roleWord,
+  STATE_FLAGS,
   STATE_WORDS,
   stagedErrorLabel,
   writtenWords,
@@ -105,6 +107,17 @@ describe("the states, the effects and the sentences", () => {
     });
   });
 
+  it("tags a state in a row only where it says something, the changed file plainly", () => {
+    expect(STATE_FLAGS).toEqual({
+      differs: "Changed since approved",
+      "never-promoted": "Not approved",
+      "no-digest": "Cannot be checked against its approval",
+    });
+    expect(LIBRARY_COPY.changedSinceApproved).toBe(
+      "This rule file changed after it was approved. A run reads the changed file, not the approved one.",
+    );
+  });
+
   it("names each effect a promotion would have", () => {
     expect(EFFECT_WORDS).toEqual({
       creates: "Creates the file",
@@ -115,7 +128,7 @@ describe("the states, the effects and the sentences", () => {
 
   it("says what the next run reads, and that only some files enter by promotion", () => {
     expect(LIBRARY_COPY.lede).toBe(
-      "What the next run from this checkout reads. Standards, skills and rubrics enter only by a person's promotion.",
+      "The rules and guides the next design run reads. A person approves each one first.",
     );
     const all = Object.values(LIBRARY_COPY).join(" ");
     expect(all).not.toMatch(/every run reads/i);
@@ -124,7 +137,7 @@ describe("the states, the effects and the sentences", () => {
 
   it("says promotion is a person's act at a terminal, with no command", () => {
     expect(LIBRARY_COPY.promotionBlock).toBe(
-      "Promotion is done by a person at a terminal, by design: no agent session can change what later runs read. This page can show a proposed change but cannot promote or discard it.",
+      "Only a person approves a change, and not on this page: no AI agent can change what later runs read. This page shows the proposed change but cannot approve or discard it.",
     );
     expect(LIBRARY_COPY.candidate).toBe("Candidate");
     for (const text of Object.values(LIBRARY_COPY)) expect(namesACommand(text), text).toBe(false);
@@ -158,6 +171,8 @@ describe("the states, the effects and the sentences", () => {
     expect(promotionsCount(57)).toBe("57 promotions recorded");
     expect(promotionsCount(1)).toBe("1 promotion recorded");
     expect(promotionsCount(0)).toBe("0 promotions recorded");
+    expect(approvalsCount(2)).toBe("2 approvals");
+    expect(approvalsCount(1)).toBe("1 approval");
     expect(proposedTab(4)).toBe("Proposed · 4");
     expect(proposedTab(0)).toBe("Proposed");
   });

@@ -283,8 +283,9 @@ describe("the page", () => {
 });
 
 describe("Engines: the catalogue, as this checkout lists it", () => {
-  it("names its source, the file and its digest, and its size as a quantity", async () => {
+  it("names its source, the file and its digest, and its size as a quantity, in the technical details", async () => {
     const engines = section(await open(), "Engines");
+    expect(engines.querySelector('[data-field="digest"]')?.closest("details")).not.toBeNull();
     expect(text(engines.querySelector(".pg-catalogue-source"))).toContain(
       "this checkout · desktop/onboarding/engines.json",
     );
@@ -356,10 +357,12 @@ describe("Engines: the catalogue, as this checkout lists it", () => {
     const api = engines.querySelector('[data-engine="claude-api"]');
     const models = [...(api?.querySelectorAll(".pg-engine-model") ?? [])].map(text);
     expect(models).toEqual([
-      "Claude Opus 5.5 claude-opus-5-5 · default builder",
-      "Claude Sonnet 5 claude-sonnet-5 · default reviewer",
-      "Claude Haiku 4.5 claude-haiku-4-5-20251001",
+      "Claude Opus 5.5 · default builder",
+      "Claude Sonnet 5 · default reviewer",
+      "Claude Haiku 4.5",
     ]);
+    // Each model's id is its hover title, and in the technical details.
+    expect(api?.querySelector(".pg-engine-model")?.getAttribute("title")).toBe("claude-opus-5-5");
     expect(text(engines)).not.toMatch(/this run/i);
   });
 
@@ -589,20 +592,10 @@ describe("System, as the run recorded it", () => {
   it("shows each role's builder and reviewer side by side, and compares the two strings", async () => {
     const rows = pairs(await open());
     expect(rows).toEqual([
-      ["Electrical electrical", "claude-opus-5-5", "claude-sonnet-5", PAIR_WORDS.different],
-      ["Control control", "claude-sonnet-5", "claude-sonnet-5", PAIR_WORDS.same],
-      [
-        "Firmware firmware",
-        "claude-sonnet-5",
-        SETTINGS_COPY.noReviewer,
-        SETTINGS_COPY.nothingToCompare,
-      ],
-      [
-        "Mechanical mechanical",
-        "claude-opus-5-5",
-        "claude-opus-5-5-20261001",
-        PAIR_WORDS.different,
-      ],
+      ["Electrical", "claude-opus-5-5", "claude-sonnet-5", PAIR_WORDS.different],
+      ["Control", "claude-sonnet-5", "claude-sonnet-5", PAIR_WORDS.same],
+      ["Firmware", "claude-sonnet-5", SETTINGS_COPY.noReviewer, SETTINGS_COPY.nothingToCompare],
+      ["Mechanical", "claude-opus-5-5", "claude-opus-5-5-20261001", PAIR_WORDS.different],
       [SETTINGS_COPY.decomposition, "claude-opus-5-5", "claude-sonnet-5", PAIR_WORDS.different],
       [
         "sizing",

@@ -1,17 +1,60 @@
 /**
- * The graph as a table: every node led by its label, its key under it, its domain, its latest
- * verdict, and its edges both ways. Under a domain filter the rows narrow, but every edge is
- * still resolved over the whole graph, so a node of another domain is never called missing.
+ * The graph as a table: every part or interface led by its name, its design area, the physics
+ * gate's latest word on it, its kind, and the limits it sets and is set by, each named in words.
+ * The gate's column shows only when it says something: when the gate judged none of the rows, one
+ * sentence says so above the table instead of a grey pill on every row, while a fail or a warn
+ * is always shown on its row. Under a filter the rows narrow, but every edge is still resolved
+ * over the whole graph, so a node of another design area is never called missing. Each key is
+ * the link's hover title; the inspector holds it in its technical details.
  */
 import type { NodeRecord } from "../../api/graph";
 import { DomainChip } from "../../design/components/data/DomainChip";
-import { Id } from "../../design/components/data/Id";
 import { SourceChip } from "../../design/components/data/SourceChip";
 import { type Source, sourceAttribute } from "../../design/components/data/source";
+import { Term } from "../../design/components/help/Term";
 import { type GateMode, GateOutcome } from "../../design/components/verdict/GateMode";
 import { nodeLabel } from "../../words/humanise";
-import { edgesOf } from "./edges";
+import { type EdgeEnd, edgesOf } from "./edges";
 import type { NodeVerdict } from "./verdicts";
+
+/** A node's kind in words: a part, or values two design areas agree on; any other as written. */
+export const KIND_WORDS: Readonly<Record<string, string>> = {
+  component: "Part",
+  interface: "Agreed values",
+};
+
+export function kindWords(kind: string): string {
+  return KIND_WORDS[kind] ?? kind;
+}
+
+/** What the table says once, above it, when the gate's column would say nothing on any row. */
+export const GATE_NOTES = {
+  off: "The physics gate was off in this run, so none of these values was checked.",
+  unchecked: "The physics gate does not check these values yet.",
+} as const;
+
+/** Whether the gate judged any of ``nodes``: a pass, a warn or a fail, not only unchecked. */
+export function anyJudged(
+  nodes: readonly NodeRecord[],
+  verdicts: ReadonlyMap<string, NodeVerdict>,
+  gateMode: GateMode,
+): boolean {
+  if (gateMode === "off") return false;
+  return nodes.some((n) => {
+    const v = verdicts.get(n.id);
+    return v !== undefined && v.verdict !== "unchecked";
+  });
+}
+
+function EdgeRef({ end, missing }: { readonly end: EdgeEnd; readonly missing: boolean }) {
+  return (
+    <span className="pg-edge-ref" title={end.id}>
+      {missing && end.node === null
+        ? `${end.id} (not in the graph)`
+        : nodeLabel(end.id, end.node?.domain)}
+    </span>
+  );
+}
 
 export function NodesTable({
   nodes,
@@ -31,19 +74,35 @@ export function NodesTable({
   readonly hrefFor: (id: string) => string;
 }) {
   const sorted = [...nodes].sort((a, b) => a.id.localeCompare(b.id));
+  const judged = anyJudged(nodes, verdicts, gateMode);
   return (
     <section className="pg-card pg-panel" aria-label="Nodes" data-source={sourceAttribute(source)}>
-      <div className="pg-table-wrap" role="region" aria-label="Nodes, as a table" tabIndex={0}>
+      {!judged && (
+        <p className="pg-panel-note" data-gate-note={gateMode === "off" ? "off" : "unchecked"}>
+          {gateMode === "off" ? GATE_NOTES.off : GATE_NOTES.unchecked}
+        </p>
+      )}
+      <div
+        className="pg-table-wrap"
+        role="region"
+        aria-label="Parts and interfaces, as a table"
+        tabIndex={0}
+      >
         <table className="pg-table" aria-label="Nodes">
           <thead>
             <tr>
-              <th scope="col">Node</th>
-              <th scope="col">Domain</th>
-              <th scope="col">Latest gate verdict</th>
+              <th scope="col">Part or interface</th>
+              <th scope="col">
+                <Term term="design-area">Design area</Term>
+              </th>
+              {judged && (
+                <th scope="col">
+                  <Term term="physics-gate">Physics gate</Term>
+                </th>
+              )}
               <th scope="col">Kind</th>
-              <th scope="col">Revision</th>
-              <th scope="col">Constrains</th>
-              <th scope="col">Constrained by</th>
+              <th scope="col">Sets a limit on</th>
+              <th scope="col">Limited by</th>
             </tr>
           </thead>
           <tbody>
@@ -53,48 +112,46 @@ export function NodesTable({
               return (
                 <tr key={node.id}>
                   <td>
-                    <a className="pg-node-link pg-hit" href={hrefFor(node.id)}>
+                    <a className="pg-node-link pg-hit" href={hrefFor(node.id)} title={node.id}>
                       {nodeLabel(node.id, node.domain)}
                     </a>
-                    <Id value={node.id} copy={false} />
                   </td>
                   <td>
                     <DomainChip domain={node.domain} />
                   </td>
+                  {judged && (
+                    <td>
+                      {found === undefined ? (
+                        <span className="pg-muted">not checked</span>
+                      ) : (
+                        <span className="pg-node-verdict">
+                          <GateOutcome mode={gateMode} outcome={found.verdict} />
+                          {found.partUnchecked && (
+                            <span className="pg-node-part">· part unchecked</span>
+                          )}
+                        </span>
+                      )}
+                    </td>
+                  )}
                   <td>
-                    {found === undefined ? (
-                      <span className="pg-muted">none recorded</span>
+                    {node.kind === "interface" ? (
+                      <Term term="interface">{kindWords(node.kind)}</Term>
                     ) : (
-                      <span className="pg-node-verdict">
-                        <GateOutcome mode={gateMode} outcome={found.verdict} />
-                        {found.partUnchecked && (
-                          <span className="pg-node-part">· part unchecked</span>
-                        )}
-                      </span>
+                      kindWords(node.kind)
                     )}
                   </td>
-                  <td>{node.kind}</td>
-                  <td className="mono">r{node.revision}</td>
                   <td className="pg-wrap">
                     {edges.constrains.length === 0 ? (
                       <span className="pg-muted">none</span>
                     ) : (
-                      edges.constrains.map((e) => (
-                        <span key={e.id} className="pg-edge-ref">
-                          {e.node === null ? `${e.id} (not in the graph)` : e.id}
-                        </span>
-                      ))
+                      edges.constrains.map((e) => <EdgeRef key={e.id} end={e} missing />)
                     )}
                   </td>
                   <td className="pg-wrap">
                     {edges.constrainedBy.length === 0 ? (
                       <span className="pg-muted">none</span>
                     ) : (
-                      edges.constrainedBy.map((e) => (
-                        <span key={e.id} className="pg-edge-ref">
-                          {e.id}
-                        </span>
-                      ))
+                      edges.constrainedBy.map((e) => <EdgeRef key={e.id} end={e} missing={false} />)
                     )}
                   </td>
                 </tr>

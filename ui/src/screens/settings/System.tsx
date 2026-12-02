@@ -178,9 +178,7 @@ function Pairs({ models }: { readonly models: RecordedModels }) {
               row.kind === "decomposition" ? (
                 C.decomposition
               ) : row.kind === "role" ? (
-                <>
-                  {quantityLabel(row.name)} <Id value={row.name} copy={false} />
-                </>
+                <span title={row.name}>{quantityLabel(row.name)}</span>
               ) : (
                 <Id value={row.name} copy={false} />
               ),

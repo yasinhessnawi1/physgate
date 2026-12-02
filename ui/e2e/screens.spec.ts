@@ -389,12 +389,13 @@ for (const theme of THEMES) {
     await expect(inspector.locator('section[aria-label="Quantities"]')).toContainText(
       "Electrical agent",
     );
-    await expect(inspector.locator('section[aria-label="Constrains"]')).toContainText(
-      "electrical.battery",
-    );
-    await expect(inspector.locator('section[aria-label="Constrained by"]')).toContainText(
-      "electrical.driver",
-    );
+    // Each end of an edge is named in words; its id is the link's hover title.
+    await expect(
+      inspector.locator('section[aria-label="Sets a limit on"] a[title="electrical.battery"]'),
+    ).toHaveCount(1);
+    await expect(
+      inspector.locator('section[aria-label="Limited by"] a[title="electrical.driver"]'),
+    ).toHaveCount(1);
     await expect(inspector.locator(".pg-history-entry")).toHaveCount(1);
     await observedNeverFilled(page, 'aside[aria-label="Node inspector"]');
     await nodesWhole(page);
@@ -532,8 +533,8 @@ test("under a domain filter the nodes table resolves every edge over the whole g
   const table = page.locator('section[aria-label="Nodes"]');
   await expect(table.locator("tbody tr")).toHaveCount(1);
   await expect(table).not.toContainText("not in the graph");
-  await expect(table.locator("tbody tr")).toContainText("firmware.loop");
-  await expect(table.locator("tbody tr")).toContainText("electrical.supply");
+  await expect(table.locator('tbody tr .pg-edge-ref[title="firmware.loop"]')).toHaveCount(1);
+  await expect(table.locator('tbody tr .pg-edge-ref[title="electrical.supply"]')).toHaveCount(1);
   expect(seen.outbound).toEqual([]);
 });
 

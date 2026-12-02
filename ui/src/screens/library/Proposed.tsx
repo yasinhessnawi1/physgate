@@ -1,8 +1,9 @@
 /**
  * What is waiting for promotion: every staged candidate, read-only, in two groups. A change to a
  * standards or skill file reads differently from an antipattern, which always adds to a skill
- * file, so each has its own group, every row labelled by the file it would change. A staged file
- * promotion would refuse keeps its row, with the reason as a sentence.
+ * file, so each has its own group, every row labelled by the file it would change; its ids, path,
+ * size and written time are in the row's technical details. A staged file promotion would refuse
+ * keeps its row, with the reason as a sentence.
  */
 import { STAGED_ROUTE, type StagedCandidate, stagedList } from "../../api/library";
 import { Id } from "../../design/components/data/Id";
@@ -18,6 +19,7 @@ import {
   writtenWords,
 } from "../../words/library";
 import { useJson } from "../common/read";
+import { Technical } from "./parts";
 
 const ANTIPATTERN = "antipattern";
 
@@ -53,39 +55,33 @@ function CandidatesTable({
               <span className="pg-lib-doc">
                 <span className="pg-lib-label">{label(c)}</span>
                 {c.error === null ? (
-                  <>
-                    <span className="pg-panel-note">{writtenWords(c.written)}</span>
+                  <Technical>
                     <span className="pg-lib-ids">
+                      <span className="pg-panel-note">{writtenWords(c.written)}</span>
+                      <span className="pg-label">{LIBRARY_COPY.path}</span>
+                      <Id value={c.destination} copy={false} />
+                      <span
+                        className="pg-label"
+                        data-source={sourceAttribute({ id: c.name, commit: null })}
+                      >
+                        <Quantity value={c.size} unit="B" />
+                      </span>
                       <span className="pg-label">Episode</span>
                       <Id value={c.episodeId} copy={false} />
                       <span className="pg-label">Candidate</span>
                       <Id value={c.candidateId} copy={false} />
                     </span>
-                  </>
+                  </Technical>
                 ) : (
                   <>
-                    <Id value={c.name} copy={false} />
                     <span className="pg-lib-row-error-text">{candidateErrorWords(c.error)}</span>
+                    <Technical>
+                      <Id value={c.name} copy={false} />
+                    </Technical>
                   </>
                 )}
               </span>
             ),
-          },
-          {
-            key: "destination",
-            label: "Would change",
-            render: (c) => (c.error === null ? <Id value={c.destination} copy={false} /> : null),
-          },
-          {
-            key: "size",
-            label: "Staged file size",
-            numeric: true,
-            render: (c) =>
-              c.error === null ? (
-                <span data-source={sourceAttribute({ id: c.name, commit: null })}>
-                  <Quantity value={c.size} unit="B" />
-                </span>
-              ) : null,
           },
           {
             key: "open",

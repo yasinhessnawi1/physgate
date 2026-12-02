@@ -33,7 +33,14 @@ import {
 import { evidenceAddress, go } from "./address";
 import { RunChooser } from "./Chooser";
 import { answerSource, AtLeast, RunMark } from "./parts";
-import { APART_WORDS, basisWords, EVIDENCE_COPY, pricedAtWords, spendRefusedWords } from "./words";
+import {
+  APART_WORDS,
+  basisWords,
+  callsCount,
+  EVIDENCE_COPY,
+  pricedAtWords,
+  spendRefusedWords,
+} from "./words";
 
 /** The run whose spend is shown: the one the address names, or the first read, kind by kind. */
 export function chosenRun(runs: readonly ReadRun[], key: string | null): ReadRun | undefined {
@@ -188,15 +195,20 @@ function ApartGroup({ title, none, group }: { title: string; none: string; group
   );
 }
 
+/** A list of calls as a count, by what they are; the calls' own names folded beside it. */
 function Calls({ calls }: { readonly calls: readonly string[] }) {
   if (calls.length === 0) return <>{EVIDENCE_COPY.none}</>;
   return (
     <>
-      {calls.map((call) => (
-        <span key={call} className="pg-id">
-          {call}
-        </span>
-      ))}
+      <span className="evidence-count">{callsCount(calls)}</span>
+      <details className="pg-details">
+        <summary>{EVIDENCE_COPY.whichCalls}</summary>
+        {calls.map((call) => (
+          <span key={call} className="pg-id">
+            {call}
+          </span>
+        ))}
+      </details>
     </>
   );
 }
