@@ -9,8 +9,9 @@
  * **The static picture is the fallback, and the first thing shown.** Until the drawing is ready
  * the picture (or what the screen says in its place) stays where it is; where this browser cannot
  * draw on a canvas, the file is not served, the viewer does not load or does not finish in
- * ``READY_WITHIN_MS``, the picture is all that is shown. Once the drawing is shown, KiCad's own
- * picture is kept one click away beneath it.
+ * ``READY_WITHIN_MS``, the picture is all that is shown, with a plain sentence saying why (the
+ * server's refusal in its own words: a file it judges too costly to draw is one). Once the
+ * drawing is shown, KiCad's own picture is kept one click away beneath it.
  *
  * **Nothing here is checked by the harness.** The drawing is a second program's reading of the
  * file the module recorded; the fields are the file's own words, shown as text and never run.
@@ -34,6 +35,9 @@ export const VIEWER_COPY = {
   value: "Value",
   library: "Library symbol",
   picture: "KiCad's own picture of this schematic",
+  notDrawn: "The circuit is not drawn in the page:",
+  notLoaded: "the viewer could not be loaded",
+  late: (seconds: number) => `it was not drawn within ${String(seconds)} s`,
 } as const;
 
 /** How long the drawing may take before the picture is kept instead, in milliseconds. */
@@ -156,6 +160,8 @@ export function SchematicViewer({
   const [can] = useState(drawable);
   const [shown, setShown] = useState<Shown>(can ? "waiting" : "picture");
   const [chosen, setChosen] = useState<Chosen>({ kind: "none" });
+  /** Why the drawing was given up, said beside the picture; ``null`` until it is. */
+  const [why, setWhy] = useState<string | null>(null);
   const stage = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -173,17 +179,25 @@ export function SchematicViewer({
         setChosen(part === null ? { kind: "other" } : { kind: "part", ...part });
       }
     };
-    const giveUp = () => {
+    const giveUp = (reason: string) => {
       if (stop.signal.aborted) return;
       stop.abort();
       clearInterval(looking);
       embed?.remove();
+      setWhy(reason);
       setShown("picture");
     };
-    const deadline = setTimeout(giveUp, readyWithinMs);
+    const deadline = setTimeout(() => {
+      giveUp(VIEWER_COPY.late(Math.round(readyWithinMs / 1000)));
+    }, readyWithinMs);
     void (async () => {
       try {
-        const [, schematic] = await Promise.all([load(), read(source, stop.signal)]);
+        const [, schematic] = await Promise.all([
+          load().catch(() => {
+            throw new Error(VIEWER_COPY.notLoaded);
+          }),
+          read(source, stop.signal),
+        ]);
         if (stop.signal.aborted) return;
         embed = document.createElement("kicanvas-embed");
         embed.setAttribute("controls", "basic");
@@ -206,8 +220,11 @@ export function SchematicViewer({
           viewer.addEventListener("kicanvas:select", onSelect);
           setShown("drawn");
         }, LOOK_EVERY_MS);
-      } catch {
-        giveUp();
+      } catch (error) {
+        // The server's refusal, in its own words, or why the viewer did not load.
+        giveUp(
+          error instanceof Error && error.message !== "" ? error.message : VIEWER_COPY.notLoaded,
+        );
       }
     })();
     return () => {
@@ -239,6 +256,11 @@ export function SchematicViewer({
             <span className="pg-muted">{VIEWER_COPY.drawnBy}</span>
           </figcaption>
         </figure>
+      )}
+      {shown === "picture" && why !== null && (
+        <p className="pg-panel-note" data-not-drawn>
+          {VIEWER_COPY.notDrawn} {why}.
+        </p>
       )}
       {drawn && <ChosenPart chosen={chosen} />}
       {drawn && pictureServed ? (

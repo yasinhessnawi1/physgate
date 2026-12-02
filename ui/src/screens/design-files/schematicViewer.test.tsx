@@ -151,6 +151,23 @@ describe("the picture is the fallback and the first thing shown", () => {
     expect(container.textContent).not.toContain(VIEWER_COPY.caption);
   });
 
+  it("says in a plain sentence why the drawing is not shown, in the server's own words", async () => {
+    const reason =
+      "the schematic is not served: it would take the page too long to draw: 2618935 items to draw, where at most 100000 are drawn";
+    await mount({ read: vi.fn<Reader>(() => Promise.reject(new Error(reason))) });
+    const said = container.querySelector("[data-not-drawn]");
+    expect(said?.textContent).toBe(`${VIEWER_COPY.notDrawn} ${reason}.`);
+    expect(container.querySelector('[data-testid="picture"]')).not.toBeNull();
+  });
+
+  it("says nothing of the kind while the drawing is made, or where it is drawn", async () => {
+    await mount();
+    expect(container.querySelector("[data-not-drawn]")).toBeNull();
+    drawn();
+    await pass(200);
+    expect(container.querySelector("[data-not-drawn]")).toBeNull();
+  });
+
   it("is kept when the drawing is not ready in time", async () => {
     await mount();
     expect(embed()).not.toBeNull();
@@ -168,6 +185,8 @@ describe("the drawing", () => {
     expect(read.mock.calls[0]?.[0]).toBe(SOURCE);
     const made = embed();
     expect(made?.getAttribute("controls")).toBe("basic");
+    // No download, no fullscreen, and no overlay over the drawing to click through first.
+    expect(made?.getAttribute("controlslist")).toBe("nodownload nofullscreen nooverlay");
     expect(made?.getAttribute("src")).toBeNull();
     const file = made?.querySelector("kicanvas-source");
     expect(file?.getAttribute("name")).toBe("sensor_wiring.kicad_sch");
@@ -198,6 +217,15 @@ describe("the drawing", () => {
     const said = container.querySelector('[data-testid="picture"]');
     expect(said).not.toBeNull();
     expect(said?.closest("details")).toBeNull();
+  });
+
+  it("stays shown once drawn, past the time the picture would have been kept for", async () => {
+    await mount();
+    drawn();
+    await pass(200);
+    await pass(10_000);
+    expect(viewerBox().dataset.viewer).toBe("drawn");
+    expect(embed()).not.toBeNull();
   });
 
   it("is not called drawn while its element has only read the file", async () => {
