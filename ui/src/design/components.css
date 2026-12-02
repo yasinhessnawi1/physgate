@@ -1392,6 +1392,12 @@ kbd,
   overflow-wrap: anywhere;
 }
 
+/* A card shows the plain name only; its key stays in the markup for the inspector's links and is
+   said on hover, in the card's title. */
+.pg-node .pg-node-id {
+  display: none;
+}
+
 .pg-node-id {
   font-size: var(--type-mono-small-size);
   font-weight: 500;
@@ -1855,10 +1861,10 @@ kbd,
 .pg-standing {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-  margin: 0 0 var(--space-4);
-  padding: var(--space-2) var(--space-3);
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-1) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-badge);
   background: var(--color-surface);
@@ -1878,7 +1884,7 @@ kbd,
 }
 
 .pg-standing-detail {
-  flex-basis: 100%;
+  flex-basis: auto;
   min-width: 0;
   color: var(--color-text-2);
 }
@@ -1886,6 +1892,11 @@ kbd,
 .pg-standing-detail > summary {
   width: max-content;
   cursor: pointer;
+}
+
+/* Opened, the record's own words take their own line. */
+.pg-standing-detail[open] {
+  flex-basis: 100%;
 }
 
 .pg-standing-full {

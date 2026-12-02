@@ -94,6 +94,7 @@ export function GraphNode(props: GraphNodeProps) {
       type="button"
       className={className}
       aria-pressed={selected}
+      title={id}
       onClick={onClick}
       onKeyDown={onKeyDown}
       style={style}

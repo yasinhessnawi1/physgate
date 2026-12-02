@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { Button } from "../design/components/actions/Button";
 import { Kbd } from "../design/components/actions/Kbd";
 import { Segmented } from "../design/components/actions/Segmented";
+import { Tabs } from "../design/components/actions/Tabs";
 import { ActorBadge } from "../design/components/actor/ActorBadge";
 import { Avatar } from "../design/components/actor/Avatar";
 import { ChangeCard } from "../design/components/collaborator/ChangeCard";
@@ -21,7 +22,9 @@ import { GraphCanvas } from "../design/components/graph/GraphCanvas";
 import { GraphNode } from "../design/components/graph/GraphNode";
 import { Term } from "../design/components/help/Term";
 import { GLOSSARY, type TermKey } from "../design/components/help/glossary";
+import { Card } from "../design/components/layout/Card";
 import { DataTable } from "../design/components/layout/DataTable";
+import { StatCard } from "../design/components/layout/StatCard";
 import { Inspector, InspectorSection } from "../design/components/layout/Inspector";
 import { partColumns, PartRow } from "../design/components/parts/PartRow";
 import { ProvenanceTag } from "../design/components/parts/ProvenanceTag";
@@ -277,6 +280,7 @@ export default function Gallery() {
         <Row label="Segmented">
           <Segmented
             label="Fixture choice"
+            caption="Show:"
             value="graph"
             onChange={NO_ACTION}
             options={[
@@ -285,11 +289,53 @@ export default function Gallery() {
             ]}
           />
         </Row>
+        <Row label="Tabs">
+          <Tabs
+            label="Fixture sections"
+            idBase="gallery-tabs"
+            value="diagram"
+            onChange={NO_ACTION}
+            tabs={[
+              { value: "diagram", label: "Diagram", icon: "network" },
+              { value: "list", label: "List", icon: "table", count: 12 },
+              { value: "changes", label: "What changed", icon: "git-compare" },
+            ]}
+          />
+        </Row>
         <Row label="Key">
           <Kbd>⌘K</Kbd>
           <Kbd>⌘J</Kbd>
           <Kbd>g</Kbd>
         </Row>
+      </Group>
+
+      <Group id="cards" title="Cards and headline figures">
+        <div className="pg-stats">
+          <StatCard icon="package" figure={12} label="parts in the design" />
+          <StatCard icon="shield-check" figure={54} label="checks passed" tone="pass" />
+          <StatCard icon="octagon-x" figure={0} label="checks failed" tone="quiet" />
+          <StatCard icon="clock" figure="8 h 30 min" label="from start to the last record" />
+          <StatCard
+            icon="activity"
+            figure="0.12 rad"
+            label="largest tilt"
+            tone="warn"
+            spark={[0, 0.05, 0.12, 0.08, 0.03, 0.01, 0]}
+          />
+        </div>
+        <Card
+          title="Waiting for you"
+          tone="warn"
+          lead="One drawing to sign off."
+          footer={
+            <details className="pg-details">
+              <summary>Technical details</summary>
+              <p>Fixture only: no record behind it.</p>
+            </details>
+          }
+        >
+          <p>A card: a title with its status dot, one line under it, the body, and a fold.</p>
+        </Card>
       </Group>
 
       <Group id="layout" title="Tables and inspector">
