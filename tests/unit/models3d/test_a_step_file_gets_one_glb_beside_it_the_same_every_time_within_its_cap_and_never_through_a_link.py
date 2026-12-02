@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 
 import pytest
-from ui_models_rig import STEP, glb_bytes, stand_in
+from ui_models_rig import PLATE_MODEL, PLATE_STEP, STEP, glb_bytes, stand_in
 
 from physgate.build.models3d import convert
 from physgate.build.models3d.convert import convert_run, convert_step, exit_status, main
@@ -243,3 +243,15 @@ def test_the_command_refuses_what_is_not_a_run_and_says_its_lines_as_data(
     assert told["models"][0]["glb"] == "bracket.pmi.glb"
     assert told["models"][0]["size"]["unit"] == "byte"
     assert main([str(run_dir), "--tool-environment", str(tree), "--cap-bytes", "0"]) == 2
+
+
+def test_the_committed_plate_model_is_its_record_s_bytes_of_the_committed_step_file() -> None:
+    """The browser tests' real model: made once by the kernel, and held here to its record."""
+    record = read_record((PLATE_MODEL / "plate.pmi.glb.json").read_bytes())
+    glb = (PLATE_MODEL / "plate.pmi.glb").read_bytes()
+    assert record.glb.sha256 == hashlib.sha256(glb).hexdigest()
+    assert record.step.file == PLATE_STEP.name
+    assert record.step.sha256 == hashlib.sha256(PLATE_STEP.read_bytes()).hexdigest()
+    facts = read_glb(glb)
+    assert facts.triangles == record.triangles.value > 100
+    assert [p.name for p in facts.parts] == [p.name for p in record.parts] == ["plate"]

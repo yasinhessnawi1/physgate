@@ -6,21 +6,34 @@ converter's script would, and answers as the script answers, so the converter ru
 no CAD kernel: what it holds the file to, where it writes and what its record says are the
 converter's own. :func:`plant_model` puts a STEP file in a run's drawings folder and converts it
 that way; :func:`plant_kit` does the same for a kit's model kept outside any run.
+
+For the browser, a real model: the committed plate's STEP file with PMI, converted once by the
+real kernel into ``unit/models3d/plate_model`` (its GLB file and record, committed beside each
+other). :func:`model_runs` plants it in the run whose drawing the browser tests read as made,
+and makes a kit's model of the same bytes beside the runs, for a server started with it.
 """
 
 from __future__ import annotations
 
 import json
+import shutil
 import struct
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from physgate.build.models3d.convert import Line, convert_step
-from physgate.build.models3d.record import Source
+from physgate.build.models3d.record import Source, read_record, render
 
 #: A STEP file's bytes: the converter reads them only to hash them; the stand-in never parses them.
 STEP = b"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
+HERE = Path(__file__).resolve().parent
+#: The plate's model, made by the real kernel from the committed plate's STEP file with PMI.
+PLATE_MODEL = HERE / "unit" / "models3d" / "plate_model"
+PLATE_STEP = HERE / "unit" / "drawings" / "pmi_files" / "plate.pmi.step"
+#: The run whose drawing the browser tests read as made, and the kit's file beside the runs.
+E2E_MODEL_RUN = "drive-off"
+E2E_KIT = "plate-kit.glb"
 #: The kit's published model, as a record names it.
 KIT_SOURCE = Source(
     title="3D model of the assembled Balboa Balancing Robot",
@@ -114,3 +127,32 @@ def plant_kit(folder: Path, *, data: bytes = b"") -> Path:
     line = convert_step(Path("/nowhere"), step, source=KIT_SOURCE, runner=stand_in(data))
     assert line.change == "made", line
     return folder / "balboa-balancing-robot-kit.glb"
+
+
+def plant_plate_model(run_dir: Path, part: str = "plate") -> Path:
+    """The plate's real model and its STEP file, in the part's drawings folder."""
+    folder = run_dir / "drawings" / part
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(PLATE_STEP, folder / PLATE_STEP.name)
+    for name in ("plate.pmi.glb", "plate.pmi.glb.json"):
+        shutil.copyfile(PLATE_MODEL / name, folder / name)
+    return folder
+
+
+def plate_kit(folder: Path) -> Path:
+    """A kit's model of the plate's bytes in ``folder``, its record naming a published source."""
+    folder.mkdir(parents=True, exist_ok=True)
+    record = read_record((PLATE_MODEL / "plate.pmi.glb.json").read_bytes())
+    glb = folder / E2E_KIT
+    shutil.copyfile(PLATE_MODEL / "plate.pmi.glb", glb)
+    named = record.model_copy(
+        update={"glb": record.glb.model_copy(update={"file": E2E_KIT}), "source": KIT_SOURCE}
+    )
+    (folder / f"{E2E_KIT}.json").write_bytes(render(named))
+    return glb
+
+
+def model_runs(runs: Path, out: Path) -> Path:
+    """The plate's model in the run the browser reads as made; a kit's model beside the runs."""
+    plant_plate_model(runs / E2E_MODEL_RUN)
+    return plate_kit(out / "kit")

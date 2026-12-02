@@ -73,6 +73,8 @@ function serve(detail: unknown = plate, rows: unknown = listing) {
     [`${BASE}/status`]: [200, GOING],
     [`${BASE}/drawings`]: [200, rows],
     [`${BASE}/drawings/plate`]: [200, detail],
+    // The models route's answer for a run whose drawings hold no 3D view.
+    [`${BASE}/models`]: [200, { folder: "drawings", models: [] }],
   };
 }
 
@@ -289,6 +291,8 @@ describe("the screen shows one drawing, read only", () => {
         `${BASE}/config`,
         `${BASE}/drawings`,
         `${BASE}/drawings/plate`,
+        // The part's 3D view, beside its sheet.
+        `${BASE}/models`,
         `${BASE}/status`,
       ].sort(),
     );
