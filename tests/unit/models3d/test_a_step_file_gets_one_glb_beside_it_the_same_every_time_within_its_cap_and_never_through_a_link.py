@@ -255,3 +255,26 @@ def test_the_committed_plate_model_is_its_record_s_bytes_of_the_committed_step_f
     facts = read_glb(glb)
     assert facts.triangles == record.triangles.value > 100
     assert [p.name for p in facts.parts] == [p.name for p in record.parts] == ["plate"]
+
+
+def test_the_kernel_is_held_to_a_sized_ladder_five_minutes_and_a_memory_limit(
+    tmp_path: Path,
+) -> None:
+    """A STEP file can cost the kernel time and memory: each is bounded, the mesh by its size."""
+    run_dir = _run(tmp_path, "bracket")
+    seen: list[float] = []
+    calls: list[tuple[str, ...]] = []
+    made = stand_in(calls=calls)
+
+    def timed(*arguments: object, timeout_s: float) -> object:
+        seen.append(timeout_s)
+        return made(*arguments, timeout_s=timeout_s)
+
+    convert_run(TREE, run_dir, runner=timed)
+    assert seen == [convert.TIMEOUT_S] and convert.TIMEOUT_S <= 300
+    (arguments,) = calls
+    assert float(arguments[5]) == convert.RELATIVE_DEFLECTION > 0
+    assert int(arguments[6]) == convert.MEMORY_LIMIT_BYTES
+    # The script sizes each rung to the shapes' diagonal and sets the limit where it holds.
+    assert "max(float(rung), round(diagonal * relative, 6))" in convert.SCRIPT
+    assert "resource.setrlimit(resource.RLIMIT_AS, (memory, memory))" in convert.SCRIPT

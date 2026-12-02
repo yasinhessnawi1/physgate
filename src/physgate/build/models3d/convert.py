@@ -19,9 +19,12 @@ its record's bytes, and none of those bytes change.
 colours by the provisioned tool environment's own kernel (:mod:`physgate.build.drawings.kernel`,
 the one way this package starts a process), meshed one shape at a time on one thread at a fixed
 deflection, and written as binary glTF in metres, Y up, as glTF has it. The same STEP file gives
-the same GLB bytes. A mesh over the cap is made again coarser, down a fixed ladder of deflections;
-one still over the cap at the coarsest is refused, with its size. The result is then held to what
-the screen may be handed (:func:`.glb.read_glb`): self-contained, no image, no required extension.
+the same GLB bytes. A mesh over the cap is made again coarser, down a fixed ladder of deflections
+whose every rung is at least a ten-thousandth of the shapes' bounding-box diagonal, so a part metres
+across is never meshed as finely as a bracket; one still over the cap at the coarsest is refused,
+with its size. The kernel's process is killed after :data:`TIMEOUT_S` and, on Linux, held to
+:data:`MEMORY_LIMIT_BYTES`. The result is then held to what the screen may be handed
+(:func:`.glb.read_glb`): self-contained, no image, no required extension.
 
 **After the run is over.** Refused while a command is driving the run (it holds the run
 directory's lock), as the drawings and the schematic pictures are.
@@ -82,10 +85,18 @@ STEP_SUFFIXES = (".step", ".stp")
 #: The linear deflections tried in turn, finest first, in millimetres: the first whose file is
 #: within the cap is kept. A fine one for a bracket, a coarse one for a whole robot.
 LADDER_MM = (0.02, 0.1, 0.5, 2.0)
+#: Each rung is at least this part of the shapes' bounding-box diagonal, so the first mesh is
+#: sized to the part: a bracket or a robot keeps the rungs above (their diagonal is under 200 mm),
+#: and a shape metres across starts coarse, rather than meshing to a fiftieth of a millimetre a
+#: surface whose triangles grow with its area (a 10 m sphere passed 750 MB and two minutes).
+RELATIVE_DEFLECTION = 1e-4
 #: The angular deflection, in radians.
 ANGULAR_RAD = 0.35
-#: How long one conversion may take, in seconds.
-TIMEOUT_S = 1800.0
+#: How long one conversion may take, in seconds: the kernel's process is killed past it.
+TIMEOUT_S = 300.0
+#: The most memory the kernel's process may map, where the platform holds a process to it
+#: (Linux; macOS does not enforce the limit, so there the sized ladder is the bound).
+MEMORY_LIMIT_BYTES = 4 * 1024 * 1024 * 1024
 #: The line the kernel's script answers on.
 MARKER = "MODEL-3D"
 
@@ -94,14 +105,21 @@ EXIT_NOT_ALL = 1
 EXIT_REFUSED = 2
 
 #: The script the kernel runs: ``sys.argv`` is the helpers' directory, the STEP file, the GLB
-#: file to write, the ladder as JSON, the angular deflection and the cap in bytes.
+#: file to write, the ladder as JSON, the angular deflection, the cap in bytes, the part of the
+#: diagonal a rung is at least, and the memory limit in bytes.
 SCRIPT = """
 import json, os, sys
 os.nice(10)
 sys.path.insert(0, sys.argv[1])
 step, out, ladder = sys.argv[2], sys.argv[3], json.loads(sys.argv[4])
 angular, cap = float(sys.argv[5]), int(sys.argv[6])
+relative, memory = float(sys.argv[7]), int(sys.argv[8])
+if sys.platform.startswith("linux"):
+    import resource
+    resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
 import geometry
+from OCP.Bnd import Bnd_Box
+from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepTools import BRepTools
 from OCP.collections import IndexedDataMap_TCollection_AsciiString_TCollection_AsciiString as Meta
@@ -130,6 +148,19 @@ tool.GetFreeShapes(labels)
 shapes = [tool.GetShape_s(labels.Value(i)) for i in range(1, labels.Length() + 1)]
 if not shapes:
     sys.exit("the STEP file holds no shape")
+box = Bnd_Box()
+for shape in shapes:
+    BRepBndLib.Add_s(shape, box)
+if box.IsVoid():
+    sys.exit("the STEP file's shapes have no extent")
+low, high = box.CornerMin(), box.CornerMax()
+diagonal = low.Distance(high)
+sized = []
+for rung in ladder:
+    linear = max(float(rung), round(diagonal * relative, 6))
+    if linear not in sized:
+        sized.append(linear)
+ladder = sized
 tried, kept, size = [], None, 0
 for linear in ladder:
     for shape in shapes:
@@ -281,8 +312,6 @@ def _unchanged(
         and held.cap.value == cap
         and held.source == source
         and held.tessellation.angular_deflection.value == ANGULAR_RAD
-        and [t.value for t in held.tessellation.tried]
-        == list(LADDER_MM[: len(held.tessellation.tried)])
     )
     return held if same else None
 
@@ -388,15 +417,19 @@ def convert_step(  # noqa: PLR0913 - each is one named input of a conversion
                 json.dumps(list(LADDER_MM)),
                 repr(ANGULAR_RAD),
                 str(cap),
+                repr(RELATIVE_DEFLECTION),
+                str(MEMORY_LIMIT_BYTES),
                 timeout_s=timeout_s,
             )
             if not isinstance(told, dict):
                 msg = "the kernel's script answered with no object"
                 raise ModelError(msg)
             if told.get("kept") is None:
+                tried = told.get("tried")
+                coarsest = tried[-1] if isinstance(tried, list) and tried else LADDER_MM[-1]
                 msg = (
                     f"the GLB file is {told.get('bytes')} bytes at the coarsest deflection "
-                    f"({LADDER_MM[-1]} mm), over its cap of {cap} bytes"
+                    f"({coarsest} mm), over its cap of {cap} bytes"
                 )
                 raise ModelError(msg)
             data = _read_bounded(temporary, cap)
@@ -479,7 +512,8 @@ DESCRIPTION = (
     f"folder of a finished run's {DRAWINGS} folder (or beside the one STEP file --step names). "
     "Read by the provisioned tool environment's CAD kernel with its names and colours, meshed "
     "on one thread at a fixed deflection, so the same STEP file gives the same bytes; made "
-    "coarser down a fixed ladder when over the cap, and refused when still over it. Written "
+    "coarser down a ladder sized to the part when over the cap, and refused when still over it; "
+    "killed after 300 s. Written "
     "as <name>.glb with its record <name>.glb.json beside the STEP file and nowhere else; a link "
     "is never followed. Refused while a command is driving the run. Exit status: 0 every STEP "
     "file has its GLB file, 1 one was not made or there was none, 2 refused. A view made after "

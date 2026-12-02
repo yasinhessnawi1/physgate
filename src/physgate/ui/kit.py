@@ -42,9 +42,18 @@ class KitModel:
     record: ModelRecord
 
 
+class KitAbsentError(StartupRefusedError):
+    """The kit model's folder, or its file, is not there: the server starts with no kit model."""
+
+
 def _bytes(path: Path, most: int, what: str) -> bytes:
     if os.path.islink(path) or not path.is_file():
         msg = f"the kit model's {what} is a link or not a plain file"
+        raise StartupRefusedError(msg, kit_model=str(path))
+    # A file with a second name on disk is refused, as a run's files are: its bytes could be
+    # changed through a name nobody checked.
+    if os.stat(path).st_nlink != 1:
+        msg = f"the kit model's {what} has another name on disk (a hard link)"
         raise StartupRefusedError(msg, kit_model=str(path))
     with path.open("rb") as handle:
         data = handle.read(most + 1)
@@ -64,6 +73,7 @@ def load(
     """The kit model at ``named``, read once, or refuse to start.
 
     Raises:
+        KitAbsentError: the folder, or the file in it, is not there.
         StartupRefusedError: the folder fails a root's check; the file is not a ``.glb`` plain
             file with its record beside it; or the bytes are not the record's, or not a
             self-contained GLB file within the cap.
@@ -72,6 +82,12 @@ def load(
     if not path.is_absolute():
         msg = "the kit model is named by an absolute path"
         raise StartupRefusedError(msg, kit_model=named)
+    if not path.parent.is_dir():
+        msg = f"the kit model's folder {path.parent} is not there"
+        raise KitAbsentError(msg, kit_model=named)
+    if not os.path.lexists(path):
+        msg = f"the kit model's folder holds no {path.name}"
+        raise KitAbsentError(msg, kit_model=named)
     if not path.name.endswith(GLB_SUFFIX) or path.name.startswith("."):
         msg = "the kit model is a GLB file, named <name>.glb"
         raise StartupRefusedError(msg, kit_model=named)
@@ -99,3 +115,26 @@ def load(
         msg = f"the kit model's file is not one the screen may draw: {exc}"
         raise StartupRefusedError(msg, kit_model=named) from None
     return KitModel(glb=glb, record=record)
+
+
+def load_or_none(
+    named: str | None,
+    *,
+    held_out: Sequence[str],
+    answer_keys: Sequence[str],
+    harness: Path | None,
+) -> tuple[KitModel | None, str | None]:
+    """The kit model at ``named``, or none and why.
+
+    A kit model that is not there is no reason to refuse the whole screen, so the server starts
+    without one and says so.
+
+    Raises:
+        StartupRefusedError: the kit model is there and fails a check (see :func:`load`).
+    """
+    if named is None:
+        return None, None
+    try:
+        return load(named, held_out=held_out, answer_keys=answer_keys, harness=harness), None
+    except KitAbsentError as exc:
+        return None, f"no kit model is shown: {exc}"

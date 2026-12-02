@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from dataclasses import replace
 from pathlib import Path
 
@@ -234,3 +235,62 @@ def test_a_kit_model_that_fails_its_checks_refuses_the_start(tmp_path: Path) -> 
 def test_the_page_never_names_a_machine_path(world: dict[str, Path]) -> None:
     (listed,) = _ask(_context(world), BASE)
     assert str(world["root"]).encode() not in listed[2]
+
+
+def test_a_model_linked_to_another_file_of_the_same_run_is_not_followed(
+    world: dict[str, Path],
+) -> None:
+    """Inside the root the allowlist passes the link: the route's own check alone refuses it."""
+    glb = _folder(world) / "plate.pmi.glb"
+    other = world["run"] / "drawings" / "other"
+    other.mkdir()
+    (other / "copy.glb").write_bytes(glb.read_bytes())
+    glb.unlink()
+    glb.symlink_to(other / "copy.glb")
+    listed, served = _ask(_context(world), BASE, MODEL)
+    assert served[0] == 422
+    assert "link" in json.loads(served[2])["error"]
+    row = next(r for r in json.loads(listed[2])["models"] if r["part"] == "plate")
+    assert row["state"] == "refused"
+    assert "link" in row["reason"]
+
+
+def test_a_kit_file_that_is_a_link_is_refused_even_with_its_record_beside_it(
+    tmp_path: Path,
+) -> None:
+    glb = plant_kit(tmp_path / "kit")
+    linked = tmp_path / "linked"
+    linked.mkdir()
+    (linked / "k.glb").symlink_to(glb)
+    record = read_record((glb.parent / f"{glb.name}.json").read_bytes())
+    named = record.model_copy(update={"glb": record.glb.model_copy(update={"file": "k.glb"})})
+    (linked / "k.glb.json").write_bytes(render(named))
+    with pytest.raises(StartupRefusedError, match="the kit model's file is a link"):
+        kit.load(str(linked / "k.glb"), held_out=(), answer_keys=(), harness=None)
+
+
+def test_a_kit_file_with_a_second_name_on_disk_is_refused(tmp_path: Path) -> None:
+    glb = plant_kit(tmp_path / "kit")
+    os.link(glb, tmp_path / "second-name.glb")
+    with pytest.raises(StartupRefusedError, match="hard link"):
+        kit.load(str(glb), held_out=(), answer_keys=(), harness=None)
+
+
+def test_a_kit_model_that_is_not_there_turns_the_kit_off_with_a_warning(tmp_path: Path) -> None:
+    gone = tmp_path / "no-such-folder" / "kit.glb"
+    with pytest.raises(kit.KitAbsentError, match="folder"):
+        kit.load(str(gone), held_out=(), answer_keys=(), harness=None)
+    loaded, warning = kit.load_or_none(str(gone), held_out=(), answer_keys=(), harness=None)
+    assert loaded is None
+    assert warning is not None and "folder" in warning and "root" not in warning
+    (tmp_path / "empty").mkdir()
+    loaded, warning = kit.load_or_none(
+        str(tmp_path / "empty" / "kit.glb"), held_out=(), answer_keys=(), harness=None
+    )
+    assert loaded is None and warning is not None and "holds no kit.glb" in warning
+    assert kit.load_or_none(None, held_out=(), answer_keys=(), harness=None) == (None, None)
+    # One that is there and fails a check still refuses the start.
+    bad = plant_kit(tmp_path / "bad")
+    bad.write_bytes(glb_bytes(binary=b"\3" * 36))
+    with pytest.raises(StartupRefusedError, match="not the bytes"):
+        kit.load_or_none(str(bad), held_out=(), answer_keys=(), harness=None)
