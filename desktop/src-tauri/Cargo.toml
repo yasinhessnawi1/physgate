@@ -13,6 +13,9 @@ tauri-build = { version = "2.5", features = [] }
 tauri = { version = "2.12", features = [] }
 tauri-plugin-updater = "2.13"
 tauri-plugin-dialog = "2.6"
+# The save dialog a build file is saved through, shown at once on the main thread where WebKit
+# asks where to write a download. The dialog plugin's own backend, so nothing new is compiled in.
+rfd = { version = "0.16", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 libc = "0.2"

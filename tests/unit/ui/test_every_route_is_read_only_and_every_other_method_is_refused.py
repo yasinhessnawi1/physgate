@@ -23,8 +23,9 @@ from pathlib import Path
 import pytest
 from ui_concepts_rig import INTEGRATED_SET, build_sets
 from ui_design_files_rig import plant_swept
+from ui_drawings_rig import FIXTURE as DRAWN_FIXTURE
 from ui_drawings_rig import PART as DRAWN_PART
-from ui_drawings_rig import plant_drawing
+from ui_drawings_rig import plant_drawing, record_sha256
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
 from ui_models_rig import plant_kit, plant_model
 from ui_rig import (
@@ -48,6 +49,10 @@ from physgate.ui import actions, engines, kit
 from physgate.ui.exceptions import UnregisteredKindError
 from physgate.ui.routes import PARAMETERS, Context, Response, Route, json_response
 from physgate.ui.table import ROUTES, RUN
+
+#: The planted drawing's record by its sha256: the id a build file is saved by. Read once,
+#: here, so no sweep counts this read among a route's opens.
+DRAWN_SHA256 = record_sha256(DRAWN_FIXTURE)
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -98,6 +103,8 @@ def _valid(world: dict[str, Path], run: str) -> dict[str, str]:
         "part": DRAWN_PART,
         # The 3D views' route: the model the converter wrote beside that drawing's STEP file.
         "model_file": f"{DRAWN_PART}.pmi.glb",
+        # A build file to save: the planted drawing's record, by the sha256 its screen shows.
+        "sha256": DRAWN_SHA256,
     }
 
 

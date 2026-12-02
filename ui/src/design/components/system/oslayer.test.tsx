@@ -8,11 +8,11 @@ import { type OsLayer, OsLayerBadge } from "./OsLayerBadge";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-function shown(layer: OsLayer | null): HTMLElement {
+function shown(layer: OsLayer | null, quiet?: boolean): HTMLElement {
   const host = document.createElement("div");
   const root = createRoot(host);
   act(() => {
-    root.render(<OsLayerBadge layer={layer} />);
+    root.render(<OsLayerBadge layer={layer} {...(quiet === undefined ? {} : { quiet })} />);
   });
   const badge = host.querySelector<HTMLElement>(".pg-os-layer");
   if (badge === null) throw new Error("no badge");
@@ -24,6 +24,39 @@ describe("a run says whether its sessions ran inside the OS layer", () => {
     expect(shown({ state: "present", mechanism: "seatbelt" }).textContent).toContain(
       "OS layer · Seatbelt",
     );
+  });
+
+  it("present, the normal state, is a quiet icon: its words on hover and to a screen reader only", () => {
+    const badge = shown({ state: "present", mechanism: "seatbelt" });
+    expect(badge.hasAttribute("data-quiet")).toBe(true);
+    expect(badge.querySelector('[data-icon="lock"]')).not.toBeNull();
+    expect(badge.querySelector(".pg-visually-hidden")?.textContent).toBe("OS layer · Seatbelt");
+    // Every drawn word sits in the visually hidden span: nothing else is text.
+    const drawn = [...badge.childNodes].filter(
+      (n) => !(n instanceof HTMLElement && n.classList.contains("pg-visually-hidden")),
+    );
+    expect(drawn.map((n) => n.textContent).join("")).toBe("");
+    expect(badge.getAttribute("title")).toContain("OS layer · Seatbelt");
+  });
+
+  it("present can be drawn with its words, where the badge is the only value", () => {
+    const badge = shown({ state: "present", mechanism: "bubblewrap" }, false);
+    expect(badge.hasAttribute("data-quiet")).toBe(false);
+    expect(badge.querySelector(".pg-visually-hidden")).toBeNull();
+    expect(badge.textContent).toBe("OS layer · bubblewrap");
+  });
+
+  it("an unusual state is never quiet, whatever is asked", () => {
+    for (const layer of [
+      { state: "absent", reason: "bwrap missing", noOsProtection: false } as const,
+      { state: "absent", reason: "native Windows", noOsProtection: true } as const,
+      null,
+    ]) {
+      const badge = shown(layer, true);
+      expect(badge.hasAttribute("data-quiet")).toBe(false);
+      expect(badge.querySelector(".pg-visually-hidden")).toBeNull();
+      expect(badge.textContent).not.toBe("");
+    }
   });
 
   it("says absent, with the reason, when absent", () => {

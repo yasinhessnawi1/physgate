@@ -89,6 +89,8 @@ PARAMETERS: Mapping[str, re.Pattern[str]] = {
     # A part's 3D view, by the name of its GLB file as the record beside it names it: a plain
     # file name ending ``.glb``, so never a separator, a leading dot or any other kind of file.
     "model_file": re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,251}\.glb$"),
+    # A build file a screen offers, by the sha256 the screen shows beside it: lowercase hex alone.
+    "sha256": re.compile(r"^[0-9a-f]{64}$"),
     # The changes of one what-if: one to eight ``name=value`` by commas, each a parameter's name
     # and a decimal number. No separator, no unit and nothing that is not a name or a number.
     "what_if_changes": re.compile(rf"^{_ONE_CHANGE}(?:,{_ONE_CHANGE}){{0,7}}$"),
@@ -105,13 +107,32 @@ Method = Literal["GET", "POST"]
 KIND_METHODS: Mapping[str, str] = {"read": "GET", "act": "POST"}
 
 
+#: A name a download is saved as: a plain file name, which a header carries without escaping.
+DOWNLOAD_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$")
+
+
 @dataclass(frozen=True)
 class Response:
-    """What a handler answers: a status, a body and its media type."""
+    """What a handler answers: a status, a body and its media type.
+
+    ``download`` is the name a body sent as an attachment is saved as, or ``None`` for a body a
+    page reads. Only a plain file name is taken, so no header can be written through it.
+    """
 
     status: int
     body: bytes
     content_type: str
+    download: str | None = None
+
+    def __post_init__(self) -> None:
+        """Refuse a download name that is not a plain file name.
+
+        Raises:
+            ValueError: the name holds anything but letters, digits, ``.``, ``_`` and ``-``.
+        """
+        if self.download is not None and DOWNLOAD_NAME.fullmatch(self.download) is None:
+            msg = f"a download is saved under a plain file name: {self.download!r}"
+            raise ValueError(msg)
 
 
 @dataclass(frozen=True)

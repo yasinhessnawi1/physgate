@@ -6,16 +6,21 @@ export interface SourceChipProps {
   readonly id: string | null;
   /** The commit; shortened to seven characters. ``null`` reads "no commit". */
   readonly commit: string | null;
-  /** An icon and a short name; the full id and commit on hover, on focus and in its name. */
+  /**
+   * An icon and a short name, the full id and commit on hover, on focus and in its name. The
+   * default: a chip is folded until a reader asks. ``false`` draws the full id and commit inline,
+   * for a place that is itself the technical detail.
+   */
   readonly compact?: boolean;
 }
 
 /**
- * The chip every figure carries: the record it comes from and the commit it was made at. A
- * missing source or a missing commit is dashed and says so in words, never a plain chip with a
- * dash where the commit belongs.
+ * The chip every figure carries: the record it comes from and the commit it was made at. It is
+ * compact unless asked otherwise. A missing source or a missing commit is something wrong, so it
+ * is never left to the hover: the chip is dashed and draws "no source" or "no commit" in words,
+ * never a plain chip with a dash where the commit belongs.
  */
-export function SourceChip({ id, commit, compact = false }: SourceChipProps) {
+export function SourceChip({ id, commit, compact = true }: SourceChipProps) {
   if (id === null || id.trim() === "") {
     return <span className="pg-source pg-source-missing">no source</span>;
   }
@@ -37,6 +42,11 @@ export function SourceChip({ id, commit, compact = false }: SourceChipProps) {
       >
         <Icon name="git-commit-horizontal" size={12} />
         <span aria-hidden="true">{shortName(id)}</span>
+        {missing && (
+          <span className="pg-source-commit" aria-hidden="true">
+            · {short}
+          </span>
+        )}
       </span>
     );
   }

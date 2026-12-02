@@ -451,7 +451,7 @@ describe("one set, its alternatives in columns", () => {
     expect(host.querySelectorAll("form, input, select, textarea, [role='radio']").length).toBe(0);
     const buttons = [...host.querySelectorAll("button")].map((b) => b.textContent);
     expect(buttons.length).toBeGreaterThan(0);
-    expect(new Set(buttons)).toEqual(new Set(["Show whole"]));
+    expect(new Set(buttons)).toEqual(new Set([" Fingerprint"]));
     expect(host.querySelectorAll("a").length).toBe(0);
   });
 });
