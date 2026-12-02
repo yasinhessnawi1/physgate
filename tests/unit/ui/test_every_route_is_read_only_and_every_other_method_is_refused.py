@@ -49,6 +49,10 @@ from physgate.ui.exceptions import UnregisteredKindError
 from physgate.ui.routes import PARAMETERS, Context, Response, Route, json_response
 from physgate.ui.table import ROUTES, RUN
 
+#: The planted drawing's record by its sha256: the id a build file is saved by. Read once,
+#: here, so no sweep counts this read among a route's opens.
+DRAWN_SHA256 = record_sha256(DRAWN_FIXTURE)
+
 REPO = Path(__file__).resolve().parents[3]
 
 #: Hostile spellings tried in every parameter slot of every route; each must match nothing.
@@ -97,7 +101,7 @@ def _valid(world: dict[str, Path], run: str) -> dict[str, str]:
         # The drawings routes: the part whose drawing the escalated run's drawings folder holds.
         "part": DRAWN_PART,
         # A build file to save: the planted drawing's record, by the sha256 its screen shows.
-        "sha256": record_sha256(DRAWN_FIXTURE),
+        "sha256": DRAWN_SHA256,
     }
 
 

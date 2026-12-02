@@ -40,6 +40,10 @@ from physgate.state.store import journal_records_after
 from physgate.ui import engines
 from physgate.ui.routes import Route
 
+#: The planted drawing's record by its sha256: the id a build file is saved by. Read once,
+#: here, so no sweep counts this read among a route's opens.
+DRAWN_SHA256 = record_sha256(DRAWN_FIXTURE)
+
 #: The checkout itself, whose engine catalogue the sweep serves, so that route has a record too.
 REPO = Path(__file__).resolve().parents[3]
 RUN = "run-held"
@@ -215,7 +219,7 @@ def _valid(world: World) -> dict[str, str]:
         # The drawings routes: the part whose drawing the run's drawings folder holds.
         "part": DRAWN_PART,
         # A build file to save: the planted drawing's record, by the sha256 its screen shows.
-        "sha256": record_sha256(DRAWN_FIXTURE),
+        "sha256": DRAWN_SHA256,
     }
 
 
