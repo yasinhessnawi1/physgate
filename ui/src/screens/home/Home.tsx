@@ -14,6 +14,7 @@ import { type CostRecord, costRecord, priceDates } from "../../api/records";
 import { gateCheck } from "../../api/run";
 import { Button } from "../../design/components/actions/Button";
 import { Figure } from "../../design/components/data/Figure";
+import { Icon } from "../../design/components/icons/Icon";
 import { SourceChip } from "../../design/components/data/SourceChip";
 import { type Source, sourceAttribute } from "../../design/components/data/source";
 import { Term } from "../../design/components/help/Term";
@@ -438,13 +439,17 @@ function NeedsYou({
                   new URLSearchParams({ run: runKey(read.run), item: item.itemId }),
                 )}
               >
-                <span className="pg-need-why">{SOURCE_WORDS[item.source].why}</span>
+                <Icon name="inbox" size={18} />
+                <span className="pg-need-kind">{SOURCE_WORDS[item.source].kind}</span>
                 <span className="pg-need-meta">
                   <RunName label={labels.get(runKey(read.run))} fallback={`Run ${read.run.name}`} />
-                  {" · "}
-                  {SOURCE_WORDS[item.source].kind}
                 </span>
+                <span className="pg-btn pg-btn-act pg-btn-sm pg-need-open">Open</span>
               </a>
+              <details className="pg-details pg-need-more">
+                <summary className="pg-hit">Why?</summary>
+                <p className="pg-need-why">{SOURCE_WORDS[item.source].why}</p>
+              </details>
             </li>
           ))}
           {refused.map((read) =>
