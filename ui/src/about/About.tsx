@@ -4,10 +4,10 @@
  */
 import lucide from "../design/icons/LICENSE.txt?raw";
 import instrumentSans from "../design/licences/instrument-sans-OFL.txt?raw";
-import fflate from "../design/licences/fflate-MIT.txt?raw";
+import fflate from "../models3d/licences/fflate-MIT.txt?raw";
 import jetbrainsMono from "../design/licences/jetbrains-mono-OFL.txt?raw";
-import onlineViewer from "../design/licences/online-3d-viewer-MIT.txt?raw";
-import three from "../design/licences/three-MIT.txt?raw";
+import onlineViewer from "../models3d/licences/online-3d-viewer-MIT.txt?raw";
+import three from "../models3d/licences/three-MIT.txt?raw";
 import tokens from "../design/tokens.json" with { type: "json" };
 import "./about.css";
 
