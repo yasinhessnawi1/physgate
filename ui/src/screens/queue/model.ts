@@ -7,6 +7,10 @@ import { tokenLostOnReload } from "../../api/client";
 import type { ItemView, Position, TrajectoryStatus, Verb } from "../../api/queue";
 import { decisionText, isBlank } from "../../api/queue";
 import type { StatusKind } from "../../design/components/status/StatusTag";
+import type { PlanComponent } from "../../api/events";
+import { DOMAINS, type Domain } from "../../api/graph";
+import { nodeLabel } from "../../words/humanise";
+import { componentOf } from "./parts";
 
 /** Each seal status as a neutral tag: a seal is not a verdict. */
 export const SEAL_TAG: Readonly<Record<TrajectoryStatus, StatusKind>> = {
@@ -33,12 +37,20 @@ export function chosenItem(
 export function sealLine(view: ItemView): string {
   const n = view.trajectories.length;
   const holding = view.trajectories.filter((t) => t.status === "holds").length;
-  if (n === 0) return "The item links no agent transcript.";
+  if (n === 0) return "The item links no AI agent transcript.";
   if (holding === n)
     return n === 1
-      ? "The agent transcript is intact (sealed)."
-      : `All ${String(n)} agent transcripts are intact (sealed).`;
-  return `${String(n - holding)} of ${String(n)} agent transcripts are not as they were sealed, or cannot be read.`;
+      ? "The AI agent transcript is intact (sealed)."
+      : `All ${String(n)} AI agent transcripts are intact (sealed).`;
+  return `${String(n - holding)} of ${String(n)} AI agent transcripts are not as they were sealed, or cannot be read.`;
+}
+
+/**
+ * Whether a transcript the item links does not hold its seal: then, and only then, the screen
+ * says so outside every fold. Seals that hold, or none linked, are said one fold away.
+ */
+export function sealBroken(view: ItemView): boolean {
+  return view.trajectories.some((t) => t.status !== "holds");
 }
 
 /**
@@ -95,4 +107,49 @@ export function whyNot(
 /** A rejection without a reason is not a decision; anything else is. */
 export function blankRejection(verb: Verb, note: string): boolean {
   return verb === "reject" && isBlank(note);
+}
+
+/** A node's key in words, its domain left out when the key starts with one: "Wheel". */
+function partWords(key: string): string {
+  const first = key.split(".")[0] ?? "";
+  const domain = (DOMAINS as readonly string[]).includes(first) ? (first as Domain) : undefined;
+  return nodeLabel(key, domain);
+}
+
+/** The node a part's item names, in its own text: "(node mechanical.wheel)" or "component …". */
+function partNode(decisionRequired: string, finding: string): string | null {
+  return (
+    /\(node ([A-Za-z0-9_.-]+)\)/.exec(decisionRequired)?.[1] ??
+    /\bcomponent ([A-Za-z0-9_]+\.[A-Za-z0-9_.]+?)\.?(?:\s|$)/.exec(finding)?.[1] ??
+    null
+  );
+}
+
+/** The part a drawing's item is about, from its id: "<run>-DRAWING-<part>-<16 hex>". */
+function drawingPart(itemId: string): string | null {
+  return /-DRAWING-(.+)-[0-9a-f]{16}$/.exec(itemId)?.[1] ?? null;
+}
+
+/**
+ * What an item is about, in a person's words, for its list row and its card: a part's name (the
+ * plan's own label, else its node's key in words), the part a drawing is of, else the design
+ * task's name, else the whole design. Never the item's id.
+ */
+export function itemName(
+  view: ItemView,
+  components: readonly PlanComponent[] | null,
+  names: ReadonlyMap<string, string>,
+): string {
+  const { item } = view;
+  if (item.source === "parts") {
+    const planned = componentOf(item.itemId, item.decisionRequired, components)?.label;
+    if (planned !== undefined) return planned;
+    const node = partNode(item.decisionRequired, item.triggeringFinding);
+    if (node !== null) return partWords(node);
+  }
+  if (item.source === "drawing_release") {
+    const part = drawingPart(item.itemId);
+    if (part !== null) return partWords(part);
+  }
+  return names.get(item.subtaskId) ?? "The whole design";
 }

@@ -1,0 +1,51 @@
+/* -- library: what the tables say only when it matters ---------------------------------------- */
+
+/*
+ * A file changed after its approval: loud, in the failure colours, with its icon and words. It is
+ * not a gate verdict, so it carries none of the verdict classes.
+ */
+.pg-lib-changed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 18px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-fail-border);
+  border-radius: var(--radius-badge);
+  color: var(--color-fail);
+  background: var(--color-fail-bg);
+  font-size: var(--type-badge-size);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* A role that is not one of the five domains: the same outlined chip, in the text colour. */
+.pg-domain-role {
+  color: var(--color-text-2);
+}
+
+/* A row's own label and its tag, side by side, wrapping when narrow. */
+.pg-lib-head {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Technical details in a row: small, under the row's words. */
+.pg-lib-tech {
+  font-size: var(--type-label-size);
+}
+
+/* A row's Open link keeps its whole touch target now that a row holds one line: the link is
+   padded to the target's height, so the header above never covers its upper edge. */
+td .pg-lib-open:not(.pg-lib-doc) {
+  display: inline-block;
+  padding-block: var(--space-5);
+}
+
+/* A section's Technical details fold sits a full touch target below the table above it, so its
+   summary's own target never covers the last row's link. */
+.pg-panel > .pg-lib-tech {
+  margin-top: var(--space-7);
+}

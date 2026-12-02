@@ -20,7 +20,7 @@ import { cspViolations, hitAreasShort, namesNoCommand, styles, THEMES, watch } f
 
 const CHECKOUT = fileURLToPath(new URL("../..", import.meta.url));
 const WIDTHS = [1440, 390] as const;
-const LABEL = "Shown, not measured; choosing one is not built";
+const LABEL = "For comparison only: not measured";
 const STOPPED = "Stopped: a person must mark the version";
 
 let folder = "";

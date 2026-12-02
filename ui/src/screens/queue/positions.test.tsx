@@ -33,7 +33,7 @@ const AS_SHOWN = (n: number) =>
   `that the item is still the one shown (its digest ${DIGEST}) and that each of its ` +
   `${String(n)} transcripts reads as it did when shown`;
 const DOMAIN_UNSEALED =
-  "A transcript of this item does not hold its seal, and choosing the domain's value carries the " +
+  "A transcript of this item does not hold its seal, and choosing the design area's value carries the " +
   "agent's typed value into the graph, so it binds only to sealed work.";
 const APPROVE_UNSEALED =
   "A transcript of this item does not hold its seal, and an approve binds only to sealed work.";
@@ -155,19 +155,20 @@ describe("a disputed sizing value says what it is", () => {
   it("names the dispute, why a person is asked and its headline", () => {
     expect(SOURCE_WORDS.arbitration.kind).toBe("Disputed sizing value");
     expect(SOURCE_WORDS.arbitration.why).toBe(
-      "A domain's agent disputes a value that sizing owns. The gate did not settle it, and by " +
-        "the precedence rule it comes to a person: the same quantity was disputed in an earlier " +
-        "attempt, or this was the subtask's last attempt.",
+      "An AI agent of one design area disputes a value that sizing owns. The physics gate did " +
+        "not settle it, and by the precedence rule it comes to a person: the same value was " +
+        "disputed in an earlier try, or this was the design task's last try.",
     );
     expect(queueHeadline({ source: "arbitration", decisionRequired: "x" })).toBe(
-      "A domain disputes a value sizing owns",
+      "A design area disputes a value sizing owns",
     );
   });
 
-  it("leaves the contract's words as they were", () => {
+  it("says the contract's words plainly", () => {
     expect(SOURCE_WORDS.contract).toEqual({
       kind: "Interface contract failed",
-      why: "Two merged modules do not both hold an interface fixed at decomposition.",
+      lead: "Two finished modules do not agree on an interface.",
+      why: "Two merged modules do not both hold an interface fixed when the design was split into tasks.",
     });
     expect(queueHeadline({ source: "contract", decisionRequired: "x" })).toBe(
       "Two merged modules break an interface contract",
@@ -184,7 +185,7 @@ describe("a disputed sizing value says what it is", () => {
 describe("the server's check before it writes is said per verb", () => {
   it.each([
     ["Approve", "arbitration", SEALED],
-    ["Choose the domain's value", "arbitration", SEALED],
+    ["Choose the design area's value", "arbitration", SEALED],
     ["Reject", "arbitration", AS_SHOWN],
     ["Choose sizing's value", "arbitration", AS_SHOWN],
     ["Choose the producer's work", "contract", AS_SHOWN],
@@ -214,17 +215,20 @@ describe("a broken seal disables what binds only to sealed work", () => {
     ["one transcript tampered", ["holds", "tampered"] as Seal[]],
     ["one missing", ["missing"] as Seal[]],
     ["no transcript", [] as Seal[]],
-  ])("%s: approve and the domain's value, with why; reject and sizing's value stay", (_, seals) => {
-    const host = panel(itemView(raw("arbitration", DISPUTED, { seals })));
-    expect(disabledBecause(host, "Choose the domain's value")).toBe(DOMAIN_UNSEALED);
-    expect(disabledBecause(host, "Approve")).toBe(APPROVE_UNSEALED);
-    expect(disabledBecause(host, "Reject")).toBeNull();
-    expect(disabledBecause(host, "Choose sizing's value")).toBeNull();
-  });
+  ])(
+    "%s: approve and the design area's value, with why; reject and sizing's value stay",
+    (_, seals) => {
+      const host = panel(itemView(raw("arbitration", DISPUTED, { seals })));
+      expect(disabledBecause(host, "Choose the design area's value")).toBe(DOMAIN_UNSEALED);
+      expect(disabledBecause(host, "Approve")).toBe(APPROVE_UNSEALED);
+      expect(disabledBecause(host, "Reject")).toBeNull();
+      expect(disabledBecause(host, "Choose sizing's value")).toBeNull();
+    },
+  );
 
   it("every seal holding disables neither", () => {
     const host = panel(itemView(raw("arbitration", DISPUTED, { seals: ["holds", "holds"] })));
-    expect(disabledBecause(host, "Choose the domain's value")).toBeNull();
+    expect(disabledBecause(host, "Choose the design area's value")).toBeNull();
     expect(disabledBecause(host, "Approve")).toBeNull();
   });
 
@@ -262,7 +266,7 @@ describe("a failed contract offers its own two positions", () => {
     expect(button(host, "Choose the producer's work…")).toBeDefined();
     expect(button(host, "Choose the consumer's work…")).toBeDefined();
     expect(button(host, "Choose sizing's value")).toBeUndefined();
-    expect(button(host, "Choose the domain's value")).toBeUndefined();
+    expect(button(host, "Choose the design area's value")).toBeUndefined();
   });
 
   it("with its title, summary and what it does", () => {
@@ -295,7 +299,7 @@ describe("the item says what choosing each position does, before anyone decides"
     expect(said["If you choose the consumer's work"]).toBe(CHOOSE_WORDS.record_only);
     const disputed = facts(panel(itemView(raw("arbitration", DISPUTED))));
     expect(disputed["If you choose sizing's value"]).toBe(CHOOSE_WORDS.retry);
-    expect(disputed["If you choose the domain's value"]).toBe(RESIZE);
+    expect(disputed["If you choose the design area's value"]).toBe(RESIZE);
   });
 
   it("names the reopened module's confirmed indicator on the position that reopens it", () => {

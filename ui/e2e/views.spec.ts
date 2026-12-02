@@ -103,6 +103,9 @@ for (const theme of THEMES) {
   test(`gate checks under observe, read against the gated run (${theme})`, async ({ page }) => {
     const seen = await watch(page);
     await open(page, theme, "/orchestration/gate-checks?run=0/drive-observe&pair=0/drive-on");
+    // The table opens on the problems; every record, passes and unchecked ones too, is one
+    // choice away.
+    await page.locator('.pg-seg[aria-label="Show checks"] button', { hasText: "All" }).click();
     await observedNeverFilled(page, 'section[aria-label="Gate checks"]');
     await expect(page.getByText("0 evaluated · a pass over nothing").first()).toBeVisible();
     await expect(page.locator(".pg-why-line").first()).not.toBeEmpty();

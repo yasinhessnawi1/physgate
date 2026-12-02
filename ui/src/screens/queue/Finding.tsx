@@ -2,11 +2,12 @@
  * What triggered a queue item, as a person reads it: the verdict the item's source says the
  * finding is, first, then a short finding whole; a long one (a reviewer's paragraph can run to
  * thousands of characters) as its opening sentence and the rubric items it names, with the whole
- * finding, word for word, one click away. Nothing is paraphrased: the opening is the finding's
- * own first sentence, the items its own ids, met or not.
+ * finding one click away. Nothing is paraphrased: the opening is the finding's own first
+ * sentence, the items its own ids, met or not. The one thing left out is an architecture
+ * reference in brackets ("(ARCH-110)"), which tells a person deciding nothing.
  */
 import type { QueueSource } from "../../api/queue";
-import { FINDING_VERDICT, RAISED_PART_VERDICT } from "../../words/queue";
+import { FINDING_VERDICT, RAISED_PART_VERDICT, withoutReferences } from "../../words/queue";
 import { firstLine } from "../common/rows";
 import { partRound } from "./parts";
 
@@ -57,15 +58,19 @@ export function Finding({
   text,
   source,
   itemId,
+  withVerdict = true,
 }: {
   readonly text: string;
   /** The item's source, which says what its finding is the verdict of. */
   readonly source: QueueSource;
   /** The item's id: a part raised again is a verdict, where its first round is a question. */
   readonly itemId?: string;
+  /** Whether the verdict leads the finding; ``false`` where the screen says it already, unfolded. */
+  readonly withVerdict?: boolean;
 }) {
-  const whole = text.trim();
-  const verdict = findingVerdict(source, itemId);
+  const shown = withoutReferences(text);
+  const whole = shown.trim();
+  const verdict = withVerdict ? findingVerdict(source, itemId) : null;
   const lead = verdict !== null && (
     <>
       <strong className="pg-queue-finding-verdict">{verdict}</strong>{" "}
@@ -75,7 +80,7 @@ export function Finding({
     return (
       <>
         {lead}
-        <span className="pg-queue-finding-text">{text}</span>
+        <span className="pg-queue-finding-text">{shown}</span>
       </>
     );
   const { head } = firstLine(whole);

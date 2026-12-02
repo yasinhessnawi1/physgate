@@ -1,9 +1,13 @@
 /**
- * One node: its label, its key to copy, its domain and latest verdict; every quantity named in
- * words with its source and who set it; the gate's latest checks of it, unchecked after the
- * separator; its edges both ways; and its history from the journal, each revision with who
- * wrote it and a link to what changed.
+ * One part or interface: its name, its design area and, when it says something, the physics
+ * gate's latest word on it; every value named in words with its figure, who set it and from what
+ * behind a closed "Why this value?" fold; the gate's latest checks of it, unchecked after the
+ * separator; the limits it sets and is set by; and its history from the journal, each revision
+ * with who wrote it and a link to what changed. Its key and the checks' ids are in the technical
+ * details, last.
  */
+import type { ReactNode } from "react";
+
 import type { Result } from "../../api/client";
 import type { NodeHistory, NodeRecord, SeriesRef, Writer } from "../../api/graph";
 import type { RunConfig } from "../../api/records";
@@ -13,12 +17,15 @@ import { Id } from "../../design/components/data/Id";
 import { Quantity } from "../../design/components/data/Quantity";
 import { SourceChip } from "../../design/components/data/SourceChip";
 import { type Source, sourceAttribute } from "../../design/components/data/source";
+import { GLOSSARY, type TermKey } from "../../design/components/help/glossary";
+import { Term } from "../../design/components/help/Term";
 import { Inspector, InspectorSection } from "../../design/components/layout/Inspector";
 import { ErrorState, LoadingState } from "../../design/components/status/States";
 import { GateOutcome } from "../../design/components/verdict/GateMode";
 import { VerdictBadge } from "../../design/components/verdict/VerdictBadge";
 import { type Actor, agentOf, writerActor } from "../../words/actors";
 import { nodeLabel, quantityLabel } from "../../words/humanise";
+import { termForNode, termForQuantity } from "../../words/terms";
 import { ActorTag } from "../common/ActorTag";
 import { CheckName, checkId } from "../common/checks";
 import { type EdgeEnd, edgesOf } from "./edges";
@@ -33,6 +40,21 @@ export function currentAttempt(
   const entry = history.value.history.find((e) => e.revision === node.revision);
   const writer = entry?.writtenBy ?? null;
   return writer === null || writer === "decomposition" ? null : writer;
+}
+
+/** A label with its glossary hover, when a line explains it; the label alone otherwise. */
+export function Termed({ term, label }: { readonly term: TermKey | null; readonly label: string }) {
+  return term === null ? <>{label}</> : <Term term={term}>{label}</Term>;
+}
+
+/** Ids, keys and source chips, in a fold closed by default, placed last. */
+export function TechnicalFold({ children }: { readonly children: ReactNode }) {
+  return (
+    <details className="pg-details pg-technical">
+      <summary>Technical details</summary>
+      {children}
+    </details>
+  );
 }
 
 /** Who wrote a revision of a node, from the journal's writer and the run's roles. */
@@ -54,18 +76,16 @@ function Edge({
   return (
     <li className="pg-list-row">
       {end.node === null ? (
-        <span className="pg-list-row-main">
+        <span className="pg-list-row-main" title={end.id}>
           <span>
-            {arrow} {nodeLabel(end.id)}: not in the graph at this revision
+            {arrow} {end.id}: not in the graph at this revision
           </span>
-          <Id value={end.id} copy={false} />
         </span>
       ) : (
-        <a className="pg-list-row-main pg-hit" href={href(end.id)}>
+        <a className="pg-list-row-main pg-hit" href={href(end.id)} title={end.id}>
           <span>
             {arrow} {nodeLabel(end.id, end.node.domain)}
           </span>
-          <Id value={end.id} copy={false} />
         </a>
       )}
       {end.node !== null && <DomainChip domain={end.node.domain} />}
@@ -110,6 +130,7 @@ export function NodeInspector({
   const judged = latest.filter((c) => c.outcome !== "unchecked");
   const unchecked = latest.filter((c) => c.outcome === "unchecked");
   const writer = currentAttempt(history, node);
+  const nodeTerm = termForNode(node.id);
   return (
     <Inspector
       label="Node inspector"
@@ -118,20 +139,21 @@ export function NodeInspector({
       badges={
         <>
           <DomainChip domain={node.domain} />
-          {found !== undefined && (
+          {nodeTerm !== null && <Term term={nodeTerm}>{GLOSSARY[nodeTerm].term}</Term>}
+          {node.kind === "interface" && <Term term="interface">Agreed values</Term>}
+          {found !== undefined && found.verdict !== "unchecked" && (
             <span className="pg-node-verdict">
               <GateOutcome mode={config.gateMode} outcome={found.verdict} />
               {found.partUnchecked && <span className="pg-node-part">· part unchecked</span>}
             </span>
           )}
-          <Id value={node.id} />
         </>
       }
     >
       <div data-source={sourceAttribute(source)}>
         <InspectorSection label="Quantities">
           {node.quantities.length === 0 ? (
-            <p className="pg-muted">This node records no quantities.</p>
+            <p className="pg-muted">No values are recorded here.</p>
           ) : (
             <ul className="pg-list">
               {node.quantities.map(([name, q]) => {
@@ -141,23 +163,30 @@ export function NodeInspector({
                   <li key={name} className="pg-quantity-row">
                     <span className="pg-list-row">
                       <span className="pg-list-row-main">
-                        <span>{quantityLabel(name)}</span>
-                        <Id value={name} copy={false} />
+                        <span>
+                          <Termed term={termForQuantity(name)} label={quantityLabel(name)} />
+                        </span>
                       </span>
                       <Quantity {...q} />
                     </span>
-                    <span className="pg-set-by">
-                      Set by{" "}
-                      {by === null ? (
-                        <span>no writer recorded</span>
-                      ) : (
-                        <ActorTag actor={by} size="sm" />
-                      )}
-                      {recorded?.source !== null && recorded?.source !== undefined && (
-                        <span className="pg-panel-note"> · from {recorded.source}</span>
-                      )}
-                    </span>
-                    <SourceChip {...source} compact />
+                    <details className="pg-details pg-why">
+                      <summary>Why this value?</summary>
+                      <span className="pg-set-by">
+                        Set by{" "}
+                        {by === null ? (
+                          <span>no writer recorded</span>
+                        ) : (
+                          <ActorTag actor={by} size="sm" />
+                        )}
+                        {recorded?.source !== null && recorded?.source !== undefined && (
+                          <span className="pg-panel-note"> · from {recorded.source}</span>
+                        )}
+                      </span>
+                      <span className="pg-why-ids">
+                        <Id value={name} copy={false} />
+                        <SourceChip {...source} compact />
+                      </span>
+                    </details>
                     {recorded?.series !== null &&
                       recorded?.series !== undefined &&
                       writer !== null &&
@@ -175,11 +204,11 @@ export function NodeInspector({
             </ul>
           )}
         </InspectorSection>
-        <InspectorSection label="Gate checks">
+        <InspectorSection label="Physics gate checks">
           {config.gateMode === "off" ? (
-            <p className="pg-muted">The gate did not run in this run.</p>
+            <p className="pg-muted">The physics gate was off in this run.</p>
           ) : latest.length === 0 ? (
-            <p className="pg-muted">No gate check names this node.</p>
+            <p className="pg-muted">The physics gate does not check these values yet.</p>
           ) : (
             <>
               <ul className="pg-list">
@@ -187,7 +216,6 @@ export function NodeInspector({
                   <li key={`j${String(i)}`} className="pg-list-row">
                     <span className="pg-list-row-main">
                       <CheckName check={c} />
-                      <Id value={checkId(c)} copy={false} />
                     </span>
                     <GateOutcome mode={c.mode} outcome={c.outcome} />
                   </li>
@@ -201,7 +229,10 @@ export function NodeInspector({
                       <li key={`u${String(i)}`} className="pg-list-row">
                         <span className="pg-list-row-main">
                           <CheckName check={c} />
-                          <span className="pg-panel-note">{c.message}</span>
+                          <details className="pg-details">
+                            <summary>Why not checked?</summary>
+                            <span className="pg-panel-note">{c.message}</span>
+                          </details>
                         </span>
                         <VerdictBadge verdict="unchecked" />
                       </li>
@@ -212,9 +243,9 @@ export function NodeInspector({
             </>
           )}
         </InspectorSection>
-        <InspectorSection label="Constrains">
+        <InspectorSection label="Sets a limit on">
           {edges.constrains.length === 0 ? (
-            <p className="pg-muted">It constrains no other node.</p>
+            <p className="pg-muted">It sets no limit on another part.</p>
           ) : (
             <ul className="pg-list">
               {edges.constrains.map((end) => (
@@ -223,9 +254,9 @@ export function NodeInspector({
             </ul>
           )}
         </InspectorSection>
-        <InspectorSection label="Constrained by">
+        <InspectorSection label="Limited by">
           {edges.constrainedBy.length === 0 ? (
-            <p className="pg-muted">No node constrains this one.</p>
+            <p className="pg-muted">Nothing else sets a limit on it.</p>
           ) : (
             <ul className="pg-list">
               {edges.constrainedBy.map((end) => (
@@ -257,10 +288,10 @@ export function NodeInspector({
                           ? "Created"
                           : entry.op === "rollback"
                             ? "Rolled back"
-                            : "Written"}{" "}
+                            : "Changed"}{" "}
                         at revision r{entry.revision}
                         {entry.writtenBy !== null && entry.writtenBy !== "decomposition"
-                          ? `, by attempt ${String(entry.writtenBy.attempt)}`
+                          ? `, by try ${String(entry.writtenBy.attempt)}`
                           : ""}
                       </span>
                       {by === null ? (
@@ -282,6 +313,28 @@ export function NodeInspector({
             </ol>
           )}
         </InspectorSection>
+        <TechnicalFold>
+          <dl className="pg-facts">
+            <dt>Key</dt>
+            <dd>
+              <Id value={node.id} />
+            </dd>
+            {latest.length > 0 && (
+              <>
+                <dt>Checks</dt>
+                <dd>
+                  <ul className="pg-list">
+                    {latest.map((c, i) => (
+                      <li key={`t${String(i)}`}>
+                        <Id value={checkId(c)} copy={false} />
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </>
+            )}
+          </dl>
+        </TechnicalFold>
       </div>
     </Inspector>
   );

@@ -1,0 +1,53 @@
+/* The glossary's picture of a run and its search field. Every colour and size is a token. */
+
+.pg-glossary-flow {
+  margin: 0 0 var(--space-5);
+}
+
+.pg-glossary-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-7);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-glossary-step {
+  position: relative;
+  display: flex;
+  flex: 1 1 8rem;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+  text-align: center;
+}
+
+.pg-glossary-step > span {
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+}
+
+.pg-glossary-step:not(:last-child)::after {
+  content: "→";
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  width: var(--space-7);
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: var(--type-card-title-size);
+  color: var(--color-text-2);
+}
+
+.pg-glossary-search {
+  max-width: 28rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  margin: 0 0 var(--space-5);
+}

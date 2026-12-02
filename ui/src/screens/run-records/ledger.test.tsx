@@ -192,7 +192,7 @@ describe("the ledger folds to one row per subtask, read from its latest record",
     );
   });
 
-  it("an escalated subtask a person decided says who and what, and that it is not merged", () => {
+  it("an escalated subtask a person decided says who and what, and that it is not accepted", () => {
     const decided: QueueListing = {
       open: [],
       decided: [
@@ -216,7 +216,7 @@ describe("the ledger folds to one row per subtask, read from its latest record",
       by: "yasin",
     });
     expect(control === undefined ? "" : stateWords(control.state)).toBe(
-      "Decided by yasin: approved. Not merged.",
+      "Decided by yasin: approved. Not accepted.",
     );
   });
 
@@ -243,7 +243,7 @@ describe("the ledger folds to one row per subtask, read from its latest record",
     };
     const [control] = fold({ queue: decided });
     expect(control === undefined ? "" : stateWords(control.state)).toBe(
-      `Decided by yasin: ${says}. Not merged.`,
+      `Decided by yasin: ${says}. Not accepted.`,
     );
   });
 
@@ -285,11 +285,17 @@ describe("the folded ledger as drawn", () => {
 
   const table = () => <LedgerTable rows={fold()} lines={LEDGER.length} mode="on" run="0/run" />;
 
-  it("draws one row per subtask, its name first and its id after it", () => {
+  it("draws one row per design task by its name; its id is only in the technical details", () => {
     const html = renderToStaticMarkup(table());
     expect(html.match(/data-subtask=/g)?.length).toBe(2);
-    const cell = html.slice(html.indexOf('<span class="pg-ledger-name">'));
-    expect(cell.indexOf("Control module")).toBeLessThan(cell.indexOf("control-1"));
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const row = page.querySelector('tr[data-subtask="control-1"]');
+    expect(row?.textContent).toContain("Control module");
+    expect(row?.textContent).toContain("Design task 1 of 2");
+    expect(row?.textContent).not.toContain("control-1");
+    const folded = page.querySelector("details.pg-technical");
+    expect(folded?.querySelector("summary")?.textContent).toBe("Technical details");
+    expect(folded?.textContent).toContain("control-1");
     expect(subtaskLabel({ role: "control" })).toBe("Control module");
     expect(html).toContain("2 of 3");
     expect(html).toContain("no verdict: its answer was not a valid verdict");

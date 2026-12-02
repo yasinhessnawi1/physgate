@@ -419,6 +419,29 @@ describe("the spend", () => {
     expect(text(host.querySelector(".evidence-mark"))).toContain(KIND_TAGS.development);
   });
 
+  it("counts the reviews not priced, the calls' names in a fold beside the count", async () => {
+    const many = {
+      ...SPEND,
+      line: {
+        ...SPEND.line,
+        reconciliation: {
+          ...SPEND.line.reconciliation,
+          unread: ["reviewer:058029c3-0000", "reviewer:058029c3-0001"],
+        },
+      },
+    };
+    serve({ [SPEND_ROUTE]: [200, many] });
+    const host = await mount("tab=spend&run=0/ev-development");
+    const row = [...host.querySelectorAll(".evidence-pairs > div")].find(
+      (d) => text(d.querySelector("dt")) === EVIDENCE_COPY.unreadCalls,
+    );
+    expect(text(row?.querySelector(".evidence-count"))).toBe("2 reviews");
+    expect(row?.querySelector(".evidence-count")?.closest("details")).toBeNull();
+    const ids = [...(row?.querySelectorAll(".pg-id") ?? [])];
+    expect(ids).toHaveLength(2);
+    for (const id of ids) expect(id.closest("details")).not.toBeNull();
+  });
+
   it("says a group apart from the roles that holds no call in words, never a zero", async () => {
     const host = await mount("tab=spend&run=0/ev-development");
     for (const group of ["review", "routing", "left_over"] as const) {

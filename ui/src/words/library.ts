@@ -75,6 +75,16 @@ export const STATE_WORDS: Readonly<Record<FileState, string>> = {
   "no-digest": "No digest recorded",
 };
 
+/**
+ * A file's state as the tag its row shows, only where it says something: a file whose bytes
+ * match its approval says nothing. A file changed after its approval is the loud one.
+ */
+export const STATE_FLAGS: Readonly<Record<Exclude<FileState, "matches">, string>> = {
+  differs: "Changed since approved",
+  "never-promoted": "Not approved",
+  "no-digest": "Cannot be checked against its approval",
+};
+
 /** What promoting a candidate would do to its destination. */
 export const EFFECT_WORDS: Readonly<Record<Effect, string>> = {
   creates: "Creates the file",
@@ -83,9 +93,9 @@ export const EFFECT_WORDS: Readonly<Record<Effect, string>> = {
 };
 
 export const LIBRARY_COPY = {
-  lede: "What the next run from this checkout reads. Standards, skills and rubrics enter only by a person's promotion.",
+  lede: "The rules and guides the next design run reads. A person approves each one first.",
   promotionBlock:
-    "Promotion is done by a person at a terminal, by design: no agent session can change what later runs read. This page can show a proposed change but cannot promote or discard it.",
+    "Only a person approves a change, and not on this page: no AI agent can change what later runs read. This page shows the proposed change but cannot approve or discard it.",
   candidate: "Candidate",
   rubricsNote:
     "Rubric text is not shown here: only reviewers read it, so that a builder cannot read the rubric it is judged by.",
@@ -122,6 +132,13 @@ export const LIBRARY_COPY = {
     "This digest combines this server's catalogue with the laws of the library shown, which is not this checkout's own. A run records it only if it was started from a checkout whose catalogue and library are these.",
   noGateDigest: "No gate digest:",
   openTheFile: "Open the file",
+  technical: "Technical details",
+  approved: "Approved",
+  approvedBy: "Approved by",
+  changedSinceApproved:
+    "This rule file changed after it was approved. A run reads the changed file, not the approved one.",
+  path: "File",
+  fingerprint: "Fingerprint (sha256)",
 } as const;
 
 /** "from 9 laws in knowledge/laws/laws.toml": what the gate's digest was taken over. */
@@ -137,6 +154,11 @@ export function promotionsCount(n: number): string {
 /** "2 promotions": how many lines the log holds for one rubric. */
 export function promotionLines(n: number): string {
   return `${String(n)} promotion${n === 1 ? "" : "s"}`;
+}
+
+/** "2 approvals": how many times the log records a file as approved. */
+export function approvalsCount(n: number): string {
+  return `${String(n)} approval${n === 1 ? "" : "s"}`;
 }
 
 /** The proposed section's name: its count of valid candidates, or the word alone at none. */

@@ -443,12 +443,12 @@ describe("the Queue screen with a part open", () => {
     expect(field(host, "Stall current: unit")).not.toBeNull();
   });
 
-  it("offers have, make and find, find chosen, and never approve or reject", async () => {
+  it("offers have, make and buy, buy chosen, and never approve or reject", async () => {
     const host = await mounted();
     expect(radios(host).map(labelOf)).toEqual([
       expect.stringMatching(/^I have it/) as unknown,
       expect.stringMatching(/^I will make it/) as unknown,
-      expect.stringMatching(/^Find it/) as unknown,
+      expect.stringMatching(/^Buy it/) as unknown,
     ]);
     expect(radios(host).find((r) => r.checked)?.value).toBe("find");
     const words = [...host.querySelectorAll("button")].map((b) => b.textContent);
@@ -842,7 +842,10 @@ describe("the queue read again while the page is open", () => {
     ) as unknown;
     await wait(60_000);
     expect(waitingCount(host)).toBe("Waiting · 1");
-    expect(host.querySelector(".pg-queue-list")?.textContent).toContain("run-parts-parts-2-r2");
+    // The list names the part, not the item's id; the id is in the row's address.
+    const row = host.querySelector('.pg-queue-list a[href*="run-parts-parts-2-r2"]');
+    expect(row?.textContent).toContain("Bumper cage");
+    expect(host.querySelector(".pg-queue-list")?.textContent).not.toContain("run-parts-parts-2-r2");
   });
 
   it("shows the run released without the page being opened again", async () => {
@@ -853,8 +856,18 @@ describe("the queue read again while the page is open", () => {
     logged = [decomposed, RELEASED];
     await wait(60_000);
     expect(host.querySelector(".pg-parts-released")?.textContent).toBe(
-      "Every part is decided, and the run was released: 1 you have, 1 you will make, 4 to find.",
+      "Every part is decided, and the run went on: 1 part you have, 1 to make, 4 to buy.",
     );
+    // The same counts as cards: a figure and its label each.
+    const cards = [...host.querySelectorAll(".pg-parts-count")].map((c) => [
+      c.querySelector(".pg-parts-count-figure")?.textContent,
+      c.querySelector(".pg-parts-count-label")?.textContent,
+    ]);
+    expect(cards).toEqual([
+      ["1", "part you have"],
+      ["1", "part to make"],
+      ["4", "parts to buy"],
+    ]);
   });
 
   it("never reads the open part's view again on its own, so its shown time stands", async () => {
@@ -975,7 +988,9 @@ describe("the queue read again while the page is open", () => {
     const host = await mounted(false, "run-parts-parts-1");
     await record(host);
     expect(host.querySelector(".pg-parts-decide")).toBeNull();
-    expect(host.querySelector(".pg-queue-entry-on")?.textContent).toContain("run-parts-parts-1");
+    expect(host.querySelector(".pg-queue-entry-on")?.getAttribute("href")).toContain(
+      "run-parts-parts-1",
+    );
     const refused = host.querySelector(".pg-parts-refused")?.textContent ?? "";
     expect(refused).toContain("The server refused this choice, and nothing was written:");
     expect(refused).toContain("not an open item");
@@ -1009,7 +1024,8 @@ describe("after a part is decided", () => {
     await record(host);
     expect(host.querySelector(".pg-parts-component")?.textContent).toContain("Part 2 of 6");
     const recorded = host.querySelector(".pg-queue-recorded")?.textContent ?? "";
-    expect(recorded).toContain("choose have");
+    expect(recorded).toContain("Have it");
+    expect(recorded).not.toContain("choose have");
     expect(recorded).toContain("Drive gearmotors, 50:1 Micro Metal HPCB 6V");
     const focused = document.activeElement as HTMLInputElement | null;
     expect(focused?.type).toBe("radio");
@@ -1044,7 +1060,7 @@ describe("after a part is decided", () => {
       );
     });
     await settle();
-    expect(host.querySelector(".pg-queue-entry-on")?.textContent ?? "").toContain(
+    expect(host.querySelector(".pg-queue-entry-on")?.getAttribute("href") ?? "").toContain(
       "run-parts-parts-1",
     );
     expect(host.querySelector(".pg-parts-decide")).toBeNull();
@@ -1075,7 +1091,7 @@ describe("after a part is decided", () => {
     expect(next).toContain("checks");
     expect(next).toContain("brings the part back here with the gate's finding");
     expect(next).toContain("resumed");
-    expect(host.querySelector(".pg-queue-recorded")?.textContent).toContain("choose find");
+    expect(host.querySelector(".pg-queue-recorded")?.textContent).toContain(": Buy, by");
   });
 });
 
@@ -1108,21 +1124,26 @@ describe("the list beside a decided item", () => {
       decidedUpTo(6);
     };
     const host = await mounted(false, "run-parts-parts-6");
-    expect(host.querySelector(".pg-queue-entry-on")?.textContent).toContain("run-parts-parts-6");
+    expect(host.querySelector(".pg-queue-entry-on")?.getAttribute("href")).toContain(
+      "run-parts-parts-6",
+    );
     await record(host);
     const on = host.querySelector(".pg-queue-entry-on");
-    expect(on?.textContent).toContain("run-parts-parts-6");
+    expect(on?.getAttribute("href")).toContain("run-parts-parts-6");
+    expect(on?.textContent).toContain("Wheel encoders");
     expect(on?.querySelector('[data-status-kind="resolved"]')?.textContent).toBe("Resolved");
   });
 });
 
 describe("where the parts panel meets the queue item as it is now shown", () => {
-  it("a part raised again shows its finding with the verdict first", async () => {
+  it("a part raised again shows its verdict first, unfolded, and its finding behind Why?", async () => {
     const host = await mounted(true);
-    const finding = host.querySelector(".pg-queue-finding");
-    expect(finding?.querySelector(".pg-queue-finding-verdict")?.textContent).toBe(
+    const verdict = host.querySelector(".pg-queue-verdict .pg-queue-finding-verdict");
+    expect(verdict?.textContent).toBe(
       "Did not pass: the release could not take the values stated for this part.",
     );
+    expect(verdict?.closest("details")).toBeNull();
+    const finding = host.querySelector(".pg-queue-finding");
     expect(finding?.textContent).toContain(
       "At the release, component mechanical.bumper_cage: the gate blocked its declared values",
     );

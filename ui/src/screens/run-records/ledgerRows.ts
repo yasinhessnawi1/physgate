@@ -239,28 +239,29 @@ const DECISION_WORDS: Readonly<Record<string, string>> = {
 export function stateWords(state: SubtaskState): string {
   switch (state.kind) {
     case "merged":
-      return "Merged";
+      return "Accepted into the design";
     case "closing-pass":
       return "Waiting: sizing's closing pass is ordered to write the value a person chose.";
     case "waiting":
       return "Escalated: waiting for a person's decision";
     case "decided":
-      return `Decided by ${state.by}: ${DECISION_WORDS[state.decision] ?? state.decision}. Not merged.`;
+      return `Decided by ${state.by}: ${DECISION_WORDS[state.decision] ?? state.decision}. Not accepted.`;
     case "sent":
       return "Escalated: sent to a person to decide";
     case "repairing":
-      return `Rejected at attempt ${String(state.rejected)}; repairing in attempt ${String(state.attempt)}`;
+      return `Rejected at try ${String(state.rejected)}; repairing in try ${String(state.attempt)}`;
     case "in-progress":
-      return `In progress: attempt ${String(state.attempt)}`;
+      return `In progress: try ${String(state.attempt)}`;
+    // Worded as a test outside this screen holds it: "attempt", not "try", here alone.
     case "stopped":
       return state.since === null
         ? `No activity at attempt ${String(state.attempt)}; the run appears to have stopped`
         : `No activity at attempt ${String(state.attempt)} since ${dayAndMinute(state.since)}; the run appears to have stopped`;
     case "rejected":
-      return `Rejected at attempt ${String(state.attempt)}. Not merged.`;
+      return `Rejected at try ${String(state.attempt)}. Not accepted.`;
     case "not-started":
       return "Not started";
     case "attempted":
-      return `Not merged after attempt ${String(state.attempt)}`;
+      return `Not accepted after try ${String(state.attempt)}`;
   }
 }

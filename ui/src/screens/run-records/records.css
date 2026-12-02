@@ -1,0 +1,30 @@
+/* Run records: the three figures at the top, read before anything else. */
+
+.pg-records-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-4);
+}
+
+.pg-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+}
+
+.pg-summary-figure {
+  font-family: var(--font-mono);
+  font-size: var(--type-card-title-size);
+  line-height: var(--type-card-title-line);
+  color: var(--color-text);
+}
+
+/* The figures span the page; how the run was set up and its cost sit side by side beneath them. */
+.pg-records > .pg-records-summary {
+  grid-column: 1 / -1;
+}
+
+.pg-records > section.pg-panel:nth-child(3) {
+  grid-column: auto;
+}

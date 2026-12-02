@@ -1,8 +1,9 @@
 /**
- * One staged candidate in the inspector: what promoting it would do, from promotion's own code on
- * the server; the destination's size and digest now and after; the changed lines, added ones in
- * the accent and removed ones struck through; and, in words, that promotion is a person's act at
- * a terminal. Nothing here acts: no control promotes or discards, and no command is shown.
+ * One staged candidate in the inspector: what approving it would do, from promotion's own code on
+ * the server; the changed lines, added ones in the accent and removed ones struck through; and,
+ * in words, that approval is a person's act. The destination's path, its size and digest now and
+ * after, and the candidate's ids are in the technical details. Nothing here acts: no control
+ * promotes or discards, and no command is shown.
  */
 import {
   type CandidateDetail,
@@ -18,7 +19,7 @@ import { ErrorState, LoadingState } from "../../design/components/status/States"
 import { candidateLabel, EFFECT_WORDS, LIBRARY_COPY, writtenWords } from "../../words/library";
 import { useJson } from "../common/read";
 import { diffRows } from "./model";
-import { RoleTag, useFocusOnOpen } from "./parts";
+import { RoleTag, Technical, useFocusOnOpen } from "./parts";
 
 function Print({ what, print }: { readonly what: string; readonly print: Fingerprint | null }) {
   return (
@@ -65,36 +66,39 @@ function ChangedLines({ lines }: { readonly lines: readonly string[] }) {
 function Detail({ detail }: { readonly detail: CandidateDetail }) {
   return (
     <div data-source={sourceAttribute({ id: detail.destination, commit: null })}>
-      <InspectorSection label="What promoting it would do">
+      <InspectorSection label="What approving it would do">
         <p className="pg-lib-effect">{EFFECT_WORDS[detail.effect]}</p>
-        <Id value={detail.destination} />
-        <dl className="pg-facts">
-          <dt>Now</dt>
-          <Print what="now" print={detail.now} />
-          <dt>After</dt>
-          <Print what="after" print={detail.after} />
-        </dl>
       </InspectorSection>
       <InspectorSection label={LIBRARY_COPY.changedLines}>
         <ChangedLines lines={detail.lines} />
       </InspectorSection>
-      <InspectorSection label="Promotion">
+      <InspectorSection label="Approval">
         <div className="pg-lib-promotion">
           <p>{LIBRARY_COPY.promotionBlock}</p>
-          <dl className="pg-facts">
-            <dt>{LIBRARY_COPY.candidate}</dt>
-            <dd>
-              <Id value={detail.candidate.candidateId} />
-            </dd>
-            <dt>Episode</dt>
-            <dd>
-              <Id value={detail.candidate.episodeId} copy={false} />
-            </dd>
-            <dt>Written</dt>
-            <dd>{writtenWords(detail.candidate.written)}</dd>
-          </dl>
         </div>
       </InspectorSection>
+      <Technical>
+        <dl className="pg-facts">
+          <dt>{LIBRARY_COPY.path}</dt>
+          <dd>
+            <Id value={detail.destination} />
+          </dd>
+          <dt>Now</dt>
+          <Print what="now" print={detail.now} />
+          <dt>After</dt>
+          <Print what="after" print={detail.after} />
+          <dt>{LIBRARY_COPY.candidate}</dt>
+          <dd>
+            <Id value={detail.candidate.candidateId} />
+          </dd>
+          <dt>Episode</dt>
+          <dd>
+            <Id value={detail.candidate.episodeId} copy={false} />
+          </dd>
+          <dt>Written</dt>
+          <dd>{writtenWords(detail.candidate.written)}</dd>
+        </dl>
+      </Technical>
     </div>
   );
 }

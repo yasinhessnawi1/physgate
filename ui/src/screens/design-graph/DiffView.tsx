@@ -1,9 +1,11 @@
 /**
- * The store's change list between two revisions, and each changed node at both, side by side.
- * The change list is the store's own; the marks on differing rows are a view, and say so: a pair
- * differs when its value or its unit differs as recorded, and no unit is converted.
+ * The store's change list between two revisions, and each changed part or interface at both,
+ * side by side, named in words. The change list is the store's own; the marks on differing rows
+ * are a view, and say so: a pair differs when its value or its unit differs as recorded, and no
+ * unit is converted. The keys, versions and the journal it was read from are in the technical
+ * details.
  */
-import type { GraphDiff } from "../../api/graph";
+import type { GraphDiff, NodeRecord } from "../../api/graph";
 import { Id } from "../../design/components/data/Id";
 import { Quantity } from "../../design/components/data/Quantity";
 import { SourceChip } from "../../design/components/data/SourceChip";
@@ -11,6 +13,13 @@ import { type Source, sourceAttribute } from "../../design/components/data/sourc
 import { EmptyState } from "../../design/components/status/States";
 import { nodeLabel, quantityLabel } from "../../words/humanise";
 import { quantityRows } from "./compare";
+import { TechnicalFold } from "./NodeInspector";
+
+/** The limits a revision of a node sets, each named in words, or "none". */
+function limitsWords(node: NodeRecord | null): string {
+  const ids = node?.constrains ?? [];
+  return ids.length === 0 ? "none" : ids.map((id) => nodeLabel(id)).join(", ");
+}
 
 const OPS: Readonly<Record<string, string>> = {
   create: "Created",
@@ -36,28 +45,25 @@ export function DiffView({ diff, source }: { readonly diff: GraphDiff; readonly 
       ) : (
         <>
           <p className="pg-panel-note">
-            The store's own change list between the two revisions, read from the run's journal.
+            Every change between the two revisions, as the run recorded it.
           </p>
           <div className="pg-table-wrap" role="region" aria-label="Change list" tabIndex={0}>
             <table className="pg-table" aria-label="Change list">
               <thead>
                 <tr>
-                  <th scope="col">Node</th>
+                  <th scope="col">Part or interface</th>
                   <th scope="col">What happened</th>
                   <th scope="col">Revision</th>
-                  <th scope="col">Version</th>
                 </tr>
               </thead>
               <tbody>
                 {diff.changes.map((change) => (
                   <tr key={change.revision}>
-                    <td>
-                      {nodeLabel(change.nodeId, domainOf.get(change.nodeId))}{" "}
-                      <Id value={change.nodeId} copy={false} />
+                    <td title={change.nodeId}>
+                      {nodeLabel(change.nodeId, domainOf.get(change.nodeId))}
                     </td>
                     <td>{OPS[change.op] ?? change.op}</td>
                     <td className="mono">r{change.revision}</td>
-                    <td className="mono">{change.version}</td>
                   </tr>
                 ))}
               </tbody>
@@ -68,20 +74,24 @@ export function DiffView({ diff, source }: { readonly diff: GraphDiff; readonly 
             sides. No unit is converted.
           </p>
           {diff.nodes.map(({ id, before, after }) => (
-            <section key={id} className="pg-diff-node" aria-label={`Changes to ${id}`}>
-              <h3 className="pg-section-label">
-                <span>{nodeLabel(id, domainOf.get(id))}</span> <Id value={id} copy={false} />
+            <section
+              key={id}
+              className="pg-diff-node"
+              aria-label={`Changes to ${nodeLabel(id, domainOf.get(id))}`}
+            >
+              <h3 className="pg-section-label" title={id}>
+                <span>{nodeLabel(id, domainOf.get(id))}</span>
               </h3>
               <div
                 className="pg-table-wrap"
                 role="region"
-                aria-label={`Quantities of ${id} at both revisions`}
+                aria-label={`Values of ${nodeLabel(id, domainOf.get(id))} at both revisions`}
                 tabIndex={0}
               >
                 <table className="pg-table">
                   <thead>
                     <tr>
-                      <th scope="col">Quantity</th>
+                      <th scope="col">Value</th>
                       <th scope="col">
                         At r{diff.from}
                         {before === null ? "" : ` (written r${String(before.revision)})`}
@@ -119,9 +129,9 @@ export function DiffView({ diff, source }: { readonly diff: GraphDiff; readonly 
                     {(before?.constrains.join(",") ?? "") !==
                       (after?.constrains.join(",") ?? "") && (
                       <tr className="pg-differs">
-                        <td>Constrains</td>
-                        <td className="mono">{before?.constrains.join(", ") || "none"}</td>
-                        <td className="mono">{after?.constrains.join(", ") || "none"}</td>
+                        <td>Sets a limit on</td>
+                        <td>{limitsWords(before)}</td>
+                        <td>{limitsWords(after)}</td>
                         <td>
                           <span className="pg-differs-mark">differs</span>
                         </td>
@@ -134,7 +144,20 @@ export function DiffView({ diff, source }: { readonly diff: GraphDiff; readonly 
           ))}
         </>
       )}
-      <SourceChip {...{ ...source, id: `${source.id} · journal ${range}` }} />
+      <TechnicalFold>
+        {diff.changes.length > 0 && (
+          <ul className="pg-list" aria-label="Keys and versions">
+            {diff.changes.map((change) => (
+              <li key={change.revision}>
+                <span className="mono">r{change.revision}</span>{" "}
+                <Id value={change.nodeId} copy={false} />{" "}
+                <span className="mono">version {change.version}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <SourceChip {...{ ...source, id: `${source.id} · journal ${range}` }} />
+      </TechnicalFold>
     </section>
   );
 }

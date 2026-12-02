@@ -101,18 +101,22 @@ for (const theme of THEMES) {
     await expect(page.locator('[role="alert"]')).toHaveCount(0);
     await expect(page.locator(".pg-page-title")).toHaveText("Queue");
     const detail = page.locator(".pg-queue-item");
-    await expect(detail.locator(".pg-queue-decision")).toHaveText("A subtask used up its repairs");
+    await expect(detail.locator(".pg-queue-decision")).toHaveText(
+      "A design task used up its repairs",
+    );
     // The queue's own text is kept whole, folded under Details.
     await expect(detail.locator(".pg-queue-raw")).toContainText("was rejected on all 3 attempts");
     await expect(detail).toContainText(
-      "The subtask was sent back on every attempt it was allowed, so no repair is left.",
+      "The design task was sent back on every try it was allowed, so no repair is left.",
     );
     await expect(detail.locator(".pg-seals summary")).toHaveText(
-      "All 3 agent transcripts are intact (sealed).",
+      "All 3 AI agent transcripts are intact (sealed).",
     );
     expect(
       await idsLeading(page, ".pg-queue-decision, .pg-queue-entry-title, .pg-section-label"),
     ).toEqual([]);
+    // What triggered it is one click away, under Why?.
+    await detail.locator("details.pg-queue-why > summary").click();
     await expect(detail.getByText("the stall current is too high")).toBeVisible();
     await expect(detail.locator(".pg-queue-diff")).toContainText("diff --git");
     // Two cited quantities, each with its unit, inside the element naming the run they come from.

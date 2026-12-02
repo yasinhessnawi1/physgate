@@ -1,8 +1,9 @@
 /**
- * A part of the plan, as a person decides it (ARCH-122): which part it is (its label, domain,
- * module role and the quantities a part on hand states), and three choices, never approve or
- * reject: I have it (its real values, each with its unit), I will make it (values, short texts or
- * both), or Find it, the default, stating nothing. A part the release raised again (its gate
+ * A part of the plan, as a person decides it (ARCH-122): which part it is (its label, design
+ * area, module role and the quantities a part on hand states; its node's key and the quantities'
+ * names folded under Technical details), and three choices, never approve or reject: I have it
+ * (its real values, each with its unit), I will make it (values, short texts or both), or Buy it,
+ * the default, stating nothing: the run picks and sizes a part to buy. A part the release raised again (its gate
  * stopped it, or an interface holds another value) shows its finding under a title naming what
  * raised it, and offers have and make only, asking again for every name stated before.
  *
@@ -10,7 +11,7 @@
  * server checks everything again, and a refusal is shown in its own words with nothing written.
  * The choice goes through the one confirmation every decision does, naming the line it writes.
  */
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 
 import type { Result } from "../../api/client";
 import type { PlanComponent, RaisedBy } from "../../api/events";
@@ -26,7 +27,7 @@ import { Id } from "../../design/components/data/Id";
 import type { Refusal } from "../../design/components/status/States";
 import { quantityLabel, word } from "../../words/humanise";
 import { beforeWords, CHOICE_WORDS, CONFIRM_TITLE, PARTS_COPY } from "../../words/parts";
-import { DECISION_COPY, effectWords } from "../../words/queue";
+import { DECISION_COPY, effectWords, withoutReferences } from "../../words/queue";
 import { whyNot } from "./model";
 import { RunStateNote } from "./RunStateNote";
 import {
@@ -184,36 +185,56 @@ export function PartsDecide({
                 ? PARTS_COPY.raisedTitleInterface
                 : PARTS_COPY.raisedTitleUnread}
           </p>
-          <p className="pg-parts-raised-finding">{view.item.triggeringFinding}</p>
+          <p className="pg-parts-raised-finding">
+            {withoutReferences(view.item.triggeringFinding)}
+          </p>
           <p>{PARTS_COPY.raisedRule}</p>
         </div>
       )}
       {component === null ? (
         <p className="pg-panel-note">{PARTS_COPY.noComponent}</p>
       ) : (
-        <dl className="pg-facts pg-parts-component">
-          <dt>Part</dt>
-          <dd className="pg-parts-label">
-            {component.label}
-            {round !== null && total !== null && (
-              <span className="pg-parts-of">
-                {" "}
-                · Part {String(round.number)} of {String(total)}
-              </span>
-            )}
-          </dd>
-          <dt>Domain</dt>
-          <dd>{sentenceCase(component.domain)}</dd>
-          <dt>Module role</dt>
-          <dd>{sentenceCase(component.role)}</dd>
-          <dt>Values it states</dt>
-          <dd>
-            {[...component.own, ...component.shared].length === 0
-              ? "The plan names none; you may add any."
-              : [...component.own, ...component.shared].map(quantityLabel).join(", ")}{" "}
-            <Id value={component.node} copy={false} />
-          </dd>
-        </dl>
+        <>
+          <dl className="pg-facts pg-parts-component">
+            <dt>Part</dt>
+            <dd className="pg-parts-label">
+              {component.label}
+              {round !== null && total !== null && (
+                <span className="pg-parts-of">
+                  {" "}
+                  · Part {String(round.number)} of {String(total)}
+                </span>
+              )}
+            </dd>
+            <dt>Design area</dt>
+            <dd>{sentenceCase(component.domain)}</dd>
+            <dt>Module role</dt>
+            <dd>{sentenceCase(component.role)}</dd>
+            <dt>Values it states</dt>
+            <dd>
+              {[...component.own, ...component.shared].length === 0
+                ? "The plan names none; you may add any."
+                : [...component.own, ...component.shared].map(quantityLabel).join(", ")}
+            </dd>
+          </dl>
+          <details className="pg-details pg-parts-tech">
+            <summary>Technical details</summary>
+            <dl className="pg-facts">
+              <dt>Node</dt>
+              <dd>
+                <Id value={component.node} copy={false} />
+              </dd>
+              {[...component.own, ...component.shared].map((name) => (
+                <Fragment key={name}>
+                  <dt>{quantityLabel(name)}</dt>
+                  <dd>
+                    <Id value={name} copy={false} />
+                  </dd>
+                </Fragment>
+              ))}
+            </dl>
+          </details>
+        </>
       )}
       <fieldset className="pg-parts-choice" ref={choices}>
         <legend className="pg-section-label">{PARTS_COPY.legend}</legend>
@@ -265,8 +286,8 @@ export function PartsDecide({
                   />
                 </span>
               ) : (
-                <span className="pg-parts-row-label">
-                  {row.label} <Id value={row.name} copy={false} />
+                <span className="pg-parts-row-label" title={row.name}>
+                  {row.label}
                 </span>
               )}
               <span className="pg-field pg-parts-number">

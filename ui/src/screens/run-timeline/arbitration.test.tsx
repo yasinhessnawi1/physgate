@@ -165,28 +165,34 @@ function rowOfLine(line: Record<string, unknown>): Row | undefined {
 describe("a dispute's row says what the agent proposes, and folds its reason as its own words", () => {
   const row = rowOfLine(DISPUTE);
 
-  it("names the attempt, the quantity, the node and the proposed value, by the agent", () => {
+  it("names the try, the quantity, the node and the proposed value, by the AI agent", () => {
     expect(row?.sentence).toBe(
-      "Attempt 2 disputes sizing's value of Current draw on Drive motor, proposing",
+      "Try 2 disputes sizing's value of Current draw on Drive motor, proposing",
     );
     expect(row?.value).toEqual({ value: 4, unit: "A" });
     expect(row?.depth).toBe(2);
-    expect(row?.meta).toBe("Subtask 1 · attempt 2 · drive_motor · current_draw");
+    expect(row?.meta).toBe("Electrical task · try 2");
+    // The node's and the quantity's keys are technical details, in the fold after the reason.
+    expect(row?.more).toContain("Technical details:\ndrive_motor · current_draw");
     expect(row?.actor).toEqual({
       kind: "agent",
-      name: "Electrical agent",
+      name: "Electrical AI agent",
       role: "electrical",
       model: "claude-sonnet-5",
     });
   });
 
   it("folds the reason, labelled as the agent's own words, which nothing checks", () => {
-    expect(row?.more).toBe(`The agent's reason, in its own words, which nothing checks: ${REASON}`);
+    expect(
+      row?.more?.startsWith(
+        `The AI agent's reason, in its own words, which nothing checks: ${REASON}`,
+      ),
+    ).toBe(true);
     const host = document.createElement("div");
     host.innerHTML = row === undefined ? "" : renderToStaticMarkup(<RowView row={row} />);
     const folded = host.querySelector("details");
     expect(folded?.textContent).toContain(
-      `The agent's reason, in its own words, which nothing checks: ${REASON}`,
+      `The AI agent's reason, in its own words, which nothing checks: ${REASON}`,
     );
     // Outside the fold the reason is nowhere: not in the sentence, the meta or the value.
     folded?.remove();
@@ -200,7 +206,7 @@ describe("a dispute's row says what the agent proposes, and folds its reason as 
     const what = host.querySelector(".pg-trow-what")?.textContent ?? "";
     expect(what).toMatch(/, proposing 4\s?A$/);
     expect(what).not.toContain("recorded");
-    expect(host.querySelector("details summary")?.textContent).toBe("The agent's reason");
+    expect(host.querySelector("details summary")?.textContent).toBe("The AI agent's reason");
   });
 });
 
@@ -208,20 +214,20 @@ describe("a ruling's row says which level stands, by its name, and never sizing'
   it.each([
     [
       "gate",
-      "The gate refused attempt 2, so its refusal stands over the dispute of Current draw on Drive motor",
+      "The physics gate refused try 2, so its refusal stands over the dispute of Current draw on Drive motor",
     ],
     [
       "person",
-      "A person's choice stands: attempt 2 holds the value chosen for Current draw on Drive motor",
+      "A person's choice stands: try 2 holds the value chosen for Current draw on Drive motor",
     ],
-    ["sizing", "Sizing's value of Current draw on Drive motor stands over attempt 2's dispute"],
+    ["sizing", "Sizing's value of Current draw on Drive motor stands over try 2's dispute"],
   ] as const)("at level %s", (level, says) => {
     const row = rowOfLine(LEVELS[level]);
     expect(row?.sentence).toBe(says);
     expect(row?.depth).toBe(2);
     expect(row?.value).toBeNull();
-    expect(row?.meta).toBe("Subtask 1 · attempt 2 · sizing's value from revision 12");
-    expect(row?.actor).toEqual({ kind: "deterministic", name: "Orchestrator" });
+    expect(row?.meta).toBe("Electrical task · try 2 · sizing's value from revision 12");
+    expect(row?.actor).toEqual({ kind: "deterministic", name: "System" });
   });
 
   it("at the queue", () => {
@@ -235,18 +241,18 @@ describe("a failed contract's rows name the clause and the count of failing node
   it("a clause that goes to a person", () => {
     const row = rowOfLine(CONTRACTS.queue);
     expect(row?.sentence).toBe(
-      "The contract clause Current draw on interface Power bus failed: ruled for a person",
+      "The agreed value Current draw on interface Power bus failed: ruled for a person",
     );
     expect(row?.meta).toBe("contract · 2 failing nodes");
     expect(row?.depth).toBe(0);
     expect(row?.value).toBeNull();
-    expect(row?.actor).toEqual({ kind: "deterministic", name: "Orchestrator" });
+    expect(row?.actor).toEqual({ kind: "deterministic", name: "System" });
   });
 
   it("a clause the gate refused", () => {
     const row = rowOfLine(CONTRACTS.gate);
     expect(row?.sentence).toBe(
-      "The gate's refusal stands over the contract clause Current draw on interface Power bus",
+      "The physics gate's refusal stands over the agreed value Current draw on interface Power bus",
     );
     expect(row?.meta).toBe("contract · 1 failing node");
   });
@@ -259,9 +265,11 @@ describe("a failed contract's rows name the clause and the count of failing node
 
   it("the item it raised", () => {
     const row = rowOfLine(RAISED);
-    expect(row?.sentence).toBe("A failed contract was sent to a person (r-contract-1)");
+    expect(row?.sentence).toBe("A failed contract between design areas was sent to a person");
+    expect(row?.more).toBe("item r-contract-1");
+    expect(row?.moreLabel).toBe("Technical details");
     expect(row?.depth).toBe(0);
-    expect(row?.actor).toEqual({ kind: "deterministic", name: "Orchestrator" });
+    expect(row?.actor).toEqual({ kind: "deterministic", name: "System" });
   });
 });
 
@@ -269,33 +277,34 @@ describe("a return, a reopen and an end say what a person's decision ordered", (
   it("an attempt judged again once sizing's closing pass merged", () => {
     const row = rowOfLine(RETURNED);
     expect(row?.sentence).toBe(
-      "Sizing's closing pass merged; attempt 2 is judged again from its finished session, with no new session (r-s1-1)",
+      "Sizing's closing pass was accepted; try 2 is judged again from its finished work, with no new AI session",
     );
     expect(row?.depth).toBe(2);
-    expect(row?.actor).toEqual({ kind: "deterministic", name: "Orchestrator" });
+    expect(row?.actor).toEqual({ kind: "deterministic", name: "System" });
   });
 
   it("a module reopened, its earlier merge kept", () => {
     const row = rowOfLine(REOPENED);
     expect(row?.sentence).toBe(
-      "Subtask 3 reopened for attempt 2, as a person's choice on r-contract-1 ordered; its earlier merge stays on the record",
+      "Firmware task 2 reopened for try 2, as a person's choice ordered; its earlier accepted try stays on the record",
     );
-    expect(row?.meta).toBe("s3 · earlier merge abc1234");
+    expect(row?.meta).toBe("");
+    expect(row?.more).toBe("item r-contract-1\nearlier commit abc1234");
     expect(row?.depth).toBe(1);
   });
 
   it.each([
-    ["person", "Subtask 3 ended rejected, as a person's decision ordered (r-s3-1)"],
-    ["fix", "Subtask 3 ended rejected: the fix a person ordered was not accepted"],
+    ["person", "Firmware task 2 ended rejected, as a person's decision ordered"],
+    ["fix", "Firmware task 2 ended rejected: the fix a person ordered was not accepted"],
     [
       "pass",
-      "Subtask 1 ended rejected: sizing's closing pass ended without merging the value a person chose (r-s1-1)",
+      "Electrical task ended rejected: sizing's closing pass ended without accepting the value a person chose",
     ],
   ] as const)("a subtask ended by %s", (by, says) => {
     const row = rowOfLine(ENDED[by]);
     expect(row?.sentence).toBe(says);
     expect(row?.depth).toBe(1);
-    expect(row?.actor).toEqual({ kind: "deterministic", name: "Orchestrator" });
+    expect(row?.actor).toEqual({ kind: "deterministic", name: "System" });
   });
 
   it("no row uses a word that claims more than the record", () => {
@@ -362,7 +371,7 @@ describe("no held or contract value, source or writer reaches a screen", () => {
     const rows = rowsOf(events, MODELS);
     expect(rows.length).toBe(5);
     const timeline = rows.map((row) => renderToStaticMarkup(<RowView row={row} />)).join("");
-    expect(timeline).toContain("value of Current draw on Drive motor stands over attempt 2");
+    expect(timeline).toContain("value of Current draw on Drive motor stands over try 2");
     expect(timeline).not.toMatch(canaries);
     const lines: LedgerLine[] = [
       { id: "s1", role: "electrical", attempts: 2, gate: "pass", review: null, mergeCommit: null },
@@ -392,11 +401,11 @@ describe("a follow-up after sizing's closing pass reads as code's reopen, and it
       rows.find((r) => r.seq === l.seq),
     );
     expect(reopened?.sentence).toBe(
-      "Subtask 3 reopened for attempt 3, once and by code: sizing's closing pass changed values its nodes depend on (2 owed edges); its earlier merge stays on the record",
+      "Firmware task 2 reopened for try 3, once and by code: sizing's closing pass changed values its parts depend on (2 owed links); its earlier accepted try stays on the record",
     );
     expect(ended?.sentence).toBe(
-      "Subtask 3's follow-up ended without a merge (its review reached no verdict), and is not retried; its earlier merge stands",
+      "Firmware task 2's follow-up ended without being accepted (its review reached no verdict), and is not retried; its earlier accepted try stands",
     );
-    expect(ended?.meta).toBe("s3 · attempt 3");
+    expect(ended?.meta).toBe("try 3");
   });
 });

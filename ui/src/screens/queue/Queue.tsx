@@ -30,7 +30,6 @@ import {
   type Verb,
 } from "../../api/queue";
 import { Segmented } from "../../design/components/actions/Segmented";
-import { Id } from "../../design/components/data/Id";
 import {
   EmptyState,
   ErrorState,
@@ -40,8 +39,15 @@ import {
 import { StatusTag } from "../../design/components/status/StatusTag";
 import type { ViewProps } from "../../shell/header";
 import { hrefFor } from "../../shell/route";
-import { foundAllStoppedWords, foundAllWords, PARTS_COPY, releasedWords } from "../../words/parts";
-import { REFRESH_FAILED, SOURCE_WORDS } from "../../words/queue";
+import {
+  foundAllStoppedWords,
+  foundAllWords,
+  PARTS_COPY,
+  releasedCounts,
+  releasedWords,
+} from "../../words/parts";
+import { decidedWords, REFRESH_FAILED, SOURCE_WORDS } from "../../words/queue";
+import { dayAndMinute, utc } from "../../words/runs";
 import { allItems } from "../common/queueItems";
 import { subtaskNames } from "../common/rows";
 import { RunSwitcher } from "../common/RunSwitcher";
@@ -49,7 +55,7 @@ import { phaseOfResult, runSource, useChosenRun } from "../common/runs";
 import { useResult } from "../common/useResult";
 import { Decide } from "./Decide";
 import { FindRemaining } from "./FindRemaining";
-import { chosenItem } from "./model";
+import { chosenItem, itemName } from "./model";
 import {
   componentOf,
   earlierDecision,
@@ -95,6 +101,16 @@ function useEvery(ms: number): number {
   return n;
 }
 
+/** The Drawings screen's address for the part a drawing's item is about, in the same run. */
+function drawingQuery(query: URLSearchParams, itemId: string): URLSearchParams {
+  const next = new URLSearchParams();
+  const run = query.get("run");
+  if (run !== null) next.set("run", run);
+  const part = /-DRAWING-(.+)-[0-9a-f]{16}$/.exec(itemId)?.[1];
+  if (part !== undefined) next.set("part", part);
+  return next;
+}
+
 /** The part a person just recorded, said on the screen once its panel has moved on. */
 interface JustRecorded {
   readonly label: string;
@@ -105,13 +121,14 @@ function ItemList({
   views,
   chosen,
   query,
-  names,
+  titleOf,
   onPick,
 }: {
   readonly views: readonly ItemView[];
   readonly chosen: ItemView | undefined;
   readonly query: URLSearchParams;
-  readonly names: ReadonlyMap<string, string>;
+  /** What a row's item is about, in a person's words: a part's or a drawing's name. */
+  readonly titleOf: (view: ItemView) => string;
   /** A person chose an item in the list: it is shown, whatever the page moved to by itself. */
   readonly onPick: () => void;
 }) {
@@ -177,10 +194,7 @@ function ItemList({
                       <span className="pg-panel-over">{SOURCE_WORDS[view.item.source].kind}</span>
                       <StatusTag status={view.open ? "waiting" : "resolved"} />
                     </span>
-                    <span className="pg-queue-entry-title">
-                      {names.get(view.item.subtaskId) ?? "The whole design"}
-                    </span>
-                    <Id value={view.item.itemId} copy={false} />
+                    <span className="pg-queue-entry-title">{titleOf(view)}</span>
                   </a>
                 </li>
               );
@@ -433,9 +447,7 @@ export default function Queue({ setHeader, query }: ViewProps) {
     .sort((a, b) => a.position - b.position)
     .map((v) => {
       const view = item !== undefined && item.item.itemId === v.item.itemId ? item : v;
-      const label =
-        componentOf(v.item.itemId, v.item.decisionRequired, components)?.label ?? v.item.itemId;
-      return { view, label };
+      return { view, label: itemName(v, components, names) };
     });
   const findPart = (view: ItemView) =>
     postAction(`${base}/queue/decisions`, partsRequest(view, "find", null), resolved);
@@ -465,16 +477,25 @@ export default function Queue({ setHeader, query }: ViewProps) {
         </div>
       )}
       {released !== null && (
-        <p className="pg-parts-released" role="status">
-          {releasedWords(released)}
-        </p>
+        <section className="pg-parts-released-block" aria-label="The parts, decided">
+          <p className="pg-parts-released" role="status">
+            {releasedWords(released)}
+          </p>
+          <ul className="pg-parts-counts">
+            {releasedCounts(released).map((c) => (
+              <li key={c.key} className="pg-card pg-parts-count" data-choice={c.key}>
+                <span className="pg-parts-count-figure">{String(c.count)}</span>
+                <span className="pg-parts-count-label">{c.label}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {just !== null && (
         <p className="pg-queue-recorded pg-parts-screen-recorded" role="status">
-          Recorded for the part "{just.label}":{" "}
-          <span className="mono">{just.resolved.decision}</span> by{" "}
-          <span className="mono">{just.resolved.resolvedBy}</span> at{" "}
-          <span className="mono">{just.resolved.ts}</span>
+          Recorded for the part "{just.label}": {decidedWords(just.resolved)}, by{" "}
+          {just.resolved.resolvedBy},{" "}
+          <span title={utc(just.resolved.ts)}>{dayAndMinute(just.resolved.ts)}</span>
         </p>
       )}
       {item !== undefined && !item.open && refusedOn?.itemId === item.item.itemId && (
@@ -496,7 +517,7 @@ export default function Queue({ setHeader, query }: ViewProps) {
           views={views.value}
           chosen={item}
           query={query}
-          names={names}
+          titleOf={(view) => itemName(view, components, names)}
           onPick={() => {
             setMoved(null);
             setAdvanceFrom(null);
@@ -513,6 +534,12 @@ export default function Queue({ setHeader, query }: ViewProps) {
             decided={decided}
             source={runSource(config.value)}
             subtaskName={names.get(item.item.subtaskId) ?? "The whole design"}
+            name={itemName(item, components, names)}
+            drawingHref={
+              item.item.source === "drawing_release"
+                ? hrefFor("orchestration", "drawings", drawingQuery(query, item.item.itemId))
+                : undefined
+            }
             supersededBy={supersededBy}
             phase={phase}
           >
@@ -536,12 +563,7 @@ export default function Queue({ setHeader, query }: ViewProps) {
                   send={sendPart}
                   focusOnStart={focus === "part"}
                   onDecided={(written) => {
-                    const component = componentOf(
-                      item.item.itemId,
-                      item.item.decisionRequired,
-                      components,
-                    );
-                    setJust({ label: component?.label ?? item.item.itemId, resolved: written });
+                    setJust({ label: itemName(item, components, names), resolved: written });
                     setFoundAll(null);
                     setRefusedOn(null);
                     setAdvanceFrom(item.item.itemId);

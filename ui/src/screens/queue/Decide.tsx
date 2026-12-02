@@ -27,6 +27,7 @@ import {
   APPROVE_RECORDS_ONLY,
   chooseWords,
   consequenceWords,
+  decidedWords,
   effectWords,
   DECISION_COPY,
   decisionSummary,
@@ -36,6 +37,7 @@ import {
   UNSEALED_WORDS,
 } from "../../words/queue";
 import { countOf } from "../../words/count";
+import { dayAndMinute, utc } from "../../words/runs";
 import { lineToWrite, whyNot } from "./model";
 import { useRunPhase } from "./runPhase";
 import { RunStateNote } from "./RunStateNote";
@@ -236,9 +238,8 @@ export function Decide({
       {answer !== null &&
         (answer.ok ? (
           <p className="pg-queue-recorded" role="status">
-            Recorded: <span className="mono">{answer.value.decision}</span> by{" "}
-            <span className="mono">{answer.value.resolvedBy}</span> at{" "}
-            <span className="mono">{answer.value.ts}</span>
+            Recorded: {decidedWords(answer.value)}, by {answer.value.resolvedBy},{" "}
+            <span title={utc(answer.value.ts)}>{dayAndMinute(answer.value.ts)}</span>
           </p>
         ) : (
           <ErrorState title="The decision was refused" {...answer.refusal} />

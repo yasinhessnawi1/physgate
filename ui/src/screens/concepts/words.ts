@@ -10,15 +10,17 @@ import { quantityLabel } from "../../words/humanise";
 
 export const CONCEPTS_COPY = {
   /** The label every view of this screen carries, always visible. */
-  label: "Shown, not measured; choosing one is not built",
+  label: "For comparison only: not measured",
   labelBody:
-    "Each set holds several candidate plans for one brief, compared by what its record states. No figure here is the result of a run, and nothing on this page starts one.",
+    "Each set holds several candidate plans for one brief, compared by what its record states. No figure here is the result of a run, nothing on this page starts one, and a plan cannot be chosen here yet.",
+  why: "Why?",
+  technical: "Technical details",
   lede: "Concept alternatives: several candidate ways to divide one brief into modules, recorded side by side.",
   reading: "the concept alternatives",
-  noFolderTitle: "No concept alternatives are shown here",
+  noFolderTitle: "No alternative concepts were generated for this run",
   noFolder:
     "This app was started without a folder of concept alternatives, so there is none to show.",
-  noSetsTitle: "No sets yet",
+  noSetsTitle: "No alternative concepts were generated for this run",
   noSets: "The folder of concept alternatives holds no set.",
   listError: "The sets could not be listed",
   setError: "This set could not be shown",

@@ -7,15 +7,15 @@ import { CHECK_NAMES } from "../../api/run";
 import { GLOSSARY, GLOSSARY_GROUPS } from "../../design/components/help/glossary";
 import { CHECK_WORDS } from "../../words/checks";
 import { bannedIn, DECISION_COPY, SOURCE_WORDS } from "../../words/queue";
-import Glossary from "./Glossary";
+import Glossary, { matches, RUN_STEPS } from "./Glossary";
 
 const html = renderToStaticMarkup(
   <Glossary setHeader={() => undefined} query={new URLSearchParams()} />,
 );
 
 describe("the glossary", () => {
-  it("lists every term in the one table, in six groups", () => {
-    expect(GLOSSARY_GROUPS).toHaveLength(6);
+  it("lists every term in the one table, in seven groups", () => {
+    expect(GLOSSARY_GROUPS).toHaveLength(7);
     for (const group of GLOSSARY_GROUPS) expect(html).toContain(`aria-label="${group}"`);
     for (const entry of Object.values(GLOSSARY)) expect(html).toContain(entry.term);
   });
@@ -108,5 +108,60 @@ describe("the glossary", () => {
     expect(GLOSSARY["queue-item"].means).toBe(DECISION_COPY.queueItem);
     expect(html).toContain("it does not restart the subtask unless the item says");
     expect(bannedIn(html)).toEqual([]);
+  });
+
+  it("opens with the words a mechanical engineer meets here, each in one line", () => {
+    expect(GLOSSARY_GROUPS[0]).toBe("For mechanical engineers");
+    const first = html.indexOf('aria-label="For mechanical engineers"');
+    expect(first).toBeGreaterThan(-1);
+    expect(first).toBeLessThan(html.indexOf('aria-label="The gate and its verdicts"'));
+    const forThem = Object.values(GLOSSARY).filter((e) => e.group === "For mechanical engineers");
+    for (const term of [
+      "Physics gate",
+      "Design task",
+      "Try",
+      "AI agent",
+      "Control loop",
+      "Gain and phase margin",
+      "Firmware",
+      "Duty (duty cycle)",
+      "Schematic",
+      "Netlist",
+      "ERC (electrical rules check)",
+      "STEP AP242",
+      "PMI",
+    ])
+      expect(forThem.map((e) => e.term)).toContain(term);
+    for (const entry of forThem) {
+      // One line: a single sentence or two short ones, never a paragraph.
+      expect(entry.means.length).toBeGreaterThan(20);
+      expect(entry.means.length).toBeLessThan(160);
+    }
+  });
+
+  it("keeps every term unique, since a term is its row's key", () => {
+    const terms = Object.values(GLOSSARY).map((e) => e.term);
+    expect(new Set(terms).size).toBe(terms.length);
+  });
+
+  it("draws how a run goes, from the brief to the person who signs", () => {
+    expect(RUN_STEPS.map((s) => s.step)).toEqual([
+      "Brief",
+      "Design tasks",
+      "AI agent",
+      "Physics gate",
+      "Reviewer",
+      "You",
+    ]);
+    for (const step of RUN_STEPS) expect(html).toContain(`<strong>${step.step}</strong>`);
+    expect(html).toContain('type="search"');
+  });
+
+  it("finds an entry by any of its words, in any case, and no entry that lacks one", () => {
+    const margin = GLOSSARY["stability-margins"];
+    expect(matches(margin.term, margin.means, "")).toBe(true);
+    expect(matches(margin.term, margin.means, "PHASE margin")).toBe(true);
+    expect(matches(margin.term, margin.means, "oscillating")).toBe(true);
+    expect(matches(margin.term, margin.means, "phase netlist")).toBe(false);
   });
 });

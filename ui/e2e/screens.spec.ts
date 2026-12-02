@@ -253,7 +253,7 @@ for (const theme of THEMES) {
     const timeline = page.locator('section[aria-label="Timeline"]');
     const fails = timeline.locator(".pg-trow .pg-verdict-fail");
     await expect(fails).toHaveCount(3);
-    await expect(timeline).toContainText("Attempt 2 rejected on the gate's finding above");
+    await expect(timeline).toContainText("Try 2 rejected on the physics gate's finding above");
     await expect(timeline).not.toContainText("sent back for repair");
     await expect(timeline).toContainText("Set aside for a person to decide");
     // The run is not going (its one subtask was set aside and it ended), so the row does not
@@ -273,11 +273,11 @@ for (const theme of THEMES) {
     await expect(page.locator(".pg-run-head")).toContainText("List-price estimate");
     await expect(page.locator(".pg-run-head")).toContainText("Lower bound");
     // An attempt's row opens the inspector.
-    await timeline.locator(".pg-trow-open", { hasText: "Attempt 3" }).first().click();
+    await timeline.locator(".pg-trow-open", { hasText: "Try 3" }).first().click();
     const inspector = page.locator('aside[aria-label="Attempt inspector"]');
     await expect(inspector).toBeVisible();
     await expect(inspector.locator(".pg-inspector-title")).toHaveText(
-      "Subtask 1 · attempt 3 · repairs used up",
+      "Electrical task · try 3 · repairs used up",
     );
     await expect(inspector.locator('[data-status-kind="seal-holds"]')).toHaveCount(1);
     await expect(inspector).toContainText("Why it failed");
@@ -285,7 +285,7 @@ for (const theme of THEMES) {
       "Power drawn by the consumers",
     );
     // No review line is recorded for this attempt, and the inspector says only that: not why.
-    await expect(inspector).toContainText("Not run: no review is recorded for this attempt.");
+    await expect(inspector).toContainText("Not run: no review is recorded for this try.");
     await expect(inspector).not.toContainText("because the gate failed");
     // Unchecked follows the separator in the inspector's list, and none is above it.
     const checks = inspector.locator('section[aria-label="Gate checks"]');
@@ -389,12 +389,13 @@ for (const theme of THEMES) {
     await expect(inspector.locator('section[aria-label="Quantities"]')).toContainText(
       "Electrical agent",
     );
-    await expect(inspector.locator('section[aria-label="Constrains"]')).toContainText(
-      "electrical.battery",
-    );
-    await expect(inspector.locator('section[aria-label="Constrained by"]')).toContainText(
-      "electrical.driver",
-    );
+    // Each end of an edge is named in words; its id is the link's hover title.
+    await expect(
+      inspector.locator('section[aria-label="Sets a limit on"] a[title="electrical.battery"]'),
+    ).toHaveCount(1);
+    await expect(
+      inspector.locator('section[aria-label="Limited by"] a[title="electrical.driver"]'),
+    ).toHaveCount(1);
     await expect(inspector.locator(".pg-history-entry")).toHaveCount(1);
     await observedNeverFilled(page, 'aside[aria-label="Node inspector"]');
     await nodesWhole(page);
@@ -532,8 +533,8 @@ test("under a domain filter the nodes table resolves every edge over the whole g
   const table = page.locator('section[aria-label="Nodes"]');
   await expect(table.locator("tbody tr")).toHaveCount(1);
   await expect(table).not.toContainText("not in the graph");
-  await expect(table.locator("tbody tr")).toContainText("firmware.loop");
-  await expect(table.locator("tbody tr")).toContainText("electrical.supply");
+  await expect(table.locator('tbody tr .pg-edge-ref[title="firmware.loop"]')).toHaveCount(1);
+  await expect(table.locator('tbody tr .pg-edge-ref[title="electrical.supply"]')).toHaveCount(1);
   expect(seen.outbound).toEqual([]);
 });
 
@@ -552,13 +553,13 @@ test("the command palette finds the graph's nodes by label, key and verdict", as
 
 for (const theme of THEMES) {
   for (const width of WIDTHS) {
-    test(`the glossary: six groups, every term, and the queue item as recorded (${theme}, ${String(width)})`, async ({
+    test(`the glossary: seven groups, every term, and the queue item as recorded (${theme}, ${String(width)})`, async ({
       page,
     }) => {
       const seen = await watch(page);
       await open(page, theme, "/reference/glossary", width);
       await expect(page.locator(".pg-page-title")).toHaveText("Glossary");
-      await expect(page.locator(".pg-glossary section")).toHaveCount(6);
+      await expect(page.locator(".pg-glossary section")).toHaveCount(7);
       const glossary = page.locator(".pg-glossary");
       for (const term of ["Gate", "Observe", "Unchecked", "Attempt", "Repair", "Safe point"])
         await expect(glossary.locator("dt", { hasText: new RegExp(`^${term}$`) })).toHaveCount(1);

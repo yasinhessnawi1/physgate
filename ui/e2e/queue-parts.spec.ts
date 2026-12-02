@@ -97,13 +97,13 @@ for (const theme of THEMES) {
     await expect(component).toContainText("Drive gearmotors, 50:1 Micro Metal HPCB 6V");
     await expect(component).toContainText("Electrical");
     await expect(component).toContainText("Part 1 of 6");
-    await expect(page.getByRole("radio", { name: /^Find it/ })).toBeChecked();
+    await expect(page.getByRole("radio", { name: /^Buy it/ })).toBeChecked();
     await expect(page.getByRole("radio", { name: /^I have it/ })).toBeVisible();
     await expect(page.getByRole("radio", { name: /^I will make it/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /approve|reject/i })).toHaveCount(0);
 
     // By keyboard alone: the choices are one group, arrows move between them, the fields follow.
-    await page.getByRole("radio", { name: /^Find it/ }).focus();
+    await page.getByRole("radio", { name: /^Buy it/ }).focus();
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowUp");
     await expect(page.getByRole("radio", { name: /^I have it/ })).toBeChecked();
@@ -149,17 +149,17 @@ test("one part had, one made and the rest found from the page, and the run is re
   await page.getByLabel("Mass: unit").fill("kg");
   await page.getByLabel("Stall current: value").fill("1.6");
   await page.getByLabel("Stall current: unit").fill("A");
-  await record(page, "choose have", 2);
+  await record(page, "Have it", 2);
 
   await page.getByRole("radio", { name: /^I will make it/ }).check();
   await page.getByLabel("Mass: value").fill("0.012");
   await page.getByLabel("Mass: unit").fill("kg");
   await page.getByLabel("Text 1").fill("printed in PETG, walls at least 2 mm");
-  await record(page, "choose make", 3);
+  await record(page, "Make it", 3);
 
   for (const n of [3, 4, 5, 6]) {
-    await expect(page.getByRole("radio", { name: /^Find it/ })).toBeChecked();
-    await record(page, "choose find", n === 6 ? null : n + 1);
+    await expect(page.getByRole("radio", { name: /^Buy it/ })).toBeChecked();
+    await record(page, "Buy", n === 6 ? null : n + 1);
   }
 
   const lines = await decided(page, DECIDE);
@@ -183,7 +183,7 @@ test("one part had, one made and the rest found from the page, and the run is re
 
   // The page, left open, reads the run again by itself and shows it released.
   await expect(page.locator(".pg-parts-released")).toHaveText(
-    "Every part is decided, and the run was released: 1 you have, 1 you will make, 4 to find.",
+    "Every part is decided, and the run went on: 1 part you have, 1 to make, 4 to buy.",
     { timeout: 30_000 },
   );
 });
@@ -194,9 +194,9 @@ test("every remaining part is found in one step from the page, through one confi
   test.setTimeout(120_000);
   const seen = await watch(page);
   await open(page, "light", FIND, `${FIND}-parts-1`);
-  await page.getByRole("button", { name: "Find every remaining part…" }).click();
+  await page.getByRole("button", { name: "Buy every remaining part…" }).click();
   const dialog = page.locator("dialog[open]");
-  await expect(dialog).toContainText("Record that every remaining part is to be found?");
+  await expect(dialog).toContainText("Record that every remaining part is to be bought?");
   for (const label of [
     "Drive gearmotors, 50:1 Micro Metal HPCB 6V",
     "Bumper cage",
@@ -210,7 +210,7 @@ test("every remaining part is found in one step from the page, through one confi
   expect(await decided(page, FIND)).toEqual([]);
   await dialog.getByRole("button", { name: "Record", exact: true }).click();
   await expect(page.locator(".pg-parts-found-all")).toHaveText(
-    'Recorded "choose find" for 6 parts by e2e-operator.',
+    'Recorded "buy" for 6 parts, by e2e-operator.',
   );
   const lines = await decided(page, FIND);
   expect(lines.map((d) => d.item_id)).toEqual(

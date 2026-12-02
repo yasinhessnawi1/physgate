@@ -11,10 +11,13 @@ import { quantityRows, recordedPairDiffers } from "./compare";
 import { DiffView } from "./DiffView";
 import { edgesOf, missingTargets } from "./edges";
 import { NodeInspector } from "./NodeInspector";
-import { NodesTable } from "./NodesTable";
+import { GATE_NOTES, NodesTable } from "./NodesTable";
 import { latestChecksOf, nodeVerdicts, verdictWords } from "./verdicts";
 
 const SOURCE = { id: "run r-1", commit: "0123456789abcdef" };
+
+/** The markup with every fold taken out: what a person sees before opening one. */
+const unfolded = (html: string) => html.replace(/<details[\s\S]*?<\/details>/g, "");
 
 function node(
   id: string,
@@ -189,25 +192,35 @@ describe("the node inspector", () => {
     />,
   );
 
-  it("leads with the label, the key copyable beneath", () => {
+  it("leads with the label, the key copyable in the technical details", () => {
     expect(html.indexOf("Drive")).toBeLessThan(html.indexOf("electrical.drive"));
     expect(html).toContain("Copy electrical.drive");
+    expect(html).toContain("Technical details");
+    expect(unfolded(html)).not.toContain("electrical.drive");
+    expect(unfolded(html)).not.toContain("seq 20");
   });
 
-  it("names each quantity in words, with who set it as visible text, and its source", () => {
-    expect(html).toContain("Power draw");
+  it("names each value in words with its figure; who set it, from what, behind a fold", () => {
+    expect(unfolded(html)).toContain("Power draw");
+    expect(unfolded(html)).toContain("pg-quantity");
+    expect(html).toContain("<summary>Why this value?</summary>");
     expect(html).toContain("Set by");
     expect(html).toContain("Electrical agent");
     expect(html).toContain("claude-sonnet-5");
     expect(html).toContain("pg-source");
+    expect(unfolded(html)).not.toContain("Set by");
+    expect(unfolded(html)).not.toContain("power_draw");
   });
 
-  it("lists its gate checks, unchecked after the separator", () => {
+  it("lists its gate checks, unchecked after the separator, a fail never folded", () => {
     expect(html.indexOf("pg-verdict-fail")).toBeLessThan(html.indexOf("pg-sep"));
     expect(html.indexOf("pg-sep")).toBeLessThan(html.indexOf("pg-verdict-unchecked"));
+    expect(unfolded(html)).toContain("pg-verdict-fail");
   });
 
-  it("shows its edges both ways, and a target not in the graph", () => {
+  it("shows the limits both ways, and a target not in the graph", () => {
+    expect(html).toContain("Sets a limit on");
+    expect(html).toContain("Limited by");
     expect(html).toContain("not in the graph at this revision");
     expect(html).toContain("Motor");
   });
@@ -311,7 +324,7 @@ describe("a quantity read off a simulation record links to that record", () => {
 });
 
 describe("under a domain filter the table still resolves every edge over the whole graph", () => {
-  it("never calls a node of another domain missing, and keeps its incoming edges", () => {
+  it("never calls a node of another design area missing, and keeps its incoming edges", () => {
     const all = [
       node("firmware.main", ["electrical.loop"], [], 2, "firmware"),
       node("electrical.loop", ["mechanical.plant"], []),
@@ -328,9 +341,72 @@ describe("under a domain filter the table still resolves every edge over the who
       />,
     );
     expect(html).not.toContain("not in the graph");
-    expect(html).toContain("firmware.main");
-    expect(html).toContain("mechanical.plant");
+    // Each edge is named in words, its key on hover.
+    expect(html).toContain('title="firmware.main"');
+    expect(html).toContain('title="mechanical.plant"');
+    expect(html).toContain(">Plant<");
     expect(html.match(/<tr>/g)).toHaveLength(2);
+  });
+});
+
+describe("the table's gate column says something or is not there", () => {
+  const all = [
+    node("electrical.drive", [], []),
+    node("electrical.battery", [], []),
+    node("electrical.motor", [], []),
+  ];
+  const table = (
+    verdicts: Map<string, { verdict: GateCheck["outcome"]; partUnchecked: boolean }>,
+  ) =>
+    renderToStaticMarkup(
+      <NodesTable
+        nodes={all}
+        all={all}
+        verdicts={verdicts}
+        gateMode="on"
+        source={SOURCE}
+        hrefFor={(id) => `#${id}`}
+      />,
+    );
+
+  it("every row unchecked: one sentence above the table, no grey pill on each row", () => {
+    const html = table(
+      new Map([
+        ["electrical.drive", { verdict: "unchecked", partUnchecked: false }],
+        ["electrical.battery", { verdict: "unchecked", partUnchecked: false }],
+      ]),
+    );
+    expect(html).toContain(GATE_NOTES.unchecked);
+    expect(html.match(/The physics gate does not check these values yet/g)).toHaveLength(1);
+    expect(html).not.toContain("pg-verdict-unchecked");
+    expect(html).not.toContain("Physics gate</button></th>");
+  });
+
+  it("one fail among unchecked rows: the fail shows loudly on its row, never folded", () => {
+    const html = table(
+      new Map([
+        ["electrical.drive", { verdict: "fail", partUnchecked: false }],
+        ["electrical.battery", { verdict: "unchecked", partUnchecked: false }],
+      ]),
+    );
+    expect(html).not.toContain(GATE_NOTES.unchecked);
+    expect(unfolded(html)).toContain("pg-verdict-fail");
+    expect(html).toContain("pg-verdict-unchecked");
+  });
+
+  it("the gate off: says so once, and shows no verdict", () => {
+    const html = renderToStaticMarkup(
+      <NodesTable
+        nodes={all}
+        all={all}
+        verdicts={new Map([["electrical.drive", { verdict: "fail", partUnchecked: false }]])}
+        gateMode="off"
+        source={SOURCE}
+        hrefFor={(id) => `#${id}`}
+      />,
+    );
+    expect(html).toContain(GATE_NOTES.off);
+    expect(html).not.toContain("pg-verdict-");
   });
 });
 
@@ -363,7 +439,7 @@ describe("the diff", () => {
     ]);
   });
 
-  it("shows the store's change list, led by the node's label, and labels its marks as a view", () => {
+  it("shows the change list, led by the part's name, and labels its marks as a view", () => {
     const diff: GraphDiff = {
       from: 1,
       to: 3,
@@ -378,8 +454,12 @@ describe("the diff", () => {
     };
     const html = renderToStaticMarkup(<DiffView diff={diff} source={SOURCE} />);
     expect(html).toContain("What changed from r1 → r3");
-    expect(html).toContain("store&#x27;s own change list");
+    expect(html).toContain("Every change between the two revisions");
     expect(html).toContain("View: rows are marked");
     expect(html.match(/pg-differs"/g)).toHaveLength(1);
+    // The key, the version and the journal are technical details.
+    expect(unfolded(html)).not.toContain(">a.b<");
+    expect(unfolded(html)).not.toContain("journal");
+    expect(html).toContain("journal r1 → r3");
   });
 });
