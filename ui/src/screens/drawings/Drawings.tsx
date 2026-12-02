@@ -32,6 +32,7 @@ import { Icon } from "../../design/components/icons/Icon";
 import { StateBanner } from "../../design/components/status/StateBanner";
 import { EmptyState, ErrorState, LoadingState } from "../../design/components/status/States";
 import { VerdictBadge } from "../../design/components/verdict/VerdictBadge";
+import { PartModel } from "../../models3d/PartModel";
 import type { ViewProps } from "../../shell/header";
 import { hrefFor } from "../../shell/route";
 import { useJson } from "../common/read";
@@ -365,7 +366,10 @@ function Detail({
               ]),
         ]}
       />
-      <Sheet drawing={drawing} base={base} />
+      <div className="pg-model-beside">
+        <Sheet drawing={drawing} base={base} />
+        <PartModel base={base} part={drawing.part} />
+      </div>
       <div className="pg-drawing-columns">
         <section className="pg-card pg-panel" aria-label={DRAWINGS_COPY.titleBlockTitle}>
           <header className="pg-panel-head">

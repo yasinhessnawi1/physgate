@@ -45,6 +45,7 @@ from physgate.ui.assets import Assets
 from physgate.ui.engines import ABSENT, EngineCatalogue
 from physgate.ui.exceptions import PathRefusedError, UIError
 from physgate.ui.guard import RouteKind, require_registered
+from physgate.ui.kit import KitModel
 from physgate.ui.paths import Allowlist
 from physgate.ui.views import ViewRegister
 
@@ -118,7 +119,8 @@ class Context:
     Without one, every action route is refused. ``engines`` is the checkout's engine catalogue
     as the command read it at start, before listening; no request reads it again. ``views`` is
     the register of the item views this server rendered, which a decision's review time starts
-    from.
+    from. ``kit`` is the kit's own 3D model named at start (``--kit-model``), read then and held
+    in memory, or ``None`` when none was named.
     """
 
     allowlist: Allowlist
@@ -126,6 +128,7 @@ class Context:
     operator: str | None = None
     engines: EngineCatalogue = ABSENT
     views: ViewRegister = field(default_factory=ViewRegister)
+    kit: KitModel | None = None
 
 
 _body: ContextVar[bytes | None] = ContextVar("physgate_ui_request_body", default=None)
