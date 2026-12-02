@@ -7,8 +7,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { runEvent } from "../../api/events";
-import { ledgerLine } from "../../api/records";
+import { type RunEvent, runEvent } from "../../api/events";
+import { type LedgerLine, ledgerLine } from "../../api/records";
 import { runStatus } from "../../api/run";
 import type { AttemptRecords, SeriesListing } from "../../api/series";
 import type { Verdict } from "../../design/components/verdict/verdict";
@@ -31,7 +31,7 @@ import { linePoints, withDegrees } from "./KeyResult";
 import { buildFilesListing } from "../../api/buildFiles";
 import { kilobytes, kindOf, manualOf } from "./MadeFiles";
 import recorded from "./show-run.fixture.json" with { type: "json" };
-import { strip } from "./strip";
+import { escalations, strip } from "./strip";
 import { dollarsWords, durationWords, MODULE_STATE } from "./words";
 
 const events = recorded.events.map(runEvent);
@@ -365,3 +365,50 @@ function attempt(subtaskId: string, n: number, merged: boolean, role: string, re
     checks: [],
   };
 }
+
+describe("an escalation a person decided is shown as decided, never as waiting", () => {
+  const at = (kind: string, subtask: string, more: Record<string, unknown> = {}) =>
+    ({ seq: 0, ts: "t", kind, subtask, attempt: 1, ...more }) as unknown as RunEvent;
+  // Escalated, then rejected by a person: the electrical module of a show run, as its log has it.
+  const rejected = [
+    at("escalated", "electrical", { itemId: "run-electrical-1" }),
+    at("subtask_rejected", "electrical", { by: "person", itemId: "run-electrical-1" }),
+  ];
+  const line = (id: string) => ({ id, attempts: 2, mergeCommit: null }) as unknown as LedgerLine;
+  const idle = { ...status, subtask: null };
+
+  it("a rejected escalation is rejected by a person, not delivered, in red", () => {
+    expect(escalations(rejected).get("electrical")).toBe("rejected");
+    const cells = strip([line("electrical")], rejected, idle);
+    expect(cells.map((c) => c.state)).toEqual(["rejected"]);
+    const planned = [at("subtask_planned", "electrical", { role: "electrical" }), ...rejected];
+    const area = areaMap(planned, cells).areas.find((a) => a.role === "electrical");
+    expect(area?.state).toBe("rejected");
+    expect(MODULE_STATE.rejected).toEqual({
+      word: "Rejected by a person, not delivered",
+      tone: "fail",
+    });
+  });
+
+  it("an undecided escalation still waits for a person; an approved one shows what came of it", () => {
+    expect(strip([line("electrical")], rejected.slice(0, 1), idle)[0]?.state).toBe("set-aside");
+    const approved = [
+      rejected[0] as RunEvent,
+      at("attempt_returned", "electrical", { itemId: "i" }),
+    ];
+    expect(escalations(approved).has("electrical")).toBe(false);
+    expect(strip([line("electrical")], approved, idle)[0]?.state).toBe("tried");
+    const merged = { id: "electrical", attempts: 2, mergeCommit: "abc" } as unknown as LedgerLine;
+    expect(strip([merged], [...approved, at("merged", "electrical")], idle)[0]?.state).toBe(
+      "merged",
+    );
+  });
+
+  it("a rejection that is not a person's leaves the escalation as it stands", () => {
+    const closing = [
+      rejected[0] as RunEvent,
+      at("subtask_rejected", "electrical", { by: "closing_pass", itemId: null }),
+    ];
+    expect(escalations(closing).get("electrical")).toBe("set-aside");
+  });
+});

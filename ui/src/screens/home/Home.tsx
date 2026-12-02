@@ -78,7 +78,7 @@ export function StripLegend({
 }) {
   return (
     <ul className="pg-strip-legend" aria-label="View: subtasks by state, counted from the ledger">
-      {STRIP_STATES.filter((s) => s !== "tried" || counts.tried > 0).map((s) => (
+      {STRIP_STATES.filter((s) => (s !== "tried" && s !== "rejected") || counts[s] > 0).map((s) => (
         <li key={s}>
           <span className={`pg-strip-key pg-strip-${s}`} aria-hidden="true" />
           {STRIP_WORDS[s]}{" "}
