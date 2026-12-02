@@ -191,7 +191,7 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
 | physgate → Check for Shell Update… | Looks for a newer app in the local update channel |
 | physgate → Engine… | The engine step again: Claude Code or the Claude API, and the credential kept for runs |
 | physgate → Replay Intro | The welcome intro again |
-| physgate → Open Settings File | The remembered checkout, run folders and held-out paths, as JSON |
+| physgate → Open Settings File | The remembered checkout, run folders, held-out paths and kit model, as JSON |
 | View → Reload (⌘R) | Reloads the page |
 | View → Restart Server (⇧⌘R) | Reads the settings again, restarts `physgate ui` and shows it |
 | View → Show Server Log | What `physgate ui` wrote on its latest start: its request log, or why it refused |
@@ -242,6 +242,12 @@ the commands live here, in this README.
 - **Held-out paths and answer keys** in the settings are passed to the server as
   `--held-out` and `--answer-key`. The app never opens them. The server's own refusals
   (the checkout's `corpora`, credentials) stand whatever the settings say.
+- **The kit's 3D model** (`kit_model` in the settings, by default
+  `~/physgate-assets/pololu/balboa-balancing-robot-kit.glb`; a relative path is read from the
+  home folder) is passed to the server as `--kit-model` only when it is a plain file under the
+  home folder, reached through no link, and the checkout's server takes the option. Otherwise
+  nothing is passed and the UI shows a run's own parts alone. The app never opens the file;
+  the server checks it against the record beside it, and refuses to start if it fails.
 - **The update channel never leaves the machine.** The updater only fetches over HTTP. So
   for the length of one check, the app serves its own `updates/` folder on `127.0.0.1` and
   a free port. It answers two requests, the manifest and the bundle the manifest names,

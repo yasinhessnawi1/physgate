@@ -33,8 +33,14 @@ pub fn entry_point(checkout: &Path) -> PathBuf {
     checkout.join(".venv/bin/physgate")
 }
 
-/// The arguments `physgate` is given: loopback, any free port, and the folders named.
+/// The arguments `physgate` is given: loopback, any free port, the folders named, and the
+/// kit's model when it is there.
 pub fn arguments(settings: &Settings) -> Vec<String> {
+    arguments_in(settings, &crate::config::home())
+}
+
+/// The arguments `physgate` is given, with the kit's model looked for under `home`.
+pub fn arguments_in(settings: &Settings, home: &Path) -> Vec<String> {
     let mut args: Vec<String> = ["ui", "--bind", "127.0.0.1", "--port", "0"]
         .iter()
         .map(ToString::to_string)
@@ -50,12 +56,55 @@ pub fn arguments(settings: &Settings) -> Vec<String> {
             args.push(path.display().to_string());
         }
     }
+    // The kit's model only when it is there and the checkout's server knows the option: a
+    // server from before it refuses an option it does not know, and would not start at all.
+    if let Some(kit) = kit_model(&settings.kit_model, home) {
+        if knows_kit_model(&settings.checkout) {
+            args.push("--kit-model".to_string());
+            args.push(kit.display().to_string());
+        }
+    }
     // The person decisions are recorded under. Without a name the UI reads and acts on nothing.
     // One argument, `--operator=<name>`, so a name that starts with `-` is still a name.
     if let Some(name) = &settings.operator {
         args.push(format!("--operator={name}"));
     }
     args
+}
+
+/// The kit's model to pass as `--kit-model`: `configured`, read from `home` when relative, if
+/// it is a plain file below `home` reached through no link. Every name on the way down from
+/// `home` must be a real folder and the last a regular file; a link anywhere, a path outside
+/// `home`, a `..`, or nothing there at all passes nothing. Only what each name is, never what
+/// it points at, is asked, and the file is never opened.
+pub fn kit_model(configured: &Path, home: &Path) -> Option<PathBuf> {
+    let path = home.join(configured);
+    let below = path.strip_prefix(home).ok()?;
+    let mut at = home.to_path_buf();
+    let mut parts = below.components().peekable();
+    parts.peek()?;
+    while let Some(part) = parts.next() {
+        let std::path::Component::Normal(name) = part else {
+            return None;
+        };
+        at.push(name);
+        let kind = fs::symlink_metadata(&at).ok()?.file_type();
+        let plain = if parts.peek().is_some() {
+            kind.is_dir()
+        } else {
+            kind.is_file()
+        };
+        if !plain {
+            return None;
+        }
+    }
+    Some(path)
+}
+
+/// Whether the checkout's `physgate ui` takes `--kit-model`, read from its own source.
+fn knows_kit_model(checkout: &Path) -> bool {
+    fs::read_to_string(checkout.join("src/physgate/ui/cli.py"))
+        .is_ok_and(|source| source.contains("\"--kit-model\""))
 }
 
 /// The variables a run reads a credential from. The server shows agent text and starts no
@@ -444,6 +493,7 @@ fn stop_child(child: &mut Child) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testdir::TestDir;
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
@@ -454,8 +504,9 @@ mod tests {
             answer_keys: vec![PathBuf::from("/keys")],
             ..Settings::default()
         };
+        let home = TestDir::new("no-kit");
         assert_eq!(
-            arguments(&settings),
+            arguments_in(&settings, home.path()),
             [
                 "ui",
                 "--bind",
@@ -472,6 +523,94 @@ mod tests {
                 "/keys"
             ]
         );
+    }
+
+    /// A home folder with the kit's model where the settings look for it by default, and a
+    /// checkout whose server takes `--kit-model`.
+    fn home_with_kit(name: &str) -> (TestDir, PathBuf, Settings) {
+        let home = TestDir::new(name);
+        let kit = home.path().join(crate::config::KIT_MODEL);
+        fs::create_dir_all(kit.parent().unwrap()).unwrap();
+        fs::write(&kit, b"glTF").unwrap();
+        let checkout = home.path().join("checkout");
+        fs::create_dir_all(checkout.join("src/physgate/ui")).unwrap();
+        fs::write(
+            checkout.join("src/physgate/ui/cli.py"),
+            "parser.add_argument(\n    \"--kit-model\",\n)\n",
+        )
+        .unwrap();
+        let settings = Settings {
+            checkout,
+            kit_model: PathBuf::from(crate::config::KIT_MODEL),
+            ..Settings::default()
+        };
+        (home, kit, settings)
+    }
+
+    fn kit_argument(args: &[String]) -> Option<&str> {
+        let at = args.iter().position(|a| a == "--kit-model")?;
+        Some(args[at + 1].as_str())
+    }
+
+    #[test]
+    fn the_kit_model_is_passed_when_it_is_a_plain_file_under_home() {
+        let (home, kit, mut settings) = home_with_kit("kit-present");
+        let args = arguments_in(&settings, home.path());
+        assert_eq!(
+            kit_argument(&args),
+            Some(kit.display().to_string().as_str())
+        );
+        settings.kit_model.clone_from(&kit);
+        assert_eq!(kit_model(&settings.kit_model, home.path()), Some(kit));
+        // A server from before the option is not given it: it would refuse to start.
+        fs::write(settings.checkout.join("src/physgate/ui/cli.py"), "").unwrap();
+        assert_eq!(kit_argument(&arguments_in(&settings, home.path())), None);
+    }
+
+    #[test]
+    fn nothing_is_passed_when_the_kit_model_is_absent() {
+        let (home, kit, settings) = home_with_kit("kit-absent");
+        fs::remove_file(&kit).unwrap();
+        assert_eq!(kit_model(&settings.kit_model, home.path()), None);
+        assert_eq!(kit_argument(&arguments_in(&settings, home.path())), None);
+        let empty = TestDir::new("kit-absent-folder");
+        assert_eq!(kit_model(&settings.kit_model, empty.path()), None);
+        assert_eq!(kit_model(Path::new(""), home.path()), None, "home itself");
+        // A folder where the file should be is not a file.
+        fs::create_dir(&kit).unwrap();
+        assert_eq!(kit_model(&settings.kit_model, home.path()), None);
+    }
+
+    #[test]
+    fn a_kit_model_reached_through_a_link_is_refused() {
+        let (home, kit, settings) = home_with_kit("kit-linked");
+        let elsewhere = TestDir::new("kit-linked-elsewhere");
+        let real = elsewhere.path().join("real.glb");
+        fs::write(&real, b"glTF").unwrap();
+        // The file itself a link to a real file.
+        fs::remove_file(&kit).unwrap();
+        std::os::unix::fs::symlink(&real, &kit).unwrap();
+        assert_eq!(kit_model(&settings.kit_model, home.path()), None);
+        assert_eq!(kit_argument(&arguments_in(&settings, home.path())), None);
+        // A folder on the way a link to a folder that holds the file.
+        let assets = home.path().join("physgate-assets");
+        fs::remove_dir_all(&assets).unwrap();
+        fs::create_dir_all(elsewhere.path().join("assets/pololu")).unwrap();
+        fs::write(
+            elsewhere
+                .path()
+                .join("assets/pololu/balboa-balancing-robot-kit.glb"),
+            b"glTF",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(elsewhere.path().join("assets"), &assets).unwrap();
+        assert!(kit.is_file(), "the link does reach a file");
+        assert_eq!(kit_model(&settings.kit_model, home.path()), None);
+        assert_eq!(kit_argument(&arguments_in(&settings, home.path())), None);
+        // Nor out of home by spelling: a path outside it, or one climbing out with `..`.
+        assert_eq!(kit_model(&real, home.path()), None);
+        let climbing = Path::new("..").join(elsewhere.path().file_name().unwrap());
+        assert_eq!(kit_model(&climbing.join("real.glb"), home.path()), None);
     }
 
     #[test]
