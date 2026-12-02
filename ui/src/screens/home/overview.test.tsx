@@ -10,23 +10,25 @@ import { describe, expect, it } from "vitest";
 import { runEvent } from "../../api/events";
 import { ledgerLine } from "../../api/records";
 import { runStatus } from "../../api/run";
-import type { SeriesListing } from "../../api/series";
+import type { AttemptRecords, SeriesListing } from "../../api/series";
 import type { Verdict } from "../../design/components/verdict/verdict";
 import { AreaMap, placeAreas, shortCarries, sideToSide } from "./AreaMap";
 import {
   areaMap,
   checkCounts,
   completingRole,
+  fallsOf,
   interfaceWords,
   keyAttempt,
   keyRecord,
   keyTrace,
   partCounts,
   spanOf,
+  stopAngle,
   workOf,
 } from "./glance";
 import { linePoints, withDegrees } from "./KeyResult";
-import { kilobytes, kindOf } from "./MadeFiles";
+import { kilobytes, kindOf, listedFiles, manualOf } from "./MadeFiles";
 import recorded from "./show-run.fixture.json" with { type: "json" };
 import { strip } from "./strip";
 import { dollarsWords, durationWords, MODULE_STATE } from "./words";
@@ -35,7 +37,21 @@ const events = recorded.events.map(runEvent);
 const ledger = recorded.ledger.map(ledgerLine);
 const status = runStatus(recorded.status);
 const checks = recorded.checks as readonly { outcome: Verdict; evaluated: number | null }[];
-const map = areaMap(events, strip(ledger, events, status));
+const map = areaMap(events, strip(ledger, events, status), status.completion.modules);
+
+/** The integration attempt's records as the overview reads them: the parts it judges, no more. */
+const integration = {
+  subtaskId: recorded.integration.subtask,
+  attempt: recorded.integration.attempt,
+  records: recorded.integration.records.map((r) => ({
+    kind: "shown",
+    recordId: r.recordId,
+    group: r.group,
+    axis: r.axis,
+    inputs: r.inputs.map((name) => [name, { value: 0, unit: "1" }]),
+    traces: [{ name: "tilt", ...r.tilt, samples: 0, first: 0, last: 0 }],
+  })),
+} as unknown as AttemptRecords;
 
 describe("the overview's figures, from the recorded run", () => {
   it("counts the plan's parts by the choice that released each: 12, 2 to make, 10 to buy", () => {
@@ -94,9 +110,37 @@ describe("the design areas, from the recorded run", () => {
     expect(map.areas.find((a) => a.role === "sizing")?.subtasks).toHaveLength(2);
   });
 
-  it("colours every area done, since every subtask of the run merged", () => {
-    expect(new Set(map.areas.map((a) => a.state))).toEqual(new Set(["merged"]));
+  it("colours done only the areas the whole robot declared complete, and the whole robot itself", () => {
+    const states = Object.fromEntries(map.areas.map((a) => [a.role, a.state]));
+    expect(states).toEqual({
+      sizing: "built-not-declared",
+      mechanical: "merged",
+      electrical: "merged",
+      control: "built-not-declared",
+      firmware: "built-not-declared",
+      integration: "merged",
+    });
     expect(MODULE_STATE.merged).toEqual({ word: "Done", tone: "pass" });
+    expect(MODULE_STATE["built-not-declared"]).toEqual({
+      word: "Built, not declared complete",
+      tone: "warn",
+    });
+  });
+
+  it("gives a built area not declared complete the reason the run's status records", () => {
+    const reason = (role: string) => map.areas.find((a) => a.role === role)?.reason;
+    expect(reason("control")).toBe("sizing to control: its latest contract result failed");
+    expect(reason("sizing")).toContain("sizing to firmware: its latest contract result failed");
+    expect(reason("mechanical")).toBeNull();
+  });
+
+  it("calls no area undeclared in a run with no completing subtask", () => {
+    const plain = areaMap(
+      events.filter((e) => e.kind !== "completion_declared" && e.kind !== "module_completed"),
+      strip(ledger, events, status),
+      status.completion.modules,
+    );
+    expect(new Set(plain.areas.map((a) => a.state))).toEqual(new Set(["merged"]));
   });
 
   it("links each contract pair by the values it carries, a two-way pair as one link", () => {
@@ -158,7 +202,7 @@ describe("the design areas, from the recorded run", () => {
     expect(html).toContain("Done · Sensor bracket");
     expect(html).toContain("<li>Control and Firmware: Balance limits, Loop timing</li>");
     expect(html).toMatch(
-      /role="group" aria-label="Design areas and how they connect\. Sizing: Done;/,
+      /role="group" aria-label="Design areas and how they connect\. Sizing: Built, not declared complete;/,
     );
   });
 
@@ -174,9 +218,9 @@ describe("the design areas, from the recorded run", () => {
       { x: 500, y: 100 },
     ];
     expect(sideToSide(points, { x: 88, y: 40 }, { x: 600, y: 100 })).toEqual([
-      { x: 176, y: 40 },
+      { x: 188, y: 40 },
       { x: 300, y: 80 },
-      { x: 512, y: 100 },
+      { x: 500, y: 100 },
     ]);
     // Backwards, or between areas in one column, the layout's own ends are kept.
     expect(sideToSide(points, { x: 600, y: 40 }, { x: 88, y: 100 })).toBe(points);
@@ -204,7 +248,9 @@ describe("the key result", () => {
     const records = (ids: readonly [string, "time" | "frequency"][]) => ({
       subtaskId: "s",
       attempt: 1,
-      records: ids.map(([recordId, axis]) => ({ kind: "shown", recordId, axis }) as never),
+      records: ids.map(
+        ([recordId, axis]) => ({ kind: "shown", recordId, axis, group: null, inputs: [] }) as never,
+      ),
     });
     expect(
       keyRecord(
@@ -240,7 +286,55 @@ describe("the key result", () => {
   });
 });
 
+describe("the whole robot's check, from the recorded run", () => {
+  it("reads the stop angle the design graph records", () => {
+    expect(recorded.stopAngle.value).toBe(1.2217);
+    expect(
+      stopAngle([
+        { quantities: [["stop_angle", { value: recorded.stopAngle.value, unit: "rad" }]] },
+      ]),
+    ).toBe(1.2217);
+    expect(stopAngle([{ quantities: [["stop_angle", { value: 70, unit: "deg" }]] }])).toBeNull();
+  });
+
+  it("finds the built design falling over in 21 of its 22 pushes, the what-ifs aside", () => {
+    const falls = fallsOf(integration, recorded.stopAngle.value);
+    expect(falls).toMatchObject({ falls: 21, of: 22, pushed: true });
+    expect(falls?.first).toMatch(/^integration_chain_push_/);
+  });
+
+  it("finds none falling when the stop angle is above every tilt", () => {
+    expect(fallsOf(integration, 2)).toMatchObject({ falls: 0, of: 22 });
+  });
+
+  it("shows the built design's nominal push as the key result, not a what-if that recovers", () => {
+    expect(keyRecord(integration)).toBe("integration_chain_push_nominal_1425");
+  });
+
+  it("opens a built area's reason from its box, and says it to a reader", () => {
+    const html = renderToStaticMarkup(
+      <AreaMap map={map} details={new Map()} hrefOf={(role) => `#/x/${role}`} />,
+    );
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("Control: Built, not declared complete. sizing to control:");
+  });
+});
+
 describe("what the run made", () => {
+  it("finds the assembly manual in the build-file listing, and nothing in a listing without it", () => {
+    const sha = "a".repeat(64);
+    const listing = {
+      files: [
+        { file: "manual/manual.md", sha256: sha, kind: "manual" },
+        { file: "manual/manual.inputs.json", sha256: sha, kind: "manual" },
+        { file: "bad", sha256: "short", kind: "manual" },
+      ],
+    };
+    expect(manualOf(listedFiles(listing))?.file).toBe("manual/manual.md");
+    expect(manualOf(listedFiles({ files: [] }))).toBeNull();
+    expect(listedFiles({ error: "no route serves this path" })).toEqual([]);
+  });
+
   it("makes a tile for a model, a mesh, a schematic and a parts list, and none for the rest", () => {
     expect(kindOf("exports/sensor_bracket.step")?.name).toBe("3D model (STEP)");
     expect(kindOf("exports/sensor_bracket.stl")?.name).toBe("Mesh for 3D printing (STL)");

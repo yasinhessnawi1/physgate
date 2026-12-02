@@ -45,6 +45,9 @@ export const OVERVIEW_COPY = {
   noFiles: "This run made no files a screen lists.",
   noResult: "This run sealed no simulation of the whole design.",
   downloadAll: "Download all",
+  robotCheck: "Whole-robot check",
+  openSimulation: "Open the simulation",
+  notDeclaredOpen: "Why it is not declared complete",
 } as const;
 
 /** A design area's name, as a mechanical engineer reads it. */
@@ -69,6 +72,7 @@ export const MODULE_STATE: Readonly<Record<ModuleState, { word: string; tone: To
   running: { word: "Working", tone: "live" },
   tried: { word: "Not merged", tone: "fail" },
   "not-started": { word: "Not started", tone: "quiet" },
+  "built-not-declared": { word: "Built, not declared complete", tone: "warn" },
 };
 
 /** A span of time as hours and minutes ("8 h 30 min"), or minutes alone under an hour. */

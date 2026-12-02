@@ -47,6 +47,40 @@ function lastName(path: string): string {
   return path.split("/").at(-1) ?? path;
 }
 
+/** The run's listing of build files the server offers to save. */
+export function buildFilesRoute(base: string): string {
+  return `${base}/build-files`;
+}
+
+/** A file the build-file listing names, as the tiles read it. */
+export interface ListedFile {
+  readonly file: string;
+  readonly sha256: string;
+  readonly kind: string;
+}
+
+/**
+ * The listing's files, each held to its shape: a line that is not one is left out, never guessed.
+ * A server without the listing answers 404, and the tiles then show what they show without it.
+ */
+export function listedFiles(value: unknown): readonly ListedFile[] {
+  const files =
+    typeof value === "object" && value !== null ? (value as { files?: unknown }).files : [];
+  if (!Array.isArray(files)) return [];
+  return files.flatMap((raw: unknown) => {
+    if (typeof raw !== "object" || raw === null) return [];
+    const { file, sha256, kind } = raw as Record<string, unknown>;
+    if (typeof file !== "string" || typeof kind !== "string" || typeof sha256 !== "string")
+      return [];
+    return /^[0-9a-f]{64}$/.test(sha256) ? [{ file, sha256, kind }] : [];
+  });
+}
+
+/** The run's assembly manual, as the listing names it: its document (Markdown); or none. */
+export function manualOf(files: readonly ListedFile[]): ListedFile | null {
+  return files.find((f) => f.kind === "manual" && /\.md$/i.test(f.file)) ?? null;
+}
+
 /** Files whose bytes the records no longer bear out are never offered for download. */
 const NOT_OFFERED = new Set(["changed", "conflict", "missing", "refused"]);
 
@@ -185,6 +219,30 @@ function ModuleTiles({
   );
 }
 
+function ManualTile({ base, runKey }: { readonly base: string; readonly runKey: string }) {
+  const listing = useJson(buildFilesRoute(base), listedFiles);
+  const manual = listing.result?.ok === true ? manualOf(listing.result.value) : null;
+  if (manual === null)
+    return (
+      <Tile
+        href={null}
+        icon="book-open"
+        name={OVERVIEW_COPY.manual}
+        detail={OVERVIEW_COPY.manualNone}
+        off
+      />
+    );
+  return (
+    <Tile
+      href={hrefFor("orchestration", "drawings", new URLSearchParams({ run: runKey }))}
+      icon="book-open"
+      name={OVERVIEW_COPY.manual}
+      detail="Assembly steps (Markdown)"
+      download={{ sha256: manual.sha256, file: lastName(manual.file) }}
+    />
+  );
+}
+
 export function MadeFiles({
   base,
   runKey,
@@ -204,13 +262,7 @@ export function MadeFiles({
       {modules.map((m) => (
         <ModuleTiles key={m.subtask} base={base} runKey={runKey} module={m} />
       ))}
-      <Tile
-        href={null}
-        icon="book-open"
-        name={OVERVIEW_COPY.manual}
-        detail={OVERVIEW_COPY.manualNone}
-        off
-      />
+      <ManualTile base={base} runKey={runKey} />
     </ul>
   );
 }

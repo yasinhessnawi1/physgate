@@ -5,12 +5,12 @@
  * card. A screen reader gets the same as a list.
  */
 import dagre, { type EdgeLabel, type GraphLabel, type NodeLabel } from "@dagrejs/dagre";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import type { AreaMap as AreaMapData } from "./glance";
 import { MODULE_STATE, roleWords } from "./words";
 
-const BOX_W = 176;
+const BOX_W = 200;
 const BOX_H = 64;
 const LABEL_H = 16;
 /** Characters of a link's label drawn on the arrow; the whole is in its tooltip and the list. */
@@ -117,6 +117,12 @@ export function AreaMap({
 }) {
   const placed = useMemo(() => placeAreas(map), [map]);
   const stateOf = new Map(map.areas.map((a) => [a.role, a.state] as const));
+  const reasonOf = new Map(
+    map.areas.flatMap((a) => (a.reason === null ? [] : [[a.role, a.reason] as const])),
+  );
+  // A built area not declared complete opens its reason under the diagram, from its box.
+  const [opened, setOpened] = useState<string | null>(null);
+  const openedReason = opened === null ? undefined : reasonOf.get(opened);
   const summary = map.areas
     .map((a) => `${roleWords(a.role)}: ${MODULE_STATE[a.state].word}`)
     .join("; ");
@@ -170,14 +176,26 @@ export function AreaMap({
         {placed.boxes.map((box) => {
           const state = stateOf.get(box.role) ?? "not-started";
           const said = MODULE_STATE[state];
-          const detail = details.get(box.role);
+          const reason = reasonOf.get(box.role);
+          const detail = state === "built-not-declared" ? undefined : details.get(box.role);
           return (
             <a
               key={box.role}
               href={hrefOf(box.role)}
               className={`pg-areamap-box pg-tone-${said.tone}`}
+              {...(reason === undefined
+                ? {}
+                : {
+                    "aria-expanded": opened === box.role,
+                    onClick: (event) => {
+                      event.preventDefault();
+                      setOpened(opened === box.role ? null : box.role);
+                    },
+                  })}
             >
-              <title>{`${roleWords(box.role)}: ${said.word}`}</title>
+              <title>
+                {`${roleWords(box.role)}: ${said.word}${reason === undefined ? "" : `. ${reason}`}`}
+              </title>
               <rect x={box.x} y={box.y} width={BOX_W} height={BOX_H} rx="8" />
               <rect
                 className="pg-areamap-bar"
@@ -197,10 +215,22 @@ export function AreaMap({
           );
         })}
       </svg>
+      {opened !== null && openedReason !== undefined && (
+        <p className="pg-areamap-reason" role="status">
+          <strong>
+            {roleWords(opened)}: {MODULE_STATE["built-not-declared"].word}.
+          </strong>{" "}
+          {openedReason}{" "}
+          <a className="pg-hit" href={hrefOf(opened)}>
+            Open its design →
+          </a>
+        </p>
+      )}
       <ul className="pg-visually-hidden">
         {map.areas.map((a) => (
           <li key={a.role}>
             {roleWords(a.role)}: {MODULE_STATE[a.state].word}
+            {a.reason === null ? "" : `. ${a.reason}`}
           </li>
         ))}
         {map.links.map((l) => (

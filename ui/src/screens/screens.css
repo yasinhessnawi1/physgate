@@ -1156,6 +1156,70 @@
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 }
 
+/* -- the whole robot's check: the run's central result, said first ------------------------------ */
+.pg-robot-check {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  grid-template-areas:
+    "icon head open"
+    "icon sub open";
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid;
+  border-left-width: 6px;
+  border-radius: var(--radius-card);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.pg-robot-check-fail {
+  border-color: var(--color-fail-border);
+  border-left-color: var(--color-fail);
+  background: var(--color-fail-bg);
+}
+
+.pg-robot-check-fail > .pg-icon {
+  color: var(--color-fail);
+}
+
+.pg-robot-check-pass {
+  border-color: var(--color-pass-border);
+  border-left-color: var(--color-pass);
+  background: var(--color-pass-bg);
+}
+
+.pg-robot-check-pass > .pg-icon {
+  color: var(--color-pass);
+}
+
+.pg-robot-check > .pg-icon {
+  grid-area: icon;
+}
+
+.pg-robot-check:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.pg-robot-check-head {
+  grid-area: head;
+  font-size: var(--type-section-title-size);
+  line-height: var(--type-section-title-line);
+  font-weight: 600;
+}
+
+.pg-robot-check-sub {
+  grid-area: sub;
+  color: var(--color-text-2);
+}
+
+.pg-robot-check-open {
+  grid-area: open;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* -- the design areas' block diagram ----------------------------------------------------------- */
 .pg-areamap {
   display: flex;
@@ -1257,6 +1321,14 @@
 .pg-areamap-sub {
   fill: var(--color-text-2);
   font-size: 12px;
+}
+
+.pg-areamap-reason {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-warn-border);
+  border-radius: var(--radius-control);
+  background: var(--color-warn-bg);
 }
 
 .pg-areamap-key {
@@ -1420,6 +1492,17 @@ a.pg-tile-open:hover .pg-tile-face {
   stroke: var(--color-series-1);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
+}
+
+.pg-keyresult-limit {
+  stroke: var(--color-fail);
+  stroke-dasharray: 6 4;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.pg-keyresult-stop strong {
+  color: var(--color-fail);
 }
 
 .pg-keyresult-zero {

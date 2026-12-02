@@ -3,7 +3,7 @@
  * completing area sealed. The chart is drawn from the record's own samples; the Simulation screen
  * holds every record, every trace and the data.
  */
-import { attemptRecords, attemptRoute, recordRoute, recordSamples } from "../../api/series";
+import { type AttemptRecords, recordRoute, recordSamples } from "../../api/series";
 import { ErrorState, LoadingState } from "../../design/components/status/States";
 import { quantityLabel } from "../../words/humanise";
 import { recordAddress } from "../common/addresses";
@@ -29,15 +29,21 @@ export function linePoints(
   ys: readonly number[],
   width = W,
   height = H,
-): { readonly points: string; readonly zeroY: number | null } {
+  /** Values the chart's range must hold as well, such as a limit drawn across it. */
+  also: readonly number[] = [],
+): {
+  readonly points: string;
+  readonly zeroY: number | null;
+  /** Where each of ``also`` is drawn, in the chart's box. */
+  readonly alsoY: readonly number[];
+} {
   const n = Math.min(xs.length, ys.length);
-  if (n < 2) return { points: "", zeroY: null };
+  if (n < 2) return { points: "", zeroY: null, alsoY: [] };
   const x0 = xs[0] ?? 0;
   const x1 = xs[n - 1] ?? 1;
   let lo = Infinity;
   let hi = -Infinity;
-  for (let i = 0; i < n; i += 1) {
-    const y = ys[i] ?? 0;
+  for (const y of [...ys.slice(0, n), ...also]) {
     if (y < lo) lo = y;
     if (y > hi) hi = y;
   }
@@ -57,7 +63,11 @@ export function linePoints(
     for (const i of iMin <= iMax ? [iMin, iMax] : [iMax, iMin])
       out.push(`${px(xs[i] ?? 0).toFixed(1)},${py(ys[i] ?? 0).toFixed(1)}`);
   }
-  return { points: out.join(" "), zeroY: lo <= 0 && hi >= 0 ? py(0) : null };
+  return {
+    points: out.join(" "),
+    zeroY: lo <= 0 && hi >= 0 ? py(0) : null,
+    alsoY: also.map(py),
+  };
 }
 
 /** A number to three significant figures, as a person reads it. */
@@ -77,11 +87,14 @@ function Chart({
   runKey,
   at,
   record,
+  stop,
 }: {
   readonly base: string;
   readonly runKey: string;
   readonly at: KeyAttempt;
   readonly record: string;
+  /** The stop angle, drawn both ways across a tilt in rad; ``null`` when none is recorded. */
+  readonly stop: number | null;
 }) {
   const samples = useJson(recordRoute(base, at.subtask, at.attempt, record), recordSamples);
   if (samples.result === null) return <LoadingState reading="the simulation" rows={2} />;
@@ -97,7 +110,8 @@ function Chart({
   const { x, traces } = samples.result.value;
   const trace = keyTrace(traces);
   if (trace === null) return <p className="pg-panel-empty">{OVERVIEW_COPY.noResult}</p>;
-  const { points, zeroY } = linePoints(x.values, trace.values);
+  const limits = stop !== null && trace.unit === "rad" ? [stop, -stop] : [];
+  const { points, zeroY, alsoY } = linePoints(x.values, trace.values, W, H, limits);
   const peak = trace.values.reduce((m, v) => (Math.abs(v) > Math.abs(m) ? v : m), 0);
   const final = trace.values.at(-1) ?? 0;
   const name = quantityLabel(trace.name);
@@ -119,6 +133,11 @@ function Chart({
           <span>
             Last <strong className="mono">{withDegrees(final, trace.unit)}</strong>
           </span>
+          {limits.length > 0 && stop !== null && (
+            <span className="pg-keyresult-stop">
+              Stop angle <strong className="mono">{withDegrees(stop, "rad")}</strong>
+            </span>
+          )}
           <span>
             Over{" "}
             <strong className="mono">
@@ -136,33 +155,37 @@ function Chart({
         {zeroY !== null && (
           <line className="pg-keyresult-zero" x1={PAD_L} x2={W - PAD_R} y1={zeroY} y2={zeroY} />
         )}
+        {alsoY.map((y, i) => (
+          <line
+            key={String(i)}
+            className="pg-keyresult-limit"
+            x1={PAD_L}
+            x2={W - PAD_R}
+            y1={y}
+            y2={y}
+          />
+        ))}
         <polyline className="pg-keyresult-line" points={points} />
       </svg>
     </a>
   );
 }
 
+/** The key result from the attempt's records, already read with the whole robot's check. */
 export function KeyResult({
   base,
   runKey,
   at,
+  records,
+  stop,
 }: {
   readonly base: string;
   readonly runKey: string;
   readonly at: KeyAttempt;
+  readonly records: AttemptRecords;
+  readonly stop: number | null;
 }) {
-  const records = useJson(attemptRoute(base, at.subtask, at.attempt), attemptRecords);
-  if (records.result === null) return <LoadingState reading="the simulations" rows={2} />;
-  if (!records.result.ok)
-    return (
-      <ErrorState
-        title="The simulations could not be read"
-        {...records.result.refusal}
-        route={records.route}
-        onRetry={records.again}
-      />
-    );
-  const record = keyRecord(records.result.value);
+  const record = keyRecord(records);
   if (record === null) return <p className="pg-panel-empty">{OVERVIEW_COPY.noResult}</p>;
-  return <Chart base={base} runKey={runKey} at={at} record={record} />;
+  return <Chart base={base} runKey={runKey} at={at} record={record} stop={stop} />;
 }

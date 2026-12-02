@@ -11,7 +11,17 @@ import { designFilesRoute, type ListedModule, modulesListing } from "../../api/d
 import { drawingsListing, drawingsRoute, type ListedDrawing } from "../../api/drawings";
 import { costRecord, ledgerLine, priceDates } from "../../api/records";
 import { gateCheck } from "../../api/run";
-import { seriesListing, seriesRoute } from "../../api/series";
+import { graphAt } from "../../api/graph";
+import {
+  type AttemptRecords,
+  attemptRecords,
+  attemptRoute,
+  seriesListing,
+  seriesRoute,
+} from "../../api/series";
+import type { Result as Read } from "../../api/client";
+import { Icon } from "../../design/components/icons/Icon";
+import { recordAddress } from "../common/addresses";
 import { Card } from "../../design/components/layout/Card";
 import { StatCard } from "../../design/components/layout/StatCard";
 import { ErrorState, LoadingState } from "../../design/components/status/States";
@@ -22,15 +32,19 @@ import { useJson, useLines } from "../common/read";
 import { runBase, runKey } from "../common/runs";
 import { AreaMap } from "./AreaMap";
 import type { RunRead } from "./data";
-import { KeyResult } from "./KeyResult";
+import { KeyResult, withDegrees } from "./KeyResult";
 import { MadeFiles } from "./MadeFiles";
 import {
+  type AreaMap as AreaMapData,
   areaMap,
   checkCounts,
   completingRole,
+  fallsOf,
+  type KeyAttempt,
   keyAttempt,
   partCounts,
   spanOf,
+  stopAngle,
   workOf,
 } from "./glance";
 import { DownloadBase, DownloadEverything, RobotIn3D } from "./slots";
@@ -175,18 +189,32 @@ function Figures({ read }: { readonly read: RunRead }) {
 }
 
 /** The design areas as a block diagram, with the part or circuit each made under its name. */
-function Areas({ read }: { readonly read: RunRead }) {
-  const base = runBase(read.run);
-  const key = runKey(read.run);
-  const ledger = useLines(`${base}/ledger`, ledgerLine);
-  const files = useJson(designFilesRoute(base), modulesListing);
+/** The run's design areas, from its log, its ledger and its status; ``null`` until all are read. */
+function useAreas(read: RunRead) {
+  const ledger = useLines(`${runBase(read.run)}/ledger`, ledgerLine);
   const map = useMemo(() => {
     if (!read.events.ok || !read.status.ok || ledger.result?.ok !== true) return null;
     return areaMap(
       read.events.value,
       strip(ledger.result.value, read.events.value, read.status.value),
+      read.status.value.completion.modules,
     );
   }, [read.events, read.status, ledger.result]);
+  return { ledger, map };
+}
+
+function Areas({
+  read,
+  ledger,
+  map,
+}: {
+  readonly read: RunRead;
+  readonly ledger: ReturnType<typeof useAreas>["ledger"];
+  readonly map: AreaMapData | null;
+}) {
+  const base = runBase(read.run);
+  const key = runKey(read.run);
+  const files = useJson(designFilesRoute(base), modulesListing);
   if (ledger.result === null) return <LoadingState reading="the design areas" rows={2} />;
   if (!ledger.result.ok)
     return (
@@ -247,9 +275,82 @@ function Made({ read }: { readonly read: RunRead }) {
   );
 }
 
-function Result({ read }: { readonly read: RunRead }) {
+/** What the whole robot's check reads: the completing area's merged attempt, its records, and
+ * the stop angle the design graph records. Read once, for the banner and the key result. */
+function useWholeRobot(read: RunRead) {
   const base = runBase(read.run);
   const listing = useJson(seriesRoute(base), seriesListing);
+  const graph = useJson(`${base}/graph`, graphAt);
+  const at =
+    listing.result?.ok === true
+      ? keyAttempt(listing.result.value, read.events.ok ? completingRole(read.events.value) : null)
+      : null;
+  const records = useJson(
+    at === null ? null : attemptRoute(base, at.subtask, at.attempt),
+    attemptRecords,
+  );
+  const stop = graph.result?.ok === true ? stopAngle(graph.result.value.nodes) : null;
+  return { listing, at, records, stop };
+}
+
+/**
+ * The whole robot's check, said first: how many of the built design's simulations fall over
+ * (their tilt passes the stop angle), and how many design areas are built but not declared
+ * complete. Nothing until both are read; nothing when the run records no tilt to judge.
+ */
+function WholeRobot({
+  runKey: key,
+  at,
+  records,
+  stop,
+  map,
+}: {
+  readonly runKey: string;
+  readonly at: KeyAttempt | null;
+  readonly records: Read<AttemptRecords> | null;
+  readonly stop: number | null;
+  readonly map: AreaMapData | null;
+}) {
+  if (at === null || stop === null || records?.ok !== true) return null;
+  const falls = fallsOf(records.value, stop);
+  if (falls === null) return null;
+  const open = map?.areas.filter((a) => a.state === "built-not-declared").length ?? 0;
+  const fails = falls.falls > 0;
+  const what = falls.pushed ? "pushes" : "simulations";
+  return (
+    <a
+      className={
+        fails ? "pg-robot-check pg-robot-check-fail" : "pg-robot-check pg-robot-check-pass"
+      }
+      href={recordAddress(key, at.subtask, at.attempt, falls.first)}
+    >
+      <Icon name={fails ? "octagon-x" : "badge-check"} size={22} />
+      <span className="pg-robot-check-head">
+        {fails
+          ? `${OVERVIEW_COPY.robotCheck}: falls over in ${String(falls.falls)} of ${String(falls.of)} ${what}`
+          : `${OVERVIEW_COPY.robotCheck}: recovers in all ${String(falls.of)} ${what}`}
+      </span>
+      <span className="pg-robot-check-sub">
+        {fails
+          ? `The tilt of the built design passes its stop angle, ${withDegrees(stop, "rad")}.`
+          : `The tilt of the built design stays inside its stop angle, ${withDegrees(stop, "rad")}.`}
+        {open > 0 &&
+          ` ${String(open)} design ${open === 1 ? "area is" : "areas are"} built but not declared complete.`}
+      </span>
+      <span className="pg-robot-check-open">{OVERVIEW_COPY.openSimulation} →</span>
+    </a>
+  );
+}
+
+function Result({
+  read,
+  robot,
+}: {
+  readonly read: RunRead;
+  readonly robot: ReturnType<typeof useWholeRobot>;
+}) {
+  const base = runBase(read.run);
+  const { listing, at, records, stop } = robot;
   if (listing.result === null) return <LoadingState reading="the simulations" rows={2} />;
   if (!listing.result.ok)
     return (
@@ -260,12 +361,26 @@ function Result({ read }: { readonly read: RunRead }) {
         onRetry={listing.again}
       />
     );
-  const at = keyAttempt(
-    listing.result.value,
-    read.events.ok ? completingRole(read.events.value) : null,
-  );
   if (at === null) return <p className="pg-panel-empty">{OVERVIEW_COPY.noResult}</p>;
-  return <KeyResult base={base} runKey={runKey(read.run)} at={at} />;
+  if (records.result === null) return <LoadingState reading="the simulations" rows={2} />;
+  if (!records.result.ok)
+    return (
+      <ErrorState
+        title="The simulations could not be read"
+        {...records.result.refusal}
+        route={records.route}
+        onRetry={records.again}
+      />
+    );
+  return (
+    <KeyResult
+      base={base}
+      runKey={runKey(read.run)}
+      at={at}
+      records={records.result.value}
+      stop={stop}
+    />
+  );
 }
 
 export function Overview({
@@ -281,6 +396,8 @@ export function Overview({
   const base = runBase(read.run);
   const key = runKey(read.run);
   const waiting = read.queue.ok ? read.queue.value.open.length : 0;
+  const areas = useAreas(read);
+  const robot = useWholeRobot(read);
   return (
     <section className="pg-overview" aria-label={OVERVIEW_COPY.title}>
       <header className="pg-overview-head">
@@ -297,6 +414,13 @@ export function Overview({
           </a>
         )}
       </header>
+      <WholeRobot
+        runKey={key}
+        at={robot.at}
+        records={robot.records.result}
+        stop={robot.stop}
+        map={areas.map}
+      />
       <div className={Robot === null ? "pg-overview-top" : "pg-overview-top pg-overview-top-hero"}>
         {Robot !== null && (
           <div className="pg-overview-hero">
@@ -306,7 +430,7 @@ export function Overview({
         <Figures read={read} />
       </div>
       <Card title={OVERVIEW_COPY.mapTitle} lead={OVERVIEW_COPY.mapLead}>
-        <Areas read={read} />
+        <Areas read={read} ledger={areas.ledger} map={areas.map} />
       </Card>
       <Card
         title={OVERVIEW_COPY.madeTitle}
@@ -316,7 +440,7 @@ export function Overview({
         <Made read={read} />
       </Card>
       <Card title={OVERVIEW_COPY.resultTitle}>
-        <Result read={read} />
+        <Result read={read} robot={robot} />
       </Card>
     </section>
   );

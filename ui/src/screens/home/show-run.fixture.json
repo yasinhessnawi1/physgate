@@ -1,5 +1,5 @@
 {
-  "$comment": "Trimmed from the records of a finished show run (1 Dec 2026): the log's lines the overview reads plus its last line's time, the ledger with commits zeroed, each gate record's outcome and evaluated count, and its status. No session id, digest or path.",
+  "$comment": "Trimmed from the records of a finished show run (1 Dec 2026): the log's lines the overview reads plus its last line's time, the ledger with commits zeroed, each gate record's outcome and evaluated count, and its status. No session id, digest or path. Also: integration's completion lines, each of its merged attempt's records as its id, group, axis, input names and tilt's extremes, and the stop angle the design graph holds.",
   "events": [
     {
       "seq": 0,
@@ -338,6 +338,26 @@
       "gate_mode": "on",
       "kind": "merged",
       "subtask_id": "integration-b2efde",
+      "attempt": 1
+    },
+    {
+      "seq": 1360,
+      "ts": "2026-12-01T20:56:30.803773Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "module_completed",
+      "subtask_id": "mechanical-a85fe2",
+      "declared_by": "integration-b2efde",
+      "attempt": 1
+    },
+    {
+      "seq": 1361,
+      "ts": "2026-12-01T20:56:30.991979Z",
+      "run_id": "e2e-show1b",
+      "gate_mode": "on",
+      "kind": "module_completed",
+      "subtask_id": "electrical-62bbb2",
+      "declared_by": "integration-b2efde",
       "attempt": 1
     },
     {
@@ -2712,5 +2732,914 @@
     "silence_bound_s": null,
     "superseded": {},
     "waiting": []
+  },
+  "integration": {
+    "subtask": "integration-b2efde",
+    "attempt": 1,
+    "records": [
+      {
+        "recordId": "integration_chain_at_0975_push_angle_rate_ratio_high_1425",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12517937016023734,
+          "smallest": -0.0737421282626645
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_angle_rate_ratio_high_1575",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12517937016023734,
+          "smallest": -0.0828518083983486
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_angle_rate_ratio_low_1425",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.1188859120974465,
+          "smallest": -0.0916772513131857
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_angle_rate_ratio_low_1575",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.1188859120974465,
+          "smallest": -0.102722928186156
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_body_block_high_1425",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12368963772144355,
+          "smallest": -0.1263957915397787
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_body_block_high_1575",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12368963772144355,
+          "smallest": -0.13935992544235193
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_body_block_low_1425",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12166662783626396,
+          "smallest": -0.053400213376436835
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_body_block_low_1575",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12166662783626396,
+          "smallest": -0.05985506180200382
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_cell_mass_high_1425",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12102263589278804,
+          "smallest": -0.08007636362079401
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_cell_mass_high_1575",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12102263589278804,
+          "smallest": -0.08960397336236164
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_cell_mass_low_1425",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.1200932248620805,
+          "smallest": -0.07798698669795706
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_cell_mass_low_1575",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.1200932248620805,
+          "smallest": -0.08770527784671547
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_nominal_1425",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12011891697673564,
+          "smallest": -0.07982339133957699
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_nominal_1575",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12011891697673564,
+          "smallest": -0.08880581886351319
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_rotor_inertia_high_1425",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.1233310503707624,
+          "smallest": -0.08269243200374979
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_rotor_inertia_high_1575",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.1233310503707624,
+          "smallest": -0.09304902763611769
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_rotor_inertia_low_1425",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12015990400558596,
+          "smallest": -0.07777738489618301
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_rotor_inertia_low_1575",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12015990400558596,
+          "smallest": -0.08612255993931554
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_wheel_factor_high_1425",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12077575139655672,
+          "smallest": -0.07870492590572425
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_wheel_factor_high_1575",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12077575139655672,
+          "smallest": -0.08623461844585416
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_wheel_factor_low_1425",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.1203480660202907,
+          "smallest": -0.07832777183409194
+        }
+      },
+      {
+        "recordId": "integration_chain_at_0975_push_wheel_factor_low_1575",
+        "group": "integration_chain_what_if",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.1203480660202907,
+          "smallest": -0.08850655769774142
+        }
+      },
+      {
+        "recordId": "integration_chain_cruise_nominal",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12011891697673564,
+          "smallest": -0.004999171761470126
+        }
+      },
+      {
+        "recordId": "integration_chain_push_angle_rate_ratio_high_1425",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.4780871801394384,
+          "smallest": -0.006204476288801695
+        }
+      },
+      {
+        "recordId": "integration_chain_push_angle_rate_ratio_high_1575",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.5329313308173598,
+          "smallest": -0.006204476288801695
+        }
+      },
+      {
+        "recordId": "integration_chain_push_angle_rate_ratio_low_1425",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.555981380199534,
+          "smallest": -0.0027001243435399434
+        }
+      },
+      {
+        "recordId": "integration_chain_push_angle_rate_ratio_low_1575",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.4560157240893694,
+          "smallest": -0.0027001243435399434
+        }
+      },
+      {
+        "recordId": "integration_chain_push_body_block_high_1425",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.5335588155993367,
+          "smallest": -0.003452180419332817
+        }
+      },
+      {
+        "recordId": "integration_chain_push_body_block_high_1575",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.5631721583544747,
+          "smallest": -0.003452180419332817
+        }
+      },
+      {
+        "recordId": "integration_chain_push_body_block_low_1425",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 0.12166662783626396,
+          "smallest": -0.06560979682755502
+        }
+      },
+      {
+        "recordId": "integration_chain_push_body_block_low_1575",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.464759353588432,
+          "smallest": -0.006236662953961711
+        }
+      },
+      {
+        "recordId": "integration_chain_push_cell_mass_high_1425",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.5489223672022456,
+          "smallest": -0.004700008203625419
+        }
+      },
+      {
+        "recordId": "integration_chain_push_cell_mass_high_1575",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.4874430261321023,
+          "smallest": -0.004700008203625419
+        }
+      },
+      {
+        "recordId": "integration_chain_push_cell_mass_low_1425",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.5054996705821206,
+          "smallest": -0.004596906431333479
+        }
+      },
+      {
+        "recordId": "integration_chain_push_cell_mass_low_1575",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.4891276995967337,
+          "smallest": -0.004596906431333479
+        }
+      },
+      {
+        "recordId": "integration_chain_push_nominal_1425",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.4601150506905427,
+          "smallest": -0.004999171761470126
+        }
+      },
+      {
+        "recordId": "integration_chain_push_nominal_1575",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.5329135911350866,
+          "smallest": -0.004999171761470126
+        }
+      },
+      {
+        "recordId": "integration_chain_push_rotor_inertia_high_1425",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.4712297884123078,
+          "smallest": -0.004268549544196631
+        }
+      },
+      {
+        "recordId": "integration_chain_push_rotor_inertia_high_1575",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.521769910278673,
+          "smallest": -0.004268549544196631
+        }
+      },
+      {
+        "recordId": "integration_chain_push_rotor_inertia_low_1425",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.4953531915554275,
+          "smallest": -0.00460429159397266
+        }
+      },
+      {
+        "recordId": "integration_chain_push_rotor_inertia_low_1575",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.4607596278761283,
+          "smallest": -0.00460429159397266
+        }
+      },
+      {
+        "recordId": "integration_chain_push_wheel_factor_high_1425",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.478638473813306,
+          "smallest": -0.004703129770238918
+        }
+      },
+      {
+        "recordId": "integration_chain_push_wheel_factor_high_1575",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.470119478912467,
+          "smallest": -0.004703129770238918
+        }
+      },
+      {
+        "recordId": "integration_chain_push_wheel_factor_low_1425",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.4616548193693983,
+          "smallest": -0.004627961251543419
+        }
+      },
+      {
+        "recordId": "integration_chain_push_wheel_factor_low_1575",
+        "group": "integration_chain",
+        "axis": "time",
+        "inputs": [
+          "computation_delay",
+          "duty_cycle",
+          "push_tilt_rate",
+          "push_time",
+          "sample_period",
+          "sensor_delay",
+          "speed_command",
+          "supply_voltage"
+        ],
+        "tilt": {
+          "unit": "rad",
+          "largest": 1.5353025619992333,
+          "smallest": -0.004627961251543419
+        }
+      }
+    ]
+  },
+  "stopAngle": {
+    "node": "control.balance_limits",
+    "value": 1.2217,
+    "unit": "rad"
   }
 }
