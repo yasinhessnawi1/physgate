@@ -239,10 +239,12 @@ describe("a set is read as the route sends it", () => {
 
 describe("what the screen says", () => {
   it("carries the label in the words agreed, and no copy names a command or a decision's effect", () => {
-    expect(CONCEPTS_COPY.label.toLowerCase()).toBe(
-      "shown, not measured; choosing one is not built",
-    );
-    expect(words(renderToStaticMarkup(<ConceptsLabel />))).toContain(CONCEPTS_COPY.label);
+    expect(CONCEPTS_COPY.label.toLowerCase()).toBe("for comparison only: not measured");
+    const label = renderToStaticMarkup(<ConceptsLabel />);
+    expect(words(label)).toContain(CONCEPTS_COPY.label);
+    // "Not measured" is said outside the fold; the longer sentence is behind it.
+    expect(label.replace(/<details[\s\S]*?<\/details>/g, "")).toContain("not measured");
+    expect(label).toContain("<summary>Why?</summary>");
     const said = [
       ...Object.values(CONCEPTS_COPY),
       progressWords(3, 2, null),
@@ -377,7 +379,8 @@ describe("one set, its alternatives in columns", () => {
     const ended = row("How the call ended");
     expect(ended[0]).toBe("Proposed");
     expect(ended[2]).toContain("Call failed");
-    expect(ended[2]).toContain("Invalid plan invalid_plan");
+    expect(ended[2]).toContain("Invalid plan");
+    expect(ended[2]).not.toContain("invalid_plan");
     expect(ended[2]).toContain("module directories modules/drive and modules/drive overlap");
     expect(row("Digest of the plan").slice(2)).toEqual(["No plan"]);
     // Not drawn as a verdict of the gate or a reviewer.
@@ -555,7 +558,13 @@ describe("the screen", () => {
     answers = { [CONCEPTS_ROUTE]: [404, { error: NO_CONCEPTS }] };
     const { host } = await mount();
     expect(host.textContent).toContain(CONCEPTS_COPY.label);
+    expect(host.querySelector(".pg-state-empty")?.textContent).toContain(
+      "No alternative concepts were generated for this run",
+    );
     expect(host.querySelector(".pg-state-empty")?.textContent).toContain(CONCEPTS_COPY.noFolder);
+    expect(host.querySelector(".pg-state-empty details")?.textContent).toContain(
+      CONCEPTS_COPY.noFolder,
+    );
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 

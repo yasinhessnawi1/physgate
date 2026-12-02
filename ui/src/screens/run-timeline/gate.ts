@@ -1,5 +1,5 @@
 /**
- * An attempt's gate call read from the gate's own per-check records, counted by the one tally.
+ * A try's gate call read from the gate's own per-check records, counted by the one tally.
  * No record is no verdict, never a pass; records that are all unchecked judged nothing;
  * otherwise the gate failed if a record failed where its failure blocks (a failure that does not
  * block is a warning, as the gate itself records one), and the reading says how many it left
@@ -43,16 +43,16 @@ export function gateReading(
 export function readingWords(reading: GateReading): string {
   switch (reading.kind) {
     case "off":
-      return "The gate did not run: it is off for this run.";
+      return "The physics gate did not run: it is off for this run.";
     case "none":
-      return "No gate result is recorded for this attempt.";
+      return "No physics gate result is recorded for this try.";
     case "unchecked-only":
-      return "The gate judged nothing: every record is unchecked.";
+      return "The physics gate judged nothing: every record is unchecked.";
     case "judged": {
       const left = reading.unchecked > 0 ? ` It left ${String(reading.unchecked)} unchecked.` : "";
       return reading.mode === "observe"
-        ? `The gate would have ${reading.outcome === "fail" ? "failed" : "passed"} this attempt, but was not enforced.${left}`
-        : `The gate ${reading.outcome === "fail" ? "failed" : "passed"} this attempt.${left}`;
+        ? `The physics gate would have ${reading.outcome === "fail" ? "failed" : "passed"} this try, but was not enforced.${left}`
+        : `The physics gate ${reading.outcome === "fail" ? "failed" : "passed"} this try.${left}`;
     }
   }
 }

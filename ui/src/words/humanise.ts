@@ -78,3 +78,26 @@ export function nodeLabel(key: string, domain?: Domain): string {
   const label = sentence(rest.flatMap((s) => s.split("_")).map(word));
   return label === "" ? key : label;
 }
+
+/**
+ * A model's recorded name as a person reads it: `claude-opus-5-5` reads "Claude Opus 5.5". Words
+ * are capitalised and the trailing numbers joined as a version. A name that is not of that shape
+ * is shown exactly as recorded.
+ */
+export function modelName(model: string): string {
+  const parts = model.trim().split("-");
+  if (parts.length < 2 || !/^[a-z]+$/i.test(parts[0] ?? "")) return model;
+  const firstNumber = parts.findIndex((p) => /^\d+$/.test(p));
+  const words = firstNumber === -1 ? parts : parts.slice(0, firstNumber);
+  // A dated snapshot ("20250929") is a technical detail, not part of the name a person reads.
+  const version = (firstNumber === -1 ? [] : parts.slice(firstNumber)).filter((v) => v.length < 6);
+  const rest = firstNumber === -1 ? [] : parts.slice(firstNumber);
+  if (words.some((w) => !/^[a-z]+$/i.test(w)) || rest.some((v) => !/^\d+$/.test(v))) return model;
+  const named = words.map((w) => `${(w[0] ?? "").toUpperCase()}${w.slice(1)}`).join(" ");
+  return version.length === 0 ? named : `${named} ${version.join(".")}`;
+}
+
+/** The distinct models of a role-to-model map, each as a person reads it, in order of first use. */
+export function modelNames(models: Readonly<Record<string, string>>): string {
+  return [...new Set(Object.values(models).map(modelName))].join(", ");
+}

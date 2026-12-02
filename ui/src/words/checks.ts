@@ -4,57 +4,87 @@
  * table lacks is a type error, and a test holds the list to the schema.
  */
 import type { CheckName } from "../api/run";
+import type { IconName } from "../design/components/icons/Icon";
 
 export interface CheckWords {
   /** What a person reads first: "Power balance check". */
   readonly name: string;
   /** One sentence: what the check looks at. */
   readonly explains: string;
+  /** The check's name on its summary card, without "check": "Power balance". */
+  readonly short: string;
+  /** The picture on its summary card. */
+  readonly icon: IconName;
 }
 
 export const CHECK_WORDS: Readonly<Record<CheckName, CheckWords>> = {
   units: {
     name: "Units check",
     explains: "Every quantity's unit is one the gate knows, and the units in each relation agree.",
+    short: "Units",
+    icon: "scan",
   },
   magnitude: {
     name: "Plausible value check",
     explains: "Each value lies inside the range a source gives for its kind of quantity.",
+    short: "Plausible values",
+    icon: "crosshair",
   },
   equilibrium: {
     name: "Static balance check",
     explains: "The loads on each mount are carried by its supports, so it is in equilibrium.",
+    short: "Static balance",
+    icon: "package",
   },
   power: {
     name: "Power balance check",
     explains: "What the consumers on a supply draw does not exceed what it supplies.",
+    short: "Power balance",
+    icon: "activity",
   },
   conservation: {
     name: "Conservation check",
     explains:
-      "A module's mass is the sum of its parts', and a node's power in equals its power out plus its heat.",
+      "A module's mass is the sum of its parts', and a part's power in equals its power out plus its heat.",
+    short: "Conservation",
+    icon: "database",
   },
   thermal: {
     name: "Thermal margin check",
     explains: "Each part stays below its maximum temperature, and each module can reject its heat.",
+    short: "Thermal margin",
+    icon: "sun",
   },
   propagation: {
     name: "Change propagation check",
-    explains: "A changed value reaches every node it constrains, or that node says why not.",
+    explains: "A changed value reaches every part it sets a limit on, or that part says why not.",
+    short: "Change propagation",
+    icon: "git-compare-arrows",
   },
   laws: {
     name: "Closed-form laws check",
     explains:
-      "Each sourced textbook law over values the design holds, such as electrical power, holds; a law still on probation only warns.",
+      "Each sourced textbook formula over the design's values, such as power = voltage × current, holds; a formula still on trial only warns.",
+    short: "Closed-form laws",
+    icon: "book-open",
   },
   timing: {
     name: "Firmware timing budget check",
     explains:
       "The timing figures a firmware module declares fit its update period and the budget the plan declares; it compares declared numbers only, and only warns.",
+    short: "Firmware timing",
+    icon: "clock",
   },
 };
 
 /** The words for a check name as recorded; an unknown name is shown as written. */
 export function checkWords(name: string): CheckWords {
-  return (CHECK_WORDS as Readonly<Record<string, CheckWords>>)[name] ?? { name, explains: "" };
+  return (
+    (CHECK_WORDS as Readonly<Record<string, CheckWords>>)[name] ?? {
+      name,
+      explains: "",
+      short: name,
+      icon: "list-checks",
+    }
+  );
 }

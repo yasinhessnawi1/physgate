@@ -93,25 +93,26 @@ describe("the timeline's rows are sentences built from the record", () => {
   it("a subtask set aside reads as set aside, and the run going on only while it is going", () => {
     const going = rowsOf(LOG, MODELS, [], true);
     expect(going.find((r) => r.seq === 7)?.sentence).toBe(
-      "Set aside for a person to decide (item-1). The run goes on with the other subtasks.",
+      "Set aside for a person to decide. The run goes on with the other design tasks.",
     );
     // A run that has stopped, ended or whose state is not read is not said to go on.
     for (const notGoing of [rowsOf(LOG, MODELS, [], false), rows])
-      expect(notGoing.find((r) => r.seq === 7)?.sentence).toBe(
-        "Set aside for a person to decide (item-1).",
-      );
+      expect(notGoing.find((r) => r.seq === 7)?.sentence).toBe("Set aside for a person to decide.");
   });
 
-  it("every row shows its actor: the harness, or an agent with its model", () => {
+  it("every row shows its actor: the system, or an AI agent with its model", () => {
     expect(rows.find((r) => r.seq === 0)?.actor).toEqual({
       kind: "deterministic",
-      name: "Orchestrator",
+      name: "System",
     });
     expect(rows.find((r) => r.seq === 1)?.actor).toMatchObject({
       kind: "agent",
       model: "claude-sonnet-5",
     });
-    expect(rows.find((r) => r.seq === 4)?.actor).toEqual({ kind: "deterministic", name: "Gate" });
+    expect(rows.find((r) => r.seq === 4)?.actor).toEqual({
+      kind: "deterministic",
+      name: "Physics gate",
+    });
   });
 
   it("under observe a failed gate reads would fail, not enforced, never a filled fail", () => {
@@ -175,11 +176,11 @@ describe("repairs, infrastructure faults and the whole-design gate say what the 
   };
   const rows = rowsOf(more, MODELS, [unchecked]);
 
-  it("names a rejected attempt by the finding that rejected it, and says nothing of a repair", () => {
+  it("names a rejected try by the finding that rejected it, and says nothing of a repair", () => {
     // The log records a rejection and its finding. Whether a repair follows is not in this line.
-    expect(rowAt(rows, 5).sentence).toBe("Attempt 1 rejected: x");
+    expect(rowAt(rows, 5).sentence).toBe("Try 1 rejected: x");
     expect(rowAt(rows, 5).sentence).not.toMatch(/repair/i);
-    expect(rowAt(rows, 5).meta).toContain("finding from the gate");
+    expect(rowAt(rows, 5).meta).toContain("finding from the physics gate");
   });
 
   it("a gate line in a mode the interface does not know is shown as written, never as on", () => {
@@ -198,18 +199,20 @@ describe("repairs, infrastructure faults and the whole-design gate say what the 
     const row: Row = { ...rowAt(rows, 5), actor: null };
     const html = renderToStaticMarkup(<RowView row={row} />);
     expect(html).not.toContain("pg-actor");
-    expect(html).not.toContain("Orchestrator");
-    expect(html).toContain("Attempt 1 rejected: x");
+    expect(html).not.toContain("System");
+    expect(html).toContain("Try 1 rejected: x");
   });
 
   it("names an infrastructure fault by its cause", () => {
-    expect(rowAt(rows, 8).sentence).toContain("infrastructure fault (rate_limited)");
+    expect(rowAt(rows, 8).sentence).toBe(
+      "Try 2 stopped on a fault outside the design (rate_limited)",
+    );
   });
 
   it("the whole design's gate shows its mode, and what it left unchecked", () => {
     const row = rowAt(rows, 9);
     expect(row.end).toEqual({ kind: "gate", mode: "observe", outcome: "fail" });
-    expect(row.meta).toBe("integration · 1 left unchecked");
+    expect(row.meta).toBe("whole design · 1 left unchecked");
     const html = renderToStaticMarkup(<RowView row={row} />);
     expect(html).toContain("Would fail · not enforced");
     const on = rowsOf(
@@ -255,7 +258,7 @@ describe("an attempt's gate reading is its own records', through the one tally",
       false,
     );
     expect(readingWords(reading)).toBe(
-      "The gate would have failed this attempt, but was not enforced. It left 1 unchecked.",
+      "The physics gate would have failed this try, but was not enforced. It left 1 unchecked.",
     );
   });
 
@@ -278,11 +281,11 @@ describe("the address names an attempt", () => {
 describe("the attempt inspector's reviews are the log's review lines", () => {
   it("with none, says only that none is recorded: why none ran is not in the log", () => {
     const html = renderToStaticMarkup(<Reviews reviews={[]} />);
-    expect(html).toContain("Not run: no review is recorded for this attempt.");
+    expect(html).toContain("Not run: no review is recorded for this try.");
     expect(html).not.toMatch(/because|gate failed|reviewer saw/i);
   });
 
-  it("lists each recorded review by its finding, its model and its verdict", () => {
+  it("lists each recorded review by its finding and its verdict; its model is a technical detail", () => {
     const html = renderToStaticMarkup(
       <Reviews
         reviews={[
@@ -301,7 +304,7 @@ describe("the attempt inspector's reviews are the log's review lines", () => {
       />,
     );
     expect(html).toContain("x");
-    expect(html).toContain("claude-sonnet-5");
+    expect(html).not.toContain("claude-sonnet-5");
     expect(html).toContain("pg-verdict-fail");
     expect(html).not.toContain("Not run");
   });
@@ -344,7 +347,7 @@ describe("a review that reached no verdict has its own row, never a pass or a fa
 
   it("says in plain words what happened, with the cause and the tries", () => {
     expect(row.sentence).toBe(
-      "Review of attempt 2 reached no verdict: the reviewer's answer did not fit the required form (5 tries)",
+      "Review of try 2 reached no verdict: the reviewer's answer did not fit the required form (5 tries)",
     );
     expect(row.depth).toBe(2);
     expect(row.attempt).toBe(2);
@@ -365,7 +368,7 @@ describe("a review that reached no verdict has its own row, never a pass or a fa
       MODELS,
     );
     expect(rowAt(bare, 5).sentence).toBe(
-      "Review of attempt 2 reached no verdict: cause recorded as odd_new_cause",
+      "Review of try 2 reached no verdict: cause recorded as odd_new_cause",
     );
   });
 });
@@ -403,7 +406,7 @@ describe("a finding is shown once, a short first line first and the rest expanda
   it("the reviewer's row holds the finding: a first sentence, the rest apart", () => {
     const review = rowAt(rows, 5);
     expect(review.sentence).toBe(
-      "The reviewer refused attempt 1: The control design is thorough and, on its technical merits, would be an accept.",
+      "The reviewer refused try 1: The control design is thorough and, on its technical merits, would be an accept.",
     );
     expect(review.more).toBe(
       "However the session wrote outside its allowance, which the hooks forbid. Details follow in the trajectory.",
@@ -412,7 +415,7 @@ describe("a finding is shown once, a short first line first and the rest expanda
 
   it("the rejection that repeats it says so and does not print it again", () => {
     const rejected = rowAt(rows, 6);
-    expect(rejected.sentence).toBe("Attempt 1 rejected on the reviewer's finding above");
+    expect(rejected.sentence).toBe("Try 1 rejected on the reviewer's finding above");
     expect(rejected.more).toBeNull();
     const all = rows.map((r) => `${r.sentence} ${r.more ?? ""}`).join(" ");
     expect(all.split("would be an accept").length - 1).toBe(1);
@@ -432,7 +435,7 @@ describe("a finding is shown once, a short first line first and the rest expanda
       MODELS,
     );
     expect(rowAt(short, 5).more).toBeNull();
-    expect(rowAt(short, 5).sentence).toBe("The reviewer refused attempt 1: Too hot.");
+    expect(rowAt(short, 5).sentence).toBe("The reviewer refused try 1: Too hot.");
     expect(rowAt(short, 6).sentence).toContain("rejected: ");
   });
 });
@@ -486,15 +489,33 @@ describe("the completion and contract lines are read and shown, never as another
 
   it("each is a row with its sentence, its actor and its meta", () => {
     expect(rows.slice(2).map((r) => [r.sentence, r.actor?.name, r.meta])).toEqual([
-      ["Planned 1 contract pair", "Orchestrator", "drive to fw"],
-      ["The contract of drive to fw failed", "Orchestrator", "first test · iface.drive"],
-      ["Issued the design's state to attempt 1", "Orchestrator", "Subtask 2 · 812 bytes"],
-      ["Attempt 1 declared complete: Subtask 1", "Integration agent", "Subtask 2 · attempt 1"],
-      [
-        "Subtask 1 recorded complete",
-        "Orchestrator",
-        "drive-0a1b2c · declared by attempt 1 of Subtask 2",
-      ],
+      ["Planned 1 hand-over of agreed values between design areas", "System", ""],
+      ["The values drive hands to fw failed", "System", "first test"],
+      ["Gave try 1 the design as it stands", "System", "Integration task"],
+      ["Try 1 reported finished: Control task", "Integration AI agent", "Integration task · try 1"],
+      ["Control task recorded finished", "System", "reported by try 1 of the integration task"],
+    ]);
+  });
+
+  it("the pairs, the interfaces and the size are in the row's fold, never on its line", () => {
+    expect(rows.slice(2).map((r) => [r.moreLabel, r.more])).toEqual([
+      ["Which ones", "drive to fw"],
+      ["Technical details", "iface.drive"],
+      ["Technical details", "812 bytes"],
+      [undefined, null],
+      [undefined, null],
+    ]);
+  });
+
+  it("planning steps are marked so the timeline can fold them; a test of the values is not", () => {
+    expect(rows.map((r) => r.plumbing === true)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
     ]);
   });
 });

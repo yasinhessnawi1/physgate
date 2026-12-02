@@ -113,6 +113,49 @@ describe("a decision is offered on an open item in every run state", () => {
     expect(line?.parentElement?.querySelector(".pg-queue-decide")).not.toBeNull();
   });
 
+  it("an item raised after the run's end says nothing of a resume: the run is over", () => {
+    const drawing = itemView({
+      position: 0,
+      item_sha256: "a".repeat(64),
+      open: true,
+      item: {
+        kind: "item",
+        item_id: "run-1-DRAWING-plate-0123456789abcdef",
+        ts: "2026-11-08T12:00:00.000000Z",
+        run_id: "run-1",
+        subtask_id: "integration",
+        source: "drawing_release",
+        decision_required: "Sign the drawing.",
+        artefact_diff: "",
+        triggering_finding: "f",
+        quantities: [],
+        trajectories: [],
+        consequence: {
+          attempt: null,
+          attempt_commit: null,
+          on_approve: "record_only",
+          on_reject: "record_only",
+          why_record_only: "source",
+          confirmed_indicators: [],
+          scan_hits: [],
+        },
+      },
+      trajectories: [],
+    });
+    const html = renderToStaticMarkup(
+      <QueueItem
+        view={drawing}
+        decided={undefined}
+        source={{ id: "run run-1", commit: "abcdef1234" }}
+        subtaskName="The whole design"
+        phase="done"
+      />,
+    );
+    expect(html).not.toContain("pg-queue-pending");
+    expect(html).not.toContain(RESUMED);
+    expect(html).toContain("The run is over: a decision here is recorded and changes nothing");
+  });
+
   it("a going run shows the buttons and no line", () => {
     const html = renderToStaticMarkup(item("going"));
     expect(html).toContain("Approve");

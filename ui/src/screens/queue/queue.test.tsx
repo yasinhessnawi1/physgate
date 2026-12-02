@@ -282,19 +282,55 @@ describe("the item shows the five things, and every seal status apart", () => {
     expect(host.querySelector("[data-source]")).not.toBeNull();
   });
 
-  it("says why a person is asked in a sentence, with the queue's source under it", () => {
+  it("says why a person is asked in a sentence behind Why?, with the queue's source under Technical details", () => {
     const host = mount(
       <QueueItem view={VIEW} decided={undefined} source={SOURCE} subtaskName="Subtask 1" />,
     );
-    expect(host.textContent).toContain(
-      "The subtask was sent back on every attempt it was allowed, so no repair is left.",
+    const why = host.querySelector<HTMLDetailsElement>("details.pg-queue-why");
+    expect(why?.open).toBe(false);
+    expect(why?.querySelector("summary")?.textContent).toBe("Why?");
+    expect(why?.textContent).toContain(
+      "The design task was sent back on every try it was allowed, so no repair is left.",
     );
-    expect(host.textContent).toContain("repair_budget_exhausted");
+    const tech = host.querySelector<HTMLDetailsElement>("details.pg-queue-tech");
+    expect(tech?.open).toBe(false);
+    expect(tech?.querySelector("summary")?.textContent).toBe("Technical details");
+    expect(tech?.textContent).toContain("repair_budget_exhausted");
+    expect(tech?.textContent).toContain(VIEW.item.itemId);
+    expect(tech?.textContent).toContain(VIEW.itemSha256);
+    // One line of what the item is for, unfolded; the item's id only in the fold.
+    const lead = host.querySelector(".pg-queue-lead");
+    expect(lead?.textContent).toBe("A design task was sent back on every try it had.");
+    expect(lead?.closest("details")).toBeNull();
+    const over = host.querySelector(".pg-queue-over")?.textContent ?? "";
+    expect(over).not.toContain(VIEW.item.itemId);
+  });
+
+  it("a verdict that did not pass and a seal that does not hold are said outside every fold", () => {
+    const host = mount(
+      <QueueItem view={VIEW} decided={undefined} source={SOURCE} subtaskName="Subtask 1" />,
+    );
+    const verdict = host.querySelector(".pg-queue-verdict");
+    expect(verdict?.textContent).toBe("Did not pass: this finding rejected the try.");
+    expect(verdict?.closest("details")).toBeNull();
+    const seal = host.querySelector(".pg-queue-seal-broken");
+    expect(seal?.textContent).toBe(sealLine(VIEW));
+    expect(seal?.closest("details")).toBeNull();
+    expect(seal?.getAttribute("role")).toBe("alert");
+  });
+
+  it("seals that all hold are silent outside the fold", () => {
+    const host = mount(
+      <QueueItem view={SEALED} decided={undefined} source={SOURCE} subtaskName="Subtask 1" />,
+    );
+    expect(host.querySelector(".pg-queue-seal-broken")).toBeNull();
+    const summary = host.querySelector(".pg-seals summary");
+    expect(summary?.closest("details.pg-queue-tech")).not.toBeNull();
   });
 
   it("folds the seals into one line, which says when one does not hold", () => {
     expect(sealLine(VIEW)).toBe(
-      "1 of 2 agent transcripts are not as they were sealed, or cannot be read.",
+      "1 of 2 AI agent transcripts are not as they were sealed, or cannot be read.",
     );
     const all = itemView(
       rawView({
@@ -305,7 +341,7 @@ describe("the item shows the five things, and every seal status apart", () => {
         ],
       }),
     );
-    expect(sealLine(all)).toBe("All 3 agent transcripts are intact (sealed).");
+    expect(sealLine(all)).toBe("All 3 AI agent transcripts are intact (sealed).");
   });
 
   it("names no one as having raised the item: the record holds no such field", () => {
@@ -517,9 +553,9 @@ describe("the headline is plain words from the source and cause, the raw error o
     expect(queueHeadline({ source: "review_unavailable", decisionRequired: "odd" })).toBe(
       "The review reached no verdict",
     );
-    expect(queueHeadline(VIEW.item)).toBe("A subtask used up its repairs");
+    expect(queueHeadline(VIEW.item)).toBe("A design task used up its repairs");
     expect(queueHeadline({ source: "escalation_decision", decisionRequired: "x" })).toBe(
-      "A subtask was sent to a person",
+      "A design task was sent to a person",
     );
   });
 
@@ -531,13 +567,11 @@ describe("the headline is plain words from the source and cause, the raw error o
     expect(heading).toContain("reached no verdict");
     expect(heading).not.toContain("StructuredOutput");
     expect(heading).not.toContain("must be object");
-    const raw = [...host.querySelectorAll<HTMLDetailsElement>("details")].find((d) =>
-      d.textContent.includes("must be object"),
-    );
-    expect(raw).toBeDefined();
+    const raw = host.querySelector<HTMLDetailsElement>("details.pg-queue-tech");
+    expect(raw).not.toBeNull();
     expect(raw?.open).toBe(false);
-    expect(raw?.querySelector("summary")?.textContent).toBe("Details");
-    expect(raw?.textContent).toContain(RAW);
+    expect(raw?.querySelector("summary")?.textContent).toBe("Technical details");
+    expect(raw?.querySelector(".pg-queue-raw")?.textContent).toContain(RAW);
   });
 
   it("keeps the item's finding, diff and quantities as they are", () => {

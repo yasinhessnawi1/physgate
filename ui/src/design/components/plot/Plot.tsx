@@ -1,4 +1,5 @@
 import "uplot/dist/uPlot.min.css";
+import "./plot.css";
 
 import { useEffect, useRef, useState } from "react";
 import uPlot from "uplot";
@@ -75,11 +76,30 @@ export function checkPlot(spec: PlotSpec): PlotSpec {
   return spec;
 }
 
-function token(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
+/** How many colours the series palette holds: as many as one plot may hold traces. */
+export const SERIES_SLOTS = 6;
+
+/**
+ * The custom property the series at ``index`` is drawn in: one colour per series, in a fixed
+ * order, the same for its line and its legend swatch. The palette's values are theme tokens.
+ */
+export function seriesColourVar(index: number): string {
+  return `--pg-series-${String((index % SERIES_SLOTS) + 1)}`;
 }
 
-/** uPlot's options for a checked spec. Colours come from the theme's tokens. */
+function cssVar(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function token(name: string): string {
+  return cssVar(`--color-${name}`);
+}
+
+/**
+ * uPlot's options for a checked spec. Colours come from the theme's tokens: each recorded series
+ * its own, in order; a what-if series the what-if colour, dashed. The chart draws no title of
+ * its own, since the frame around it carries the one heading.
+ */
 export function plotOptions(spec: PlotSpec, width: number, height: number): uPlot.Options {
   // uPlot's scale distribution: 1 linear, 3 logarithmic. Its enum is an ambient const enum,
   // which isolated modules cannot read, so its two documented values are written here.
@@ -87,7 +107,6 @@ export function plotOptions(spec: PlotSpec, width: number, height: number): uPlo
     // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- see above
     (axis.scale === "log" ? 3 : 1) as uPlot.Scale.Distr;
   return {
-    title: spec.title,
     width,
     height,
     // uPlot's own legend shows the value under the cursor in fewer digits than recorded; the
@@ -103,9 +122,9 @@ export function plotOptions(spec: PlotSpec, width: number, height: number): uPlo
     ],
     series: [
       { label: axisLabel(spec.x) },
-      ...spec.series.map((s) => ({
+      ...spec.series.map((s, i) => ({
         label: `${s.label} [${unitLabel(s.unit)}]`,
-        stroke: s.whatIf === true ? token("whatif") : token("accent"),
+        stroke: s.whatIf === true ? token("whatif") : cssVar(seriesColourVar(i)),
         width: 2,
         ...(s.whatIf === true ? { dash: [6, 4] } : {}),
       })),
@@ -121,9 +140,27 @@ export function plotOptions(spec: PlotSpec, width: number, height: number): uPlo
  * A checked plot: the chart drawn by uPlot (hidden from assistive tech, which reads the table),
  * and the same points as a table. The frame around it carries the summary and the source.
  */
-export function Plot({ spec }: { readonly spec: PlotSpec }) {
+export function Plot({
+  spec,
+  height = 320,
+}: {
+  readonly spec: PlotSpec;
+  /** The chart's height in pixels; its width is its holder's. */
+  readonly height?: number;
+}) {
   const checked = checkPlot(spec);
   const holder = useRef<HTMLDivElement>(null);
+  // The colours are read from the theme when the chart is drawn, so a change of theme redraws it.
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? "");
+  useEffect(() => {
+    const watch = new MutationObserver(() => {
+      setTheme(document.documentElement.dataset.theme ?? "");
+    });
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => {
+      watch.disconnect();
+    };
+  }, []);
   useEffect(() => {
     const node = holder.current;
     if (node === null) return;
@@ -131,11 +168,11 @@ export function Plot({ spec }: { readonly spec: PlotSpec }) {
       Float64Array.from(checked.xValues),
       ...checked.series.map((s) => Float64Array.from(s.y)),
     ];
-    const chart = new uPlot(plotOptions(checked, node.clientWidth || 640, 320), data, node);
+    const chart = new uPlot(plotOptions(checked, node.clientWidth || 640, height), data, node);
     return () => {
       chart.destroy();
     };
-  }, [checked]);
+  }, [checked, height, theme]);
   return <div ref={holder} className="pg-plot-canvas" aria-hidden="true" />;
 }
 

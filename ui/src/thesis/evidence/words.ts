@@ -54,10 +54,12 @@ export const EVIDENCE_COPY = {
   reportedUsd: "Reported by the sessions",
   pricedUsd: "Priced here",
   differs: "Calls whose figures differ",
-  unreadCalls: "Calls with no result read",
+  unreadCalls: "Not priced: no result read",
   ttlUnread: "Calls with no cache lifetime read",
   sealBrokenCalls: "Calls whose stream changed after their session ended",
   none: "None",
+  technical: "Technical details",
+  whichCalls: "Which calls",
   perRole: "Per role",
   noRoles: "No session's call was priced under a role.",
   sum: "Sum",
@@ -352,4 +354,14 @@ export function valueWords(value: unknown): string {
  */
 export function runName(run: { readonly runId: string }): string {
   return `Run ${run.runId}`;
+}
+
+/**
+ * How many calls a list names, by what they are: "16 reviews" when every one is a reviewer's,
+ * "3 calls" otherwise. The list itself is folded beside it.
+ */
+export function callsCount(calls: readonly string[]): string {
+  const reviews = calls.length > 0 && calls.every((c) => c.startsWith("reviewer:"));
+  const noun = reviews ? "review" : "call";
+  return `${String(calls.length)} ${noun}${calls.length === 1 ? "" : "s"}`;
 }

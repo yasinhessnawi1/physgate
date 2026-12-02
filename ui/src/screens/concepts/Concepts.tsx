@@ -60,11 +60,14 @@ export function setHref(name: string | null): string {
 /** The label every state of this screen carries. */
 export function ConceptsLabel() {
   return (
-    <p className="pg-banner pg-banner-queued pg-concepts-label" role="note">
+    <div className="pg-banner pg-banner-queued pg-concepts-label" role="note">
       <Icon name="eye" />
       <span className="pg-banner-title">{CONCEPTS_COPY.label}</span>
-      <span className="pg-banner-body">{CONCEPTS_COPY.labelBody}</span>
-    </p>
+      <details className="pg-details">
+        <summary>{CONCEPTS_COPY.why}</summary>
+        <span className="pg-banner-body">{CONCEPTS_COPY.labelBody}</span>
+      </details>
+    </div>
   );
 }
 
@@ -190,7 +193,7 @@ function aspects(set: ConceptSet): readonly Aspect[] {
           {a.failed !== null && (
             <>
               <span>
-                {causeWords(a.failed.cause)} <Id value={a.failed.cause} copy={false} />
+                <span title={a.failed.cause}>{causeWords(a.failed.cause)}</span>
               </span>
               <span className="pg-panel-note">{CONCEPTS_COPY.detailNote}</span>
               <span className="pg-concepts-detail">{a.failed.detail}</span>
@@ -300,12 +303,15 @@ function aspects(set: ConceptSet): readonly Aspect[] {
         a.proposed === null ? (
           <NoPlan />
         ) : (
-          <Id
-            value={a.proposed.planSha256}
-            copy={false}
-            short={12}
-            name={`digest of alternative ${String(a.index)}'s plan`}
-          />
+          <details className="pg-details">
+            <summary>{CONCEPTS_COPY.technical}</summary>
+            <Id
+              value={a.proposed.planSha256}
+              copy={false}
+              short={12}
+              name={`digest of alternative ${String(a.index)}'s plan`}
+            />
+          </details>
         ),
     },
   ];
@@ -431,36 +437,41 @@ export function SetHead({ set }: { readonly set: ConceptSet }) {
         {progressWords(Number(set.asked.value), Number(set.calls.value), set.stoppedOn, set.shown)}
       </p>
       <dl className="pg-facts">
-        <dt>Model asked for</dt>
-        <dd>
-          <Id value={set.model} copy={false} />
-        </dd>
-        <dt>Roles</dt>
+        <dt>Design areas</dt>
         <dd>{set.roles.join(", ")}</dd>
-        <dt>Plans list components</dt>
+        <dt>Plans list parts</dt>
         <dd>{set.parts ? "Yes" : "No"}</dd>
-        <dt>Brief</dt>
-        <dd>
-          <Id value={set.briefSha256} copy={false} short={12} name="digest of the brief" />
-        </dd>
-        <dt>Made from</dt>
-        <dd>
-          {set.commit === null ? (
-            "No checkout recorded"
-          ) : (
-            <Id value={set.commit} copy={false} short={12} name="commit" />
-          )}
-        </dd>
-        <dt>Binary version</dt>
-        <dd>
-          <Id value={set.claudeVersion} copy={false} />
-        </dd>
-        <dt>Seed</dt>
-        <dd>
-          <Id value={String(set.seed)} copy={false} />
-          <span className="pg-panel-note pg-concepts-seed">{set.seedMeaning}</span>
-        </dd>
       </dl>
+      <details className="pg-details pg-technical">
+        <summary>{CONCEPTS_COPY.technical}</summary>
+        <dl className="pg-facts">
+          <dt>Model asked for</dt>
+          <dd>
+            <Id value={set.model} copy={false} />
+          </dd>
+          <dt>Brief</dt>
+          <dd>
+            <Id value={set.briefSha256} copy={false} short={12} name="digest of the brief" />
+          </dd>
+          <dt>Made from</dt>
+          <dd>
+            {set.commit === null ? (
+              "No checkout recorded"
+            ) : (
+              <Id value={set.commit} copy={false} short={12} name="commit" />
+            )}
+          </dd>
+          <dt>Binary version</dt>
+          <dd>
+            <Id value={set.claudeVersion} copy={false} />
+          </dd>
+          <dt>Seed</dt>
+          <dd>
+            <Id value={String(set.seed)} copy={false} />
+            <span className="pg-panel-note pg-concepts-seed">{set.seedMeaning}</span>
+          </dd>
+        </dl>
+      </details>
     </section>
   );
 }
@@ -547,7 +558,10 @@ export default function Concepts({ setHeader, query }: ViewProps) {
         {head}
         {refusal.status === 404 && refusal.error === NO_CONCEPTS ? (
           <EmptyState title={CONCEPTS_COPY.noFolderTitle} icon="git-compare-arrows">
-            {CONCEPTS_COPY.noFolder}
+            <details className="pg-details">
+              <summary>{CONCEPTS_COPY.why}</summary>
+              {CONCEPTS_COPY.noFolder}
+            </details>
           </EmptyState>
         ) : (
           <ErrorState
@@ -566,7 +580,10 @@ export default function Concepts({ setHeader, query }: ViewProps) {
       {head}
       {rows.length === 0 ? (
         <EmptyState title={CONCEPTS_COPY.noSetsTitle} icon="git-compare-arrows">
-          {CONCEPTS_COPY.noSets}
+          <details className="pg-details">
+            <summary>{CONCEPTS_COPY.why}</summary>
+            {CONCEPTS_COPY.noSets}
+          </details>
         </EmptyState>
       ) : (
         <SetsTable rows={rows} selected={selected} />

@@ -1,15 +1,21 @@
 /**
- * What the library's sections share: the address of a record, a role as a chip or a word, a
- * digest shortened with the whole one copyable, and who promoted a file and when, as recorded.
+ * What the library's sections share: the address of a record, a role as one chip, a file's state
+ * as a tag only when it says something (loud when the file changed after its approval), a fold
+ * for the technical details, a digest shortened with the whole one copyable, and who promoted a
+ * file and when, as recorded.
  */
-import { useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 
-import type { PromotionLine } from "../../api/library";
+import type { FileState, PromotionLine } from "../../api/library";
 import { ActorBadge } from "../../design/components/actor/ActorBadge";
 import { DOMAIN_KINDS, type Domain, DomainChip } from "../../design/components/data/DomainChip";
+import { Icon } from "../../design/components/icons/Icon";
 import { hrefFor } from "../../shell/route";
-import { roleWord } from "../../words/library";
+import { LIBRARY_COPY, roleWord, STATE_FLAGS } from "../../words/library";
 import { dayAndMinute, utc } from "../../words/runs";
+import { STATE_TAGS } from "./model";
+
+import "./library.css";
 
 export const AREA = "reference";
 export const SLUG = "library";
@@ -32,9 +38,54 @@ function isDomain(role: string): role is Domain {
   return (DOMAIN_KINDS as readonly string[]).includes(role);
 }
 
-/** A role: a domain's chip for the schema's five domains, a plain word for any other role. */
+/**
+ * A role, always as the same outlined chip: a domain's own chip (and colour) for the schema's
+ * five domains, and the chip in the text colour for any other role.
+ */
 export function RoleTag({ role }: { readonly role: string }) {
-  return isDomain(role) ? <DomainChip domain={role} /> : <span>{roleWord(role)}</span>;
+  return isDomain(role) ? (
+    <DomainChip domain={role} />
+  ) : (
+    <span className="pg-domain pg-domain-role">{roleWord(role)}</span>
+  );
+}
+
+/**
+ * A file's state, only where it says something. A file whose bytes match its approval shows
+ * nothing. A file changed after its approval is a red tag with its icon and words, its sentence on
+ * hover and to a screen reader. Never approved, or not checkable, is a neutral tag.
+ */
+export function StateFlag({ state }: { readonly state: FileState }) {
+  if (state === "matches") return null;
+  if (state === "differs")
+    return (
+      <span
+        className="pg-lib-changed"
+        data-state={state}
+        title={LIBRARY_COPY.changedSinceApproved}
+        role="note"
+        aria-label={`${STATE_FLAGS.differs}. ${LIBRARY_COPY.changedSinceApproved}`}
+      >
+        <Icon name="git-compare" size={12} />
+        {STATE_FLAGS.differs}
+      </span>
+    );
+  return (
+    <span className="pg-status" data-status-kind={STATE_TAGS[state]} data-state={state}>
+      <Icon name="minus" size={12} />
+      {STATE_FLAGS[state]}
+    </span>
+  );
+}
+
+/** Ids, paths and fingerprints, in a fold closed by default, placed last. */
+export function Technical({ children }: { readonly children: ReactNode }) {
+  return (
+    <details className="pg-details pg-lib-tech">
+      <summary>{LIBRARY_COPY.technical}</summary>
+      {children}
+    </details>
+  );
 }
 
 /** A digest's first seven characters, the whole one on hover and copyable. */

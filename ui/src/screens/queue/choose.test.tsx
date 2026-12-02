@@ -173,7 +173,7 @@ describe("the choice is offered on an arbitration item alone", () => {
   it("shows one button per position on an arbitration item, and none on another", () => {
     const { host } = panel(ARBITRATION);
     expect(buttons(host, "Choose sizing's value")).toHaveLength(1);
-    expect(buttons(host, "Choose the domain's value")).toHaveLength(1);
+    expect(buttons(host, "Choose the design area's value")).toHaveLength(1);
     act(() => {
       root?.unmount();
     });
@@ -187,12 +187,12 @@ describe("the choice is offered on an arbitration item alone", () => {
     (recorded.item as Record<string, unknown>).consequence = undefined;
     const { host } = panel(itemView(recorded));
     expect(buttons(host, "Choose sizing's value")).toHaveLength(1);
-    expect(buttons(host, "Choose the domain's value")).toHaveLength(1);
+    expect(buttons(host, "Choose the design area's value")).toHaveLength(1);
   });
 
   it.each([
     ["sizing", "Choose sizing's value", "chose sizing's value on"],
-    ["domain", "Choose the domain's value", "chose the domain's value on"],
+    ["domain", "Choose the design area's value", "chose the design area's value on"],
   ] as const)("the dialog's opening sentence names the %s position", (_, label, says) => {
     const { host } = panel(ARBITRATION);
     const [button] = buttons(host, label);
@@ -251,7 +251,7 @@ describe("the choice is offered on an arbitration item alone", () => {
     expect(view, "the item is read").not.toBeNull();
     if (view === null) return;
     const { host } = panel(view);
-    const [button] = buttons(host, "Choose the domain's value");
+    const [button] = buttons(host, "Choose the design area's value");
     act(() => {
       button?.click();
     });
@@ -271,7 +271,7 @@ describe("the choice is offered on an arbitration item alone", () => {
       value: { itemId: "run-1-s1", ts: "t", decision: "choose domain", resolvedBy: "yasin" },
     });
     const { host } = panel(ARBITRATION, send);
-    const [button] = buttons(host, "Choose the domain's value");
+    const [button] = buttons(host, "Choose the design area's value");
     act(() => {
       button?.click();
     });
@@ -324,7 +324,7 @@ describe("a failed contract's item is read with its own positions", () => {
     expect(() => itemView(raw("contract", PAIR))).not.toThrow();
     const { host } = panel(itemView(raw("contract", PAIR)));
     expect(buttons(host, "Choose sizing's value")).toHaveLength(0);
-    expect(buttons(host, "Choose the domain's value")).toHaveLength(0);
+    expect(buttons(host, "Choose the design area's value")).toHaveLength(0);
     expect(buttons(host, "Choose the producer's work")).toHaveLength(1);
     expect(buttons(host, "Choose the consumer's work")).toHaveLength(1);
   });

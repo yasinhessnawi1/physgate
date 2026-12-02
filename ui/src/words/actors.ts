@@ -1,8 +1,9 @@
 /**
  * Who did something, read from the record and nothing else.
  *
- * The harness's own steps are deterministic: the orchestrator, the gate. An agent is named by its
- * role, and shown with its model only when the run records which model that role ran on. A writer
+ * The harness's own steps are deterministic: the system (the code that runs the design tasks) and
+ * the physics gate. An agent is named by its role, as an AI agent, and carries its model only when
+ * the run records which model that role ran on. A writer
  * the record names that maps to none of these is shown as written, with no actor colour: it is
  * never assigned a kind it may not have.
  */
@@ -19,8 +20,9 @@ export interface Models {
   readonly reviewerModels: Readonly<Record<string, string>>;
 }
 
-export const ORCHESTRATOR: Actor = { kind: "deterministic", name: "Orchestrator" };
-export const GATE: Actor = { kind: "deterministic", name: "Gate" };
+/** The code that plans and runs the design tasks: "System" to a person, not its internal name. */
+export const ORCHESTRATOR: Actor = { kind: "deterministic", name: "System" };
+export const GATE: Actor = { kind: "deterministic", name: "Physics gate" };
 
 function capital(text: string): string {
   return `${(text[0] ?? "").toUpperCase()}${text.slice(1)}`;
@@ -29,6 +31,14 @@ function capital(text: string): string {
 /** An agent of ``role``, with the model the run recorded for it; without one, as written. */
 export function agentOf(role: string, model: string | null | undefined): Actor {
   const name = `${capital(role)} agent`;
+  if (model === null || model === undefined || model.trim() === "")
+    return { kind: "unmapped", name };
+  return { kind: "agent", name, role, model };
+}
+
+/** An AI agent of ``role`` on the run's timeline: "Sizing AI agent", with its model as recorded. */
+export function aiAgentOf(role: string, model: string | null | undefined): Actor {
+  const name = `${capital(role.replaceAll("_", " "))} AI agent`;
   if (model === null || model === undefined || model.trim() === "")
     return { kind: "unmapped", name };
   return { kind: "agent", name, role, model };
@@ -97,7 +107,7 @@ export function eventActor(
     case "decomposed":
       return {
         kind: "agent",
-        name: "Decomposition agent",
+        name: "Planning AI agent",
         role: "decomposition",
         model: event.model,
       };
@@ -106,13 +116,14 @@ export function eventActor(
     case "dispute_recorded": {
       const role = roles[event.subtask];
       return role === undefined
-        ? { kind: "unmapped", name: "a session" }
-        : agentOf(role, models.roleModels[role]);
+        ? { kind: "unmapped", name: "an AI session" }
+        : aiAgentOf(role, models.roleModels[role]);
     }
     case "review_ran":
     case "review_unavailable": {
       const role = roles[event.subtask];
-      const name = role === undefined ? "Reviewer" : `${capital(role)} reviewer`;
+      const name =
+        role === undefined ? "AI reviewer" : `${capital(role.replaceAll("_", " "))} AI reviewer`;
       return event.reviewerModel === null
         ? { kind: "unmapped", name }
         : { kind: "agent", name, role: "reviewer", model: event.reviewerModel };

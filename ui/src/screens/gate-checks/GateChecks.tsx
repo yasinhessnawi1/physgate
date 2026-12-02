@@ -1,18 +1,21 @@
 /**
- * The gate's per-check records for one run, in its mode: the tally with unchecked after the
- * separator, each check with what it measured, its bound and, where it did not pass, why. Beside
- * it, the same design run with the gate in another mode, when the person picks one. A run whose
- * gate was off says so and shows no result.
+ * The gate's per-check records for one run, in its mode, read first as pictures: one line of
+ * figures (what passed on a real value, what failed, what the gate could not judge), one card per
+ * kind of check, then the table of what failed or warned, with every record one filter away. How
+ * the gate counted, and where the records come from, are in folds at the foot. Beside it, the
+ * same design run with the gate in another mode, when the person picks one. A run whose gate was
+ * off says so and shows no result.
  */
 import { useEffect, useState } from "react";
 
 import { runEvent } from "../../api/events";
-import { gateCheck } from "../../api/run";
+import { type CheckName as CheckKind, gateCheck } from "../../api/run";
 import { Segmented } from "../../design/components/actions/Segmented";
 import { Id } from "../../design/components/data/Id";
 import { SourceChip } from "../../design/components/data/SourceChip";
 import { sourceAttribute } from "../../design/components/data/source";
 import { Term } from "../../design/components/help/Term";
+import { Icon } from "../../design/components/icons/Icon";
 import { InProgressBadge } from "../../design/components/status/InProgressBadge";
 import { EmptyState, ErrorState, LoadingState } from "../../design/components/status/States";
 import { GateModeBadge } from "../../design/components/verdict/GateMode";
@@ -20,12 +23,22 @@ import { Tally } from "../../design/components/verdict/Tally";
 import { tallyOfChecks } from "../../design/tally";
 import type { ViewProps } from "../../shell/header";
 import { hrefFor } from "../../shell/route";
+import { checkWords } from "../../words/checks";
 import { useConfigs } from "../common/configs";
 import { useLines } from "../common/read";
 import { subtaskNames } from "../common/rows";
 import { RunSwitcher } from "../common/RunSwitcher";
 import { phaseOfResult, runKey, runSource, useChosenRun } from "../common/runs";
-import { ChecksTable, CountsExplained, type Filter, kept } from "./ChecksTable";
+import {
+  CheckCards,
+  CheckHeadline,
+  ChecksTable,
+  CountsExplained,
+  type Filter,
+  headlineOf,
+  kept,
+} from "./ChecksTable";
+import "./gate-checks.css";
 import { PairedRun } from "./PairedRun";
 import { pairable } from "./pairing";
 
@@ -38,7 +51,8 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
   const checks = useLines(base === null ? null : `${base}/gate-checks`, gateCheck);
   const events = useLines(base === null ? null : `${base}/events`, runEvent);
   const configs = useConfigs(runs?.ok === true ? runs.value : null);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>("problems");
+  const [kind, setKind] = useState<CheckKind | null>(null);
   const configValue = config?.ok === true ? config.value : undefined;
   const phase = phaseOfResult(status);
   const going = phase === "going";
@@ -123,7 +137,10 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
   const all = checks.result.value;
   const names =
     events.result?.ok === true ? subtaskNames(events.result.value) : new Map<string, string>();
-  const shown = kept(all, filter);
+  const shown = kept(all, filter, kind);
+  const observed = cfg.gateMode === "observe";
+  const counts = headlineOf(all);
+  const nothingFailed = counts.failed + counts.warned === 0;
   return (
     <div className="pg-screen">
       {switcher}
@@ -135,15 +152,13 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
         >
           <header className="pg-panel-head">
             <h2 className="pg-panel-title">
-              <Term term="gate">Gate</Term> checks of {label?.label ?? `Run ${chosen.chosen.name}`}
+              <Term term="physics-gate">Physics gate</Term> checks
             </h2>
             <GateModeBadge mode={cfg.gateMode} />
             {going && <InProgressBadge />}
           </header>
-          <p className="pg-panel-note pg-figure-line">
-            Read from the gate's records of this run, manifest{" "}
-            <Id value={cfg.manifestId.slice(0, 12)} copy={false} />
-            <SourceChip {...source} />
+          <p className="pg-panel-note">
+            Every design passes these automatic physics checks before a reviewer reads it.
           </p>
           {cfg.gateMode === "off" ? (
             <EmptyState title="The gate did not run">
@@ -156,41 +171,60 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
             </EmptyState>
           ) : (
             <>
+              <CheckHeadline checks={all} observed={observed} partial={going} />
+              <CheckCards checks={all} observed={observed} chosen={kind} onChoose={setKind} />
               <div className="pg-toolbar">
-                <Tally
-                  {...tallyOfChecks(all)}
-                  observed={cfg.gateMode === "observe"}
-                  partial={going}
-                />
+                <span className="pg-toolbar-label">
+                  {kind === null ? "Every kind of check" : checkWords(kind).name}
+                </span>
                 <span className="pg-toolbar-end">
                   <Segmented
                     label="Show checks"
                     value={filter}
                     onChange={setFilter}
                     options={[
+                      { value: "problems", label: "Problems" },
+                      { value: "unchecked", label: "Not checked" },
                       { value: "all", label: "All" },
-                      { value: "not-passed", label: "Not passed" },
-                      { value: "unchecked", label: "Unchecked" },
                     ]}
                   />
                 </span>
               </div>
-              <p className="pg-panel-note">
-                View: counted from {all.length} gate records, one per check and scope that passed
-                and one per failing, warning or <Term term="unchecked">unchecked</Term> instance.
-                Records alike in one gate call share a row, with their count.
-              </p>
-              <CountsExplained
-                unchecked={tallyOfChecks(all).unchecked}
-                overNothing={tallyOfChecks(all).overNothing ?? 0}
-              />
-              {shown.length === 0 ? (
-                <p className="pg-panel-empty">No check matches this filter.</p>
+              {shown.length > 0 ? (
+                <ChecksTable checks={shown} names={names} />
+              ) : filter === "problems" && nothingFailed ? (
+                <p className="pg-check-clear">
+                  <Icon name="check" />
+                  {observed
+                    ? "Nothing would have failed. The gate was observing, so nothing was stopped."
+                    : "Nothing failed. Choose All to see every check."}
+                </p>
               ) : (
-                <ChecksTable checks={shown} names={names} source={source} />
+                <p className="pg-panel-empty">No check matches this filter.</p>
               )}
+              <details className="pg-details">
+                <summary>How the gate counted</summary>
+                <Tally {...tallyOfChecks(all)} observed={observed} partial={going} />
+                <p className="pg-panel-note">
+                  Counted from {all.length} gate records, one per check and scope that passed and
+                  one per failing, warning or <Term term="unchecked">unchecked</Term> instance.
+                  Records alike in one gate call share a row, with their count.
+                </p>
+                <CountsExplained
+                  unchecked={tallyOfChecks(all).unchecked}
+                  overNothing={tallyOfChecks(all).overNothing ?? 0}
+                />
+              </details>
             </>
           )}
+          <details className="pg-details pg-technical">
+            <summary>Technical details</summary>
+            <p className="pg-panel-note pg-figure-line">
+              Read from the gate's records of {label?.label ?? `Run ${chosen.chosen.name}`},
+              manifest <Id value={cfg.manifestId.slice(0, 12)} copy={false} />
+              <SourceChip {...source} />
+            </p>
+          </details>
         </section>
         {configs === null ? (
           <LoadingState reading="the other runs' configurations" />

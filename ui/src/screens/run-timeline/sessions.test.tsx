@@ -23,24 +23,24 @@ const SESSION: SessionTrace = {
 };
 
 describe("a session is named in words before its id", () => {
-  it("whose session, for which attempt", () => {
-    expect(sessionLabel("control", 2, 0, 1)).toBe("The control agent's session for attempt 2");
+  it("whose session, for which try", () => {
+    expect(sessionLabel("control", 2, 0, 1)).toBe("The control AI agent's session for try 2");
     expect(sessionLabel("control", 2, 1, 3)).toBe(
-      "The control agent's session 2 of 3 for attempt 2",
+      "The control AI agent's session 2 of 3 for try 2",
     );
-    expect(sessionLabel(undefined, 1, 0, 1)).toBe("An agent's session for attempt 1");
+    expect(sessionLabel(undefined, 1, 0, 1)).toBe("An AI agent's session for try 1");
   });
 
-  it("the line leads with the words and how long it ran, the id after them", () => {
+  it("the line is the words and how long it ran; the id is a technical detail, not on it", () => {
     const html = renderToStaticMarkup(
       <SessionWords session={SESSION} role="control" index={0} count={1} />,
     );
     const host = document.createElement("div");
     host.innerHTML = html;
     const text = host.textContent;
-    expect(text.indexOf("The control agent's session for attempt 2")).toBe(0);
+    expect(text.indexOf("The control AI agent's session for try 2")).toBe(0);
     expect(text).toContain("ended after 22 min");
-    expect(text.indexOf("22 min")).toBeLessThan(text.indexOf(SESSION.sessionId));
+    expect(text).not.toContain(SESSION.sessionId);
   });
 });
 
@@ -84,16 +84,16 @@ describe("a session started with no end recorded is listed as such", () => {
 
   it("says how many started, how many ended, and what a missing end means", () => {
     expect(unendedWords(steps, [SESSION], SESSION.subtask ?? "", 2)).toBe(
-      `1 session of attempt 2 recorded no end: the log enters the spawn stage 2 times for it ` +
+      `1 session of try 2 recorded no end: the log starts a session 2 times for it ` +
         `(at ${clockTime(first)}, ${clockTime(second)}) and records 1 session end. A session ` +
         "with no end is still running, or was stopped before it could record one, as a halted " +
         "or killed run leaves it.",
     );
   });
 
-  it("an attempt with no session ended at all says so in the same words", () => {
+  it("a try with no session ended at all says so in the same words", () => {
     expect(unendedWords(steps, [], SESSION.subtask ?? "", 3)).toBe(
-      `1 session of attempt 3 recorded no end: the log enters the spawn stage once for it ` +
+      `1 session of try 3 recorded no end: the log starts a session once for it ` +
         `(at ${clockTime(second)}) and records 0 session ends. A session with no end is still ` +
         "running, or was stopped before it could record one, as a halted or killed run leaves it.",
     );

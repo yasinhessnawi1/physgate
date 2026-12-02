@@ -1,27 +1,29 @@
 /**
- * One run as it happened: a row per recorded event, the run's own lines first-level, each
- * subtask's beneath, each attempt's beneath that, every row a sentence with its actor. Above it,
- * the run's gate tally and cost so far. An attempt's rows open the attempt inspector: its
- * sessions with their seals, its gate checks, its reviews, and why it failed.
+ * One run as it happened. At the top, one lane per design task with a bar per try, coloured by how
+ * the try ended; below it, a row per recorded event, the run's own lines first-level, each design
+ * task's beneath, each try's beneath that, every row a sentence with its actor. Planning steps a
+ * person rarely needs fold into one line. Above it all, the run's gate tally and its cost so far,
+ * one figure with the reason it is a lower bound one click away. A try's bar or rows open the
+ * try inspector: its sessions, its gate checks, its reviews, and why it failed.
  *
  * While the run is going and the page is shown, its log is followed as it grows (``follow``):
  * a new line becomes a new row, and a new gate result or session end reads the gate checks or
  * the cost again, so the tally and the cost so far keep up with the rows.
  */
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { getJson, getLines } from "../../api/client";
 import type { RunEvent } from "../../api/events";
 import { queueListing } from "../../api/queue";
 import { costRecord, priceDates } from "../../api/records";
 import { gateCheck, trace as runTrace } from "../../api/run";
-import { Button } from "../../design/components/actions/Button";
 import { Segmented } from "../../design/components/actions/Segmented";
 import { Figure } from "../../design/components/data/Figure";
 import { Id } from "../../design/components/data/Id";
 import { SourceChip } from "../../design/components/data/SourceChip";
 import { sourceAttribute } from "../../design/components/data/source";
 import { Term } from "../../design/components/help/Term";
+import { costDecimals } from "../../words/count";
 import { InProgressBadge } from "../../design/components/status/InProgressBadge";
 import { EmptyState, ErrorState, LoadingState } from "../../design/components/status/States";
 import { GateModeBadge } from "../../design/components/verdict/GateMode";
@@ -33,12 +35,14 @@ import { hrefFor } from "../../shell/route";
 import { CostCaveat } from "../common/cost";
 import { useFollowedLog } from "../common/follow";
 import { useJson } from "../common/read";
-import { IdsShownContext, RowView } from "../common/RowView";
-import { type Row, rowsOf, subtaskNames, subtaskRoles } from "../common/rows";
+import { RowView } from "../common/RowView";
+import { type Row, rowsOf, subtaskRoles, taskNames } from "../common/rows";
 import { RunSwitcher } from "../common/RunSwitcher";
 import { phaseOfResult, runSource, useChosenRun } from "../common/runs";
 import { useHeldResult } from "../queue/useHeld";
 import { AttemptInspector } from "./AttemptInspector";
+import { Lanes, lanesOf } from "./Lanes";
+import "./timeline.css";
 
 const AREA = "orchestration";
 const SLUG = "run-timeline";
@@ -66,6 +70,38 @@ export function parseAttempt(
 /** How many lines of ``kinds`` the log holds, so a record built from them is read again when one is added. */
 function linesOf(log: readonly RunEvent[] | null, kinds: readonly RunEvent["kind"][]): number {
   return log === null ? 0 : log.filter((e) => kinds.includes(e.kind)).length;
+}
+
+/**
+ * The rows drawn, each run of two or more planning steps folded into one line that says how many
+ * it holds. A row with a verdict or a warning is never a planning step, so nothing is hidden that
+ * a person must see.
+ */
+function grouped(rows: readonly Row[], drawn: (row: Row) => ReactNode): ReactNode[] {
+  const out: ReactNode[] = [];
+  let run: Row[] = [];
+  const flush = () => {
+    const first = run[0];
+    if (first !== undefined && run.length > 1)
+      out.push(
+        <details key={`plan-${first.key}`} className="pg-details pg-trow-group">
+          <summary>{run.length} planning steps</summary>
+          {run.map(drawn)}
+        </details>,
+      );
+    else out.push(...run.map(drawn));
+    run = [];
+  };
+  for (const row of rows) {
+    if (row.plumbing === true) {
+      run.push(row);
+      continue;
+    }
+    flush();
+    out.push(drawn(row));
+  }
+  flush();
+  return out;
 }
 
 export default function RunTimeline({ setHeader, query }: ViewProps) {
@@ -96,8 +132,6 @@ export default function RunTimeline({ setHeader, query }: ViewProps) {
     String(linesOf(followed, ["session_ended"])),
   );
   const [who, setWho] = useState<Who>("all");
-  // Internal ids (a subtask's, a session's, the run's) are hidden on the rows until asked for.
-  const [ids, setIds] = useState(false);
   const configValue = config?.ok === true ? config.value : undefined;
 
   useEffect(() => {
@@ -199,7 +233,7 @@ export default function RunTimeline({ setHeader, query }: ViewProps) {
   const cfg = config.value;
   const source = runSource(cfg);
   const log = events.result.value;
-  const names = subtaskNames(log);
+  const names = taskNames(log);
   const roles = subtaskRoles(log);
   const selected = parseAttempt(query.get("attempt"));
   const select = (row: Row) => {
@@ -214,6 +248,24 @@ export default function RunTimeline({ setHeader, query }: ViewProps) {
   };
   const shown = rows.filter((row) => shownFor(who, row));
   const counts = tallyOfChecks(checks.result.value);
+  const lanes = lanesOf(log, names, checks.result.value, cfg.gateMode, going);
+  const open = (subtask: string, attempt: number) => {
+    const next = new URLSearchParams(query);
+    next.set("attempt", `${subtask}:${String(attempt)}`);
+    window.location.hash = hrefFor(AREA, SLUG, next).slice(1);
+  };
+  const drawn = (row: Row) => {
+    const onSelect = select(row);
+    const on =
+      selected !== null && row.subtask === selected.subtask && row.attempt === selected.attempt;
+    return (
+      <RowView
+        key={row.key}
+        row={row}
+        {...(onSelect === undefined ? {} : { onSelect, selected: on })}
+      />
+    );
+  };
   return (
     <div className="pg-screen pg-timeline" data-source={sourceAttribute(source)}>
       {switcher}
@@ -224,28 +276,33 @@ export default function RunTimeline({ setHeader, query }: ViewProps) {
           </h2>
           <GateModeBadge mode={cfg.gateMode} />
           {going && <InProgressBadge />}
-          <Id value={cfg.runId} />
         </div>
         <div className="pg-run-head-facts">
           <span className="pg-figure-line">
-            <span className="pg-label">
-              Cost{going ? " so far" : ""} · <Term term="list-price">List-price estimate</Term>
-            </span>
+            <span className="pg-label">Cost{going ? " so far" : ""}</span>
             {cost.result === null ? (
               <span className="pg-muted">Reading…</span>
             ) : cost.result.ok ? (
               <>
                 <Figure
                   {...cost.result.value.usd}
-                  decimals={2}
+                  decimals={costDecimals(cost.result.value.usd.value)}
                   source={source}
                   partial={going}
                   atLeast={cost.result.value.lowerBound}
                 />
-                <span className="pg-panel-note">
-                  price sheet of {cost.result.value.pricesDate}
-                  <CostCaveat cost={cost.result.value} />
-                </span>
+                <details className="pg-details pg-cost-why">
+                  <summary>
+                    {cost.result.value.lowerBound || cost.result.value.cutShort.length > 0
+                      ? "Why at least?"
+                      : "Details"}
+                  </summary>
+                  <p className="pg-panel-note">
+                    <Term term="list-price">List-price estimate</Term>, at the price sheet of{" "}
+                    {cost.result.value.pricesDate}.
+                    <CostCaveat cost={cost.result.value} />
+                  </p>
+                </details>
               </>
             ) : (
               <span className="pg-muted">not read: {cost.result.refusal.error}</span>
@@ -253,10 +310,12 @@ export default function RunTimeline({ setHeader, query }: ViewProps) {
           </span>
           <span className="pg-figure-line">
             <span className="pg-label">
-              <Term term="gate">Gate</Term> checks{going ? " so far" : ""}
+              <Term term="physics-gate">Physics gate</Term> checks{going ? " so far" : ""}
             </span>
             {cfg.gateMode === "off" ? (
-              <span className="pg-muted">The gate is off in this run: nothing was checked.</span>
+              <span className="pg-muted">
+                The physics gate is off in this run: nothing was checked.
+              </span>
             ) : log.length > 0 && checks.result.value.length === 0 ? (
               <span className="pg-muted">No gate checks recorded</span>
             ) : (
@@ -264,29 +323,37 @@ export default function RunTimeline({ setHeader, query }: ViewProps) {
             )}
           </span>
         </div>
+        <details className="pg-details pg-technical">
+          <summary>Technical details</summary>
+          <dl className="pg-facts">
+            <dt>Run id</dt>
+            <dd>
+              <Id value={cfg.runId} />
+            </dd>
+          </dl>
+        </details>
       </header>
+      {lanes.lanes.length > 0 && (
+        <Lanes
+          lanes={lanes}
+          observed={cfg.gateMode === "observe"}
+          selected={selected}
+          onOpen={open}
+        />
+      )}
       <div className="pg-toolbar">
         <Segmented
           label="Show rows by who did it"
           value={who}
           onChange={setWho}
           options={[
-            { value: "all", label: "Everyone" },
-            { value: "harness", label: "Harness" },
-            { value: "agents", label: "Agents" },
+            { value: "all", label: "All" },
+            { value: "harness", label: "System" },
+            { value: "agents", label: "AI agents" },
           ]}
         />
-        <Button
-          size="sm"
-          pressed={ids}
-          onClick={() => {
-            setIds((was) => !was);
-          }}
-        >
-          Show ids
-        </Button>
         <span className="pg-panel-note pg-toolbar-end">
-          Select an attempt's row to inspect the <Term term="attempt">attempt</Term>
+          Click a <Term term="try">try</Term> to see it
         </span>
       </div>
       {events.failedAgain && (
@@ -300,24 +367,9 @@ export default function RunTimeline({ setHeader, query }: ViewProps) {
           The run's rows appear here as its log records them.
         </EmptyState>
       ) : (
-        <IdsShownContext.Provider value={ids}>
-          <section className="pg-card pg-rows-card" aria-label="Timeline">
-            {shown.map((row) => {
-              const open = select(row);
-              const on =
-                selected !== null &&
-                row.subtask === selected.subtask &&
-                row.attempt === selected.attempt;
-              return (
-                <RowView
-                  key={row.key}
-                  row={row}
-                  {...(open === undefined ? {} : { onSelect: open, selected: on })}
-                />
-              );
-            })}
-          </section>
-        </IdsShownContext.Provider>
+        <section className="pg-card pg-rows-card" aria-label="Timeline">
+          {grouped(shown, drawn)}
+        </section>
       )}
       <SourceChip {...source} />
       {selected !== null && (

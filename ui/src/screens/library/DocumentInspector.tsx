@@ -1,7 +1,8 @@
 /**
- * One library file in the inspector: its label, its path, its text shown as text (never rendered
- * as markup), its size and digest with the file as its source, and every promotion line naming
- * it in log order, the one that wrote these bytes marked. A line with no digest says so.
+ * One library file in the inspector: its label, a red sentence first when the file changed after
+ * its approval, its text shown as text (never rendered as markup), and every approval line naming
+ * it in log order, the one that wrote these bytes marked. Its path, size and digest with the file
+ * as its source, and each line's digest (or that it has none), are in the technical details.
  */
 import { fileRoute, type LibraryFile, libraryFile } from "../../api/library";
 import { Id } from "../../design/components/data/Id";
@@ -13,8 +14,15 @@ import { ErrorState, LoadingState } from "../../design/components/status/States"
 import { StatusTag } from "../../design/components/status/StatusTag";
 import { documentLabel, LIBRARY_COPY } from "../../words/library";
 import { useJson } from "../common/read";
-import { STATE_TAGS } from "./model";
-import { PromotedAt, PromotedBy, RoleTag, ShortDigest, useFocusOnOpen } from "./parts";
+import {
+  PromotedAt,
+  PromotedBy,
+  RoleTag,
+  ShortDigest,
+  StateFlag,
+  Technical,
+  useFocusOnOpen,
+} from "./parts";
 
 export function DocumentInspector({
   kind,
@@ -39,7 +47,7 @@ export function DocumentInspector({
       badges={
         <>
           <RoleTag role={role} />
-          {file !== null && <StatusTag status={STATE_TAGS[file.state]} />}
+          {file !== null && <StateFlag state={file.state} />}
         </>
       }
     >
@@ -62,29 +70,15 @@ export function DocumentInspector({
 function FileBody({ file }: { readonly file: LibraryFile }) {
   return (
     <div data-source={sourceAttribute({ id: file.path, commit: null })}>
-      <InspectorSection label="File">
-        <Id value={file.path} />
-      </InspectorSection>
+      {file.state === "differs" && (
+        <p className="pg-banner pg-banner-error" role="note" data-state="differs">
+          {LIBRARY_COPY.changedSinceApproved}
+        </p>
+      )}
       <InspectorSection label="Text">
         <div className="pg-lib-text">{file.text}</div>
       </InspectorSection>
-      <InspectorSection label="Fingerprint">
-        <dl className="pg-facts">
-          <dt>Size</dt>
-          <dd data-fact="size">
-            <Quantity value={file.size} unit="B" />
-          </dd>
-          <dt>sha256</dt>
-          <dd>
-            <Id value={file.sha256} />
-          </dd>
-          <dt>Source</dt>
-          <dd>
-            <SourceChip id={file.path} commit={null} compact />
-          </dd>
-        </dl>
-      </InspectorSection>
-      <InspectorSection label="Promotion history">
+      <InspectorSection label="Approval history">
         {file.promotions.length === 0 ? (
           <p className="pg-muted">{LIBRARY_COPY.noHistory}</p>
         ) : (
@@ -96,11 +90,6 @@ function FileBody({ file }: { readonly file: LibraryFile }) {
                     <PromotedAt line={line} />
                     <PromotedBy line={line} />
                   </span>
-                  {line.sha256 === null ? (
-                    <span className="pg-muted">{LIBRARY_COPY.noDigest}</span>
-                  ) : (
-                    <ShortDigest value={line.sha256} />
-                  )}
                 </span>
                 {file.wrote === index && <StatusTag status="wrote-this-file" strong />}
               </li>
@@ -108,6 +97,40 @@ function FileBody({ file }: { readonly file: LibraryFile }) {
           </ol>
         )}
       </InspectorSection>
+      <Technical>
+        <dl className="pg-facts">
+          <dt>{LIBRARY_COPY.path}</dt>
+          <dd>
+            <Id value={file.path} />
+          </dd>
+          <dt>Size</dt>
+          <dd data-fact="size">
+            <Quantity value={file.size} unit="B" />
+          </dd>
+          <dt>{LIBRARY_COPY.fingerprint}</dt>
+          <dd>
+            <Id value={file.sha256} />
+          </dd>
+          <dt>Source</dt>
+          <dd>
+            <SourceChip id={file.path} commit={null} compact />
+          </dd>
+        </dl>
+        {file.promotions.length > 0 && (
+          <ol className="pg-list pg-lib-prints" aria-label="Each approval's fingerprint">
+            {file.promotions.map((line, index) => (
+              <li key={`${String(index)}-${line.candidateId ?? ""}`} className="pg-list-row">
+                <PromotedAt line={line} />
+                {line.sha256 === null ? (
+                  <span className="pg-muted">{LIBRARY_COPY.noDigest}</span>
+                ) : (
+                  <ShortDigest value={line.sha256} />
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </Technical>
     </div>
   );
 }

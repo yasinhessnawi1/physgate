@@ -1,11 +1,14 @@
 /**
- * Everything one run wrote, read end to end: its configuration and manifest, what it cost at a
- * chosen price sheet and what it spent by attribution, its task ledger, its sealed transcripts
- * with their seals, the gate's records, and the decision sequence. A record the server refuses
- * is shown as the refusal, with its reason, and nothing of it is shown partial.
+ * Everything one run wrote, read end to end. At the top, three figures: what it cost (at least,
+ * when the cost is a lower bound), how long it ran, and how many AI sessions it used. Then how the
+ * run was set up, in plain rows, with the manifest, commits, digests and seed in its technical
+ * details; what it cost at a chosen price sheet and its AI usage by design task and try; its task
+ * ledger; its sealed transcripts with their seals; the gate's records; and the decision sequence.
+ * A record the server refuses is shown as the refusal, with its reason, and nothing of it is
+ * shown partial.
  */
-import { countOf } from "../../words/count";
-import { useEffect, useState } from "react";
+import { costDecimals, countOf } from "../../words/count";
+import { Fragment, useEffect, useState } from "react";
 
 import { getLines } from "../../api/client";
 import { runEvent } from "../../api/events";
@@ -37,16 +40,18 @@ import { Tally } from "../../design/components/verdict/Tally";
 import { tallyOf } from "../../design/tally";
 import type { ViewProps } from "../../shell/header";
 import { checkWords } from "../../words/checks";
-import { nodeLabel } from "../../words/humanise";
-import type { RunLabel } from "../../words/runs";
+import { modelNames, nodeLabel } from "../../words/humanise";
+import { clockTime, instant, type RunLabel } from "../../words/runs";
+import { durationWords } from "../../words/standing";
 import { CostCaveat } from "../common/cost";
 import { EngineWords } from "../common/engine";
 import { useJson, useLines } from "../common/read";
-import { subtaskNames } from "../common/rows";
+import { taskNames } from "../common/rows";
 import { RunSwitcher } from "../common/RunSwitcher";
 import { phaseOfResult, runKey, runSource, useChosenRun } from "../common/runs";
 import { useResult } from "../common/useResult";
-import { TokensCard } from "./Cards";
+import { attributionLabels, sessionsCounted, TokensCard } from "./Cards";
+import "./records.css";
 import { LedgerTable } from "./Ledger";
 import { foldLedger } from "./ledgerRows";
 
@@ -129,74 +134,138 @@ function Records({
     costRecord,
   );
   const names =
-    events.result?.ok === true ? subtaskNames(events.result.value) : new Map<string, string>();
+    events.result?.ok === true ? taskNames(events.result.value) : new Map<string, string>();
+  const labels =
+    events.result?.ok === true ? attributionLabels(events.result.value, names) : undefined;
+  const stamped =
+    events.result?.ok === true
+      ? events.result.value.filter((e) => !Number.isNaN(instant(e.ts)))
+      : [];
+  const first = stamped[0]?.ts;
+  const last = stamped.at(-1)?.ts;
   const sealed =
     events.result?.ok === true
       ? events.result.value.flatMap((e) => (e.kind === "session_ended" && e.sealed ? [e] : []))
       : [];
   return (
     <div className="pg-records" data-source={sourceAttribute(source)}>
+      <section className="pg-records-summary" aria-label="Run summary">
+        <div className="pg-card pg-summary-card">
+          <span className="pg-label">Cost{going ? " so far" : ""}</span>
+          {cost.result === null ? (
+            <span className="pg-muted">Reading…</span>
+          ) : cost.result.ok ? (
+            <Figure
+              {...cost.result.value.usd}
+              decimals={costDecimals(cost.result.value.usd.value)}
+              source={source}
+              size="lg"
+              partial={going || cost.result.value.partial}
+              atLeast={cost.result.value.lowerBound}
+            />
+          ) : (
+            <span className="pg-muted">not read</span>
+          )}
+        </div>
+        <div className="pg-card pg-summary-card">
+          <span className="pg-label">Time{going ? " so far" : ""}</span>
+          {events.result === null ? (
+            <span className="pg-muted">Reading…</span>
+          ) : first === undefined || last === undefined ? (
+            <span className="pg-muted">not read</span>
+          ) : (
+            <>
+              <span className="pg-summary-figure">
+                {durationWords((instant(last) - instant(first)) / 1000)}
+              </span>
+              <span className="pg-panel-note">
+                {clockTime(first).slice(0, 5)} to {clockTime(last).slice(0, 5)}
+              </span>
+            </>
+          )}
+        </div>
+        <div className="pg-card pg-summary-card">
+          <span className="pg-label">AI sessions{going ? " so far" : ""}</span>
+          {tokens.result === null ? (
+            <span className="pg-muted">Reading…</span>
+          ) : tokens.result.ok ? (
+            <span className="pg-summary-figure">{sessionsCounted(tokens.result.value)}</span>
+          ) : (
+            <span className="pg-muted">not read</span>
+          )}
+        </div>
+      </section>
+
       <section className="pg-card pg-panel" aria-label="Configuration">
-        <h2 className="pg-panel-title">Configuration</h2>
+        <h2 className="pg-panel-title">How this run was set up</h2>
         <dl className="pg-facts">
-          <dt>Run</dt>
-          <dd>
-            {label?.label ?? `Run ${config.runId}`} <Id value={config.runId} />
-          </dd>
-          <dt>Gate mode</dt>
-          <dd>
-            <GateModeBadge mode={config.gateMode} />
-          </dd>
+          <dt>AI that designed</dt>
+          <dd>{modelNames(config.roleModels) || "not recorded"}</dd>
+          <dt>AI that reviewed</dt>
+          <dd>{modelNames(config.reviewerModels) || "not recorded"}</dd>
           <dt>
-            <Term term="manifest">Manifest</Term>
+            <Term term="physics-gate">Physics gate</Term>
           </dt>
           <dd>
-            <Id value={config.manifestId} short={8} name="manifest id" />
-          </dd>
-          <dt>Harness commit</dt>
-          <dd>
-            {config.harnessCommit === null ? (
-              <span className="pg-muted">no commit recorded</span>
-            ) : (
-              <Id value={config.harnessCommit} short={8} name="harness commit" />
-            )}
-          </dd>
-          <dt>Engine · auth</dt>
-          <dd>
-            <EngineWords auth={config.auth} />
-          </dd>
-          <dt>Builder models</dt>
-          <dd className="mono">
-            {Object.entries(config.roleModels)
-              .map(([role, model]) => `${role}: ${model}`)
-              .join(", ") || "not recorded"}
-          </dd>
-          <dt>Reviewer models</dt>
-          <dd className="mono">
-            {Object.entries(config.reviewerModels)
-              .map(([role, model]) => `${role}: ${model}`)
-              .join(", ") || "not recorded"}
-          </dd>
-          <dt>
-            Brief <Term term="digest">digest</Term>
-          </dt>
-          <dd>
-            <Id value={config.briefSha256} short={8} name="brief digest" />
-          </dd>
-          <dt>
-            <Term term="seed">Seed</Term>
-          </dt>
-          <dd>
-            <Id value={String(config.seed)} copy={false} />
-          </dd>
-          <dt>
-            <Term term="os-layer">OS layer</Term>
-          </dt>
-          <dd>
-            <OsLayerBadge layer={config.osLayer} />
+            <GateModeBadge mode={config.gateMode} quiet={false} />
           </dd>
         </dl>
-        <SourceChip {...source} />
+        <details className="pg-details pg-technical">
+          <summary>Technical details</summary>
+          <dl className="pg-facts">
+            <dt>Run</dt>
+            <dd>
+              {label?.label ?? `Run ${config.runId}`} <Id value={config.runId} />
+            </dd>
+            <dt>
+              <Term term="manifest">Manifest</Term>
+            </dt>
+            <dd>
+              <Id value={config.manifestId} short={8} name="manifest id" />
+            </dd>
+            <dt>Harness commit</dt>
+            <dd>
+              {config.harnessCommit === null ? (
+                <span className="pg-muted">no commit recorded</span>
+              ) : (
+                <Id value={config.harnessCommit} short={8} name="harness commit" />
+              )}
+            </dd>
+            <dt>Engine · auth</dt>
+            <dd>
+              <EngineWords auth={config.auth} />
+            </dd>
+            <dt>Builder models</dt>
+            <dd className="mono">
+              {Object.entries(config.roleModels)
+                .map(([role, model]) => `${role}: ${model}`)
+                .join(", ") || "not recorded"}
+            </dd>
+            <dt>Reviewer models</dt>
+            <dd className="mono">
+              {Object.entries(config.reviewerModels)
+                .map(([role, model]) => `${role}: ${model}`)
+                .join(", ") || "not recorded"}
+            </dd>
+            <dt>
+              Brief <Term term="digest">digest</Term>
+            </dt>
+            <dd>
+              <Id value={config.briefSha256} short={8} name="brief digest" />
+            </dd>
+            <dt>
+              <Term term="seed">Seed</Term>
+            </dt>
+            <dd className="pg-count">{config.seed}</dd>
+            <dt>
+              <Term term="os-layer">OS layer</Term>
+            </dt>
+            <dd>
+              <OsLayerBadge layer={config.osLayer} quiet={false} />
+            </dd>
+          </dl>
+          <SourceChip {...source} />
+        </details>
       </section>
 
       <section className="pg-card pg-panel" aria-label="Cost">
@@ -234,12 +303,9 @@ function Records({
           />
         ) : (
           <>
-            <p className="pg-panel-note">
-              A <Term term="list-price">list-price estimate</Term>, at the price sheet of{" "}
-              {cost.result.value.pricesDate}
-              {going || cost.result.value.partial ? "; partial: the figures can still change" : ""}.
-              <CostCaveat cost={cost.result.value} />
-            </p>
+            {(going || cost.result.value.partial) && (
+              <p className="pg-panel-note">Partial: the figures can still change.</p>
+            )}
             <div className="pg-figure-line">
               <Figure
                 {...cost.result.value.usd}
@@ -258,6 +324,18 @@ function Records({
                 atLeast={cost.result.value.lowerBound}
               />
             </div>
+            <details className="pg-details">
+              <summary>
+                {cost.result.value.lowerBound || cost.result.value.cutShort.length > 0
+                  ? "Why at least?"
+                  : "Details"}
+              </summary>
+              <p className="pg-panel-note">
+                A <Term term="list-price">list-price estimate</Term>, at the price sheet of{" "}
+                {cost.result.value.pricesDate}.
+                <CostCaveat cost={cost.result.value} />
+              </p>
+            </details>
           </>
         )}
       </section>
@@ -276,6 +354,7 @@ function Records({
           tokens={tokens.result.value}
           cost={cost.result?.ok === true ? cost.result.value : null}
           source={source}
+          {...(labels === undefined ? {} : { labels })}
         />
       )}
 
@@ -302,8 +381,8 @@ function Records({
             )}
             {!queue.result.ok && (
               <p className="pg-panel-note">
-                The approval queue could not be read, so an escalated subtask does not say whether a
-                person has decided it.
+                The approval queue could not be read, so a design task set aside does not say
+                whether a person has decided it.
               </p>
             )}
             <LedgerTable
@@ -324,7 +403,7 @@ function Records({
 
       <section className="pg-card pg-panel" aria-label="Trajectories">
         <h2 className="pg-panel-title">
-          <Term term="sealed">Sealed</Term> transcripts
+          AI session records and their <Term term="sealed">seals</Term>
         </h2>
         {events.result === null ? (
           <LoadingState reading="the event log" />
@@ -340,19 +419,35 @@ function Records({
             No session of this run ended with a captured stream.
           </EmptyState>
         ) : (
-          <ul className="pg-list">
-            {sealed.map((s, i) => (
-              <li key={s.sessionId} className="pg-list-row">
-                <span className="pg-list-row-main">
-                  <span>
-                    {names.get(s.subtask) ?? "Subtask"}, attempt {s.attempt}
+          <>
+            <ul className="pg-list">
+              {sealed.map((s, i) => (
+                <li key={s.sessionId} className="pg-list-row">
+                  <span className="pg-list-row-main">
+                    <span>
+                      {names.get(s.subtask) ?? "A design task"}, try {s.attempt}
+                    </span>
                   </span>
-                  <Id value={s.sessionId} />
-                </span>
-                <Seal base={base} session={s.sessionId} auto={i < FIRST_SEALS} />
-              </li>
-            ))}
-          </ul>
+                  <Seal base={base} session={s.sessionId} auto={i < FIRST_SEALS} />
+                </li>
+              ))}
+            </ul>
+            <details className="pg-details pg-technical">
+              <summary>Technical details</summary>
+              <dl className="pg-facts">
+                {sealed.map((s) => (
+                  <Fragment key={s.sessionId}>
+                    <dt>
+                      {names.get(s.subtask) ?? "A design task"}, try {s.attempt}
+                    </dt>
+                    <dd>
+                      <Id value={s.sessionId} />
+                    </dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </details>
+          </>
         )}
       </section>
 
@@ -401,10 +496,9 @@ function Records({
                   <tbody>
                     {gates.result.value.map((g, i) => (
                       <tr key={String(i)}>
-                        <td>
+                        <td title={`gate line ${String(g.seq)}`}>
                           {checkWords(g.check).name}
-                          {g.node === null ? "" : ` · ${nodeLabel(g.node)}`}{" "}
-                          <Id value={`seq ${String(g.seq)}`} copy={false} />
+                          {g.node === null ? "" : ` · ${nodeLabel(g.node)}`}
                         </td>
                         <td>
                           <GateOutcome mode={g.mode} outcome={g.outcome} />
@@ -456,7 +550,7 @@ function Records({
                     <span>
                       {d.step}
                       {d.subtask === null ? "" : ` · ${names.get(d.subtask) ?? d.subtask}`}
-                      {d.attempt === null ? "" : ` · attempt ${String(d.attempt)}`}
+                      {d.attempt === null ? "" : ` · try ${String(d.attempt)}`}
                       {d.verdict === null ? "" : ` · ${d.verdict}`}
                       {d.reason === null ? "" : ` · ${d.reason}`}
                     </span>

@@ -18,7 +18,7 @@ const row = (meta: string, subtask: string | null = "balance-control-dba29f"): R
     ts: "2026-11-16T20:30:35.000000Z",
     actor: null,
     depth: 1,
-    sentence: "Attempt 1: the agent's session ended",
+    sentence: "Try 1 finished",
     value: null,
     meta,
     end: null,

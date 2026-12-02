@@ -45,15 +45,18 @@ export function answerSource(source: EvidenceSource): Source {
   return runSource(source, source.runId, source.commit);
 }
 
-/** The chip and the kind tag a run's figures carry, with its manifest id. */
+/** The kind tag a run's figures carry; its source chip and manifest id in a fold beside it. */
 export function RunMark({ source }: { readonly source: EvidenceSource }) {
   const chip = answerSource(source);
   return (
-    <span className="evidence-mark" data-source={sourceAttribute(chip)}>
-      <SourceChip id={chip.id} commit={chip.commit} />
+    <div className="evidence-mark" data-source={sourceAttribute(chip)}>
       <KindTag kind={source.kind} />
-      <ShortId value={source.manifestId} />
-    </span>
+      <details className="pg-details">
+        <summary>{EVIDENCE_COPY.technical}</summary>
+        <SourceChip id={chip.id} commit={chip.commit} />
+        <ShortId value={source.manifestId} />
+      </details>
+    </div>
   );
 }
 

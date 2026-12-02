@@ -89,40 +89,59 @@ describe("a long reviewer finding reads short first, the whole of it on demand",
   });
 });
 
-describe("a finding's verdict is in view beside its opening, whatever the opening says", () => {
+describe("a finding's verdict is in view, unfolded, before its opening, whatever the opening says", () => {
+  /** The verdict line of an item, which no fold holds. */
+  function verdictOf(host: HTMLElement): Element | null {
+    const line = host.querySelector(".pg-queue-verdict .pg-queue-finding-verdict");
+    if (line !== null) expect(line.closest("details")).toBeNull();
+    return line;
+  }
+
   it("a rejecting finding that opens with praise reads as rejected before its first word", () => {
-    const finding = shown(LONG).querySelector(".pg-queue-finding");
-    const text = visible(finding as Element);
-    const verdict = "Did not pass: this finding rejected the attempt.";
-    expect(text.startsWith(verdict)).toBe(true);
+    const host = shown(LONG);
+    const verdict = "Did not pass: this finding rejected the try.";
+    expect(verdictOf(host)?.textContent).toBe(verdict);
+    expect(visible(host)).toContain(verdict);
+    const text = host.textContent;
     expect(text.indexOf(verdict)).toBeLessThan(text.indexOf("The firmware module satisfies"));
-    expect(finding?.querySelector(".pg-queue-finding-verdict")?.textContent).toBe(verdict);
+    // The verdict is said once: the folded finding does not repeat it.
+    expect(host.querySelector(".pg-queue-finding .pg-queue-finding-verdict")).toBeNull();
   });
 
   it("a short finding carries its verdict too", () => {
-    const finding = shown(SHORT, "gate_escalation").querySelector(".pg-queue-finding");
-    expect(finding?.querySelector(".pg-queue-finding-verdict")?.textContent).toBe(
-      "Did not pass: the gate failed the finished design.",
+    expect(verdictOf(shown(SHORT, "gate_escalation"))?.textContent).toBe(
+      "Did not pass: the physics gate failed the finished design.",
     );
   });
 
   it("a blocked review that says every criterion is met still reads as not passed", () => {
     const praise = `All seven acceptance criteria are met. ${"The evidence is sealed. ".repeat(20)}`;
-    const finding = shown(praise, "review_blocked").querySelector(".pg-queue-finding");
-    expect(visible(finding as Element)).toMatch(
-      /^Did not pass: the review was blocked on a safety-critical check, whatever the finding says is met\. All seven/,
+    const host = shown(praise, "review_blocked");
+    expect(verdictOf(host)?.textContent).toBe(
+      "Did not pass: the review was blocked on a safety-critical check, whatever the finding says is met.",
     );
+    expect(visible(host)).not.toContain("All seven acceptance criteria are met.");
   });
 
   it("a review with no verdict says so, and a parts question claims no verdict at all", () => {
     expect(
-      shown("the session ended with api_error", "review_unavailable").querySelector(
-        ".pg-queue-finding-verdict",
-      )?.textContent,
-    ).toBe("No verdict: the review neither passed nor rejected the attempt.");
+      verdictOf(shown("the session ended with api_error", "review_unavailable"))?.textContent,
+    ).toBe("No verdict: the review neither passed nor rejected the try.");
     expect(
-      shown("Which parts do you have?", "parts").querySelector(".pg-queue-finding-verdict"),
+      shown("Which parts do you have?", "parts").querySelector(".pg-queue-verdict"),
     ).toBeNull();
+  });
+});
+
+describe("a finding names no architecture reference", () => {
+  it("leaves out a reference in brackets, and keeps the rest of the finding as recorded", () => {
+    const finding = shown(
+      "A drawing is not released without a person's signature (ARCH-110). The checker holds its form.",
+      "drawing_release",
+    ).querySelector(".pg-queue-finding");
+    expect(finding?.textContent).toBe(
+      "A drawing is not released without a person's signature. The checker holds its form.",
+    );
   });
 });
 

@@ -1,0 +1,170 @@
+/* The gate checks' headline, one card per kind of check with its bar, and the three-column
+   table. Every colour and size is a token. */
+
+.pg-check-headline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  align-items: center;
+  margin: var(--space-3) 0;
+  font-size: var(--type-body-size);
+}
+
+.pg-headline-figure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.pg-headline-figure strong {
+  font-size: 1.5em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pg-headline-pass {
+  color: var(--color-pass);
+}
+
+.pg-headline-fail {
+  color: var(--color-fail);
+}
+
+.pg-headline-warn {
+  color: var(--color-warn);
+}
+
+.pg-headline-observed {
+  color: var(--color-observe);
+}
+
+.pg-headline-quiet,
+.pg-headline-unchecked,
+.pg-headline-note {
+  color: var(--color-text-2);
+}
+
+.pg-check-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.pg-check-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: var(--size-touch-min);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pg-check-card:hover {
+  border-color: var(--color-border-strong);
+}
+
+.pg-check-card[aria-pressed="true"] {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg);
+}
+
+.pg-check-card-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.pg-check-card-figure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 1.5em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pg-check-bar {
+  display: flex;
+  height: var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+}
+
+.pg-check-bar > span {
+  flex-basis: 0;
+  min-width: 0;
+}
+
+.pg-bar-pass {
+  background: var(--color-pass);
+}
+
+.pg-bar-fail {
+  background: var(--color-fail);
+}
+
+.pg-bar-observed {
+  background: var(--color-observe);
+}
+
+.pg-bar-nothing {
+  background: var(--color-surface-3);
+}
+
+.pg-bar-unchecked {
+  background: var(--color-unchecked-border);
+}
+
+.pg-check-card-label {
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+}
+
+.pg-toolbar-label {
+  font-weight: 600;
+}
+
+.pg-check-clear {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-pass-border);
+  border-radius: var(--radius-control);
+  background: var(--color-pass-bg);
+  color: var(--color-pass);
+}
+
+.pg-check-fold {
+  margin-top: var(--space-1);
+}
+
+.pg-check-fold .pg-id {
+  display: block;
+}
+
+/* Three columns now: the outcome holds its widest badge whole, the value takes room for a value
+   and its limit, and the check column wraps in what is left. */
+.pg-checks-table.pg-checks-table-plain th:nth-child(2) {
+  width: 16rem;
+}
+
+.pg-checks-table.pg-checks-table-plain th:nth-child(3) {
+  width: 18rem;
+}
+
+.pg-technical {
+  margin-top: var(--space-4);
+}

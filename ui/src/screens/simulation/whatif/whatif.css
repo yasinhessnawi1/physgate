@@ -191,9 +191,9 @@
   width: var(--space-5);
 }
 
-/* The base: solid, in the accent, as a recorded series is drawn. */
+/* The base: solid, in the first series colour, as a recorded series is drawn. */
 .pg-wi-swatch-base {
-  border-top: 2px solid var(--color-accent);
+  border-top: 2px solid var(--pg-series-1);
 }
 
 /* The what-if: dashed, in the what-if colour. */

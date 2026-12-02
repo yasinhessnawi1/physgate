@@ -1,0 +1,173 @@
+/* The run timeline: the lanes of design tasks at the top, and what the rows keep quiet. */
+
+/* A model's name is a technical detail: the row and the try inspector name the AI agent by its
+   area, and the model is in the inspector's technical details. */
+.pg-timeline .pg-trow .pg-actor-meta,
+.pg-try-inspector .pg-actor-meta {
+  display: none;
+}
+
+.pg-run-head .pg-cost-why,
+.pg-run-head .pg-technical {
+  font-size: var(--type-label-size);
+  color: var(--color-text-2);
+}
+
+/* A fold beside a figure or under a session's words opens on its own line, not squeezed beside. */
+.pg-session-row > .pg-technical,
+.pg-session-row > .pg-seal-refused,
+.pg-run-head .pg-cost-why[open] {
+  flex-basis: 100%;
+}
+
+/* A run of planning steps folded into one line, lined up with the rows around it. */
+.pg-trow-group > summary {
+  padding: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-2);
+  cursor: pointer;
+}
+
+.pg-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+
+.pg-lanes-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pg-lanes-title {
+  margin: 0;
+  font-size: var(--type-card-title-size);
+  line-height: var(--type-card-title-line);
+}
+
+.pg-lanes-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-lane {
+  display: grid;
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pg-lane-name {
+  font-size: var(--type-label-size);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.pg-lane-track {
+  position: relative;
+  height: var(--size-control);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+}
+
+.pg-lane-try {
+  position: absolute;
+  top: var(--space-0);
+  bottom: var(--space-0);
+  min-width: var(--space-5);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-0);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-badge);
+  font-family: var(--font-mono);
+  font-size: var(--type-mono-small-size);
+  color: var(--color-text);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.pg-lane-try:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.pg-lane-try-on {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.pg-lane-try-accepted {
+  background: var(--color-pass-bg);
+  border-color: var(--color-pass-border);
+  color: var(--color-pass);
+}
+
+.pg-lane-try-redone {
+  background: var(--color-warn-bg);
+  border-color: var(--color-warn-border);
+  color: var(--color-warn);
+}
+
+.pg-lane-try-refused {
+  background: var(--color-fail-bg);
+  border-color: var(--color-fail-border);
+  color: var(--color-fail);
+}
+
+.pg-lane-try-going {
+  border-color: var(--color-live);
+  color: var(--color-live);
+}
+
+/* No end recorded: neutral and dashed, never read as a pass. */
+.pg-lane-try-none {
+  border-style: dashed;
+  border-color: var(--color-unchecked-border);
+  color: var(--color-unchecked);
+}
+
+.pg-lane-gate {
+  font-weight: 600;
+  color: var(--color-fail);
+}
+
+/* Under observe nothing was enforced: the mark is the observe colour, never a filled failure. */
+.pg-lanes-observed .pg-lane-gate {
+  color: var(--color-observe);
+}
+
+.pg-lanes-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--type-label-size);
+  color: var(--color-text-2);
+}
+
+.pg-lanes-legend > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.pg-lane-swatch {
+  display: inline-block;
+  width: var(--space-5);
+  height: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-badge);
+}
