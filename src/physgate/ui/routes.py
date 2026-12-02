@@ -86,6 +86,9 @@ PARAMETERS: Mapping[str, re.Pattern[str]] = {
     # A part whose drawing a run holds, by the drawing record's own rule for a part's name (its
     # pattern, not a copy): lowercase, digits, ``_`` and ``-``, so never a separator or a dot.
     "part": re.compile(get_args(PartName)[1].pattern),
+    # A part's 3D view, by the name of its GLB file as the record beside it names it: a plain
+    # file name ending ``.glb``, so never a separator, a leading dot or any other kind of file.
+    "model_file": re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,251}\.glb$"),
     # The changes of one what-if: one to eight ``name=value`` by commas, each a parameter's name
     # and a decimal number. No separator, no unit and nothing that is not a name or a number.
     "what_if_changes": re.compile(rf"^{_ONE_CHANGE}(?:,{_ONE_CHANGE}){{0,7}}$"),

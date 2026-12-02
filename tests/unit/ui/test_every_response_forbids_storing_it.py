@@ -18,6 +18,7 @@ from ui_design_files_rig import plant_swept
 from ui_drawings_rig import PART as DRAWN_PART
 from ui_drawings_rig import plant_drawing
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
+from ui_models_rig import plant_model
 from ui_rig import (
     METHODS,
     context_over,
@@ -43,6 +44,7 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     root = real_runs(base)
     escalated_run(base)
     plant_drawing(root / RUN)
+    plant_model(root / RUN, DRAWN_PART)
     # Real design files in the run's merged modules, so the design-files routes read records.
     plant_swept(root / RUN)
     ui = fake_ui(base / "checkout")
@@ -79,6 +81,8 @@ def _targets(world: dict[str, Path]) -> list[str]:
         "candidate": STANDARDS_CANDIDATE,
         # The drawings routes: the part whose drawing the run's drawings folder holds.
         "part": DRAWN_PART,
+        # The 3D views' route: the model the converter wrote beside that drawing's STEP file.
+        "model_file": f"{DRAWN_PART}.pmi.glb",
     }
     targets = ["/", "/no/such/route", "/api/runs/0/..%2f/ledger", "/?query=1"]
     # Every route the command serves, the ones its composition root registers included.

@@ -179,6 +179,11 @@ ALLOWED_MODULES = {
     # write call, no socket). Never its command, which prints and takes paths from arguments.
     "physgate.build.bom.check",
     "physgate.build.bom.sheet",
+    # The 3D views' routes and the kit's model read at start. The GLB file's reader and its
+    # record's reader: both hold bytes they are handed to rules, open nothing and run nothing.
+    # Never the package's converter, which starts the CAD kernel's interpreter.
+    "physgate.build.models3d.glb",
+    "physgate.build.models3d.record",
 }
 #: The build packages' modules the server may import: readers and rule modules that run nothing.
 BUILD_READERS = frozenset(
@@ -189,6 +194,8 @@ BUILD_READERS = frozenset(
         "physgate.build.drawings.release",
         "physgate.build.bom.check",
         "physgate.build.bom.sheet",
+        "physgate.build.models3d.glb",
+        "physgate.build.models3d.record",
     }
 )
 #: Names that load or evaluate code however they are reached.
@@ -263,6 +270,28 @@ def test_the_drawings_routes_import_the_reader_and_the_checker_and_never_the_ker
     source = planted.read_text()
     for refused in ("drawings.kernel", "drawings.cli", "drawings.sheet", "subprocess"):
         assert refused not in source, refused
+
+
+def test_the_3d_routes_import_the_readers_and_never_the_converter() -> None:
+    """The converter starts the CAD kernel's interpreter: no route or loader names it."""
+    for module in ("models3d.py", "kit.py"):
+        planted = PACKAGE / module
+        assert _problems(planted) == []
+        tree = ast.parse(planted.read_text())
+        imported = {
+            alias.name if isinstance(node, ast.Import) else node.module or ""
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Import | ast.ImportFrom)
+            for alias in node.names
+        }
+        assert {m for m in imported if m.startswith("physgate.build")} == {
+            "physgate.build.models3d.glb",
+            "physgate.build.models3d.record",
+        }, module
+        assert not imported & {"subprocess", "physgate.build.drawings.kernel"}, module
+    assert _problems_of("from physgate.build.models3d.convert import convert_step\n") == [
+        "planted.py: imports physgate.build.models3d.convert"
+    ]
 
 
 def test_the_design_files_routes_read_a_module_s_files_and_import_no_tool_that_made_them() -> None:

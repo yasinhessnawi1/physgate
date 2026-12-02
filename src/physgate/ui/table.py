@@ -101,7 +101,7 @@ ROUTES: tuple[Route, ...] = (
     # 3D views: a run's parts' GLB files, each served only as a file its record beside it lists,
     # and the kit's own model named at start and held in memory (404 when none was named).
     Route("GET", f"{RUN}/models", "read", models3d.listing),
-    Route("GET", f"{RUN}/models/{{part:part}}/{{file:asset}}", "read", models3d.model),
+    Route("GET", f"{RUN}/models/{{part:part}}/{{file:model_file}}", "read", models3d.model),
     Route("GET", "/api/kit-model", "read", models3d.kit_record),
     Route("GET", f"/api/kit-model/{models3d.KIT_FILE}", "read", models3d.kit_model),
     # The one route that acts: a decision, through the approval queue's own function.
