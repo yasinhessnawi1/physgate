@@ -112,12 +112,15 @@ export function RunChooserView({
   onChoose,
   open,
   onOpen,
+  named,
 }: {
   readonly runs: readonly ChooserRun[];
   readonly chosen: string | null;
   readonly onChoose: (key: string) => void;
   readonly open: boolean;
   readonly onOpen: (open: boolean) => void;
+  /** The run's key, named before the runs are read: on a screen that reads none until opened. */
+  readonly named?: string;
 }) {
   const id = useId();
   const [needle, setNeedle] = useState("");
@@ -171,7 +174,13 @@ export function RunChooserView({
         <span className="pg-chooser-over">Run</span>
         <span className="pg-chooser-current">
           {current === undefined ? (
-            <span className="pg-chooser-label">No run yet</span>
+            <span className="pg-chooser-label">
+              {named === undefined
+                ? runs.length === 0
+                  ? "Choose a run"
+                  : "No run yet"
+                : `Run ${named.split("/").slice(1).join("/")}`}
+            </span>
           ) : (
             <>
               <Status phase={current.phase} />

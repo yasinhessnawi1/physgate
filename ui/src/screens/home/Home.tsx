@@ -543,7 +543,11 @@ export default function Home({ setHeader, query }: ViewProps) {
   // The order is settled once and moved only when a minute's re-read ends, so a row does not
   // move under a person's pointer as the statuses answer.
   const phases = useOrderPhases(answered, settled, minutes, readable.map(runKey).join(","));
-  const targets = readTargets(listed, all, phases);
+  // The run the address names is read in full even when it is not among the first runs.
+  const wantedRun = listed.find((r) => r.error === null && runKey(r) === query.get("run"));
+  const first = readTargets(listed, all, phases);
+  const targets =
+    wantedRun === undefined || first.includes(wantedRun) ? first : [...first, wantedRun];
   const reads = useRunReads(settled ? targets : NO_TARGETS, statuses);
   const starts = useMemo(
     () => new Map([...reads].map(([k, read]) => [k, startOfRead(read)] as const)),
@@ -564,13 +568,13 @@ export default function Home({ setHeader, query }: ViewProps) {
     (r): r is RunRead => r !== undefined && r.config.ok && r.events.ok,
   );
   const shownLabel = shown === undefined ? undefined : labels.get(runKey(shown.run));
-  const shownConfig = shown?.config.ok === true ? shown.config.value : undefined;
-  const shownGoing = shown !== undefined && shown === active;
   useEffect(() => {
     if (runs?.ok === true && runs.value.length === 0)
       setHeader({ title: "Home", runState: "none" });
     else if (runs?.ok === false) setHeader({ title: "Home", runState: "unread" });
-    else if (activeConfig !== undefined && (shownConfig === undefined || shownGoing))
+    else if (activeConfig !== undefined)
+      // The top bar names a run going, as before; an ended run is named by the overview's own
+      // headline and the navigation's chooser, so the bar stays one row.
       setHeader({
         title: "Home",
         source: runSource(activeConfig),
@@ -578,16 +582,8 @@ export default function Home({ setHeader, query }: ViewProps) {
         inProgress: true,
         ...(activeLabel === undefined ? {} : { run: activeLabel }),
       });
-    else if (shownConfig !== undefined)
-      setHeader({
-        title: "Home",
-        source: runSource(shownConfig),
-        gateMode: shownConfig.gateMode,
-        osLayer: shownConfig.osLayer,
-        ...(shownLabel === undefined ? {} : { run: shownLabel }),
-      });
     else setHeader({ title: "Home" });
-  }, [runs, activeConfig, activeLabel, shownConfig, shownLabel, shownGoing, setHeader]);
+  }, [runs, activeConfig, activeLabel, setHeader]);
 
   if (runs === null) return <LoadingState reading="the run list" />;
   if (!runs.ok)

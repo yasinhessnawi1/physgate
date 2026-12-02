@@ -158,7 +158,7 @@ describe("the design areas, from the recorded run", () => {
     expect(html).toContain("Done · Sensor bracket");
     expect(html).toContain("<li>Control and Firmware: Balance limits, Loop timing</li>");
     expect(html).toMatch(
-      /role="img" aria-label="Design areas and how they connect\. Sizing: Done;/,
+      /role="group" aria-label="Design areas and how they connect\. Sizing: Done;/,
     );
   });
 

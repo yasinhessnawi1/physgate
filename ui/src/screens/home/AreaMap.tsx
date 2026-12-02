@@ -126,7 +126,7 @@ export function AreaMap({
         className="pg-areamap-svg"
         viewBox={`0 0 ${String(placed.width)} ${String(placed.height)}`}
         width={placed.width}
-        role="img"
+        role="group"
         aria-label={`Design areas and how they connect. ${summary}.`}
       >
         <defs>

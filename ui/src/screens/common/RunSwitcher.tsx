@@ -16,7 +16,9 @@ import { chooseHref, chooserRuns, chosenKey, RunChooserView } from "../../shell/
 import type { RunLabel } from "../../words/runs";
 import { type Phase, phaseOf } from "../../words/standing";
 import { useStatuses } from "../home/data";
-import { runKey, useLabels, useRunList } from "./runs";
+import { runListing } from "../../api/records";
+import { useJson } from "./read";
+import { runKey, useLabels } from "./runs";
 
 export interface RunSwitcherProps {
   readonly runs: readonly RunListing[];
@@ -33,18 +35,33 @@ export interface RunSwitcherProps {
 /** Nothing: the navigation's run chooser is the one place a run is chosen. */
 export const RunSwitcher: (props: RunSwitcherProps) => null = () => null;
 
-/** The chooser over the runs the server lists, for the screen ``route`` shows. */
-export function RunChooser({ route }: { readonly route: Route }) {
-  const list = useRunList();
+/**
+ * The chooser over the runs the server lists, for the screen ``route`` shows. On a screen that
+ * shows a run (``active``) it reads the run list and the chosen run's status; on any other it
+ * reads nothing until the list is opened, and names the run the address or the navigation keeps.
+ */
+export function RunChooser({
+  route,
+  active,
+  remembered,
+}: {
+  readonly route: Route;
+  readonly active: boolean;
+  /** The run the navigation carries, when the address names none. */
+  readonly remembered: string | null;
+}) {
   const [open, setOpen] = useState(false);
-  const listed = useMemo(() => (list?.ok === true ? list.value : []), [list]);
+  const list = useJson(active || open ? "/api/runs" : null, runListing);
+  const listed = useMemo(() => (list.result?.ok === true ? list.result.value : []), [list.result]);
   const labels = useLabels(listed, new Map());
-  const wanted = route.query.get("run");
+  // A screen that shows a run reads it from the address alone, so the chooser does too; elsewhere
+  // it names the run the navigation carries.
+  const wanted = route.query.get("run") ?? (active ? null : remembered);
   const readable = useMemo(() => listed.filter((r) => r.error === null), [listed]);
-  const shownKey = readable.find((r) => runKey(r) === wanted) ?? readable[0] ?? null;
+  const shownRun = readable.find((r) => runKey(r) === wanted) ?? readable[0] ?? null;
   const asked = useMemo(
-    () => (open ? readable : shownKey === null ? [] : [shownKey]),
-    [open, readable, shownKey],
+    () => (open ? readable : shownRun === null ? [] : [shownRun]),
+    [open, readable, shownRun],
   );
   const { found } = useStatuses(asked);
   const phases = useMemo(() => {
@@ -65,12 +82,13 @@ export function RunChooser({ route }: { readonly route: Route }) {
       document.removeEventListener("mousedown", away);
     };
   }, [open]);
-  if (list?.ok !== true || listed.length === 0) return null;
+  if (list.result?.ok === false || (list.result?.ok === true && listed.length === 0)) return null;
   return (
     <div ref={box} className="pg-chooser-box">
       <RunChooserView
         runs={runs}
-        chosen={chosenKey(runs, wanted)}
+        chosen={list.result === null ? null : chosenKey(runs, wanted)}
+        {...(list.result === null && wanted !== null ? { named: wanted } : {})}
         open={open}
         onOpen={setOpen}
         onChoose={(key) => {

@@ -59,6 +59,8 @@ function Figures({ read }: { readonly read: RunRead }) {
   const parts = partCounts(events);
   const gateMode = read.config.ok ? read.config.value.gateMode : null;
   const counted = checks.result?.ok === true ? checkCounts(checks.result.value) : null;
+  // Under observe the gate stopped nothing: its outcomes are what it would have done.
+  const observed = gateMode === "observe";
   const work = ledger.result?.ok === true ? workOf(ledger.result.value) : null;
   const span = spanOf(events);
   const queue = screen("collaboration", "approval-queue", key);
@@ -99,16 +101,17 @@ function Figures({ read }: { readonly read: RunRead }) {
           <StatCard
             icon="shield-check"
             figure={counted.passed}
-            label={OVERVIEW_COPY.passed}
-            tone="pass"
-            title={OVERVIEW_COPY.passedTip}
+            label={observed ? OVERVIEW_COPY.wouldPass : OVERVIEW_COPY.passed}
+            tone={observed ? "quiet" : "pass"}
+            title={observed ? OVERVIEW_COPY.observedTip : OVERVIEW_COPY.passedTip}
             href={gate}
           />
           <StatCard
             icon="octagon-x"
             figure={counted.failed}
-            label={OVERVIEW_COPY.failed}
-            tone={counted.failed > 0 ? "fail" : "quiet"}
+            label={observed ? OVERVIEW_COPY.wouldFail : OVERVIEW_COPY.failed}
+            tone={counted.failed > 0 ? (observed ? "warn" : "fail") : "quiet"}
+            {...(observed ? { title: OVERVIEW_COPY.observedTip } : {})}
             href={gate}
           />
           {counted.warned > 0 && (

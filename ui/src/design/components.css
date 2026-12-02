@@ -2011,6 +2011,12 @@ kbd,
   background: var(--color-action-hover);
 }
 
+/* A choice shown but not changeable here keeps its mark, quietly: it is not an action. */
+.pg-seg button[aria-pressed="true"]:disabled {
+  background: var(--color-surface-3);
+  color: var(--color-text);
+}
+
 .pg-seg-field {
   display: inline-flex;
   align-items: center;
@@ -2213,19 +2219,15 @@ kbd,
 }
 
 /* -- tables: zebra rows, a row's details, and the columns a person adds ----------------------- */
-/* Every table's alternate rows are a shade off the surface, raw tables of the screens too. */
-.pg-table tbody tr:nth-child(even) td,
-.pg-data-table .pg-table tbody tr.pg-row-even td {
+/* Every table's alternate rows are a shade off the surface, raw tables of the screens too. The
+   zebra weighs nothing (``:where``), so a hovered, selected or marked row always shows its own. */
+:where(.pg-table tbody tr:nth-child(even)) > td,
+:where(.pg-data-table .pg-table tbody tr.pg-row-even) > td {
   background: var(--color-bg);
 }
 
-.pg-data-table .pg-table tbody tr:nth-child(even):not(.pg-row-even) td {
+:where(.pg-data-table .pg-table tbody tr:nth-child(even):not(.pg-row-even)) > td {
   background: transparent;
-}
-
-.pg-table tbody tr:hover td,
-.pg-data-table .pg-table tbody tr.pg-row-even:hover td {
-  background: var(--color-surface-2);
 }
 
 .pg-th-more,

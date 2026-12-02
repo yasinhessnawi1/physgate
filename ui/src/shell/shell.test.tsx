@@ -388,6 +388,31 @@ describe("the run chosen applies to every screen", () => {
     expect(hrefs(host)[1]).toBe("#/orchestration/run-timeline?run=0%2Fb");
   });
 
+  it("reads the runs on a screen that shows a run, and nothing on any other until opened", () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => {
+        asked.push(path);
+        return Promise.resolve(new Response(JSON.stringify({ runs: [] }), { status: 200 }));
+      }),
+    );
+    const glossary: ViewDef = {
+      group: "reference",
+      area: "reference",
+      slug: "glossary",
+      title: "Glossary",
+      icon: "book-open",
+      component: () => <p>glossary</p>,
+    };
+    window.location.hash = "#/reference/glossary";
+    mount([glossary]);
+    expect(asked).toEqual([]);
+    window.location.hash = "#/orchestration/gate-checks";
+    mount([{ ...(views[0] as ViewDef), run: true }]);
+    expect(asked).toContain("/api/runs");
+  });
+
   it("carries no run before one is chosen", () => {
     const host = mount(views);
     expect(hrefs(host)).toEqual(["#/orchestration/gate-checks", "#/orchestration/run-timeline"]);

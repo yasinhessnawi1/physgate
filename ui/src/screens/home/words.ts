@@ -26,6 +26,10 @@ export const OVERVIEW_COPY = {
     "The AI's token use at the newest price sheet. Some calls could not be priced, so the true figure is higher.",
   time: "from start to the last record",
   gateOff: "The gate was off in this run: nothing was checked.",
+  wouldPass: "checks would have passed",
+  wouldFail: "checks would have failed",
+  observedTip:
+    "The gate only observed this run: a failure stopped nothing. These are what it would have done.",
   mapTitle: "How the modules connect",
   mapLead:
     "One box per design area, coloured by how its work ended. An arrow carries agreed values.",
