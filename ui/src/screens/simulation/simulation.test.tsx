@@ -488,7 +488,20 @@ function bound(host: HTMLElement): HTMLTableRowElement[] {
   ];
 }
 
-const rail = (host: HTMLElement) => host.querySelector('nav[aria-label="Simulation records"]');
+const picker = (host: HTMLElement) => host.querySelector('nav[aria-label="Simulation"]');
+const areaTabs = (host: HTMLElement) => host.querySelector('nav[aria-label="Design areas"]');
+const options = (host: HTMLElement) => [...host.querySelectorAll(".pg-sim-select option")];
+
+/** Turns the switch that shows a task's earlier tries on. */
+function showTries(host: HTMLElement) {
+  const box = [...host.querySelectorAll<HTMLLabelElement>(".pg-sim-tries-switch")].find((l) =>
+    text(l).includes("Show earlier tries"),
+  );
+  expect(box, "the switch for earlier tries").toBeDefined();
+  act(() => {
+    box?.querySelector("input")?.click();
+  });
+}
 
 function button(host: Element, words: string): HTMLButtonElement {
   const found = [...host.querySelectorAll("button")].find((b) => text(b).trim() === words);
@@ -503,10 +516,10 @@ describe("reading the run's records", () => {
     expect(text(host.querySelector('[aria-busy="true"]'))).toBe(
       "Reading the run's simulation records…",
     );
-    expect(rail(host)).toBeNull();
+    expect(picker(host)).toBeNull();
     expect(host.querySelector("table")).toBeNull();
     expect(host.textContent).toContain(
-      "What the run's simulations recorded, as each was sealed when its session ended.",
+      "Each simulation the run recorded, one chart at a time.",
     );
   });
 
@@ -522,7 +535,7 @@ describe("reading the run's records", () => {
     expect(text(alert)).toContain(`${BASE}/series`);
     expect(text(alert)).toContain("422");
     expect(button(host, "Read again")).toBeTruthy();
-    expect(rail(host)).toBeNull();
+    expect(picker(host)).toBeNull();
     expect(host.querySelector("table")).toBeNull();
     expect(host.querySelector(".pg-plot")).toBeNull();
   });
@@ -560,7 +573,7 @@ describe("reading the run's records", () => {
     expect(text(host.querySelector(".pg-state-empty h2"))).toBe(
       "This run recorded no simulations.",
     );
-    expect(rail(host)).toBeNull();
+    expect(picker(host)).toBeNull();
     expect(asked.filter((p) => p.startsWith(`${BASE}/series/`))).toEqual([]);
   });
 
@@ -594,55 +607,150 @@ describe("reading the run's records", () => {
   });
 });
 
-describe("the rail", () => {
-  it("opens on the first subtask that sealed a record, at its merged attempt, and its first shown record", async () => {
+describe("the picker", () => {
+  it("opens on the first area that sealed a record, at its merged attempt, and its first shown record", async () => {
     const host = await mount();
-    const current = rail(host)?.querySelector('.pg-sim-attempt[aria-current="true"]');
-    expect(text(current)).toContain("Attempt 3");
+    const current = areaTabs(host)?.querySelector('[aria-current="page"]');
+    expect(text(current)).toBe("Control");
+    expect(host.querySelector<HTMLSelectElement>(".pg-sim-select select")?.value).toBe(
+      "loop_nominal",
+    );
     expect(text(host.querySelector(".pg-sim-record-heading"))).toContain(
       "Stand-in loop gain K/(s(s+1)(0.1s+1))",
     );
+    // Only the merged try is offered until the person asks for the earlier ones.
+    expect(picker(host)?.querySelector(".pg-sim-attempt")).toBeNull();
   });
 
-  it("leads every subtask, attempt and record row with words, never an id", async () => {
+  it("opens on the whole robot first, before any other area that recorded", async () => {
+    serve({
+      [`${BASE}/series`]: [
+        200,
+        {
+          tolerance: "0.005",
+          attempts: [
+            attempt(S1, 1, { merged: true }),
+            attempt(S2, 1, { merged: true, owner_role: "integration" }),
+            attempt("s3-mech", 1, { merged: true, owner_role: "mechanical", records: [] }),
+          ],
+        },
+      ],
+    });
+    const host = await mount();
+    expect([...(areaTabs(host)?.querySelectorAll("a") ?? [])].map(text)).toEqual([
+      "Whole robot",
+      "Control",
+    ]);
+    expect(text(areaTabs(host)?.querySelector('[aria-current="page"]'))).toBe("Whole robot");
+    expect(asked).toContain(`${BASE}/series/${S2}/1`);
+    expect(text(host.querySelector(".pg-sim-none"))).toBe("Mechanical: no simulations recorded.");
+  });
+
+  it("gives each area, task and record a link or an address, so a link opens the same chart", async () => {
+    const host = await mount();
+    const control = areaTabs(host)?.querySelector("a");
+    expect(control?.getAttribute("href")).toBe(
+      "#/simulation/series?run=0%2Frun-series&subtask=s1-af41ca&attempt=3",
+    );
+    const tasks = [...host.querySelectorAll<HTMLAnchorElement>(".pg-sim-task")];
+    expect(tasks.map(text)).toEqual(["Subtask 1", "Subtask 2"]);
+    expect(tasks[1]?.getAttribute("href")).toBe(
+      "#/simulation/series?run=0%2Frun-series&subtask=s2-5e2ad0&attempt=1",
+    );
+    const next = [...host.querySelectorAll<HTMLAnchorElement>(".pg-sim-step a")].find(
+      (a) => text(a) === "Next",
+    );
+    expect(next?.getAttribute("href")).toBe(
+      "#/simulation/series?run=0%2Frun-series&subtask=s1-af41ca&attempt=3&record=step_nominal",
+    );
+    expect(text(host.querySelector(".pg-sim-step"))).toContain("1 of 5");
+    const select = host.querySelector<HTMLSelectElement>(".pg-sim-select select");
+    act(() => {
+      if (select === null) return;
+      select.value = "step_nominal";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(window.location.hash).toBe(
+      "#/simulation/series?run=0%2Frun-series&subtask=s1-af41ca&attempt=3&record=step_nominal",
+    );
+  });
+
+  it("leads every area, task and simulation with words, never an id", async () => {
     const host = await mount();
     const rows = [
-      ...(rail(host)?.querySelectorAll(
-        ".pg-sim-subtask-title, .pg-sim-attempt, .pg-sim-record-link",
-      ) ?? []),
+      ...(areaTabs(host)?.querySelectorAll("a") ?? []),
+      ...host.querySelectorAll(".pg-sim-task"),
+      ...options(host),
     ];
-    expect(rows.length).toBeGreaterThan(8);
+    expect(rows.length).toBeGreaterThan(6);
     expect(rows.map(firstText).filter((t) => AN_ID.test(t))).toEqual([]);
-    expect(text(rail(host))).toContain("Subtask 1");
   });
 
-  it("tags each attempt in neutral words from the log, never a verdict", async () => {
+  it("tags each earlier try in neutral words from the log, never a verdict, once asked", async () => {
     const host = await mount();
-    const tags = [...(rail(host)?.querySelectorAll(".pg-sim-attempt") ?? [])].map((a) =>
+    showTries(host);
+    const tags = [...(picker(host)?.querySelectorAll(".pg-sim-attempt") ?? [])].map((a) =>
       text(a.querySelector(".pg-status")),
     );
-    expect(tags).toEqual(["Not merged", "Refused before the gate", "Merged", "Merged"]);
-    expect(rail(host)?.querySelector('[class*="pg-verdict"]')).toBeNull();
+    expect(tags).toEqual(["Not merged", "Refused before the gate", "Merged"]);
+    expect(text(picker(host)?.querySelector('.pg-sim-attempt[aria-current="true"]'))).toContain(
+      "Try 3",
+    );
+    expect(picker(host)?.querySelector('[class*="pg-verdict"]')).toBeNull();
   });
 
-  it("groups the records by the role's own group, and lists a record it could not show by its sentence", async () => {
+  it("shows the earlier tries at once when the address names one", async () => {
+    const host = await mount(`subtask=${S1}&attempt=1`);
+    expect(picker(host)?.querySelectorAll(".pg-sim-attempt")).toHaveLength(3);
+  });
+
+  it("groups the simulations by the role's own group, and lists a record it could not show by its sentence", async () => {
     const host = await mount();
-    const groups = [...(rail(host)?.querySelectorAll(".pg-sim-group-title") ?? [])].map(text);
-    expect(groups).toEqual(["Frequency response", "Step", "Records not shown"]);
-    const railText = text(rail(host));
-    expect(railText).toContain("Not what was sealed");
-    expect(railText).toContain(
-      "This record is sealed, but this version cannot read it: a column's unit is not one the gate knows.",
+    const groups = [...host.querySelectorAll(".pg-sim-select optgroup")].map((g) =>
+      g.getAttribute("label"),
     );
-    expect(railText).toContain("This row could not be read:");
-    expect(railText).toContain("Frequency record");
-    expect(railText).toContain("Time record");
-    expect(railText).toContain("501samples");
+    expect(groups).toEqual(["Frequency response", "Step", "Records not shown"]);
+    const listed = options(host).map(text);
+    expect(listed).toHaveLength(5);
+    expect(listed.some((o) => o.startsWith("Not what was sealed"))).toBe(true);
+    expect(listed).toContain(
+      "This record is sealed, but this version cannot read it: a column's unit is not one the gate knows. (edge_02)",
+    );
+    expect(listed.some((o) => o.startsWith("This row could not be read:"))).toBe(true);
+  });
+
+  it("says in one line what the chosen simulation shows, from its own columns", async () => {
+    const host = await mount(`subtask=${S1}&attempt=3&record=step_nominal`);
+    expect(text(host.querySelector(".pg-sim-shows"))).toBe(
+      "Position and error against time · titled by the control role",
+    );
+  });
+
+  it("finds a simulation by part of its name, keeping the one shown", async () => {
+    const many = Array.from({ length: 10 }, (_, i) =>
+      shown(`run_${String(i)}`, { title: i === 7 ? "Push at the limit" : `Cruise ${String(i)}` }),
+    );
+    serve({
+      [`${BASE}/series/${S1}/3`]: [200, { subtask_id: S1, attempt: 3, records: many }],
+      [`${BASE}/series/${S1}/3/run_0`]: [200, STEP_SAMPLES],
+    });
+    const host = await mount();
+    expect(options(host)).toHaveLength(10);
+    const find = host.querySelector<HTMLInputElement>('.pg-sim-find input[type="search"]');
+    expect(find).not.toBeNull();
+    act(() => {
+      if (find === null) return;
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      set?.call(find, "push");
+      find.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // The one shown stays listed, so the list never loses the chosen simulation.
+    expect(options(host).map(text)).toEqual(["Cruise 0", "Push at the limit"]);
   });
 
   it("lists what a later session recorded again, and what a session set aside with its reason", async () => {
     const host = await mount();
-    expect(text(rail(host))).toContain(
+    expect(text(host)).toContain(
       "A later session of this attempt recorded step_nominal again; the later one is shown.",
     );
     const refused = await (async () => {
@@ -653,8 +761,8 @@ describe("the rail", () => {
       return mount(`subtask=${S1}&attempt=2`);
     })();
     expect(text(refused)).toContain("This attempt left no sealed record.");
-    expect(text(rail(refused))).toContain("Not sealed: not a record this format admits.");
-    expect(text(rail(refused))).toContain("stray_notes.json");
+    expect(text(refused)).toContain("Not sealed: not a record this format admits.");
+    expect(text(refused)).toContain("stray_notes.json");
     expect(asked).not.toContain(`${BASE}/series/${S1}/2`);
   });
 
@@ -668,21 +776,24 @@ describe("the rail", () => {
       ],
     });
     const host = await mount();
-    expect(text(rail(host))).toContain("1 record so far");
-    expect(text(rail(host)?.querySelector(".pg-sim-attempt .pg-status"))).toBe("In progress");
+    expect(text(picker(host))).toContain("1 record so far");
+    expect(text(picker(host)?.querySelector(".pg-sim-attempt .pg-status"))).toBe("In progress");
   });
 });
 
 describe("a record", () => {
-  it("leads with its title, attributed to its role, the ids after it", async () => {
+  it("leads with its title, attributed to its role, its ids one click away", async () => {
     const host = await mount(`subtask=${S1}&attempt=3&record=step_nominal`);
     const head = host.querySelector(".pg-sim-record-head");
     expect(firstText(head ?? host)).toBe(
       "Stand-in loop, unit step at gain 2, not the robot (step_nominal)",
     );
     expect(text(head)).toContain("titled by the control role");
-    expect(text(head)).toContain("step_nominal");
-    expect(head?.querySelector('[role="note"]')?.getAttribute("aria-label")).toBe(
+    expect(head?.querySelector(".pg-sim-ids")).toBeNull();
+    const produced = host.querySelector("details.pg-sim-produced");
+    expect(produced?.hasAttribute("open")).toBe(false);
+    expect(text(produced?.querySelector(".pg-sim-ids"))).toContain("step_nominal");
+    expect(produced?.querySelector('[role="note"]')?.getAttribute("aria-label")).toBe(
       "Source: run r-series at commit 0123456",
     );
   });
@@ -700,11 +811,28 @@ describe("a record", () => {
     const plots = [...host.querySelectorAll("figure.pg-plot")];
     expect(plots).toHaveLength(1);
     expect(text(plots[0]?.querySelector(".pg-plot-title"))).toBe("Position and error");
-    expect(text(plots[0]?.querySelector(".pg-plot-sub"))).toBe("Position and error against time");
-    expect([...(plots[0]?.querySelectorAll(".pg-sim-key") ?? [])].map(text)).toEqual([
+    expect(plots[0]?.querySelector(".pg-plot-sub")).toBeNull();
+    expect([...(plots[0]?.querySelectorAll(".pg-plot-key") ?? [])].map(text)).toEqual([
       "Position",
       "Error",
     ]);
+    // Each series has its own colour, and its legend swatch and figures row show that colour.
+    const swatches = (selector: string) =>
+      [...(plots[0]?.querySelectorAll<HTMLElement>(selector) ?? [])].map(
+        (s) => s.style.borderTopColor,
+      );
+    expect(swatches(".pg-plot-key .pg-plot-swatch")).toEqual([
+      "var(--pg-series-1)",
+      "var(--pg-series-2)",
+    ]);
+    expect(swatches(".pg-sim-figures .pg-plot-swatch")).toEqual([
+      "var(--pg-series-1)",
+      "var(--pg-series-2)",
+    ]);
+    // A single unit makes a single chart: no strip of thumbnails to choose from.
+    expect(host.querySelector('[role="tablist"]')).toBeNull();
+    // The summary and every sample sit in a closed fold beneath the chart.
+    expect(plots[0]?.querySelector("details.pg-plot-numbers")?.hasAttribute("open")).toBe(false);
     expect(plots[0]?.querySelector(".pg-plot-canvas")?.getAttribute("aria-hidden")).toBe("true");
     expect(text(plots[0]?.querySelector(".pg-plot-summary"))).toBe(
       "Position against time: 501 samples from 0 s to 10 s. Smallest -0 m, largest 1.3912345678901 m, last 1.0000064 m. " +
@@ -727,10 +855,17 @@ describe("a record", () => {
     expect(text(chips[0])).toContain("no commit");
   });
 
-  it("draws a loop's magnitude and phase as two plots, in its own units", async () => {
+  it("draws a loop's magnitude and phase as two charts, one at a time, in its own units", async () => {
     const host = await mount(`subtask=${S1}&attempt=3&record=loop_nominal`);
-    const titles = [...host.querySelectorAll("figure.pg-plot .pg-plot-title")].map(text);
-    expect(titles).toEqual(["Loop magnitude", "Loop phase"]);
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    expect(tabs.map(text)).toEqual(["Loop magnitude", "Loop phase"]);
+    expect(tabs.map((t) => t.querySelectorAll("polyline").length)).toEqual([1, 1]);
+    const titles = () => [...host.querySelectorAll("figure.pg-plot .pg-plot-title")].map(text);
+    expect(titles()).toEqual(["Loop magnitude"]);
+    act(() => {
+      tabs[1]?.click();
+    });
+    expect(titles()).toEqual(["Loop phase"]);
     expect(host.textContent).toContain(
       "Loop phase against angular frequency: 3 samples from 0.01 rad/s to 100 rad/s.",
     );
@@ -742,10 +877,9 @@ describe("a record", () => {
     const figure = host.querySelector("figure.pg-plot");
     expect(figure).not.toBeNull();
     if (figure === null) return;
-    act(() => {
-      button(figure, "Data").click();
-    });
-    const table = figure.querySelector('table[aria-label="Position and error: the data"]');
+    const fold = figure.querySelector("details.pg-plot-numbers");
+    expect(text(fold?.querySelector("summary"))).toBe("Numbers and every sample");
+    const table = fold?.querySelector('table[aria-label="Position and error: the data"]');
     expect(text(table?.querySelector("thead"))).toBe("Time [s]Position [m]Error [m]");
     expect(table?.querySelectorAll("tbody tr")).toHaveLength(500);
     expect(text(figure)).toContain("Rows 1–500 of 501");
@@ -754,8 +888,8 @@ describe("a record", () => {
       button(figure, "Next rows").click();
     });
     expect(text(figure)).toContain("Rows 501–501 of 501");
-    expect(figure.querySelectorAll("tbody tr")).toHaveLength(1);
-    expect(text(figure.querySelector("tbody tr td"))).toBe("10");
+    expect(fold?.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(text(fold?.querySelector("tbody tr td"))).toBe("10");
   });
 
   it("lists what was read off it, as the change check recorded it, and moves to its row", async () => {
@@ -767,9 +901,13 @@ describe("a record", () => {
     expect(text(readOff)).toContain("Agrees within three significant figures");
     expect(readOff).not.toBeNull();
     if (readOff === null) return;
+    const fold = host.querySelector("details.pg-sim-gate-fold");
+    expect(fold?.hasAttribute("open")).toBe(false);
     act(() => {
       button(readOff, "Show its row").click();
     });
+    // The table sits in a closed fold, which opens so the row can take focus.
+    expect(fold?.hasAttribute("open")).toBe(true);
     expect(document.activeElement?.id).toBe("sim-check-1");
   });
 
@@ -810,7 +948,7 @@ describe("a record", () => {
     // Its row in the table says so; the other records are still listed.
     const row = bound(host).find((r) => text(r).includes("Edge peak"));
     expect(text(row)).toContain("Not what was sealed");
-    expect(rail(host)?.querySelectorAll(".pg-sim-record-link")).toHaveLength(5);
+    expect(options(host)).toHaveLength(5);
   });
 
   it("this version cannot read is a sentence in its place, and nothing drawn from it", async () => {
@@ -964,19 +1102,16 @@ describe("a run with no export beside it: no what-if, and nothing that acts", ()
     expect(text(host.querySelector('[aria-label="This run\'s exported design"]'))).toBe(NO_EXPORT);
     expect(host.querySelector(".pg-wi, .pg-wi-form")).toBeNull();
     // The rail lists the run's records and nothing more.
-    expect(text(rail(host))).not.toMatch(/what-if/i);
+    expect(text(picker(host))).not.toMatch(/what-if/i);
   });
 });
 
-describe("the 3D and multi-domain slot", () => {
-  it("is empty and says so, naming no collaborator and no command", async () => {
+describe("tool views beside the charts", () => {
+  it("show nothing at all while none is registered: no empty slot and no promise", async () => {
     const host = await mount();
-    const slot = host.querySelector('[aria-label="3D and multi-domain views"]');
-    expect(text(slot?.querySelector("h2"))).toBe("3D and multi-domain views");
-    expect(text(slot)).toContain(
-      "Tool views, such as a CAD viewer, a KiCad viewer or a co-simulation, appear here once one is added. None is added yet.",
-    );
-    expect(text(slot)).not.toMatch(/collaborator|physgate /i);
+    expect(host.querySelector('[aria-label="3D and multi-domain views"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Views of this record"]')).toBeNull();
+    expect(text(host)).not.toMatch(/3D|multi-domain|none is added|appear here once/i);
   });
 
   it("gives a registered tool view a tab of its own, and shows it when chosen", async () => {

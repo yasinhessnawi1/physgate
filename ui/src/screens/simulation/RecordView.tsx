@@ -1,13 +1,14 @@
 /**
- * One record: its title as the role wrote it, then a plot per unit of its sealed columns, each
- * with the server's summary as text and every row as a table, then what was read off it, then
- * its inputs and how it was produced.
+ * One record: its title as the role wrote it and one line of what it shows, then its charts one
+ * at a time (a thumbnail of each, and the chosen one large, each series in its own colour), the
+ * figures the server's summary states, and every sample one click away; then what was read off
+ * it, and how it was produced.
  *
  * A record that is not what its session sealed, or that this version cannot read, is a sentence
  * in its place and nothing else: no plot, no table, no summary and no input from it. The samples
  * are read only when the record is opened, and only from the record's sealed bytes.
  */
-import { type ReactNode, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import {
   type AttemptRecord,
@@ -23,8 +24,11 @@ import { Quantity } from "../../design/components/data/Quantity";
 import { SourceChip } from "../../design/components/data/SourceChip";
 import { type Source, sourceAttribute } from "../../design/components/data/source";
 import { Term } from "../../design/components/help/Term";
-import { Plot, PlotTable } from "../../design/components/plot/Plot";
+import { ChartStrip } from "../../design/components/plot/ChartStrip";
+import { SeriesKey } from "../../design/components/plot/Legend";
+import { Plot, PlotTable, seriesColourVar } from "../../design/components/plot/Plot";
 import { PlotFrame } from "../../design/components/plot/PlotFrame";
+import { Sparkline } from "../../design/components/plot/Sparkline";
 import { ErrorState, LoadingState, type Refusal } from "../../design/components/status/States";
 import { quantityLabel } from "../../words/humanise";
 import {
@@ -33,7 +37,9 @@ import {
   heldWords,
   SEAL_WORDS,
   SERIES_COPY,
+  showsWords,
   titledBy,
+  traceLabel,
   unreadWords,
 } from "../../words/series";
 import { useJson } from "../common/read";
@@ -110,20 +116,6 @@ function sealOf(refusal: Refusal): { readonly title: string; readonly seal: Seal
   return null;
 }
 
-/** The legend: each trace's label, never an id. */
-function Legend({ labels }: { readonly labels: readonly string[] }) {
-  return (
-    <>
-      {labels.map((label) => (
-        <span key={label} className="pg-sim-key">
-          <span className="pg-sim-swatch" aria-hidden="true" />
-          {label}
-        </span>
-      ))}
-    </>
-  );
-}
-
 /** Each quantity read off this record, as the change check recorded it. */
 function ReadOff({
   checks,
@@ -175,11 +167,17 @@ function ReadOff({
   );
 }
 
-function Produced({ record }: { readonly record: ShownRecord }) {
+function Produced({ record, source }: { readonly record: ShownRecord; readonly source: Source }) {
   return (
     <details className="pg-details pg-sim-produced">
       <summary>{SERIES_COPY.inputsTitle}</summary>
       <div className="pg-sim-produced-body">
+        <p className="pg-sim-ids">
+          <Id value={record.recordId} copy={false} />
+          <span className="pg-muted">· sealed by session</span>
+          <Id value={record.sessionId} copy={false} />
+          <SourceChip {...source} />
+        </p>
         <h4 className="pg-sim-section-title">{SERIES_COPY.inputs}</h4>
         {record.inputs.length === 0 ? (
           <p className="pg-muted">{SERIES_COPY.noInputs}</p>
@@ -249,30 +247,85 @@ function Produced({ record }: { readonly record: ShownRecord }) {
   );
 }
 
+/** The chart's figures as the server's summary states them: lowest, highest and last. */
+function Figures({ plan }: { readonly plan: PlotPlan }) {
+  return (
+    <table className="pg-table pg-sim-figures" aria-label={SERIES_COPY.figuresLabel}>
+      <thead>
+        <tr>
+          <th scope="col">
+            <span className="pg-visually-hidden">{SERIES_COPY.figuresLabel}</span>
+          </th>
+          <th scope="col">{SERIES_COPY.lowest}</th>
+          <th scope="col">{SERIES_COPY.highest}</th>
+          <th scope="col">{SERIES_COPY.last}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {plan.columns.map((column, i) => (
+          <tr key={column.name}>
+            <th scope="row" className="pg-sim-figure-name">
+              <span
+                className="pg-plot-swatch"
+                style={{ borderTopColor: `var(${seriesColourVar(i)})` }}
+                aria-hidden="true"
+              />
+              {traceLabel(column.name)}
+            </th>
+            <td>
+              <Quantity value={column.smallest} unit={column.unit} />
+            </td>
+            <td>
+              <Quantity value={column.largest} unit={column.unit} />
+            </td>
+            <td>
+              <Quantity value={column.last} unit={column.unit} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** The record's charts, one at a time: a thumbnail of each, and the chosen one large. */
 function Plots({
   plans,
   source,
 }: {
   readonly plans: readonly PlotPlan[];
   readonly source: Source;
-}): ReactNode {
+}) {
   return (
-    <div className="pg-sim-plots">
-      {plans.map((plan) => (
-        <div key={plan.key} className="pg-sim-plot">
-          <PlotFrame
-            title={plan.title}
-            subtitle={plan.subtitle}
-            legend={<Legend labels={plan.legend} />}
-            summary={plan.summary}
-            source={source}
-            plot={<Plot spec={plan.spec} />}
-            data={<PlotTable spec={plan.spec} />}
-          />
-          {plan.note !== null && <p className="pg-panel-note">{plan.note}</p>}
-        </div>
-      ))}
-    </div>
+    <ChartStrip
+      label={SERIES_COPY.charts}
+      charts={plans.map((plan) => ({
+        key: plan.key,
+        title: plan.title,
+        thumb: <Sparkline spec={plan.spec} />,
+      }))}
+    >
+      {(key) => {
+        const plan = plans.find((p) => p.key === key);
+        if (plan === undefined) return null;
+        return (
+          <div className="pg-sim-plot">
+            <PlotFrame
+              title={plan.title}
+              layout="fold"
+              legend={plan.legend.length > 1 ? <SeriesKey labels={plan.legend} /> : undefined}
+              summary={plan.summary}
+              figures={<Figures plan={plan} />}
+              numbersLabel={SERIES_COPY.numbers}
+              source={source}
+              plot={<Plot spec={plan.spec} height={380} />}
+              data={<PlotTable spec={plan.spec} />}
+            />
+            {plan.note !== null && <p className="pg-panel-note">{plan.note}</p>}
+          </div>
+        );
+      }}
+    </ChartStrip>
   );
 }
 
@@ -346,14 +399,12 @@ function Shown({
         <h2 className="pg-sim-record-heading" ref={heading} tabIndex={-1}>
           {record.title}
         </h2>
-        {role !== null && <p className="pg-muted pg-sim-titled">{titledBy(role)}</p>}
-        <p className="pg-sim-ids">
-          <Id value={record.recordId} copy={false} />
-          <span className="pg-muted">· sealed by session</span>
-          <Id value={record.sessionId} copy={false} />
-          <SourceChip {...source} />
-          <span className="pg-muted">sha256</span>
-          <Id value={record.sha256} />
+        <p className="pg-sim-shows">
+          {showsWords(
+            record.traces.map((t) => t.name),
+            record.x.name,
+          )}
+          {role !== null && <span className="pg-muted"> · {titledBy(role)}</span>}
         </p>
       </header>
       {drawn === null ? (
@@ -364,7 +415,7 @@ function Shown({
         <>
           <Plots plans={drawn.plans} source={source} />
           <ReadOff checks={checks} tolerance={tolerance} onShowRow={onShowRow} />
-          <Produced record={record} />
+          <Produced record={record} source={source} />
         </>
       )}
     </article>

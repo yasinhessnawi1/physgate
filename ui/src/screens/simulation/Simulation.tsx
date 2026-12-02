@@ -1,15 +1,17 @@
 /**
- * Simulation: what a run's simulations recorded, each record as its session sealed it.
+ * Simulation: what a run's simulations recorded, each record as its session sealed it, one
+ * chart at a time.
  *
- * The rail lists the run's subtasks and attempts from the run's listing, which the server reads
- * from the event log alone; an attempt's records are read when it is opened, and one record's
- * samples when that record is. Each record is drawn as plots of its sealed columns with the
- * server's summary as text and every row as a table; below them, what was read off each record
- * and what the gate's own records say about those quantities. A slot for 3D and multi-domain
- * tool views is registered and empty.
+ * A tab per design area, from the run's listing, which the server reads from the event log
+ * alone; within it, one simulation chosen from a grouped list, with the previous and the next
+ * beside it. An attempt's records are read when it is opened, and one record's samples when that
+ * record is. The record's charts are thumbnails, the chosen one drawn large; its numbers, what
+ * the gate's own records say about the quantities read off it, and how it was produced are each
+ * one click away. A tool view registered for the screen gets a tab beside the charts; with none
+ * registered, nothing is shown for it.
  *
  * A what-if is shown only in its own labelled section below the records, for a run with an
- * exported design beside it: never in the rail and never among the records, and a run with no
+ * exported design beside it: never in the picker and never among the records, and a run with no
  * export shows none at all. Nothing writes.
  */
 import "./simulation.css";
@@ -37,9 +39,9 @@ import { subtaskNames } from "../common/rows";
 import { RunSwitcher } from "../common/RunSwitcher";
 import { phaseOfResult, runKey, runSource, useChosenRun } from "../common/runs";
 import { BoundTable, rowAnchor } from "./BoundTable";
-import { chooseView, groupsOf } from "./model";
-import { Rail } from "./Rail";
+import { areasOf, chooseView, groupsOf } from "./model";
 import { RecordView } from "./RecordView";
+import { AttemptExtras, ScenarioPicker } from "./ScenarioPicker";
 import { TOOL_VIEWS, type ToolViewDef } from "./toolViews";
 import { WhatIfSection } from "./whatif/WhatIfSection";
 
@@ -50,6 +52,8 @@ const SERIES_VIEW = "series";
 
 function showRow(row: number) {
   const cell = document.getElementById(rowAnchor(row));
+  // The table sits in a closed fold: open it first, so the row can take focus.
+  cell?.closest("details")?.setAttribute("open", "");
   cell?.scrollIntoView({ block: "center" });
   cell?.focus();
 }
@@ -85,7 +89,7 @@ function shownRecord(
   );
 }
 
-/** The tool views, as tabs beside the plots, or the empty slot that says none is added. */
+/** The tool views, as tabs beside the plots; nothing at all when none is registered. */
 function ToolSlot({
   views,
   chosen,
@@ -159,19 +163,23 @@ function Body({
     (read ?? []).flatMap((r) => (r.kind === "refused" && r.refused === "seal" ? [r.recordId] : [])),
   );
   const tool = toolViews.find((v) => v.id === view);
+  const areas = areasOf(listing);
   return (
     <div className="pg-sim">
-      <Rail
-        listing={listing}
-        run={run}
-        chosen={attempt}
-        record={record?.recordId ?? null}
-        records={records.result}
-        recordsRoute={records.route}
-        onRecordsAgain={records.again}
-        names={names}
-        going={going}
-      />
+      {attempt !== null && (
+        <ScenarioPicker
+          listing={listing}
+          areas={areas}
+          run={run}
+          chosen={attempt}
+          record={record?.recordId ?? null}
+          records={records.result}
+          recordsRoute={records.route}
+          onRecordsAgain={records.again}
+          names={names}
+          going={going}
+        />
+      )}
       <div className="pg-sim-main">
         <ToolSlot views={toolViews} chosen={view} onChoose={setView} />
         {attempt === null ? null : tool !== undefined ? (
@@ -211,22 +219,23 @@ function Body({
             focus={focus}
           />
         )}
-        {toolViews.length === 0 && (
-          <EmptyState title={SERIES_COPY.slotTitle} icon="box">
-            {SERIES_COPY.slotBody}
-          </EmptyState>
-        )}
       </div>
       {attempt !== null && (
-        <BoundTable
-          checks={checks}
-          tolerance={listing.tolerance}
-          run={run}
-          graphSource={runSource(config)}
-          titles={titles}
-          notSealed={notSealed}
-        />
+        <details className="pg-details pg-sim-gate-fold">
+          <summary>
+            {SERIES_COPY.gateFold} · {checks.length}
+          </summary>
+          <BoundTable
+            checks={checks}
+            tolerance={listing.tolerance}
+            run={run}
+            graphSource={runSource(config)}
+            titles={titles}
+            notSealed={notSealed}
+          />
+        </details>
       )}
+      {attempt !== null && <AttemptExtras attempt={attempt} />}
     </div>
   );
 }

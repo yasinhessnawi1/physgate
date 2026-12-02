@@ -28,7 +28,7 @@ const SECTION: readonly SourceFile[] = SCREEN.filter(
   (f) => f.path.startsWith(WHAT_IF_FOLDER) || f.path === WHAT_IF_WORDS,
 );
 
-/** Everything else: the rail, the records, the table, their model and their words. */
+/** Everything else: the picker, the records, the table, their model and their words. */
 const RECORDS: readonly SourceFile[] = SCREEN.filter((f) => !SECTION.includes(f));
 
 /** A what-if element or a dashed series: held out of every file but the what-if section's. */
@@ -102,12 +102,12 @@ describe("the Simulation screen's sources", () => {
 
   it("hold no what-if element and no dashed series outside the what-if section's own files", () => {
     expect(found(NO_WHAT_IF, undefined, RECORDS)).toEqual([]);
-    // The rail and the record views are among the files held to it, and the section is where
+    // The picker and the record views are among the files held to it, and the section is where
     // the what-if is: the rule finds it there, so it would find it anywhere else.
     expect(RECORDS.map((f) => f.path)).toEqual(
       expect.arrayContaining([
         "screens/simulation/Simulation.tsx",
-        "screens/simulation/Rail.tsx",
+        "screens/simulation/ScenarioPicker.tsx",
         "screens/simulation/RecordView.tsx",
         "screens/simulation/BoundTable.tsx",
         "screens/simulation/model.ts",

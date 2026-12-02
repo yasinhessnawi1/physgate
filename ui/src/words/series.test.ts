@@ -4,6 +4,7 @@ import { type ColumnSummary, EXTRACTORS } from "../api/series";
 import {
   agreementWords,
   againstWords,
+  areaLabel,
   asSentence,
   axisWords,
   EXTRACTOR_WORDS,
@@ -13,6 +14,8 @@ import {
   groupLabel,
   heldWords,
   joinedLabels,
+  noSimulationsIn,
+  ofWords,
   recordsCount,
   SERIES_COPY,
   setAsideWords,
@@ -77,6 +80,24 @@ describe("a record's labels come from its own names, never more", () => {
     expect(joinedLabels(["position", "error"])).toBe("Position and error");
     expect(joinedLabels(["a_b", "c", "d"])).toBe("A b, c and d");
     expect(againstWords(["position", "error"], "time")).toBe("Position and error against time");
+  });
+});
+
+describe("the picker's words", () => {
+  it("names each design area plainly, and a role it has no words for as written", () => {
+    expect(areaLabel("integration")).toBe("Whole robot");
+    expect(areaLabel("control")).toBe("Control");
+    expect(areaLabel("thermal_model")).toBe("Thermal model");
+    expect(areaLabel(null)).toBe("Other");
+  });
+
+  it("says in one line which areas recorded no simulation, and where the chosen one stands", () => {
+    expect(noSimulationsIn(["Mechanical", "Electrical"])).toBe(
+      "Mechanical and Electrical: no simulations recorded.",
+    );
+    expect(noSimulationsIn(["Mechanical"])).toBe("Mechanical: no simulations recorded.");
+    expect(noSimulationsIn([])).toBe("");
+    expect(ofWords(12, 45)).toBe("12 of 45");
   });
 });
 

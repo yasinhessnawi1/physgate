@@ -1,59 +1,160 @@
-/* The Simulation screen: a rail of subtasks, attempts and records beside the chosen record, its
-   plots, the tool-view slot and the table of what was read off a record. Every colour, size and
-   duration is a token. */
+/* The Simulation screen: the design areas as tabs, the picker of one simulation, the chosen
+   record's charts one at a time, and the folds beneath it. Every colour, size and duration is a
+   token. */
 
 .pg-sim {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--space-5);
-  align-items: start;
   min-width: 0;
 }
 
-/* The table of what was read off a record spans the whole width beneath the rail and record. */
-.pg-sim > .pg-sim-bound {
-  grid-column: 1 / -1;
+/* -- the design areas ------------------------------------------------------------------------ */
+.pg-sim-areas-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
 }
 
-/* -- the rail -------------------------------------------------------------------------------- */
-.pg-sim-rail {
+.pg-sim-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.pg-sim-area {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-touch-min);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  color: var(--color-text-2);
+  font-size: var(--type-card-title-size);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pg-sim-area:hover {
+  color: var(--color-text);
+}
+
+.pg-sim-area.pg-sim-on {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.pg-sim-none {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-label-size);
+  color: var(--color-text-2);
+}
+
+/* -- the picker ------------------------------------------------------------------------------ */
+.pg-sim-picker {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
 }
 
-.pg-sim-rail-title {
-  margin: 0;
-  font-size: var(--type-section-title-size);
-  line-height: var(--type-section-title-line);
+.pg-sim-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pg-sim-label {
+  font-size: var(--type-label-size);
   font-weight: 600;
+  color: var(--color-text-2);
 }
 
-.pg-sim-subtask {
+.pg-sim-tasks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pg-sim-task {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-touch-min);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.pg-sim-scenarios {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
 }
 
-.pg-sim-subtask-title {
+.pg-sim-choose {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--type-section-title-size);
-  line-height: var(--type-section-title-line);
-  font-weight: 600;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
 }
 
-.pg-sim-attempts,
-.pg-sim-records,
+.pg-sim-select {
+  flex: 1 1 28rem;
+  min-width: 0;
+}
+
+.pg-sim-select select {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--size-touch-min);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+}
+
+.pg-sim-step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pg-sim-step [aria-disabled="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.pg-sim-find {
+  max-width: 28rem;
+}
+
+.pg-sim-tries-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-label-size);
+  color: var(--color-text-2);
+}
+
+.pg-sim-attempts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .pg-sim-notes {
   display: flex;
   flex-direction: column;
@@ -63,65 +164,32 @@
   list-style: none;
 }
 
-.pg-sim-attempt,
-.pg-sim-record-link {
+.pg-sim-attempt {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
   min-height: var(--size-touch-min);
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   color: var(--color-text);
   text-decoration: none;
 }
 
-.pg-sim-record-link {
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-}
-
 .pg-sim-attempt:hover,
-.pg-sim-record-link:hover {
+.pg-sim-task:hover {
   background: var(--color-surface-2);
 }
 
-.pg-sim-on {
+.pg-sim-attempt.pg-sim-on,
+.pg-sim-task.pg-sim-on {
+  border-color: var(--color-accent);
   background: var(--color-accent-bg);
 }
 
-.pg-sim-count,
-.pg-sim-record-meta {
+.pg-sim-count {
   font-size: var(--type-label-size);
-  color: var(--color-text-2);
-}
-
-/* A title is the role's own text: it wraps and is never cut. */
-.pg-sim-record-title {
-  overflow-wrap: anywhere;
-}
-
-.pg-sim-attempt-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding-left: var(--space-3);
-  border-left: 1px solid var(--color-border);
-}
-
-.pg-sim-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.pg-sim-group-title {
-  margin: 0;
-  font-size: var(--type-label-size);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: var(--type-badge-tracking);
   color: var(--color-text-2);
 }
 
@@ -173,9 +241,13 @@
   overflow-wrap: anywhere;
 }
 
-.pg-sim-titled,
+.pg-sim-shows,
 .pg-sim-ids {
   margin: 0;
+}
+
+.pg-sim-shows {
+  color: var(--color-text-2);
 }
 
 .pg-sim-ids {
@@ -199,17 +271,16 @@
   min-width: 0;
 }
 
-.pg-sim-key {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
+/* The chart's figures: a short table, each row led by its series' swatch. */
+.pg-sim-figures {
+  width: auto;
 }
 
-/* A recorded series: solid, in the accent. */
-.pg-sim-swatch {
-  display: inline-block;
-  width: var(--space-5);
-  border-top: 2px solid var(--color-accent);
+.pg-table th.pg-sim-figure-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 400;
 }
 
 .pg-sim-section-title {
