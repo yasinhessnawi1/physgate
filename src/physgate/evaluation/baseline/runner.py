@@ -1734,7 +1734,7 @@ def run_baseline(
             # stopped first, its credential's files removed before and after; one of any
             # other is not.
             with _work_root_held(store, role):
-                stop_own_left_sessions(store, role, own_places(store, role, round_id))
+                stop_own_left_sessions(store, role, own_places(store, role, round_id), ledger)
             # Before the store says whether a session still runs there, which it says of
             # every place it cannot read process facts in: a place of this round's that is
             # no trial of its is refused for what it is, by what was found in it.
@@ -2567,32 +2567,70 @@ LEFT_GRACE_S = 5.0
 LEFT_REAP_S = 5.0
 
 
-def stop_own_left_sessions(store: Path, role: Role, own: frozenset[Path]) -> list[str]:
+def _released_facts(ledger: Ledger, name: str) -> tuple[int, str, str] | None:
+    """The held process's facts the round kept for the trial place ``name``; ``None`` if none.
+
+    From the ledger's own :data:`RELEASED` line of the place's entry and session, written by the
+    round in its own directory while the process was held: never from the process facts in the
+    session's directory, which lies in the session's place.
+    """
+    _, index, session = name.rsplit("-", 2)
+    if not (index.isascii() and index.isdigit() and session.isascii() and session.isdigit()):
+        return None
+    for line in ledger.of(int(index)):
+        if line.get("kind") != RELEASED or line.get("session") != int(session):
+            continue
+        pid, started, sid = line.get("pid"), line.get("started"), line.get("session_id")
+        if isinstance(pid, int) and pid > 1 and isinstance(started, str) and isinstance(sid, str):
+            return pid, started, sid
+    return None
+
+
+def stop_own_left_sessions(
+    store: Path, role: Role, own: frozenset[Path], ledger: Ledger
+) -> list[str]:
     """Stop a session the round left running when its runner was killed outright; credential first.
 
-    Only the round's own places are looked at, each by the process facts its arm wrote when it
-    spawned the session (the session leads a process group of its own). Its credential's files
-    are removed first, then its group and every process it started are stopped (SIGTERM, then
-    SIGKILL: :func:`.arms.whole_tree.end_left_tree`) where the facts' process
-    is still the session's own (its start time, or its id on its command line), and the files are
-    removed once more, since a session may write its own while it runs. A session whose facts
-    cannot be read never left the hold it is spawned in, and ran nothing. Returns the places
-    stopped, by name; one still alive after the wait is left, and refuses the round as it does.
+    Only the round's own places are looked at, each by the process facts the round kept on its
+    own ledger when the arm spawned the session (:data:`RELEASED`; the session leads a process
+    group of its own), never by the file the arm writes in the session's own directory, which
+    the session may be able to write. Its credential's files are removed first, then its group
+    and every process it started are stopped (SIGTERM, then SIGKILL:
+    :func:`.arms.whole_tree.end_left_tree`) only where the process is still the session's own by
+    the strict proof (exactly its start time and its id among its own arguments), and the files
+    are removed once more, since a session may write its own while it runs. A place whose
+    session the ledger kept no facts of (one never released, or one a runner before these facts
+    were kept released) is not signalled: its credential's files are removed where the facts in
+    its place say it runs (the store's test, as the refusal reads them), and it refuses the
+    round. Returns the places
+    looked at, by name; one still alive after the wait is left, and refuses the round as it does.
     """
     from physgate.evaluation.tiers.store import _facts, _session_runs
 
     stopped: list[str] = []
     works = work_root(store, role)
     for place in sorted(p for p in own if p.parent == works):
-        facts = _facts(works, (place.name, PLACE))
-        if isinstance(facts, str):
-            continue
-        pid, started, sid = facts["pid"], facts["started"], facts["session_id"]
+        kept = _released_facts(ledger, place.name)
+        # Whether the credential's files are removed is no signal: where the ledger kept no
+        # facts, the place's own say so (the store's test, as the refusal reads them).
+        pid: int
+        started: str
+        sid: str
+        if kept is not None:
+            pid, started, sid = kept
+        else:
+            there = _facts(works, (place.name, PLACE))
+            if isinstance(there, str):
+                continue
+            pid, started, sid = there["pid"], there["started"], there["session_id"]
         if not _session_runs(pid, started, sid):
             continue
         sdir = place / PLACE / "session"
         with contextlib.suppress(Exception):
             remove_secrets(sdir / "state", sdir / "config")
+        if kept is None:
+            # Nothing is signalled on facts the session's place holds: it refuses the round.
+            continue
         # With its whole tree, not its group alone: what left the group (a tool's command)
         # would go on writing into a place this start is about to read and move.
         end_left_tree(pid, started, LEFT_GRACE_S, sid, sdir / "config")
@@ -4473,9 +4511,16 @@ def session_of(
         started[WORK_ROOT] = _which_directory(trial_dir.parent)
         ledger.add(started)
 
-        def released() -> None:
-            # Before the process facts and before the session runs: no session without it.
-            ledger.add({"kind": RELEASED, "index": index, "session": session})
+        def released(
+            pid: int | None = None, started: str | None = None, session_id: str | None = None
+        ) -> None:
+            # Before the process facts and before the session runs: no session without it. The
+            # held process's facts go with it, in the round's own directory, out of the
+            # session's place: a resume signals a left session by these alone.
+            line: dict[str, Any] = {"kind": RELEASED, "index": index, "session": session}
+            if pid is not None and started is not None and session_id is not None:
+                line.update({"pid": pid, "started": started, "session_id": session_id})
+            ledger.add(line)
 
         given = replace(
             setup,

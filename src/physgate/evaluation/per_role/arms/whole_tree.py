@@ -8,29 +8,38 @@ what descends from it by parent pid while it lives, what is in its group, and wh
 POSIX session.
 
 A pid names the session only for as long as something holds it: this process's unreaped
-child, or a running process with the session's recorded start time. Once the leader is gone
-and its group is empty, the pid, and the group and the session it names, may be another
-process's. Nothing here is signalled by a group's or a session's id, and nothing is looked
-for through one, unless the caller's proof that the id is still the session's holds at that
-moment; without it only the processes seen while it held are signalled, each while it is
-still the process that was seen, by its own start time.
+child, or a running process with exactly the session's recorded start time that names the
+session's id among its own arguments. Once the leader is gone and its group is empty, the pid,
+and the group and the session it names, may be another process's. Nothing here is signalled by
+a group's or a session's id, and nothing is looked for through one, unless the caller's proof
+that the id is still the session's holds at that moment; without it only the processes seen
+while it held are signalled, each while it is still the process that was seen, by its own
+start time.
+
+A start time near the recorded one, or the session's id alone, is the store's test of whether
+a session may still run, which refuses a round (:func:`.tiers.store._session_runs`); it is
+never the proof a signal is sent on. A process's arguments and its environment are read apart
+(:func:`arguments_and_environment`): an id or a marker among the one is never taken for the
+other.
 """
 
 from __future__ import annotations
 
 import contextlib
+import ctypes
+import ctypes.util
 import os
 import signal
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from physgate.evaluation.tiers.store import _near
 from physgate.orchestrator.dispatch import _seconds
 from physgate.orchestrator.processes import (
+    SESSION_ID_FLAGS,
     Proc,
-    command_of,
     kill_own,
     signal_if_same,
     started_at,
@@ -70,29 +79,143 @@ def session_members(leader: int) -> list[Proc]:
     return found
 
 
-def leads_still(leader: int, started: str, session_id: str | None = None) -> bool:
-    """Whether the process at ``leader`` is running and is the session's own.
+#: How much of a process's arguments and environment is read at most: more than any it has.
+_ARGS_LIMIT = 4 * 1024 * 1024
+
+
+def _linux_strings(path: str) -> list[str] | None:
+    """The NUL-separated strings of a ``/proc`` file, as the kernel holds them; ``None`` unread."""
+    try:
+        with open(path, "rb") as file:
+            data = file.read(_ARGS_LIMIT)
+    except OSError:
+        return None
+    if not data:
+        return []
+    # Each string ends with a NUL; the last one's ends the file.
+    return [os.fsdecode(part) for part in data.removesuffix(b"\0").split(b"\0")]
+
+
+def _darwin_procargs(pid: int) -> bytes | None:
+    """``KERN_PROCARGS2`` for ``pid`` (macOS): its argument count, path, arguments, environment."""
+    libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    libc.sysctl.argtypes = [
+        ctypes.POINTER(ctypes.c_int),
+        ctypes.c_uint,
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_size_t),
+        ctypes.c_void_p,
+        ctypes.c_size_t,
+    ]
+    libc.sysctl.restype = ctypes.c_int
+    ctl_kern, kern_argmax, kern_procargs2 = 1, 8, 49
+    argmax = ctypes.c_int(0)
+    size = ctypes.c_size_t(ctypes.sizeof(argmax))
+    mib = (ctypes.c_int * 2)(ctl_kern, kern_argmax)
+    if libc.sysctl(mib, 2, ctypes.byref(argmax), ctypes.byref(size), None, 0) != 0:
+        return None
+    buffer = ctypes.create_string_buffer(max(argmax.value, 0))
+    size = ctypes.c_size_t(argmax.value)
+    mib3 = (ctypes.c_int * 3)(ctl_kern, kern_procargs2, pid)
+    if libc.sysctl(mib3, 3, buffer, ctypes.byref(size), None, 0) != 0:
+        return None
+    return buffer.raw[: size.value]
+
+
+def _split_procargs(data: bytes) -> tuple[list[str], list[str]] | None:
+    """The arguments and the environment ``KERN_PROCARGS2`` holds, told apart by their count.
+
+    The layout: the argument count (a native int), the executable's path and its NUL padding,
+    exactly that many NUL-ended arguments (each may be empty), then the environment up to its
+    first empty string (what follows is the loader's own strings, no environment).
+    """
+    width = ctypes.sizeof(ctypes.c_int)
+    if len(data) < width:
+        return None
+    argc = int.from_bytes(data[:width], sys.byteorder, signed=True)
+    end = data.find(b"\0", width)
+    if argc < 0 or end < 0:
+        return None
+    at = end
+    while at < len(data) and data[at] == 0:
+        at += 1
+    argv: list[str] = []
+    for _ in range(argc):
+        end = data.find(b"\0", at)
+        if end < 0:
+            return None
+        argv.append(os.fsdecode(data[at:end]))
+        at = end + 1
+    env: list[str] = []
+    while at < len(data):
+        end = data.find(b"\0", at)
+        if end < 0 or end == at:
+            break
+        env.append(os.fsdecode(data[at:end]))
+        at = end + 1
+    return argv, env
+
+
+def arguments_and_environment(pid: int) -> tuple[list[str], list[str]] | None:
+    """The process's arguments and its environment, each as the kernel holds it; ``None`` unread.
+
+    Read apart, never from one line where the two run together (``ps eww``): on Linux from
+    ``/proc/<pid>/cmdline`` and ``/proc/<pid>/environ``, on macOS from ``KERN_PROCARGS2``
+    split by its argument count. Elsewhere, or for a process this user may not read, nothing is
+    read, and nothing is proven by it.
+    """
+    if sys.platform.startswith("linux"):
+        argv = _linux_strings(f"/proc/{pid}/cmdline")
+        env = _linux_strings(f"/proc/{pid}/environ")
+        return None if argv is None or env is None else (argv, env)
+    if sys.platform == "darwin":
+        try:
+            data = _darwin_procargs(pid)
+        except (OSError, AttributeError, TypeError):
+            return None
+        return None if data is None else _split_procargs(data)
+    return None
+
+
+def _names_the_session(argv: Sequence[str], session_id: str) -> bool:
+    """Whether ``session_id`` is an argument of its own right after one of the session's flags."""
+    return any(
+        flag in SESSION_ID_FLAGS and value == session_id
+        for flag, value in zip(argv, argv[1:], strict=False)
+    )
+
+
+def leads_still(leader: int, started: str, session_id: str) -> bool:
+    """Whether the process at ``leader`` is running and is the session's own: the strict proof.
 
     The proof a caller that holds no unreaped child has that a pid, and the group and the
-    session it names, are still the session's own. It is the leader test the store asks
-    before a resume stops anything (:func:`.tiers.store._session_runs`): the start time is the
-    recorded one within :data:`.tiers.store.START_TOLERANCE_S` (``ps`` works a start out from
-    the boot time and the clock, so a clock set since moves it), or, where the clock was
-    stepped or the time zone changed, the command line carries ``session_id``. A process at a
-    reused pid has neither. A table that cannot be read proves nothing.
+    session it names, are still the session's own, asked before anything is signalled by them:
+    the start time ``ps`` gives is exactly the recorded one, **and** the process names
+    ``session_id`` right after ``--session-id`` or ``--resume`` among its own arguments (read
+    apart from its environment), as a session spawned or resumed does
+    (:func:`.orchestrator.processes.is_session`). A start near the recorded one, or the id
+    alone, proves nothing here: any process may carry an id, and a clock set since moves a
+    start; such a session is left running for the round to refuse on. A table or arguments that
+    cannot be read prove nothing, and neither does an empty id (an empty argument after a flag
+    is no session's).
     """
+    if not session_id:
+        return False
     try:
-        now = started_at(leader)
-        if now is None:
+        if started_at(leader) != started:
             return False
-        if _near(now, started):
-            return True
-        if session_id is None:
-            return False
-        line = command_of(leader)
     except OSError:
         return False
-    return line is not None and session_id in line.split()
+    found = arguments_and_environment(leader)
+    if found is None:
+        return False
+    # Asked again after the arguments: a pid that ended and was reused meanwhile is not taken.
+    try:
+        if started_at(leader) != started:
+            return False
+    except OSError:
+        return False
+    return _names_the_session(found[0], session_id)
 
 
 #: The variable the harness sets to the session's own configuration directory, in its place:
@@ -100,58 +223,41 @@ def leads_still(leader: int, started: str, session_id: str | None = None) -> boo
 OWN_CONFIG = "CLAUDE_CONFIG_DIR"
 
 
-def _environment_of(pid: int) -> str | None:
-    """The process's command line and environment as ``ps eww`` prints them; ``None`` unread.
-
-    The BSD ``e`` option of ``ps`` prints a process's environment after its command, for a
-    process of the same user, on macOS and on Linux (procps) alike.
-    """
-    try:
-        done = subprocess.run(
-            ["ps", "eww", "-o", "command=", "-p", str(pid)],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=10,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return done.stdout if done.returncode == 0 else None
-
-
 def carries_own_config(pid: int, own_config: Path) -> bool:
-    """Whether the process's environment names ``own_config`` as its configuration directory."""
-    found = _environment_of(pid)
+    """Whether the process's environment names ``own_config`` as its configuration directory.
+
+    Read from its environment alone (:func:`arguments_and_environment`): a process that carries
+    the marker only among its arguments does not carry it.
+    """
+    found = arguments_and_environment(pid)
     if found is None:
         return False
     want = os.path.realpath(own_config)
-    for token in found.split():
-        name, sep, value = token.partition("=")
+    for entry in found[1]:
+        name, sep, value = entry.partition("=")
         if sep and name == OWN_CONFIG and os.path.realpath(value) == want:
             return True
     return False
 
 
-def a_child_of(leader: int, started: str, own_config: Path) -> Callable[[Proc], bool]:
+def a_child_of(
+    leader: int, started: str, session_id: str, own_config: Path
+) -> Callable[[Proc], bool]:
     """Whether a process the walk by parent pid found from a left session's leader is its child.
 
-    Asked of a resume's leader, whose proof is a record a file holds. Its child is taken only
-    where the leader is the session's by its recorded start time (within the tolerance):
-    never by the session id alone, a token any process can carry; where the child started at
-    or after the leader (a process older than the leader is at a reused pid, whatever its
-    parent link says); and where it carries the session's own configuration directory in its
-    environment (:data:`OWN_CONFIG`), which the harness set at the session's spawn, in the
-    session's own place.
+    Asked of a resume's leader, whose proof is a record. Its child is taken only where the
+    leader is the session's by the strict proof (:func:`leads_still`: exactly its recorded
+    start time and its id among its own arguments); where the child started at or after the
+    leader (a process older than the leader is at a reused pid, whatever its parent link says);
+    and where it carries the session's own configuration directory in its environment
+    (:data:`OWN_CONFIG`), which the harness set at the session's spawn, in the session's own
+    place.
     """
 
     def child(proc: Proc) -> bool:
-        try:
-            now = started_at(leader)
-        except OSError:
+        if not leads_still(leader, started, session_id):
             return False
-        if now is None or not _near(now, started):
-            return False
-        at, since = _seconds(now), _seconds(proc.started)
+        at, since = _seconds(started), _seconds(proc.started)
         if at is None or since is None or since < at:
             return False
         return carries_own_config(proc.pid, own_config)
@@ -168,7 +274,7 @@ def whole_tree(
     """Everything a session started that can be found now: by parent pid, group and session.
 
     Looked for only while ``confirmed`` says the pid is the session's own (its unreaped
-    child's, or a running process with its recorded start time), asked before and after the
+    child's, or the strict proof of :func:`leads_still`), asked before and after the
     look: what a look found is dropped where the id may have become another's meanwhile. The
     walk by parent pid reaches a descendant that left both the group and the POSIX session,
     for as long as its parents live. The leader itself is left out. A process table that
@@ -283,7 +389,7 @@ def end_left_tree(
     leader: int,
     started: str,
     grace_s: float,
-    session_id: str | None = None,
+    session_id: str,
     own_config: Path | None = None,
 ) -> list[Proc]:
     """End what is left of a session an earlier runner spawned; what of it still runs after.
@@ -291,11 +397,13 @@ def end_left_tree(
     For a resume, which holds no child to reap, so nothing holds the session's pid for it:
     once the leader has ended and its group is empty, that pid, and the group and session
     it names, may be another process's. So a group is signalled and the group and session
-    looked through **only while the leader is the session's** (:func:`leads_still`: its
-    recorded start time, or ``session_id`` on its command line), asked just before each
-    such step. Its proof is a record a file holds, so beyond the group and the session only
-    a child :func:`a_child_of` takes is signalled: the leader confirmed by its start time,
-    the child started since and carrying ``own_config``; with no ``own_config`` none is. A
+    looked through **only while the leader is the session's** by the strict proof
+    (:func:`leads_still`: exactly its recorded start time **and** ``session_id`` after its
+    flag among its own arguments), asked just before each such step. A start near the
+    recorded one, or the id alone, signals nothing: that session refuses the round instead.
+    Its proof is a record, so beyond the group and the session only a child
+    :func:`a_child_of` takes is signalled: the leader so confirmed, the child started since
+    and carrying ``own_config`` in its environment; with no ``own_config`` none is. A
     process already handed to init that left the group and the POSIX session is found by
     nothing here. With the leader gone, or never
     confirmed, only the processes seen while it was confirmed are signalled, each while it
@@ -314,7 +422,7 @@ def end_left_tree(
     def no_child(_proc: Proc) -> bool:
         return False
 
-    child = no_child if own_config is None else a_child_of(leader, started, own_config)
+    child = no_child if own_config is None else a_child_of(leader, started, session_id, own_config)
     seen = whole_tree(leader, confirmed, child=child)
     if confirmed():
         with contextlib.suppress(OSError):

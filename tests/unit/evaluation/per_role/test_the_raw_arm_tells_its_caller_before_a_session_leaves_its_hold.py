@@ -42,23 +42,29 @@ def test_the_caller_is_told_once_while_the_session_is_held_and_before_its_proces
     binary, ran = _session(tmp_path)
     work = tmp_path / "w"
     seen: list[tuple[bool, bool, bool]] = []
+    given: list[dict[str, object]] = []
 
-    def told() -> None:
+    def told(**facts: object) -> None:
         # Nothing of the session has run, its stream is there to be written, no facts yet.
         sdir = work / "session"
         there = (sdir / "stdout.jsonl").exists()
         seen.append((ran.exists(), (sdir / "process.json").exists(), there))
+        given.append(facts)
 
     raw.run_raw(TASK, replace(_setup(tmp_path, binary), before_release=told), work, cap=10**9)
     assert seen == [(False, False, True)]
     assert ran.exists() and (work / "session" / "process.json").exists()
+    # The caller is given the held process's facts itself, to keep where the session cannot
+    # write: the same the arm then writes in the session's place.
+    written = json.loads((work / "session" / "process.json").read_text())
+    assert given == [{key: written[key] for key in ("pid", "started", "session_id")}]
 
 
 def test_a_session_whose_caller_could_not_keep_its_record_runs_nothing(tmp_path: Path) -> None:
     binary, ran = _session(tmp_path)
     work = tmp_path / "w"
 
-    def told() -> None:
+    def told(**_facts: object) -> None:
         raise _NotKeptError
 
     with pytest.raises(_NotKeptError):

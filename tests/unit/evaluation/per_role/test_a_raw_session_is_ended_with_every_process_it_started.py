@@ -11,8 +11,12 @@ unreaped child, and as a session an earlier runner left.
 
 The other half: a resume holds no child, so the session's pid may be another process's by
 then. Nothing is signalled by a group's or a session's id unless the leader still runs with
-its recorded start time; with the leader gone only the processes seen while it lived are
-signalled, each by its own start time.
+exactly its recorded start time and names the session's id after its flag among its own
+arguments; with the leader gone only the processes seen while it lived are signalled, each by
+its own start time. A start near the recorded one, or the id alone, still refuses the round
+(the store's test), and never signals. The facts a resume signals by are the round's own
+ledger's, never the file in the session's place; and a child is the session's only by the
+marker in its environment, never by its arguments.
 """
 
 from __future__ import annotations
@@ -33,7 +37,7 @@ from test_the_raw_arm_s_credential_is_handled_as_a_role_session_s import _script
 
 from physgate.evaluation.baseline import runner
 from physgate.evaluation.per_role.arms import raw, whole_tree
-from physgate.evaluation.tiers.store import PLACE, work_root
+from physgate.evaluation.tiers.store import PLACE, _session_runs, work_root
 from physgate.evaluation.tiers.task import parse_task
 from physgate.orchestrator.dispatch import _LSTART
 from physgate.orchestrator.processes import Proc, started_at, tree
@@ -69,11 +73,12 @@ TASK = parse_task(json.dumps(own_task()).encode())
 NEVER = "Thu Jan  1 00:00:00 1970"
 #: The session id the stand-in leader carries on its command line, as a real session does.
 SID = "s-1"
-#: A leader whose one child left its group and its POSIX session (a session of its own).
+#: A leader whose one child left its group and its POSIX session (a session of its own); the
+#: leader's arguments between the place and the session id are the child's own.
 APART = (
     "import subprocess, sys, time\n"
-    "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'],"
-    " start_new_session=True)\n"
+    "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)',"
+    " *sys.argv[2:-2]], start_new_session=True)\n"
     "open(sys.argv[1] + '/apart.tmp', 'w').write(str(child.pid))\n"
     "import os; os.rename(sys.argv[1] + '/apart.tmp', sys.argv[1] + '/apart')\n"
     "time.sleep(300)\n"
@@ -92,10 +97,12 @@ def _marked(config: Path) -> dict[str, str]:
     return {**os.environ, whole_tree.OWN_CONFIG: str(config)}
 
 
-def _apart(tmp_path: Path, config: Path | None) -> tuple[subprocess.Popen[bytes], int]:
+def _apart(
+    tmp_path: Path, config: Path | None, argv: tuple[str, ...] = ()
+) -> tuple[subprocess.Popen[bytes], int]:
     """A leader whose child is in a session of its own; the child's environment as given."""
     leader = subprocess.Popen(
-        [sys.executable, "-c", APART, str(tmp_path), "--session-id", SID],
+        [sys.executable, "-c", APART, str(tmp_path), *argv, "--session-id", SID],
         start_new_session=True,
         env=_marked(config) if config is not None else dict(os.environ),
     )
@@ -186,7 +193,7 @@ def test_a_session_an_earlier_runner_left_is_ended_with_its_whole_tree(
     session: tuple[subprocess.Popen[bytes], str, list[int], Path],
 ) -> None:
     process, started, children, made = session
-    left = whole_tree.end_left_tree(process.pid, started, 2.0)
+    left = whole_tree.end_left_tree(process.pid, started, 2.0, SID)
     assert left == []
     process.wait()
     assert _wait_gone(children) == []
@@ -198,7 +205,9 @@ def test_a_child_seen_while_the_session_lived_is_ended_by_its_own_start_once_the
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     process, started, children, made = session
-    seen = whole_tree.whole_tree(process.pid, lambda: whole_tree.leads_still(process.pid, started))
+    seen = whole_tree.whole_tree(
+        process.pid, lambda: whole_tree.leads_still(process.pid, started, SID)
+    )
     assert {proc.pid for proc in seen} >= set(children)
     process.kill()
     process.wait()
@@ -215,7 +224,7 @@ def test_a_child_seen_while_the_session_lived_is_ended_by_its_own_start_once_the
     monkeypatch.setattr(os, "killpg", killpg)
     monkeypatch.setattr(whole_tree, "session_members", members)
     left = whole_tree.kill_whole_tree(
-        process.pid, seen, lambda: whole_tree.leads_still(process.pid, started)
+        process.pid, seen, lambda: whole_tree.leads_still(process.pid, started, SID)
     )
     assert left == [] and by_id == []
     assert _wait_gone(children) == []
@@ -240,37 +249,133 @@ def test_a_pid_that_is_another_process_s_by_now_is_never_signalled_nor_its_group
 
 
 @pytest.mark.parametrize("off", [2, 3600])
-def test_a_left_session_whose_start_the_clock_moved_since_is_still_ended_with_its_tree(
+def test_a_leader_whose_start_is_not_exactly_the_recorded_one_is_never_signalled_and_refuses(
     session: tuple[subprocess.Popen[bytes], str, list[int], Path], off: int
 ) -> None:
-    # As the store's check before it, the leader is the session's by its start within the
-    # tolerance (2 s off) or, where the clock or the zone moved more, by its session id.
-    process, started, children, made = session
-    assert whole_tree.leads_still(process.pid, _shifted(started, off), SID)
-    whole_tree.end_left_tree(process.pid, _shifted(started, off), 2.0, SID)
-    assert _ended(process), "the left session was not signalled"
-    assert _wait_gone(children) == []
-    assert _never_made_again(made)
+    # A start near the recorded one (2 s off), or one a clock moved since with the session id
+    # on the command line (an hour off): the store still counts the session as running, so the
+    # round refuses; but nothing is signalled by a group's or a session's id on that, since the
+    # record may name another process and any process may carry the id.
+    process, started, children, _made = session
+    recorded = _shifted(started, off)
+    assert _session_runs(process.pid, recorded, SID) is True
+    assert not whole_tree.leads_still(process.pid, recorded, SID)
+    assert whole_tree.end_left_tree(process.pid, recorded, 0.5, SID) == []
+    time.sleep(0.3)
+    assert process.poll() is None, "a leader matching by its id alone was signalled"
+    assert all(_runs(pid) for pid in children)
 
 
 @pytest.mark.parametrize(
-    "how", ["confirmed_by_its_start", "confirmed_by_its_id_alone", "child_without_the_marker"]
+    "argv",
+    [
+        pytest.param((), id="no_session_id"),
+        pytest.param((SID,), id="the_id_not_after_its_flag"),
+        pytest.param((f"--session-id {SID}",), id="flag_and_id_in_one_argument"),
+        pytest.param(("--session-id", "s-10"), id="another_id_it_begins"),
+    ],
+)
+def test_a_leader_with_the_recorded_start_but_not_the_session_s_id_is_never_signalled(
+    tmp_path: Path, argv: tuple[str, ...]
+) -> None:
+    # The start time is exactly the recorded one, but the leader does not name the session's
+    # id after its flag, each as an argument of its own: it is not the session.
+    leader = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(300)", *argv],
+        start_new_session=True,
+        env=_marked(tmp_path / "config"),
+    )
+    try:
+        started = None
+        deadline = time.monotonic() + 20
+        while started is None and time.monotonic() < deadline:
+            started = started_at(leader.pid)
+        assert started is not None
+        assert not whole_tree.leads_still(leader.pid, started, SID)
+        assert whole_tree.end_left_tree(leader.pid, started, 0.5, SID, tmp_path / "config") == []
+        time.sleep(0.3)
+        assert leader.poll() is None, f"a leader without the session's id was signalled ({argv})"
+    finally:
+        _kill([leader.pid])
+        leader.wait()
+
+
+def test_an_empty_id_after_its_flag_proves_no_session(tmp_path: Path) -> None:
+    # A trailing empty argument (which ps does not show) after the flag, and an empty id kept.
+    leader = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(300)", "--session-id", ""],
+        start_new_session=True,
+    )
+    try:
+        started = None
+        deadline = time.monotonic() + 20
+        while started is None and time.monotonic() < deadline:
+            started = started_at(leader.pid)
+        assert started is not None
+        assert not whole_tree.leads_still(leader.pid, started, "")
+        assert whole_tree.end_left_tree(leader.pid, started, 0.2, "") == []
+        time.sleep(0.3)
+        assert leader.poll() is None, "a leader was signalled on an empty id"
+    finally:
+        _kill([leader.pid])
+        leader.wait()
+
+
+def test_the_marker_is_read_from_the_environment_alone_never_from_the_arguments(
+    tmp_path: Path,
+) -> None:
+    config = tmp_path / "config"
+    marker = f"{whole_tree.OWN_CONFIG}={config}"
+    argued = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(300)", marker],
+        env={k: v for k, v in os.environ.items() if k != whole_tree.OWN_CONFIG},
+    )
+    carried = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(300)"], env=_marked(config)
+    )
+    try:
+        time.sleep(0.3)
+        assert not whole_tree.carries_own_config(argued.pid, config)
+        assert whole_tree.carries_own_config(carried.pid, config)
+    finally:
+        _kill([argued.pid, carried.pid])
+        argued.wait()
+        carried.wait()
+
+
+@pytest.mark.parametrize(
+    "how",
+    [
+        "confirmed_by_its_start",
+        "confirmed_by_its_id_alone",
+        "child_without_the_marker",
+        "marker_only_in_its_arguments",
+    ],
 )
 def test_a_child_in_a_session_of_its_own_is_ended_only_with_the_proof_of_its_start_and_marker(
     tmp_path: Path, how: str
 ) -> None:
     # A session of its own (setsid) is what a session that misbehaves would leave running:
     # found by its parent link down from the leader, and ended with it, but only where the
-    # leader is confirmed by its start time (a session id is a token any process can carry)
-    # and the child carries the session's own configuration directory in its environment.
+    # leader is confirmed by exactly its start time and its id (a session id is a token any
+    # process can carry) and the child carries the session's own configuration directory in
+    # its environment, not merely among its arguments.
     config = tmp_path / "config"
-    leader, apart = _apart(tmp_path, None if how == "child_without_the_marker" else config)
+    marked = how not in ("child_without_the_marker", "marker_only_in_its_arguments")
+    argv = (f"{whole_tree.OWN_CONFIG}={config}",) if how == "marker_only_in_its_arguments" else ()
+    leader, apart = _apart(tmp_path, config if marked else None, argv)
     try:
         started = started_at(leader.pid)
         assert started is not None
         recorded = _shifted(started, 3600) if how == "confirmed_by_its_id_alone" else started
         whole_tree.end_left_tree(leader.pid, recorded, 0.5, SID, config)
-        # The leader's own group and session are signalled whenever it passes the test.
+        if how == "confirmed_by_its_id_alone":
+            # Nothing is signalled: not the leader, its group or its session.
+            time.sleep(0.3)
+            assert leader.poll() is None, "a leader matching by its id alone was signalled"
+            assert _runs(apart)
+            return
+        # The leader's own group and session are signalled once it passes the strict test.
         assert _ended(leader)
         if how == "confirmed_by_its_start":
             assert _wait_gone([apart]) == [], "the child in a session of its own was not ended"
@@ -386,17 +491,48 @@ def test_the_arm_s_own_way_out_of_a_session_that_still_runs_ends_its_whole_tree(
         _kill(children)
 
 
-def test_a_resume_stops_a_session_its_round_left_with_everything_the_session_started(
-    session: tuple[subprocess.Popen[bytes], str, list[int], Path], tmp_path: Path
-) -> None:
-    process, started, children, made = session
+def _left_place(tmp_path: Path, facts: dict[str, object]) -> tuple[Path, Path]:
+    """A store with one place of a round, its session's process facts as given: store, place."""
     store = tmp_path / "store"
     place = work_root(store, "control") / "baseline-0123456789abcdef-0000-1"
     sdir = place / PLACE / "session"
     sdir.mkdir(parents=True)
-    facts = {"pid": process.pid, "started": started, "session_id": "s-1", "kind": "raw"}
-    (sdir / "process.json").write_text(json.dumps(facts))
-    assert runner.stop_own_left_sessions(store, "control", frozenset({place})) == [place.name]
+    (sdir / "process.json").write_text(json.dumps({**facts, "kind": "raw"}))
+    return store, place
+
+
+def _ledger(tmp_path: Path, facts: dict[str, object] | None) -> runner.Ledger:
+    """The round's ledger, its entry 0's first session released with ``facts`` (or none)."""
+    released: dict[str, object] = {"kind": runner.RELEASED, "index": 0, "session": 1}
+    return runner.Ledger(tmp_path / "ledger.jsonl", [{**released, **(facts or {})}])
+
+
+def test_a_resume_stops_a_session_its_round_left_with_everything_the_session_started(
+    session: tuple[subprocess.Popen[bytes], str, list[int], Path], tmp_path: Path
+) -> None:
+    process, started, children, made = session
+    facts: dict[str, object] = {"pid": process.pid, "started": started, "session_id": SID}
+    store, place = _left_place(tmp_path, facts)
+    ledger = _ledger(tmp_path, facts)
+    assert runner.stop_own_left_sessions(store, "control", frozenset({place}), ledger) == [
+        place.name
+    ]
     process.wait()
     assert _wait_gone(children) == []
     assert _never_made_again(made)
+
+
+def test_a_resume_signals_by_its_own_ledger_never_by_the_facts_in_the_session_s_place(
+    session: tuple[subprocess.Popen[bytes], str, list[int], Path], tmp_path: Path
+) -> None:
+    # The file in the session's place names the stand-in, exactly as a session would rewrite
+    # it to point a resume at another session of the user's; the ledger, which the round alone
+    # writes, says nothing of it. Nothing is signalled, and the stand-in refuses the round.
+    process, started, children, _made = session
+    facts: dict[str, object] = {"pid": process.pid, "started": started, "session_id": SID}
+    store, place = _left_place(tmp_path, facts)
+    for ledger in (_ledger(tmp_path, None), _ledger(tmp_path, {**facts, "session_id": "s-2"})):
+        runner.stop_own_left_sessions(store, "control", frozenset({place}), ledger)
+        time.sleep(0.3)
+        assert process.poll() is None, "a session was signalled by the facts in its own place"
+        assert all(_runs(pid) for pid in children)
