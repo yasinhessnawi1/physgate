@@ -16,6 +16,7 @@ import { drawingDetail, drawingRoute, type ListedDrawing, sheetRoute } from "../
 import { Icon, type IconName } from "../../design/components/icons/Icon";
 import { hrefFor } from "../../shell/route";
 import { quantityLabel } from "../../words/humanise";
+import { buildFilesListing, buildFilesRoute, type ListedBuildFile } from "../../api/buildFiles";
 import { useJson } from "../common/read";
 import { DownloadOne as DownloadSlot } from "./slots";
 import { OVERVIEW_COPY } from "./words";
@@ -47,37 +48,8 @@ function lastName(path: string): string {
   return path.split("/").at(-1) ?? path;
 }
 
-/** The run's listing of build files the server offers to save. */
-export function buildFilesRoute(base: string): string {
-  return `${base}/build-files`;
-}
-
-/** A file the build-file listing names, as the tiles read it. */
-export interface ListedFile {
-  readonly file: string;
-  readonly sha256: string;
-  readonly kind: string;
-}
-
-/**
- * The listing's files, each held to its shape: a line that is not one is left out, never guessed.
- * A server without the listing answers 404, and the tiles then show what they show without it.
- */
-export function listedFiles(value: unknown): readonly ListedFile[] {
-  const files =
-    typeof value === "object" && value !== null ? (value as { files?: unknown }).files : [];
-  if (!Array.isArray(files)) return [];
-  return files.flatMap((raw: unknown) => {
-    if (typeof raw !== "object" || raw === null) return [];
-    const { file, sha256, kind } = raw as Record<string, unknown>;
-    if (typeof file !== "string" || typeof kind !== "string" || typeof sha256 !== "string")
-      return [];
-    return /^[0-9a-f]{64}$/.test(sha256) ? [{ file, sha256, kind }] : [];
-  });
-}
-
 /** The run's assembly manual, as the listing names it: its document (Markdown); or none. */
-export function manualOf(files: readonly ListedFile[]): ListedFile | null {
+export function manualOf(files: readonly ListedBuildFile[]): ListedBuildFile | null {
   return files.find((f) => f.kind === "manual" && /\.md$/i.test(f.file)) ?? null;
 }
 
@@ -220,7 +192,7 @@ function ModuleTiles({
 }
 
 function ManualTile({ base, runKey }: { readonly base: string; readonly runKey: string }) {
-  const listing = useJson(buildFilesRoute(base), listedFiles);
+  const listing = useJson(buildFilesRoute(base), buildFilesListing);
   const manual = listing.result?.ok === true ? manualOf(listing.result.value) : null;
   if (manual === null)
     return (

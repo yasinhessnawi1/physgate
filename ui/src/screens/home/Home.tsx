@@ -242,9 +242,11 @@ export function Runs({
                   </a>
                 </td>
                 <td>{statusWords(read, stale?.get(runKey(run)))}</td>
-                <td>{run.gateMode !== null && <GateModeBadge mode={run.gateMode} />}</td>
                 <td>
-                  <OsLayerBadge layer={run.osLayer} />
+                  {run.gateMode !== null && <GateModeBadge mode={run.gateMode} quiet={false} />}
+                </td>
+                <td>
+                  <OsLayerBadge layer={run.osLayer} quiet={false} />
                 </td>
               </tr>
             ))}

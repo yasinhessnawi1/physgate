@@ -28,7 +28,8 @@ import {
   workOf,
 } from "./glance";
 import { linePoints, withDegrees } from "./KeyResult";
-import { kilobytes, kindOf, listedFiles, manualOf } from "./MadeFiles";
+import { buildFilesListing } from "../../api/buildFiles";
+import { kilobytes, kindOf, manualOf } from "./MadeFiles";
 import recorded from "./show-run.fixture.json" with { type: "json" };
 import { strip } from "./strip";
 import { dollarsWords, durationWords, MODULE_STATE } from "./words";
@@ -330,9 +331,8 @@ describe("what the run made", () => {
         { file: "bad", sha256: "short", kind: "manual" },
       ],
     };
-    expect(manualOf(listedFiles(listing))?.file).toBe("manual/manual.md");
-    expect(manualOf(listedFiles({ files: [] }))).toBeNull();
-    expect(listedFiles({ error: "no route serves this path" })).toEqual([]);
+    expect(manualOf(buildFilesListing(listing))?.file).toBe("manual/manual.md");
+    expect(manualOf(buildFilesListing({ files: [] }))).toBeNull();
   });
 
   it("makes a tile for a model, a mesh, a schematic and a parts list, and none for the rest", () => {
