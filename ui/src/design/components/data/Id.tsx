@@ -31,8 +31,8 @@ export function isFingerprint(value: string, short?: number): boolean {
  * A name (a file, a node, a run) is shown whole, and copyable unless ``copy`` is false. A
  * fingerprint (see ``isFingerprint``) is not shown by default: it reads as a small "Fingerprint"
  * toggle (a session's UUID reads "Id"), and the whole value, with its Copy button, opens on
- * click. The value stays in the page while closed, hidden, so it is one click from being read
- * and selected. Inside ``TechnicalDetails`` a fingerprint is shown whole at once. Copying is a
+ * click, before the toggle (which then reads "Hide"). The value stays in the page while closed,
+ * hidden, so it is one click from being read and selected. Inside ``TechnicalDetails`` a fingerprint is shown whole at once. Copying is a
  * convenience; when the page may not write to the clipboard the id is still there to select.
  */
 export function Id({
@@ -88,6 +88,9 @@ export function Id({
   const what = name ?? word.toLowerCase();
   return (
     <span className="pg-id-wrap pg-id-print" data-fingerprint="">
+      <span className="pg-id" hidden={!open}>
+        {value}
+      </span>
       <button
         type="button"
         className="pg-id-whole pg-hit"
@@ -100,9 +103,6 @@ export function Id({
       >
         <Icon name="scan" size={12} /> {open ? "Hide" : word}
       </button>
-      <span className="pg-id" hidden={!open}>
-        {value}
-      </span>
       {copyButton}
     </span>
   );
