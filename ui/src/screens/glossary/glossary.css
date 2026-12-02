@@ -7,11 +7,10 @@
 .pg-glossary-steps {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-3) var(--space-7);
   margin: var(--space-3) 0 0;
   padding: 0;
   list-style: none;
-  counter-reset: none;
 }
 
 .pg-glossary-step {
@@ -36,10 +35,13 @@
 .pg-glossary-step:not(:last-child)::after {
   content: "→";
   position: absolute;
-  right: calc(-1 * var(--space-3));
+  left: 100%;
   top: 50%;
-  transform: translate(50%, -50%);
-  color: var(--color-text-3);
+  width: var(--space-7);
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: var(--type-card-title-size);
+  color: var(--color-text-2);
 }
 
 .pg-glossary-search {

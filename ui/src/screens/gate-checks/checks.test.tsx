@@ -332,5 +332,8 @@ describe("the headline and the cards read the run's checks in figures", () => {
     expect(cards[0]?.querySelector(".pg-bar-fail")).not.toBeNull();
     expect(cards[0]?.textContent).toContain("2 did not pass");
     expect(cards[1]?.textContent).toContain("1 nothing to check");
+    // A kind whose only pass looked at nothing shows no tick: nothing was shown to be right.
+    expect(cards[1]?.querySelector(".pg-check-card-figure.pg-headline-pass")).toBeNull();
+    expect(cards[1]?.querySelector(".pg-check-card-figure.pg-headline-quiet")).not.toBeNull();
   });
 });

@@ -190,9 +190,14 @@ export function CheckCards({
                 <span className={`pg-check-card-figure ${problemClass}`}>
                   <Icon name="x" /> {problems}
                 </span>
-              ) : (
+              ) : h.passedOnValues > 0 ? (
                 <span className="pg-check-card-figure pg-headline-pass">
                   <Icon name="check" /> {h.passedOnValues}
+                </span>
+              ) : (
+                // Nothing passed on a value and nothing failed: no tick, since nothing was shown right.
+                <span className="pg-check-card-figure pg-headline-quiet">
+                  <Icon name="minus" /> 0
                 </span>
               )}
               <span className="pg-check-bar" aria-hidden="true">
