@@ -239,6 +239,10 @@ pub struct Settings {
     /// The target repository of each run the app has resumed, by the run's folder: a run does
     /// not record it, so it is picked once in a folder dialog and remembered here.
     pub targets: BTreeMap<String, PathBuf>,
+    /// The kit's own 3D model, passed to the server as `--kit-model` only when it is a plain
+    /// file under the home folder reached through no link (`server::kit_model`). A relative
+    /// path is read from the home folder. The app never opens it.
+    pub kit_model: PathBuf,
 }
 
 impl Default for Settings {
@@ -256,9 +260,13 @@ impl Default for Settings {
             operator: None,
             operator_asked: false,
             targets: BTreeMap::new(),
+            kit_model: home().join(KIT_MODEL),
         }
     }
 }
+
+/// Where the kit's model is looked for, under the home folder, unless the settings say otherwise.
+pub const KIT_MODEL: &str = "physgate-assets/pololu/balboa-balancing-robot-kit.glb";
 
 impl Settings {
     /// The settings at `path`; the defaults when there is no file yet.
@@ -430,6 +438,7 @@ mod tests {
             "there is no default run folder"
         );
         assert!(loaded.checkout.ends_with("dev/physgate"));
+        assert_eq!(loaded.kit_model, home().join(KIT_MODEL));
     }
 
     #[test]
