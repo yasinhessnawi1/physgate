@@ -6,8 +6,11 @@ run's ``drawings`` folder, its record, its sheet where the screen shows it, and 
 its record names where the bytes are the ones it names (:func:`_drawing_files`); of each module
 in the run's merged work, every file the design-files screen lists with its bytes measured, each
 part's result record the screen reads, and the picture of a schematic where the screen shows it
-(:func:`_module_files`). A file is addressed by the run and its sha256, the one the screen shows
-beside it: a request names no path, and an id no file of the set has is a 404.
+(:func:`_module_files`); and the assembly manual a person made after the run into the run's
+own ``manual`` folder, its document and the record of its inputs, which the Drawings screen
+lists from :func:`listing` (:func:`_manual_files`). A file is addressed by the run and its
+sha256, the one the screen shows beside it: a request names no path, and an id no file of the
+set has is a 404.
 
 **What is served is the bytes the id names, read once.** Each file is opened by the path the
 screens' readers held to the allowlist, without following a link at its last name, and the open
@@ -19,16 +22,17 @@ A sheet and a picture are held again to the same plain-drawing rule the screens 
 **Some names are never served, wherever they lie** (:func:`refusal`): a credential, the
 environment file, the server's own ``ui.out``, a session's stream or any other log of lines, and
 anything in a run's session or hook-state folders. The set's own shape already keeps them out,
-since every build file lies in one of three folders of the run; the rule holds besides, because
-a module's ``exports`` folder is listed by any plain name.
+since every build file lies in one of four folders of the run; the rule holds besides, and no
+screen lists such a name either (:mod:`physgate.ui.names`).
 
 **The zip is made in memory, of exactly the set.** No temporary file, a fixed time on every
 entry so the same files give the same bytes, and a cap on the bytes read: a set over the cap is
 refused whole, never cut, so a zip never lacks a file the screens offer without saying so.
 
-**These are reads that are asked for from this server's own page.** They act on nothing, so the
-operator's token is not asked for; like the what-if route they are refused to another site's
-page and to an address typed into the browser (``own_page_only``).
+**The two downloads are reads asked for from this server's own page.** They act on nothing, so
+the operator's token is not asked for; like the what-if route they are refused to another site's
+page and to an address typed into the browser (``own_page_only``). The listing is a read like
+the screens' own.
 """
 
 from __future__ import annotations
@@ -42,15 +46,15 @@ import zipfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import physgate.ui.design_files as design_files
 from physgate.build.drawings.record import MAX_RECORD_BYTES, RecordError
 from physgate.ui import drawings
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, UIError
-from physgate.ui.paths import SECRET_NAMES
+from physgate.ui.names import never_shown
 from physgate.ui.readers import run_dir_of
-from physgate.ui.routes import PARAMETERS, Context, Response
+from physgate.ui.routes import PARAMETERS, Context, Response, json_response
 
 #: The most of one file that is served.
 MAX_FILE_BYTES = 64 << 20
@@ -73,17 +77,19 @@ CONTENT_TYPES: Mapping[str, str] = {
     ".csv": "text/csv; charset=utf-8",
     ".net": "text/plain; charset=utf-8",
     ".kicad_sch": "text/plain; charset=utf-8",
+    ".md": "text/markdown; charset=utf-8",
 }
 OCTETS = "application/octet-stream"
+#: The folder of a run the assembly manual is written into after the run, and its two files: the
+#: document and the record of its inputs. A test holds the names to the manual package's own.
+MANUAL_DIR = "manual"
+MANUAL_FILES = ("manual.md", "manual.inputs.json")
+#: What each build file is, as the listing says: by the screen that offers it.
+Kind = Literal["drawing", "module", "picture", "manual"]
 
-#: Names never served, wherever they lie: a session's credential files, the environment file,
-#: and the file the server's own address and output are written to.
-NEVER_NAMES = frozenset({*SECRET_NAMES, "ui.out"})
 #: Folders never served from: a run's session folders, which hold every session's login and
 #: stream, and a session's hook state.
 NEVER_FOLDERS = frozenset({"sessions", "state"})
-#: A log of lines: a session's stream and the run's event log are of this kind.
-_LINES_LOG = ".jsonl"
 #: A download's name: a plain file name, the one form a header can carry without escaping.
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 
@@ -104,16 +110,14 @@ class BuildFile:
     relative: str
     path: Path
     judge: Callable[[bytes], str | None] | None = None
+    kind: Kind = "module"
 
 
 def refusal(relative: str) -> str | None:
     """Why a file at ``relative`` (to the run) is never served, or ``None`` when it may be."""
     names = relative.split("/")
-    name = names[-1].casefold()
-    if name in NEVER_NAMES or name.startswith(".env"):
-        return "it is a credential, the environment file or the server's output"
-    if name.endswith(_LINES_LOG):
-        return "it is a log of lines, as a session's stream is"
+    if never_shown(names[-1]):
+        return "it is a credential, the environment file, the server's output or a log of lines"
     if any(part in NEVER_FOLDERS for part in names[:-1]) or any(p.startswith(".") for p in names):
         return "it lies in a session's or the hook layer's folder, or a hidden one"
     return None
@@ -143,20 +147,37 @@ def take(found: BuildFile, most: int | None = None) -> bytes:
             bytes (by default :data:`MAX_FILE_BYTES`), does not hash to its id, or is not a
             plain drawing where it must be one.
     """
-    most = MAX_FILE_BYTES if most is None else most
-    why = refusal(found.relative)
+    data = _read_once(found.path, found.relative, MAX_FILE_BYTES if most is None else most)
+    if hashlib.sha256(data).hexdigest() != found.sha256:
+        msg = "the file is not the one the screen listed: it changed since"
+        raise DownloadRefusedError(msg, file=found.relative)
+    if found.judge is not None:
+        judged = found.judge(data)
+        if judged is not None:
+            msg = f"the file is more than a plain drawing, so it is not served: {judged}"
+            raise DownloadRefusedError(msg, file=found.relative)
+    return data
+
+
+def _read_once(path: Path, relative: str, most: int) -> bytes:
+    """The bytes at ``path``, read once: never a name refused, a link, or a file of two names.
+
+    Raises:
+        DownloadRefusedError: as :func:`take` says, but for the hash and the drawing rule.
+    """
+    why = refusal(relative)
     if why is not None:
-        raise DownloadRefusedError(f"the file is never served: {why}", file=found.relative)
+        raise DownloadRefusedError(f"the file is never served: {why}", file=relative)
     try:
-        fd = os.open(found.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
     except OSError as exc:
         msg = f"the file cannot be opened: {exc.strerror}"
-        raise DownloadRefusedError(msg, file=found.relative) from None
+        raise DownloadRefusedError(msg, file=relative) from None
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
             msg = "the file is not a regular file of one name on disk"
-            raise DownloadRefusedError(msg, file=found.relative)
+            raise DownloadRefusedError(msg, file=relative)
         pieces: list[bytes] = []
         size = 0
         while size <= most and (piece := os.read(fd, min(1 << 20, most + 1 - size))):
@@ -167,15 +188,7 @@ def take(found: BuildFile, most: int | None = None) -> bytes:
     data = b"".join(pieces)
     if len(data) > most:
         msg = f"the file is over {most} bytes"
-        raise DownloadRefusedError(msg, file=found.relative)
-    if hashlib.sha256(data).hexdigest() != found.sha256:
-        msg = "the file is not the one the screen listed: it changed since"
-        raise DownloadRefusedError(msg, file=found.relative)
-    if found.judge is not None:
-        judged = found.judge(data)
-        if judged is not None:
-            msg = f"the file is more than a plain drawing, so it is not served: {judged}"
-            raise DownloadRefusedError(msg, file=found.relative)
+        raise DownloadRefusedError(msg, file=relative)
     return data
 
 
@@ -216,7 +229,10 @@ def _drawing_files(context: Context, run_dir: Path, part: str) -> list[BuildFile
         return []
     found = [
         BuildFile(
-            hashlib.sha256(data).hexdigest(), "/".join((drawings.DRAWINGS_DIR, part, name)), path
+            hashlib.sha256(data).hexdigest(),
+            "/".join((drawings.DRAWINGS_DIR, part, name)),
+            path,
+            kind="drawing",
         )
     ]
     sheet = record.files.svg
@@ -252,7 +268,9 @@ def _named(
 ) -> BuildFile:
     """A file of a part's drawing folder, held as the drawings screen holds it."""
     path = drawings._held(context, run_dir, part, name)
-    return BuildFile(sha256, "/".join((drawings.DRAWINGS_DIR, part, name)), path, judge)
+    return BuildFile(
+        sha256, "/".join((drawings.DRAWINGS_DIR, part, name)), path, judge, kind="drawing"
+    )
 
 
 def _module_files(context: Context, run_dir: Path) -> list[BuildFile]:
@@ -310,7 +328,44 @@ def _shown_files(module: design_files._Module, shown: Mapping[str, Any]) -> list
         except UIError:
             continue
         if path is not None:
-            found.append(BuildFile(str(image["sha256"]), where, path, design_files.svg_refusal))
+            found.append(
+                BuildFile(
+                    str(image["sha256"]), where, path, design_files.svg_refusal, kind="picture"
+                )
+            )
+    return found
+
+
+def _manual_files(context: Context, run_dir: Path) -> list[BuildFile]:
+    """The assembly manual in the run's ``manual`` folder: its document and its inputs' record.
+
+    Each by its own name in that folder, as built from the run: the folder and the file must be
+    their own real paths (never a link) and pass the allowlist, and the bytes are read once to
+    give the id. A file that is not there, or not readable so, is not offered; nothing else in
+    the folder is.
+    """
+    folder = run_dir / MANUAL_DIR
+    try:
+        real = context.allowlist.resolve(folder)
+    except GuardRefusedError:
+        raise
+    except UIError:
+        return []
+    if real != folder or os.path.islink(folder) or not folder.is_dir():
+        return []
+    found: list[BuildFile] = []
+    for name in MANUAL_FILES:
+        path = folder / name
+        relative = f"{MANUAL_DIR}/{name}"
+        try:
+            if context.allowlist.resolve(path) != path or not path.is_file():
+                continue
+            data = _read_once(path, relative, MAX_FILE_BYTES)
+        except GuardRefusedError:
+            raise
+        except UIError:
+            continue
+        found.append(BuildFile(hashlib.sha256(data).hexdigest(), relative, path, kind="manual"))
     return found
 
 
@@ -335,6 +390,7 @@ def build_files(context: Context, run_dir: Path) -> list[BuildFile]:
         except UIError:
             continue
     found += _module_files(context, run_dir)
+    found += _manual_files(context, run_dir)
     seen: set[str] = set()
     kept: list[BuildFile] = []
     for one in found:
@@ -346,6 +402,23 @@ def build_files(context: Context, run_dir: Path) -> list[BuildFile]:
 
 
 # -- the routes -------------------------------------------------------------------------------
+
+
+def listing(context: Context, params: Mapping[str, str]) -> Response:
+    """Every build file the run's screens offer: where it lies, its sha256, and what it is.
+
+    Raises:
+        NotFoundError: the run is not there.
+    """
+    run_dir = run_dir_of(context, params)
+    return json_response(
+        {
+            "files": [
+                {"file": found.relative, "sha256": found.sha256, "kind": found.kind}
+                for found in build_files(context, run_dir)
+            ]
+        }
+    )
 
 
 def one(context: Context, params: Mapping[str, str]) -> Response:

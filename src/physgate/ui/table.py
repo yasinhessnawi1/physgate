@@ -98,8 +98,9 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", f"{RUN}/drawings", "read", drawings.listing),
     Route("GET", f"{RUN}/drawings/{{part:part}}", "read", drawings.drawing),
     Route("GET", f"{RUN}/drawings/{{part:part}}/svg", "read", drawings.svg),
-    # The run's build files to save: all of them in one zip made in memory, and one by the
-    # sha256 its screen shows. Reads that act on nothing, asked for from this server's page only.
+    # The run's build files to save: the list, all of them in one zip made in memory, and one by
+    # the sha256 its screen shows. The two downloads are asked for from this server's page only.
+    Route("GET", f"{RUN}/build-files", "read", downloads.listing),
     Route("GET", f"{RUN}/build-files/all", "read", downloads.everything, own_page_only=True),
     Route("GET", f"{RUN}/build-files/{{file:sha256}}", "read", downloads.one, own_page_only=True),
     # The one route that acts: a decision, through the approval queue's own function.

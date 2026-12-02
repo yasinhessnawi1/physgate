@@ -93,6 +93,7 @@ from physgate.build.bom.sheet import EXAMPLE_SHEET, Sheet, SheetError, load_shee
 from physgate.orchestrator.events import Merged, SubtaskPlanned, read_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, PathRefusedError, UIError
+from physgate.ui.names import never_shown
 from physgate.ui.readers import EVENTS, run_dir_of
 from physgate.ui.routes import Context, Response, json_response
 
@@ -753,7 +754,9 @@ def _files(
     found = [n for n in module.listing() if _SCHEMATIC_FILE.fullmatch(n) is not None]
     found += [f"{EXPORTS}/{n}" for n in module.listing(EXPORTS)]
     names = list(dict.fromkeys([*found, *sorted(named)]))
-    return [_file_row(module, name, named.get(name, ())) for name in names]
+    # A credential, the environment file, the server's output or a log of lines is never listed.
+    shown = [name for name in names if not never_shown(name.rpartition("/")[2])]
+    return [_file_row(module, name, named.get(name, ())) for name in shown]
 
 
 # -- a schematic's exports ----------------------------------------------------------------------

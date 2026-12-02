@@ -40,6 +40,7 @@ from ui_design_files_rig import (
 from ui_rig import RECORDER, Live, context_over, evaluation_rig, fake_ui, serving, snapshot
 
 import physgate.ui.downloads as downloads
+from physgate.build.manual.record import MANUAL_FILE, RECORD_FILE
 from physgate.ui.routes import PARAMETERS, Response
 from physgate.ui.table import ROUTES
 
@@ -295,16 +296,20 @@ def test_a_never_served_name_a_screen_lists_in_a_module_is_not_saved_nor_zipped(
     assert all(secret not in data for data in members.values())
 
 
-def test_the_server_s_output_and_a_stream_would_otherwise_be_listed_by_the_design_files_screen(
-    modules: dict[str, Planted], live: Live
+@pytest.mark.parametrize(
+    "name", ["ui.out", ".env", "key", "key-helper.sh", ".credentials.json", "s1.jsonl", "UI.OUT"]
+)
+def test_a_never_shown_name_is_absent_from_every_listing_not_a_link_that_answers_404(
+    modules: dict[str, Planted], live: Live, name: str
 ) -> None:
-    """So the rows above fail without the rule: the screen lists both, with their bytes."""
-    for name in ("ui.out", "s1.jsonl"):
-        (modules[WIRING].folder / "exports" / name).write_bytes(b"listed " + name.encode())
+    """Neither the design-files screen nor the build-files list names it at all."""
+    (modules[WIRING].folder / "exports" / name).write_bytes(b"listed " + name.encode())
     shown = _json(live, f"{API}/design-files/{modules[WIRING].subtask}")
-    rows = {row["file"]: row for row in shown["files"]}
-    assert rows["exports/ui.out"]["sha256"] is not None
-    assert rows["exports/s1.jsonl"]["sha256"] is not None
+    assert [row["file"] for row in shown["files"] if row["file"].endswith(name)] == []
+    listed = _json(live, f"{API}/build-files")["files"]
+    assert [one for one in listed if one["file"].endswith(name)] == []
+    # The module's own files are still listed beside it.
+    assert f"exports/{CIRCUIT}.csv" in {row["file"] for row in shown["files"]}
 
 
 def test_a_link_in_a_module_is_never_read_nor_saved(
@@ -361,13 +366,21 @@ def test_another_site_s_page_and_a_typed_address_are_refused_and_this_page_is_an
 
 def test_the_two_routes_are_reads_held_to_this_server_s_own_page_before_the_one_that_acts() -> None:
     run = "/api/runs/{root:index}/{name:name}"
-    wanted = [f"{run}/build-files/all", f"{run}/build-files/{{file:sha256}}"]
+    wanted = [
+        f"{run}/build-files",
+        f"{run}/build-files/all",
+        f"{run}/build-files/{{file:sha256}}",
+    ]
     patterns = [route.pattern for route in ROUTES]
     first = patterns.index(wanted[0])
-    assert patterns[first : first + 2] == wanted
-    held = ROUTES[first : first + 2]
+    assert patterns[first : first + 3] == wanted
+    listed, *held = ROUTES[first : first + 3]
+    # The list is a read like the screens'; the two downloads are held to this server's page.
+    assert (listed.method, listed.kind, listed.own_page_only) == ("GET", "read", False)
     assert {(r.method, r.kind, r.own_page_only) for r in held} == {("GET", "read", True)}
-    assert [r.handler.__module__ for r in held] == ["physgate.ui.downloads"] * 2
+    assert [r.handler.__module__ for r in ROUTES[first : first + 3]] == [
+        "physgate.ui.downloads"
+    ] * 3
     assert ROUTES[-1].kind == "act"
 
 
@@ -413,3 +426,67 @@ def test_a_run_of_the_longest_name_a_request_may_give_still_has_its_zip_named(
     assert headers["content-disposition"] == f'attachment; filename="{short}-build-files.zip"'
     with zipfile.ZipFile(io.BytesIO(body)) as archive:
         assert {name.split("/")[0] for name in archive.namelist()} == {short}
+
+
+# -- the assembly manual, in the run's own manual folder -------------------------------------
+
+
+def _plant_manual(run_dir: Path) -> dict[str, bytes]:
+    folder = run_dir / "manual"
+    folder.mkdir()
+    made = {
+        MANUAL_FILE: b"# Assembly manual\n\nAssembled by rule; not validated by a build.\n",
+        RECORD_FILE: b'{"schema": 1, "inputs": []}\n',
+    }
+    for name, data in made.items():
+        (folder / name).write_bytes(data)
+    return made
+
+
+def test_the_manual_s_document_and_inputs_record_are_listed_saved_and_zipped(
+    run_dir: Path, modules: dict[str, Planted], live: Live
+) -> None:
+    made = _plant_manual(run_dir)
+    # Nothing else in the folder is offered.
+    (run_dir / "manual" / "notes.txt").write_bytes(b"a person's notes")
+    listed = {one["file"]: one for one in _json(live, f"{API}/build-files")["files"]}
+    manual = {file: one for file, one in listed.items() if one["kind"] == "manual"}
+    assert set(manual) == {f"manual/{MANUAL_FILE}", f"manual/{RECORD_FILE}"}
+    for name, data in made.items():
+        entry = manual[f"manual/{name}"]
+        assert entry["sha256"] == _sha256(data)
+        status, headers, body = live.request(
+            "GET", f"{API}/build-files/{entry['sha256']}", headers=SAME
+        )
+        assert (status, body) == (200, data)
+        assert headers["content-disposition"] == f'attachment; filename="{name}"'
+        wanted = "text/markdown; charset=utf-8" if name == MANUAL_FILE else "application/json"
+        assert headers["content-type"] == wanted
+    members = _zip(live)
+    for name, data in made.items():
+        assert members[f"{RUN}/manual/{name}"] == data
+    assert not [m for m in members if m.endswith("notes.txt")]
+    # Every other kind the list names is one the screens show.
+    assert {one["kind"] for one in listed.values()} == {"drawing", "module", "picture", "manual"}
+    assert {f for f, one in listed.items() if one["kind"] != "manual"} == set(_listed(live))
+
+
+def test_a_manual_folder_or_file_that_is_a_link_is_never_listed_or_saved(
+    run_dir: Path, modules: dict[str, Planted], live: Live, tmp_path: Path
+) -> None:
+    elsewhere = run_dir / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / MANUAL_FILE).write_bytes(b"not the manual")
+    os.symlink(elsewhere, run_dir / "manual")
+    assert [f for f in _json(live, f"{API}/build-files")["files"] if f["kind"] == "manual"] == []
+    (run_dir / "manual").unlink()
+    (run_dir / "manual").mkdir()
+    os.symlink(elsewhere / MANUAL_FILE, run_dir / "manual" / MANUAL_FILE)
+    assert [f for f in _json(live, f"{API}/build-files")["files"] if f["kind"] == "manual"] == []
+    sha256 = _sha256(b"not the manual")
+    assert live.request("GET", f"{API}/build-files/{sha256}", headers=SAME)[0] == 404
+
+
+def test_the_manual_s_names_are_the_ones_the_manual_package_writes() -> None:
+    assert downloads.MANUAL_FILES == (MANUAL_FILE, RECORD_FILE)
+    assert downloads.MANUAL_DIR == "manual"
