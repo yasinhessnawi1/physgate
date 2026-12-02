@@ -302,7 +302,7 @@ test("a loop is drawn as its magnitude and phase in the units recorded, never co
   await expect(page.locator("figure.pg-plot .pg-plot-title")).toHaveText(["Loop phase"]);
   const phase = page.locator("figure.pg-plot").first();
   await openNumbers(phase);
-  await expect(phase.locator("thead th")).toHaveText([
+  await expect(phase.locator("table.pg-plot-table thead th")).toHaveText([
     "Angular frequency [rad/s]",
     "Loop phase [rad]",
   ]);

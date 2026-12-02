@@ -10,9 +10,8 @@ import { SourceChip } from "../data/SourceChip";
  * what-if colour.
  *
  * Two layouts. By default a switch shows the plot or its data, and the summary stands under it.
- * In the ``fold`` layout the chart stands alone, with what is given as ``figures`` beneath it,
- * and the summary and every row are one click away in a closed fold, so the page height does not
- * grow with the data.
+ * In the ``fold`` layout the chart stands alone; its ``figures``, the summary and every row are
+ * one click away in a closed fold beneath it, so the page height does not grow with the data.
  */
 export function PlotFrame({
   title,
@@ -38,7 +37,7 @@ export function PlotFrame({
   readonly data: ReactNode;
   readonly whatIf?: boolean;
   readonly layout?: "switch" | "fold";
-  /** Shown under the chart in the fold layout: the chart's figures as the record states them. */
+  /** In the fold layout, the first thing the fold holds: the chart's figures as recorded. */
   readonly figures?: ReactNode;
   /** The fold's words in the fold layout. */
   readonly numbersLabel?: string;
@@ -76,11 +75,11 @@ export function PlotFrame({
       <div className="pg-plot-area" role="region" aria-label={`${title}: ${shown}`} tabIndex={0}>
         {shown === "plot" ? plot : data}
       </div>
-      {folded && figures}
       <figcaption className="pg-plot-foot">
         {folded ? (
           <details className="pg-details pg-plot-numbers">
             <summary>{numbersLabel}</summary>
+            {figures}
             <p className="pg-plot-summary">{summary}</p>
             {data}
           </details>

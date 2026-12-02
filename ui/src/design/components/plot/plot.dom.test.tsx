@@ -276,12 +276,13 @@ describe("a thumbnail", () => {
 });
 
 describe("the frame's one-chart layout", () => {
-  it("shows the chart alone, with its numbers and every row one click away", () => {
+  it("shows the chart alone, with its figures, its summary and every row one click away", () => {
     const host = mount(
       <PlotFrame
         title="Fixture"
         layout="fold"
         legend={<SeriesKey labels={["position"]} />}
+        figures={<p className="the-figures">figures</p>}
         summary="Position against time: three samples."
         source={{ id: "fixture", commit: null }}
         plot={<p className="the-plot">plot</p>}
@@ -293,6 +294,7 @@ describe("the frame's one-chart layout", () => {
     const fold = host.querySelector("details.pg-plot-numbers");
     expect(fold?.hasAttribute("open")).toBe(false);
     expect(fold?.querySelector(".the-data")).not.toBeNull();
+    expect(fold?.querySelector(".the-figures")).not.toBeNull();
     expect(fold?.querySelector(".pg-plot-summary")?.textContent).toBe(
       "Position against time: three samples.",
     );

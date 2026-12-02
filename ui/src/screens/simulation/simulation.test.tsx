@@ -888,8 +888,8 @@ describe("a record", () => {
       button(figure, "Next rows").click();
     });
     expect(text(figure)).toContain("Rows 501–501 of 501");
-    expect(fold?.querySelectorAll("tbody tr")).toHaveLength(1);
-    expect(text(fold?.querySelector("tbody tr td"))).toBe("10");
+    expect(fold?.querySelectorAll("table.pg-plot-table tbody tr")).toHaveLength(1);
+    expect(text(fold?.querySelector("table.pg-plot-table tbody tr td"))).toBe("10");
   });
 
   it("lists what was read off it, as the change check recorded it, and moves to its row", async () => {
