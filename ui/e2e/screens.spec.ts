@@ -253,7 +253,7 @@ for (const theme of THEMES) {
     const timeline = page.locator('section[aria-label="Timeline"]');
     const fails = timeline.locator(".pg-trow .pg-verdict-fail");
     await expect(fails).toHaveCount(3);
-    await expect(timeline).toContainText("Attempt 2 rejected on the gate's finding above");
+    await expect(timeline).toContainText("Try 2 rejected on the physics gate's finding above");
     await expect(timeline).not.toContainText("sent back for repair");
     await expect(timeline).toContainText("Set aside for a person to decide");
     // The run is not going (its one subtask was set aside and it ended), so the row does not
@@ -273,11 +273,11 @@ for (const theme of THEMES) {
     await expect(page.locator(".pg-run-head")).toContainText("List-price estimate");
     await expect(page.locator(".pg-run-head")).toContainText("Lower bound");
     // An attempt's row opens the inspector.
-    await timeline.locator(".pg-trow-open", { hasText: "Attempt 3" }).first().click();
+    await timeline.locator(".pg-trow-open", { hasText: "Try 3" }).first().click();
     const inspector = page.locator('aside[aria-label="Attempt inspector"]');
     await expect(inspector).toBeVisible();
     await expect(inspector.locator(".pg-inspector-title")).toHaveText(
-      "Subtask 1 · attempt 3 · repairs used up",
+      "Electrical task · try 3 · repairs used up",
     );
     await expect(inspector.locator('[data-status-kind="seal-holds"]')).toHaveCount(1);
     await expect(inspector).toContainText("Why it failed");
@@ -285,7 +285,7 @@ for (const theme of THEMES) {
       "Power drawn by the consumers",
     );
     // No review line is recorded for this attempt, and the inspector says only that: not why.
-    await expect(inspector).toContainText("Not run: no review is recorded for this attempt.");
+    await expect(inspector).toContainText("Not run: no review is recorded for this try.");
     await expect(inspector).not.toContainText("because the gate failed");
     // Unchecked follows the separator in the inspector's list, and none is above it.
     const checks = inspector.locator('section[aria-label="Gate checks"]');

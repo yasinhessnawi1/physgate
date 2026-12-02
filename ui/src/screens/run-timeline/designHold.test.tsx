@@ -93,32 +93,38 @@ function rowOfLine(line: Record<string, unknown>): Row | undefined {
   return rows().find((r) => r.seq === line.seq);
 }
 
-const ORCHESTRATOR = { kind: "deterministic", name: "Orchestrator" };
+const ORCHESTRATOR = { kind: "deterministic", name: "System" };
 
 describe("a builder held until its design is merged reads as its own sentence", () => {
   it("the planned pairs name each builder, its designer and the design's nodes", () => {
     const row = rowOfLine(PAIRS);
-    expect(row?.sentence).toBe("Planned 2 design pairs");
-    expect(row?.meta).toBe(
-      "Subtask 2 builds Subtask 1's design on control.law; Subtask 3 builds Subtask 2's design on firmware.law",
+    expect(row?.sentence).toBe("Planned 2 design hand-offs between design tasks");
+    expect(row?.meta).toBe("");
+    expect(row?.moreLabel).toBe("Which ones");
+    expect(row?.more).toBe(
+      "Firmware task 1 builds the control task's design (Control law); Firmware task 2 builds the firmware task 1's design (Firmware law)",
     );
+    // A plan that holds no warning is a planning step the timeline may fold.
+    expect(row?.plumbing).toBe(true);
     expect(row?.actor).toEqual(ORCHESTRATOR);
   });
 
   it("a naming the other way round is shown beside its pair, holding nothing", () => {
     const row = rowOfLine(MUTUAL);
-    expect(row?.sentence).toBe("Planned 1 design pair");
-    expect(row?.meta).toBe(
-      "Subtask 2 builds Subtask 1's design on control.law; Subtask 1 also names firmware.timing of Subtask 2's, which holds nothing",
+    expect(row?.sentence).toBe("Planned 1 design hand-off between design tasks");
+    expect(row?.more).toBe(
+      "Firmware task 1 builds the control task's design (Control law); Control task also names Firmware timing of the firmware task 1's, which holds nothing",
     );
   });
 
   it("a suspected misorder is said as a plain sentence naming both modules and asks for a check", () => {
     const row = rowOfLine(MISORDERED);
     expect(row?.sentence).toBe(
-      "The plan lists Subtask 1 before Subtask 2, whose design it may build: check the order",
+      "The plan lists the control task before the firmware task 1, whose design it may build: check the order",
     );
-    expect(row?.meta).toBe("firmware.timing of Subtask 2's");
+    expect(row?.more).toBe("Firmware timing of the firmware task 1's");
+    // A warning is never folded away with the planning steps.
+    expect(row?.plumbing).toBe(false);
     expect(row?.actor).toEqual(ORCHESTRATOR);
     expect(runEvent(MISORDERED).kind).toBe("design_pairs_planned");
   });
@@ -126,23 +132,23 @@ describe("a builder held until its design is merged reads as its own sentence", 
   it.each([
     [
       "escalated",
-      "Subtask 2 is held until Subtask 1's design is merged: Subtask 1 is with a person (r-control-3)",
-      "firmware · implements control.law",
+      "Firmware task 1 is held until the control task's design is accepted: the control task is with a person",
+      "builds Control law",
     ],
     [
       "ended_unmerged",
-      "Subtask 2 is held for good: Subtask 1 ended without merging, so there is no design to build",
-      "firmware · implements control.law",
+      "Firmware task 1 is held for good: the control task ended without being accepted, so there is no design to build",
+      "builds Control law",
     ],
     [
       "designer_held",
-      "Subtask 3 is held for good: Subtask 2 is itself held for good, through Subtask 2, then Subtask 1",
-      "third · implements firmware.law",
+      "Firmware task 2 is held for good: the firmware task 1 is itself held for good, through Firmware task 1, then Control task",
+      "builds Firmware law",
     ],
     [
       "not_merged",
-      "Subtask 2 is held until Subtask 1's design is merged",
-      "firmware · implements control.law",
+      "Firmware task 1 is held until the control task's design is accepted",
+      "builds Control law",
     ],
   ] as const)("held as %s", (why, says, meta) => {
     const row = rowOfLine(HELD[why]);
@@ -152,10 +158,10 @@ describe("a builder held until its design is merged reads as its own sentence", 
     expect(row?.actor).toEqual(ORCHESTRATOR);
   });
 
-  it("the release says the design merged", () => {
+  it("the release says the design was accepted", () => {
     const row = rowOfLine(RELEASED);
-    expect(row?.sentence).toBe("Subtask 2 released: Subtask 1's design merged");
-    expect(row?.meta).toBe("firmware · implements control.law");
+    expect(row?.sentence).toBe("Firmware task 1 released: the control task's design was accepted");
+    expect(row?.meta).toBe("builds Control law");
     expect(row?.subtask).toBe("firmware");
     expect(row?.actor).toEqual(ORCHESTRATOR);
   });

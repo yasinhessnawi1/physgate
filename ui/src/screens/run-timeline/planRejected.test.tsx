@@ -27,7 +27,9 @@ describe("a rejected plan", () => {
       subtasks: ["s1"],
     });
     const [row] = rowsOf([skipped], MODELS);
-    expect(row?.sentence).toBe("The whole design was not gated: a person rejected the plan");
+    expect(row?.sentence).toBe(
+      "The physics gate did not check the whole design: a person rejected the plan",
+    );
   });
 
   it("the plan's item says what a decision does under either decision mode", () => {

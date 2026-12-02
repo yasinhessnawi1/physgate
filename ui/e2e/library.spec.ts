@@ -250,9 +250,7 @@ test("a link inside the library and a misnamed staged file are rows of their own
   await expect(skills.filter({ hasText: "Electrical skill" })).toContainText(
     "This file is a link, so it is not read.",
   );
-  await expect(skills.filter({ hasText: "Control skill" })).toContainText(
-    "Changed since approved",
-  );
+  await expect(skills.filter({ hasText: "Control skill" })).toContainText("Changed since approved");
   await section(page, "Proposed · 4").click();
   await settle(page);
   const changes = page.locator('table[aria-label="Proposed changes"] tbody tr');

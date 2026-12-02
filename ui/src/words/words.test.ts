@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { CHECK_NAMES } from "../api/run";
 import { SOURCES } from "../api/queue";
-import { agentOf, eventActor, writerActor } from "./actors";
+import { agentOf, aiAgentOf, eventActor, writerActor } from "./actors";
 import { CHECK_WORDS, checkWords } from "./checks";
-import { nodeLabel, quantityLabel, VOCABULARY, word } from "./humanise";
+import { modelName, modelNames, nodeLabel, quantityLabel, VOCABULARY, word } from "./humanise";
 import {
   BANNED_DECISION_WORDS,
   bannedIn,
@@ -183,17 +183,17 @@ describe("actors come from the record, and an unmapped writer is shown as writte
     expect(agentOf("thermal", undefined)).toEqual({ kind: "unmapped", name: "Thermal agent" });
   });
 
-  it("maps the harness's own lines to the orchestrator and the gate", () => {
+  it("maps the harness's own lines to the system and the physics gate", () => {
     const line = { seq: 1, ts: "t" };
     expect(
       eventActor({ ...line, kind: "escalated", subtask: "s", itemId: "q" }, {}, models),
     ).toEqual({
       kind: "deterministic",
-      name: "Orchestrator",
+      name: "System",
     });
     expect(
       eventActor({ ...line, kind: "gate_skipped", subtask: "s", attempt: 1 }, {}, models),
-    ).toEqual({ kind: "deterministic", name: "Gate" });
+    ).toEqual({ kind: "deterministic", name: "Physics gate" });
   });
 
   it("a line of a kind the table does not list gets no actor, never a default one", () => {
@@ -236,5 +236,79 @@ describe("actors come from the record, and an unmapped writer is shown as writte
         models,
       ),
     ).toMatchObject({ kind: "agent", role: "electrical", model: "claude-sonnet-5" });
+  });
+});
+
+describe("the timeline names its actors in plain words", () => {
+  it("an AI agent by its area, with the model the run recorded", () => {
+    expect(aiAgentOf("sizing", "claude-opus-5-5")).toEqual({
+      kind: "agent",
+      name: "Sizing AI agent",
+      role: "sizing",
+      model: "claude-opus-5-5",
+    });
+    expect(aiAgentOf("thermal", undefined)).toEqual({ kind: "unmapped", name: "Thermal AI agent" });
+  });
+
+  it("a session's line by its task's area, a review by its area's reviewer", () => {
+    const models = {
+      roleModels: { electrical: "claude-sonnet-5" },
+      decompositionModel: "claude-sonnet-5",
+      reviewerModels: {},
+    };
+    const line = { seq: 1, ts: "t" };
+    expect(
+      eventActor(
+        {
+          ...line,
+          kind: "session_ended",
+          subtask: "s",
+          attempt: 1,
+          sessionId: "x",
+          outcome: "completed",
+          cause: null,
+          sealed: true,
+        },
+        { s: "electrical" },
+        models,
+      ),
+    ).toMatchObject({ name: "Electrical AI agent" });
+    expect(
+      eventActor(
+        {
+          ...line,
+          kind: "review_ran",
+          subtask: "s",
+          attempt: 1,
+          verdict: "pass",
+          finding: null,
+          reviewerModel: "claude-opus-5-5",
+          sessionId: null,
+          compactions: null,
+        },
+        { s: "electrical" },
+        models,
+      ),
+    ).toMatchObject({ name: "Electrical AI reviewer" });
+  });
+});
+
+describe("a model's recorded name reads as its product name", () => {
+  it("words capitalised, numbers joined as a version", () => {
+    expect(modelName("claude-opus-5-5")).toBe("Claude Opus 5.5");
+    expect(modelName("claude-sonnet-5")).toBe("Claude Sonnet 5");
+    expect(modelName("claude-haiku-4-5-20251001")).toBe("Claude Haiku 4.5");
+  });
+
+  it("a name of another shape is shown as recorded", () => {
+    expect(modelName("gpt4")).toBe("gpt4");
+    expect(modelName("qwen3-30b-a3b")).toBe("qwen3-30b-a3b");
+  });
+
+  it("a role map reads as its distinct models", () => {
+    expect(
+      modelNames({ sizing: "claude-opus-5-5", control: "claude-opus-5-5", x: "claude-sonnet-5" }),
+    ).toBe("Claude Opus 5.5, Claude Sonnet 5");
+    expect(modelNames({})).toBe("");
   });
 });

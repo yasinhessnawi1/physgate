@@ -1,7 +1,8 @@
 /**
- * The task ledger as a person reads it: one row per subtask, in plan order, saying where it
- * stands, how many of its attempts it used, and what the gate and the review said of the latest
- * attempt. Each row opens its history, every ledger line of that subtask as written.
+ * The task ledger as a person reads it: one row per design task, in plan order, saying where it
+ * stands, how many of its tries it used, and what the physics gate and the review said of the
+ * latest try. Each row opens its history, every ledger line of that task as written. The tasks'
+ * ids and merge commits are in the technical details under the table.
  */
 import { Fragment, useState } from "react";
 
@@ -99,7 +100,7 @@ function History({ row, mode }: { readonly row: SubtaskRow; readonly mode: GateM
         <thead>
           <tr>
             <th scope="col">Ledger line</th>
-            <th scope="col">Attempts</th>
+            <th scope="col">Tries</th>
             <th scope="col">Gate</th>
             <th scope="col">Review</th>
             <th scope="col">Merge commit</th>
@@ -127,7 +128,7 @@ function History({ row, mode }: { readonly row: SubtaskRow; readonly mode: GateM
   );
 }
 
-const COLUMNS = 7;
+const COLUMNS = 6;
 
 /**
  * The folded ledger. ``run`` is the run's key, for the queue item's link; ``lines`` the number
@@ -155,20 +156,24 @@ export function LedgerTable({
   return (
     <>
       <p className="pg-panel-note">
-        View: one row per <Term term="subtask">subtask</Term>, in the order the run planned them,
-        folded from {lines} ledger lines. Gate and review are the latest{" "}
-        <Term term="attempt">attempt</Term>'s; each row's history shows every line.
+        One row per <Term term="design-task">design task</Term>, in the order the run planned them.
+        Gate and review are the latest <Term term="try">try</Term>'s.
       </p>
+      <details className="pg-details">
+        <summary>Details</summary>
+        <p className="pg-panel-note">
+          Folded from {lines} ledger lines; each row's history shows every line.
+        </p>
+      </details>
       <div className="pg-table-wrap" role="region" aria-label="Task ledger table" tabIndex={0}>
         <table className="pg-table" aria-label="Task ledger">
           <thead>
             <tr>
-              <th scope="col">Subtask</th>
-              <th scope="col">Where it stands</th>
-              <th scope="col">Attempts used</th>
-              <th scope="col">Gate</th>
+              <th scope="col">Design task</th>
+              <th scope="col">Status</th>
+              <th scope="col">Tries used</th>
+              <th scope="col">Physics gate</th>
               <th scope="col">Review</th>
-              <th scope="col">Merge commit</th>
               <th scope="col">
                 <span className="pg-visually-hidden">History</span>
               </th>
@@ -185,8 +190,7 @@ export function LedgerTable({
                       <span className="pg-ledger-name">
                         <span>{label}</span>
                         <span className="pg-ledger-sub">
-                          Subtask {row.position} of {row.of} · {row.role} agent{" "}
-                          <Id value={row.id} copy={false} />
+                          Design task {row.position} of {row.of}
                         </span>
                       </span>
                     </td>
@@ -199,13 +203,6 @@ export function LedgerTable({
                     </td>
                     <td>
                       <Stage result={row.review} mode={mode} gate={false} />
-                    </td>
-                    <td>
-                      {row.mergeCommit === null ? (
-                        <span className="pg-muted">none</span>
-                      ) : (
-                        <Id value={row.mergeCommit.slice(0, 7)} copy={false} />
-                      )}
                     </td>
                     <td>
                       <Button
@@ -233,6 +230,25 @@ export function LedgerTable({
           </tbody>
         </table>
       </div>
+      <details className="pg-details pg-technical">
+        <summary>Technical details</summary>
+        <dl className="pg-facts">
+          {rows.map((row) => (
+            <Fragment key={row.id}>
+              <dt>{subtaskLabel(row)}</dt>
+              <dd>
+                <Id value={row.id} copy={false} />
+                {row.mergeCommit !== null && (
+                  <>
+                    {" "}
+                    · merge commit <Id value={row.mergeCommit.slice(0, 7)} copy={false} />
+                  </>
+                )}
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
+      </details>
     </>
   );
 }

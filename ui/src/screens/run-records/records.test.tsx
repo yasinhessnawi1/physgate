@@ -1,9 +1,13 @@
+// @vitest-environment happy-dom
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { costRecord, type CostRecord } from "../../api/records";
 import { tokens as tokenAccount, type Tokens, type Usage } from "../../api/run";
-import { TokensCard } from "./Cards";
+import { Figure } from "../../design/components/data/Figure";
+import { costDecimals } from "../../words/count";
+import { attributionLabels, attributionWords, sessionsCounted, TokensCard } from "./Cards";
+import { runEvent } from "../../api/events";
 
 const SOURCE = { id: "run r-1", commit: "0123456789abcdef" };
 
@@ -75,10 +79,39 @@ describe("a cost that is a lower bound says so beside its figure", () => {
     expect(html).toContain("the records of the reviews are kept where this app does not read");
   });
 
+  it("says at least where a person reads it, outside every fold", () => {
+    const html = renderToStaticMarkup(
+      <TokensCard tokens={TOKENS} cost={costRecord(LINE)} source={SOURCE} />,
+    );
+    const page = new DOMParser().parseFromString(html, "text/html");
+    expect(page.querySelector("details summary")?.textContent).toBe("Why at least?");
+    for (const fold of page.querySelectorAll("details")) fold.remove();
+    expect(page.body.textContent).toContain("Cost, at least");
+  });
+
+  it("the run's cost figure reads at least, and a lower bound is never rounded up", () => {
+    const cost = costRecord({ ...LINE, usd: "140.80" });
+    const html = renderToStaticMarkup(
+      <Figure
+        {...cost.usd}
+        decimals={costDecimals(cost.usd.value)}
+        source={SOURCE}
+        atLeast={cost.lowerBound}
+      />,
+    );
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const text = page.body.textContent;
+    expect(text.indexOf("at least")).toBe(0);
+    // A lower bound is never rounded up into a figure the records do not reach.
+    expect(text).toMatch(/at least\s*140\.80\s*USD/);
+    expect(text).not.toContain("141");
+  });
+
   it("says nothing of a bound when every call was read", () => {
     const whole = costRecord({ ...LINE, lower_bound: false, reconciliation: null });
     const html = renderToStaticMarkup(<TokensCard tokens={TOKENS} cost={whole} source={SOURCE} />);
     expect(html).not.toContain("Lower bound");
+    expect(html).not.toContain("at least");
   });
 });
 
@@ -135,7 +168,7 @@ describe("a response cut off by a connection error is said in plain words and li
     expect(html).toContain(CUT_OFF);
     expect(html).not.toContain("0 calls");
     const apart = html.slice(html.indexOf('aria-label="Cut off"'));
-    expect(apart).toContain("A review · b");
+    expect(apart).toContain("<td>A review</td>");
     expect(apart).toContain('<span class="pg-quantity-value">55515</span>');
     expect(html).toContain("whether they were billed is not known");
   });
@@ -171,5 +204,70 @@ describe("a response cut off by a connection error is said in plain words and li
     );
     expect(html).not.toContain("cut off");
     expect(html).not.toContain('aria-label="Cut off"');
+  });
+});
+
+describe("AI usage names each session by its design task and try, its id folded", () => {
+  const SESSION = "058029c3-35f5-419a-9036-0b1f003470e0";
+  const REVIEW = "d8250ef2-f8b7-47a6-a8f6-cc8873a32890";
+  const at = (seq: number) => ({ seq, ts: `2026-12-01T12:00:${String(seq).padStart(2, "0")}Z` });
+  const events = [
+    { kind: "subtask_planned", subtask_id: "sizing-3ac1b9", assigned_role: "sizing" },
+    {
+      kind: "session_ended",
+      subtask_id: "sizing-3ac1b9",
+      attempt: 2,
+      session_id: SESSION,
+      outcome: "completed",
+    },
+    {
+      kind: "review_ran",
+      subtask_id: "sizing-3ac1b9",
+      attempt: 2,
+      result: { verdict: "pass", session_id: REVIEW },
+    },
+  ].map((line, seq) => runEvent({ ...line, ...at(seq) }));
+  const names = new Map([["sizing-3ac1b9", "Sizing task"]]);
+  const labels = attributionLabels(events, names);
+  const TOKENS: Tokens = {
+    byAttribution: {
+      [`session:${SESSION}`]: usage(10, 3),
+      [`reviewer:${REVIEW}`]: usage(4, 1),
+      "session:not-in-the-log": usage(1, 1),
+      "decomposition:x": usage(1, 1),
+      routing: usage(0, 0),
+    },
+    byKind: { routing: usage(0, 0) },
+    total: usage(16, 6),
+    cutShort: {},
+  };
+
+  it("an agent's session and a review read as the task and try the log names", () => {
+    expect(attributionWords(`session:${SESSION}`, labels)).toBe("Sizing task, try 2");
+    expect(attributionWords(`reviewer:${REVIEW}`, labels)).toBe("Sizing task review, try 2");
+  });
+
+  it("a session the log does not name is a session, never given a task", () => {
+    expect(attributionWords("session:not-in-the-log", labels)).toBe("An AI session");
+    expect(attributionWords("decomposition:x", labels)).toBe("Planning the design tasks");
+  });
+
+  it("counts the AI sessions, and not routing", () => {
+    expect(sessionsCounted(TOKENS)).toBe(4);
+  });
+
+  it("draws no session id and no cache column outside the technical details", () => {
+    const html = renderToStaticMarkup(
+      <TokensCard tokens={TOKENS} cost={null} source={SOURCE} labels={labels} />,
+    );
+    const page = new DOMParser().parseFromString(html, "text/html");
+    expect(page.querySelector("h2")?.textContent).toBe("AI usage");
+    const technical = page.querySelector("details.pg-technical");
+    expect(technical?.textContent).toContain(SESSION);
+    expect(technical?.textContent).toContain("Cache read");
+    technical?.remove();
+    expect(page.body.textContent).not.toContain(SESSION);
+    expect(page.body.textContent).not.toContain("Cache read");
+    expect(page.body.textContent).toContain("Sizing task, try 2");
   });
 });

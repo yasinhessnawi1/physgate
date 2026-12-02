@@ -147,23 +147,26 @@ describe("each line a sign-off writes is a timeline row", () => {
     ]);
   });
 
-  it("each says what happened, with the item it is about", () => {
+  it("each says what happened; the item it is about is in the row's technical details", () => {
     const said = rows.map((r) => r.sentence).join("\n");
     expect(said).toContain(
-      "A person's sign-off was asked for Subtask 1 (r-SIGNOFF-c1), after Subtask 1 merged",
+      "A person's sign-off was asked for the control task, after the control task was accepted",
     );
     expect(said).toContain(
-      "No follow-up is owed before the integration call; the run waits for a person's sign-off",
+      "No follow-up is owed before the whole-design check; the run waits for a person's sign-off",
     );
     expect(said).toContain(
-      "Subtask 1's one fix after a rejected sign-off ended without a merge (the gate or its review " +
-        "rejected it), and is not retried: its earlier merge stands, its sign-off stays owed, and " +
-        "nothing left in this run can give it",
+      "Control task's one fix after a rejected sign-off ended without being accepted (the gate or " +
+        "its review rejected it), and is not retried: its earlier accepted try stands, its sign-off " +
+        "stays owed, and nothing left in this run can give it",
     );
     expect(said).toContain(
-      "Subtask 1's sign-off was asked for again (r-SIGNOFF-c1-r2): the values it binds had moved with " +
+      "The control task's sign-off was asked for again: the values it binds had moved with " +
         "no item raised on them, found where its completion was due",
     );
+    const folded = rows.map((r) => r.more ?? "").join("\n");
+    expect(folded).toContain("item r-SIGNOFF-c1");
+    expect(folded).toContain("item r-SIGNOFF-c1-r2");
   });
 });
 

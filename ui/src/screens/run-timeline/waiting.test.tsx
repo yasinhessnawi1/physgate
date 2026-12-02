@@ -69,42 +69,44 @@ function rowOfLine(line: Record<string, unknown>): Row | undefined {
 }
 
 describe("a held dispatch says what it waits for, and its release says why it was let go", () => {
-  it("the hold names the subtask waited for, that it is with a person, and the item", () => {
+  it("the hold names the task waited for and that it is with a person; the item is folded", () => {
     const row = rowOfLine(HELD);
     expect(row?.sentence).toBe(
-      "Subtask 2 is waiting for Subtask 1, which is with a person (r-control-3)",
+      "Firmware task is waiting for the control task, which is with a person",
     );
-    expect(row?.meta).toBe("firmware · reads balance.loop_contract");
+    expect(row?.meta).toBe("reads Balance loop contract");
+    expect(row?.more).toBe("item r-control-3\nbalance.loop_contract");
     expect(row?.subtask).toBe("firmware");
     expect(row?.depth).toBe(1);
-    expect(row?.actor).toEqual({ kind: "deterministic", name: "Orchestrator" });
+    expect(row?.actor).toEqual({ kind: "deterministic", name: "System" });
   });
 
   it.each([
-    ["merged", "Subtask 2 released: Subtask 1 merged"],
-    ["ended_unmerged", "Subtask 2 released: Subtask 1 ended without merging"],
+    ["merged", "Firmware task released: the control task was accepted"],
+    ["ended_unmerged", "Firmware task released: the control task ended without being accepted"],
     [
       "waits_for_closing_pass",
-      "Subtask 2 released: Subtask 1 waits for sizing's closing pass, which comes after it",
+      "Firmware task released: the control task waits for sizing's closing pass, which comes after it",
     ],
     [
       "mutual_readers",
-      "Subtask 2 is not held: it and Subtask 1 read from each other, so it runs while Subtask 1 is with a person",
+      "Firmware task is not held: it and the control task read from each other, so it runs while the control task is with a person",
     ],
     [
       "producer_waits_for_reader",
-      "Subtask 2 released: Subtask 1 waits for it, so it cannot end first, and it runs without it",
+      "Firmware task released: the control task waits for it, so it cannot end first, and it runs without it",
     ],
     [
       "producer_held_for_good",
-      "Subtask 2 released: Subtask 1 is held for good and never ends, so it runs without it",
+      "Firmware task released: the control task is held for good and never ends, so it runs without it",
     ],
   ] as const)("released as %s", (outcome, says) => {
     const row = rowOfLine(RELEASED[outcome]);
     expect(row?.sentence).toBe(says);
-    expect(row?.meta).toBe("firmware · r-control-3");
+    expect(row?.meta).toBe("");
+    expect(row?.more).toBe("item r-control-3");
     expect(row?.depth).toBe(1);
-    expect(row?.actor).toEqual({ kind: "deterministic", name: "Orchestrator" });
+    expect(row?.actor).toEqual({ kind: "deterministic", name: "System" });
   });
 
   it("an outcome the loop does not write is refused, not shown", () => {

@@ -1,6 +1,7 @@
 /**
  * A run's event log as timeline rows: a sentence first, its actor, a short meta line and a
- * trailing verdict. Every sentence is built from the fields the line records and nothing else:
+ * trailing verdict. A design task is named by its area ("Sizing task") and a go at it is a try;
+ * ids, commits and sizes are kept out of the sentence and the meta line, in the row's fold. Every sentence is built from the fields the line records and nothing else:
  * no cause, no advice, no comparison the record lacks. Lines that say nothing a person reads
  * (stage markers, token counts, worktree clean-ups) make no row.
  */
@@ -9,13 +10,12 @@ import type { GateCheck } from "../../api/run";
 import type { GateMode } from "../../design/components/verdict/GateMode";
 import type { Verdict } from "../../design/components/verdict/verdict";
 import type { Quantity } from "../../design/quantity";
-import { type Actor, eventActor, type Models } from "../../words/actors";
+import { type Actor, eventActor, GATE, type Models } from "../../words/actors";
 import { checkWords } from "../../words/checks";
 import { nodeLabel, quantityLabel } from "../../words/humanise";
 import { releasedWords as partsReleasedWords } from "../../words/parts";
 import { causeWords, compactionWords, triesWords } from "../../words/review";
 import { countOf } from "../../words/count";
-import { setAsideWith } from "../../words/queue";
 
 export type RowEnd =
   | { readonly kind: "gate"; readonly mode: GateMode; readonly outcome: Verdict }
@@ -29,7 +29,7 @@ export interface Row {
   readonly key: string;
   readonly seq: number;
   readonly ts: string;
-  /** 0 the run, 1 a subtask, 2 an attempt. */
+  /** 0 the run, 1 a design task, 2 a try. */
   readonly depth: 0 | 1 | 2;
   /** Who wrote the line, or none when the record maps to no actor. */
   readonly actor: Actor | null;
@@ -46,6 +46,11 @@ export interface Row {
   readonly end: RowEnd | null;
   readonly subtask: string | null;
   readonly attempt: number | null;
+  /**
+   * A planning step a person rarely needs (the tasks planned, the hand-overs between them): the
+   * timeline folds a run of these into one line. Never set on a row with a verdict or a warning.
+   */
+  readonly plumbing?: boolean;
 }
 
 /** Each subtask's name as a person reads it: "Subtask 2", by the order the run planned them. */
@@ -53,6 +58,29 @@ export function subtaskNames(events: readonly RunEvent[]): ReadonlyMap<string, s
   const names = new Map<string, string>();
   for (const e of events)
     if (e.kind === "subtask_planned") names.set(e.subtask, `Subtask ${String(names.size + 1)}`);
+  return names;
+}
+
+/**
+ * Each design task's name on the timeline, by the area its role works in: "Sizing task". A role
+ * the plan gives more than one task is numbered in plan order: "Sizing task 1", "Sizing task 2".
+ */
+export function taskNames(events: readonly RunEvent[]): ReadonlyMap<string, string> {
+  const planned = events.flatMap((e) => (e.kind === "subtask_planned" ? [e] : []));
+  const total = new Map<string, number>();
+  for (const e of planned) total.set(e.role, (total.get(e.role) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  const names = new Map<string, string>();
+  for (const e of planned) {
+    if (names.has(e.subtask)) continue;
+    const n = (seen.get(e.role) ?? 0) + 1;
+    seen.set(e.role, n);
+    const area = capital(e.role.replaceAll("_", " "));
+    names.set(
+      e.subtask,
+      (total.get(e.role) ?? 1) > 1 ? `${area} task ${String(n)}` : `${area} task`,
+    );
+  }
   return names;
 }
 
@@ -68,14 +96,14 @@ function capital(text: string): string {
 }
 
 const MODE_WORDS: Readonly<Record<GateMode, string>> = {
-  on: "with the gate on",
-  observe: "with the gate in observe mode",
-  off: "with the gate off",
+  on: "with the physics gate on",
+  observe: "with the physics gate only watching: a failure does not stop the work",
+  off: "with the physics gate off: nothing is checked",
 };
 
 const SKIPPED_REASONS: Readonly<Record<string, string>> = {
-  not_all_merged: "not every subtask merged",
-  "gate_mode=off": "the gate is off for this run",
+  not_all_merged: "not every design task was accepted",
+  "gate_mode=off": "the physics gate is off for this run",
   nothing_planned: "nothing was planned",
   plan_rejected: "a person rejected the plan",
 };
@@ -83,9 +111,12 @@ const SKIPPED_REASONS: Readonly<Record<string, string>> = {
 /** The longest first line a finding gets on a row before the rest is folded away. */
 const FIRST_LINE = 160;
 
+/** What a row's fold says when it holds only ids, commits and sizes. */
+export const TECHNICAL = "Technical details";
+
 /**
- * What ended a follow-up's, or a fix's after a rejected sign-off, one attempt without a merge, in
- * words: the record's own reason, never a model's. A reason not known here is shown as written.
+ * What ended a follow-up's, or a fix's after a rejected sign-off, one try without being accepted,
+ * in words: the record's own reason, never a model's. A reason not known here is shown as written.
  */
 const NOT_MERGED_WORDS: Readonly<Record<string, string>> = {
   rejected: "the gate or its review rejected it",
@@ -94,7 +125,7 @@ const NOT_MERGED_WORDS: Readonly<Record<string, string>> = {
   for_a_person: "it was set aside for a person",
 };
 
-/** ``why`` a one-attempt follow-up or fix ended without a merge, in words. */
+/** ``why`` a one-try follow-up or fix ended without being accepted, in words. */
 export function notMergedWords(why: string): string {
   return NOT_MERGED_WORDS[why] ?? why.replace(/_/g, " ");
 }
@@ -136,12 +167,17 @@ function named(quantity: string, node: string): string {
   return `${quantityLabel(quantity)} on ${nodeLabel(node)}`;
 }
 
+/** "try 2". */
+function tryOf(attempt: number): string {
+  return `try ${String(attempt)}`;
+}
+
 /** A dispute's ruling, by the level that stands. */
 function rulingWords(level: string, attempt: number, what: string): string {
-  const a = `attempt ${String(attempt)}`;
+  const a = tryOf(attempt);
   switch (level) {
     case "gate":
-      return `The gate refused ${a}, so its refusal stands over the dispute of ${what}`;
+      return `The physics gate refused ${a}, so its refusal stands over the dispute of ${what}`;
     case "person":
       return `A person's choice stands: ${a} holds the value chosen for ${what}`;
     case "sizing":
@@ -159,17 +195,22 @@ function clauseWords(event: Extract<RunEvent, { kind: "contract_ruled" }>): stri
   const clause =
     event.quantity === null
       ? `interface ${iface}`
-      : `the contract clause ${quantityLabel(event.quantity)} on interface ${iface}`;
+      : `the agreed value ${quantityLabel(event.quantity)} on interface ${iface}`;
   return event.level === "gate"
-    ? `The gate's refusal stands over ${clause}`
+    ? `The physics gate's refusal stands over ${clause}`
     : `${capital(clause)} failed: ruled for a person`;
 }
 
 const REJECTED_WORDS: Readonly<Record<string, string>> = {
   person: "as a person's decision ordered",
   fix_not_accepted: "the fix a person ordered was not accepted",
-  closing_pass: "sizing's closing pass ended without merging the value a person chose",
+  closing_pass: "sizing's closing pass ended without accepting the value a person chose",
 };
+
+/** The ids a row's technical fold holds, one per line, or ``null`` when there are none. */
+function technical(parts: readonly string[]): string | null {
+  return parts.length === 0 ? null : parts.join("\n");
+}
 
 /** One line as a row, or ``null`` for a line no person reads as an event. */
 export function rowOf(
@@ -180,6 +221,28 @@ export function rowOf(
   checks?: readonly GateCheck[],
   going = false,
 ): Row | null {
+  const row = sentenceRow(event, names, roles, models, checks, going);
+  if (row === null) return null;
+  const { ids, ...rest } = row;
+  const tech = technical(ids ?? []);
+  if (tech === null) return rest;
+  // Ids, commits and sizes join the row's fold: under the rest of a finding when it has one, as
+  // the fold's own content when it has none. They are never in the row's sentence or meta line.
+  return rest.more === null
+    ? { ...rest, more: tech, moreLabel: TECHNICAL }
+    : { ...rest, more: `${rest.more}\n\n${TECHNICAL}:\n${tech}` };
+}
+
+type Built = Row & { readonly ids?: readonly string[] };
+
+function sentenceRow(
+  event: RunEvent,
+  names: ReadonlyMap<string, string>,
+  roles: Readonly<Record<string, string>>,
+  models: Models,
+  checks: readonly GateCheck[] | undefined,
+  going: boolean,
+): Built | null {
   const actor = eventActor(event, roles, models);
   const base = {
     key: String(event.seq),
@@ -199,46 +262,52 @@ export function rowOf(
         ...base,
         depth: 0,
         sentence: `Run started ${MODE_WORDS[event.mode]}`,
-        meta: `run ${event.runId}`,
+        meta: "",
+        ids: [`run ${event.runId}`],
       };
     case "decomposed":
       return {
         ...base,
         depth: 0,
-        sentence: `Split the brief into ${String(event.subtasks)} ${event.subtasks === 1 ? "subtask" : "subtasks"}`,
-        meta:
-          event.interfaceNodes.length === 0
-            ? "no interface nodes"
-            : `interface ${event.interfaceNodes.join(", ")}`,
+        sentence: `Split the brief into ${countOf(event.subtasks, "design task")}`,
+        meta: "",
+        ...(event.interfaceNodes.length === 0
+          ? {}
+          : {
+              more: `Values the design tasks share: ${event.interfaceNodes.map((n) => nodeLabel(n)).join(", ")}`,
+              moreLabel: "Details",
+            }),
+        ids: event.interfaceNodes.length === 0 ? [] : [event.interfaceNodes.join(", ")],
       };
     case "parts_released":
       return {
         ...base,
         depth: 0,
         sentence: partsReleasedWords(event.choices),
-        meta: `${String(event.choices.length)} ${event.choices.length === 1 ? "part" : "parts"}`,
+        meta: countOf(event.choices.length, "part"),
       };
     case "subtask_planned":
       return {
         ...base,
         depth: 1,
-        sentence: `Planned ${subtaskName(event.subtask)}, for the ${event.role} agent`,
-        meta: event.subtask,
+        sentence: `Planned the ${subtaskName(event.subtask).toLowerCase()}`,
+        meta: "",
         subtask: event.subtask,
+        plumbing: true,
       };
     case "session_ended": {
       // An infrastructure end names its cause as recorded, the account's usage limit among them.
       const sentence =
         event.outcome === "completed"
-          ? `Attempt ${String(event.attempt)}: the agent's session ended`
+          ? `${capital(tryOf(event.attempt))} finished`
           : event.outcome === "infrastructure"
-            ? `Attempt ${String(event.attempt)}: the session stopped on an infrastructure fault${event.cause === null ? "" : ` (${event.cause})`}`
-            : `Attempt ${String(event.attempt)}: the session ended as ${event.outcome}`;
+            ? `${capital(tryOf(event.attempt))} stopped on a fault outside the design${event.cause === null ? "" : ` (${event.cause})`}`
+            : `${capital(tryOf(event.attempt))} ended as ${event.outcome}`;
       return {
         ...base,
         depth: 2,
         sentence,
-        meta: `${subtaskName(event.subtask)} · session ${event.sessionId}`,
+        meta: subtaskName(event.subtask),
         subtask: event.subtask,
         attempt: event.attempt,
       };
@@ -249,14 +318,14 @@ export function rowOf(
       const sentence = failed
         ? capital(event.finding)
         : event.verdict === "pass"
-          ? `The gate passed attempt ${String(event.attempt)}`
-          : `The gate recorded ${event.verdict} on attempt ${String(event.attempt)}`;
+          ? `The physics gate passed ${tryOf(event.attempt)}`
+          : `The physics gate recorded ${event.verdict} on ${tryOf(event.attempt)}`;
       return {
         ...base,
         depth: 2,
         sentence,
         value: failed ? event.value : null,
-        meta: `${failed && event.failingCheck !== null ? `${checkWords(event.failingCheck).name.toLowerCase()} · ` : ""}${subtaskName(event.subtask)} · attempt ${String(event.attempt)}`,
+        meta: `${failed && event.failingCheck !== null ? `${checkWords(event.failingCheck).name.toLowerCase()} · ` : ""}${subtaskName(event.subtask)} · ${tryOf(event.attempt)}`,
         end: outcome === null ? null : gateEnd(event.mode, outcome),
         subtask: event.subtask,
         attempt: event.attempt,
@@ -266,8 +335,8 @@ export function rowOf(
       return {
         ...base,
         depth: 2,
-        sentence: `The gate did not run on attempt ${String(event.attempt)}`,
-        meta: `${subtaskName(event.subtask)} · attempt ${String(event.attempt)}`,
+        sentence: `The physics gate did not run on ${tryOf(event.attempt)}`,
+        meta: `${subtaskName(event.subtask)} · ${tryOf(event.attempt)}`,
         end: { kind: "gate-off" },
         subtask: event.subtask,
         attempt: event.attempt,
@@ -279,12 +348,12 @@ export function rowOf(
         depth: 2,
         sentence:
           event.verdict === "pass"
-            ? `The reviewer passed attempt ${String(event.attempt)}`
+            ? `The reviewer passed ${tryOf(event.attempt)}`
             : event.verdict === "fail"
-              ? `The reviewer refused attempt ${String(event.attempt)}${first === null ? "" : `: ${first.head}`}`
-              : `The review of attempt ${String(event.attempt)} ended ${event.verdict}${first === null ? "" : `: ${first.head}`}`,
+              ? `The reviewer refused ${tryOf(event.attempt)}${first === null ? "" : `: ${first.head}`}`
+              : `The review of ${tryOf(event.attempt)} ended ${event.verdict}${first === null ? "" : `: ${first.head}`}`,
         more: first?.rest ?? null,
-        meta: `${subtaskName(event.subtask)} · attempt ${String(event.attempt)}${event.sessionId === null ? "" : ` · session ${event.sessionId}`}${compactionWords(event.compactions)}`,
+        meta: `${subtaskName(event.subtask)} · ${tryOf(event.attempt)}${compactionWords(event.compactions)}`,
         end: { kind: "review", verdict: event.verdict },
         subtask: event.subtask,
         attempt: event.attempt,
@@ -294,8 +363,8 @@ export function rowOf(
       return {
         ...base,
         depth: 2,
-        sentence: `Review of attempt ${String(event.attempt)} reached no verdict: ${causeWords(event.cause)}${triesWords(event.detail)}`,
-        meta: `${subtaskName(event.subtask)} · attempt ${String(event.attempt)} · cause ${event.cause}${compactionWords(event.compactions)}`,
+        sentence: `Review of ${tryOf(event.attempt)} reached no verdict: ${causeWords(event.cause)}${triesWords(event.detail)}`,
+        meta: `${subtaskName(event.subtask)} · ${tryOf(event.attempt)}${compactionWords(event.compactions)}`,
         end: { kind: "review", verdict: "no verdict" },
         subtask: event.subtask,
         attempt: event.attempt,
@@ -304,8 +373,8 @@ export function rowOf(
       return {
         ...base,
         depth: 2,
-        sentence: `Attempt ${String(event.attempt)} rejected: ${event.finding}`,
-        meta: `finding from the ${event.findingSource} · ${subtaskName(event.subtask)}`,
+        sentence: `${capital(tryOf(event.attempt))} rejected: ${event.finding}`,
+        meta: `finding from the ${event.findingSource === "gate" ? "physics gate" : event.findingSource} · ${subtaskName(event.subtask)}`,
         subtask: event.subtask,
         attempt: event.attempt,
       };
@@ -313,21 +382,22 @@ export function rowOf(
       return {
         ...base,
         depth: 1,
-        sentence: setAsideWith(event.itemId, going),
-        meta: `${subtaskName(event.subtask)} · ${event.subtask}`,
+        sentence: going
+          ? "Set aside for a person to decide. The run goes on with the other design tasks."
+          : "Set aside for a person to decide.",
+        meta: subtaskName(event.subtask),
         subtask: event.subtask,
+        ids: [`item ${event.itemId}`],
       };
     case "merged":
       return {
         ...base,
         depth: 1,
-        sentence: `Merged attempt ${String(event.attempt)} of ${subtaskName(event.subtask)}`,
-        meta:
-          event.mergeCommit === null
-            ? event.subtask
-            : `${event.subtask} · commit ${event.mergeCommit.slice(0, 7)}`,
+        sentence: `${subtaskName(event.subtask)}: ${tryOf(event.attempt)} accepted into the design`,
+        meta: "",
         subtask: event.subtask,
         attempt: event.attempt,
+        ids: event.mergeCommit === null ? [] : [`commit ${event.mergeCommit.slice(0, 7)}`],
       };
     case "integration_gate_ran": {
       const outcome = verdictOf(event.verdict);
@@ -337,8 +407,8 @@ export function rowOf(
       return {
         ...base,
         depth: 0,
-        sentence: "The gate checked the whole design",
-        meta: left === 0 ? "integration" : `integration · ${String(left)} left unchecked`,
+        sentence: "The physics gate checked the whole design",
+        meta: left === 0 ? "whole design" : `whole design · ${String(left)} left unchecked`,
         end: outcome === null ? null : gateEnd(event.mode, outcome),
       };
     }
@@ -346,8 +416,8 @@ export function rowOf(
       return {
         ...base,
         depth: 0,
-        sentence: `The whole design was not gated: ${SKIPPED_REASONS[event.reason] ?? event.reason}`,
-        meta: "integration",
+        sentence: `The physics gate did not check the whole design: ${SKIPPED_REASONS[event.reason] ?? event.reason}`,
+        meta: "whole design",
       };
     case "completion_declared":
       return {
@@ -355,9 +425,9 @@ export function rowOf(
         depth: 2,
         sentence:
           event.modules.length === 0
-            ? `Attempt ${String(event.attempt)} declared no module complete`
-            : `Attempt ${String(event.attempt)} declared complete: ${event.modules.map(subtaskName).join(", ")}`,
-        meta: `${subtaskName(event.subtask)} · attempt ${String(event.attempt)}`,
+            ? `${capital(tryOf(event.attempt))} reported no module finished`
+            : `${capital(tryOf(event.attempt))} reported finished: ${event.modules.map(subtaskName).join(", ")}`,
+        meta: `${subtaskName(event.subtask)} · ${tryOf(event.attempt)}`,
         subtask: event.subtask,
         attempt: event.attempt,
       };
@@ -365,53 +435,60 @@ export function rowOf(
       return {
         ...base,
         depth: 1,
-        sentence: `${subtaskName(event.subtask)} recorded complete`,
-        meta: `${event.subtask} · declared by attempt ${String(event.attempt)} of ${subtaskName(event.declaredBy)}`,
+        sentence: `${subtaskName(event.subtask)} recorded finished`,
+        meta: `reported by ${tryOf(event.attempt)} of the ${subtaskName(event.declaredBy).toLowerCase()}`,
         subtask: event.subtask,
       };
     case "contract_pairs_planned":
       return {
         ...base,
         depth: 0,
-        sentence: `Planned ${String(event.pairs.length)} contract ${event.pairs.length === 1 ? "pair" : "pairs"}`,
-        meta: event.pairs.map((p) => `${p.producer} to ${p.consumer}`).join(", "),
+        sentence: `Planned ${String(event.pairs.length)} ${event.pairs.length === 1 ? "hand-over" : "hand-overs"} of agreed values between design areas`,
+        meta: "",
+        more: event.pairs.map((p) => `${p.producer} to ${p.consumer}`).join(", "),
+        moreLabel: "Which ones",
+        plumbing: true,
       };
     case "contract_tested":
       return {
         ...base,
         depth: 0,
-        sentence: `The contract of ${event.pair.producer} to ${event.pair.consumer} ${event.outcome === "pass" ? "held" : event.outcome === "fail" ? "failed" : `recorded ${event.outcome}`}`,
-        meta: `${event.first ? "first test" : "retest"} · ${event.pair.interfaces.join(", ")}`,
+        sentence: `The values ${event.pair.producer} hands to ${event.pair.consumer} ${event.outcome === "pass" ? "held" : event.outcome === "fail" ? "failed" : `recorded ${event.outcome}`}`,
+        meta: event.first ? "first test" : "retest",
+        ids: event.pair.interfaces.length === 0 ? [] : [event.pair.interfaces.join(", ")],
       };
     case "integration_state_issued":
       return {
         ...base,
         depth: 2,
-        sentence: `Issued the design's state to attempt ${String(event.attempt)}`,
-        meta: `${subtaskName(event.subtask)} · ${countOf(event.length, "byte")}`,
+        sentence: `Gave ${tryOf(event.attempt)} the design as it stands`,
+        meta: subtaskName(event.subtask),
         subtask: event.subtask,
         attempt: event.attempt,
+        plumbing: true,
+        ids: [countOf(event.length, "byte")],
       };
     case "dispute_recorded":
       return {
         ...base,
         depth: 2,
-        sentence: `Attempt ${String(event.attempt)} disputes sizing's value of ${named(event.quantity, event.node)}, proposing`,
+        sentence: `${capital(tryOf(event.attempt))} disputes sizing's value of ${named(event.quantity, event.node)}, proposing`,
         value: event.proposed,
         valueInline: true,
         // The agent's own text, which nothing checks: folded, and said to be the agent's.
-        more: `The agent's reason, in its own words, which nothing checks: ${event.reason}`,
-        moreLabel: "The agent's reason",
-        meta: `${subtaskName(event.subtask)} · attempt ${String(event.attempt)} · ${event.node} · ${event.quantity}`,
+        more: `The AI agent's reason, in its own words, which nothing checks: ${event.reason}`,
+        moreLabel: "The AI agent's reason",
+        meta: `${subtaskName(event.subtask)} · ${tryOf(event.attempt)}`,
         subtask: event.subtask,
         attempt: event.attempt,
+        ids: [`${event.node} · ${event.quantity}`],
       };
     case "arbitration_decided":
       return {
         ...base,
         depth: 2,
         sentence: rulingWords(event.level, event.attempt, named(event.quantity, event.node)),
-        meta: `${subtaskName(event.subtask)} · attempt ${String(event.attempt)} · sizing's value from revision ${String(event.heldRevision)}`,
+        meta: `${subtaskName(event.subtask)} · ${tryOf(event.attempt)} · sizing's value from revision ${String(event.heldRevision)}`,
         subtask: event.subtask,
         attempt: event.attempt,
       };
@@ -426,17 +503,19 @@ export function rowOf(
       return {
         ...base,
         depth: 0,
-        sentence: `A failed contract was sent to a person (${event.itemId})`,
+        sentence: "A failed contract between design areas was sent to a person",
         meta: "contract",
+        ids: [`item ${event.itemId}`],
       };
     case "attempt_returned":
       return {
         ...base,
         depth: 2,
-        sentence: `Sizing's closing pass merged; attempt ${String(event.attempt)} is judged again from its finished session, with no new session (${event.itemId})`,
-        meta: `${subtaskName(event.subtask)} · attempt ${String(event.attempt)}`,
+        sentence: `Sizing's closing pass was accepted; ${tryOf(event.attempt)} is judged again from its finished work, with no new AI session`,
+        meta: `${subtaskName(event.subtask)} · ${tryOf(event.attempt)}`,
         subtask: event.subtask,
         attempt: event.attempt,
+        ids: [`item ${event.itemId}`],
       };
     case "subtask_reopened":
       return {
@@ -444,17 +523,21 @@ export function rowOf(
         depth: 1,
         sentence:
           event.itemId === null
-            ? `${subtaskName(event.subtask)} reopened for attempt ${String(event.attempt)}, once and by code: sizing's closing pass changed values its nodes depend on (${String(event.owed)} owed ${event.owed === 1 ? "edge" : "edges"}); its earlier merge stays on the record`
-            : `${subtaskName(event.subtask)} reopened for attempt ${String(event.attempt)}, as a person's choice on ${event.itemId} ordered; its earlier merge stays on the record`,
-        meta: `${event.subtask} · earlier merge ${event.mergeCommit.slice(0, 7)}`,
+            ? `${subtaskName(event.subtask)} reopened for ${tryOf(event.attempt)}, once and by code: sizing's closing pass changed values its parts depend on (${String(event.owed)} owed ${event.owed === 1 ? "link" : "links"}); its earlier accepted try stays on the record`
+            : `${subtaskName(event.subtask)} reopened for ${tryOf(event.attempt)}, as a person's choice ordered; its earlier accepted try stays on the record`,
+        meta: "",
         subtask: event.subtask,
+        ids: [
+          ...(event.itemId === null ? [] : [`item ${event.itemId}`]),
+          `earlier commit ${event.mergeCommit.slice(0, 7)}`,
+        ],
       };
     case "follow_up_ended":
       return {
         ...base,
         depth: 1,
-        sentence: `${subtaskName(event.subtask)}'s follow-up ended without a merge (${notMergedWords(event.why)}), and is not retried; its earlier merge stands`,
-        meta: `${event.subtask} · attempt ${String(event.attempt)}`,
+        sentence: `${subtaskName(event.subtask)}'s follow-up ended without being accepted (${notMergedWords(event.why)}), and is not retried; its earlier accepted try stands`,
+        meta: tryOf(event.attempt),
         subtask: event.subtask,
       };
     case "sign_offs_raised":
@@ -462,57 +545,60 @@ export function rowOf(
         ...base,
         depth: 1,
         sentence: `A person's sign-off was asked for ${event.raised
-          .map((r) => `${subtaskName(r.module)} (${r.itemId})`)
-          .join(", ")}, after ${subtaskName(event.subtask)} merged`,
-        meta: `${event.subtask} · attempt ${String(event.attempt)}`,
+          .map((r) => `the ${subtaskName(r.module).toLowerCase()}`)
+          .join(", ")}, after the ${subtaskName(event.subtask).toLowerCase()} was accepted`,
+        meta: tryOf(event.attempt),
         subtask: event.subtask,
         attempt: event.attempt,
+        ids: event.raised.map((r) => `item ${r.itemId}`),
       };
     case "sign_off_raised_again":
       return {
         ...base,
         depth: 1,
-        sentence: `${subtaskName(event.module)}'s sign-off was asked for again (${event.itemId}): the values it binds had moved with no item raised on them, found ${event.found === "merge" ? `after ${subtaskName(event.subtask)} merged` : "where its completion was due"}`,
-        meta: `${event.subtask} · attempt ${String(event.attempt)}`,
+        sentence: `The ${subtaskName(event.module).toLowerCase()}'s sign-off was asked for again: the values it binds had moved with no item raised on them, found ${event.found === "merge" ? `after the ${subtaskName(event.subtask).toLowerCase()} was accepted` : "where its completion was due"}`,
+        meta: tryOf(event.attempt),
         subtask: event.module,
+        ids: [`item ${event.itemId}`],
       };
     case "no_follow_up_owed":
       return {
         ...base,
         depth: 0,
         sentence:
-          "No follow-up is owed before the integration call; the run waits for a person's sign-off",
-        meta: "integration",
+          "No follow-up is owed before the whole-design check; the run waits for a person's sign-off",
+        meta: "whole design",
       };
     case "sign_off_fix_ended":
       return {
         ...base,
         depth: 1,
-        sentence: `${subtaskName(event.subtask)}'s one fix after a rejected sign-off ended without a merge (${notMergedWords(event.why)}), and is not retried: its earlier merge stands, its sign-off stays owed, and nothing left in this run can give it`,
-        meta: `${event.subtask} · attempt ${String(event.attempt)}`,
+        sentence: `${subtaskName(event.subtask)}'s one fix after a rejected sign-off ended without being accepted (${notMergedWords(event.why)}), and is not retried: its earlier accepted try stands, its sign-off stays owed, and nothing left in this run can give it`,
+        meta: tryOf(event.attempt),
         subtask: event.subtask,
       };
     case "subtask_rejected": {
       const why = REJECTED_WORDS[event.by] ?? event.by;
-      const item = event.itemId === null ? "" : ` (${event.itemId})`;
       return {
         ...base,
         depth: 1,
         sentence:
           event.by === "person"
-            ? `${subtaskName(event.subtask)} ended rejected, ${why}${item}`
-            : `${subtaskName(event.subtask)} ended rejected: ${why}${item}`,
-        meta: `${event.subtask} · attempt ${String(event.attempt)}`,
+            ? `${subtaskName(event.subtask)} ended rejected, ${why}`
+            : `${subtaskName(event.subtask)} ended rejected: ${why}`,
+        meta: tryOf(event.attempt),
         subtask: event.subtask,
+        ids: event.itemId === null ? [] : [`item ${event.itemId}`],
       };
     }
     case "dispatch_held":
       return {
         ...base,
         depth: 1,
-        sentence: `${subtaskName(event.subtask)} is waiting for ${subtaskName(event.producer)}, which is with a person (${event.itemId})`,
-        meta: `${event.subtask} · reads ${event.interfaces.join(", ")}`,
+        sentence: `${subtaskName(event.subtask)} is waiting for the ${subtaskName(event.producer).toLowerCase()}, which is with a person`,
+        meta: `reads ${event.interfaces.map((n) => nodeLabel(n)).join(", ")}`,
         subtask: event.subtask,
+        ids: [`item ${event.itemId}`, event.interfaces.join(", ")],
       };
     case "dispatch_released":
       return {
@@ -520,41 +606,47 @@ export function rowOf(
         depth: 1,
         sentence: releasedWords(
           subtaskName(event.subtask),
-          subtaskName(event.producer),
+          `the ${subtaskName(event.producer).toLowerCase()}`,
           event.outcome,
         ),
-        meta: `${event.subtask} · ${event.itemId}`,
+        meta: "",
         subtask: event.subtask,
+        ids: [`item ${event.itemId}`],
       };
     case "design_pairs_planned": {
       const built = event.pairs.map(
         (p) =>
-          `${subtaskName(p.builder)} builds ${subtaskName(p.designer)}'s design on ${p.nodes.join(", ")}`,
+          `${subtaskName(p.builder)} builds the ${subtaskName(p.designer).toLowerCase()}'s design (${p.nodes.map((n) => nodeLabel(n)).join(", ")})`,
       );
-      const named = event.mutual.map(
+      const mutual = event.mutual.map(
         (p) =>
-          `${subtaskName(p.builder)} also names ${p.nodes.join(", ")} of ${subtaskName(p.designer)}'s, which holds nothing`,
+          `${subtaskName(p.builder)} also names ${p.nodes.map((n) => nodeLabel(n)).join(", ")} of the ${subtaskName(p.designer).toLowerCase()}'s, which holds nothing`,
       );
       // A builder the plan lists before the designer whose design it may build holds nothing:
       // the page says so in the sentence, where a person reads it.
       const misordered = event.misordered.map(
         (p) =>
-          `The plan lists ${subtaskName(p.builder)} before ${subtaskName(p.designer)}, whose design it may build: check the order`,
+          `The plan lists the ${subtaskName(p.builder).toLowerCase()} before the ${subtaskName(p.designer).toLowerCase()}, whose design it may build: check the order`,
       );
       const nodesOf = event.misordered.map(
-        (p) => `${p.nodes.join(", ")} of ${subtaskName(p.designer)}'s`,
+        (p) =>
+          `${p.nodes.map((n) => nodeLabel(n)).join(", ")} of the ${subtaskName(p.designer).toLowerCase()}'s`,
       );
       const planned =
         event.pairs.length === 0
           ? []
           : [
-              `Planned ${String(event.pairs.length)} design ${event.pairs.length === 1 ? "pair" : "pairs"}`,
+              `Planned ${String(event.pairs.length)} ${event.pairs.length === 1 ? "design hand-off" : "design hand-offs"} between design tasks`,
             ];
+      const details = [...built, ...mutual, ...nodesOf];
       return {
         ...base,
         depth: 0,
         sentence: [...planned, ...misordered].join(". "),
-        meta: [...built, ...named, ...nodesOf].join("; "),
+        meta: "",
+        ...(details.length === 0 ? {} : { more: details.join("; "), moreLabel: "Which ones" }),
+        // A plan that may hold nothing to build is said where a person reads it, never folded.
+        plumbing: misordered.length === 0,
       };
     }
     case "builder_held":
@@ -567,38 +659,41 @@ export function rowOf(
           event,
           subtaskName,
         ),
-        meta: `${event.subtask} · implements ${event.nodes.join(", ")}`,
+        meta: `builds ${event.nodes.map((n) => nodeLabel(n)).join(", ")}`,
         subtask: event.subtask,
+        ids: [...(event.itemId === null ? [] : [`item ${event.itemId}`]), event.nodes.join(", ")],
       };
     case "builder_released":
       return {
         ...base,
         depth: 1,
-        sentence: `${subtaskName(event.subtask)} released: ${subtaskName(event.designer)}'s design merged`,
-        meta: `${event.subtask} · implements ${event.nodes.join(", ")}`,
+        sentence: `${subtaskName(event.subtask)} released: the ${subtaskName(event.designer).toLowerCase()}'s design was accepted`,
+        meta: `builds ${event.nodes.map((n) => nodeLabel(n)).join(", ")}`,
         subtask: event.subtask,
+        ids: [event.nodes.join(", ")],
       };
     default:
       return null;
   }
 }
 
-/** Why a builder is held until the design it implements is merged, in a sentence. */
+/** Why a builder is held until the design it implements is accepted, in a sentence. */
 function heldWords(
   builder: string,
   designer: string,
   event: Extract<RunEvent, { kind: "builder_held" }>,
   subtaskName: (id: string) => string,
 ): string {
+  const d = `the ${designer.toLowerCase()}`;
   switch (event.why) {
     case "escalated":
-      return `${builder} is held until ${designer}'s design is merged: ${designer} is with a person (${event.itemId ?? "no item"})`;
+      return `${builder} is held until ${d}'s design is accepted: ${d} is with a person`;
     case "ended_unmerged":
-      return `${builder} is held for good: ${designer} ended without merging, so there is no design to build`;
+      return `${builder} is held for good: ${d} ended without being accepted, so there is no design to build`;
     case "designer_held":
-      return `${builder} is held for good: ${designer} is itself held for good, through ${(event.chain ?? []).map(subtaskName).join(", then ")}`;
+      return `${builder} is held for good: ${d} is itself held for good, through ${(event.chain ?? []).map(subtaskName).join(", then ")}`;
     case "not_merged":
-      return `${builder} is held until ${designer}'s design is merged`;
+      return `${builder} is held until ${d}'s design is accepted`;
   }
 }
 
@@ -610,9 +705,9 @@ function releasedWords(
 ): string {
   switch (outcome) {
     case "merged":
-      return `${subtask} released: ${producer} merged`;
+      return `${subtask} released: ${producer} was accepted`;
     case "ended_unmerged":
-      return `${subtask} released: ${producer} ended without merging`;
+      return `${subtask} released: ${producer} ended without being accepted`;
     case "waits_for_closing_pass":
       return `${subtask} released: ${producer} waits for sizing's closing pass, which comes after it`;
     case "mutual_readers":
@@ -647,18 +742,18 @@ function unfinishedGate(
     seq: event.seq,
     ts: event.ts,
     depth: 2,
-    actor: { kind: "deterministic", name: "Gate" },
-    sentence: `The gate stage of attempt ${String(event.attempt)} began; no result is recorded`,
+    actor: GATE,
+    sentence: `The physics gate began on ${tryOf(event.attempt)}; no result is recorded`,
     more: null,
     value: null,
-    meta: `${names.get(event.subtask) ?? event.subtask} · attempt ${String(event.attempt)}`,
+    meta: `${names.get(event.subtask) ?? event.subtask} · ${tryOf(event.attempt)}`,
     end: { kind: "no-verdict" },
     subtask: event.subtask,
     attempt: event.attempt,
   };
 }
 
-/** Every row of a run's log, in the log's order. */
+/** Every row of a run's log, in the log's order, each design task named by its area. */
 export function rowsOf(
   events: readonly RunEvent[],
   models: Models,
@@ -666,14 +761,14 @@ export function rowsOf(
   /** Whether the run is going now: only then does a set-aside row say the run goes on. */
   going = false,
 ): readonly Row[] {
-  const names = subtaskNames(events);
+  const names = taskNames(events);
   const roles = subtaskRoles(events);
   return events.flatMap((event) => {
     const row =
       rowOf(event, names, roles, models, checks, going) ?? unfinishedGate(event, events, names);
     if (row === null) return [];
     if (event.kind !== "attempt_rejected") return [row];
-    // A rejection that repeats the finding an earlier row of the same attempt already shows says
+    // A rejection that repeats the finding an earlier row of the same try already shows says
     // so, and does not print the text a second time.
     const earlier = events.find(
       (e) =>
@@ -684,9 +779,12 @@ export function rowsOf(
         e.finding === event.finding,
     );
     if (earlier === undefined) return [row];
-    const by = earlier.kind === "review_ran" ? "reviewer's" : "gate's";
+    const by = earlier.kind === "review_ran" ? "reviewer's" : "physics gate's";
     return [
-      { ...row, sentence: `Attempt ${String(event.attempt)} rejected on the ${by} finding above` },
+      {
+        ...row,
+        sentence: `${capital(tryOf(event.attempt))} rejected on the ${by} finding above`,
+      },
     ];
   });
 }
