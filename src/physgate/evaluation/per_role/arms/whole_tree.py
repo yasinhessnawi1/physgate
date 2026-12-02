@@ -122,23 +122,31 @@ def _darwin_procargs(pid: int) -> bytes | None:
     return buffer.raw[: size.value]
 
 
+#: The executable's path in ``KERN_PROCARGS2`` is padded, with its NUL, to a multiple of this.
+_PATH_ALIGN = 8
+
+
 def _split_procargs(data: bytes) -> tuple[list[str], list[str]] | None:
     """The arguments and the environment ``KERN_PROCARGS2`` holds, told apart by their count.
 
-    The layout: the argument count (a native int), the executable's path and its NUL padding,
-    exactly that many NUL-ended arguments (each may be empty), then the environment up to its
-    first empty string (what follows is the loader's own strings, no environment).
+    The layout: the argument count (a native int), the executable's path padded with NULs (to
+    a multiple of :data:`_PATH_ALIGN` with its own NUL), exactly that many NUL-ended arguments,
+    then the environment up to its first empty string (what follows is the loader's own
+    strings, no environment). Where the arguments begin is worked out from the path's padded
+    length, never by skipping NULs: an empty first argument is one NUL, which a skip would take
+    for padding, and the first environment string would then be read as the last argument. So
+    anything that does not fit the layout, an empty first argument included, is not read.
     """
     width = ctypes.sizeof(ctypes.c_int)
     if len(data) < width:
         return None
     argc = int.from_bytes(data[:width], sys.byteorder, signed=True)
     end = data.find(b"\0", width)
-    if argc < 0 or end < 0:
+    if argc < 1 or end < 0:
         return None
-    at = end
-    while at < len(data) and data[at] == 0:
-        at += 1
+    at = width + -(-(end - width + 1) // _PATH_ALIGN) * _PATH_ALIGN
+    if at >= len(data) or any(data[end:at]) or data[at] == 0:
+        return None
     argv: list[str] = []
     for _ in range(argc):
         end = data.find(b"\0", at)
@@ -201,15 +209,12 @@ def leads_still(leader: int, started: str, session_id: str) -> bool:
     """
     if not session_id:
         return False
-    try:
-        if started_at(leader) != started:
-            return False
-    except OSError:
-        return False
     found = arguments_and_environment(leader)
     if found is None:
         return False
-    # Asked again after the arguments: a pid that ended and was reused meanwhile is not taken.
+    # The start is asked after the arguments are read, once: a pid is not handed out again while
+    # its process runs, so where the start is still the recorded one the arguments read were
+    # the session's; asked before them as well, it would add nothing.
     try:
         if started_at(leader) != started:
             return False
@@ -240,23 +245,20 @@ def carries_own_config(pid: int, own_config: Path) -> bool:
     return False
 
 
-def a_child_of(
-    leader: int, started: str, session_id: str, own_config: Path
-) -> Callable[[Proc], bool]:
+def a_child_of(started: str, own_config: Path) -> Callable[[Proc], bool]:
     """Whether a process the walk by parent pid found from a left session's leader is its child.
 
-    Asked of a resume's leader, whose proof is a record. Its child is taken only where the
-    leader is the session's by the strict proof (:func:`leads_still`: exactly its recorded
-    start time and its id among its own arguments); where the child started at or after the
-    leader (a process older than the leader is at a reused pid, whatever its parent link says);
-    and where it carries the session's own configuration directory in its environment
+    Asked of a resume's leader, whose proof is a record, and only inside :func:`whole_tree`'s
+    walk, which is looked through only while the leader is the session's by the strict proof
+    (:func:`leads_still`), asked before and after the walk: what the walk found is dropped where
+    it failed after. So the proof is not asked again here. A child is taken where it started at
+    or after the leader (a process older than the leader is at a reused pid, whatever its
+    parent link says) and carries the session's own configuration directory in its environment
     (:data:`OWN_CONFIG`), which the harness set at the session's spawn, in the session's own
     place.
     """
 
     def child(proc: Proc) -> bool:
-        if not leads_still(leader, started, session_id):
-            return False
         at, since = _seconds(started), _seconds(proc.started)
         if at is None or since is None or since < at:
             return False
@@ -422,7 +424,7 @@ def end_left_tree(
     def no_child(_proc: Proc) -> bool:
         return False
 
-    child = no_child if own_config is None else a_child_of(leader, started, session_id, own_config)
+    child = no_child if own_config is None else a_child_of(started, own_config)
     seen = whole_tree(leader, confirmed, child=child)
     if confirmed():
         with contextlib.suppress(OSError):
