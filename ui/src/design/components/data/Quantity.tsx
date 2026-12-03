@@ -2,6 +2,8 @@ import {
   readableLabel,
   requireQuantity,
   roundedLabel,
+  type Scale,
+  scaledLabel,
   unitLabel,
   valueLabel,
 } from "../../quantity";
@@ -27,6 +29,11 @@ export interface QuantityProps {
    * a quantity is never rounded. A decimal numeral as the record wrote it (a cost) is untouched.
    */
   readonly readable?: boolean;
+  /**
+   * With ``readable``, the unit the figure's whole set is shown in (a vector or a matrix reads in
+   * one unit, chosen by its largest figure), and that largest figure's size.
+   */
+  readonly scale?: { readonly scale: Scale; readonly largest: number };
 }
 
 /**
@@ -41,6 +48,7 @@ export function Quantity({
   partial = false,
   decimals,
   readable = false,
+  scale,
 }: QuantityProps) {
   const checked = requireQuantity({ value, unit });
   const className = [
@@ -51,7 +59,12 @@ export function Quantity({
     .filter((c) => c !== null)
     .join(" ");
   const rounded = decimals === undefined ? null : roundedLabel(checked.value, decimals);
-  const glance = readable && rounded === null ? readableLabel(checked.value, checked.unit) : null;
+  const glance =
+    !readable || rounded !== null
+      ? null
+      : scale !== undefined && typeof checked.value === "number"
+        ? scaledLabel(checked.value, scale.scale, scale.largest)
+        : readableLabel(checked.value, checked.unit);
   return (
     <span
       className={className}

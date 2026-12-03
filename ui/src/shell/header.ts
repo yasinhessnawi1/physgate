@@ -7,6 +7,8 @@ import type { Phase, Standing } from "../words/standing";
 export interface RunName {
   readonly label: string;
   readonly detail: string;
+  /** The run's key (``root/name``), so the navigation's chooser names the run the screen shows. */
+  readonly key?: string;
 }
 
 /** What a view puts in the top bar: its title, and the record its figures come from. */

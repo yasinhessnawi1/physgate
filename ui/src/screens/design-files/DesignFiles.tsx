@@ -2,10 +2,12 @@
  * Design files: what a run's mechanical and electrical modules made, read only.
  *
  * The list names each module that holds a part or a schematic. One module shows each part's
- * result record (every quantity with its unit, as recorded), its exported files by name, size
- * and sha256 against what the record names, and each schematic's rules-check report, netlist and
- * parts list. A file whose bytes are not the ones its record names is marked as changed, in the
- * list, at the module's head and on its own line.
+ * result record (every quantity with its unit, in the unit an engineer reads it in, the exact
+ * recorded figure on hover and in the part's technical details), its exported files by name and
+ * size, and each schematic's rules-check report, netlist and parts list. A file's sha256 and how
+ * it stands against its record are internals: they are in the technical details, and a file whose
+ * bytes are not the ones its record names is marked as changed, in the list, at the module's head
+ * and on its own line, in red.
  *
  * Every file is as the module recorded it, and the screen says so: no file here is checked by
  * the harness. Beside a parts list the screen shows what the server sends of the
@@ -42,6 +44,8 @@ import {
 import type { RunConfig } from "../../api/records";
 import { Id } from "../../design/components/data/Id";
 import { Quantity } from "../../design/components/data/Quantity";
+import { TechnicalDetails, type TechnicalRow } from "../../design/components/data/TechnicalDetails";
+import { engineeringScale, unitLabel, valueLabel } from "../../design/quantity";
 import { sourceAttribute } from "../../design/components/data/source";
 import { SourceChip } from "../../design/components/data/SourceChip";
 import { Icon } from "../../design/components/icons/Icon";
@@ -196,30 +200,67 @@ function Row({
   );
 }
 
-/** One recorded value with its unit: a number, three of them, or rows of them. */
+/** Every figure of a recorded value, in order: one, three, or rows of them. */
+function figuresOf(value: RecordedQuantity["value"]): number[] {
+  if (typeof value === "number") return [value];
+  return (value as readonly (number | readonly number[])[]).flatMap((one) =>
+    typeof one === "number" ? [one] : [...one],
+  );
+}
+
+/**
+ * One recorded value with its unit, as an engineer reads it: three significant figures, in one
+ * unit for the whole value chosen by its largest figure (a vector or a matrix never mixes units).
+ * The exact recorded figure is each figure's hover, and the part's technical details.
+ */
 function Recorded({ quantity }: { readonly quantity: RecordedQuantity }) {
   const { value, unit } = quantity;
-  if (typeof value === "number") return <Quantity value={value} unit={unit} />;
-  if (value.every((one) => typeof one === "number"))
+  const figures = figuresOf(value);
+  const found = engineeringScale(figures, unit);
+  const scale =
+    found === null
+      ? undefined
+      : { scale: found, largest: Math.max(...figures.map((one) => Math.abs(one))) };
+  const one = (figure: number, key?: number) => (
+    <Quantity
+      key={key}
+      value={figure}
+      unit={unit}
+      readable
+      {...(scale === undefined ? {} : { scale })}
+    />
+  );
+  if (typeof value === "number") return one(value);
+  if (value.every((item) => typeof item === "number"))
     return (
       <span className="pg-design-vector">
-        {value.map((one, i) => (
-          // A recorded list has no keys of its own: its place is its name.
-          <Quantity key={i} value={one} unit={unit} />
-        ))}
+        {/* A recorded list has no keys of its own: its place is its name. */}
+        {value.map((item, i) => one(item, i))}
       </span>
     );
   return (
     <span className="pg-design-matrix">
       {value.map((line, i) => (
         <span key={i} className="pg-design-matrix-row">
-          {line.map((one, j) => (
-            <Quantity key={j} value={one} unit={unit} />
-          ))}
+          {line.map((item, j) => one(item, j))}
         </span>
       ))}
     </span>
   );
+}
+
+/** A recorded value exactly as the record wrote it, for the technical details. */
+function exactly(quantity: RecordedQuantity): string {
+  const unit = unitLabel(quantity.unit);
+  const { value } = quantity;
+  if (typeof value === "number") return `${valueLabel(value)} ${unit}`;
+  return `${value
+    .map((item) =>
+      typeof item === "number"
+        ? valueLabel(item)
+        : `(${item.map((figure) => valueLabel(figure)).join(", ")})`,
+    )
+    .join(", ")} ${unit}`;
 }
 
 function Quantities({
@@ -261,57 +302,93 @@ function Quantities({
   );
 }
 
+/**
+ * How a file stands against its record, said on its row only where it is not the recorded file:
+ * changed, disagreed about, missing or unread in red, not named by any record in grey. A match is
+ * the normal case and says nothing here; it is in the technical details.
+ */
+function NotAsRecorded({ row }: { readonly row: FileRow }) {
+  if (row.state === "matches") return null;
+  const warn = row.state !== "not_recorded";
+  return (
+    <span
+      className={warn ? "pg-design-standing pg-design-warning" : "pg-design-standing"}
+      data-warning={warn ? "yes" : "no"}
+    >
+      <Standing state={row.state} />
+      {row.reason !== null && <span>{row.reason}</span>}
+      {row.state === "changed" && row.recorded !== null && (
+        <span className="pg-figure-line">
+          {COPY.recordedAs}{" "}
+          <Quantity value={row.recorded.size.value} unit={row.recorded.size.unit} readable />{" "}
+          <Id
+            value={row.recorded.sha256}
+            short={12}
+            name={`sha256 the record names for ${row.file}`}
+          />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Each file's fingerprint and how it stands against its record: the fold's rows. */
+function fileFacts(rows: readonly FileRow[]): TechnicalRow[] {
+  return rows.map((row) => [
+    row.file,
+    <span key={row.file} className="pg-figure-line" data-file-facts={row.file}>
+      {row.sha256 === null ? null : (
+        <>
+          <Id value={row.sha256} name={`sha256 of ${row.file}`} />{" "}
+        </>
+      )}
+      {row.size === null ? null : (
+        <>
+          <Quantity value={row.size.value} unit={row.size.unit} />{" "}
+        </>
+      )}
+      <Standing state={row.state} />
+    </span>,
+  ]);
+}
+
 function Files({ title, rows }: { readonly title: string; readonly rows: readonly FileRow[] }) {
   return (
-    <div className="pg-design-scroll">
-      <table className="pg-design-table" aria-label={title}>
-        <thead>
-          <tr>
-            <th scope="col">{COPY.kind}</th>
-            <th scope="col">{COPY.file}</th>
-            <th scope="col">{COPY.size}</th>
-            <th scope="col">{COPY.sha256}</th>
-            <th scope="col">{COPY.standing}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.file} data-file={row.file} data-standing={row.state}>
-              <th scope="row">{fileKind(row.file)}</th>
-              <td>
-                <Id value={row.file} copy={false} />{" "}
-                {row.sha256 !== null && <Download sha256={row.sha256} file={row.file} />}
-              </td>
-              <td>
-                {row.size !== null && <Quantity value={row.size.value} unit={row.size.unit} />}
-              </td>
-              <td>
-                {row.sha256 !== null && (
-                  <Id value={row.sha256} short={12} name={`sha256 of ${row.file}`} />
-                )}
-              </td>
-              <td>
-                <span className="pg-design-standing">
-                  <Standing state={row.state} />
-                  {row.reason !== null && <span className="pg-muted">{row.reason}</span>}
-                  {row.state === "changed" && row.recorded !== null && (
-                    <span className="pg-muted pg-figure-line">
-                      {COPY.recordedAs}{" "}
-                      <Quantity value={row.recorded.size.value} unit={row.recorded.size.unit} />{" "}
-                      <Id
-                        value={row.recorded.sha256}
-                        short={12}
-                        name={`sha256 the record names for ${row.file}`}
-                      />
-                    </span>
-                  )}
-                </span>
-              </td>
+    <>
+      <div className="pg-design-scroll">
+        <table className="pg-design-table" aria-label={title}>
+          <thead>
+            <tr>
+              <th scope="col">{COPY.kind}</th>
+              <th scope="col">{COPY.file}</th>
+              <th scope="col">{COPY.size}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.file} data-file={row.file} data-standing={row.state}>
+                <th scope="row">{fileKind(row.file)}</th>
+                <td>
+                  <span className="pg-design-file">
+                    <span>
+                      <Id value={row.file} copy={false} />{" "}
+                      {row.sha256 !== null && <Download sha256={row.sha256} file={row.file} />}
+                    </span>
+                    <NotAsRecorded row={row} />
+                  </span>
+                </td>
+                <td>
+                  {row.size !== null && (
+                    <Quantity value={row.size.value} unit={row.size.unit} readable />
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <TechnicalDetails rows={fileFacts(rows)} summary={COPY.filesDetails} />
+    </>
   );
 }
 
@@ -341,15 +418,9 @@ function PartPanel({
       <Facts
         facts={[
           [
-            COPY.geometryHash,
-            <Id key="hash" value={part.geometryHash} short={19} name="geometry hash" />,
-          ],
-          [
             COPY.record,
             <span key="record" className="pg-figure-line">
               <Id value={part.recordFile} copy={false} />{" "}
-              <Quantity value={part.recordSize.value} unit={part.recordSize.unit} />{" "}
-              <Id value={part.recordSha256} short={12} name="result record's sha256" />{" "}
               <Download sha256={part.recordSha256} file={part.recordFile} />
             </span>,
           ],
@@ -371,6 +442,25 @@ function PartPanel({
           <Quantities title={COPY.inputsTitle} quantities={part.inputs} />
         </>
       )}
+      <TechnicalDetails
+        summary={COPY.valuesDetails}
+        rows={[
+          [COPY.geometryHash, <Id key="hash" value={part.geometryHash} name="geometry hash" />],
+          [
+            COPY.recordFingerprint,
+            <span key="record" className="pg-figure-line">
+              <Id value={part.recordSha256} name="result record's sha256" />{" "}
+              <Quantity value={part.recordSize.value} unit={part.recordSize.unit} />
+            </span>,
+          ],
+          ...[...part.values, ...part.inputs].map((quantity): TechnicalRow => [
+            QUANTITY_NAMES[quantity.name] ?? spaced(quantity.name),
+            <span key={quantity.name} className="pg-design-number pg-design-exact">
+              {exactly(quantity)}
+            </span>,
+          ]),
+        ]}
+      />
       <h4 className="pg-design-subtitle">{COPY.filesTitle}</h4>
       <Files title={`${COPY.filesTitle} of ${part.part}`} rows={exported} />
       <p className="pg-design-line">
@@ -405,10 +495,9 @@ function FileLine({ row }: { readonly row: FileRow | undefined }) {
   return (
     <p className="pg-panel-note pg-figure-line" data-file={row.file} data-standing={row.state}>
       {COPY.file} <Id value={row.file} copy={false} />{" "}
-      {row.size !== null && <Quantity value={row.size.value} unit={row.size.unit} />}{" "}
-      {row.sha256 !== null && <Id value={row.sha256} short={12} name={`sha256 of ${row.file}`} />}{" "}
-      <Standing state={row.state} />{" "}
-      {row.sha256 !== null && <Download sha256={row.sha256} file={row.file} />}
+      {row.size !== null && <Quantity value={row.size.value} unit={row.size.unit} readable />}{" "}
+      {row.sha256 !== null && <Download sha256={row.sha256} file={row.file} />}{" "}
+      <NotAsRecorded row={row} />
     </p>
   );
 }
@@ -888,17 +977,18 @@ function Detail({
           [COPY.folder, <Id key="folder" value={module.folder} copy={false} />],
           [
             COPY.merged,
-            module.merge === null ? (
-              COPY.notMerged
-            ) : (
-              <span key="merge" className="pg-figure-line">
-                {COPY.mergedAt(module.merge.attempt)}{" "}
-                <Id value={module.merge.commit} short={12} name="merge commit" />
-              </span>
-            ),
+            module.merge === null ? COPY.notMerged : COPY.mergedAt(module.merge.attempt),
           ],
         ]}
       />
+      {module.merge !== null && (
+        <TechnicalDetails
+          summary={COPY.moduleDetails}
+          rows={[
+            [COPY.mergeCommit, <Id key="merge" value={module.merge.commit} name="merge commit" />],
+          ]}
+        />
+      )}
       {module.parts.map((part) => (
         <PartPanel key={part.part} part={part} files={module.files} run={run} />
       ))}

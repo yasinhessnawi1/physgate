@@ -22,6 +22,55 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * Scroll bars: thin, rounded, in the theme's colours, over a track that is not drawn. The thumb
+ * is quiet at rest and comes forward while the pointer is over its region or the keyboard is
+ * inside it; a region with nothing to scroll draws none. It is never hidden at rest: Chromium
+ * does not repaint a scroll bar when only its region's hover changes, so a hidden thumb would
+ * stay hidden until the first scroll, and a person would not see that the region scrolls.
+ * WebKit (the desktop app's webview) and Chromium read the pseudo-elements; Firefox, which has
+ * none, reads the standard properties. Chromium ignores the pseudo-elements once those are set,
+ * so they are only set where the pseudo-elements do not exist.
+ */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  background-clip: padding-box;
+  background-color: var(--color-border);
+}
+
+:hover::-webkit-scrollbar-thumb,
+:focus-within::-webkit-scrollbar-thumb {
+  background-color: var(--color-border-strong);
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--color-text-3);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+  }
+
+  :hover,
+  :focus-within {
+    scrollbar-color: var(--color-border-strong) transparent;
+  }
+}
+
 a {
   color: var(--color-accent);
 }
@@ -1118,9 +1167,13 @@ kbd,
   min-width: 0;
 }
 
+/* Block padding holds the last row's 44 px hit areas, which reach a few pixels past the table:
+   without it they count as overflow and draw a scroll bar beside a table that does not scroll. */
 .pg-table-wrap {
   overflow: auto;
   min-width: 0;
+  padding-block: 6px;
+  margin-block: -6px;
 }
 
 .pg-table {

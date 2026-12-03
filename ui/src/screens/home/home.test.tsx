@@ -78,6 +78,7 @@ describe("the active run's subtask strip reads each subtask's state from the rec
   it("counts every state as k of n, never as a percentage", () => {
     expect(stripCounts(cells)).toEqual({
       merged: 1,
+      rejected: 0,
       "set-aside": 1,
       running: 1,
       tried: 1,
@@ -89,7 +90,10 @@ describe("the active run's subtask strip reads each subtask's state from the rec
   it("the legend as drawn reads each state as k of n, labelled a view, and never a percentage", () => {
     const html = renderToStaticMarkup(<StripLegend cells={cells} counts={stripCounts(cells)} />);
     const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    for (const state of STRIP_STATES) expect(text).toContain(`${STRIP_WORDS[state]} 1 of 5`);
+    // A state no subtask is in that only some runs have (rejected) is left out of the legend.
+    for (const state of STRIP_STATES.filter((s) => s !== "rejected"))
+      expect(text).toContain(`${STRIP_WORDS[state]} 1 of 5`);
+    expect(text).not.toContain(STRIP_WORDS.rejected);
     expect(text).not.toMatch(/%|percent|per cent/i);
     expect(html).toContain('aria-label="View: subtasks by state, counted from the ledger"');
   });

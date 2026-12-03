@@ -500,3 +500,96 @@ describe("the navigation's foot: how this app is set up", () => {
     ]);
   });
 });
+
+describe("the navigation fits the window: its groups open and close, and it never scrolls", () => {
+  const view = (group: ViewDef["group"], slug: string): ViewDef => ({
+    group,
+    area: "home",
+    slug,
+    title: slug,
+    icon: "settings",
+    component: () => <p>{slug}</p>,
+  });
+  const views = [
+    view("home", "overview"),
+    view("run", "one"),
+    view("run", "two"),
+    view("analyse", "three"),
+    view("reference", "four"),
+  ];
+  const opened = (host: Element) =>
+    [...host.querySelectorAll('nav[aria-label="Areas"] > section')].map(
+      (s) => `${s.getAttribute("aria-label") ?? ""}:${s.getAttribute("data-open") ?? ""}`,
+    );
+  const toggle = (host: Element, name: string) =>
+    host.querySelector<HTMLButtonElement>(`section[aria-label="${name}"] .pg-nav-heading > button`);
+
+  /** A navigation as tall as its shown links and headings, in a window ``rows`` 44 px rows tall. */
+  function windowOf(rows: number) {
+    const measure = function (this: HTMLElement) {
+      if (!this.classList.contains("pg-nav")) return 0;
+      const shown = [...this.querySelectorAll(".pg-nav-items:not([hidden]) > li")].length;
+      return 44 * (shown + this.querySelectorAll("section").length);
+    };
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(measure);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("pg-nav") ? 44 * rows : 0;
+    });
+  }
+
+  it("a heading opens and closes its group, says which, and the choice is remembered", () => {
+    window.location.hash = "#/home/overview";
+    const host = mount(views);
+    expect(opened(host)).toEqual([
+      "Home and Queue:yes",
+      "This run:yes",
+      "Analyse:yes",
+      "Reference:yes",
+    ]);
+    const run = toggle(host, "This run");
+    expect(run?.getAttribute("aria-expanded")).toBe("true");
+    act(() => run?.click());
+    expect(run?.getAttribute("aria-expanded")).toBe("false");
+    // Closed, its links stay in the page but are not drawn.
+    expect(host.querySelector('section[aria-label="This run"] ul')?.hasAttribute("hidden")).toBe(
+      true,
+    );
+    expect(window.localStorage.getItem("physgate.nav.closed")).toBe("run");
+    const again = mount(views);
+    expect(opened(again)).toContain("This run:no");
+  });
+
+  it("the group of the screen shown stays open, whatever was closed", () => {
+    window.localStorage.setItem("physgate.nav.closed", "run,analyse");
+    window.location.hash = "#/home/two";
+    const host = mount(views);
+    expect(opened(host)).toEqual([
+      "Home and Queue:yes",
+      "This run:yes",
+      "Analyse:no",
+      "Reference:yes",
+    ]);
+    act(() => toggle(host, "This run")?.click());
+    expect(opened(host)).toContain("This run:yes");
+  });
+
+  it("too short a window closes the lowest groups but never the screen's own", () => {
+    windowOf(7);
+    window.location.hash = "#/home/overview";
+    const host = mount(views);
+    // Four headings and five links make nine rows; closing Reference and Analyse leaves seven.
+    expect(opened(host)).toEqual([
+      "Home and Queue:yes",
+      "This run:yes",
+      "Analyse:no",
+      "Reference:no",
+    ]);
+    // Opening one closes another lower or higher one instead, never the one just opened.
+    act(() => toggle(host, "Reference")?.click());
+    expect(opened(host)).toContain("Reference:yes");
+    const nav = host.querySelector<HTMLElement>(".pg-nav");
+    expect(nav?.scrollHeight).toBeLessThanOrEqual(44 * 7);
+  });
+});

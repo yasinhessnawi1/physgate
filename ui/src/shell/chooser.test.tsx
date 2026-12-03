@@ -7,9 +7,10 @@
  */
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RunListing } from "../api/records";
+import { RunChooser } from "../screens/registry";
 import {
   type ChooserRun,
   chooseHref,
@@ -217,5 +218,61 @@ describe("choosing keeps the screen and names the run in the address", () => {
 
   it("keeps Home at its own address", () => {
     expect(chooseHref(parseHash(""), "0/bench-4")).toBe("#/home?run=0%2Fbench-4");
+  });
+});
+
+describe("a screen that chooses its own run names it in the chooser", () => {
+  const served = {
+    runs: ["show-1b", "bench-4"].map((name) => ({
+      root: 0,
+      name,
+      run_id: name,
+      manifest_id: "m",
+      gate_mode: "on",
+      os_layer: null,
+      started: "2026-12-01T12:26:42Z",
+    })),
+  };
+
+  async function chooser(shown: string | null): Promise<HTMLElement> {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url === "/api/runs"
+            ? new Response(JSON.stringify(served), { status: 200 })
+            : new Response(JSON.stringify({ error: "not in this test" }), { status: 503 }),
+        ),
+      ),
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    // The address names no run: the screen chose the second one itself.
+    const route = parseHash("#/orchestration/design-files");
+    await act(async () => {
+      root?.render(<RunChooser route={route} active remembered={null} shown={shown} />);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    return host;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("names the run the screen shows, not 'Choose a run'", async () => {
+    const host = await chooser("0/bench-4");
+    const button = host.querySelector(".pg-chooser-button");
+    expect(button?.textContent).toContain("bench-4");
+    expect(button?.textContent).not.toContain("Choose a run");
+  });
+
+  it("with no run shown and several to read, still asks for a choice", async () => {
+    const host = await chooser(null);
+    expect(host.querySelector(".pg-chooser-button")?.textContent).toContain("Choose a run");
   });
 });

@@ -163,10 +163,15 @@ for (const theme of THEMES) {
     );
     await expect(page.locator("main .pg-verdict")).toHaveCount(0);
 
-    // The part: its mass with its unit as recorded, and both exports matching the record.
+    // The part: its mass as an engineer reads it, the exact recorded figure on hover, and both
+    // exports matching the record, said in the technical details and not on the rows.
     const mass = page.locator('table[aria-label="Mass properties"] tr[data-quantity="mass"]');
-    await expect(mass.locator(".pg-quantity-value")).toHaveText("0.003937393885370021");
-    await expect(mass.locator(".pg-quantity-unit")).toHaveText("kg");
+    await expect(mass.locator(".pg-quantity-value")).toHaveText("3.94");
+    await expect(mass.locator(".pg-quantity-unit")).toHaveText("g");
+    await expect(mass.locator(".pg-quantity")).toHaveAttribute(
+      "title",
+      "0.003937393885370021 kg as recorded",
+    );
     await expect(
       page.locator('table[aria-label="Mass properties"] tr[data-quantity="inertia"] .pg-quantity'),
     ).toHaveCount(9);
@@ -174,9 +179,23 @@ for (const theme of THEMES) {
     await expect(exported).toHaveCount(2);
     await expect(exported.nth(0)).toHaveAttribute("data-standing", "matches");
     await expect(exported.nth(0)).toContainText("exports/sensor_bracket.step");
-    await expect(exported.nth(0)).toContainText("3365faf179df");
+    await expect(exported.nth(0)).not.toContainText("3365faf179df");
+    await expect(
+      page.locator('main [data-file-facts="exports/sensor_bracket.step"]').first(),
+    ).toContainText("3365faf179df");
     await expect(exported.nth(1)).toHaveAttribute("data-standing", "matches");
     await expect(page.locator('main [role="alert"]')).toHaveCount(0);
+    // No table or card draws a scroll bar it does not need, and the window never scrolls.
+    expect(
+      await page.evaluate(() =>
+        [...document.querySelectorAll("main *")].flatMap((el) => {
+          const style = getComputedStyle(el);
+          const tall = /auto|scroll/.test(style.overflowY) && el.scrollHeight > el.clientHeight;
+          const wide = /auto|scroll/.test(style.overflowX) && el.scrollWidth > el.clientWidth;
+          return (tall || wide) && el.id !== "pg-content" ? [el.className] : [];
+        }),
+      ),
+    ).toEqual([]);
     await rulesHold(page, seen, `design-files-bracket-${theme}`);
 
     // The schematic: KiCad's picture as an image, the KiCad file by name, its three exports read.

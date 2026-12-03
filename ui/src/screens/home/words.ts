@@ -68,6 +68,7 @@ export function roleWords(role: string): string {
 /** How a design area's work ended, in one word, and its colour. */
 export const MODULE_STATE: Readonly<Record<ModuleState, { word: string; tone: Tone }>> = {
   merged: { word: "Done", tone: "pass" },
+  rejected: { word: "Rejected by a person, not delivered", tone: "fail" },
   "set-aside": { word: "Waiting for a person", tone: "warn" },
   running: { word: "Working", tone: "live" },
   tried: { word: "Not merged", tone: "fail" },

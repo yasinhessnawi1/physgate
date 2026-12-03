@@ -10,7 +10,8 @@
  * - Design tasks and tries: the ledger's subtasks and the attempts its latest line counts.
  * - Time: from the log's first line to its last.
  * - Design areas: one box per role the plan assigned. Its colour is how its subtasks ended, the
- *   first that holds of: set aside for a person, running, attempted and not merged, not started;
+ *   first that holds of: set aside for a person, running, rejected by a person (an escalation a
+ *   person decided against), attempted and not merged, not started;
  *   else merged. A merged area is built; in a run whose completing subtask declared modules
  *   complete, a built area it did not declare (``module_completed`` names none of its subtasks)
  *   is "built, not declared complete", with the reason the run's status gives for it.
@@ -35,7 +36,13 @@ import { latestLines, type StripCell, type StripState } from "./strip";
 export type ModuleState = StripState | "built-not-declared";
 
 /** The order in which a subtask's state decides its area's: the first found wins. */
-const AREA_ORDER: readonly StripState[] = ["set-aside", "running", "tried", "not-started"];
+const AREA_ORDER: readonly StripState[] = [
+  "set-aside",
+  "running",
+  "rejected",
+  "tried",
+  "not-started",
+];
 
 export interface Area {
   /** The role the plan assigned: one box per role. */

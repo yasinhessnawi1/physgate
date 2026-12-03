@@ -110,6 +110,17 @@ export function useLabels(
   );
 }
 
+/** The chosen run's label with its key; ``undefined`` with no run or no label yet. */
+function chosenLabel(
+  chosen: RunListing | undefined,
+  labels: ReadonlyMap<string, RunLabel>,
+): (RunLabel & { readonly key: string }) | undefined {
+  if (chosen === undefined) return undefined;
+  const key = runKey(chosen);
+  const label = labels.get(key);
+  return label === undefined ? undefined : { ...label, key };
+}
+
 export interface ChosenRun {
   readonly runs: Result<readonly RunListing[]> | null;
   readonly chosen: RunListing | undefined;
@@ -118,7 +129,8 @@ export interface ChosenRun {
   /** The path every route over the chosen run starts with. */
   readonly base: string | null;
   readonly labels: ReadonlyMap<string, RunLabel>;
-  readonly label: RunLabel | undefined;
+  /** The chosen run's label, with its key, for the top bar and the navigation's chooser. */
+  readonly label: (RunLabel & { readonly key: string }) | undefined;
   readonly showAll: () => void;
   readonly allShown: boolean;
   readonly again: () => void;
@@ -168,7 +180,7 @@ export function useChosenRun(query: URLSearchParams): ChosenRun {
     status: status.result,
     base,
     labels,
-    label: chosen === undefined ? undefined : labels.get(runKey(chosen)),
+    label: chosenLabel(chosen, labels),
     showAll: () => {
       setAll(true);
     },

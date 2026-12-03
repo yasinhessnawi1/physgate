@@ -6,6 +6,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -29,6 +30,7 @@ import { DisplayContext, useDisplayState } from "./display";
 import { type Group, GROUPS, groupById } from "./groups";
 import type { Header } from "./header";
 import { InspectorContext } from "./inspector";
+import { groupOpen, nextToFit, readClosed, writeClosed } from "./navFit";
 import { Notifications } from "./notifications";
 import { Palette, type PaletteEntry, PaletteProvider, usePaletteRegistry } from "./palette";
 import type { ThemeChoice } from "./prefs";
@@ -205,6 +207,48 @@ export function Shell({
   const operator = pageOperator();
   const readOnly = actToken() === null;
   const group = view === undefined ? undefined : groupById(view.group);
+
+  // The navigation fits the window: groups a person closed stay closed, and while it is taller
+  // than the window the lowest open group closes too (never the screen's own, never the one just
+  // opened). A resize starts the fitting again from what the person chose.
+  const navRef = useRef<HTMLElement>(null);
+  const [closedGroups, setClosedGroups] = useState(readClosed);
+  const [fitted, setFitted] = useState<ReadonlySet<string>>(() => new Set());
+  const [justOpened, setJustOpened] = useState<string | null>(null);
+  const activeGroup = view?.group;
+  const isOpen = (id: string) => groupOpen(id, activeGroup, closedGroups, fitted);
+  const navOrder = GROUPS.filter((g) => g.foot !== true && views.some((v) => v.group === g.id)).map(
+    (g) => g.id,
+  );
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (nav === null || nav.scrollHeight <= nav.clientHeight + 1) return;
+    const next = nextToFit(navOrder, isOpen, activeGroup, justOpened);
+    // Measured, then closed before the browser paints: one group a pass, until the menu fits.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a layout measurement, not derived state
+    if (next !== null) setFitted((was) => new Set([...was, next]));
+    // The open groups are what these name; `isOpen` and `navOrder` are read fresh from them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closedGroups, fitted, justOpened, activeGroup, views, navCollapsed]);
+  useEffect(() => {
+    const refit = () => {
+      setFitted(new Set());
+    };
+    window.addEventListener("resize", refit);
+    return () => {
+      window.removeEventListener("resize", refit);
+    };
+  }, []);
+  const toggleGroup = (id: string) => {
+    const open = isOpen(id);
+    const closed = new Set(closedGroups);
+    if (open) closed.add(id);
+    else closed.delete(id);
+    setClosedGroups(closed);
+    writeClosed(closed);
+    setFitted((was) => new Set([...was].filter((one) => one !== id)));
+    setJustOpened(open ? null : id);
+  };
   const title =
     page === "gallery"
       ? "Component gallery"
@@ -243,12 +287,42 @@ export function Shell({
   const navGroup = (g: Group) => {
     const listed = views.filter((v) => v.group === g.id);
     if (listed.length === 0) return null;
+    const foot = g.foot === true;
+    const open = foot || isOpen(g.id);
+    const own = g.id === activeGroup;
+    const itemsId = `pg-nav-items-${g.id}`;
     return (
-      <section key={g.id} className="pg-nav-group" aria-label={g.name}>
-        <h2 className={g.foot === true ? "pg-nav-heading pg-visually-hidden" : "pg-nav-heading"}>
-          {g.name}
-        </h2>
-        <ul className="pg-nav-items">
+      <section
+        key={g.id}
+        className="pg-nav-group"
+        aria-label={g.name}
+        data-open={open ? "yes" : "no"}
+      >
+        {foot ? (
+          <h2 className="pg-nav-heading pg-visually-hidden">{g.name}</h2>
+        ) : (
+          <h2 className="pg-nav-heading">
+            <button
+              type="button"
+              className="pg-nav-toggle pg-hit"
+              aria-expanded={open}
+              aria-controls={itemsId}
+              title={
+                own
+                  ? `${g.name}: the screen shown is here, so it stays open`
+                  : open
+                    ? `Hide ${g.name}`
+                    : `Show ${g.name}`
+              }
+              onClick={() => {
+                if (!own) toggleGroup(g.id);
+              }}
+            >
+              <span className="pg-nav-toggle-word">{g.name}</span>
+            </button>
+          </h2>
+        )}
+        <ul className="pg-nav-items" id={itemsId} hidden={!open}>
           {listed.map((v) => (
             <li key={`${v.area}/${v.slug}`}>
               <a
@@ -289,7 +363,7 @@ export function Shell({
           >
             Skip to content
           </a>
-          <nav className="pg-nav" aria-label="Areas">
+          <nav className="pg-nav" aria-label="Areas" ref={navRef}>
             <div className="pg-brand">
               <span className="pg-brand-mark" aria-hidden="true">
                 <span
@@ -312,17 +386,25 @@ export function Shell({
                 }}
               />
             </div>
-            <RunChooser route={route} active={view?.run === true} remembered={lastRun} />
+            <RunChooser
+              route={route}
+              active={view?.run === true}
+              remembered={lastRun}
+              shown={header?.run?.key ?? null}
+            />
             {GROUPS.filter((g) => g.foot !== true).map(navGroup)}
             <div className="pg-nav-foot">
               {GROUPS.filter((g) => g.foot === true).map(navGroup)}
-              <a className="pg-nav-link" href="#/about" title="About physgate and its licences">
+              <a
+                className="pg-nav-link"
+                href="#/about"
+                title={`About physgate and its licences. Local only · ${window.location.host}`}
+              >
                 <Icon name="book-open" size={16} />
-                <span className="pg-nav-word">About and licences</span>
+                <span className="pg-nav-word">
+                  About<span className="pg-visually-hidden"> and licences</span>
+                </span>
               </a>
-              <p className="pg-nav-note">
-                Local only · <span className="mono">{window.location.host}</span>
-              </p>
             </div>
           </nav>
           <div className="pg-main">

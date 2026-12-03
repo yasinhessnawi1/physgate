@@ -2,7 +2,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import tokens from "../../tokens.json";
-import { BareNumberError, readableLabel, requireQuantity, valueLabel } from "../../quantity";
+import {
+  BareNumberError,
+  engineeringScale,
+  readableLabel,
+  requireQuantity,
+  scaledLabel,
+  unitSymbol,
+  valueLabel,
+} from "../../quantity";
 import { DOMAIN_KINDS, DomainChip } from "./DomainChip";
 import { Figure, WhatIfVerdictError } from "./Figure";
 import { Quantity } from "./Quantity";
@@ -234,7 +242,6 @@ describe("a figure to read at a glance, only where a screen asks for it", () => 
     [0.00022, "F", "220", "µF"],
     [0.002484, "H", "2.48", "mH"],
     [0.0283, "s", "28.3", "ms"],
-    [-0.00002690173408867507, "m", "-26.9", "µm"],
     [1234.5, "Hz", "1.23", "kHz"],
     [999.7, "V", "1.00", "kV"],
     [12, "N", "12.0", "N"],
@@ -244,9 +251,7 @@ describe("a figure to read at a glance, only where a screen asks for it", () => 
 
   it.each([
     [51.4462, "1", "51.4", "dimensionless"],
-    [0.079332, "V*s/rad", "0.0793", "V*s/rad"],
-    [1.6071032941183117e-7, "kg*m**2", "1.61e-7", "kg*m**2"],
-    [0.00394, "kg", "0.00394", "kg"],
+    [0.079332, "V*s/rad", "0.0793", "V·s/rad"],
     [1234.5, "rad/s", "1235", "rad/s"],
   ] as const)(
     "%s %s keeps its unit, unprefixed, to three figures: %s %s",
@@ -254,6 +259,48 @@ describe("a figure to read at a glance, only where a screen asks for it", () => 
       expect(readableLabel(value, unit)).toEqual({ value: shown, unit: kept });
     },
   );
+
+  it.each([
+    [-0.00002690173408867507, "m", "-0.0269", "mm"],
+    [0.023, "m", "23.0", "mm"],
+    [2.5, "m", "2.50", "m"],
+    [0.003937393885370021, "kg", "3.94", "g"],
+    [0.0000005, "kg", "0.500", "mg"],
+    [1.6071032941183117e-7, "kg*m**2", "161", "g·mm²"],
+    [0.0000014582374405392607, "m**3", "1.46", "cm³"],
+    [0.000002, "m**2", "2.00", "mm²"],
+    [29955, "byte", "30.0", "kB"],
+    [2700, "kg/m**3", "2700", "kg/m³"],
+  ] as const)("%s %s reads as an engineer writes it: %s %s", (value, unit, shown, written) => {
+    expect(readableLabel(value, unit)).toEqual({ value: shown, unit: written });
+  });
+
+  it("writes a unit's powers and products with symbols, never ** or *", () => {
+    expect(unitSymbol("kg*m**2")).toBe("kg·m²");
+    expect(unitSymbol("kg/m**3")).toBe("kg/m³");
+    expect(unitSymbol("m/s**-2")).toBe("m/s⁻²");
+    expect(unitSymbol("um")).toBe("µm");
+    expect(renderToStaticMarkup(<Quantity value={2700} unit="kg/m**3" />)).toContain(
+      '<span class="pg-quantity-unit">kg/m³</span>',
+    );
+  });
+
+  it("reads a set of figures in one unit, chosen by the largest, and its noise as 0", () => {
+    const inertia = [1.59e-7, 6.98e-10, -6.04e-25];
+    const scale = engineeringScale(inertia, "kg*m**2");
+    expect(scale).toEqual({ unit: "g·mm²", factor: 1e9 });
+    if (scale === null) throw new Error("no scale");
+    expect(inertia.map((v) => scaledLabel(v, scale, 1.59e-7).value)).toEqual(["159", "0.698", "0"]);
+    // A centre of mass: every figure in mm, the smallest not dropped into µm.
+    const centre = engineeringScale([0.0000271, 0.00075], "m");
+    expect(centre?.unit).toBe("mm");
+    expect(engineeringScale([1, 2], "N")).toBeNull();
+    const html = renderToStaticMarkup(
+      <Quantity value={-6.04e-25} unit="kg*m**2" readable scale={{ scale, largest: 1.59e-7 }} />,
+    );
+    expect(html).toContain('<span class="pg-quantity-value">0</span>');
+    expect(html).toContain('title="-6.04e-25 kg·m² as recorded"');
+  });
 
   it("leaves a decimal numeral the record wrote (a cost) untouched", () => {
     expect(readableLabel("140.80", "USD")).toBeNull();

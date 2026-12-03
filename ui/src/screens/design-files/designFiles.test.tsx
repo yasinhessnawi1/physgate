@@ -368,7 +368,7 @@ describe("the Design files screen", () => {
     expect(text(section(host, "Part sensor_bracket"))).toContain("As the module recorded it");
   });
 
-  it("shows a part's mass properties, each value with its unit as recorded", async () => {
+  it("shows a part's mass properties as an engineer reads them, the exact figure on hover and in the fold", async () => {
     const host = await mount();
     const rows = rowsOf(table(host, "Mass properties"));
     expect(rows.map((row) => text(row.querySelector("th")))).toEqual([
@@ -380,11 +380,16 @@ describe("the Design files screen", () => {
       "Volume",
     ]);
     const mass = rows.find((row) => row.getAttribute("data-quantity") === "mass");
-    expect(text(mass?.querySelector(".pg-quantity-value") ?? null)).toBe("0.003937393885370021");
-    expect(text(mass?.querySelector(".pg-quantity-unit") ?? null)).toBe("kg");
+    // 0.003937 kg reads 3.94 g; the exact recorded figure is the hover.
+    expect(text(mass?.querySelector(".pg-quantity-value") ?? null)).toBe("3.94");
+    expect(text(mass?.querySelector(".pg-quantity-unit") ?? null)).toBe("g");
+    expect(mass?.querySelector(".pg-quantity")?.getAttribute("title")).toBe(
+      "0.003937393885370021 kg as recorded",
+    );
     const inertia = rows.find((row) => row.getAttribute("data-quantity") === "inertia");
     const units = [...(inertia?.querySelectorAll(".pg-quantity-unit") ?? [])].map((u) => text(u));
-    expect(units).toEqual(Array(9).fill("kg*m**2"));
+    // One unit for the whole matrix, chosen by its largest figure, written with symbols.
+    expect(units).toEqual(Array(9).fill("g·mm²"));
     expect(text(inertia ?? null)).toContain("About the centre of mass");
     const centre = rows.find((row) => row.getAttribute("data-quantity") === "centre_of_mass");
     expect(centre?.querySelectorAll(".pg-quantity").length).toBe(3);
@@ -394,22 +399,41 @@ describe("the Design files screen", () => {
         expect(text(q.querySelector(".pg-quantity-unit"))).not.toBe("");
     const given = rowsOf(table(host, "What the record took as given"));
     expect(text(given[0] ?? null)).toContain("Density");
-    expect(text(given[0] ?? null)).toContain("kg/m**3");
+    expect(text(given[0] ?? null)).toContain("kg/m³");
+    expect(given[0]?.querySelector(".pg-quantity-unit")?.textContent).toBe("kg/m³");
     const part = section(host, "Part sensor_bracket");
-    expect(text(part)).toContain("Geometry hash");
-    expect(text(part)).toContain("sha256:0eef3b71f9e2");
+    // The fingerprints and the exact figures are in the part's technical details, closed.
+    const fold = part?.querySelector("details.pg-technical") ?? null;
+    expect(fold?.hasAttribute("open")).toBe(false);
+    expect(text(fold)).toContain("Geometry hash");
+    expect(text(fold)).toContain("sha256:0eef3b71f9e2");
+    expect(text(fold)).toContain("0.003937393885370021 kg");
     expect(text(part)).toContain("build123d 0.13.0");
   });
 
-  it("names the STEP and the STL by size and sha256, each matching its record", async () => {
+  it("names the STEP and the STL by size; their sha256 and their match are in the fold, not the row", async () => {
     const host = await mount();
-    const rows = rowsOf(table(host, "Exported files of sensor_bracket"));
+    const exported = table(host, "Exported files of sensor_bracket");
+    expect([...(exported?.querySelectorAll("thead th") ?? [])].map((th) => text(th))).toEqual([
+      "What it is",
+      "File",
+      "Size",
+    ]);
+    const rows = rowsOf(exported);
     expect(rows.map((row) => text(row.querySelector("th")))).toEqual(["STEP model", "STL mesh"]);
     expect(rows.map((row) => row.getAttribute("data-standing"))).toEqual(["matches", "matches"]);
     expect(text(rows[0] ?? null)).toContain("exports/sensor_bracket.step");
-    expect(text(rows[0] ?? null)).toContain("30034");
-    expect(text(rows[0] ?? null)).toContain("3365faf179df");
-    expect(text(rows[0] ?? null)).toContain("Matches its record");
+    expect(text(rows[0] ?? null)).toContain("30.0kB");
+    expect(rows[0]?.querySelector('[title="30034 byte as recorded"]')).not.toBeNull();
+    // A match is the normal case: the row says nothing of it and draws no fingerprint.
+    expect(text(rows[0] ?? null)).not.toContain("3365faf179df");
+    expect(text(rows[0] ?? null)).not.toContain("Matches its record");
+    expect(rows[0]?.querySelector(".pg-design-warning")).toBeNull();
+    const facts = section(host, "Part sensor_bracket")?.querySelector(
+      '[data-file-facts="exports/sensor_bracket.step"]',
+    );
+    expect(text(facts ?? null)).toContain("3365faf179df");
+    expect(text(facts ?? null)).toContain("Matches its record");
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(text(section(host, "Part sensor_bracket"))).toContain(
       "No drawing of this part has been made.",
@@ -429,9 +453,11 @@ describe("the Design files screen", () => {
     const step = rows[0] ?? null;
     expect(text(step)).toContain("Changed since recorded");
     expect(text(step)).not.toContain("Matches its record");
+    // Said in red on its own row.
+    expect(step?.querySelector('.pg-design-warning[data-warning="yes"]')).not.toBeNull();
     // Both are shown: the bytes as they lie now, and what the record names.
     expect(text(step)).toContain("Its record names");
-    expect(text(step)).toContain("30034");
+    expect(step?.querySelector('[title="30034 byte as recorded"]')).not.toBeNull();
     expect(text(step)).toContain("3365faf179df");
   });
 
@@ -479,10 +505,16 @@ describe("the Design files screen", () => {
     expect(host.querySelectorAll("img, svg image, object, iframe, embed").length).toBe(0);
     const line = schematic?.querySelector('[data-file="sensor_wiring.kicad_sch"]') ?? null;
     expect(text(line)).toContain("sensor_wiring.kicad_sch");
-    expect(text(line)).toContain("9655");
-    expect(text(line)).toContain("606353deb381");
+    expect(line?.querySelector('[title="9655 byte as recorded"]')).not.toBeNull();
     expect(line?.getAttribute("data-standing")).toBe("not_recorded");
+    // Not named by a record is said on the line, in grey: it is not a mismatch.
     expect(text(line)).toContain("No record names its bytes");
+    expect(line?.querySelector('[data-warning="no"]')).not.toBeNull();
+    // Its sha256 is in the technical details of every file of the module.
+    const every = section(host, "Every file of this module's design");
+    expect(
+      text(every?.querySelector('[data-file-facts="sensor_wiring.kicad_sch"]') ?? null),
+    ).toContain("606353deb381");
     expect(text(line)).not.toContain("Matches its record");
   });
 

@@ -4,6 +4,7 @@
  * holds every record, every trace and the data.
  */
 import { type AttemptRecords, recordRoute, recordSamples } from "../../api/series";
+import { unitLabel } from "../../design/quantity";
 import { LoadingState } from "../../design/components/status/States";
 import { quantityLabel } from "../../words/humanise";
 import { recordAddress } from "../common/addresses";
@@ -79,7 +80,7 @@ export function threeFigures(value: number): string {
 
 /** An angle in radians with its degrees beside it. */
 export function withDegrees(value: number, unit: string): string {
-  const shown = `${threeFigures(value)} ${unit}`;
+  const shown = `${threeFigures(value)} ${unitLabel(unit)}`;
   return unit === "rad" ? `${shown} (${threeFigures((value * 180) / Math.PI)}°)` : shown;
 }
 
@@ -117,8 +118,8 @@ function Chart({
     >
       <div className="pg-keyresult-head">
         <span className="pg-keyresult-name">
-          {name} <span className="pg-muted">[{trace.unit}]</span> against time{" "}
-          <span className="pg-muted">[{x.unit}]</span>
+          {name} <span className="pg-muted">[{unitLabel(trace.unit)}]</span> against time{" "}
+          <span className="pg-muted">[{unitLabel(x.unit)}]</span>
         </span>
         <span className="pg-keyresult-figures">
           <span>
@@ -135,7 +136,7 @@ function Chart({
           <span>
             Over{" "}
             <strong className="mono">
-              {threeFigures((x.values.at(-1) ?? 0) - (x.values[0] ?? 0))} {x.unit}
+              {threeFigures((x.values.at(-1) ?? 0) - (x.values[0] ?? 0))} {unitLabel(x.unit)}
             </strong>
           </span>
         </span>
