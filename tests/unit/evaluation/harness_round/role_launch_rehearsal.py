@@ -393,7 +393,11 @@ def step(
     log(f"== launch.sh {name}")
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
-        status = launch.main(list(argv), machine=machine)
+        try:
+            status = launch.main(list(argv), machine=machine)
+        except Exception:  # noqa: BLE001 - a crash of the launch is a finding, logged whole
+            print(traceback.format_exc())
+            status = 1
     lines = printed.getvalue().splitlines()
     for line in lines:
         log(f"    | {line[:400]}")
