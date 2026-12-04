@@ -16,6 +16,7 @@ import json
 import random
 import statistics
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,7 @@ from physgate.evaluation.harness_round import (  # noqa: E402
     HARNESS_ROUNDS,
     ROUND_RECORD,
     Ablation,
+    Drop,
     run_round,
 )
 from physgate.evaluation.tiers.store import withheld_root  # noqa: E402
@@ -90,42 +92,59 @@ def test_the_command_writes_the_arm_s_file_once(
     assert derive_params.main([str(base), str(out)]) == 1
 
 
-def test_the_derived_arm_runs_beside_its_reference_and_its_records_read_as_registered(
-    tmp_path: Path,
-) -> None:
-    rig = make_rig(tmp_path)
-    arm = tmp_path / "params.reviewers_off.json"
-    arm.write_bytes(
-        derive_params.canonical(derive_params.derive(json.loads(rig.params.read_bytes())))
-    )
-    status, summary = run_round(
+def _arm_file(rig: Any) -> Path:  # noqa: ANN401 - the round rig
+    arm: Path = rig.root / "params.reviewers_off.json"
+    if not arm.exists():
+        arm.write_bytes(
+            derive_params.canonical(derive_params.derive(json.loads(rig.params.read_bytes())))
+        )
+    return arm
+
+
+def _round(rig: Any, **how: Any) -> tuple[str, dict[str, Any]]:  # noqa: ANN401 - the round rig
+    return run_round(
         rig.inputs(
             trials=2,
             tasks=2,
             seed_base=1,
             order_seed=1124,
-            ablation=Ablation("reviewers_off", arm),
+            ablation=Ablation("reviewers_off", _arm_file(rig)),
         ),
-        driver=rig.driver(),
+        driver=how.pop("driver"),
         scorer=lambda _task, _answer: dict(SCORED),
         sleep=lambda _: None,
+        **how,
     )
+
+
+def _rig_tasks(rig: Any) -> list[str]:  # noqa: ANN401 - the round rig
+    """The rig's cell: the first two visible tasks by the digest of their ids, as the round runs."""
+    return sorted((t.id for t in rig.made.tasks["visible"]), key=id_digest)[:2]
+
+
+def test_the_derived_arm_runs_beside_its_reference_and_its_records_read_as_registered(
+    tmp_path: Path,
+) -> None:
+    rig = make_rig(tmp_path)
+    status, summary = _round(rig, driver=rig.driver())
     assert status == "done", summary
     out = rig.root / "out"
     text = analyse.analyse(
         (out / "ablation.reviewers_off.trials.jsonl").read_text().splitlines(),
         (out / "visible.trials.jsonl").read_text().splitlines(),
         trials=2,
-        tasks=2,
+        tasks=_rig_tasks(rig),
     )
     record = json.loads((_place(rig) / "round.json").read_bytes())
     logs = analyse.log_lines(record)
     # Each trial's one attempt merged: the arm's on the gate alone, the reference's reviewed.
-    assert (
-        "- reviewers off, from the runs' logs: extraction endings found: 4; 4 attempts" in logs[1]
-    )
+    assert "- reviewers off, from the runs' logs (B = 3): extraction endings found: 4; 4" in logs[1]
     assert "0 attempts merged on the gate alone" in logs[0]
-    assert all("0/4 spent the repair budget; 0/4 started a fourth attempt." in x for x in logs)
+    assert all(
+        "0/4 had their third attempt rejected; 0/4 reached the queue with the repair budget "
+        "spent (repair_budget_exhausted)." in x
+        for x in logs
+    )
     # Both arms pass every trial on the stand-in: the difference is 0 and holds 0.
     assert "| harness (gate on) - reviewers off | +0.0 points | [+0.0, +0.0] points |" in text
     assert "Reading: not resolved." in text
@@ -136,37 +155,129 @@ def _place(rig: Any) -> Path:  # noqa: ANN401 - the round rig
     return withheld_root(rig.made.store, "control") / HARNESS_ROUNDS / str(summary["round"])
 
 
-def test_the_logs_count_attempts_the_budget_and_a_fourth_attempt_as_stated(tmp_path: Path) -> None:
-    def run(name: str, lines: list[dict[str, Any]]) -> str:
-        where = tmp_path / name
-        where.mkdir()
-        (where / "events.jsonl").write_text("\n".join(json.dumps(x) for x in lines) + "\n")
-        return str(where)
+def _main_args(rig: Any, tmp_path: Path) -> list[str]:  # noqa: ANN401 - the round rig
+    out = rig.root / "out"
+    design = _design(tmp_path / "design.visible.json", _rig_tasks(rig), 2)
+    return [
+        *("--arm", str(out / "ablation.reviewers_off.trials.jsonl")),
+        *("--reference", str(out / "visible.trials.jsonl")),
+        *("--design", str(design)),
+        *("--round-record", str(_place(rig) / ROUND_RECORD)),
+    ]
 
-    spent = run(
-        "spent",
+
+def test_the_drop_is_read_from_the_round_s_own_record_and_never_typed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rig = make_rig(tmp_path)
+    driver = rig.driver()
+    _round(rig, driver=driver, only=0)
+    _round(rig, driver=driver, only=1, resume=True)
+    word = Drop(by="time_rule", why="the remaining hours of the block no longer fit")
+    status, _summary = _round(rig, driver=driver, resume=True, drop=word)
+    assert status == "done"
+    argv = _main_args(rig, tmp_path)
+    assert analyse.main(argv) == 1
+    assert json.loads(capsys.readouterr().out)["refused_because"] == "arm_dropped"
+    # No word typed on the command line says whether the arm was dropped.
+    with pytest.raises(SystemExit):
+        analyse.main([*argv, "--dropped"])
+
+
+def test_a_whole_round_s_own_record_gives_the_primary(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rig = make_rig(tmp_path)
+    status, _summary = _round(rig, driver=rig.driver())
+    assert status == "done"
+    assert analyse.main(_main_args(rig, tmp_path)) == 0
+    text = capsys.readouterr().out
+    assert "Reading: not resolved." in text
+    assert "- reviewers off, from the runs' logs (B = 3)" in text
+
+
+def _run(tmp_path: Path, name: str, lines: list[dict[str, Any]], queue: Any = ()) -> str:  # noqa: ANN401
+    where = tmp_path / name
+    where.mkdir()
+    (where / "events.jsonl").write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+    if queue:
+        (where / "queue.jsonl").write_text("\n".join(json.dumps(x) for x in queue) + "\n")
+    return str(where)
+
+
+def _rejected(sub: str, *attempts: int) -> list[dict[str, Any]]:
+    return [
+        line
+        for n in attempts
+        for line in (
+            {"kind": "session_ended", "subtask_id": sub, "attempt": n},
+            {"kind": "attempt_rejected", "subtask_id": sub, "attempt": n},
+        )
+    ]
+
+
+def test_the_logs_count_attempts_and_the_two_budget_shares_as_registered(tmp_path: Path) -> None:
+    # At B = 5: "a" is rejected five times and reaches the queue with its budget spent; "b" has
+    # its third attempt rejected and merges on its fourth; "c" has its third attempt rejected and
+    # is sent to a person by the escalation decision with attempts left.
+    five = _run(
+        tmp_path,
+        "five",
         [
             {"kind": "run_started", "repair_budget": 5},
-            *({"kind": "session_ended", "subtask_id": "s", "attempt": n} for n in range(1, 6)),
-            {"kind": "escalated", "subtask_id": "s", "item_id": "i"},
+            *_rejected("a", 1, 2, 3, 4, 5),
+            {"kind": "escalated", "subtask_id": "a", "item_id": "ia"},
+            *_rejected("b", 1, 2, 3),
+            {"kind": "session_ended", "subtask_id": "b", "attempt": 4},
+            {"kind": "merged", "subtask_id": "b", "attempt": 4},
+            *_rejected("c", 1, 2, 3),
+            {"kind": "escalated", "subtask_id": "c", "item_id": "ic"},
+        ],
+        queue=[
+            {"item_id": "ia", "subtask_id": "a", "source": "repair_budget_exhausted"},
+            {"item_id": "ic", "subtask_id": "c", "source": "escalation_decision"},
         ],
     )
-    gate = run(
-        "gate",
+    # A first line naming no budget reads as three: "d"'s third attempt is blocked by its
+    # reviewer, not rejected, and reaches the queue as a blocked review; "e" merges on the gate
+    # alone; "f" is planned and never started, so it is not in the denominator.
+    three = _run(
+        tmp_path,
+        "three",
         [
             {"kind": "run_started"},
-            {"kind": "review_skipped", "subtask_id": "s", "attempt": 1},
-            {"kind": "merged", "subtask_id": "s", "attempt": 1},
+            {"kind": "subtask_planned", "subtask_id": "f"},
+            *_rejected("d", 1, 2),
+            {"kind": "session_ended", "subtask_id": "d", "attempt": 3},
+            {"kind": "escalated", "subtask_id": "d", "item_id": "id"},
+            {"kind": "review_skipped", "subtask_id": "e", "attempt": 1},
+            {"kind": "merged", "subtask_id": "e", "attempt": 1},
         ],
+        queue=[{"item_id": "id", "subtask_id": "d", "source": "review_blocked"}],
     )
     counts = analyse.count_runs(
-        [{"answer": "contract_lost", "run_dir": spent}, {"answer": "found", "run_dir": gate}]
+        [{"answer": "contract_lost", "run_dir": five}, {"answer": "found", "run_dir": three}]
     )
     assert dict(counts.endings) == {"contract_lost": 1, "found": 1}
-    assert (counts.subtasks, counts.attempts) == (2, 6)
-    assert (counts.exhausted, counts.fourth, counts.merged_on_the_gate) == (1, 1, 1)
+    assert (counts.subtasks, counts.attempts) == (5, 5 + 4 + 3 + 3 + 1)
+    assert counts.budgets == {3, 5}
+    assert (counts.third_rejected, counts.exhausted, counts.merged_on_the_gate) == (3, 1, 1)
     with pytest.raises(analyse.AnalysisError):
         analyse.count_runs([{"answer": "found", "run_dir": str(tmp_path / "gone")}])
+
+
+def test_an_escalation_whose_item_is_not_in_the_run_s_queue_does_not_read(tmp_path: Path) -> None:
+    lost = _run(
+        tmp_path,
+        "lost",
+        [
+            {"kind": "run_started"},
+            *_rejected("a", 1, 2, 3),
+            {"kind": "escalated", "subtask_id": "a", "item_id": "ia"},
+        ],
+    )
+    with pytest.raises(analyse.AnalysisError):
+        analyse.count_runs([{"answer": "found", "run_dir": lost}])
 
 
 # --------------------------------------------------------------------------- the analysis
@@ -215,7 +326,7 @@ def _row(text: str) -> list[str]:
 
 def test_the_interval_is_the_registered_rule_computed_again() -> None:
     arm, reference = _arms(3)
-    row = _row(analyse.analyse(arm, reference, trials=2, tasks=8))
+    row = _row(analyse.analyse(arm, reference, trials=2, tasks=TASKS))
     assert row[1] == "+37.5 points"
     d = [1.0] * 3 + [0.0] * 5
     rng = random.Random(f"20261124:{analyse.LABEL}")  # noqa: S311 - the registered bootstrap
@@ -227,14 +338,14 @@ def test_the_interval_is_the_registered_rule_computed_again() -> None:
 def test_four_tasks_worse_without_the_reviewers_is_the_supported_reading() -> None:
     arm, reference = _arms(4)
     assert "Reading: supported: removing the reviewers lowers the pass rate." in analyse.analyse(
-        arm, reference, trials=2, tasks=8
+        arm, reference, trials=2, tasks=TASKS
     )
 
 
 def test_the_other_direction_is_labelled_with_the_reference_s_blocked_trials() -> None:
     ordered = sorted(TASKS, key=id_digest)
     arm, reference = _arms(0, better=5, blocked=frozenset(ordered[:2]))
-    text = analyse.analyse(arm, reference, trials=2, tasks=8)
+    text = analyse.analyse(arm, reference, trials=2, tasks=TASKS)
     assert "raises the pass rate under the rule that no person answers a blocked review" in text
     assert "(4 reference trials ended blocked for a person)" in text
     assert "Without the 2 tasks with a reference trial blocked for a person" in text
@@ -266,17 +377,194 @@ def test_a_hole_in_either_arm_leaves_the_primary_with_no_verdict(hole: str) -> N
     else:
         arm.append(arm[0])
     with pytest.raises(analyse.AnalysisError):
-        analyse.analyse(arm, reference, trials=2, tasks=8)
+        analyse.analyse(arm, reference, trials=2, tasks=TASKS)
 
 
-def test_the_command_says_no_verdict_where_the_arm_was_dropped(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_a_cell_of_other_tasks_than_the_design_s_has_no_verdict() -> None:
+    arm, reference = _arms(2)
+    swapped = [*TASKS[:-1], "control.seen.other"]
+    with pytest.raises(analyse.AnalysisError) as refused:
+        analyse.analyse(arm, reference, trials=2, tasks=swapped)
+    assert refused.value.reason == "tasks"
+
+
+# ------------------------------------------------------------------------- the command
+
+
+def _design(path: Path, tasks: Sequence[str], trials: int, suite: str = "control_visible") -> Path:
+    """A visible design as ``physgate per-role design`` writes one: the suite, its tasks, trials."""
+    path.write_text(
+        json.dumps(
+            {
+                "experiment": "R-ROLE-01, the visible cell",
+                "seed": 20261124,
+                "suites": [
+                    {
+                        "name": suite,
+                        "label": "the visible cell",
+                        "role": "control",
+                        "tier": "visible",
+                        "tasks": list(tasks),
+                        "arms": ["harness", "raw"],
+                        "trials": trials,
+                    }
+                ],
+            }
+        )
+    )
+    return path
+
+
+def _files(
+    tmp_path: Path,
+    *,
+    dropped: dict[str, Any] | None = None,
+    arms: bool = True,
+    run_dir: str | None = None,
+) -> list[str]:
+    """The command's files for a cell the arm makes worse on two tasks."""
     arm, reference = _arms(2)
     (tmp_path / "arm.jsonl").write_text("\n".join(arm))
     (tmp_path / "ref.jsonl").write_text("\n".join(reference))
-    argv = ["--arm", str(tmp_path / "arm.jsonl"), "--reference", str(tmp_path / "ref.jsonl")]
-    assert analyse.main([*argv, "--trials", "2", "--tasks", "8"]) == 0
+    gone = run_dir or str(tmp_path / "gone")
+    entry = {"tier": "visible", "answer": "found", "run_dir": gone}
+    record: dict[str, Any] = {"format": 1, "trials": [entry]}
+    if arms:
+        record["arms"] = {"reviewers_off": {"trials": [entry], "dropped": dropped}}
+    (tmp_path / "round.json").write_text(json.dumps(record))
+    return [
+        *("--arm", str(tmp_path / "arm.jsonl")),
+        *("--reference", str(tmp_path / "ref.jsonl")),
+        *("--round-record", str(tmp_path / "round.json")),
+    ]
+
+
+def _refusal(capsys: pytest.CaptureFixture[str]) -> str:
+    return str(json.loads(capsys.readouterr().out)["refused_because"])
+
+
+def test_the_tasks_and_the_trials_are_the_design_s_never_typed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = _files(tmp_path)
+    good = _design(tmp_path / "good.json", sorted(TASKS, key=id_digest), 2)
+    assert analyse.main([*argv, "--design", str(good)]) == 0
     assert "Reading:" in capsys.readouterr().out
-    assert analyse.main([*argv, "--trials", "2", "--tasks", "8", "--dropped"]) == 1
-    assert json.loads(capsys.readouterr().out)["refused_because"] == "arm_dropped"
+    for name, tasks, trials, suite, reason in (
+        ("more.json", [*TASKS, "control.seen.8"], 2, "control_visible", "tasks"),
+        ("three.json", TASKS, 3, "control_visible", "missing"),
+        ("held_out.json", TASKS, 2, "control_held_out", "design"),
+    ):
+        design = _design(tmp_path / name, tasks, trials, suite)
+        assert analyse.main([*argv, "--design", str(design)]) == 1
+        assert _refusal(capsys) == reason
+    (tmp_path / "not.json").write_text("{}")
+    assert analyse.main([*argv, "--design", str(tmp_path / "not.json")]) == 1
+    assert _refusal(capsys) == "design"
+    with pytest.raises(SystemExit):
+        analyse.main([*argv, "--design", str(good), "--trials", "2", "--tasks", "8"])
+
+
+@pytest.mark.parametrize(
+    ("dropped", "arms", "reason"),
+    [
+        ({"kind": "arm_dropped", "by": "time_rule", "why": "late", "places": [3]}, True, None),
+        (None, False, "round_record"),
+    ],
+)
+def test_the_round_s_own_record_says_whether_the_arm_was_dropped(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    dropped: dict[str, Any] | None,
+    arms: bool,
+    reason: str | None,
+) -> None:
+    argv = _files(tmp_path, dropped=dropped, arms=arms)
+    design = _design(tmp_path / "design.json", TASKS, 2)
+    assert analyse.main([*argv, "--design", str(design)]) == 1
+    assert _refusal(capsys) == (reason or "arm_dropped")
+
+
+def test_a_round_record_that_does_not_read_leaves_no_verdict(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = _files(tmp_path)
+    (tmp_path / "round.json").write_text("{torn")
+    design = _design(tmp_path / "design.json", TASKS, 2)
+    assert analyse.main([*argv, "--design", str(design)]) == 1
+    assert _refusal(capsys) == "round_record"
+
+
+def test_an_unreadable_event_log_leaves_the_primary_and_marks_the_secondaries_not_read(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    (broken / "events.jsonl").write_text("{not a line\n")
+    for run_dir in (str(tmp_path / "gone"), str(broken)):
+        argv = _files(tmp_path, run_dir=run_dir)
+        design = _design(tmp_path / "design.json", TASKS, 2)
+        assert analyse.main([*argv, "--design", str(design)]) == 0
+        text = capsys.readouterr().out
+        assert "| harness (gate on) - reviewers off | +25.0 points |" in text
+        assert "Reading: " in text
+        assert "- Not read: the runs' logs did not read" in text
+        assert "Errno" not in text
+        assert "from the runs' logs (B =" not in text
+
+
+# ------------------------------------------------------------------- the parameters' command
+
+
+def _harness_base(tmp_path: Path, **changes: Any) -> Path:  # noqa: ANN401
+    base = tmp_path / "params.json"
+    fields = {"ablation": False, "reportable": True, "reviewers": "paired", "gate_mode": "on"}
+    base.write_text(json.dumps(fields | {"skills": "on", "hooks": "on"} | changes))
+    return base
+
+
+def test_the_arm_s_file_is_never_written_inside_the_checkout(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = _harness_base(tmp_path)
+    inside = SCRIPTS / "params.reviewers_off.test-only.json"
+    link = tmp_path / "into_the_checkout"
+    link.symlink_to(SCRIPTS, target_is_directory=True)
+    try:
+        for out in (inside, link / "params.reviewers_off.test-only.json"):
+            assert derive_params.main([str(base), str(out)]) == 1
+            assert _refusal(capsys) == "out_in_checkout"
+            assert not inside.exists()
+    finally:
+        inside.unlink(missing_ok=True)
+
+
+def test_a_base_that_does_not_read_is_refused_in_fixed_words(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out.json"
+    (tmp_path / "list.json").write_text("[1, 2]")
+    (tmp_path / "torn.json").write_text('{"ablation": fal')
+    for base, reason in (
+        (tmp_path / "absent.json", "base_unreadable"),
+        (tmp_path, "base_unreadable"),
+        (tmp_path / "torn.json", "base_not_json"),
+        (tmp_path / "list.json", "base_not_json"),
+    ):
+        assert derive_params.main([str(base), str(out)]) == 1
+        said = capsys.readouterr().out
+        assert json.loads(said)["refused_because"] == reason
+        assert "Errno" not in said
+        assert str(tmp_path) not in said
+        assert not out.exists()
+
+
+def test_a_refused_base_s_value_is_never_printed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = _harness_base(tmp_path, reviewers="CANARY-7f3a-never-printed")
+    assert derive_params.main([str(base), str(tmp_path / "out.json")]) == 1
+    said = capsys.readouterr().out
+    assert json.loads(said)["refused_because"] == "base"
+    assert "reviewers" in said
+    assert "CANARY" not in said

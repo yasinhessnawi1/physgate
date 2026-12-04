@@ -25,6 +25,13 @@ the reference arm's count of trials that ended blocked beside it; no verdict whe
 either arm is missing, repeated or excluded, or the arm was dropped. A missing raw record of the
 visible cell does not touch this experiment.
 
+**What is read, never typed.** The cell's tasks and trials are the visible design's
+(``--design``, the file ``physgate per-role design`` wrote for the visible suite,
+``control_visible``): both arms must hold exactly its tasks, each with every trial once. Whether
+the arm was dropped is the round's own record (``--round-record``, ``round.json`` beneath the
+withheld root): an arm whose ``dropped`` is not empty, or a record that names no such arm or does
+not read, has no verdict.
+
 **Beside it, never a verdict:** ``D`` over the tasks left when every task whose reference trials
 include one that ended blocked for a person is dropped, with the count dropped; per arm, the
 trials passed with the Wilson interval, the tasks passed in any trial, the fail and unscored
@@ -32,11 +39,13 @@ counts, the reviews and blocked reviews, tokens, USD with its basis, and wall cl
 trial records do not hold is read from the runs' own logs, given the round's record
 (``--round-record``, beneath the withheld root): the answer extraction's endings by name, the
 attempts merged on the gate alone, attempts per subtask, and two shares of subtasks, those that
-spent the repair budget the run recorded and those that started a fourth attempt
-(:func:`count_runs` says how each is read). Without the record they are said as not computed.
+had their third attempt rejected and those that reached the queue with the budget the run recorded
+spent (:func:`count_runs` says how each is read). The primary never depends on them: where a
+run's log does not read, they are said as not read and the primary stands.
 
-Usage: ``python analyse.py --arm ARM_TRIALS --reference VISIBLE_TRIALS --trials 2 --tasks 8
-[--dropped]``; it prints Markdown and exits 0, or one ``refused_because`` line and exits 1.
+Usage: ``python analyse.py --arm ARM_TRIALS --reference VISIBLE_TRIALS --design VISIBLE_DESIGN
+--round-record ROUND_RECORD``; it prints Markdown and exits 0, or one ``refused_because`` line and
+exits 1.
 """
 
 from __future__ import annotations
@@ -56,7 +65,7 @@ from pydantic import ValidationError
 
 from physgate.evaluation.gaps.stats import cluster_bootstrap, wilson
 from physgate.evaluation.per_role.assemble import ExcludedTrial, read_arm_records
-from physgate.evaluation.per_role.report import ReportError, TrialRecord
+from physgate.evaluation.per_role.report import ReportError, TrialRecord, parse_design
 from physgate.evaluation.tiers.task import id_digest
 
 SEED = 20261124
@@ -65,6 +74,12 @@ ARM = "reviewers_off"
 MARK = "reviewers=off"
 LABEL = f"paired:control_visible:harness-{ARM}"
 SUITE = "control_visible"
+#: A run's queue items file, in its run directory.
+QUEUE = "queue.jsonl"
+#: The budget a run's opening line that names none ran at.
+DEFAULT_BUDGET = 3
+#: The queue's source of a subtask that reached it with its repair budget spent.
+EXHAUSTED = "repair_budget_exhausted"
 
 
 class AnalysisError(Exception):
@@ -154,10 +169,15 @@ def analyse(
     reference_lines: Iterable[str],
     *,
     trials: int,
-    tasks: int,
-    logs: list[str] | None = None,
+    tasks: Sequence[str],
 ) -> str:
-    """The Markdown of the primary and its secondaries, or no verdict raised with its reason."""
+    """The Markdown of the primary and the secondaries read from the trial records.
+
+    ``tasks`` and ``trials`` are the visible design's; both arms hold exactly those tasks.
+
+    Raises:
+        AnalysisError: no verdict, with its reason.
+    """
     try:
         arm_records = read_arm_records(arm_lines)
     except ReportError as exc:
@@ -166,10 +186,12 @@ def analyse(
         raise AnalysisError("not_the_arm", "an arm record is not the reviewers-off arm's")
     arm = _whole(arm_records, trials, "reviewers-off arm")
     reference = _whole(read_reference(reference_lines), trials, "reference arm")
-    if set(arm) != set(reference) or len(reference) != tasks:
+    if set(arm) != set(tasks) or set(reference) != set(tasks) or len(set(tasks)) != len(tasks):
         # The denominator is the design's: a task absent from both files is a missing record,
-        # never a smaller cell.
-        raise AnalysisError("tasks", f"the two arms do not hold the same {tasks} visible tasks")
+        # never a smaller cell, and a task the design does not name is no task of the cell.
+        raise AnalysisError(
+            "tasks", f"the two arms do not hold the design's {len(tasks)} visible tasks"
+        )
     order = sorted(reference, key=id_digest)
     blocked = sum(1 for t in order for r in reference[t] if r.review and r.review.blocked)
     d, (low, high) = paired(reference, arm, order)
@@ -214,23 +236,18 @@ def analyse(
             f"{sum(r.cost.tokens for r in flat)} tokens, USD {usd:.2f} ({', '.join(bases)}); "
             f"{sum(r.wall_clock_s for r in flat) / 3600:.2f} h."
         )
-    if logs is None:
-        lines.append(
-            "- Not computed (no round record given): the answer extraction's endings by name, "
-            "the attempts merged on the gate alone, attempts per subtask and the shares that "
-            "spent the repair budget, each read from the runs' own logs."
-        )
-    else:
-        lines += logs
     return "\n".join(lines) + "\n"
 
 
-def _events(run_dir: Path) -> list[dict[str, Any]]:
+def _lines(path: Path, reason: str) -> list[dict[str, Any]]:
+    """A run's JSON-lines file, each line an object, or refused in fixed words."""
     try:
-        text = (run_dir / "events.jsonl").read_text()
-        return [json.loads(x) for x in text.splitlines() if x.strip()]
-    except (OSError, ValueError) as exc:
-        raise AnalysisError("events_unreadable", "a run's event log does not read") from exc
+        lines = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+    except (OSError, ValueError):
+        raise AnalysisError(reason, "a run's log does not read") from None
+    if not all(isinstance(x, dict) for x in lines):
+        raise AnalysisError(reason, "a run's log holds a line that is no object")
+    return lines
 
 
 @dataclass
@@ -238,52 +255,83 @@ class RunCounts:
     """What one arm's runs' logs say, counted over its trials."""
 
     endings: Counter[str] = field(default_factory=Counter)
+    #: The repair budgets the runs recorded on their opening lines.
+    budgets: set[int] = field(default_factory=set)
+    #: The denominator: subtasks that started an attempt numbered 1.
     subtasks: int = 0
     attempts: int = 0
     merged_on_the_gate: int = 0
+    #: Share 1: a rejected attempt numbered 3 (a budget of three exhausted, or that would be).
+    third_rejected: int = 0
+    #: Share 2: reached the queue as ``repair_budget_exhausted``.
     exhausted: int = 0
-    fourth: int = 0
 
 
 def count_runs(entries: Iterable[Mapping[str, Any]]) -> RunCounts:
     """Each trial's extraction ending, and its run's attempts, read from its event log.
 
-    Per subtask: its attempts are the highest attempt number its lines name. It spent the
-    repair budget where its last attempt is the run's budget (the ``repair_budget`` of the run's
-    opening line, three where that line names none), it reached the queue (an ``escalated``
-    line) and it never merged. It started a fourth attempt where an attempt 4 or later is named.
-    An attempt merged on the gate alone is a ``merged`` line whose attempt has a
-    ``review_skipped`` line.
+    The denominator is the subtasks that started at least one attempt (a line naming attempt 1).
+    Per subtask: its attempts are the highest attempt number its lines name. It counts in the
+    first share where its log holds a rejected attempt (``attempt_rejected``) numbered 3: it
+    exhausted a budget of three, or would have. It counts in the second where it reached the
+    queue with the run's budget spent: an ``escalated`` line whose item the run's queue
+    (``queue.jsonl``) holds with the source ``repair_budget_exhausted``; an escalation of any other
+    source is not counted. The budget is the ``repair_budget`` of the run's opening line, three
+    where that line names none; at three the two shares are one. An attempt merged on the gate
+    alone is a ``merged`` line whose attempt has a ``review_skipped`` line.
+
+    Raises:
+        AnalysisError: a run's log or queue does not read, or an escalation's item is not in it.
     """
     counts = RunCounts()
     for entry in entries:
         counts.endings[str(entry.get("answer"))] += 1
-        events = _events(Path(str(entry["run_dir"])))
-        budget = events[0].get("repair_budget", 3) if events else 3
+        run_dir = Path(str(entry["run_dir"]))
+        events = _lines(run_dir / "events.jsonl", "events_unreadable")
+        if not events or events[0].get("kind") != "run_started":
+            raise AnalysisError("events_unreadable", "a run's event log has no opening line")
+        budget = events[0].get("repair_budget", DEFAULT_BUDGET)
+        if not isinstance(budget, int) or isinstance(budget, bool) or budget < 1:
+            raise AnalysisError("events_unreadable", "a run's opening line names no budget")
+        counts.budgets.add(budget)
         last: dict[str, int] = {}
-        skipped, merged, queued = set(), set(), set()
+        skipped, merged, third, items = set(), set(), set(), {}
         for event in events:
             sub, attempt = event.get("subtask_id"), event.get("attempt")
-            if isinstance(sub, str) and isinstance(attempt, int):
+            if isinstance(sub, str) and isinstance(attempt, int) and not isinstance(attempt, bool):
                 last[sub] = max(last.get(sub, 0), attempt)
             kind = event.get("kind")
             if kind == "review_skipped":
                 skipped.add((sub, attempt))
             elif kind == "merged":
                 merged.add((sub, attempt))
+            elif kind == "attempt_rejected" and attempt == 3:  # noqa: PLR2004 - the registered 3
+                third.add(sub)
             elif kind == "escalated":
-                queued.add(sub)
-        merged_subtasks = {sub for sub, _ in merged}
-        counts.subtasks += len(last)
-        counts.attempts += sum(last.values())
+                items[str(event.get("item_id"))] = sub
+        started = {sub for sub in last if _names_attempt_one(events, sub)}
+        counts.subtasks += len(started)
+        counts.attempts += sum(last[sub] for sub in started)
         counts.merged_on_the_gate += len(merged & skipped)
-        counts.exhausted += sum(
-            1
-            for sub, n in last.items()
-            if n >= budget and sub in queued and sub not in merged_subtasks
-        )
-        counts.fourth += sum(1 for n in last.values() if n >= 4)
+        counts.third_rejected += len(third & started)
+        counts.exhausted += len(_exhausted(run_dir, items) & started)
     return counts
+
+
+def _names_attempt_one(events: Sequence[Mapping[str, Any]], sub: str) -> bool:
+    return any(e.get("subtask_id") == sub and e.get("attempt") == 1 for e in events)
+
+
+def _exhausted(run_dir: Path, items: Mapping[str, object]) -> set[object]:
+    """The subtasks whose escalation's item the run's queue holds as a spent budget."""
+    if not items:
+        return set()
+    sources = {
+        str(x.get("item_id")): x.get("source") for x in _lines(run_dir / QUEUE, "queue_unreadable")
+    }
+    if any(item not in sources for item in items):
+        raise AnalysisError("queue_unreadable", "an escalation's item is not in the run's queue")
+    return {sub for item, sub in items.items() if sources[item] == EXHAUSTED}
 
 
 def log_lines(record: Mapping[str, Any], arm: str = ARM) -> list[str]:
@@ -301,14 +349,72 @@ def log_lines(record: Mapping[str, Any], arm: str = ARM) -> list[str]:
         c = count_runs(entries)
         per = c.attempts / c.subtasks if c.subtasks else 0.0
         endings = ", ".join(f"{k}: {v}" for k, v in sorted(c.endings.items()))
+        budgets = ", ".join(str(b) for b in sorted(c.budgets))
         lines.append(
-            f"- {name}, from the runs' logs: extraction endings {endings}; "
+            f"- {name}, from the runs' logs (B = {budgets}): extraction endings {endings}; "
             f"{c.merged_on_the_gate} attempts merged on the gate alone; "
             f"{per:.2f} attempts per subtask over {c.subtasks} subtasks; "
-            f"{c.exhausted}/{c.subtasks} spent the repair budget; "
-            f"{c.fourth}/{c.subtasks} started a fourth attempt."
+            f"{c.third_rejected}/{c.subtasks} had their third attempt rejected; "
+            f"{c.exhausted}/{c.subtasks} reached the queue with the repair budget spent "
+            f"({EXHAUSTED})."
         )
     return lines
+
+
+#: Said in place of the secondaries read from the runs' logs where any of them does not read.
+NOT_READ = (
+    "- Not read: the runs' logs did not read, so the answer extraction's endings by name, the "
+    "attempts merged on the gate alone, attempts per subtask and the two shares of the repair "
+    "budget's use are not given. The primary above does not depend on them."
+)
+
+
+def log_secondaries(record: Mapping[str, Any]) -> list[str]:
+    """:func:`log_lines`, or the one line that says they were not read; never raises.
+
+    All or nothing: a figure of one arm is not printed where the other's logs did not read.
+    """
+    try:
+        return log_lines(record)
+    except (AnalysisError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        return [NOT_READ]
+
+
+def read_round_record(path: Path) -> dict[str, Any]:
+    """The round's own record, or no verdict: without it, whether the arm was dropped is unknown.
+
+    Raises:
+        AnalysisError: it does not read, names no such arm, or says the arm was dropped.
+    """
+    try:
+        record: object = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        raise AnalysisError("round_record", "the round's record does not read") from None
+    if not isinstance(record, dict):
+        raise AnalysisError("round_record", "the round's record is no object")
+    arms = record.get("arms")
+    mine = arms.get(ARM) if isinstance(arms, dict) else None
+    if not isinstance(mine, dict) or "dropped" not in mine:
+        raise AnalysisError("round_record", "the round's record names no reviewers-off arm")
+    if mine["dropped"] is not None:
+        raise AnalysisError("arm_dropped", "the round's record says the arm was dropped")
+    return record
+
+
+def read_design(path: Path) -> tuple[tuple[str, ...], int]:
+    """The visible suite's tasks and trials, from the design file.
+
+    Raises:
+        AnalysisError: the file does not read, is no design, or has no visible suite.
+    """
+    try:
+        design = parse_design(path.read_bytes())
+    except (OSError, ReportError):
+        raise AnalysisError("design", "the design does not read as one") from None
+    suite = next((s for s in design.suites if s.name == SUITE), None)
+    if suite is None:
+        raise AnalysisError("design", f"the design has no suite {SUITE}")
+    return suite.tasks, suite.trials
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -316,33 +422,30 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--arm", type=Path, required=True)
     parser.add_argument("--reference", type=Path, required=True)
-    parser.add_argument("--trials", type=int, required=True)
-    parser.add_argument("--tasks", type=int, required=True, help="the visible tier's task count")
-    parser.add_argument("--dropped", action="store_true", help="the arm was dropped: no verdict")
     parser.add_argument(
-        "--round-record", type=Path, help="the round's record, for the secondaries in its logs"
+        "--design", type=Path, required=True, help="the visible design: its tasks and trials"
+    )
+    parser.add_argument(
+        "--round-record",
+        type=Path,
+        required=True,
+        help="the round's record beneath the withheld root: the drop, and the runs' logs",
     )
     args = parser.parse_args(argv)
     try:
-        if args.dropped:
-            raise AnalysisError("arm_dropped", "the arm was dropped by the time rule")
-        sys.stdout.write(
-            analyse(
-                args.arm.read_text().splitlines(),
-                args.reference.read_text().splitlines(),
-                trials=args.trials,
-                tasks=args.tasks,
-                logs=(
-                    None
-                    if args.round_record is None
-                    else log_lines(json.loads(args.round_record.read_bytes()))
-                ),
-            )
-        )
-    except (AnalysisError, OSError) as exc:
-        reason = exc.reason if isinstance(exc, AnalysisError) else "unreadable"
-        print(json.dumps({"refused_because": reason, "no_verdict": str(exc)}, sort_keys=True))
+        record = read_round_record(args.round_record)
+        tasks, trials = read_design(args.design)
+        try:
+            arm_lines = args.arm.read_text().splitlines()
+            reference_lines = args.reference.read_text().splitlines()
+        except OSError:
+            raise AnalysisError("trials_unreadable", "a trial file does not read") from None
+        # The primary first, from the two trial files and the design alone.
+        text = analyse(arm_lines, reference_lines, trials=trials, tasks=tasks)
+    except AnalysisError as exc:
+        print(json.dumps({"refused_because": exc.reason, "no_verdict": str(exc)}, sort_keys=True))
         return 1
+    sys.stdout.write(text + "\n".join(log_secondaries(record)) + "\n")
     return 0
 
 
