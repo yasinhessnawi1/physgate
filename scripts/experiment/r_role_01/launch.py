@@ -199,6 +199,9 @@ class Fills(BaseModel):
     #: The owner's yes to the time rule's one-trial rungs of the visible block, and to the
     #: held-out cell that does not start where even its short trials cannot fit.
     one_trial_rungs: bool | None = None
+    #: The repair budget every counted harness run records on its opening line, or 3 where the
+    #: change that records it is not in the launch commit (that line then names none).
+    repair_budget: int | None = None
     may_not_start: bool | None = None
 
     def unfilled(self, *, also: Sequence[str] = ()) -> list[str]:
@@ -696,6 +699,12 @@ class Launch:
             sheet_path = Path(runs).with_name(f"{index:04d}.trial.json")
             sheet: dict[str, Any] = json.loads(sheet_path.read_bytes())
             self._run_dir_named(index, sheet, done.line.get("round"))
+            budget = opening_budget(Path(str(sheet.get("run_dir"))))
+            if budget != self.fills.given("repair_budget"):
+                self.say(
+                    f"place {place}: conditions defect: the run's opening line names budget "
+                    f"{budget}, not {self.fills.repair_budget}"
+                )
             self.ledger.add(
                 kind="assembled",
                 place=place,
@@ -988,6 +997,20 @@ class Launch:
                 return "report written; the gap vector's look was refused (its words are kept)"
         where = "beneath the withheld root" if self.cell.tier == "held_out" else str(report)
         return f"report written ({where})"
+
+
+def opening_budget(run_dir: Path) -> int | None:
+    """The repair budget a run's opening line names; 3 where it names none (as the code reads it).
+
+    ``None`` where the opening line cannot be read.
+    """
+    try:
+        with (run_dir / "events.jsonl").open() as handle:
+            first = json.loads(handle.readline())
+    except (OSError, ValueError):
+        return None
+    budget = first.get("repair_budget", 3) if isinstance(first, dict) else None
+    return budget if isinstance(budget, int) else None
 
 
 def same_pins(fills: Fills, kind: str, name: str, pins: Mapping[str, Any]) -> None:

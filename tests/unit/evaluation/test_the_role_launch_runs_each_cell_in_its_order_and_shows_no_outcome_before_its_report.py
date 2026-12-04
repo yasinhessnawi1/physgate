@@ -73,6 +73,8 @@ class Stand:
     arm_pins: dict[str, Any] | None = None
     #: Places whose run directory is named otherwise than by their place.
     misnamed: set[int] = field(default_factory=set)
+    #: Per place, the budget its run's opening line names (``None``: it names none).
+    budgets: dict[int, int | None] = field(default_factory=dict)
 
     def now(self) -> datetime:
         self.clock[0] += timedelta(minutes=1)
@@ -174,6 +176,10 @@ class Stand:
         run_root = Path(os.path.realpath(args[args.index("--run-root") + 1]))
         name = f"{place}-0" if place in self.misnamed else f"{place:04d}-0"
         run_dir = run_root / "round-1" / name
+        run_dir.mkdir(parents=True, exist_ok=True)
+        budget = self.budgets.get(place, 5)
+        opening = {"kind": "run_started"} if budget is None else {"repair_budget": budget}
+        (run_dir / "events.jsonl").write_text(json.dumps(opening) + "\n")
         record = self.store / "control" / "withheld" / "harness" / "round-1"
         record.mkdir(parents=True, exist_ok=True)
         held: dict[str, Any] = {"pins": self.harness_pins}
@@ -261,6 +267,7 @@ def rig(tmp_path: Path) -> tuple[Stand, Path]:
         "rule_two": {"m_h": 0.5, "m_r": 0.05, "l_1": 50.0, "plan": "both"},
         "gap_allowed": False,
         "one_trial_rungs": True,
+        "repair_budget": 5,
         "may_not_start": True,
     }
     path = tmp_path / "fills.json"
@@ -1017,3 +1024,14 @@ def test_where_the_held_out_cell_did_not_run_rule_two_reads_the_shakedown_s_larg
         )
         == 1
     )
+
+
+def test_a_run_whose_opening_line_names_another_budget_is_said_a_conditions_defect(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    stand.budgets = {1: None, 2: 3}
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 0, out
+    assert "place 1: conditions defect: the run's opening line names budget 3, not 5" in out
+    assert "place 2: conditions defect" in out and "place 0: conditions defect" not in out
