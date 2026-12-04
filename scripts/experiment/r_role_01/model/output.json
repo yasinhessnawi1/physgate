@@ -1,0 +1,722 @@
+[
+ {
+  "family": "spread",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.0,
+  "realised": 0.0,
+  "replications": 10000,
+  "supported": 0.056,
+  "contradicted": 0.0605
+ },
+ {
+  "family": "spread",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.1,
+  "realised": 0.09591836734693877,
+  "replications": 10000,
+  "supported": 0.1684,
+  "contradicted": 0.0147
+ },
+ {
+  "family": "spread",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.2,
+  "realised": 0.1816326530612245,
+  "replications": 10000,
+  "supported": 0.3276,
+  "contradicted": 0.0027
+ },
+ {
+  "family": "spread",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.3,
+  "realised": 0.25510204081632654,
+  "replications": 10000,
+  "supported": 0.5147,
+  "contradicted": 0.0006
+ },
+ {
+  "family": "spread",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.4,
+  "realised": 0.32040816326530613,
+  "replications": 10000,
+  "supported": 0.6927,
+  "contradicted": 0.0001
+ },
+ {
+  "family": "spread",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.5,
+  "realised": 0.37755102040816324,
+  "replications": 10000,
+  "supported": 0.8344,
+  "contradicted": 0.0
+ },
+ {
+  "family": "half",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.0,
+  "realised": 0.0,
+  "replications": 10000,
+  "supported": 0.0559,
+  "contradicted": 0.0561
+ },
+ {
+  "family": "half",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.1,
+  "realised": 0.09999999999999998,
+  "replications": 10000,
+  "supported": 0.1315,
+  "contradicted": 0.018
+ },
+ {
+  "family": "half",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.2,
+  "realised": 0.19999999999999996,
+  "replications": 10000,
+  "supported": 0.263,
+  "contradicted": 0.0055
+ },
+ {
+  "family": "half",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.3,
+  "realised": 0.3000000000000001,
+  "replications": 10000,
+  "supported": 0.4639,
+  "contradicted": 0.0007
+ },
+ {
+  "family": "half",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.4,
+  "realised": 0.4,
+  "replications": 10000,
+  "supported": 0.7246,
+  "contradicted": 0.0
+ },
+ {
+  "family": "half",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.5,
+  "realised": 0.5,
+  "replications": 10000,
+  "supported": 0.9877,
+  "contradicted": 0.0
+ },
+ {
+  "family": "ends",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.0,
+  "realised": 0.0,
+  "replications": 10000,
+  "supported": 0.0136,
+  "contradicted": 0.0133
+ },
+ {
+  "family": "ends",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.1,
+  "realised": 0.07857142857142861,
+  "replications": 10000,
+  "supported": 0.1076,
+  "contradicted": 0.0006
+ },
+ {
+  "family": "ends",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.2,
+  "realised": 0.13571428571428573,
+  "replications": 10000,
+  "supported": 0.2473,
+  "contradicted": 0.0002
+ },
+ {
+  "family": "ends",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.3,
+  "realised": 0.19285714285714287,
+  "replications": 10000,
+  "supported": 0.4229,
+  "contradicted": 0.0001
+ },
+ {
+  "family": "ends",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.4,
+  "realised": 0.25000000000000006,
+  "replications": 10000,
+  "supported": 0.6022,
+  "contradicted": 0.0
+ },
+ {
+  "family": "ends",
+  "tasks": 7,
+  "trials": 2,
+  "shift": 0.5,
+  "realised": 0.3071428571428572,
+  "replications": 10000,
+  "supported": 0.743,
+  "contradicted": 0.0
+ },
+ {
+  "family": "spread",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.0,
+  "realised": 0.0,
+  "replications": 10000,
+  "supported": 0.062,
+  "contradicted": 0.06
+ },
+ {
+  "family": "spread",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.1,
+  "realised": 0.09591836734693877,
+  "replications": 10000,
+  "supported": 0.2022,
+  "contradicted": 0.011
+ },
+ {
+  "family": "spread",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.2,
+  "realised": 0.1816326530612245,
+  "replications": 10000,
+  "supported": 0.4068,
+  "contradicted": 0.0011
+ },
+ {
+  "family": "spread",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.3,
+  "realised": 0.25510204081632654,
+  "replications": 10000,
+  "supported": 0.6374,
+  "contradicted": 0.0002
+ },
+ {
+  "family": "spread",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.4,
+  "realised": 0.32040816326530613,
+  "replications": 10000,
+  "supported": 0.8115,
+  "contradicted": 0.0
+ },
+ {
+  "family": "spread",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.5,
+  "realised": 0.37755102040816324,
+  "replications": 10000,
+  "supported": 0.9248,
+  "contradicted": 0.0
+ },
+ {
+  "family": "half",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.0,
+  "realised": 0.0,
+  "replications": 10000,
+  "supported": 0.0505,
+  "contradicted": 0.0494
+ },
+ {
+  "family": "half",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.1,
+  "realised": 0.09999999999999998,
+  "replications": 10000,
+  "supported": 0.1458,
+  "contradicted": 0.0132
+ },
+ {
+  "family": "half",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.2,
+  "realised": 0.19999999999999996,
+  "replications": 10000,
+  "supported": 0.3335,
+  "contradicted": 0.0024
+ },
+ {
+  "family": "half",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.3,
+  "realised": 0.3000000000000001,
+  "replications": 10000,
+  "supported": 0.5959,
+  "contradicted": 0.0002
+ },
+ {
+  "family": "half",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.4,
+  "realised": 0.4,
+  "replications": 10000,
+  "supported": 0.8563,
+  "contradicted": 0.0
+ },
+ {
+  "family": "half",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.5,
+  "realised": 0.5,
+  "replications": 10000,
+  "supported": 0.9997,
+  "contradicted": 0.0
+ },
+ {
+  "family": "ends",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.0,
+  "realised": 0.0,
+  "replications": 10000,
+  "supported": 0.0207,
+  "contradicted": 0.0224
+ },
+ {
+  "family": "ends",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.1,
+  "realised": 0.07857142857142861,
+  "replications": 10000,
+  "supported": 0.2011,
+  "contradicted": 0.0017
+ },
+ {
+  "family": "ends",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.2,
+  "realised": 0.13571428571428573,
+  "replications": 10000,
+  "supported": 0.4122,
+  "contradicted": 0.0001
+ },
+ {
+  "family": "ends",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.3,
+  "realised": 0.19285714285714287,
+  "replications": 10000,
+  "supported": 0.6314,
+  "contradicted": 0.0001
+ },
+ {
+  "family": "ends",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.4,
+  "realised": 0.25000000000000006,
+  "replications": 10000,
+  "supported": 0.781,
+  "contradicted": 0.0
+ },
+ {
+  "family": "ends",
+  "tasks": 7,
+  "trials": 3,
+  "shift": 0.5,
+  "realised": 0.3071428571428572,
+  "replications": 10000,
+  "supported": 0.8872,
+  "contradicted": 0.0
+ },
+ {
+  "family": "spread",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.0,
+  "realised": 0.0,
+  "replications": 10000,
+  "supported": 0.0573,
+  "contradicted": 0.0595
+ },
+ {
+  "family": "spread",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.1,
+  "realised": 0.09531249999999998,
+  "replications": 10000,
+  "supported": 0.1683,
+  "contradicted": 0.0139
+ },
+ {
+  "family": "spread",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.2,
+  "realised": 0.18124999999999997,
+  "replications": 10000,
+  "supported": 0.3431,
+  "contradicted": 0.0037
+ },
+ {
+  "family": "spread",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.3,
+  "realised": 0.25625000000000003,
+  "replications": 10000,
+  "supported": 0.5352,
+  "contradicted": 0.0004
+ },
+ {
+  "family": "spread",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.4,
+  "realised": 0.3203125,
+  "replications": 10000,
+  "supported": 0.7315,
+  "contradicted": 0.0
+ },
+ {
+  "family": "spread",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.5,
+  "realised": 0.375,
+  "replications": 10000,
+  "supported": 0.8552,
+  "contradicted": 0.0
+ },
+ {
+  "family": "half",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.0,
+  "realised": 0.0,
+  "replications": 10000,
+  "supported": 0.0496,
+  "contradicted": 0.0505
+ },
+ {
+  "family": "half",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.1,
+  "realised": 0.09999999999999998,
+  "replications": 10000,
+  "supported": 0.1271,
+  "contradicted": 0.0148
+ },
+ {
+  "family": "half",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.2,
+  "realised": 0.19999999999999996,
+  "replications": 10000,
+  "supported": 0.2635,
+  "contradicted": 0.0039
+ },
+ {
+  "family": "half",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.3,
+  "realised": 0.30000000000000004,
+  "replications": 10000,
+  "supported": 0.4956,
+  "contradicted": 0.0006
+ },
+ {
+  "family": "half",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.4,
+  "realised": 0.4,
+  "replications": 10000,
+  "supported": 0.7708,
+  "contradicted": 0.0
+ },
+ {
+  "family": "half",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.5,
+  "realised": 0.5,
+  "replications": 10000,
+  "supported": 0.9957,
+  "contradicted": 0.0
+ },
+ {
+  "family": "ends",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.0,
+  "realised": 0.0,
+  "replications": 10000,
+  "supported": 0.0166,
+  "contradicted": 0.0195
+ },
+ {
+  "family": "ends",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.1,
+  "realised": 0.07500000000000004,
+  "replications": 10000,
+  "supported": 0.1275,
+  "contradicted": 0.0012
+ },
+ {
+  "family": "ends",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.2,
+  "realised": 0.12500000000000003,
+  "replications": 10000,
+  "supported": 0.2768,
+  "contradicted": 0.0006
+ },
+ {
+  "family": "ends",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.3,
+  "realised": 0.17500000000000002,
+  "replications": 10000,
+  "supported": 0.4505,
+  "contradicted": 0.0004
+ },
+ {
+  "family": "ends",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.4,
+  "realised": 0.22500000000000003,
+  "replications": 10000,
+  "supported": 0.6209,
+  "contradicted": 0.0001
+ },
+ {
+  "family": "ends",
+  "tasks": 8,
+  "trials": 2,
+  "shift": 0.5,
+  "realised": 0.275,
+  "replications": 10000,
+  "supported": 0.7606,
+  "contradicted": 0.0
+ },
+ {
+  "family": "spread",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.0,
+  "realised": 0.0,
+  "replications": 10000,
+  "supported": 0.0525,
+  "contradicted": 0.056
+ },
+ {
+  "family": "spread",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.1,
+  "realised": 0.09531249999999998,
+  "replications": 10000,
+  "supported": 0.1933,
+  "contradicted": 0.01
+ },
+ {
+  "family": "spread",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.2,
+  "realised": 0.18124999999999997,
+  "replications": 10000,
+  "supported": 0.4324,
+  "contradicted": 0.0011
+ },
+ {
+  "family": "spread",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.3,
+  "realised": 0.25625000000000003,
+  "replications": 10000,
+  "supported": 0.6735,
+  "contradicted": 0.0
+ },
+ {
+  "family": "spread",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.4,
+  "realised": 0.3203125,
+  "replications": 10000,
+  "supported": 0.8456,
+  "contradicted": 0.0
+ },
+ {
+  "family": "spread",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.5,
+  "realised": 0.375,
+  "replications": 10000,
+  "supported": 0.9427,
+  "contradicted": 0.0
+ },
+ {
+  "family": "half",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.0,
+  "realised": 0.0,
+  "replications": 10000,
+  "supported": 0.0494,
+  "contradicted": 0.0511
+ },
+ {
+  "family": "half",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.1,
+  "realised": 0.09999999999999998,
+  "replications": 10000,
+  "supported": 0.1545,
+  "contradicted": 0.0102
+ },
+ {
+  "family": "half",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.2,
+  "realised": 0.19999999999999996,
+  "replications": 10000,
+  "supported": 0.3557,
+  "contradicted": 0.0015
+ },
+ {
+  "family": "half",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.3,
+  "realised": 0.30000000000000004,
+  "replications": 10000,
+  "supported": 0.6331,
+  "contradicted": 0.0
+ },
+ {
+  "family": "half",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.4,
+  "realised": 0.4,
+  "replications": 10000,
+  "supported": 0.8967,
+  "contradicted": 0.0
+ },
+ {
+  "family": "half",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.5,
+  "realised": 0.5,
+  "replications": 10000,
+  "supported": 0.9998,
+  "contradicted": 0.0
+ },
+ {
+  "family": "ends",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.0,
+  "realised": 0.0,
+  "replications": 10000,
+  "supported": 0.03,
+  "contradicted": 0.0347
+ },
+ {
+  "family": "ends",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.1,
+  "realised": 0.07500000000000004,
+  "replications": 10000,
+  "supported": 0.2365,
+  "contradicted": 0.0016
+ },
+ {
+  "family": "ends",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.2,
+  "realised": 0.12500000000000003,
+  "replications": 10000,
+  "supported": 0.4405,
+  "contradicted": 0.0001
+ },
+ {
+  "family": "ends",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.3,
+  "realised": 0.17500000000000002,
+  "replications": 10000,
+  "supported": 0.6466,
+  "contradicted": 0.0001
+ },
+ {
+  "family": "ends",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.4,
+  "realised": 0.22500000000000003,
+  "replications": 10000,
+  "supported": 0.8079,
+  "contradicted": 0.0
+ },
+ {
+  "family": "ends",
+  "tasks": 8,
+  "trials": 3,
+  "shift": 0.5,
+  "realised": 0.275,
+  "replications": 10000,
+  "supported": 0.8983,
+  "contradicted": 0.0
+ }
+]
