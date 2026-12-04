@@ -77,6 +77,10 @@ from physgate.orchestrator.wait_cycle import never_ran
 from physgate.oslayer.probe import Present
 from physgate.state.store import journal_records_after
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 #: A row about the hold and the release, not about the sign-off the designer's merge owes: its
 #: run starts as one recorded before the rule table, which owes none.
 BEFORE_THE_RULE = pytest.mark.usefixtures("before_the_sign_off_rule")

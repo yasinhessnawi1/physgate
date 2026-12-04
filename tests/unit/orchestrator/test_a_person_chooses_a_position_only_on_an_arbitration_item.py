@@ -47,6 +47,7 @@ from test_a_queue_decision_acts_at_a_boundary import (  # noqa: E402
 from physgate import roles  # noqa: E402
 from physgate.cli import main  # noqa: E402
 from physgate.orchestrator import queue as queue_module  # noqa: E402
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED  # noqa: E402
 from physgate.orchestrator.decisions import SCANNED_SOURCES  # noqa: E402
 from physgate.orchestrator.events import (  # noqa: E402
     DecisionTaken,
@@ -725,7 +726,7 @@ def test_an_o3_item_keeps_its_bytes_with_no_on_choose() -> None:
             item_id="run-1-s1", run_id="run-1", subtask_id="s1", findings=(finding,) * 3,
             artefact_diff="diff --git a/x b/x\n",
             trajectories=tuple(f"sessions/{s}/stdout.jsonl" for s in "abc"),
-            ts=TS, consequence=given,
+            ts=TS, budget=BUDGET_BEFORE_RECORDED, consequence=given,
         ).model_dump_json().encode()
         for given in (consequence, None)
     ]  # fmt: skip

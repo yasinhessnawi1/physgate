@@ -28,6 +28,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from budget_rig import recorded_before_the_budget
 from knowledge_fixture import build_fixture_library
 from stand_in_drive_plan import DRIVE_MODULE, POWER_BUS
 from ui_rig import evaluation_rig
@@ -283,14 +284,19 @@ def _require_what_the_three_mode_test_showed(run_dir: Path, mode: str, step: str
 
 
 def three_mode_runs(root: Path, runs: Path) -> tuple[Path, ...]:
-    """Build ``drive-on``, ``drive-observe`` and ``drive-off`` under ``runs``; return them."""
+    """Build ``drive-on``, ``drive-observe`` and ``drive-off`` under ``runs``; return them.
+
+    Each is started as a run recorded before a run named its repair budget, under three: what
+    the three-mode test showed is three rejections and the queue.
+    """
     library = build_fixture_library(root / "library-drive")
     built = []
     for mode in MODES:
         repo = evaluation_rig().target_repo(root / f"target-drive-{mode}")
         run_id = f"drive-{mode}"
-        cfg = _start(runs, run_id, repo, mode, library)
-        step = _drive(runs, cfg, repo)
+        with recorded_before_the_budget():
+            cfg = _start(runs, run_id, repo, mode, library)
+            step = _drive(runs, cfg, repo)
         _require_what_the_three_mode_test_showed(runs / run_id, mode, step)
         built.append(runs / run_id)
     return tuple(built)

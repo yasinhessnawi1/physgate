@@ -36,6 +36,10 @@ from physgate.orchestrator.git import head_of
 from physgate.orchestrator.ports import SessionReport, SessionRequest, SpawnHook
 from physgate.orchestrator.run_config import RunConfig
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 BRIEF = "Build two modules.\n"
 #: A rerun's run directory is elsewhere on disk from the recorded run's, as it would be.
 ELSEWHERE = "elsewhere"

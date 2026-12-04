@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evaluation"))
 from observe_rig import Reviewer, fake_run, target_repo  # noqa: E402
 
 from physgate.orchestrator.apply import GitChangeChecker, too_long  # noqa: E402
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.events import (  # noqa: E402
     AttemptRejected,
     Escalated,
@@ -54,6 +55,10 @@ from physgate.reviewers.packet import (  # noqa: E402
     first_long_line,
     split_parts,
 )
+
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
 
 #: Run 7's line: 23 475 bytes on one line, a number export written without a line break.
 LONG = b"x = '" + b"9" * 23_469 + b"'\n"
@@ -228,7 +233,7 @@ def test_the_refused_attempt_is_repaired_never_reviewed_and_the_fixed_one_merges
     assert first.finding.subject is not None
     assert first.finding.subject.endswith("/impl.py")
     assert "line 1 of" in first.finding.text
-    told = repair_instruction(1, first.finding)
+    told = repair_instruction(1, first.finding, budget=REPAIR_BUDGET)
     assert "rejected by the review's read limit" in told
     assert f"line 1 of {first.finding.subject} is {len(LONG) - 1} bytes long" in told
     # The reviewer was never handed the refused attempt; its next attempt was.

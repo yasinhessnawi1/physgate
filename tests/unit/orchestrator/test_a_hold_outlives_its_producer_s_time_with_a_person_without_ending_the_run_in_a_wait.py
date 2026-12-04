@@ -64,7 +64,9 @@ from physgate.orchestrator.queue import read_queue
 from physgate.orchestrator.replay import replay
 from physgate.orchestrator.wait_cycle import items_open, never_ran
 
-pytestmark = pytest.mark.usefixtures("before_the_sign_off_rule")
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_sign_off_rule", "before_the_budget_was_recorded")
 
 #: Firmware builds control's design and electrical reads firmware, so electrical's hold on
 #: firmware is one nothing but a person or the rule can end.

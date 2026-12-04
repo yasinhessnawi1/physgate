@@ -34,6 +34,10 @@ from physgate.orchestrator.queue import (
     trajectory_statuses,
 )
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 ITEM = "run-1-s1"
 
 

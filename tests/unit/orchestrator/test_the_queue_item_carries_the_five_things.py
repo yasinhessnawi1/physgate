@@ -9,6 +9,7 @@ import pytest
 from orch_helpers import ticking_clock
 
 from physgate.orchestrator import queue as queue_module
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED
 from physgate.orchestrator.exceptions import QueueError
 from physgate.orchestrator.protocols import NumericOutput, QuantityRef
 from physgate.orchestrator.queue import ApprovalQueue, escalation_item
@@ -39,6 +40,7 @@ def item(item_id: str = "q1", findings: tuple[Finding, ...] = FINDINGS) -> queue
         artefact_diff="diff --git a/modules/power/x.py b/modules/power/x.py\n",
         trajectories=TRAJECTORIES,
         ts=TS,
+        budget=BUDGET_BEFORE_RECORDED,
     )
 
 

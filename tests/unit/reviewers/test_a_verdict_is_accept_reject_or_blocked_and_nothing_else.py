@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.protocols import ReviewResult
 from physgate.orchestrator.repair import Finding, repair_instruction
 from physgate.reviewers.rubric import RubricItem
@@ -133,10 +134,12 @@ def test_reject_with_a_blocking_defect_is_a_reject_that_names_it() -> None:
     assert isinstance(outcome, Answered) and outcome.answer.verdict == "reject"
     result = _result(outcome)
     assert result.verdict == "fail"
-    text = repair_instruction(1, Finding.from_review(result))
+    text = repair_instruction(1, Finding.from_review(result), budget=REPAIR_BUDGET)
     assert "the gain is outside its range" in text and "no unstable pole is given" in text
     assert "Do not supply the missing input yourself" in text
-    plain = repair_instruction(1, Finding.from_review(_result(_outcome(**REJECT))))
+    plain = repair_instruction(
+        1, Finding.from_review(_result(_outcome(**REJECT))), budget=REPAIR_BUDGET
+    )
     assert "Do not supply" not in plain
 
 
@@ -309,7 +312,7 @@ def test_accept_is_a_pass_and_reject_a_fail_whatever_the_non_blocking_defects() 
 
 def test_a_reject_carries_its_item_and_number_into_the_second_repair_instruction() -> None:
     result = _result(_outcome(**REJECT))
-    text = repair_instruction(2, Finding.from_review(result))
+    text = repair_instruction(2, Finding.from_review(result), budget=REPAIR_BUDGET)
     assert "Failing check: AC-1" in text and "Computed value: 40 1" in text
 
 

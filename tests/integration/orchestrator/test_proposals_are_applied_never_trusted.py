@@ -42,7 +42,9 @@ from physgate.orchestrator.record import (
 )
 from physgate.state.store import JOURNAL_NAME, Store, journal_records_after, node_file_body
 
-pytestmark = pytest.mark.integration
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("before_the_budget_was_recorded")]
 
 MODULE = "modules/power"
 

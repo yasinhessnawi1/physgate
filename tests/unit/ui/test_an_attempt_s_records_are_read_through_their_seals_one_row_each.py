@@ -33,6 +33,7 @@ import pytest
 from ui_rig import RECORDER, context_over, fake_ui, serving, snapshot
 from ui_series_rig import BIG_SEED, bound_run, series_runs
 
+from physgate.orchestrator.budget import ATTEMPT_LIMIT
 from physgate.orchestrator.events import SessionEnded, read_events
 from physgate.series import reader, summary
 from physgate.series.reader import SealedEntry, attempt_records, read_record
@@ -146,7 +147,8 @@ def test_an_attempt_past_the_last_one_a_subtask_gets_is_404_before_any_record_is
     run = world["runs"] / "run-series"
     subtask, _ = _sealed(run)[0]
     with serving(_context(world)) as live, RECORDER.recording():
-        status, _, body = live.request("GET", f"/api/runs/0/run-series/series/{subtask}/5")
+        past = ATTEMPT_LIMIT + 1
+        status, _, body = live.request("GET", f"/api/runs/0/run-series/series/{subtask}/{past}")
     assert status == 404, body
     assert "no such attempt" in json.loads(body)["error"]
     assert [p for p in RECORDER.opened if f"{os.sep}series{os.sep}" in p] == []

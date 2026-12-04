@@ -28,6 +28,9 @@ import pytest
 from off_identity_rig import reference
 from sign_off_rig import before_the_sign_off_rule  # noqa: F401 - the fixture, by name
 
+#: Its reference records were written before a run named its repair budget: runs under three.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 RECORDED = json.loads((Path(__file__).parent / "off_identity_reference.json").read_text())
 
 

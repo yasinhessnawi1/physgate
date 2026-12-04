@@ -56,6 +56,10 @@ from physgate.orchestrator.queue import QueueItem, QueueResolution, unavailable_
 from physgate.orchestrator.repair import Finding
 from physgate.orchestrator.replay import replay, require_mergeable
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 
 def _replayed(loop: Loop) -> list[str]:
     """The subtask's status and next step, from a fresh read of the file alone."""
@@ -612,5 +616,6 @@ def escalation_item_of(loop: Loop) -> QueueItem:
         artefact_diff="diff",
         trajectories=tuple(f"sessions/sess-{n}/stdout.jsonl" for n in (1, 2, 3)),
         ts=TS,
+        budget=loop.state.repair_budget,
         consequence=item_consequence(loop.state, "s1", source=source_of(sub), scan_hits=()),
     )

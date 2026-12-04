@@ -52,6 +52,10 @@ from physgate.orchestrator.queue import (
 from physgate.orchestrator.trajectory import seal
 from physgate.oslayer.probe import Present
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 PRESENT = Present(mechanism="seatbelt", claude_version="2.1.301")
 ACT = {"queue_decisions": "act", "os_layer": PRESENT}
 NO_VERDICT = ReviewUnavailableError("no verdict", cause="invalid_verdict")

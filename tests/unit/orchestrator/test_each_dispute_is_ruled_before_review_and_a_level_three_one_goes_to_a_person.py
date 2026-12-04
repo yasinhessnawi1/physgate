@@ -63,6 +63,10 @@ from physgate.orchestrator.protocols import QuantityRef  # noqa: E402
 from physgate.orchestrator.queue import read_queue  # noqa: E402
 from physgate.state.store import JournalLine  # noqa: E402
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 #: The level-2 finding, written out here rather than built by the code under test.
 HEAD = (
     "Sizing's value stands. Sizing alone writes the quantities of a cross node, and a dispute is "

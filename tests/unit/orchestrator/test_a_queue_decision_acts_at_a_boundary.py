@@ -65,6 +65,10 @@ from physgate.orchestrator.queue import (
 )
 from physgate.oslayer.probe import Present
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 #: A run that acts on decisions, configured where the OS layer runs, as it must be.
 PRESENT = Present(mechanism="seatbelt", claude_version="2.1.301")
 ACT = {"queue_decisions": "act", "os_layer": PRESENT}

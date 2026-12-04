@@ -59,6 +59,10 @@ from physgate.orchestrator.loop import Loop
 from physgate.orchestrator.queue import sign_off_item_id
 from physgate.orchestrator.replay import Step, replay
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 NOTE = "the margins are on the loop that runs"
 
 

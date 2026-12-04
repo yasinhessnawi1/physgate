@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Annotated, Literal, TypedDict
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from physgate.contracts.pairs import ContractPair
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, REPAIR_BUDGET
 from physgate.orchestrator.common import NonEmptyStr, Timestamp, utc_now, utc_stamp
 from physgate.orchestrator.design_pairs import DesignPair
 from physgate.orchestrator.events import (
@@ -289,6 +290,10 @@ WAIT_CYCLE: Literal["release", "release_2"] | None = "release_2"
 
 #: The digest of the sign-off rule table's version every run started now writes on its first line.
 SIGN_OFF_RULES: str | None = CURRENT_SHA256
+
+#: The repair budget every run started now writes on its first line (ARCH-030); a run under the
+#: budget before it was recorded writes none.
+RUN_BUDGET: int = REPAIR_BUDGET
 
 
 def _fields(line: BaseModel, names: Sequence[str]) -> tuple[object, ...]:
@@ -611,6 +616,9 @@ class RunRecord:
             # Never a parameter of the run: which modules owe a person's sign-off is the rule
             # this code holds, and the run names its version so replay reads the same rows.
             sign_offs=SIGN_OFF_RULES,
+            # Never a parameter of the run either: the budget is this code's (ARCH-030), and the
+            # run names it so replay and every rule read the budget it ran under.
+            repair_budget=None if RUN_BUDGET == BUDGET_BEFORE_RECORDED else RUN_BUDGET,
         )
         calls = [*(one.call for one in earlier), *((call,) if call is not None else ())]
         if calls:

@@ -21,6 +21,7 @@ from loop_fakes import FakeChanges, FakeDispatcher, Rig, plan
 
 from physgate.orchestrator import apply as apply_module
 from physgate.orchestrator.apply import GitChangeChecker
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.events import AttemptRejected, SessionEnded, read_events
 from physgate.orchestrator.git import verified_git_dir
 from physgate.orchestrator.merge import RunGit, commit_attempt
@@ -78,7 +79,7 @@ def test_an_attempt_refused_for_its_series_is_rejected_and_the_repair_names_the_
     loop.close()
     rejected = [e for e in read_events(tmp_path / "events.jsonl") if isinstance(e, AttemptRejected)]
     assert rejected[0].finding.source == "series"
-    assert "the series check" in repair_instruction(1, rejected[0].finding)
+    assert "the series check" in repair_instruction(1, rejected[0].finding, budget=REPAIR_BUDGET)
 
 
 def test_an_attempt_s_records_are_read_from_its_end_lines_a_later_session_superseding(

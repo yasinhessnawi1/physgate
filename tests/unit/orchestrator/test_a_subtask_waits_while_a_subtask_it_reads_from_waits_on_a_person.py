@@ -79,6 +79,10 @@ from physgate.oslayer.probe import Present
 from physgate.series.seal import SessionSeries
 from physgate.state.store import journal_records_after
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 ACTS = {
     "queue_decisions": "act",
     "os_layer": Present(mechanism="seatbelt", claude_version="2.1.301"),

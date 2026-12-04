@@ -36,7 +36,7 @@ from physgate.orchestrator.arbitration import (
     contract_standing,
     dispute_standing,
 )
-from physgate.orchestrator.budget import REPAIR_BUDGET, after_rejection
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, after_rejection, attempt_limit
 from physgate.orchestrator.common import (
     PLANNED_ID_MAX_LENGTH,
     ROLE_PATTERN,
@@ -440,6 +440,9 @@ class RunState:
         #: The escalation backend the run's first line names; ``None`` on a log written
         #: before the escalation interface existed.
         self.escalation_backend: str | None = None
+        #: The repair budget the run ran under, as its first line says: three on a log that names
+        #: none, as every run before the line named it ran under (ARCH-030).
+        self.repair_budget = BUDGET_BEFORE_RECORDED
         #: Whether the run acts on a person's decisions, as its first line says.
         self.acts = False
         #: Whether the run reviews its plan, as its first line says; the plan's digest the
@@ -655,6 +658,7 @@ class RunState:
             self.gate_mode = event.gate_mode
             self.reviewers = event.reviewers or "paired"
             self.escalation_backend = event.escalation_backend
+            self.repair_budget = event.budget
             self.acts = event.queue_decisions == "act"
             self.producer_waits.strict = event.producer_wait == "hold"
             self.closing_wait = event.closing_wait == "hold"
@@ -769,6 +773,8 @@ class RunState:
         if self.halted is not None and not isinstance(event, Resumed | Incident):
             _refuse("the run is halted; only a resume, or an incident found at one, may follow")
         if isinstance(event, SubtaskReopened):
+            if event.attempt > attempt_limit(self.repair_budget):
+                _refuse("a reopen past the last attempt number the run's repair budget allows")
             self._reopen(event)
             return
         if self.pending_reopen is not None and not isinstance(event, Resumed | Incident):
@@ -1792,7 +1798,13 @@ class RunState:
         gate = now.gate.result if isinstance(now.gate, GateRan) else None
         chosen = self.chosen_holds(sub.plan.subtask_id, disputed, event.held)
         standing = dispute_standing(
-            conflict, gate=gate, earlier=earlier, attempt=now.number, fix=now.fix, chosen=chosen
+            conflict,
+            gate=gate,
+            earlier=earlier,
+            attempt=now.number,
+            fix=now.fix,
+            budget=self.repair_budget,
+            chosen=chosen,
         )
         if event.standing != standing:
             _refuse("an arbitration about a standing the lines before it do not give")
@@ -2368,12 +2380,11 @@ class RunState:
         now.decided = event
         self._route(sub, now, routed=decision.routed)
 
-    @staticmethod
-    def _route(sub: SubtaskState, now: AttemptState, *, routed: bool) -> None:
+    def _route(self, sub: SubtaskState, now: AttemptState, *, routed: bool) -> None:
         now.routed = routed
         if not routed:
             # Only a rejection with budget left can go on; the forced routes always route.
-            sub.next_resolve = after_rejection(now.number)
+            sub.next_resolve = after_rejection(now.number, budget=self.repair_budget)
 
     def _take(self, event: DecisionTaken) -> None:
         """Take a person's decision: held to what the lines before it allow, then acted on."""
@@ -2417,7 +2428,7 @@ class RunState:
             return
         now.person_rejected = event
         if event.effect == "retry":
-            sub.next_resolve = after_rejection(now.number)
+            sub.next_resolve = after_rejection(now.number, budget=self.repair_budget)
         elif event.effect == "fix":
             sub.next_resolve = now.number + 1
             sub.fix_next = True
@@ -2465,7 +2476,7 @@ class RunState:
         if event.item_id in self.sign_offs:
             sub.sign_off_fixed = event
         else:
-            sub.fix_next = last.number == REPAIR_BUDGET
+            sub.fix_next = last.number == self.repair_budget
             sub.reopened = event
         self._ledger(event.subtask_id, reset=True, reopened_by=event.item_id)
         self.pending_reopen = None
@@ -2499,7 +2510,7 @@ class RunState:
             or last.merged is None
         ):
             _refuse("a follow-up reopens a domain module that merged, never sizing's")
-        if any(a.fix for a in sub.attempts):  # a fix is the last attempt, the fourth's always one
+        if any(a.fix for a in sub.attempts):  # a fix is always the subtask's last attempt
             _refuse("a module that merged on its fix has no attempt left to follow up")
         if any(s.attempts[-1].number >= (s.followed_up or event).attempt for s in taken):
             _refuse("every follow-up is written together, before any of their attempts begins")
@@ -2710,10 +2721,12 @@ class RunState:
         if due and (held := design_wait.held_dispatch(self, sub.plan.subtask_id)):
             _refuse(held)
         if not sub.attempts or sub.attempts[-1].number != attempt:
+            if attempt > attempt_limit(self.repair_budget):
+                _refuse("an attempt past the last number the run's repair budget allows")
             if any(a.fix for a in sub.attempts):
                 _refuse("the fix a person ordered is a subtask's last attempt")
             if (
-                attempt > REPAIR_BUDGET
+                attempt > self.repair_budget
                 and not sub.fix_next
                 and not following_up(sub, attempt)
                 and not sign_off_fixing(sub, attempt)

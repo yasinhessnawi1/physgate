@@ -45,7 +45,12 @@ from physgate.orchestrator.arbitration import (
     Level,
     Standing,
 )
-from physgate.orchestrator.budget import ATTEMPT_LIMIT, InfraCause
+from physgate.orchestrator.budget import (
+    ATTEMPT_LIMIT,
+    BUDGET_BEFORE_RECORDED,
+    InfraCause,
+    RecordedBudget,
+)
 from physgate.orchestrator.common import (
     GateMode,
     NonEmptyStr,
@@ -108,8 +113,9 @@ Stage = Literal[
     "resolve", "spawn", "verify_reading", "implement", "gate", "review", "decide", "diff"
 ]
 
-#: An attempt number: the repair budget bounds it in the record itself, so a fourth
-#: attempt cannot even be written down.
+#: An attempt number: the largest repair budget and its one fix bound it in the record itself,
+#: so no attempt past the sixth can even be written down; replay holds each run to the cap its
+#: own recorded budget gives.
 Attempt = Annotated[int, Field(ge=1, le=ATTEMPT_LIMIT)]
 Sha = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
@@ -276,11 +282,22 @@ class RunStarted(_Event):
     #: a person's sign-off before they are complete (ARCH-130). Left out of a run started before
     #: it, which owes none, so its line keeps its bytes.
     sign_offs: Sha256 | None = None
+    #: The repair budget the run ran under (ARCH-030), written by code on every run started since
+    #: a run records it, never by a parameter; every rule that reads the budget reads this one.
+    #: Left out of a run started before, which ran under three, so its line keeps its bytes; a
+    #: line that names any budget but this code's is one no code wrote.
+    repair_budget: RecordedBudget | None = None
+
+    @property
+    def budget(self) -> int:
+        """The repair budget the run ran under: the recorded one, or three where none is."""
+        return BUDGET_BEFORE_RECORDED if self.repair_budget is None else self.repair_budget
 
     @model_serializer(mode="wrap")
     def _omit_record(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
         for absent in (
+            "repair_budget",
             "queue_decisions",
             "design_review",
             "parts_on_hand",

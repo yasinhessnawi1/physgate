@@ -3,7 +3,8 @@
 For each planned subtask, one at a time: resolve, spawn a fresh session, verify
 its reading, check what it implemented, run the gate, run the reviewer only if
 the gate result allows it, merge or reject with a templated repair instruction,
-then diff the graph. After three rejections the subtask goes to the approval
+then diff the graph. After as many rejections as the run's recorded repair budget
+(five, or three for a run that records none) the subtask goes to the approval
 queue. An infrastructure failure retries the same attempt on the run's schedule
 and never spends from the repair budget.
 
@@ -40,7 +41,7 @@ from physgate.orchestrator.arbitration import (
     arbitrate,
     dispute_standing,
 )
-from physgate.orchestrator.budget import ATTEMPT_LIMIT, infra_retry_delay
+from physgate.orchestrator.budget import attempt_limit, infra_retry_delay
 from physgate.orchestrator.carried import (
     CLOSING_RECORD_PATH,
     closing_record,
@@ -507,7 +508,7 @@ def _account(told: list[str]) -> str:
     )
 
 
-def _follow_up_end(now: AttemptState | None, sub: SubtaskState) -> str:
+def _follow_up_end(now: AttemptState | None, sub: SubtaskState, *, budget: int) -> str:
     """How a module's follow-up ended, in the record's structured fields; ``now`` is its attempt.
 
     With none written, why none was owed, as the closing pass's candidates rule it out: the module
@@ -523,7 +524,7 @@ def _follow_up_end(now: AttemptState | None, sub: SubtaskState) -> str:
                 "none owed: its one fix after a rejected sign-off ended without a merge, and its "
                 "earlier merge stands"
             )
-        if last is not None and last.number >= ATTEMPT_LIMIT:
+        if last is not None and last.number >= attempt_limit(budget):
             return (
                 "none owed: it is at the last attempt number, with no attempt left to reopen it at"
             )
@@ -1881,7 +1882,11 @@ class Loop:
             raise CorruptEventLogError(msg, seq=str(before.seq), reason=why)
         declared = self.state.declared_heads()
         instruction = (
-            repair_instruction(previous.number, before.finding, declared) if before else None
+            repair_instruction(
+                previous.number, before.finding, declared, budget=self.state.repair_budget
+            )
+            if before
+            else None
         )
         return instruction, None
 
@@ -3122,6 +3127,7 @@ class Loop:
                 earlier=earlier,
                 attempt=attempt,
                 fix=now.fix,
+                budget=self.state.repair_budget,
                 chosen=self.state.chosen_holds(subtask_id, dispute.position, held),
             )
             self._emit(
@@ -4267,7 +4273,7 @@ class Loop:
             and (every or sub.attempts[-1].merged is not None)
             and (every or not any(a.fix for a in sub.attempts))
             # A module at the last attempt number has none to reopen at: after a sign-off's fix.
-            and (every or sub.attempts[-1].number < ATTEMPT_LIMIT)
+            and (every or sub.attempts[-1].number < attempt_limit(state.repair_budget))
         }
         _, change_sets = change_history(events)
         head = max((r for c in change_sets for r in c.revisions), default=0)
@@ -4309,7 +4315,9 @@ class Loop:
             who = render.held(
                 subtask_id, SUBTASK_PATTERN, PLANNED_ID_MAX_LENGTH, render.REFUSED_SUBTASK
             )
-            told.append(f"{who} (owed {named}): {_follow_up_end(now, sub)}")
+            told.append(
+                f"{who} (owed {named}): {_follow_up_end(now, sub, budget=self.state.repair_budget)}"
+            )
         return _account(told)
 
     def _follow_up_order(self, followed: SubtaskReopened) -> PersonOrder:
@@ -4861,6 +4869,7 @@ class Loop:
                 artefact_diff=self._merger.artefact_diff(now.changes.checked_commit),
                 trajectories=tuple(s.trajectory for s in linked if s.trajectory is not None),
                 ts=ts,
+                budget=self.state.repair_budget,
                 consequence=self._consequence(subtask_id, source, scan),
             )
         findings = tuple(a.rejected.finding for a in attempts if a.rejected is not None)
@@ -4880,6 +4889,7 @@ class Loop:
                 artefact_diff=self._merger.artefact_diff(commits[-1]),
                 trajectories=trajectories,
                 ts=ts,
+                budget=self.state.repair_budget,
                 attempt=now.number,
                 consequence=self._consequence(subtask_id, "escalation_decision", scan),
                 all_declared=decided.state.all_declared,
@@ -4892,6 +4902,7 @@ class Loop:
             artefact_diff=self._merger.artefact_diff(commits[-1]),
             trajectories=trajectories,
             ts=ts,
+            budget=self.state.repair_budget,
             spent_by_person=sum(
                 1 for a in attempts if a.person_rejected is not None and a.rejected is None
             ),

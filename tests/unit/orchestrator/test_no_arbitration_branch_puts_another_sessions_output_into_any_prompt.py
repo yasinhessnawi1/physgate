@@ -63,6 +63,10 @@ from physgate.orchestrator.queue import ApprovalQueue, read_queue  # noqa: E402
 from physgate.orchestrator.replay import replay  # noqa: E402
 from physgate.reviewers.packet import person_order_text  # noqa: E402
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 
 @pytest.fixture(autouse=True)
 def _sizing_registered(monkeypatch: pytest.MonkeyPatch) -> None:

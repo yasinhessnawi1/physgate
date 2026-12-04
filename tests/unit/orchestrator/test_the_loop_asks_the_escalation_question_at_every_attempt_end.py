@@ -50,6 +50,10 @@ from physgate.orchestrator.exceptions import CorruptEventLogError
 from physgate.orchestrator.queue import ApprovalQueue
 from physgate.orchestrator.replay import replay
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 
 @dataclass
 class Answering:

@@ -24,6 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from budget_rig import recorded_before_the_budget
 from ui_concepts_rig import INTEGRATED_SET, build_sets
 from ui_design_files_rig import plant_swept
 from ui_drawings_rig import FIXTURE as DRAWN_FIXTURE
@@ -107,18 +108,20 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> World:
     )
     runs = base / "runs"
     whole = (base / "older-runs-3a8f",)
-    rig.fake_run(
-        runs,
-        RUN,
-        rig.target_repo(base / RUN),
-        gate=rig.Gate(fail_on={1, 2, 3}, cited=cited),
-        overrides={
-            "held_out": tuple(str(r) for r in roots),
-            "held_out_canaries": CANARIES,
-            "held_out_sha256": tuple(_digest(r.name) for r in roots),
-            "withheld_whole": tuple(str(r) for r in whole),
-        },
-    )
+    # Three failed attempts and the queue: a run under the budget before runs recorded one.
+    with recorded_before_the_budget():
+        rig.fake_run(
+            runs,
+            RUN,
+            rig.target_repo(base / RUN),
+            gate=rig.Gate(fail_on={1, 2, 3}, cited=cited),
+            overrides={
+                "held_out": tuple(str(r) for r in roots),
+                "held_out_canaries": CANARIES,
+                "held_out_sha256": tuple(_digest(r.name) for r in roots),
+                "withheld_whole": tuple(str(r) for r in whole),
+            },
+        )
     # A real drawing in the run's drawings folder, so the drawings routes have a record too.
     plant_drawing(runs / RUN)
     plant_model(runs / RUN, DRAWN_PART)

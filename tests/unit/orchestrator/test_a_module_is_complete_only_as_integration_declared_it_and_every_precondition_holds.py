@@ -55,6 +55,10 @@ from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.run_config import ModelStrings
 from physgate.roles import CrossCuttingRole
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 INTEG = "integ"
 DIGEST = "d" * 64
 #: A pass over ``s1``'s module after it, in its directory, as sizing's closing pass is.

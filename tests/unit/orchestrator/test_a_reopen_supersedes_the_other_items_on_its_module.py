@@ -58,6 +58,10 @@ from physgate.orchestrator.queue import (
 from physgate.orchestrator.replay import RunState, replay
 from physgate.ui import readers
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 #: The second pair's item: fw (producer) to drive (consumer) over ``iface.tilt``.
 OTHER = "run-1-contract-2"
 #: Its next round, listed once fw settles and the pair still fails.

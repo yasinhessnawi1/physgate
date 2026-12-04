@@ -40,7 +40,13 @@ from physgate.orchestrator.record import (
 )
 from physgate.orchestrator.run_config import ModelStrings, RunConfig
 
-pytestmark = [pytest.mark.integration, pytest.mark.injected]
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.injected,
+    pytest.mark.usefixtures("before_the_budget_was_recorded"),
+]
 
 ROLE = "control"
 SUBTASK = "s1"

@@ -45,6 +45,10 @@ from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.wait_cycle import never_ran, never_ran_at
 from physgate.orchestrator.waiting import printed_step
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 #: The sign-off rule table a run starts under, as the code holds it (a row below owes a sign-off).
 SIGN_OFF_RULES = record.SIGN_OFF_RULES
 FIRST, SECOND = "run-1-contract-1", "run-1-contract-2"

@@ -16,6 +16,7 @@ import pytest
 from orch_helpers import ticking_clock
 from pydantic import ValidationError
 
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED
 from physgate.orchestrator.exceptions import QueueError
 from physgate.orchestrator.queue import (
     ApprovalQueue,
@@ -194,6 +195,7 @@ def test_an_exhausted_budget_counts_an_attempt_a_person_spent() -> None:
         artefact_diff="diff",
         trajectories=TRAJECTORIES,
         ts=TS,
+        budget=BUDGET_BEFORE_RECORDED,
         spent_by_person=1,
     )
     assert item.triggering_finding == "third"
@@ -208,6 +210,7 @@ def test_an_exhausted_budget_counts_an_attempt_a_person_spent() -> None:
             artefact_diff="diff",
             trajectories=TRAJECTORIES,
             ts=TS,
+            budget=BUDGET_BEFORE_RECORDED,
         )
 
 

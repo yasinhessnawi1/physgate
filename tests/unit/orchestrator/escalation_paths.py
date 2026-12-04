@@ -45,6 +45,7 @@ TESTS = HERE.parents[1]
 if __name__ == "__main__":  # pragma: no cover - the script form puts its own imports in reach
     sys.path[:0] = [str(HERE), str(TESTS)]
 
+from budget_rig import recorded_before_the_budget  # noqa: E402 - after the script form's path
 from loop_fakes import (  # noqa: E402 - after the script form's path
     FakeChanges,
     FakeDispatcher,
@@ -123,7 +124,9 @@ def _stand_in(
 ) -> Callable[[Path, GateMode], Path]:
     def run(root: Path, mode: GateMode) -> Path:
         run_dir = root / "run"
-        _drive(build(run_dir, mode), *subtasks)
+        # The golden records were written under three, before a run named its budget.
+        with recorded_before_the_budget():
+            _drive(build(run_dir, mode), *subtasks)
         return run_dir
 
     return run

@@ -1,4 +1,7 @@
-"""The repair budget stops at three; infrastructure failures never spend from it."""
+"""The repair budget stops at the run's own; infrastructure failures never spend from it.
+
+Five for a run started now, three for a run whose first line names none (ARCH-030).
+"""
 
 from __future__ import annotations
 
@@ -6,8 +9,12 @@ import pytest
 from pydantic import ValidationError
 
 from physgate.orchestrator.budget import (
+    ATTEMPT_LIMIT,
+    BUDGET_BEFORE_RECORDED,
+    REPAIR_BUDGET,
     SessionEnd,
     after_rejection,
+    attempt_limit,
     classify_session_end,
     infra_retry_delay,
     require_within_budget,
@@ -15,17 +22,28 @@ from physgate.orchestrator.budget import (
 from physgate.orchestrator.exceptions import RepairBudgetExhaustedError
 
 
-def test_three_rejections_and_the_subtask_escalates_with_no_fourth_attempt() -> None:
+@pytest.mark.parametrize(("budget", "made"), [(3, [1, 2, 3]), (5, [1, 2, 3, 4, 5])])
+def test_the_run_s_budget_of_rejections_and_the_subtask_escalates_with_no_attempt_past_it(
+    budget: int, made: list[int]
+) -> None:
     attempts = [1]
-    while (following := after_rejection(attempts[-1])) is not None:
+    while (following := after_rejection(attempts[-1], budget=budget)) is not None:
         attempts.append(following)
-    assert attempts == [1, 2, 3]
+    assert attempts == made
     with pytest.raises(RepairBudgetExhaustedError):
-        require_within_budget(4)
+        require_within_budget(budget + 1, budget=budget)
     with pytest.raises(RepairBudgetExhaustedError):
-        after_rejection(4)
+        after_rejection(budget + 1, budget=budget)
     with pytest.raises(RepairBudgetExhaustedError):
-        require_within_budget(0)
+        require_within_budget(0, budget=budget)
+
+
+def test_a_run_started_now_has_five_attempts_and_its_one_fix_is_the_sixth() -> None:
+    assert REPAIR_BUDGET == 5
+    assert attempt_limit(REPAIR_BUDGET) == ATTEMPT_LIMIT == 6
+    # A run whose first line names no budget ran under three, and its one fix was the fourth.
+    assert BUDGET_BEFORE_RECORDED == 3
+    assert attempt_limit(BUDGET_BEFORE_RECORDED) == 4
 
 
 # The binary's result objects as measured on 2.1.272 against the scripted endpoint.

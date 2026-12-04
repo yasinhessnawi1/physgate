@@ -37,6 +37,8 @@ from test_replay_refuses_a_wait_with_nothing_to_decide_in_a_run_that_could_not_w
 )
 
 from physgate import roles  # noqa: E402
+from physgate.orchestrator import record
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED
 
 LAW = held.LAW
 
@@ -49,6 +51,9 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Any]]:
     items: dict[str, str] = {}
     with pytest.MonkeyPatch.context() as monkeypatch:
         monkeypatch.setitem(roles.ROLES, roles.SIZING.name, roles.SIZING)
+        # The held runs script three rejections of the designer: runs under three, as recorded
+        # before a run named its budget.
+        monkeypatch.setattr(record, "RUN_BUDGET", BUDGET_BEFORE_RECORDED)
         rig = held.rigged(base / "escalated")
         assert held.first_run(rig, monkeypatch) == "wait"
         items["escalated"] = held.drive_item(lines(rig))

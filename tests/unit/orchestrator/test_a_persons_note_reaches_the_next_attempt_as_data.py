@@ -19,6 +19,7 @@ import pytest
 from loop_fakes import FakeMaterial, FakeReviewer, Rig
 from test_a_queue_decision_acts_at_a_boundary import NO_VERDICT, _of, _resume, _rig, _start, decide
 
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.escalation import (
     REGISTER,
     BackendAnswer,
@@ -50,7 +51,9 @@ def test_the_retry_starts_from_the_note_quoted_as_data(tmp_path: Path) -> None:
     _resume(rig)
     _, retry = rig.dispatcher.requests
     assert (retry.kind, retry.attempt) == ("attempt", 2)
-    assert retry.repair_instruction == person_repair_instruction(1, NOTE, None)
+    assert retry.repair_instruction == person_repair_instruction(
+        1, NOTE, None, budget=REPAIR_BUDGET
+    )
     assert "<<<\n" + NOTE + "\n>>>" in retry.repair_instruction
     assert STILL_GOVERNS in retry.repair_instruction
 

@@ -49,6 +49,7 @@ ALLOWED_MODULES = {
         "re",
         "typing",
         "pydantic",
+        "physgate.orchestrator.budget",
         "physgate.orchestrator.common",
         "physgate.orchestrator.exceptions",
         "physgate.orchestrator.protocols",

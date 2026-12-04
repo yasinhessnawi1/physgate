@@ -22,7 +22,9 @@ from physgate.orchestrator.events import ReviewRan, ReviewUnavailable, read_even
 from physgate.reviewers.claude import ClaudeReviewer, ReviewerSetup
 from physgate.reviewers.rubric import Rubric
 
-pytestmark = pytest.mark.injected
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = [pytest.mark.injected, pytest.mark.usefixtures("before_the_budget_was_recorded")]
 
 
 def _reviewer(tmp_path: Path) -> tuple[ClaudeReviewer, Path]:

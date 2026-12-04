@@ -28,7 +28,9 @@ from physgate.orchestrator.replay import RunState, project_ledger, require_merge
 from physgate.orchestrator.run_config import ModelStrings
 from physgate.state.task_ledger import TaskLedger, TaskLine
 
-pytestmark = pytest.mark.injected
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = [pytest.mark.injected, pytest.mark.usefixtures("before_the_budget_was_recorded")]
 
 
 def test_a_gate_failed_attempt_is_never_reviewed_and_spends_no_review_tokens(

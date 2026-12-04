@@ -79,6 +79,10 @@ from physgate.oslayer.probe import Present
 from physgate.roles import CrossCuttingRole, Role
 from physgate.state.task_ledger import TaskLedger
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 #: Integration's subtask in these plans: the role that owns completion, in its own directory.
 INTEG = "integ"
 

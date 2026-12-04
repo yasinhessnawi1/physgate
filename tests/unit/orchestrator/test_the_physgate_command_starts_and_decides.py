@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from physgate.cli import main
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED
 from physgate.orchestrator.queue import ApprovalQueue, escalation_item
 from physgate.orchestrator.repair import Finding
 from physgate.oslayer.session_temp import session_temps_root
@@ -138,6 +139,7 @@ def _queue(run_dir: Path) -> None:
             artefact_diff="",
             trajectories=("a", "b", "c"),
             ts="2026-09-26T12:00:00.000000Z",
+            budget=BUDGET_BEFORE_RECORDED,
         )
     )
 

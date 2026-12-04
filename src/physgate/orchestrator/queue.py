@@ -57,7 +57,6 @@ from pydantic import (
 )
 
 from physgate.orchestrator.arbitration import Held, Standing
-from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.common import (
     NonEmptyStr,
     Timestamp,
@@ -890,6 +889,7 @@ def escalation_item(
     artefact_diff: str,
     trajectories: tuple[str, ...],
     ts: str,
+    budget: int,
     spent_by_person: int = 0,
     consequence: ItemConsequence | None = None,
     merged: int = 0,
@@ -900,7 +900,8 @@ def escalation_item(
     finding's that has any, because the most recent evidence is the most
     relevant. An attempt a person rejected from the queue left no finding of its own, so
     ``spent_by_person`` counts those, and ``merged`` the attempts that merged before a person's
-    choice on a failed contract reopened the subtask; every attempt is one of the three.
+    choice on a failed contract reopened the subtask; every attempt is one of the ``budget``
+    the run ran under, and the item carries all of their trajectories.
 
     Raises:
         QueueError: fewer findings or trajectories than attempts were given.
@@ -909,19 +910,19 @@ def escalation_item(
         not findings
         or spent_by_person < 0
         or merged < 0
-        or len(findings) + spent_by_person + merged != REPAIR_BUDGET
-        or len(trajectories) != REPAIR_BUDGET
+        or len(findings) + spent_by_person + merged != budget
+        or len(trajectories) != budget
     ):
         msg = "an exhausted budget is escalated with every attempt's finding and trajectory"
         raise QueueError(msg, findings=str(len(findings)), trajectories=str(len(trajectories)))
     with_quantities = [f for f in findings if f.quantities]
     rejected = (
-        f"was rejected on all {REPAIR_BUDGET} attempts"
+        f"was rejected on all {budget} attempts"
         if not spent_by_person and not merged
-        else f"has no attempt left of {REPAIR_BUDGET}: a person rejected {spent_by_person} of "
+        else f"has no attempt left of {budget}: a person rejected {spent_by_person} of "
         "them from the queue, and the others were rejected"
         if not merged
-        else f"has no attempt left of {REPAIR_BUDGET}: {merged} merged before a person's choice "
+        else f"has no attempt left of {budget}: {merged} merged before a person's choice "
         "reopened it, and the others were rejected"
     )
     return QueueItem(
@@ -953,6 +954,7 @@ def decided_item(
     artefact_diff: str,
     trajectories: tuple[str, ...],
     ts: str,
+    budget: int,
     attempt: int | None = None,
     consequence: ItemConsequence | None = None,
     all_declared: bool = False,
@@ -964,7 +966,7 @@ def decided_item(
     person declared and nothing else (``all_declared``, as the decision's state says), which
     names those values. The finding and the quantities
     are chosen as for an exhausted budget, from the attempts made so far, each of which links
-    its trajectory.
+    its trajectory; ``budget`` is the repair budget the run ran under.
 
     Raises:
         QueueError: the decision was forced or does not route, or the attempts made so far
@@ -985,7 +987,7 @@ def decided_item(
         not findings
         or len(findings) > len(trajectories)
         or number != len(trajectories)
-        or number >= REPAIR_BUDGET
+        or number >= budget
     ):
         msg = "a decided escalation is sent with each attempt's finding and trajectory so far"
         raise QueueError(msg, findings=str(len(findings)), trajectories=str(len(trajectories)))
@@ -1010,7 +1012,7 @@ def decided_item(
         subtask_id=subtask_id,
         source="escalation_decision",
         decision_required=(
-            f"Subtask {subtask_id} was rejected on attempt {number} of {REPAIR_BUDGET}, "
+            f"Subtask {subtask_id} was rejected on attempt {number} of {budget}, "
             + sent
             + "Decide whether to accept the last attempt as it stands, rewrite the subtask's "
             "specification, or split the subtask."
@@ -1034,6 +1036,7 @@ def arbitration_item(
     artefact_diff: str,
     trajectories: tuple[str, ...],
     ts: str,
+    budget: int,
     consequence: ItemConsequence | None = None,
 ) -> QueueItem:
     """The item for an attempt whose dispute the precedence rule sends to a person (level 3).
@@ -1042,7 +1045,8 @@ def arbitration_item(
     sizing's held value and who wrote it, the level and the standing. Both positions are shown,
     and never the dispute's reason, which stays on the run's record; the quantities are the first
     three held values ruled for the queue in a unit the gate's parser takes, and a fix (``fix``)
-    is named as the fix a person ordered, never by its place in the budget.
+    is named as the fix a person ordered, never by its place in the budget; any other attempt by
+    its place in ``budget``, the repair budget the run ran under.
     """
     from physgate.orchestrator.integration_state import measure
 
@@ -1061,7 +1065,7 @@ def arbitration_item(
         subtask_id=subtask_id,
         source="arbitration",
         decision_required=(
-            f"Subtask {subtask_id}, attempt {attempt}{'' if fix else f' of {REPAIR_BUDGET}'}, "
+            f"Subtask {subtask_id}, attempt {attempt}{'' if fix else f' of {budget}'}, "
             "disputes a value of a cross node that sizing wrote, and the precedence rule sends it "
             f"to a person: {', and '.join(why)}. Decide which value stands; the reason each "
             "dispute gives is on the run's record."

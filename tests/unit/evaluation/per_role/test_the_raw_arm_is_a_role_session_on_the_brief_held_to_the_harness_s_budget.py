@@ -63,7 +63,8 @@ def test_every_class_of_every_message_is_counted_once_at_its_final_usage(tmp_pat
 
 
 def test_the_raw_session_s_bounds_are_a_role_session_s_times_the_repair_budget() -> None:
-    assert raw_bounds(BOUNDS) == (450, 5400.0)
+    # Five times 150 turns and 1800 s: the repair budget a run started now records is five.
+    assert raw_bounds(BOUNDS) == (750, 9000.0)
 
 
 def test_the_watch_stops_a_session_once_its_stream_passes_the_cap(tmp_path: Path) -> None:
@@ -257,8 +258,8 @@ def test_the_raw_arm_records_its_bounds_as_it_ran_them(tmp_path: Path) -> None:
     assert pins.get("bounds") == {
         "binary_max_retries": 2,
         "infra_retry_delays_s": [60.0],
-        "session_max_turns": 450,
-        "session_wall_clock_s": 5400.0,
+        "session_max_turns": 750,
+        "session_wall_clock_s": 9000.0,
     }
 
 
@@ -292,8 +293,8 @@ def test_a_new_bound_is_recorded_as_the_session_ran_it(tmp_path: Path) -> None:
     assert recorded == {
         "binary_max_retries": 0,
         "infra_retry_delays_s": [],
-        "session_max_turns": 450,
-        "session_wall_clock_s": 5400.0,
+        "session_max_turns": 750,
+        "session_wall_clock_s": 9000.0,
         "session_max_tools": 9,
     }
 

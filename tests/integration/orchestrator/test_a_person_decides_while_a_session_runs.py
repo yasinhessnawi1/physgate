@@ -28,12 +28,15 @@ from physgate.orchestrator.events import WorktreeRemoved, read_events
 from physgate.orchestrator.install import prepare_install
 from physgate.orchestrator.queue import DECISIONS_NAME
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         not (os.environ.get("PHYSGATE_CLAUDE_BIN") or shutil.which("claude")),
         reason="no Claude Code binary on this machine",
     ),
+    pytest.mark.usefixtures("before_the_budget_was_recorded"),
 ]
 
 

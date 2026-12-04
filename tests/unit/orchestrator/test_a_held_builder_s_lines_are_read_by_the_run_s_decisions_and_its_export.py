@@ -40,6 +40,10 @@ from physgate.evaluation.whole.export import Export, export_whole_run
 from physgate.orchestrator import record
 from physgate.state.store import Store
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 THIRD = "third-7a8b9c"
 FW_LAW = "fw.law"
 

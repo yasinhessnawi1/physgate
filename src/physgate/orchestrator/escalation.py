@@ -4,8 +4,9 @@ The question is asked through one interface, ``decide(question, state)``, which
 answers with the backend's answer and confidence, the backend's id and the time it
 took. What a backend may decide is bounded here, not in the backend:
 
-- **Forced routes.** Three attempt ends leave the loop nothing else to do: the third
-  rejection (a fourth attempt cannot exist, ARCH-030), a blocked review (a repair
+- **Forced routes.** Three attempt ends leave the loop nothing else to do: the rejection
+  of the last attempt the run's repair budget allows (no further one can exist, ARCH-030),
+  a blocked review (a repair
   cannot supply what the issued specification lacks) and a review with no verdict
   (there is nothing to merge and no finding to repair). So does a gate rejection
   for values a person declared and nothing else (ARCH-122): no role can repair one,
@@ -83,6 +84,11 @@ class EndOfAttempt(Protocol):
         ...
 
     @property
+    def budget(self) -> int:
+        """The repair budget the run ran under, as its first line records it."""
+        ...
+
+    @property
     def all_declared(self) -> bool:
         """Whether the gate rejected the attempt for values a person declared, and those alone."""
         ...
@@ -106,12 +112,15 @@ class Backend(Protocol):
 def forced(state: EndOfAttempt) -> bool:
     """Whether the attempt end leaves the loop nothing to do but ask a person.
 
-    The third rejection is read off the repair budget's own rule, so the budget is
-    stated once. A rejection by the gate for values a person declared, and those alone, is
-    forced at any attempt: no role can repair a value a person declared.
+    The last rejection the budget allows is read off the repair budget's own rule, under the
+    budget the run ran under, so the budget is stated once. A rejection by the gate for values a
+    person declared, and those alone, is forced at any attempt: no role can repair a value a
+    person declared.
     """
     if state.attempt_end == "rejected":
-        return state.all_declared or after_rejection(state.attempt_count) is None
+        return (
+            state.all_declared or after_rejection(state.attempt_count, budget=state.budget) is None
+        )
     return True
 
 

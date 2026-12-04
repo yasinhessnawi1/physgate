@@ -59,6 +59,10 @@ from physgate.orchestrator.queue import (
 )
 from physgate.oslayer.probe import Absent
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 # -- the OS layer --------------------------------------------------------------------------------
 
 

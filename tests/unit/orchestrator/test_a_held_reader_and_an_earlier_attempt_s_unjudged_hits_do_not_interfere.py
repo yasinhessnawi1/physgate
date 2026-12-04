@@ -29,6 +29,10 @@ from test_an_unreviewed_attempt_s_scan_hits_go_to_the_next_review import (
     SkippingDispatcher,
 )
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 
 def test_a_held_reader_stays_held_and_the_producer_s_earlier_hits_are_shown_at_each_review(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

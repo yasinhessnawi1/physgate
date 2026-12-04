@@ -20,6 +20,7 @@ from parts_rig import body, decide, log_of, started
 from plan_hold_rig import again
 from release_rig import failing, ref
 
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.escalation import forced
 from physgate.orchestrator.escalation_state import GatePart
 from physgate.orchestrator.queue import QueueResolution
@@ -179,7 +180,9 @@ def test_the_gate_part_leaves_the_mark_out_when_it_is_not_set() -> None:
 def test_an_all_declared_first_rejection_is_forced_and_any_other_is_not(
     marked: bool, expected: bool
 ) -> None:
-    state = SimpleNamespace(attempt_end="rejected", attempt_count=1, all_declared=marked)
+    state = SimpleNamespace(
+        attempt_end="rejected", attempt_count=1, all_declared=marked, budget=REPAIR_BUDGET
+    )
     assert forced(state) is expected
 
 

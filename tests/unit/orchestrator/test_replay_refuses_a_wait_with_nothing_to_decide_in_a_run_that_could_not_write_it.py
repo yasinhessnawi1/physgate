@@ -29,6 +29,10 @@ from physgate.orchestrator import record
 from physgate.orchestrator.events import parse_events
 from physgate.orchestrator.replay import replay
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 
 def with_the_incident(rows: list[dict[str, Any]], mark: str | None) -> list[dict[str, Any]]:
     """``rows`` under ``mark``, ending in the incident of a wait on nothing and its halt."""

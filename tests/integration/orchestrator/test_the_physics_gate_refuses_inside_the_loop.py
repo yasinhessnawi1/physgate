@@ -44,7 +44,13 @@ from physgate.orchestrator.merge import GitMerger
 from physgate.orchestrator.protocols import MessageUsage, ReviewResult, Usage
 from physgate.orchestrator.record import DecompositionCall, DecompositionSummary, RunRecord
 
-pytestmark = [pytest.mark.integration, pytest.mark.injected]
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.injected,
+    pytest.mark.usefixtures("before_the_budget_was_recorded"),
+]
 
 
 class _PayingReviewer(Reviewer):
