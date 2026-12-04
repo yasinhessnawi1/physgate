@@ -98,3 +98,25 @@ Copy `$OUT/registered/*` (each arm's `results.json`, log and seed directories'
 unchanged, the shakedown into `evidence/shakedown/`, write `SHA256SUMS` over
 each, and commit them before `RESULT.md` (CRITERIA §8b). `RESULT.md` cites the
 criteria commit `37504966`, the runner commit, and the run commit.
+
+## Interpretations fixed before the shakedown, 4.12.2026
+
+These are fixed before any shakedown or registered cycle. `CRITERIA.md` is not
+changed.
+
+1. **D2 kills at a delay `d` of 0 or 0.1 s.** The criteria are not reread. If a
+   kill lands before the heartbeat's first stamp, the cycle fails points 12-D
+   and 13 as worded (§8c item 4), and the result states that this was the
+   cause.
+2. **Arm F's wait `d`.** The wait starts when the fixture's own side-file record
+   says it has detached and its pid is in the session's tree. It does not start
+   when the shell whose command line names the fixture appears. This is the
+   reading of §5, which separates "the marked process" from "its shell".
+3. **Point 14 when `c == L`.** Here the torn bytes are a whole record without
+   its newline. A first line after the prefix that equals them counts as kept,
+   unless that file's reader recorded dropping exactly `c` bytes at the resume.
+4. **Machine.** The criteria name macOS 26.2; the laptop runs macOS 27.2
+   (Darwin 27.2.0). This is a recorded deviation, stated here and in
+   `RESULT.md`. Each arm's stamp records the version it ran on.
+5. **Arm D2's expected outcome** (§9). What is observed is reported. Nothing is
+   adjusted toward or away from the author's prediction.
