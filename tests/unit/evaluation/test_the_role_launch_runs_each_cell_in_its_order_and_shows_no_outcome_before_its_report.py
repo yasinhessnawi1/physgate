@@ -1562,3 +1562,10 @@ def test_the_deferred_round_s_span_is_shared_among_its_entries(
     assert len(raw) == 4
     shared = [w for w, _, _ in raw if w == pytest.approx(whole / 2)]
     assert len(shared) == 2
+
+
+def test_a_printed_line_whose_tiers_are_a_list_is_shown_as_it_is() -> None:
+    # Found by the rehearsal: ``per-role design`` prints its tiers as a list, and taking the
+    # outcome counts out of it raised in the shakedown's report.
+    line = {"tiers": ["held_out"], "arms": ["harness", "raw"], "counts": ["x"], "sha256": "s"}
+    assert role_launch.strip_outcomes(line) == line

@@ -321,11 +321,13 @@ def strip_outcomes(line: Mapping[str, Any]) -> dict[str, Any]:
     """The printed line with every outcome count taken out by name, the rest as it was."""
     shown: dict[str, Any] = json.loads(json.dumps(line))
     for key in ("tiers", "arms"):
-        for counts in (shown.get(key) or {}).values():
+        held = shown.get(key)
+        for counts in held.values() if isinstance(held, dict) else ():
             if isinstance(counts, dict):
                 for name in HIDDEN_OUTCOMES:
                     counts.pop(name, None)
-    for counts in (shown.get("counts") or {}).values():
+    raw = shown.get("counts")
+    for counts in raw.values() if isinstance(raw, dict) else ():
         if isinstance(counts, dict):
             for name in HIDDEN_RAW_COUNTS:
                 counts.pop(name, None)
