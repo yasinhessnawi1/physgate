@@ -41,6 +41,8 @@ from physgate.evaluation.harness_round import (  # noqa: E402
 )
 from physgate.evaluation.tiers.store import withheld_root  # noqa: E402
 from physgate.evaluation.tiers.task import id_digest  # noqa: E402
+from physgate.orchestrator.budget import REPAIR_BUDGET  # noqa: E402
+from physgate.orchestrator.events import RunStarted  # noqa: E402
 
 TASKS = [f"control.seen.{i}" for i in range(8)]
 
@@ -138,7 +140,11 @@ def test_the_derived_arm_runs_beside_its_reference_and_its_records_read_as_regis
     record = json.loads((_place(rig) / "round.json").read_bytes())
     logs = analyse.log_lines(record)
     # Each trial's one attempt merged: the arm's on the gate alone, the reference's reviewed.
-    assert "- reviewers off, from the runs' logs (B = 3): extraction endings found: 4; 4" in logs[1]
+    # The runs record the budget the loop ran under on their first line.
+    assert (
+        f"- reviewers off, from the runs' logs (B = {REPAIR_BUDGET}): extraction endings "
+        "found: 4; 4" in logs[1]
+    )
     assert "0 attempts merged on the gate alone" in logs[0]
     assert all(
         "0/4 had their third attempt rejected; 0/4 reached the queue with the repair budget "
@@ -193,7 +199,7 @@ def test_a_whole_round_s_own_record_gives_the_primary(
     assert analyse.main(_main_args(rig, tmp_path)) == 0
     text = capsys.readouterr().out
     assert "Reading: not resolved." in text
-    assert "- reviewers off, from the runs' logs (B = 3)" in text
+    assert f"- reviewers off, from the runs' logs (B = {REPAIR_BUDGET})" in text
     # The output directory's summary counts the drop (0 here); it is not the round's record.
     summary = [*_main_args(rig, tmp_path)[:-1], str(rig.root / "out" / ROUND_RECORD)]
     assert analyse.main(summary) == 1
@@ -207,6 +213,36 @@ def _run(tmp_path: Path, name: str, lines: list[dict[str, Any]], queue: Any = ()
     if queue:
         (where / "queue.jsonl").write_text("\n".join(json.dumps(x) for x in queue) + "\n")
     return str(where)
+
+
+def _opening(budget: int | None) -> dict[str, Any]:
+    """A run's first line as the loop writes it: the budget it ran under, or none before."""
+    line = RunStarted(
+        seq=0,
+        ts="2026-12-05T00:00:00.000000Z",
+        run_id="r",
+        gate_mode="on",
+        config_sha256="0" * 64,
+        repair_budget=budget,
+    )
+    return dict(json.loads(line.model_dump_json()))
+
+
+def test_the_budget_is_read_from_the_first_line_as_the_loop_writes_it(tmp_path: Path) -> None:
+    def budgets(name: str, first: dict[str, Any]) -> set[int]:
+        run = _run(tmp_path, name, [first, *_rejected("a", 1)])
+        return analyse.count_runs([{"answer": "found", "run_dir": run}]).budgets
+
+    assert "repair_budget" not in _opening(None)
+    assert budgets("before", _opening(None)) == {3}
+    assert budgets("now", _opening(REPAIR_BUDGET)) == {REPAIR_BUDGET}
+    # A budget no code writes, or a first line that is no run's opening, does not read.
+    for name, first in (
+        ("four", _opening(REPAIR_BUDGET) | {"repair_budget": 4}),
+        ("bare", {"kind": "run_started", "repair_budget": REPAIR_BUDGET}),
+    ):
+        with pytest.raises(analyse.AnalysisError):
+            budgets(name, first)
 
 
 def _rejected(sub: str, *attempts: int) -> list[dict[str, Any]]:
@@ -228,7 +264,7 @@ def test_the_logs_count_attempts_and_the_two_budget_shares_as_registered(tmp_pat
         tmp_path,
         "five",
         [
-            {"kind": "run_started", "repair_budget": 5},
+            _opening(REPAIR_BUDGET),
             *_rejected("a", 1, 2, 3, 4, 5),
             {"kind": "escalated", "subtask_id": "a", "item_id": "ia"},
             *_rejected("b", 1, 2, 3),
@@ -250,7 +286,7 @@ def test_the_logs_count_attempts_and_the_two_budget_shares_as_registered(tmp_pat
         tmp_path,
         "three",
         [
-            {"kind": "run_started"},
+            _opening(None),
             {"kind": "subtask_planned", "subtask_id": "f"},
             *_rejected("d", 1, 2),
             {"kind": "session_ended", "subtask_id": "d", "attempt": 3},
@@ -276,7 +312,7 @@ def test_an_escalation_whose_item_is_not_in_the_run_s_queue_does_not_read(tmp_pa
         tmp_path,
         "lost",
         [
-            {"kind": "run_started"},
+            _opening(None),
             *_rejected("a", 1, 2, 3),
             {"kind": "escalated", "subtask_id": "a", "item_id": "ia"},
         ],

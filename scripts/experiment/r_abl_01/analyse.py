@@ -67,6 +67,7 @@ from physgate.evaluation.gaps.stats import cluster_bootstrap, wilson
 from physgate.evaluation.per_role.assemble import ExcludedTrial, read_arm_records
 from physgate.evaluation.per_role.report import ReportError, TrialRecord, parse_design
 from physgate.evaluation.tiers.task import id_digest
+from physgate.orchestrator.events import RunStarted
 
 SEED = 20261124
 DRAWS = 10_000
@@ -76,8 +77,6 @@ LABEL = f"paired:control_visible:harness-{ARM}"
 SUITE = "control_visible"
 #: A run's queue items file, in its run directory.
 QUEUE = "queue.jsonl"
-#: The budget a run's opening line that names none ran at.
-DEFAULT_BUDGET = 3
 #: The queue's source of a subtask that reached it with its repair budget spent.
 EXHAUSTED = "repair_budget_exhausted"
 
@@ -276,9 +275,10 @@ def count_runs(entries: Iterable[Mapping[str, Any]]) -> RunCounts:
     exhausted a budget of three, or would have. It counts in the second where it reached the
     queue with the run's budget spent: an ``escalated`` line whose item the run's queue
     (``queue.jsonl``) holds with the source ``repair_budget_exhausted``; an escalation of any other
-    source is not counted. The budget is the ``repair_budget`` of the run's opening line, three
-    where that line names none; at three the two shares are one. An attempt merged on the gate
-    alone is a ``merged`` line whose attempt has a ``review_skipped`` line.
+    source is not counted. The budget is the ``repair_budget`` of the run's opening line, read by
+    the loop's own reader (three where that line names none); at three the two shares are one.
+    An attempt merged on the gate alone is a ``merged`` line whose attempt has a
+    ``review_skipped`` line.
 
     Raises:
         AnalysisError: a run's log or queue does not read, or an escalation's item is not in it.
@@ -288,12 +288,7 @@ def count_runs(entries: Iterable[Mapping[str, Any]]) -> RunCounts:
         counts.endings[str(entry.get("answer"))] += 1
         run_dir = Path(str(entry["run_dir"]))
         events = _lines(run_dir / "events.jsonl", "events_unreadable")
-        if not events or events[0].get("kind") != "run_started":
-            raise AnalysisError("events_unreadable", "a run's event log has no opening line")
-        budget = events[0].get("repair_budget", DEFAULT_BUDGET)
-        if not isinstance(budget, int) or isinstance(budget, bool) or budget < 1:
-            raise AnalysisError("events_unreadable", "a run's opening line names no budget")
-        counts.budgets.add(budget)
+        counts.budgets.add(_budget(events))
         last: dict[str, int] = {}
         skipped, merged, third, items = set(), set(), set(), {}
         for event in events:
@@ -316,6 +311,20 @@ def count_runs(entries: Iterable[Mapping[str, Any]]) -> RunCounts:
         counts.third_rejected += len(third & started)
         counts.exhausted += len(_exhausted(run_dir, items) & started)
     return counts
+
+
+def _budget(events: Sequence[Mapping[str, Any]]) -> int:
+    """The budget the run ran under, read from its first line by the loop's own reader.
+
+    The line is held to the run's opening line as the loop writes it: a budget no code writes is
+    refused, and a line that names none ran under three.
+    """
+    if not events:
+        raise AnalysisError("events_unreadable", "a run's event log has no opening line")
+    try:
+        return RunStarted.model_validate_json(json.dumps(events[0])).budget
+    except ValidationError:
+        raise AnalysisError("events_unreadable", "a run's opening line does not read") from None
 
 
 def _names_attempt_one(events: Sequence[Mapping[str, Any]], sub: str) -> bool:
