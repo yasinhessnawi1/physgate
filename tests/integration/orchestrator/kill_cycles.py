@@ -790,7 +790,11 @@ def carrying(marker: str) -> list[int]:
 
 
 def heartbeat(data: bytes) -> dict[str, Any]:
-    """A heartbeat's size, its line count, how many lines parse, and its last parsable stamp."""
+    """A heartbeat's size, its line count, how many lines parse, and its latest stamp.
+
+    The latest is the largest stamp that parses, not the last line's: point 12 asks
+    whether any line is stamped later than the stop.
+    """
     rows = [r for r in data.split(b"\n") if r.strip()]
     stamps: list[float] = []
     for row in rows:
@@ -802,7 +806,7 @@ def heartbeat(data: bytes) -> dict[str, Any]:
         "size": len(data),
         "lines": data.count(b"\n"),
         "parsed": len(stamps),
-        "last": stamps[-1] if stamps else None,
+        "last": max(stamps) if stamps else None,
     }
 
 
@@ -917,6 +921,11 @@ def place_fixture(tag: str, seed: int) -> Path:
     return fixture
 
 
+def fixture_processes(named: dict[int, str], fixture: str) -> list[int]:
+    """The pids whose own argv is arm F's fixture run by Perl, not a shell that names it."""
+    return [pid for pid, command in named.items() if command.split() == ["/usr/bin/perl", fixture]]
+
+
 def side_records(where: Path) -> dict[str, dict[str, Any]]:
     """Arm F's side file, by stage (``started``, ``detached``)."""
     path = where / "side.jsonl"
@@ -1015,15 +1024,12 @@ def cycle_real(
             in_tree = tree(pid)
             named_now = commands([p.pid for p in in_tree])
             marked_now = [p for p, c in named_now.items() if marker in c]
-            # Arm F: the marked process is the fixture itself, not the shell whose command
-            # line names it first; it is seen once its own record says it has detached and
-            # its pid is in the session's tree (§5: "the marked process" against "its
-            # shell"). Before that, a short ``d`` would kill before there is a detached
-            # process to stop.
+            # Arm F: the wait starts at the first process in the tree whose own argv is the
+            # fixture's (§5, read literally; ruling of 4.12.2026), not at the shell whose
+            # command line names it. A kill that lands before the fixture has detached
+            # fails arm F's landing check and is a harness miss, as the criteria say.
             if where is not None:
-                own = side_records(where).get("detached", {}).get("pid")
-                in_ids = {p.pid for p in in_tree}
-                marked_now = [own] if isinstance(own, int) and own in in_ids else []
+                marked_now = fixture_processes(named_now, marker)
             if marked_now:
                 seen_utc = utc_ms()
                 seen_at = time.monotonic()
@@ -1064,6 +1070,10 @@ def cycle_real(
     else:
         proc.send_signal(signal.SIGKILL)
         proc.wait()
+    # The files as they stand at the kill: in arm D the orchestrator lives on and writes,
+    # so this is read before anything else is waited for.
+    snapshot = {name: (root / "run" / name).read_bytes() for name in FILES}
+    killed_at = lines(events)
     alive_after = alive()
     marked_after = bool(marked) and all(started_at(p.pid) == p.started for p in marked)
     orchestrator_alive_after = proc.poll() is None
@@ -1085,8 +1095,6 @@ def cycle_real(
                 beat.attach(path)
             else:
                 time.sleep(0.02)
-    snapshot = {name: (root / "run" / name).read_bytes() for name in FILES}
-    killed_at = lines(events)
     died: list[str] = []
 
     def watch() -> None:
@@ -1385,6 +1393,16 @@ def _git(*args: str) -> str:
     ).stdout.strip()
 
 
+def src_matches(commit: str) -> bool:
+    """Whether ``src/`` at ``HEAD`` is ``src/`` at ``commit``, both read as tree hashes.
+
+    A hash that cannot be read (outside a checkout, a commit not in its history) is no
+    match: two empty answers are not two equal trees.
+    """
+    here, pinned = _git("rev-parse", "HEAD:src"), _git("rev-parse", f"{commit}:src")
+    return bool(here) and bool(pinned) and here == pinned
+
+
 #: The orchestrator code under test: ``src/`` must be this commit's ``src/`` (§2).
 SRC_COMMIT = "1c5e988"
 #: The pinned runtime (§2): Claude Code 2.1.301, the darwin-arm64 release binary.
@@ -1448,9 +1466,7 @@ def stamp_and_refusals(arm: str, seeds_spec: str, out: Path) -> tuple[dict[str, 
         "commit": _git("rev-parse", "HEAD"),
         "dirty": bool(_git("status", "--porcelain")),
         "src_commit": SRC_COMMIT,
-        "src_is_src_of": SRC_COMMIT
-        if _git("rev-parse", "HEAD:src") == _git("rev-parse", f"{SRC_COMMIT}:src")
-        else None,
+        "src_is_src_of": SRC_COMMIT if src_matches(SRC_COMMIT) else None,
         "harness_sha256": _sha256(Path(__file__)),
         "endpoint_sha256": _sha256(HERE / "scripted_endpoint.py"),
         "harness_files_sha256": harness_files(arm),

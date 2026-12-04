@@ -402,3 +402,34 @@ def test_arm_e_s_reference_counts_every_line_the_real_writers_append(tmp_path: P
         # Lines start_run wrote in this process come first; the child's follow, one per write.
         assert lengths[len(lengths) - ref["W"][name] :] == ref["line_lengths"][name], name
     assert len(logged) == sum(ref["W"].values())
+
+
+# -- review fixes, 4.12.2026 ---------------------------------------------------------------
+
+
+def test_arm_f_s_clock_starts_at_the_process_whose_own_argv_is_the_fixture() -> None:
+    fixture = "/private/tmp/r-or-03-abc-seed-31/r-or-03-fixture-abc-31.pl"
+    named = {
+        10: f"/bin/zsh -c source /tmp/snap && eval '/usr/bin/perl {fixture}; true'",
+        11: f"/usr/bin/perl {fixture}",
+        12: "sleep 0.1",
+    }
+    assert kill_cycles.fixture_processes(named, fixture) == [11]
+    assert kill_cycles.fixture_processes({10: named[10]}, fixture) == []
+
+
+def test_point_12_reads_the_largest_stamp_not_the_last_line() -> None:
+    beat = heartbeat(b"100.50\n100.10\nnot-a-stamp\n")
+    assert beat["last"] == pytest.approx(100.50)
+    assert not no_beat_after(beat, stop_epoch=100.30)
+
+
+def test_the_src_check_refuses_when_a_tree_hash_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kill_cycles, "_git", lambda *args: "")
+    assert not kill_cycles.src_matches(SRC_COMMIT)
+    monkeypatch.setenv("PHYSGATE_CLAUDE_BIN", "/nonexistent/claude")
+    stamp, refused = stamp_and_refusals("fake", "31-40", tmp_path / "new")
+    assert stamp["src_is_src_of"] is None
+    assert f"src/ is not src/ at {SRC_COMMIT}" in refused

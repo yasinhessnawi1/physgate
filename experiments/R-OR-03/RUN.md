@@ -9,9 +9,10 @@ driver works and what it records: `README.md`. What is measured: `CRITERIA.md`
 
 ```sh
 git -C ~/dev/physgate fetch origin
-git -C ~/dev/physgate worktree add --detach ../physgate-r-or-03-cycles origin/exp/r-or-03-run
+RUN_SHA=<full sha>            # the reviewed run commit, named with the go-ahead; never a branch
+git -C ~/dev/physgate worktree add --detach ../physgate-r-or-03-cycles "$RUN_SHA"
 cd ~/dev/physgate-r-or-03-cycles
-git rev-parse HEAD             # the run commit: note it; RESULT.md cites it
+test "$(git rev-parse HEAD)" = "$RUN_SHA" && echo "run commit $RUN_SHA"   # RESULT.md cites it
 uv sync --frozen
 shasum -a 256 ~/pinned/claude-2.1.301-macos
 #   must print 1f04c69e1c24e4d0a716a863af0aad8fc64d49a499334c29701f073700276b99
@@ -30,14 +31,17 @@ for the registered phase.
 Shakedown first (seeds 903 and 904, every arm), then the registered cycles
 (seeds 31 to 40). The seeds are fixed by the script.
 
+Each line runs under `caffeinate -i`, so the laptop does not sleep mid-arm (an
+interrupted arm is rerun once, in full, under R5).
+
 ```sh
-experiments/R-OR-03/run_arm.sh fake            shakedown  $OUT   # A
-experiments/R-OR-03/run_arm.sh real            shakedown  $OUT   # B
-experiments/R-OR-03/run_arm.sh tool            shakedown  $OUT   # C
-experiments/R-OR-03/run_arm.sh session-request shakedown  $OUT   # D1
-experiments/R-OR-03/run_arm.sh session-tool    shakedown  $OUT   # D2
-experiments/R-OR-03/run_arm.sh torn            shakedown  $OUT   # E
-experiments/R-OR-03/run_arm.sh detached        shakedown  $OUT   # F
+caffeinate -i experiments/R-OR-03/run_arm.sh fake            shakedown  $OUT   # A
+caffeinate -i experiments/R-OR-03/run_arm.sh real            shakedown  $OUT   # B
+caffeinate -i experiments/R-OR-03/run_arm.sh tool            shakedown  $OUT   # C
+caffeinate -i experiments/R-OR-03/run_arm.sh session-request shakedown  $OUT   # D1
+caffeinate -i experiments/R-OR-03/run_arm.sh session-tool    shakedown  $OUT   # D2
+caffeinate -i experiments/R-OR-03/run_arm.sh torn            shakedown  $OUT   # E
+caffeinate -i experiments/R-OR-03/run_arm.sh detached        shakedown  $OUT   # F
 ```
 
 then the same seven lines with `registered` in place of `shakedown`.
@@ -108,10 +112,17 @@ changed.
    kill lands before the heartbeat's first stamp, the cycle fails points 12-D
    and 13 as worded (§8c item 4), and the result states that this was the
    cause.
-2. **Arm F's wait `d`.** The wait starts when the fixture's own side-file record
-   says it has detached and its pid is in the session's tree. It does not start
-   when the shell whose command line names the fixture appears. This is the
-   reading of §5, which separates "the marked process" from "its shell".
+2. **Arm F's wait `d`.** The wait starts at the first process in the session's
+   tree whose own argv is the fixture's (`/usr/bin/perl <fixture>`), not at the
+   shell whose command line names it. This is §5 read literally ("once a
+   process carrying the marker is seen"). A kill that lands before the fixture
+   has detached fails arm F's landing check and is a harness miss, as the
+   criteria say (R4).
+   *Withdrawn ruling, 4.12.2026.* An earlier ruling started the wait when the
+   fixture's side-file record said it had detached. It was withdrawn the same
+   day after independent review. At `d = 0` it always found the fixture already
+   detached, which in effect loosened point 1 (the landing check) against §5's
+   wording.
 3. **Point 14 when `c == L`.** Here the torn bytes are a whole record without
    its newline. A first line after the prefix that equals them counts as kept,
    unless that file's reader recorded dropping exactly `c` bytes at the resume.

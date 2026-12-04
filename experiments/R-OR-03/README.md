@@ -83,9 +83,9 @@ All in `tests/`; `src/` is unchanged.
    `/private/tmp/r-or-03-<tag>-seed-<k>/` (where the sandboxed shell may read,
    run and write, outside the worktree): it records itself, calls `setsid`,
    ignores TERM, HUP and INT, records itself again, and stamps its heartbeat
-   beside it. The wait `d` starts when the fixture's own record says it has
-   detached and its pid is in the session's tree (not when the shell whose
-   command line names it appears). The landing check holds its side file to the
+   beside it. The wait `d` starts at the first process in the tree whose own
+   argv is the fixture's (not at the shell whose command line names it); a kill
+   before the fixture has detached is a harness miss. The landing check holds its side file to the
    process table: the
    group and session from `getpgid` and `getsid`, and the ignored signals from
    the kernel's own record of the process (`sysctl` `kinfo_proc`, because macOS
