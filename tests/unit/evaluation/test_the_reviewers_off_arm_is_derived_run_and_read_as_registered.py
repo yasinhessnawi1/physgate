@@ -31,7 +31,13 @@ import analyse  # noqa: E402
 import derive_params  # noqa: E402
 from round_rig import SCORED, make_rig  # noqa: E402
 
-from physgate.evaluation.harness_round import Ablation, run_round  # noqa: E402
+from physgate.evaluation.harness_round import (  # noqa: E402
+    HARNESS_ROUNDS,
+    ROUND_RECORD,
+    Ablation,
+    run_round,
+)
+from physgate.evaluation.tiers.store import withheld_root  # noqa: E402
 from physgate.evaluation.tiers.task import id_digest  # noqa: E402
 
 TASKS = [f"control.seen.{i}" for i in range(8)]
@@ -112,9 +118,55 @@ def test_the_derived_arm_runs_beside_its_reference_and_its_records_read_as_regis
         trials=2,
         tasks=2,
     )
+    record = json.loads((_place(rig) / "round.json").read_bytes())
+    logs = analyse.log_lines(record)
+    # Each trial's one attempt merged: the arm's on the gate alone, the reference's reviewed.
+    assert (
+        "- reviewers off, from the runs' logs: extraction endings found: 4; 4 attempts" in logs[1]
+    )
+    assert "0 attempts merged on the gate alone" in logs[0]
+    assert all("0/4 spent the repair budget; 0/4 started a fourth attempt." in x for x in logs)
     # Both arms pass every trial on the stand-in: the difference is 0 and holds 0.
     assert "| harness (gate on) - reviewers off | +0.0 points | [+0.0, +0.0] points |" in text
     assert "Reading: not resolved." in text
+
+
+def _place(rig: Any) -> Path:  # noqa: ANN401 - the round rig
+    summary = json.loads((rig.root / "out" / ROUND_RECORD).read_bytes())
+    return withheld_root(rig.made.store, "control") / HARNESS_ROUNDS / str(summary["round"])
+
+
+def test_the_logs_count_attempts_the_budget_and_a_fourth_attempt_as_stated(tmp_path: Path) -> None:
+    def run(name: str, lines: list[dict[str, Any]]) -> str:
+        where = tmp_path / name
+        where.mkdir()
+        (where / "events.jsonl").write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+        return str(where)
+
+    spent = run(
+        "spent",
+        [
+            {"kind": "run_started", "repair_budget": 5},
+            *({"kind": "session_ended", "subtask_id": "s", "attempt": n} for n in range(1, 6)),
+            {"kind": "escalated", "subtask_id": "s", "item_id": "i"},
+        ],
+    )
+    gate = run(
+        "gate",
+        [
+            {"kind": "run_started"},
+            {"kind": "review_skipped", "subtask_id": "s", "attempt": 1},
+            {"kind": "merged", "subtask_id": "s", "attempt": 1},
+        ],
+    )
+    counts = analyse.count_runs(
+        [{"answer": "contract_lost", "run_dir": spent}, {"answer": "found", "run_dir": gate}]
+    )
+    assert dict(counts.endings) == {"contract_lost": 1, "found": 1}
+    assert (counts.subtasks, counts.attempts) == (2, 6)
+    assert (counts.exhausted, counts.fourth, counts.merged_on_the_gate) == (1, 1, 1)
+    with pytest.raises(analyse.AnalysisError):
+        analyse.count_runs([{"answer": "found", "run_dir": str(tmp_path / "gone")}])
 
 
 # --------------------------------------------------------------------------- the analysis

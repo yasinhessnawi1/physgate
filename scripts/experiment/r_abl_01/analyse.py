@@ -29,9 +29,11 @@ visible cell does not touch this experiment.
 include one that ended blocked for a person is dropped, with the count dropped; per arm, the
 trials passed with the Wilson interval, the tasks passed in any trial, the fail and unscored
 counts, the reviews and blocked reviews, tokens, USD with its basis, and wall clock. What the
-trial records do not hold (the answer extraction's endings by name, the attempts merged on the
-gate alone, attempts per subtask and the share that spent the repair budget) is read from the
-runs' own logs and is said here as not computed from these records.
+trial records do not hold is read from the runs' own logs, given the round's record
+(``--round-record``, beneath the withheld root): the answer extraction's endings by name, the
+attempts merged on the gate alone, attempts per subtask, and two shares of subtasks, those that
+spent the repair budget the run recorded and those that started a fourth attempt
+(:func:`count_runs` says how each is read). Without the record they are said as not computed.
 
 Usage: ``python analyse.py --arm ARM_TRIALS --reference VISIBLE_TRIALS --trials 2 --tasks 8
 [--dropped]``; it prints Markdown and exits 0, or one ``refused_because`` line and exits 1.
@@ -43,9 +45,12 @@ import argparse
 import json
 import statistics
 import sys
-from collections.abc import Iterable, Sequence
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -145,7 +150,12 @@ def reading(low: float, high: float, blocked: int) -> str:
 
 
 def analyse(
-    arm_lines: Iterable[str], reference_lines: Iterable[str], *, trials: int, tasks: int
+    arm_lines: Iterable[str],
+    reference_lines: Iterable[str],
+    *,
+    trials: int,
+    tasks: int,
+    logs: list[str] | None = None,
 ) -> str:
     """The Markdown of the primary and its secondaries, or no verdict raised with its reason."""
     try:
@@ -204,12 +214,101 @@ def analyse(
             f"{sum(r.cost.tokens for r in flat)} tokens, USD {usd:.2f} ({', '.join(bases)}); "
             f"{sum(r.wall_clock_s for r in flat) / 3600:.2f} h."
         )
-    lines.append(
-        "- Not computed from the trial records: the answer extraction's endings by name, the "
-        "attempts merged on the gate alone, attempts per subtask and the share that spent the "
-        "repair budget; each is read from the runs' own logs."
-    )
+    if logs is None:
+        lines.append(
+            "- Not computed (no round record given): the answer extraction's endings by name, "
+            "the attempts merged on the gate alone, attempts per subtask and the shares that "
+            "spent the repair budget, each read from the runs' own logs."
+        )
+    else:
+        lines += logs
     return "\n".join(lines) + "\n"
+
+
+def _events(run_dir: Path) -> list[dict[str, Any]]:
+    try:
+        text = (run_dir / "events.jsonl").read_text()
+        return [json.loads(x) for x in text.splitlines() if x.strip()]
+    except (OSError, ValueError) as exc:
+        raise AnalysisError("events_unreadable", "a run's event log does not read") from exc
+
+
+@dataclass
+class RunCounts:
+    """What one arm's runs' logs say, counted over its trials."""
+
+    endings: Counter[str] = field(default_factory=Counter)
+    subtasks: int = 0
+    attempts: int = 0
+    merged_on_the_gate: int = 0
+    exhausted: int = 0
+    fourth: int = 0
+
+
+def count_runs(entries: Iterable[Mapping[str, Any]]) -> RunCounts:
+    """Each trial's extraction ending, and its run's attempts, read from its event log.
+
+    Per subtask: its attempts are the highest attempt number its lines name. It spent the
+    repair budget where its last attempt is the run's budget (the ``repair_budget`` of the run's
+    opening line, three where that line names none), it reached the queue (an ``escalated``
+    line) and it never merged. It started a fourth attempt where an attempt 4 or later is named.
+    An attempt merged on the gate alone is a ``merged`` line whose attempt has a
+    ``review_skipped`` line.
+    """
+    counts = RunCounts()
+    for entry in entries:
+        counts.endings[str(entry.get("answer"))] += 1
+        events = _events(Path(str(entry["run_dir"])))
+        budget = events[0].get("repair_budget", 3) if events else 3
+        last: dict[str, int] = {}
+        skipped, merged, queued = set(), set(), set()
+        for event in events:
+            sub, attempt = event.get("subtask_id"), event.get("attempt")
+            if isinstance(sub, str) and isinstance(attempt, int):
+                last[sub] = max(last.get(sub, 0), attempt)
+            kind = event.get("kind")
+            if kind == "review_skipped":
+                skipped.add((sub, attempt))
+            elif kind == "merged":
+                merged.add((sub, attempt))
+            elif kind == "escalated":
+                queued.add(sub)
+        merged_subtasks = {sub for sub, _ in merged}
+        counts.subtasks += len(last)
+        counts.attempts += sum(last.values())
+        counts.merged_on_the_gate += len(merged & skipped)
+        counts.exhausted += sum(
+            1
+            for sub, n in last.items()
+            if n >= budget and sub in queued and sub not in merged_subtasks
+        )
+        counts.fourth += sum(1 for n in last.values() if n >= 4)
+    return counts
+
+
+def log_lines(record: Mapping[str, Any], arm: str = ARM) -> list[str]:
+    """The secondaries read from the runs' logs, per arm, from the round's record.
+
+    ``record`` is the round's record beneath the withheld root: its visible harness trials and
+    the arm's trials, each with its run's directory and its extraction's ending.
+    """
+    reference = [t for t in record.get("trials") or [] if t.get("tier") == "visible"]
+    arm_trials = ((record.get("arms") or {}).get(arm) or {}).get("trials") or []
+    if not reference or not arm_trials:
+        raise AnalysisError("round_record", "the round's record holds no trial of an arm")
+    lines = []
+    for name, entries in (("harness (gate on)", reference), ("reviewers off", arm_trials)):
+        c = count_runs(entries)
+        per = c.attempts / c.subtasks if c.subtasks else 0.0
+        endings = ", ".join(f"{k}: {v}" for k, v in sorted(c.endings.items()))
+        lines.append(
+            f"- {name}, from the runs' logs: extraction endings {endings}; "
+            f"{c.merged_on_the_gate} attempts merged on the gate alone; "
+            f"{per:.2f} attempts per subtask over {c.subtasks} subtasks; "
+            f"{c.exhausted}/{c.subtasks} spent the repair budget; "
+            f"{c.fourth}/{c.subtasks} started a fourth attempt."
+        )
+    return lines
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -220,6 +319,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--trials", type=int, required=True)
     parser.add_argument("--tasks", type=int, required=True, help="the visible tier's task count")
     parser.add_argument("--dropped", action="store_true", help="the arm was dropped: no verdict")
+    parser.add_argument(
+        "--round-record", type=Path, help="the round's record, for the secondaries in its logs"
+    )
     args = parser.parse_args(argv)
     try:
         if args.dropped:
@@ -230,6 +332,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.reference.read_text().splitlines(),
                 trials=args.trials,
                 tasks=args.tasks,
+                logs=(
+                    None
+                    if args.round_record is None
+                    else log_lines(json.loads(args.round_record.read_bytes()))
+                ),
             )
         )
     except (AnalysisError, OSError) as exc:
