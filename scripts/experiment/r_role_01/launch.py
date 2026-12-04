@@ -983,6 +983,10 @@ class Launch:
         if done.status != 0:
             return "no report: the report refused the records (its words are kept, not shown)"
         self.ledger.add(kind="reported", report=str(report))
+        if self.cell.tier == "held_out" and not self.fills.shakedown and not f.gap_allowed:
+            why = "R-EV-01's verdict gives no gap measurement on this version"
+            self.ledger.add(kind="no_vector", because=why)
+            return f"report written; the gap vector was not run: {why}"
         if self.cell.tier == "held_out" and not self.fills.shakedown:
             # The harness arm's held-out tier is counted once through its vector, so the look
             # is a measurement line in the register.
@@ -1148,13 +1152,38 @@ def run_shakedown(fills: Fills, machine: Machine, say: Callable[[str], None]) ->
     )
     visible.run_places()
     say(visible.report())
-    hours = trial_hours(held)
-    seen = trial_hours(visible)
-    t_h = max((w for w, _, _ in hours["harness"]), default=0.0)
-    t_r = max((w for w, _, _ in hours["raw"]), default=0.0)
-    ends = [e for by_arm in (hours, seen) for arm in by_arm.values() for _, _, e in arm]
-    last = max(ends, default=machine.now())
-    l_0 = hours_until(fills.given("deadline"), last)
+    return apply_rule_one(fills, fills, machine, say)
+
+
+def _shakedown_cells(
+    shakedown: Fills, machine: Machine, say: Callable[[str], None]
+) -> tuple[Launch, Launch]:
+    """The shakedown's two cells, as their own ledgers hold them."""
+    if not shakedown.shakedown:
+        raise LaunchError("not_a_shakedown", "the time rule reads a shakedown's fill file")
+    held = _launch(shakedown, machine, Cell("shakedown_held_out", "held_out", 1, 2), say)
+    seen = _launch(
+        shakedown, machine, Cell("shakedown_visible", "visible", 1, 2, ablation=True, tasks=1), say
+    )
+    return held, seen
+
+
+def apply_rule_one(
+    fills: Fills, shakedown: Fills, machine: Machine, say: Callable[[str], None]
+) -> dict[str, Any]:
+    """The first application: from the shakedown's own wall clocks, under ``fills``' counts.
+
+    Read from the shakedown's ledgers alone, so the same records always give the same trials,
+    and a typed value can be held to it (:func:`held_to_the_rule`).
+    """
+    held, seen = _shakedown_cells(shakedown, machine, say)
+    hours, other = trial_hours(held), trial_hours(seen)
+    if not hours["harness"] or not hours["raw"]:
+        raise LaunchError("no_hours", "the shakedown has no held-out trial to take hours from")
+    t_h = max(w for w, _, _ in hours["harness"])
+    t_r = max(w for w, _, _ in hours["raw"])
+    ends = [e for by_arm in (hours, other) for arm in by_arm.values() for _, _, e in arm]
+    l_0 = hours_until(fills.given("deadline"), max(ends))
     trials = rule_one(
         t_h,
         t_r,
@@ -1167,8 +1196,32 @@ def run_shakedown(fills: Fills, machine: Machine, say: Callable[[str], None]) ->
     return {"rule": "one", "t_h": t_h, "t_r": t_r, "l_0": l_0, "held_out_trials": trials}
 
 
-def run_held_out(fills: Fills, machine: Machine, say: Callable[[str], None]) -> str:
-    """The held-out cell at the committed trials, then its report beneath the withheld root."""
+def held_to_the_rule(typed: object, computed: object, rule: str) -> None:
+    """Refuse a committed value of the time rule that its records do not give.
+
+    The rule is decided from wall clocks only, at the moment named; a value typed into the
+    fill file after a figure could have been seen is never taken in place of it.
+    """
+    if typed != computed:
+        raise LaunchError(
+            "time_rule_differs",
+            f"the committed {rule} is not what the records give ({computed!r}): it is never typed",
+        )
+
+
+def run_held_out(
+    fills: Fills, machine: Machine, say: Callable[[str], None], shakedown: Fills | None = None
+) -> str:
+    """The held-out cell at the committed trials, then its report beneath the withheld root.
+
+    The committed trials are held to the first application computed again from the shakedown's
+    records (``shakedown``, its fill file), and the isolation probe's verdict is read first.
+    """
+    if shakedown is None:
+        raise LaunchError("unfilled", "the held-out cell needs the shakedown's fill file")
+    fills.given("gap_allowed")  # the probe's verdict is read before the cell, never after
+    computed = apply_rule_one(fills, shakedown, machine, say)["held_out_trials"]
+    held_to_the_rule(fills.given("held_out_trials"), computed, "held-out trials")
     trials = fills.held_out_trials
     if trials == 0:
         return (
@@ -1198,12 +1251,7 @@ def apply_rule_two(
     """
     visible = fills.given("visible_tasks") * fills.given("visible_trials")
     if shakedown is not None:
-        if not shakedown.shakedown:
-            raise LaunchError("not_a_shakedown", "the fallback reads a shakedown's fill file")
-        held = _launch(shakedown, machine, Cell("shakedown_held_out", "held_out", 1, 2), say)
-        seen = _launch(
-            shakedown, machine, Cell("shakedown_visible", "visible", 1, 2, ablation=True), say
-        )
+        held, seen = _shakedown_cells(shakedown, machine, say)
         hours, other = trial_hours(held), trial_hours(seen)
         if not hours["harness"] or not hours["raw"]:
             raise LaunchError("no_hours", "the shakedown has no held-out trial to take hours from")
@@ -1241,12 +1289,17 @@ def apply_rule_two(
     return RuleTwo(m_h=m_h, m_r=m_r, l_1=l_1, plan=plan)
 
 
-def run_visible(fills: Fills, machine: Machine, say: Callable[[str], None]) -> str:
+def run_visible(
+    fills: Fills, machine: Machine, say: Callable[[str], None], shakedown: Fills | None = None
+) -> str:
     """The visible block as the second application set it, the cut checked before each trial."""
     rule = fills.rule_two
     if rule is None:
         raise LaunchError("unfilled", "the visible block is the time rule's, committed first")
     fills.given("gap_allowed")  # the probe's verdict is read before the block, not after it
+    fallback = shakedown if fills.given("held_out_trials") == 0 else None
+    computed = apply_rule_two(fills, machine, say, fallback)
+    held_to_the_rule(rule, computed, "visible block's rung and its inputs")
     if rule.plan == "nothing":
         return "the visible block does not run: the time rule left it no hours"
     both = rule.plan in WITH_THE_ARM
@@ -1404,7 +1457,7 @@ def main(argv: Sequence[str] | None = None, machine: Machine | None = None) -> i
     parser.add_argument(
         "--shakedown-fills",
         type=Path,
-        help="rule-two: the shakedown's fill file, where the held-out cell did not run",
+        help="the shakedown's fill file: the time rule is computed again from its records",
     )
     args = parser.parse_args(argv)
     if args.command == "halt":
@@ -1449,9 +1502,11 @@ def main(argv: Sequence[str] | None = None, machine: Machine | None = None) -> i
         if args.command == "shakedown":
             print(json.dumps(run_shakedown(fills, machine, say), sort_keys=True))
         elif args.command == "held-out":
-            say(run_held_out(fills, machine, say))
+            shake = None if args.shakedown_fills is None else load_fills(args.shakedown_fills)
+            say(run_held_out(fills, machine, say, shake))
         else:
-            say(run_visible(fills, machine, say))
+            shake = None if args.shakedown_fills is None else load_fills(args.shakedown_fills)
+            say(run_visible(fills, machine, say, shake))
     except LaunchError as exc:
         print(json.dumps({"refused_because": exc.reason, "error": str(exc)}, sort_keys=True))
         return exc.status

@@ -16,7 +16,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -73,11 +73,14 @@ class Stand:
     arm_pins: dict[str, Any] | None = None
     #: Places whose run directory is named otherwise than by their place.
     misnamed: set[int] = field(default_factory=set)
+    #: How far the clock moves at each reading; the shakedown's fill file once it has run.
+    step: timedelta = timedelta(minutes=1)
+    practice: Path | None = None
     #: Per place, the budget its run's opening line names (``None``: it names none).
     budgets: dict[int, int | None] = field(default_factory=dict)
 
     def now(self) -> datetime:
-        self.clock[0] += timedelta(minutes=1)
+        self.clock[0] += self.step
         return self.clock[0]
 
     def sleep(self, seconds: float) -> None:
@@ -270,9 +273,24 @@ def rig(tmp_path: Path) -> tuple[Stand, Path]:
         "repair_budget": 5,
         "may_not_start": True,
     }
+    fills["held_out_trials"] = None
+    fills["rule_two"] = None
     path = tmp_path / "fills.json"
     path.write_text(json.dumps(fills))
-    return Stand(root=tmp_path, store=store), path
+    practice = tmp_path / "practice.json"
+    (tmp_path / "practice-base").mkdir()
+    practice.write_text(
+        json.dumps(fills | {"shakedown": True, "base": str(tmp_path / "practice-base")})
+    )
+    stand = Stand(root=tmp_path, store=store, practice=practice)
+    machine = _machine(stand, checkout)
+    assert role_launch.main(["shakedown", "--fills", str(practice)], machine) == 0
+    applied = role_launch.apply_rule_one(
+        role_launch.load_fills(path), role_launch.load_fills(practice), machine, lambda _: None
+    )
+    _edit(path, held_out_trials=applied["held_out_trials"])
+    stand.calls.clear()
+    return stand, path
 
 
 def _machine(stand: Stand, checkout: Path, **how: Any) -> role_launch.Machine:  # noqa: ANN401
@@ -291,10 +309,42 @@ def _main(
     rig: tuple[Stand, Path], command: str, capsys: pytest.CaptureFixture[str], **how: Any
 ) -> tuple[int, str]:
     stand, fills = rig
-    code = role_launch.main(
-        [command, "--fills", str(fills)], _machine(stand, stand.root / "checkout", **how)
-    )
+    argv = [command, "--fills", str(fills)]
+    if command in ("held-out", "visible", "rule-two") and how.pop("shakedown", True):
+        argv += ["--shakedown-fills", str(stand.practice)]
+    code = role_launch.main(argv, _machine(stand, stand.root / "checkout", **how))
     return code, capsys.readouterr().out
+
+
+def _ready(
+    rig: tuple[Stand, Path],
+    capsys: pytest.CaptureFixture[str],
+    *,
+    l_1: Callable[[role_launch.RuleTwo], float] | None = None,
+    **changes: Any,
+) -> datetime:
+    """The held-out cell run, and the time rule's second application committed from its records.
+
+    ``l_1`` gives the hours to leave the block (by the deadline), from the first reading. The
+    stand's places and calls are as they were before. Returns the held-out cell's last raw end.
+    """
+    stand, fills = rig
+    places, stand.places = stand.places, {}
+    assert _main(rig, "held-out", capsys)[0] == 0
+    if changes:
+        _edit(fills, **changes)
+    machine = _machine(stand, stand.root / "checkout")
+    applied = role_launch.apply_rule_two(role_launch.load_fills(fills), machine, lambda _: None)
+    deadline: datetime = role_launch.load_fills(fills).given("deadline")
+    last = deadline - timedelta(hours=applied.l_1)
+    if l_1 is not None:
+        _edit(fills, deadline=(last + timedelta(hours=l_1(applied))).isoformat())
+        applied = role_launch.apply_rule_two(role_launch.load_fills(fills), machine, lambda _: None)
+    _edit(fills, rule_two=applied.model_dump())
+    stand.calls.clear()
+    stand.places = places
+    capsys.readouterr()
+    return last
 
 
 def _refused(out: str) -> str:
@@ -525,6 +575,7 @@ def test_the_visible_block_mixes_the_arm_in_pairs_no_raw_trial_with_it_and_audit
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     stand, _fills = rig
+    _ready(rig, capsys)
     stand.places = {1: {"arm": "ablation"}, 2: {"arm": "ablation"}}
     code, out = _main(rig, "visible", capsys)
     assert code == 0, out
@@ -542,9 +593,13 @@ def test_the_cut_inside_the_block_drops_the_arm_once_and_says_the_words_on_every
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     stand, fills = rig
+    _ready(rig, capsys)
     stand.places = {1: {"arm": "ablation"}, 2: {"arm": "ablation"}}
-    # One hour of trials per harness-type place cannot fit in the hours left to the deadline.
-    _edit(fills, rule_two={"m_h": 100.0, "m_r": 0.05, "l_1": 50.0, "plan": "both"})
+    rule = role_launch.load_fills(fills).given("rule_two")
+    # The clock stands where the block's remaining trials no longer fit before the deadline.
+    deadline = role_launch.load_fills(fills).given("deadline")
+    stand.clock[0] = deadline - timedelta(hours=(4 * rule.m_h + 2 * rule.m_r) / 2)
+    stand.step = timedelta(0)
     code, out = _main(rig, "visible", capsys)
     assert code == 0, out
     harness = stand.named("harness-round")
@@ -558,9 +613,10 @@ def test_the_visible_block_does_not_run_where_the_time_rule_left_it_no_hours(
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     stand, fills = rig
-    _edit(fills, rule_two={"m_h": 1.0, "m_r": 1.0, "l_1": 0.5, "plan": "nothing"})
+    _ready(rig, capsys, l_1=lambda _rule: 0.0001)
+    assert role_launch.load_fills(fills).given("rule_two").plan == "nothing"
     code, out = _main(rig, "visible", capsys)
-    assert code == 0 and "does not run" in out
+    assert code == 0 and "does not run" in out, out
     assert stand.named("harness-round") == []
 
 
@@ -568,7 +624,16 @@ def test_no_trial_starts_after_the_last_run_day(
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     stand, fills = rig
-    _edit(fills, deadline="2026-12-10T18:00:00Z")
+    # The deadline stays where the first application still gives the committed trials; the clock
+    # stands past it.
+    machine = _machine(stand, stand.root / "checkout")
+    shake = role_launch.load_fills(stand.practice or fills)
+    applied = role_launch.apply_rule_one(
+        role_launch.load_fills(fills), shake, machine, lambda _: None
+    )
+    deadline = role_launch.load_fills(fills).given("deadline")
+    stand.clock[0] = deadline + timedelta(minutes=1)
+    assert applied["held_out_trials"] == role_launch.load_fills(fills).held_out_trials
     code, out = _main(rig, "held-out", capsys)
     assert code == 1 and _refused(out) == "last_run_day"
     assert stand.named("harness-round") == []
@@ -578,7 +643,21 @@ def test_the_shakedown_runs_both_rounds_on_the_practice_version_and_applies_the_
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     stand, fills = rig
-    _edit(fills, shakedown=True, held_out_trials=None, rule_two=None)
+    # A practice store of its own, as a shakedown's is: the version's check record and nothing run.
+    practice_store = stand.root / "practice-store"
+    (practice_store / "control").mkdir(parents=True)
+    check = stand.store / "control" / f"{VERSION}.check.json"
+    (practice_store / "control" / check.name).write_bytes(check.read_bytes())
+    (stand.root / "practice-base-2").mkdir()
+    _edit(
+        fills,
+        shakedown=True,
+        store=str(practice_store),
+        base=str(stand.root / "practice-base-2"),
+        held_out_trials=None,
+        rule_two=None,
+    )
+    stand.store = practice_store
     stand.places = {1: {"arm": "ablation"}}
     code, out = _main(rig, "shakedown", capsys)
     assert code == 0, out
@@ -607,11 +686,47 @@ def test_the_second_application_reads_the_held_out_cell_s_own_hours(
 ) -> None:
     stand, fills = rig
     assert _main(rig, "held-out", capsys)[0] == 0
-    code, out = _main(rig, "rule-two", capsys)
+    code, out = _main(rig, "rule-two", capsys, shakedown=False)
     assert code == 0, out
     applied = json.loads(out.strip().splitlines()[-1])
-    assert applied["plan"] in ("both", "visible", "nothing")
+    assert applied["plan"] in ("both", "both_one", "visible_one", "nothing")
     assert applied["m_h"] > 0 and applied["m_r"] > 0
+
+
+def test_a_typed_time_rule_the_records_do_not_give_is_refused(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    committed = role_launch.load_fills(fills).held_out_trials
+    _edit(fills, held_out_trials=1 if committed == 2 else 2)
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 1 and _refused(out) == "time_rule_differs"
+    assert stand.named("harness-round") == []
+    _edit(fills, held_out_trials=committed)
+    _ready(rig, capsys)
+    rule = role_launch.load_fills(fills).given("rule_two")
+    for typed in (
+        rule.model_copy(update={"plan": "visible_one"}),
+        rule.model_copy(update={"m_h": rule.m_h * 2}),
+    ):
+        if typed == rule:
+            continue
+        _edit(fills, rule_two=typed.model_dump())
+        code, out = _main(rig, "visible", capsys)
+        assert code == 1 and _refused(out) == "time_rule_differs", out
+    assert stand.named("harness-round") == []
+
+
+def test_the_held_out_cell_needs_the_shakedown_s_records_and_the_probe_s_verdict(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    code, out = _main(rig, "held-out", capsys, shakedown=False)
+    assert code == 1 and _refused(out) == "unfilled"
+    _edit(fills, gap_allowed=None)
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 1 and _refused(out) == "unfilled" and "gap_allowed" in out
+    assert stand.named("harness-round") == []
 
 
 # ------------------------------------------------------------------------- the time rule
@@ -631,9 +746,17 @@ def test_a_held_out_cell_set_to_no_trials_does_not_start_and_says_why(
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     stand, fills = rig
-    _edit(fills, held_out_trials=0)
+    machine = _machine(stand, stand.root / "checkout")
+    shake = role_launch.load_fills(stand.practice or fills)
+    applied = role_launch.apply_rule_one(
+        role_launch.load_fills(fills), shake, machine, lambda _: None
+    )
+    # The last run day an hour after the shakedown's last session: not even two trials fit.
+    deadline = role_launch.load_fills(fills).given("deadline")
+    last = deadline - timedelta(hours=applied["l_0"])
+    _edit(fills, deadline=(last + timedelta(minutes=1)).isoformat(), held_out_trials=0)
     code, out = _main(rig, "held-out", capsys)
-    assert code == 0 and "no verdict: the cell could not fit after the shakedown" in out
+    assert code == 0 and "no verdict: the cell could not fit after the shakedown" in out, out
     assert stand.named("harness-round") == []
 
 
@@ -656,13 +779,22 @@ def test_a_one_trial_rung_runs_the_block_at_one_trial_on_its_own_design(
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str], plan: str
 ) -> None:
     stand, fills = rig
-    _edit(fills, visible_trials=2, rule_two={"m_h": 0.5, "m_r": 0.05, "l_1": 5.0, "plan": plan})
     public = stand.root / "design.json"
     machine = _machine(stand, stand.root / "checkout")
+    _edit(fills, visible_trials=2)
     assert (
         role_launch.main(["designs", "--fills", str(fills), "--public", str(public)], machine) == 0
     )
-    capsys.readouterr()
+
+    def hours(rule: role_launch.RuleTwo) -> float:
+        places = 2 * 2
+        rung_a = places * (rule.m_h + rule.m_r) + places * rule.m_h
+        rung_c = places * (rule.m_h + rule.m_r) / 2
+        return 0.75 * rung_a if plan == "both_one" else (rung_c + rung_a / 2) / 2
+
+    last = _ready(rig, capsys, l_1=hours)
+    assert role_launch.load_fills(fills).given("rule_two").plan == plan
+    stand.clock[0], stand.step = last, timedelta(0)
     stand.places = {1: {"arm": "ablation"}} if plan == "both_one" else {}
     code, out = _main(rig, "visible", capsys)
     assert code == 0, out
@@ -812,8 +944,8 @@ def test_the_full_design_is_rendered_only_where_a_gap_may_be_and_its_held_out_ro
     assert (
         role_launch.main(["designs", "--fills", str(fills), "--public", str(public)], machine) == 0
     )
-    assert _main(rig, "held-out", capsys)[0] == 0
     _edit(fills, gap_allowed=True)
+    _ready(rig, capsys)
     code, out = _main(rig, "visible", capsys)
     assert code == 0, out
     assert "its held-out rows equal the primary's" in out
@@ -826,6 +958,7 @@ def test_no_full_design_is_rendered_where_the_probe_allows_no_gap(
 ) -> None:
     stand, fills = rig
     _edit(fills, gap_allowed=False)
+    _ready(rig, capsys)
     code, out = _main(rig, "visible", capsys)
     assert code == 0 and "no gap" in out
     assert not any("full.json" in " ".join(c) for c in stand.named("per-role", "report"))
@@ -865,8 +998,9 @@ def test_a_first_call_refused_before_its_round_exists_is_started_fresh_again(
 
     machine = _machine(stand, stand.root / "checkout")
     machine.run = refuse_once_before_making
-    assert role_launch.main(["held-out", "--fills", str(fills)], machine) == 1
-    assert role_launch.main(["held-out", "--fills", str(fills)], machine) == 0
+    argv = ["held-out", "--fills", str(fills), "--shakedown-fills", str(stand.practice)]
+    assert role_launch.main(argv, machine) == 1
+    assert role_launch.main(argv, machine) == 0
     first, second = stand.named("harness-round")[:2]
     assert "--resume" not in first and "--resume" not in second
     assert "--resume" in stand.named("harness-round")[2]
@@ -879,11 +1013,11 @@ def test_harness_pins_that_differ_between_cells_stop_the_launch_before_the_repor
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     stand, _fills = rig
-    assert _main(rig, "held-out", capsys)[0] == 0
+    _ready(rig, capsys)
     stand.harness_pins = {"claude_version": "2.1.322"}
     code, out = _main(rig, "visible", capsys)
     assert code == 1 and _refused(out) == "pins_differ"
-    assert not [c for c in stand.named("baseline", "audit") if "visible" in " ".join(c)]
+    assert not stand.named("baseline", "audit")
 
 
 @pytest.mark.parametrize("pins", [{"claude_version": "differs"}, "arm"])
@@ -892,6 +1026,7 @@ def test_a_round_whose_runs_or_arm_share_no_pin_set_stops_the_launch(
 ) -> None:
     stand, _fills = rig
     if pins == "arm":
+        _ready(rig, capsys)
         stand.places = {1: {"arm": "ablation"}}
         stand.arm_pins = {"claude_version": "another"}
         command = "visible"
@@ -906,7 +1041,7 @@ def test_raw_pins_are_held_to_the_first_counted_round_s_across_cells(
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     stand, _fills = rig
-    assert _main(rig, "held-out", capsys)[0] == 0
+    _ready(rig, capsys)
     stand.pins = [{"model": "another"}]
     code, out = _main(rig, "visible", capsys)
     assert code == 1 and _refused(out) == "pins_differ"
@@ -950,25 +1085,25 @@ def test_a_version_stale_for_another_reason_is_a_deviation_said_and_not_a_stop(
 def test_the_check_record_is_read_again_before_the_report(
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    stand, _fills = rig
+    stand, fills = rig
     check = stand.store / "control" / f"{VERSION}.check.json"
     original = stand.run
+    raw = [0]
 
     def forge_after_the_last_raw(argv: Sequence[str]) -> tuple[int, str]:
-        if list(argv[1:3]) == ["baseline", "audit"]:
-            check.write_text(json.dumps({"sha256": "0" * 64}))
-        return original(argv)
+        done = original(argv)
+        if list(argv[1:3]) == ["baseline", "run"]:
+            raw[0] += 1
+            if raw[0] == 4:  # the cell's last raw pair: every trial has run, no report yet
+                check.write_text(json.dumps({"sha256": "0" * 64}))
+        return done
 
     machine = _machine(stand, stand.root / "checkout")
     machine.run = forge_after_the_last_raw
-    stand.exits["baseline audit"] = 0
-    _, fills = rig
-    # The forgery lands at the first audit; the report's own reading comes before the audits of
-    # the next cell, so the launch stops when it next reads the record.
-    assert role_launch.main(["held-out", "--fills", str(fills)], machine) == 0
-    code = role_launch.main(["visible", "--fills", str(fills)], machine)
-    assert code == 1
+    argv = ["held-out", "--fills", str(fills), "--shakedown-fills", str(stand.practice)]
+    assert role_launch.main(argv, machine) == 1
     assert _refused(capsys.readouterr().out) == "check_record"
+    assert raw[0] == 4 and stand.named("per-role") == [] and stand.named("baseline", "audit") == []
 
 
 def test_a_run_directory_not_named_by_its_place_stops_the_launch(
@@ -984,7 +1119,8 @@ def test_a_run_directory_not_named_by_its_place_stops_the_launch(
 def test_the_held_out_tier_is_counted_once_through_its_vector_after_its_report(
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    stand, _fills = rig
+    stand, fills = rig
+    _edit(fills, gap_allowed=True)
     assert _main(rig, "held-out", capsys)[0] == 0
     vectors = stand.named("gaps", "vector")
     assert len(vectors) == 1
@@ -993,19 +1129,25 @@ def test_the_held_out_tier_is_counted_once_through_its_vector_after_its_report(
     assert vectors[0][vectors[0].index("--tier") + 1] == "held_out"
 
 
+def test_no_vector_is_written_where_the_probe_s_verdict_allows_no_gap(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    _edit(fills, gap_allowed=False)
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 0 and "the gap vector was not run" in out
+    assert stand.named("gaps", "vector") == []
+    ledger = stand.store / "control" / "withheld" / "launch" / "held_out" / "ledger.jsonl"
+    assert '"kind": "no_vector"' in ledger.read_text()
+
+
 def test_where_the_held_out_cell_did_not_run_rule_two_reads_the_shakedown_s_larger_hours(
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     stand, fills = rig
-    practice = stand.root / "practice.json"
-    data = json.loads(fills.read_text())
-    data.update(shakedown=True, base=str(stand.root / "practice-base"))
-    (stand.root / "practice-base").mkdir()
-    practice.write_text(json.dumps(data))
-    stand.places = {1: {"arm": "ablation"}}
+    practice = stand.practice
+    assert practice is not None
     machine = _machine(stand, stand.root / "checkout")
-    assert role_launch.main(["shakedown", "--fills", str(practice)], machine) == 0
-    capsys.readouterr()
     argv = ["rule-two", "--fills", str(fills), "--shakedown-fills", str(practice)]
     assert role_launch.main(argv, machine) == 0
     applied = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
@@ -1018,12 +1160,8 @@ def test_where_the_held_out_cell_did_not_run_rule_two_reads_the_shakedown_s_larg
     hours = role_launch.trial_hours(held)
     assert applied["m_h"] == max(e for _, e, _ in hours["harness"])
     assert applied["m_r"] == max(e for _, e, _ in hours["raw"])
-    assert (
-        role_launch.main(
-            ["rule-two", "--fills", str(fills), "--shakedown-fills", str(fills)], machine
-        )
-        == 1
-    )
+    argv = ["rule-two", "--fills", str(fills), "--shakedown-fills", str(fills)]
+    assert role_launch.main(argv, machine) == 1
 
 
 def test_a_run_whose_opening_line_names_another_budget_is_said_a_conditions_defect(
