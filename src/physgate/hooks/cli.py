@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from physgate.hooks.registry import REGISTRY
-from physgate.hooks.settings import InstallRequest, install
+from physgate.hooks.settings import BlockListFile, InstallRequest, install
 
 
 def add_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -28,7 +28,9 @@ def add_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) 
     actions = hooks.add_subparsers(dest="action", required=True)
     p = actions.add_parser("install", help="write a session's settings file and configuration")
     p.add_argument(
-        "--profile", required=True, choices=["role", "reviewer", "orchestrator", "baseline"]
+        "--profile",
+        required=True,
+        choices=["role", "reviewer", "orchestrator", "baseline", "researcher"],
     )
     p.add_argument("--role")
     p.add_argument("--worktree", required=True)
@@ -197,6 +199,31 @@ def add_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "before it execs the binary (the dispatcher's held spawn does); required on macOS "
         "with the OS layer, where every command runs under the reaper",
     )
+    p.add_argument(
+        "--web-proxy",
+        help="for a researcher: the recording proxy its fetches go through, as 127.0.0.1:<port>",
+    )
+    p.add_argument(
+        "--web-ca", help="for a researcher: the certificate authority the proxy answers with"
+    )
+    p.add_argument(
+        "--web-endpoint",
+        help="for a researcher: the run's model endpoint (a URL or a host), the one host its "
+        "binary reaches without the proxy and no fetch is let near",
+    )
+    p.add_argument(
+        "--web-block-list",
+        action="append",
+        default=[],
+        metavar="TABLE=PATH",
+        help="for a researcher: a block list the run names beside the operator's, by its table "
+        "and the file it lies in; read where it lies, never copied",
+    )
+    p.add_argument(
+        "--web-record",
+        help="for a researcher: its web record, the directory the recording proxy was opened on "
+        "for the session, where the hook writes a line for every web call",
+    )
     p.set_defaults(func=_install)
 
 
@@ -273,8 +300,63 @@ def _hooks_refusal(args: argparse.Namespace) -> str | None:
     return None
 
 
+def _researcher_refusal(args: argparse.Namespace) -> str | None:
+    """Why a researcher's session may not be installed for the run named, or ``None``.
+
+    The one session that reads the web is installed only for a run whose recorded configuration
+    keeps every other session's commands offline, enforced: the OS layer present and
+    ``network: none``. Nothing else keeps a role session's shell from the loopback port the
+    recording proxy listens on, or from the web itself. And only for a run that recorded
+    research: on; a configuration that records no research reads as off.
+    """
+    if args.profile != "researcher":
+        return None
+    if args.run_config is None:
+        return (
+            "a researcher's session is installed only for a run whose recorded configuration "
+            "(--run-config) keeps every other session offline: network: none, enforced by the "
+            "OS layer"
+        )
+    # Only here: the hook layer's own modules import nothing of the orchestrator.
+    from physgate.orchestrator.exceptions import RunConfigError  # noqa: PLC0415
+    from physgate.orchestrator.run_config import load_run_config  # noqa: PLC0415
+
+    try:
+        config = load_run_config(Path(args.run_config))
+    except (RunConfigError, OSError) as exc:
+        return f"the run configuration named cannot be read, so nothing is written: {exc}"
+    if config.network != "none" or config.network_enforced is not True:
+        return (
+            f"the run recorded network: {config.network} (enforced: {config.network_enforced}); "
+            "a researcher's session is installed only where every other session's commands are "
+            "offline and the OS layer enforces it, so nothing is written"
+        )
+    # A run configuration that records no research reads as research: off, as one written
+    # before the field existed does: such a run installs no researcher.
+    recorded = getattr(config, "research", "off")
+    if recorded != "on":
+        return (
+            f"the run recorded research: {recorded}; a researcher's session is installed only "
+            "for a run that recorded research: on, so nothing is written"
+        )
+    return None
+
+
+def _block_list(named: str) -> BlockListFile:
+    """``TABLE=PATH`` as a block list's table and file.
+
+    Raises:
+        ValueError: it is not in that form.
+    """
+    table, found, path = named.partition("=")
+    if not found or not table or not path:
+        msg = f"--web-block-list takes TABLE=PATH, not {named!r}"
+        raise ValueError(msg)
+    return BlockListFile(table=table, path=_abs(path))
+
+
 def _install(args: argparse.Namespace) -> int:
-    refused = _hooks_refusal(args) or _os_layer_refusal(args)
+    refused = _hooks_refusal(args) or _os_layer_refusal(args) or _researcher_refusal(args)
     if refused is not None:
         print(json.dumps({"error": refused}), file=sys.stderr)
         return 2
@@ -318,6 +400,11 @@ def _install(args: argparse.Namespace) -> int:
         hooks=args.hooks,
         after_compaction=tuple(_abs(p) for p in args.after_compaction),
         compaction_note=args.compaction_note,
+        web_proxy=args.web_proxy,
+        web_ca_file=_abs(args.web_ca) if args.web_ca else None,
+        web_endpoint=args.web_endpoint,
+        web_block_lists=tuple(_block_list(named) for named in args.web_block_list),
+        web_record=_abs(args.web_record) if args.web_record else None,
     )
     done = install(request, REGISTRY)
     printed: dict[str, object] = {

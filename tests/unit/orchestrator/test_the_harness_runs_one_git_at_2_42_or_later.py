@@ -184,6 +184,7 @@ def test_a_run_recorded_before_the_field_loads_and_keeps_its_bytes(tmp_path: Pat
         "reviewers",
         "skills",
         "hooks",
+        "research",
         "ablation",
     ):  # recorded before these too
         del legacy[later]

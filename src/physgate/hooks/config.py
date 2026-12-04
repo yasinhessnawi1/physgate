@@ -26,9 +26,14 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 #: session run by the orchestrator itself. ``baseline`` is the evaluation's raw coding
 #: agent, the arm the harness is measured against (ARCH-143): it keeps only what guards
 #: the evaluation itself (the held-out tier, the frozen experiments) and what keeps the
-#: session from undoing those two, and none of the harness's design discipline. None of
-#: the four writes the gate.
-Profile = Literal["role", "reviewer", "orchestrator", "baseline"]
+#: session from undoing those two, and none of the harness's design discipline.
+#: ``researcher`` is the one session that reads the web (ARCH-021): it reads only what it is
+#: given, runs no command, writes only its own findings, and every web call it makes is judged
+#: against the run's block lists before it leaves. None of the five writes the gate.
+Profile = Literal["role", "reviewer", "orchestrator", "baseline", "researcher"]
+
+#: The profiles that read only beneath the directories they are given (``read_roots``).
+READ_ROOT_PROFILES = ("reviewer", "researcher")
 
 #: Claude Code's own timeout must fire later than the hook's watchdog, and with
 #: room to spare: when Claude Code's timeout fires first, the tool runs.
@@ -137,6 +142,42 @@ class ExperimentRule(BaseModel):
     always_frozen_name: Annotated[str, StringConstraints(min_length=1)]
 
 
+class WebBlockList(BaseModel):
+    """One block list a researcher's web calls are judged against: its file, table and digest.
+
+    The file is read where it lies, at each web call, and held to the digest taken when the
+    session was installed: a list changed since refuses every web call. Nothing of its content
+    is written into the configuration or the settings.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    path: AbsolutePath
+    table: Annotated[str, StringConstraints(min_length=1)]
+    sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
+class WebRules(BaseModel):
+    """What a researcher's web calls are held to, fixed when the session is installed."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    #: The recording proxy every fetch goes through, as ``host:port``; never its credential.
+    proxy: Annotated[str, StringConstraints(min_length=1)]
+    #: The certificate authority the proxy answers with, as the binary is told to trust it.
+    ca_file: AbsolutePath
+    #: The one host the binary reaches without the proxy: the run's model endpoint.
+    no_proxy: Annotated[str, StringConstraints(min_length=1)]
+    #: The hosts the run itself talks to, refused to every web call with all beneath them:
+    #: a fetch to one would leave without the proxy, unrecorded.
+    endpoints: tuple[Annotated[str, StringConstraints(min_length=1)], ...]
+    block_lists: tuple[WebBlockList, ...]
+    #: The session's web record: the directory the hook writes one line per web call into,
+    #: beside the recording proxy's lines and pages for the same session, where the research
+    #: audit reads all three. It lies where the session neither reads nor writes.
+    record: AbsolutePath
+
+
 class SessionConfig(BaseModel):
     """Everything a hook needs to decide, fixed for the life of the session."""
 
@@ -154,8 +195,8 @@ class SessionConfig(BaseModel):
     #: Evaluation corpora that carry their own answers: no session writes them, and
     #: a reviewer does not read them.
     answer_keys: tuple[AbsolutePath, ...]
-    #: A reviewer's whole read allowance: it may read beneath these and nowhere else.
-    #: Empty for every other profile, and never empty for a reviewer.
+    #: A reviewer's or a researcher's whole read allowance: it may read beneath these and
+    #: nowhere else. Empty for every other profile, and never empty for those two.
     read_roots: tuple[AbsolutePath, ...]
     #: What only a reviewer reads, its rubric among it: no other session reads it,
     #: because an implementer that could read what its reviewer looks for could steer
@@ -188,14 +229,24 @@ class SessionConfig(BaseModel):
     #: empty, and left out of the written configuration, for every other session.
     after_compaction: tuple[AbsolutePath, ...] = ()
     compaction_note: Annotated[str, StringConstraints(min_length=1)] | None = None
+    #: What a researcher's web calls are held to. A researcher always has it and no other
+    #: session does; left out of the written configuration where absent, so every other
+    #: session keeps its bytes.
+    web: WebRules | None = None
 
     @model_validator(mode="after")
     def _coherent(self) -> Self:
         if self.profile == "role" and not self.role:
             msg = "a role session must name its role"
             raise ValueError(msg)
-        if (self.profile == "reviewer") != bool(self.read_roots):
-            msg = "a reviewer reads only beneath its read roots, and only a reviewer has them"
+        if (self.profile in READ_ROOT_PROFILES) != bool(self.read_roots):
+            msg = (
+                "a reviewer or a researcher reads only beneath its read roots, and only they "
+                "have them"
+            )
+            raise ValueError(msg)
+        if (self.profile == "researcher") != (self.web is not None):
+            msg = "a researcher's web calls are held to its web rules, and only it has them"
             raise ValueError(msg)
         if self.profile == "reviewer" and self.review_material:
             msg = "a reviewer is not withheld what it reviews with"
@@ -271,6 +322,9 @@ class HookInput(BaseModel):
     # hook validates the part it reads.
     tool_input: dict[str, Any] | None = None
     tool_response: Any = None
+    #: The call's own id on a tool event (the stream's ``tool_use.id``): what a recorded call is
+    #: matched to the session's stream by.
+    tool_use_id: str | None = None
     agent_id: str | None = None
     #: Why a tool call failed, on ``PostToolUseFailure``.
     error: str | None = None

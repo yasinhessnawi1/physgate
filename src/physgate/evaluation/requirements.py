@@ -46,6 +46,12 @@ run also withholds whole every run root of the stores it names, where the earlie
 lie, and nothing else (:func:`.tiers.exposure.run_roots_refusal`), and reviews inside its own
 run directory, so those roots hold its reviews too (:func:`.tiers.exposure.review_root_refusal`).
 
+A reportable or ablation run, and any run that names held-out roots, researches nothing
+(``research: off``, ARCH-021): research gives a session of the run web search and fetch, where a
+published benchmark's answers and this project's own scorer are a search away, and its other
+value changes what the plan is asked for. A run's frozen criteria may name research as an arm;
+code cannot read them, and no run records that they do, so every other value is refused.
+
 These are the evaluation's rules, not the product's: the command's composition root
 registers them with the core, and removing the evaluation removes them.
 """
@@ -274,6 +280,30 @@ def observed_design_review_for_reportable_runs(facts: RunFacts) -> str | None:
     return None
 
 
+def no_research_for_measured_or_held_out_runs(facts: RunFacts) -> str | None:
+    """Refuse a measured run, or any run naming held-out roots, that researches what its plan names.
+
+    Under ``on`` one session of the run has web search and fetch, a route to the published tier's
+    answers, to this project's own scorer and results, and to a held-out task if one ever reached
+    the web; under ``observe`` the plan is asked for more than a run before the switch was. A
+    run's frozen criteria may name research as an arm, but the criteria are not something code
+    can read and nothing a run records says they do: until a run can carry that, the rule admits
+    ``off`` alone. Asked at a run's start and at every run and resume: a run recorded before the
+    flag existed reads as ``off``, and still resumes. A run that is neither measured nor names a
+    held-out root is the product's, and is not held to it.
+    """
+    config = facts.config
+    if config.research == "off":
+        return None
+    kind = measured(config) or ("a run that names held-out roots" if config.held_out else None)
+    if kind is None:
+        return None
+    return (
+        f"{kind} researches nothing: research: off, here {config.research}; no run records yet "
+        "that its criteria name research as an arm"
+    )
+
+
 #: The requirements the evaluation holds every run to.
 REQUIREMENTS: tuple[RunRequirement, ...] = (
     os_layer_for_reportable_runs,
@@ -288,4 +318,5 @@ REQUIREMENTS: tuple[RunRequirement, ...] = (
     a_measured_run_withholds_every_run_root_whole,
     a_measured_run_is_on_a_known_unexposed_version,
     observed_design_review_for_reportable_runs,
+    no_research_for_measured_or_held_out_runs,
 )

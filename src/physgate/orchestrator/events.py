@@ -250,6 +250,10 @@ class RunStarted(_Event):
     skills: Literal["off"] | None = None
     #: ``off`` in a run whose role sessions run without the design discipline; left out otherwise.
     hooks: Literal["off"] | None = None
+    #: ``observe`` or ``on`` in a run that researches what its plan names (ARCH-021), which
+    #: replay reads as the run's research value; left out of a run that researches nothing, so
+    #: its line keeps its bytes.
+    research: Literal["observe", "on"] | None = None
     #: ``True`` in an ablation run, which is never reportable; left out of every other run.
     ablation: Literal[True] | None = None
     #: ``hold`` in a run that acts on decisions and was started under the rule that every
@@ -288,6 +292,7 @@ class RunStarted(_Event):
             "reviewers",
             "skills",
             "hooks",
+            "research",
             "ablation",
             "producer_wait",
             "closing_wait",

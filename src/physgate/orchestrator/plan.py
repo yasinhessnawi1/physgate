@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import unicodedata
 from collections import Counter
 from collections.abc import Collection, Sequence
 from typing import Annotated, Any, Literal
@@ -235,6 +237,187 @@ class PartsPlan(Plan):
 
 class IntegratedPartsPlan(IntegratedPlan, PartsPlan):
     """The plan of a run with the integration role that also asks about parts: both forms."""
+
+
+#: The most names one module's entry may give.
+MAX_MODULE_NAMED_PARTS = 12
+#: The most names a whole plan may give: each one the knowledge layer does not cover becomes
+#: one research session before its module is dispatched, and the sessions run one at a time.
+MAX_NAMED_PARTS = 40
+#: The longest name of a part, in characters.
+NAMED_PART_MAX_CHARS = 120
+#: The longest name of a standard's body, and the longest number of a standard, in characters.
+STANDARD_BODY_MAX_CHARS = 32
+STANDARD_NUMBER_MAX_CHARS = 40
+
+#: A part's name as the plan gives it: one line of text, with no control character and no
+#: space at either end. Its text is the plan's, unverified: it is matched and shown, never used
+#: as a path or read as a quantity.
+PartName = Annotated[
+    str,
+    StringConstraints(
+        min_length=1,
+        max_length=NAMED_PART_MAX_CHARS,
+        pattern=r"^[^\s\x00-\x1f\x7f](?:[^\x00-\x1f\x7f]*[^\s\x00-\x1f\x7f])?$",
+    ),
+]
+#: The body that issues a standard, as it signs its designations: words each begun by a capital
+#: letter, joined by one space or a slash, such as ``ISO``, ``ISO/IEC`` or ``DIN EN``.
+StandardBody = Annotated[
+    str,
+    StringConstraints(
+        max_length=STANDARD_BODY_MAX_CHARS,
+        pattern=r"^[A-Z][A-Za-z0-9&+.-]*(?:[ /][A-Z][A-Za-z0-9&+.-]*)*$",
+    ),
+]
+#: A standard's number, with any part, series and year, as its body writes it, such as ``286-2``,
+#: ``61800-5-1:2016`` or ``C:2012``: runs of letters and digits, each two joined by one of
+#: ``. : / -`` or one space.
+StandardNumber = Annotated[
+    str,
+    StringConstraints(
+        max_length=STANDARD_NUMBER_MAX_CHARS,
+        pattern=r"^[A-Za-z0-9]+(?:[.:/ -][A-Za-z0-9]+)*$",
+    ),
+]
+
+#: A name that is a number and nothing else: a quantity's value without its unit, never a name.
+_BARE_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)(?:[eE][+-]?[0-9]+)?")
+
+
+class NamedPart(_Frozen):
+    """A named part, by its maker's part number or its product name, as ``name``."""
+
+    kind: Literal["part"]
+    name: PartName
+
+    @field_validator("name")
+    @classmethod
+    def _a_name_is_no_bare_number(cls, value: str) -> str:
+        # Every quantity of the design is a value with its unit; a name that is a number alone
+        # would be a value with none, so it is refused rather than looked up.
+        if _BARE_NUMBER.fullmatch(value):
+            msg = f"{value!r} is a number, not the name of a part"
+            raise ValueError(msg)
+        return value
+
+    def spelled(self) -> str:
+        """The name as the knowledge index is asked about it."""
+        return self.name
+
+
+class NamedStandard(_Frozen):
+    """A standard the module must meet, by its designation in two parts.
+
+    The body that issues it, as ``body`` (such as ISO), and its number with any part and year,
+    as ``number`` (such as 286-2).
+    """
+
+    kind: Literal["standard"]
+    body: StandardBody
+    number: StandardNumber
+
+    @field_validator("number")
+    @classmethod
+    def _a_number_holds_a_digit(cls, value: str) -> str:
+        # A designation's number is numbered: text with no digit is a title or a word, not one.
+        if not any(character.isdigit() for character in value):
+            msg = f"{value!r} holds no digit, so it is no standard's number"
+            raise ValueError(msg)
+        return value
+
+    def spelled(self) -> str:
+        """The designation as the knowledge index is asked about it: body, a space, number."""
+        return f"{self.body} {self.number}"
+
+
+#: One name a module gives: a part's or a standard's, told apart by ``kind``.
+Named = NamedPart | NamedStandard
+
+
+class ModuleParts(_Frozen):
+    """The named parts and standards one module rests on, as its builder would look them up.
+
+    The module by its name in the plan. In ``parts`` every named part the module will use and
+    every standard it must meet, each once, each with its kind; empty where the module names
+    none.
+    """
+
+    module: ModuleName
+    parts: Annotated[tuple[Named, ...], Field(max_length=MAX_MODULE_NAMED_PARTS)]
+
+    def names(self) -> tuple[str, ...]:
+        """Each name as the knowledge index is asked about it, in the order given."""
+        return tuple(entry.spelled() for entry in self.parts)
+
+
+#: The most entries the list may hold: one a module, and a plan has at most 50 modules.
+MAX_NAMED_PART_ENTRIES = 50
+
+#: Each module's named parts and standards, one entry a module.
+NamedParts = Annotated[tuple[ModuleParts, ...], Field(max_length=MAX_NAMED_PART_ENTRIES)]
+
+
+class ResearchPlan(Plan):
+    """The plan of a run that may research what its knowledge layer does not cover (ARCH-021).
+
+    It names, for every module, the parts and standards the module rests on, so that code can
+    compare each name with what the knowledge layer covers before the module is dispatched.
+    """
+
+    named_parts: NamedParts
+
+
+class IntegratedResearchPlan(IntegratedPlan, ResearchPlan):
+    """The plan of a run with the integration role that also names each module's parts."""
+
+
+class PartsResearchPlan(PartsPlan, ResearchPlan):
+    """The plan of a run that asks about parts and also names each module's parts."""
+
+
+class IntegratedPartsResearchPlan(IntegratedPartsPlan, ResearchPlan):
+    """The plan of a run with the integration role, parts asked about, and parts named."""
+
+
+def part_key(name: str) -> str:
+    """How two names of one module are compared for being one name given twice.
+
+    Unicode's compatibility form, case folded, and every run of white space one space. Two
+    names that differ in more than this (a separator, a suffix) are two names here: the
+    knowledge index's own reading decides whether they are one thing to research.
+    """
+    return " ".join(unicodedata.normalize("NFKC", name).casefold().split())
+
+
+def named_part_problems(modules: Sequence[str], named: Sequence[ModuleParts]) -> list[str]:
+    """What is wrong with a plan's named parts, given its modules' names in the plan's order.
+
+    Every entry is for a module of the plan, every module has exactly one entry, no module
+    gives one name twice, and the plan gives no more than :data:`MAX_NAMED_PARTS` in all.
+    """
+    found: list[str] = []
+    known = set(modules)
+    entries = Counter(entry.module for entry in named)
+    for entry in named:
+        if entry.module not in known:
+            found.append(f"named_parts names {entry.module!r}, which is no module of the plan")
+            continue
+        given = Counter((one.kind, part_key(one.spelled())) for one in entry.parts)
+        for (kind, key), count in given.items():
+            if count > 1:
+                found.append(f"module {entry.module!r} names the {kind} {key!r} more than once")
+    for module in dict.fromkeys(modules):
+        if entries[module] == 0:
+            found.append(f"module {module!r} has no named_parts entry")
+        elif entries[module] > 1:
+            found.append(f"module {module!r} has more than one named_parts entry")
+    total = sum(len(entry.parts) for entry in named)
+    if total > MAX_NAMED_PARTS:
+        found.append(
+            f"the plan names {total} parts and standards; at most {MAX_NAMED_PARTS} are allowed"
+        )
+    return found
 
 
 def duplicate_id_problems(components: Sequence[Component]) -> list[str]:

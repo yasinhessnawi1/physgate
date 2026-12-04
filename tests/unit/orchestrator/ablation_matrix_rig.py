@@ -108,6 +108,11 @@ CONDITIONS: dict[str, tuple[str, str]] = {
         "a setting of a reviewer's own session, measured per pin; the matrix's reviewers run no "
         "session",
     ),
+    "research": (
+        "off",
+        "the one value a measured run takes: the evaluation refuses every other, and none is "
+        "built yet",
+    ),
     "escalation_backend": (
         "rules",
         "the one backend that ships; every other is refused in every run",

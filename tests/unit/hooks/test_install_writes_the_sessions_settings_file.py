@@ -208,9 +208,20 @@ def test_each_profile_gets_its_closed_tool_list(tmp_path: Path, profile: str) ->
 
 #: The web tools: each brings in text nobody reviewed.
 WEB_TOOLS = {"WebFetch", "WebSearch"}
+#: Every profile but the one made to read the web, whose own rows say what its settings deny.
+NOT_THE_RESEARCHER = tuple(p for p in get_args(Profile) if p != "researcher")
 
 
-@pytest.mark.parametrize("profile", get_args(Profile))
+def test_the_one_profile_whose_settings_leave_it_the_web_is_the_researcher() -> None:
+    from physgate.hooks.settings import PROFILE_DENIED  # noqa: PLC0415
+
+    assert set(get_args(Profile)) - set(NOT_THE_RESEARCHER) == {"researcher"}
+    leaves_the_web = {p for p, denied in PROFILE_DENIED.items() if not set(denied) >= WEB_TOOLS}
+    assert leaves_the_web == {"researcher"}
+    assert "ToolSearch" in PROFILE_DENIED["researcher"]
+
+
+@pytest.mark.parametrize("profile", NOT_THE_RESEARCHER)
 def test_the_settings_layer_denies_the_web_tools_to_every_profile(
     tmp_path: Path, profile: str
 ) -> None:
@@ -225,7 +236,7 @@ def test_the_settings_layer_denies_the_web_tools_to_every_profile(
     assert "allow" not in permissions
 
 
-@pytest.mark.parametrize("profile", get_args(Profile))
+@pytest.mark.parametrize("profile", NOT_THE_RESEARCHER)
 def test_the_settings_as_rendered_deny_the_web_tools_to_every_profile(
     tmp_path: Path, profile: str
 ) -> None:
@@ -236,7 +247,7 @@ def test_the_settings_as_rendered_deny_the_web_tools_to_every_profile(
     assert settings.get("permissions") == {"deny": ["WebFetch", "WebSearch", "ToolSearch"]}
 
 
-@pytest.mark.parametrize("profile", get_args(Profile))
+@pytest.mark.parametrize("profile", NOT_THE_RESEARCHER)
 def test_the_settings_deny_the_binary_s_tool_search_to_every_profile(
     tmp_path: Path, profile: str
 ) -> None:

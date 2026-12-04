@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -56,6 +57,17 @@ NO_TOOL_SERVERS = '{"mcpServers":{}}'
 MAX_SERVER_OUTPUT_TOKENS = 25_000
 #: The arguments that pin a session's tool servers to :data:`NO_TOOL_SERVERS`.
 NO_TOOL_SERVER_ARGS = ("--strict-mcp-config", "--mcp-config", NO_TOOL_SERVERS)
+
+
+#: The tools a researcher's session is offered, and no other (measured on the pinned 2.1.301:
+#: the binary offers exactly the tools ``--tools`` names). Read to learn what it is given, the
+#: two web tools, and Write for its findings: no shell, no edit, no task tool.
+RESEARCHER_TOOLS = "Read,Write,WebSearch,WebFetch"
+#: The variables that send the binary's own fetches through a proxy, in both spellings a
+#: program may read, and the two that exempt a host from it. Each pair is set to one value, so
+#: which spelling the binary reads first cannot matter.
+PROXY_VARIABLES = ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy")
+PROXY_EXEMPT_VARIABLES = ("NO_PROXY", "no_proxy")
 
 
 def claude_binary() -> str:
@@ -424,4 +436,105 @@ def reviewer_argv(
         # Only on a pin whose sessions carry the catalog and flag traffic, as for a role
         # session: earlier pins' review sessions get the argv they always had.
         *(() if debug_file is None else ("--debug-file", str(debug_file))),
+    ]
+
+
+#: What the recording proxy hands a session to reach it (its grant's ``proxy_url``): the
+#: session's name and its token as the URL's user and password, on this machine's loopback.
+_PROXY_URL = re.compile(r"http://([A-Za-z0-9_-]{1,64}):([A-Za-z0-9_-]+)@127\.0\.0\.1:([0-9]+)")
+
+
+def researcher_env(
+    *, proxy_url: str, session_id: str, ca_file: Path, exempt_host: str
+) -> dict[str, str]:
+    """What a researcher session's environment adds: every fetch through the recording proxy.
+
+    ``proxy_url`` is the address the proxy gave the session when it opened it (its grant's
+    ``proxy_url``): ``http://<session>:<token>@127.0.0.1:<port>``, the session's name and its
+    own token, which the proxy admits and nothing else, carried in the address and so never on
+    a command line. The name is ``session_id``, the one the binary is started with, so the
+    proxy's lines, the hook's lines and the session's stream all name one session.
+    ``ca_file`` is the certificate authority the proxy answers with. ``exempt_host`` is the
+    run's model endpoint's host, the one host the binary reaches directly: its model requests
+    are not web fetches, and nothing else is exempt. The hook that judges the session's web
+    calls refuses every one of them unless its own environment holds these very values, and
+    refuses a fetch to the exempt host, which the proxy would never see.
+
+    Raises:
+        InvocationError: the address is not the proxy's form on this machine's loopback by
+            number, its token is empty or could not stand in a URL unchanged, it names another
+            session than ``session_id``, or the exempt host is a pattern, a list or carries a
+            port. No refusal names the token.
+    """
+    found = _PROXY_URL.fullmatch(proxy_url)
+    port = found.group(3) if found is not None else "0"
+    if found is None or port.startswith("0") or int(port) > 65535:  # noqa: PLR2004
+        msg = (
+            "a researcher's proxy is http://<session>:<token>@127.0.0.1:<port>, as the proxy "
+            "gives it, with a token of letters, digits, '-' and '_'"
+        )
+        raise InvocationError(msg)
+    if found.group(1) != session_id:
+        msg = "a researcher's proxy address names another session than the one started"
+        raise InvocationError(msg, session_id=session_id)
+    plain = all(c.isalnum() or c in "-." for c in exempt_host) and exempt_host.isascii()
+    if not exempt_host or not plain or exempt_host.startswith((".", "-")):
+        msg = "the one host exempt from a researcher's proxy is one plain host name"
+        raise InvocationError(msg, exempt_host=exempt_host)
+    through = proxy_url
+    return {
+        **dict.fromkeys(PROXY_VARIABLES, through),
+        **dict.fromkeys(PROXY_EXEMPT_VARIABLES, exempt_host),
+        "NODE_EXTRA_CA_CERTS": str(ca_file),
+    }
+
+
+def researcher_argv(
+    binary: str,
+    *,
+    prompt: str,
+    spawn_args: tuple[str, ...],
+    model: str,
+    session_id: str,
+    max_turns: int,
+    effort: str,
+    thinking_display: str,
+    debug_file: Path,
+) -> list[str]:
+    """A researcher session: the one session offered the web tools, and no tool server.
+
+    ``--tools`` names exactly what it is offered (:data:`RESEARCHER_TOOLS`); the hook layer's
+    closed list and the settings' deny rules hold the same beside it. Never ``--resume``, as
+    for a role session: its Write could reach the file a resume replays. The debug log is
+    always written: it names every check of a fetched domain the binary makes outside the
+    proxy, which the session's settings switch off, and is the run's record that none was made.
+    """
+    return [
+        binary,
+        "-p",
+        prompt,
+        *spawn_args,
+        *NO_TOOL_SERVER_ARGS,
+        "--tools",
+        RESEARCHER_TOOLS,
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-hook-events",
+        # Each message's final usage arrives only in its message_delta event.
+        "--include-partial-messages",
+        "--model",
+        model,
+        "--effort",
+        effort,
+        "--thinking-display",
+        thinking_display,
+        "--session-id",
+        session_id,
+        "--max-turns",
+        str(max_turns),
+        "--permission-mode",
+        "bypassPermissions",
+        "--debug-file",
+        str(debug_file),
     ]

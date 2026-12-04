@@ -76,6 +76,41 @@ class InstallationView(Protocol):
     def base_prefix(self) -> str: ...  # noqa: D102
 
 
+class BlockListView(Protocol):
+    """One block list of a researcher's web rules."""
+
+    @property
+    def path(self) -> str: ...  # noqa: D102
+
+    @property
+    def table(self) -> str: ...  # noqa: D102
+
+    @property
+    def sha256(self) -> str: ...  # noqa: D102
+
+
+class WebView(Protocol):
+    """A researcher's web rules."""
+
+    @property
+    def proxy(self) -> str: ...  # noqa: D102
+
+    @property
+    def ca_file(self) -> str: ...  # noqa: D102
+
+    @property
+    def no_proxy(self) -> str: ...  # noqa: D102
+
+    @property
+    def endpoints(self) -> Sequence[str]: ...  # noqa: D102
+
+    @property
+    def block_lists(self) -> Sequence[BlockListView]: ...  # noqa: D102
+
+    @property
+    def record(self) -> str: ...  # noqa: D102
+
+
 class ConfigView(Protocol):
     """The session configuration."""
 
@@ -150,6 +185,9 @@ class ConfigView(Protocol):
 
     @property
     def compaction_note(self) -> str | None: ...  # noqa: D102
+
+    @property
+    def web(self) -> WebView | None: ...  # noqa: D102
 
 
 class InputView(Protocol):

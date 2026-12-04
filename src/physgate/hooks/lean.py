@@ -38,11 +38,13 @@ EVENTS = (
     "Stop",
     "SessionEnd",
 )
-PROFILES = ("role", "reviewer", "orchestrator", "baseline")
+PROFILES = ("role", "reviewer", "orchestrator", "baseline", "researcher")
+READ_ROOT_PROFILES = ("reviewer", "researcher")
 WATCHES = ("revert", "journal", "halt", "log", "record", "none")
 READS = ("open", "shell_denied", "denied")
 WATCHDOG_MARGIN_SECONDS = 10
 _SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 _SURROGATE = re.compile("[\ud800-\udfff]")
 _SURROGATE_ESCAPE = re.compile(r"\\u[dD][89a-fA-F]")
 
@@ -202,9 +204,15 @@ _CONFIG_FIELDS = (
     "survivor_reaper",
 )  # fmt: skip
 #: Left out of the written configuration of every session but a reviewer whose run allows
-#: compaction (the first two) and a session inside the OS layer (the third), so every other
-#: configuration keeps its bytes.
-_OPTIONAL_CONFIG_FIELDS = ("after_compaction", "compaction_note", "os_layer", "worktree_identity")
+#: compaction (the first two), a session inside the OS layer (the third) and a researcher (the
+#: last), so every other configuration keeps its bytes.
+_OPTIONAL_CONFIG_FIELDS = (
+    "after_compaction",
+    "compaction_note",
+    "os_layer",
+    "worktree_identity",
+    "web",
+)
 
 
 def _count(value: object, where: str) -> int:
@@ -230,6 +238,41 @@ class LeanIdentity:
 
 def _note(value: object, where: str) -> str:
     return _string(value, where, min_length=1)
+
+
+class LeanBlockList:
+    """One block list of a researcher's web rules, as the schema's ``WebBlockList`` holds it."""
+
+    __slots__ = ("path", "sha256", "table")
+
+    def __init__(self, raw: object, where: str) -> None:
+        """Validate one list's file, table and digest."""
+        data = _object(raw, where, ("path", "table", "sha256"))
+        self.path: str = _absolute(data["path"], f"{where}.path")
+        self.table: str = _string(data["table"], f"{where}.table", min_length=1)
+        sha256 = _string(data["sha256"], f"{where}.sha256")
+        if not _SHA256.fullmatch(sha256):
+            raise _fail(f"{where}.sha256", "is not a SHA-256 in lower-case hex")
+        self.sha256: str = sha256
+
+
+class LeanWeb:
+    """A researcher's web rules, as the schema's ``WebRules`` holds them."""
+
+    __slots__ = ("block_lists", "ca_file", "endpoints", "no_proxy", "proxy", "record")
+
+    def __init__(self, raw: object, where: str) -> None:
+        """Validate the rules."""
+        fields = ("proxy", "ca_file", "no_proxy", "endpoints", "block_lists", "record")
+        data = _object(raw, where, fields)
+        self.proxy: str = _string(data["proxy"], f"{where}.proxy", min_length=1)
+        self.ca_file: str = _absolute(data["ca_file"], f"{where}.ca_file")
+        self.no_proxy: str = _string(data["no_proxy"], f"{where}.no_proxy", min_length=1)
+        self.endpoints: tuple[str, ...] = _strings(data["endpoints"], f"{where}.endpoints", _note)
+        self.block_lists: tuple[LeanBlockList, ...] = _strings(
+            data["block_lists"], f"{where}.block_lists", LeanBlockList
+        )
+        self.record: str = _absolute(data["record"], f"{where}.record")
 
 
 def _compaction_refusal(config: LeanConfig) -> str | None:
@@ -299,12 +342,19 @@ class LeanConfig:
         self.compaction_note: str | None = _optional(
             data.get("compaction_note"), "compaction_note", _note
         )
+        #: A researcher's web rules, or ``None`` for every other session.
+        self.web: LeanWeb | None = _optional(data.get("web"), "web", LeanWeb)
         if self.profile == "role" and not self.role:
             raise _fail("role", "a role session must name its role")
-        if (self.profile == "reviewer") != bool(self.read_roots):
+        if (self.profile in READ_ROOT_PROFILES) != bool(self.read_roots):
             raise _fail(
                 "read_roots",
-                "a reviewer reads only beneath its read roots, and only a reviewer has them",
+                "a reviewer or a researcher reads only beneath its read roots, and only they "
+                "have them",
+            )
+        if (self.profile == "researcher") != (self.web is not None):
+            raise _fail(
+                "web", "a researcher's web calls are held to its web rules, and only it has them"
             )
         if self.profile == "reviewer" and self.review_material:
             raise _fail("review_material", "a reviewer is not withheld what it reviews with")
@@ -328,7 +378,7 @@ class LeanInput:
 
     __slots__ = (
         "agent_id", "cwd", "error", "hook_event_name", "session_id", "source", "tool_input",
-        "tool_name", "tool_response",
+        "tool_name", "tool_response", "tool_use_id",
     )  # fmt: skip
 
     def __init__(self, raw: object) -> None:
@@ -350,6 +400,7 @@ class LeanInput:
             raise _fail("tool_input", "must be an object")
         self.tool_input: Mapping[str, Any] | None = tool_input
         self.tool_response: Any = raw.get("tool_response")
+        self.tool_use_id: str | None = _optional(raw.get("tool_use_id"), "tool_use_id", _string)
         self.agent_id: str | None = _optional(raw.get("agent_id"), "agent_id", _string)
         self.error: str | None = _optional(raw.get("error"), "error", _string)
         self.source: str | None = _optional(raw.get("source"), "source", _string)

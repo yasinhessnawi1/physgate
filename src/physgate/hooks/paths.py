@@ -361,10 +361,19 @@ def _resolved(path: str, cwd: str) -> str:
     return os.path.realpath(path if os.path.isabs(path) else os.path.join(cwd, path))
 
 
-#: The profiles refused a read of the held-out tier: every session that does design work,
-#: and the reviewers who judge it. The raw agent the harness is measured against is one of
+#: The profiles refused a read of the held-out tier, by name: every session that does design
+#: work, and the reviewers who judge it. The raw agent the harness is measured against is one of
 #: them; the orchestrator's own harness sessions are not.
 HELD_OUT_READERS_REFUSED = ("role", "reviewer", "baseline")
+#: The only profiles a read of the held-out tier is not refused: the orchestrator's own harness
+#: sessions. The refusal is asked this way round, so a profile added later is refused until it
+#: is named here; the names above are the ones it has always refused, and stay refused.
+HELD_OUT_READERS_ALLOWED = ("orchestrator",)
+#: The profiles that read only beneath the directories they are given: a reviewer, which
+#: judges what it is shown, and a researcher, which is given what it must not repeat.
+_ALLOWANCE_READERS = ("reviewer", "researcher")
+#: What a researcher is told of a read outside what it was given.
+OUTSIDE_RESEARCH_REASON = "it is outside the files this research session is given"
 
 
 def _search_path(spelling: str, places: list[str]) -> bool:
@@ -487,13 +496,13 @@ def _rules(absolute: str, config: ConfigView, *, writing: bool, shell: bool = Fa
     chain = _chain_ids(absolute)
     for held in config.held_out:
         if _reaches(absolute, held, chain) and (
-            writing or config.profile in HELD_OUT_READERS_REFUSED
+            writing or config.profile not in HELD_OUT_READERS_ALLOWED
         ):
             return HELD_OUT_REASON
     # A corpus that carries its own answers: written by no session, and read by no
     # reviewer, which is judged on the errors in it.
     for key in config.answer_keys:
-        if _reaches(absolute, key, chain) and (writing or config.profile == "reviewer"):
+        if _reaches(absolute, key, chain) and (writing or config.profile in _ALLOWANCE_READERS):
             return ANSWER_KEY_REASON
     if config.profile != "reviewer":
         for material in config.review_material:
@@ -622,9 +631,11 @@ def protection(
             return reason
     if not writing and _hard_linked(physical) and _within(physical, config.worktree):
         return HARD_LINKED_READ
-    if config.profile == "reviewer" and not writing:
+    if config.profile in _ALLOWANCE_READERS and not writing:
         if not all(any(_within(s, root) for root in config.read_roots) for s in spellings):
-            return OUTSIDE_REVIEW_REASON
+            return (
+                OUTSIDE_REVIEW_REASON if config.profile == "reviewer" else OUTSIDE_RESEARCH_REASON
+            )
         if _hard_linked(physical):
             return HARD_LINKED
     return None
