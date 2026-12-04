@@ -73,6 +73,11 @@ class Stand:
         args = args[1:]  # the stand-in's own name
         self.calls.append(args)
         name = " ".join(args[:2])
+        if name in ("harness-round --store", "baseline run"):
+            # The round makes its own output directory as it starts, as the commands do.
+            made = Path(args[args.index("--out") + 1])
+            made.mkdir(parents=True, exist_ok=True)
+            (made / "round.json").write_text(json.dumps({"round": "round-1"}))
         queued = self.first.get(name)
         if queued:
             status, line = queued.pop(0)
@@ -751,3 +756,35 @@ def test_held_out_rows_that_differ_are_an_instrument_defect() -> None:
     assert not role_designs.same_held_out_rows(
         primary, full.replace("row A", "row Z"), "held out cell"
     )
+
+
+def test_the_held_out_cell_launches_with_the_arm_s_fields_unfilled(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    _edit(fills, ablation_name=None, ablation_params=None, ablation_params_sha256=None)
+    assert _main(rig, "held-out", capsys)[0] == 0
+    code, out = _main(rig, "visible", capsys)
+    assert code == 1 and _refused(out) == "unfilled" and "ablation_params" in out
+
+
+def test_a_first_call_refused_before_its_round_exists_is_started_fresh_again(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    refused = [False]
+
+    def refuse_once_before_making(argv: Sequence[str]) -> tuple[int, str]:
+        if list(argv[1:3]) == ["harness-round", "--store"] and not refused[0]:
+            refused[0] = True
+            stand.calls.append(list(argv[1:]))
+            return 1, json.dumps({"refused_because": "scripted"}) + "\n"
+        return stand.run(argv)
+
+    machine = _machine(stand, stand.root / "checkout")
+    machine.run = refuse_once_before_making
+    assert role_launch.main(["held-out", "--fills", str(fills)], machine) == 1
+    assert role_launch.main(["held-out", "--fills", str(fills)], machine) == 0
+    first, second = stand.named("harness-round")[:2]
+    assert "--resume" not in first and "--resume" not in second
+    assert "--resume" in stand.named("harness-round")[2]

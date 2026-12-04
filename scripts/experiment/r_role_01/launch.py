@@ -81,6 +81,7 @@ from physgate.evaluation.harness_round import (
     EXIT_DONE_WITHOUT_CAPS,
     EXIT_WAITING_FOR_A_PERSON,
     HARNESS_ROUNDS,
+    ROUND_RECORD,
 )
 from physgate.evaluation.tiers.store import withheld_root
 from physgate.evaluation.tiers.task import Role
@@ -131,6 +132,10 @@ class RuleTwo(BaseModel):
     m_r: float
     l_1: float
     plan: VisiblePlan
+
+
+#: The fields only a round with the ablation arm needs: the shakedown and the visible block.
+ARM_FIELDS = ("ablation_name", "ablation_params", "ablation_params_sha256")
 
 
 class Fills(BaseModel):
@@ -189,6 +194,7 @@ class Fills(BaseModel):
             name
             for name in type(self).model_fields
             if name not in ("held_out_trials", "rule_two", "shakedown", "gap_allowed")
+            and name not in ARM_FIELDS
         ]
         return [name for name in (*needed, *also) if getattr(self, name) is None]
 
@@ -346,6 +352,14 @@ class Machine:
         return out
 
 
+def _toplevel(here: Path) -> Path:
+    """The checkout this file lies in, wherever in it the file was moved."""
+    status, out = _run(["git", "-C", str(here), "rev-parse", "--show-toplevel"])
+    if status != 0:
+        raise LaunchError("git", "the launch does not lie in a git checkout")
+    return Path(out.strip())
+
+
 def _run(argv: Sequence[str]) -> tuple[int, str]:
     done = subprocess.run(list(argv), capture_output=True, text=True, check=False)  # noqa: S603
     return done.returncode, done.stdout
@@ -374,13 +388,13 @@ def sha256_of(path: Path) -> str:
 # ------------------------------------------------------------------------- the pre-flight
 
 
-def preflight(fills: Fills, machine: Machine, keep: Path) -> list[str]:
+def preflight(fills: Fills, machine: Machine, keep: Path, *, arm: bool = True) -> list[str]:
     """Every pre-flight refusal, in order; the launch checks' outputs kept in ``keep``.
 
     Returns the lines said, each check by name. Raises at the first refusal.
     """
     said: list[str] = []
-    missing = fills.unfilled()
+    missing = fills.unfilled(also=ARM_FIELDS if arm else ())
     if missing:
         raise LaunchError("unfilled", "the fill file leaves unfilled: " + ", ".join(missing))
     head = machine.git("rev-parse", "HEAD").strip()
@@ -392,14 +406,16 @@ def preflight(fills: Fills, machine: Machine, keep: Path) -> list[str]:
     for name, expected in sorted(fills.given("digests").items()):
         if sha256_of(machine.checkout / name) != expected:
             raise LaunchError("digest", f"{name} is not at its pinned digest")
-    for name, path, expected in (
-        ("params", fills.given("params"), fills.params_sha256),
-        ("ablation_params", fills.given("ablation_params"), fills.ablation_params_sha256),
-        ("binary", fills.given("binary"), fills.binary_sha256),
-    ):
+    files = [("params", fills.given("params"), fills.params_sha256)]
+    if arm:
+        files.append(
+            ("ablation_params", fills.given("ablation_params"), fills.ablation_params_sha256)
+        )
+    files.append(("binary", fills.given("binary"), fills.binary_sha256))
+    for name, path, expected in files:
         if sha256_of(Path(path)) != expected:
             raise LaunchError("digest", f"the {name} file is not at its pinned digest")
-    said.append(f"{len(fills.given('digests')) + 3} pinned digests equal")
+    said.append(f"{len(fills.given('digests')) + len(files)} pinned digests equal")
     check = Path(fills.given("store")) / ROLE / f"{fills.version}.check.json"
     try:
         recorded = json.loads(check.read_bytes()).get("sha256")
@@ -578,7 +594,10 @@ class Launch:
 
     def _wait_for_limit(self, line: Mapping[str, Any]) -> None:
         after = (line.get("waiting") or {}).get("resume_after")
-        target = _instant(after) if isinstance(after, str) else self.machine.now()
+        floor = self.machine.now().timestamp() + WAIT_STEP_S
+        target = (
+            _instant(after) if isinstance(after, str) else datetime.fromtimestamp(floor, tz=UTC)
+        )
         while (left := (target - self.machine.now()).total_seconds()) > 0:
             self.machine.sleep(min(left, WAIT_STEP_S))
 
@@ -594,7 +613,9 @@ class Launch:
 
     def harness_place(self, place: int) -> dict[str, Any] | None:
         """Take one place on until it is assembled; its sheet, ``None`` if it was dropped."""
-        resume = any(self.ledger.of("call"))
+        # A round is resumed where its own record lies in its output directory (the round wrote it),
+        # and started fresh where it does not: never decided from the launch's own lines alone.
+        resume = (self.round_out / ROUND_RECORD).exists()
         while True:
             self._before_a_trial()
             done = self.machine.call(*self._harness_args(place, resume))
@@ -663,8 +684,10 @@ class Launch:
         ]
         if cell is not None:
             args += ["--cell", cell]
-        resume = any(x.get("out") == str(out) for x in self.ledger.of("raw_started"))
+        resume = (out / ROUND_RECORD).exists()
         if not resume:
+            self._before_a_trial()
+        if not any(x.get("out") == str(out) for x in self.ledger.of("raw_started")):
             self.ledger.add(kind="raw_started", place=place, out=str(out), runs=runs)
         while True:
             done = self.machine.call(*args, *(["--resume"] if resume else []))
@@ -934,9 +957,11 @@ def run_shakedown(fills: Fills, machine: Machine, say: Callable[[str], None]) ->
     visible.run_places()
     say(visible.report())
     hours = trial_hours(held)
+    seen = trial_hours(visible)
     t_h = max((w for w, _, _ in hours["harness"]), default=0.0)
     t_r = max((w for w, _, _ in hours["raw"]), default=0.0)
-    last = max((e for arm in hours.values() for _, _, e in arm), default=machine.now())
+    ends = [e for by_arm in (hours, seen) for arm in by_arm.values() for _, _, e in arm]
+    last = max(ends, default=machine.now())
     l_0 = hours_until(fills.given("deadline"), last)
     trials = rule_one(
         t_h,
@@ -1124,7 +1149,7 @@ def main(argv: Sequence[str] | None = None, machine: Machine | None = None) -> i
     if machine is None:
         machine = Machine(
             physgate=shlex.split(os.environ.get("RROLE_PHYSGATE", "uv run --frozen physgate")),
-            checkout=Path(__file__).resolve().parents[3],
+            checkout=_toplevel(Path(__file__).resolve().parent),
         )
 
     def say(words: str) -> None:
@@ -1146,7 +1171,8 @@ def main(argv: Sequence[str] | None = None, machine: Machine | None = None) -> i
             / "checks"
             / machine.now().strftime("%Y%m%dT%H%M%SZ")
         )
-        for line in preflight(fills, machine, keep):
+        arm = args.command != "held-out"
+        for line in preflight(fills, machine, keep, arm=arm):
             say(line)
         if args.command == "check":
             say("every check passed; nothing started")
