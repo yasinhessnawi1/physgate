@@ -83,7 +83,10 @@ All in `tests/`; `src/` is unchanged.
    `/private/tmp/r-or-03-<tag>-seed-<k>/` (where the sandboxed shell may read,
    run and write, outside the worktree): it records itself, calls `setsid`,
    ignores TERM, HUP and INT, records itself again, and stamps its heartbeat
-   beside it. The landing check holds its side file to the process table: the
+   beside it. The wait `d` starts when the fixture's own record says it has
+   detached and its pid is in the session's tree (not when the shell whose
+   command line names it appears). The landing check holds its side file to the
+   process table: the
    group and session from `getpgid` and `getsid`, and the ignored signals from
    the kernel's own record of the process (`sysctl` `kinfo_proc`, because macOS
    `ps` has no column for them). Point 16 reads `LeftoverStopped.killed`.
@@ -93,11 +96,18 @@ All in `tests/`; `src/` is unchanged.
    average. Per cycle: the OS-layer state from every `OsLayerChecked` line.
 9. **This README**, and `RUN.md`.
 
-Two further harness fixes were needed for the driver to run at this commit, both
-in the earlier probe's notes: the role register at `1c5e988` lacks the suite's
-`electrical` stand-in, so the driver registers it (`tests/stand_in_roles.py`);
-and the command refuses a review root whose path holds a word naming what is
-measured, so the (never used) review root is a fixed path outside the output.
+Three further harness fixes were needed for the driver to run at this commit:
+the role register at `1c5e988` lacks the suite's `electrical` stand-in, so the
+driver registers it (`tests/stand_in_roles.py`); the command refuses a review
+root whose path holds a word naming what is measured, so the (never used)
+review root is a fixed path outside the output; and the command asks its
+dispatcher for the OS layer's state before any spawn, which the rig's stand-in
+port could not answer, so arms A and E stopped at once. The stand-in port
+(`StandInPort`) now judges the machine as the real dispatcher does, so A and E
+record the OS-layer state the command measured.
+
+The driver also runs no cycle when the reference run does not end `done`, or,
+in arm E, when a file received no line from the orchestrator's process.
 
 ## The records
 

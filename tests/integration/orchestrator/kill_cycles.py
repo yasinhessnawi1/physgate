@@ -79,10 +79,12 @@ from physgate.orchestrator.decompose import (  # noqa: E402
 from physgate.orchestrator.events import Event, read_events  # noqa: E402
 from physgate.orchestrator.git import commit_all, head_of  # noqa: E402
 from physgate.orchestrator.install import prepare_install  # noqa: E402
+from physgate.orchestrator.invocation import session_search_path  # noqa: E402
 from physgate.orchestrator.merge import RunGit, commit_attempt  # noqa: E402
 from physgate.orchestrator.ports import SessionReport, SessionRequest  # noqa: E402
 from physgate.orchestrator.processes import Proc, started_at, table, tree  # noqa: E402
-from physgate.orchestrator.run_config import endpoint_of  # noqa: E402
+from physgate.orchestrator.run_config import RunConfig, endpoint_of  # noqa: E402
+from physgate.oslayer.probe import Absent, Present, judge_here  # noqa: E402
 from physgate.state.schema import Node  # noqa: E402
 from physgate.state.store import JournalLine, journal_records_after  # noqa: E402
 from physgate.state.task_ledger import TaskLine  # noqa: E402
@@ -275,8 +277,29 @@ class SlowFakeSession:
         )
 
 
-def _fake_dispatcher(*, run: RunGit, **_: object) -> DispatchPort:
-    return DispatchPort(SlowFakeSession(run))  # type: ignore[arg-type]
+class StandInPort(DispatchPort):
+    """The stand-in session behind the command's dispatcher port, with the OS layer measured.
+
+    At ``1c5e988`` the command asks its dispatcher for the OS layer's state before any
+    spawn and records it (``OsLayerChecked``); the rig's port has no answer, and the
+    command stops. The stand-in answers as the real dispatcher does, by judging this
+    machine for the run's recorded binary version and the binary's session search path,
+    so arms A and E record the OS-layer state each command measured (§2). No stand-in
+    session runs a shell, so the state is recorded, not exercised.
+    """
+
+    def __init__(self, inner: SlowFakeSession, *, version: str, binary: str) -> None:
+        super().__init__(inner)  # type: ignore[arg-type]
+        self._version, self._binary = version, binary
+
+    def os_layer(self) -> Present | Absent:
+        return judge_here(
+            claude_version=self._version, search_path=session_search_path(self._binary)
+        )
+
+
+def _fake_dispatcher(*, run: RunGit, config: RunConfig, binary: str, **_: object) -> DispatchPort:
+    return StandInPort(SlowFakeSession(run), version=config.claude_version, binary=binary)
 
 
 #: Where the command is told reviews are prepared. The test reviewer prepares none, so it is
@@ -962,13 +985,13 @@ def cycle_real(
             marker = f"r-or-03-heartbeat-{tag}-{arm}-seed-{seed}.log"
             command = heartbeat_command(marker)
         serve.arm(subtask, bash_at, tool("Bash", command=command))
-        fired, fired_utc_of = serve.fired, lambda: serve.fired_utc
+        fired = serve.fired
     else:
         delay = 0.0
         request = rng.randint(1, requests)
         anchor |= {"request": request}
         hold.arm(subtask, request)
-        fired, fired_utc_of = hold.fired, lambda: hold.fired_utc
+        fired = hold.fired
     events = root / "run" / "events.jsonl"
     proc = spawn(root, arm, "run", env, install)
     deadline = time.monotonic() + REACH_S
@@ -976,7 +999,7 @@ def cycle_real(
         if proc.poll() is not None or time.monotonic() > deadline:
             break
     reached = fired.is_set()
-    reached_utc = fired_utc_of()
+    reached_utc = serve.fired_utc if arm in TOOL_ARMS else hold.fired_utc
     session = session_of(root / "run", subtask) if reached else None
     pid = int(session["pid"]) if session else None
     recorded_start = session.get("started") if session else None
@@ -989,8 +1012,18 @@ def cycle_real(
     if arm in TOOL_ARMS and pid is not None:
         until = time.monotonic() + SEEN_S
         while proc.poll() is None and time.monotonic() < until:
-            named_now = commands([p.pid for p in tree(pid)])
+            in_tree = tree(pid)
+            named_now = commands([p.pid for p in in_tree])
             marked_now = [p for p, c in named_now.items() if marker in c]
+            # Arm F: the marked process is the fixture itself, not the shell whose command
+            # line names it first; it is seen once its own record says it has detached and
+            # its pid is in the session's tree (§5: "the marked process" against "its
+            # shell"). Before that, a short ``d`` would kill before there is a detached
+            # process to stop.
+            if where is not None:
+                own = side_records(where).get("detached", {}).get("pid")
+                in_ids = {p.pid for p in in_tree}
+                marked_now = [own] if isinstance(own, int) and own in in_ids else []
             if marked_now:
                 seen_utc = utc_ms()
                 seen_at = time.monotonic()
@@ -1206,14 +1239,14 @@ def cycle_real(
         checks["9-D a fresh session completed the same attempt after the retry"] = (
             len(fresh_all) == 1 and bool(retries) and fresh_all[0][0] > retries[0][0]
         )
-        sdir = root / "run" / "sessions" / killed_id if killed_id else None
+        sdir = root / "run" / "sessions" / (killed_id or "none")
         record["killed_session"] = {
             "session_ended": [e.model_dump(mode="json") for _, e in ended_lines],
             "infra_retries": [e.model_dump(mode="json") for _, e in retries],
             "fresh_session": fresh_all[0][1].session_id if fresh_all else None,
-            "ended_json": _json_or_none(sdir / "ended.json") if sdir else None,
-            "after_stop_json": _json_or_none(sdir / "after_stop.json") if sdir else None,
-            "stop_confirmed": bool(sdir)
+            "ended_json": _json_or_none(sdir / "ended.json"),
+            "after_stop_json": _json_or_none(sdir / "after_stop.json"),
+            "stop_confirmed": killed_id is not None
             and (sdir / "ended.json").exists()
             and not (sdir / "after_stop.json").exists(),
             "attempt_rejected_escalated_halted": bad,
@@ -1488,10 +1521,17 @@ def main() -> None:
             json.dumps({"reference": {k: v for k, v in ref.items() if k != "payloads"}}),
             flush=True,
         )
-        if ref["exit"] != 0 or ref["step"] != "done":
+        if (
+            ref["exit"] != 0
+            or ref["step"] != "done"
+            or (args.arm == "torn" and min(ref["W"].values()) < 1)
+        ):
             # Every cycle is judged against the reference (§5); a broken one judges nothing.
             stopped = {**stamp, "reference": {k: v for k, v in ref.items() if k != "payloads"}}
-            stopped["stopped"] = "the reference run did not end done; no cycle was run"
+            stopped["stopped"] = (
+                "the reference run did not end done, or (arm E) a file received no line "
+                "from the orchestrator's process; no cycle was run"
+            )
             (out / "results.json").write_text(json.dumps({"summary": stopped, "cycles": []}))
             print(json.dumps(stopped), flush=True)
             sys.exit(3)

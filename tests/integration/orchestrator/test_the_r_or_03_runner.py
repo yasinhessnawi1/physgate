@@ -368,3 +368,37 @@ def test_the_driver_refuses_to_run_without_a_binary_named(
     _, refused = stamp_and_refusals("fake", "31-40", tmp_path / "new")
     assert "PHYSGATE_CLAUDE_BIN is not set" in refused
     assert not any("pinned one" in r for r in refused)
+
+
+_PINNED = Path(os.environ.get("PHYSGATE_CLAUDE_BIN", "/nonexistent"))
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(
+    not _PINNED.is_file() or kill_cycles._sha256(_PINNED) != BINARY_SHA256,
+    reason="needs the pinned 2.1.301 binary named by PHYSGATE_CLAUDE_BIN",
+)
+def test_arm_e_s_reference_counts_every_line_the_real_writers_append(tmp_path: Path) -> None:
+    # The stand-in session's whole run through the command, in count mode: every line of
+    # the three files that the orchestrator's process wrote is one logged write, and each
+    # file receives at least one, so ``n = randint(1, W_f)`` can always be drawn.
+    from kill_cycles import reference_run
+    from scripted_endpoint import DUMMY_KEY, serving
+
+    from physgate.orchestrator.install import prepare_install
+
+    install = tmp_path / "install"
+    prepare_install(install, kill_cycles.REPO_ROOT)
+    with serving(session_script()) as (_, url):
+        env = {**os.environ, "ANTHROPIC_API_KEY": DUMMY_KEY, "ANTHROPIC_BASE_URL": url}
+        ref = reference_run(tmp_path, "torn", env, str(install))
+    assert ref["exit"] == 0 and ref["step"] == "done"
+    run_dir = tmp_path / "reference" / "run"
+    logged = torn_writer.writes(tmp_path / "reference")
+    for name in torn_writer.FILES:
+        assert ref["W"][name] >= 1, name
+        data = (run_dir / name).read_bytes()
+        lengths = [len(row) for row in data.split(b"\n")[:-1]]
+        # Lines start_run wrote in this process come first; the child's follow, one per write.
+        assert lengths[len(lengths) - ref["W"][name] :] == ref["line_lengths"][name], name
+    assert len(logged) == sum(ref["W"].values())

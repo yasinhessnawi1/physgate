@@ -9,8 +9,9 @@ driver works and what it records: `README.md`. What is measured: `CRITERIA.md`
 
 ```sh
 git -C ~/dev/physgate fetch origin
-git -C ~/dev/physgate worktree add ../physgate-r-or-03-cycles <run commit>   # the PR's head
+git -C ~/dev/physgate worktree add --detach ../physgate-r-or-03-cycles origin/exp/r-or-03-run
 cd ~/dev/physgate-r-or-03-cycles
+git rev-parse HEAD             # the run commit: note it; RESULT.md cites it
 uv sync --frozen
 shasum -a 256 ~/pinned/claude-2.1.301-macos
 #   must print 1f04c69e1c24e4d0a716a863af0aad8fc64d49a499334c29701f073700276b99

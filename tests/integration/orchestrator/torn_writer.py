@@ -165,7 +165,7 @@ def record_drops(root: Path) -> None:
     run_dir = (root / "run").resolve()
 
     def wrap(cls: type, name: str, path_of: Callable[[Any], Path]) -> None:
-        original = cls.__init__
+        original: Callable[..., None] = getattr(cls, "__init__")  # noqa: B009
 
         def init(self: Any, *args: Any, **kwargs: Any) -> None:  # noqa: ANN401
             original(self, *args, **kwargs)
@@ -177,7 +177,7 @@ def record_drops(root: Path) -> None:
                 dropped = int(getattr(self, "torn_tail_bytes", 0) or 0)
                 _append_line(log, {"file": name, "torn_tail_bytes": dropped})
 
-        cls.__init__ = init  # type: ignore[method-assign]
+        setattr(cls, "__init__", init)  # noqa: B010
 
     wrap(EventLog, FILES[0], lambda h: Path(h.path))
     wrap(TaskLedger, FILES[1], lambda h: Path(h.path))
