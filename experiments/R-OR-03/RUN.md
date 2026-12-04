@@ -17,7 +17,10 @@ shasum -a 256 ~/pinned/claude-2.1.301-macos
 OUT=~/r-or-03-runs            # outside every repository; must not exist yet per phase/arm
 ```
 
-The laptop must be quiet: no model run, no test suite, no other `physgate run`
+**Do not touch the checkout while an arm runs** (no edit, no new file, no `git`
+command that writes): every command a cycle starts checks the harness checkout
+against the one its run recorded, and a changed file breaks the run. The laptop
+must be quiet: no model run, no test suite, no other `physgate run`
 (arm C and D2 find their heartbeat under `/private/tmp/pg-*`). On mains power
 for the registered phase.
 
@@ -45,7 +48,20 @@ per cycle, then the summary. Records: `$OUT/<phase>/<arm>/results.json`; log:
 
 ## How long
 
-DURATIONS
+Measured on the laptop (4.12, a dry run of arm D2 on seed 990, which is not a
+registered or shakedown seed): installation, reference run and one cycle took
+2 min 21 s; the reference alone about 1.5 min, one real-binary cycle about
+40 s. From that, as an estimate, not a measurement of each arm:
+
+| Phase | Per arm | All seven arms |
+|---|---|---|
+| shakedown (2 cycles) | 3–5 min | about 30 min |
+| registered (10 cycles) | 4–6 min (A, E), 8–12 min (B, C, D1, D2, F) | about 1–1.5 h |
+
+So about 1.5 to 2 h of laptop time in all, with the gaps between arms; plan for
+up to 4 h. A cycle that hangs is bounded by the driver's own limits (10 min to
+reach an anchor, 15 min for a recovery), so one bad cycle costs at most about
+25 min. A line every minute or so in the log means it is moving.
 
 ## Stop conditions
 
