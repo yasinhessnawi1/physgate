@@ -33,7 +33,7 @@ trial records do not hold (the answer extraction's endings by name, the attempts
 gate alone, attempts per subtask and the share that spent the repair budget) is read from the
 runs' own logs and is said here as not computed from these records.
 
-Usage: ``python analyse.py --arm ARM_TRIALS --reference VISIBLE_TRIALS --trials 2
+Usage: ``python analyse.py --arm ARM_TRIALS --reference VISIBLE_TRIALS --trials 2 --tasks 8
 [--dropped]``; it prints Markdown and exits 0, or one ``refused_because`` line and exits 1.
 """
 
@@ -144,7 +144,9 @@ def reading(low: float, high: float, blocked: int) -> str:
     return "not resolved"
 
 
-def analyse(arm_lines: Iterable[str], reference_lines: Iterable[str], *, trials: int) -> str:
+def analyse(
+    arm_lines: Iterable[str], reference_lines: Iterable[str], *, trials: int, tasks: int
+) -> str:
     """The Markdown of the primary and its secondaries, or no verdict raised with its reason."""
     try:
         arm_records = read_arm_records(arm_lines)
@@ -154,13 +156,15 @@ def analyse(arm_lines: Iterable[str], reference_lines: Iterable[str], *, trials:
         raise AnalysisError("not_the_arm", "an arm record is not the reviewers-off arm's")
     arm = _whole(arm_records, trials, "reviewers-off arm")
     reference = _whole(read_reference(reference_lines), trials, "reference arm")
-    if set(arm) != set(reference) or not reference:
-        raise AnalysisError("tasks", "the two arms do not hold the same visible tasks")
-    tasks = sorted(reference, key=id_digest)
-    blocked = sum(1 for t in tasks for r in reference[t] if r.review and r.review.blocked)
-    d, (low, high) = paired(reference, arm, tasks)
+    if set(arm) != set(reference) or len(reference) != tasks:
+        # The denominator is the design's: a task absent from both files is a missing record,
+        # never a smaller cell.
+        raise AnalysisError("tasks", f"the two arms do not hold the same {tasks} visible tasks")
+    order = sorted(reference, key=id_digest)
+    blocked = sum(1 for t in order for r in reference[t] if r.review and r.review.blocked)
+    d, (low, high) = paired(reference, arm, order)
     lines = [
-        f"# R-ABL-01: the reviewers switched off, {len(tasks)} visible tasks x {trials} trials",
+        f"# R-ABL-01: the reviewers switched off, {len(order)} visible tasks x {trials} trials",
         "",
         f"Task-cluster bootstrap, {DRAWS} draws, seed {SEED}, label `{LABEL}`.",
         "",
@@ -174,26 +178,26 @@ def analyse(arm_lines: Iterable[str], reference_lines: Iterable[str], *, trials:
         "## Beside the primary, never a verdict",
         "",
     ]
-    kept = [t for t in tasks if not any(r.review and r.review.blocked for r in reference[t])]
+    kept = [t for t in order if not any(r.review and r.review.blocked for r in reference[t])]
     if kept:
         d_kept, (lo_k, hi_k) = paired(reference, arm, kept)
         lines.append(
-            f"- Without the {len(tasks) - len(kept)} tasks with a reference trial blocked for a "
+            f"- Without the {len(order) - len(kept)} tasks with a reference trial blocked for a "
             f"person: {points(d_kept)} points [{points(lo_k)}, {points(hi_k)}]."
         )
     else:
         lines.append("- Every task has a reference trial blocked for a person: no figure.")
     for name, records in (("harness (gate on)", reference), ("reviewers off", arm)):
-        flat = [r for t in tasks for r in records[t]]
+        flat = [r for t in order for r in records[t]]
         passed = sum(r.outcome == "pass" for r in flat)
         low_w, high_w = wilson(passed, len(flat))
-        any_task = sum(any(r.outcome == "pass" for r in records[t]) for t in tasks)
+        any_task = sum(any(r.outcome == "pass" for r in records[t]) for t in order)
         usd = sum((Decimal(str(r.cost.usd)) for r in flat), Decimal(0))
         bases = sorted({str(r.cost.basis) for r in flat})
         reviews = sum(r.review.reviews for r in flat if r.review)
         lines.append(
             f"- {name}: {passed}/{len(flat)} trials passed [{100 * low_w:.1f}, "
-            f"{100 * high_w:.1f}] %; {any_task}/{len(tasks)} tasks passed in a trial; "
+            f"{100 * high_w:.1f}] %; {any_task}/{len(order)} tasks passed in a trial; "
             f"{sum(r.outcome == 'fail' for r in flat)} fail, "
             f"{sum(r.outcome == 'unscored' for r in flat)} unscored; {reviews} reviews, "
             f"{sum(r.review.blocked for r in flat if r.review)} blocked; "
@@ -214,6 +218,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--arm", type=Path, required=True)
     parser.add_argument("--reference", type=Path, required=True)
     parser.add_argument("--trials", type=int, required=True)
+    parser.add_argument("--tasks", type=int, required=True, help="the visible tier's task count")
     parser.add_argument("--dropped", action="store_true", help="the arm was dropped: no verdict")
     args = parser.parse_args(argv)
     try:
@@ -224,6 +229,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.arm.read_text().splitlines(),
                 args.reference.read_text().splitlines(),
                 trials=args.trials,
+                tasks=args.tasks,
             )
         )
     except (AnalysisError, OSError) as exc:

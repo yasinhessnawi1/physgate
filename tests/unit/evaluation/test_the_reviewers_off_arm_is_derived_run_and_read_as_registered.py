@@ -110,6 +110,7 @@ def test_the_derived_arm_runs_beside_its_reference_and_its_records_read_as_regis
         (out / "ablation.reviewers_off.trials.jsonl").read_text().splitlines(),
         (out / "visible.trials.jsonl").read_text().splitlines(),
         trials=2,
+        tasks=2,
     )
     # Both arms pass every trial on the stand-in: the difference is 0 and holds 0.
     assert "| harness (gate on) - reviewers off | +0.0 points | [+0.0, +0.0] points |" in text
@@ -162,7 +163,7 @@ def _row(text: str) -> list[str]:
 
 def test_the_interval_is_the_registered_rule_computed_again() -> None:
     arm, reference = _arms(3)
-    row = _row(analyse.analyse(arm, reference, trials=2))
+    row = _row(analyse.analyse(arm, reference, trials=2, tasks=8))
     assert row[1] == "+37.5 points"
     d = [1.0] * 3 + [0.0] * 5
     rng = random.Random(f"20261124:{analyse.LABEL}")  # noqa: S311 - the registered bootstrap
@@ -174,14 +175,14 @@ def test_the_interval_is_the_registered_rule_computed_again() -> None:
 def test_four_tasks_worse_without_the_reviewers_is_the_supported_reading() -> None:
     arm, reference = _arms(4)
     assert "Reading: supported: removing the reviewers lowers the pass rate." in analyse.analyse(
-        arm, reference, trials=2
+        arm, reference, trials=2, tasks=8
     )
 
 
 def test_the_other_direction_is_labelled_with_the_reference_s_blocked_trials() -> None:
     ordered = sorted(TASKS, key=id_digest)
     arm, reference = _arms(0, better=5, blocked=frozenset(ordered[:2]))
-    text = analyse.analyse(arm, reference, trials=2)
+    text = analyse.analyse(arm, reference, trials=2, tasks=8)
     assert "raises the pass rate under the rule that no person answers a blocked review" in text
     assert "(4 reference trials ended blocked for a person)" in text
     assert "Without the 2 tasks with a reference trial blocked for a person" in text
@@ -192,7 +193,7 @@ def test_an_end_printed_as_zero_is_zero() -> None:
     assert analyse.reading(-0.1, -1e-17, 0) == "not resolved"
 
 
-@pytest.mark.parametrize("hole", ["missing", "excluded", "unmarked", "repeated"])
+@pytest.mark.parametrize("hole", ["missing", "excluded", "unmarked", "repeated", "task_gone"])
 def test_a_hole_in_either_arm_leaves_the_primary_with_no_verdict(hole: str) -> None:
     arm, reference = _arms(2)
     if hole == "missing":
@@ -203,12 +204,17 @@ def test_a_hole_in_either_arm_leaves_the_primary_with_no_verdict(hole: str) -> N
             {k: first[k] for k in ("suite", "task", "arm", "trial", "ablation")}
             | {"reason": "events: cut off"}
         )
+    elif hole == "task_gone":
+        # A task absent from both files: the design's denominator still counts it.
+        gone = json.loads(arm[0])["task"]
+        arm = [x for x in arm if json.loads(x)["task"] != gone]
+        reference = [x for x in reference if json.loads(x)["task"] != gone]
     elif hole == "unmarked":
         arm[0] = reference[0]
     else:
         arm.append(arm[0])
     with pytest.raises(analyse.AnalysisError):
-        analyse.analyse(arm, reference, trials=2)
+        analyse.analyse(arm, reference, trials=2, tasks=8)
 
 
 def test_the_command_says_no_verdict_where_the_arm_was_dropped(
@@ -218,7 +224,7 @@ def test_the_command_says_no_verdict_where_the_arm_was_dropped(
     (tmp_path / "arm.jsonl").write_text("\n".join(arm))
     (tmp_path / "ref.jsonl").write_text("\n".join(reference))
     argv = ["--arm", str(tmp_path / "arm.jsonl"), "--reference", str(tmp_path / "ref.jsonl")]
-    assert analyse.main([*argv, "--trials", "2"]) == 0
+    assert analyse.main([*argv, "--trials", "2", "--tasks", "8"]) == 0
     assert "Reading:" in capsys.readouterr().out
-    assert analyse.main([*argv, "--trials", "2", "--dropped"]) == 1
+    assert analyse.main([*argv, "--trials", "2", "--tasks", "8", "--dropped"]) == 1
     assert json.loads(capsys.readouterr().out)["refused_because"] == "arm_dropped"
