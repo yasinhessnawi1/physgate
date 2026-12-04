@@ -110,7 +110,13 @@ WAIT_STEP_S = 300.0
 
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Commit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
-VisiblePlan = Literal["both", "visible", "nothing"]
+#: The visible block's rungs: the visible cell with the arm at 2 trials (``both``), at 1 trial
+#: (``both_one``), the visible cell alone at 1 trial (``visible_one``), or, on the earlier ladder,
+#: alone at 2 (``visible``); or nothing.
+VisiblePlan = Literal["both", "both_one", "visible_one", "visible", "nothing"]
+#: The rungs that run the arm, and the rungs at one trial.
+WITH_THE_ARM = frozenset({"both", "both_one"})
+ONE_TRIAL = frozenset({"both_one", "visible_one"})
 
 
 class LaunchError(Exception):
@@ -190,13 +196,25 @@ class Fills(BaseModel):
     #: Whether a gap may be computed: true where R-EV-01's verdict is "composes" or
     #: "inconclusive", false otherwise; read before the visible block's report.
     gap_allowed: bool | None = None
+    #: The owner's yes to the time rule's one-trial rungs of the visible block, and to the
+    #: held-out cell that does not start where even its short trials cannot fit.
+    one_trial_rungs: bool | None = None
+    may_not_start: bool | None = None
 
     def unfilled(self, *, also: Sequence[str] = ()) -> list[str]:
         """Every field the launch needs and the file leaves unfilled, by name."""
         needed = [
             name
             for name in type(self).model_fields
-            if name not in ("held_out_trials", "rule_two", "shakedown", "gap_allowed")
+            if name
+            not in (
+                "held_out_trials",
+                "rule_two",
+                "shakedown",
+                "gap_allowed",
+                "one_trial_rungs",
+                "may_not_start",
+            )
             and name not in ARM_FIELDS
         ]
         return [name for name in (*needed, *also) if getattr(self, name) is None]
@@ -287,17 +305,53 @@ def hours_until(deadline: datetime, now: datetime) -> float:
     return max(0.0, (deadline - now).total_seconds() / 3600.0)
 
 
-def rule_one(t_h: float, t_r: float, l_0: float, *, counted: int, full: int, short: int) -> int:
-    """The held-out cell's trials: ``full`` if its projected working hours fit, else ``short``."""
-    return full if counted * full * (t_h + t_r) <= l_0 else short
+def rule_one(
+    t_h: float,
+    t_r: float,
+    l_0: float,
+    *,
+    counted: int,
+    full: int,
+    short: int,
+    may_not_start: bool = True,
+) -> int:
+    """The held-out cell's trials: ``full`` if they fit, else ``short`` if those fit, else 0.
+
+    0 is the cell that does not start, where even ``short`` cannot fit; with ``may_not_start``
+    false (the earlier rule) the cell runs ``short`` whenever ``full`` does not fit.
+    """
+    if counted * full * (t_h + t_r) <= l_0:
+        return full
+    if not may_not_start or counted * short * (t_h + t_r) <= l_0:
+        return short
+    return 0
 
 
 def rule_two(
-    m_h: float, m_r: float, l_1: float, *, places: int, ablation_places: int
+    m_h: float,
+    m_r: float,
+    l_1: float,
+    *,
+    places: int,
+    ablation_places: int,
+    one_trial_rungs: bool = True,
 ) -> VisiblePlan:
-    """What the visible block runs: the first candidate whose projected hours fit."""
+    """What the visible block runs: the first rung whose projected hours fit.
+
+    ``places`` and ``ablation_places`` are the block's at its registered trials. The rungs: the
+    cell with the arm; with ``one_trial_rungs``, both again at one trial of two, then the cell
+    alone at one trial (the cell alone at its full trials could never be reached after the
+    second rung, which always costs less); without, the cell alone at its full trials. Then
+    nothing.
+    """
     if places * (m_h + m_r) + ablation_places * m_h <= l_1:
         return "both"
+    if one_trial_rungs:
+        if (places * (m_h + m_r) + ablation_places * m_h) / 2 <= l_1:
+            return "both_one"
+        if places * (m_h + m_r) / 2 <= l_1:
+            return "visible_one"
+        return "nothing"
     if places * (m_h + m_r) <= l_1:
         return "visible"
     return "nothing"
@@ -896,9 +950,10 @@ class Launch:
             why = str(done.line.get("refused_because", "refused"))
             self.ledger.add(kind="no_verdict", because=why, stops=stops)
             return f"no verdict: the cell was not gathered ({why}); its stops: {words}"
-        registered = (
-            designs_place(f) / f"{'primary' if self.cell.tier == 'held_out' else 'visible'}.json"
-        )
+        name = "primary" if self.cell.tier == "held_out" else "visible"
+        if self.cell.tier == "visible" and self.cell.trials == 1:
+            name = "visible.1"  # a one-trial rung's design, never the registered trials'
+        registered = designs_place(f) / f"{name}.json"
         design = registered if registered.exists() else files / "design.json"
         if not design.exists():
             done = self.machine.call(
@@ -1084,6 +1139,7 @@ def run_shakedown(fills: Fills, machine: Machine, say: Callable[[str], None]) ->
         counted=fills.given("counted_held_out"),
         full=fills.given("full_trials"),
         short=fills.given("short_trials"),
+        may_not_start=fills.given("may_not_start"),
     )
     return {"rule": "one", "t_h": t_h, "t_r": t_r, "l_0": l_0, "held_out_trials": trials}
 
@@ -1091,6 +1147,11 @@ def run_shakedown(fills: Fills, machine: Machine, say: Callable[[str], None]) ->
 def run_held_out(fills: Fills, machine: Machine, say: Callable[[str], None]) -> str:
     """The held-out cell at the committed trials, then its report beneath the withheld root."""
     trials = fills.held_out_trials
+    if trials == 0:
+        return (
+            "no verdict: the cell could not fit after the shakedown "
+            "(the time rule's first application)"
+        )
     if trials not in (fills.full_trials, fills.short_trials):
         raise LaunchError("unfilled", "the held-out trials are the time rule's, committed first")
     assert trials is not None
@@ -1127,7 +1188,14 @@ def apply_rule_two(
         m_r = max(e for _, e, _ in hours["raw"])
         ends = [e for by_arm in (hours, other) for arm in by_arm.values() for _, _, e in arm]
         l_1 = hours_until(fills.given("deadline"), max(ends))
-        plan = rule_two(m_h, m_r, l_1, places=visible, ablation_places=visible)
+        plan = rule_two(
+            m_h,
+            m_r,
+            l_1,
+            places=visible,
+            ablation_places=visible,
+            one_trial_rungs=fills.given("one_trial_rungs"),
+        )
         return RuleTwo(m_h=m_h, m_r=m_r, l_1=l_1, plan=plan)
     trials = fills.given("held_out_trials")
     places = fills.given("counted_held_out") * trials
@@ -1139,7 +1207,14 @@ def apply_rule_two(
     m_r = statistics.median(e for _, e, _ in hours["raw"])
     last = max(e for _, _, e in hours["raw"])
     l_1 = hours_until(fills.given("deadline"), last)
-    plan = rule_two(m_h, m_r, l_1, places=visible, ablation_places=visible)
+    plan = rule_two(
+        m_h,
+        m_r,
+        l_1,
+        places=visible,
+        ablation_places=visible,
+        one_trial_rungs=fills.given("one_trial_rungs"),
+    )
     return RuleTwo(m_h=m_h, m_r=m_r, l_1=l_1, plan=plan)
 
 
@@ -1151,8 +1226,10 @@ def run_visible(fills: Fills, machine: Machine, say: Callable[[str], None]) -> s
     fills.given("gap_allowed")  # the probe's verdict is read before the block, not after it
     if rule.plan == "nothing":
         return "the visible block does not run: the time rule left it no hours"
-    both = rule.plan == "both"
-    trials = fills.given("visible_trials")
+    both = rule.plan in WITH_THE_ARM
+    trials = 1 if rule.plan in ONE_TRIAL else fills.given("visible_trials")
+    if rule.plan in ONE_TRIAL:
+        say(one_trial_design(fills, machine))
     tasks = fills.given("visible_tasks")
     places = tasks * trials * (2 if both else 1)
     launch = _launch(fills, machine, Cell("visible", "visible", trials, places, ablation=both), say)
@@ -1186,6 +1263,29 @@ def run_visible(fills: Fills, machine: Machine, say: Callable[[str], None]) -> s
             + "; no gap: the isolation probe's verdict allows none, and no full design is rendered"
         )
     return said + "; " + full_report(fills, machine, launch)
+
+
+def one_trial_design(fills: Fills, machine: Machine) -> str:
+    """The visible design written again at one trial, its digest under the same private value.
+
+    Under a one-trial rung the design at the registered trials is never rendered; this one is,
+    written once beside it before the block's first trial. Its digest is printed for the dated
+    fill that records it.
+    """
+    where = designs_place(fills)
+    design = where / "visible.1.json"
+    if not design.exists():
+        done = machine.call(
+            *("per-role", "design", "--store", str(fills.store), "--role", ROLE),
+            *("--version", str(fills.version), "--tier", "visible", "--trials", "1"),
+            *("--seed", str(fills.bootstrap_seed), "--experiment", fills.experiment),
+            *("--out", str(design), *(["--shakedown"] if fills.shakedown else [])),
+        )
+        if done.status != 0:
+            raise LaunchError(str(done.line.get("refused_because", "design")), "the 1-trial design")
+    value = (where / "value").read_bytes()
+    digest = designs.sealed(value, {"visible_one": design.read_bytes()})["visible_one"]
+    return f"the visible design at one trial: recorded digest {digest}"
 
 
 def designs_place(fills: Fills) -> Path:

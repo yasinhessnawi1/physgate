@@ -260,6 +260,8 @@ def rig(tmp_path: Path) -> tuple[Stand, Path]:
         "held_out_trials": 2,
         "rule_two": {"m_h": 0.5, "m_r": 0.05, "l_1": 50.0, "plan": "both"},
         "gap_allowed": False,
+        "one_trial_rungs": True,
+        "may_not_start": True,
     }
     path = tmp_path / "fills.json"
     path.write_text(json.dumps(fills))
@@ -611,13 +613,58 @@ def test_the_second_application_reads_the_held_out_cell_s_own_hours(
 def test_the_first_application_keeps_the_full_trials_only_where_they_fit() -> None:
     assert role_launch.rule_one(0.5, 0.05, 11.55, counted=7, full=3, short=2) == 3
     assert role_launch.rule_one(0.5, 0.05, 11.54, counted=7, full=3, short=2) == 2
+    # Where even two trials cannot fit the cell does not start, unless that case is struck.
+    assert role_launch.rule_one(0.5, 0.05, 7.69, counted=7, full=3, short=2) == 0
+    assert (
+        role_launch.rule_one(0.5, 0.05, 7.69, counted=7, full=3, short=2, may_not_start=False) == 2
+    )
 
 
-def test_the_second_application_takes_the_first_candidate_that_fits() -> None:
-    # 16 (M_H + M_R) + 16 M_H, then 16 (M_H + M_R), then nothing.
-    assert role_launch.rule_two(0.5, 0.05, 16.8, places=16, ablation_places=16) == "both"
-    assert role_launch.rule_two(0.5, 0.05, 16.79, places=16, ablation_places=16) == "visible"
-    assert role_launch.rule_two(0.5, 0.05, 8.79, places=16, ablation_places=16) == "nothing"
+def test_a_held_out_cell_set_to_no_trials_does_not_start_and_says_why(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    _edit(fills, held_out_trials=0)
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 0 and "no verdict: the cell could not fit after the shakedown" in out
+    assert stand.named("harness-round") == []
+
+
+def test_the_second_application_takes_the_first_rung_that_fits() -> None:
+    def rung(l_1: float, **how: bool) -> str:
+        return role_launch.rule_two(0.5, 0.05, l_1, places=16, ablation_places=16, **how)
+
+    # a: 16 (M_H + M_R) + 16 M_H = 16.8; b: half of it, 8.4; c: 8 (M_H + M_R) = 4.4; d.
+    assert rung(16.8) == "both"
+    assert rung(16.79) == "both_one" and rung(8.4) == "both_one"
+    assert rung(8.39) == "visible_one" and rung(4.4) == "visible_one"
+    assert rung(4.39) == "nothing"
+    # The earlier ladder, where the one-trial rungs are struck: a, the cell alone at 2, d.
+    assert rung(16.79, one_trial_rungs=False) == "visible"
+    assert rung(8.79, one_trial_rungs=False) == "nothing"
+
+
+@pytest.mark.parametrize("plan", ["both_one", "visible_one"])
+def test_a_one_trial_rung_runs_the_block_at_one_trial_on_its_own_design(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str], plan: str
+) -> None:
+    stand, fills = rig
+    _edit(fills, visible_trials=2, rule_two={"m_h": 0.5, "m_r": 0.05, "l_1": 5.0, "plan": plan})
+    public = stand.root / "design.json"
+    machine = _machine(stand, stand.root / "checkout")
+    assert (
+        role_launch.main(["designs", "--fills", str(fills), "--public", str(public)], machine) == 0
+    )
+    capsys.readouterr()
+    stand.places = {1: {"arm": "ablation"}} if plan == "both_one" else {}
+    code, out = _main(rig, "visible", capsys)
+    assert code == 0, out
+    harness = stand.named("harness-round")
+    assert {c[c.index("--trials") + 1] for c in harness} == {"1"}
+    assert all(("--ablation" in c) == (plan == "both_one") for c in harness)
+    assert "the visible design at one trial: recorded digest" in out
+    reports = stand.named("per-role", "report")
+    assert reports and reports[-1][reports[-1].index("--design") + 1].endswith("visible.1.json")
 
 
 def test_the_cut_fires_only_once_the_remaining_trials_no_longer_fit() -> None:
