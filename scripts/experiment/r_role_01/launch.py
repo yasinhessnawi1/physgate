@@ -86,6 +86,9 @@ from physgate.evaluation.tiers.store import withheld_root
 from physgate.evaluation.tiers.task import Role
 from physgate.orchestrator.waiting import EXIT_WAITING_FOR_LIMIT
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import designs  # noqa: E402 - the experiment's own module, beside this file
+
 ROLE: Role = "control"
 #: The outcome counts a launch never prints or logs before a cell's report is written.
 HIDDEN_OUTCOMES = frozenset({"pass", "fail", "flaky"})
@@ -176,13 +179,16 @@ class Fills(BaseModel):
     held_out_trials: int | None = None
     #: Set by its second application, committed before the visible block starts.
     rule_two: RuleTwo | None = None
+    #: Whether a gap may be computed: true where R-EV-01's verdict is "composes" or
+    #: "inconclusive", false otherwise; read before the visible block's report.
+    gap_allowed: bool | None = None
 
     def unfilled(self, *, also: Sequence[str] = ()) -> list[str]:
         """Every field the launch needs and the file leaves unfilled, by name."""
         needed = [
             name
             for name in type(self).model_fields
-            if name not in ("held_out_trials", "rule_two", "shakedown")
+            if name not in ("held_out_trials", "rule_two", "shakedown", "gap_allowed")
         ]
         return [name for name in (*needed, *also) if getattr(self, name) is None]
 
@@ -829,16 +835,20 @@ class Launch:
             why = str(done.line.get("refused_because", "refused"))
             self.ledger.add(kind="no_verdict", because=why, stops=stops)
             return f"no verdict: the cell was not gathered ({why}); its stops: {words}"
-        design = files / "design.json"
-        done = self.machine.call(
-            *("per-role", "design", "--store", self.store, "--role", ROLE),
-            *("--version", str(f.version), "--tier", self.cell.tier),
-            *("--trials", str(self.cell.trials), "--seed", str(f.bootstrap_seed)),
-            *("--experiment", f.experiment, "--out", str(design), *self._shake()),
+        registered = (
+            designs_place(f) / f"{'primary' if self.cell.tier == 'held_out' else 'visible'}.json"
         )
-        self._log("design", None, done)
-        if done.status != 0:
-            return f"no report: the design was refused ({done.line.get('refused_because')})"
+        design = registered if registered.exists() else files / "design.json"
+        if not design.exists():
+            done = self.machine.call(
+                *("per-role", "design", "--store", self.store, "--role", ROLE),
+                *("--version", str(f.version), "--tier", self.cell.tier),
+                *("--trials", str(self.cell.trials), "--seed", str(f.bootstrap_seed)),
+                *("--experiment", f.experiment, "--out", str(design), *self._shake()),
+            )
+            self._log("design", None, done)
+            if done.status != 0:
+                return f"no report: the design was refused ({done.line.get('refused_because')})"
         report = files / "report.md"
         done = self.machine.call(
             *("per-role", "report", "--design", str(design), "--trials", str(gathered)),
@@ -973,6 +983,7 @@ def run_visible(fills: Fills, machine: Machine, say: Callable[[str], None]) -> s
     rule = fills.rule_two
     if rule is None:
         raise LaunchError("unfilled", "the visible block is the time rule's, committed first")
+    fills.given("gap_allowed")  # the probe's verdict is read before the block, not after it
     if rule.plan == "nothing":
         return "the visible block does not run: the time rule left it no hours"
     both = rule.plan == "both"
@@ -1003,17 +1014,105 @@ def run_visible(fills: Fills, machine: Machine, say: Callable[[str], None]) -> s
             say(f"the ablation arm's remaining places are dropped: {why}")
 
     launch.run_places(on_each=check_the_cut)
-    return launch.report()
+    said = launch.report()
+    if not fills.given("gap_allowed"):
+        return (
+            said
+            + "; no gap: the isolation probe's verdict allows none, and no full design is rendered"
+        )
+    return said + "; " + full_report(fills, machine, launch)
+
+
+def designs_place(fills: Fills) -> Path:
+    """Where the registered designs and the private value lie: beneath the withheld root."""
+    return withheld_root(Path(fills.given("store")), ROLE) / LAUNCH_PLACE / "designs"
+
+
+def write_designs(fills: Fills, machine: Machine, public: Path) -> dict[str, Any]:
+    """The primary and visible designs from the tier, the full one, the value and the record.
+
+    Written once, before the first counted trial, at the held-out trials the time rule set.
+    """
+    trials = fills.given("held_out_trials")
+    where = designs_place(fills)
+    if public.exists() or where.exists():
+        raise LaunchError(
+            "designs_exist", "the designs were written already: they are written once"
+        )
+    where.mkdir(parents=True, mode=0o700)
+    shake = ["--shakedown"] if fills.shakedown else []
+    for name, tier, count in (
+        ("primary", "held_out", trials),
+        ("visible", "visible", fills.given("visible_trials")),
+    ):
+        done = machine.call(
+            *("per-role", "design", "--store", str(fills.store), "--role", ROLE),
+            *("--version", str(fills.version), "--tier", tier, "--trials", str(count)),
+            *("--seed", str(fills.bootstrap_seed), "--experiment", fills.experiment),
+            *("--out", str(where / f"{name}.json"), *shake),
+        )
+        if done.status != 0:
+            raise LaunchError(str(done.line.get("refused_because", "design")), f"the {name} design")
+    digests = designs.write_sealed(
+        where, (where / "primary.json").read_bytes(), (where / "visible.json").read_bytes()
+    )
+    record = designs.public_record(
+        experiment=fills.experiment,
+        version=str(fills.version),
+        check_sha256=str(fills.check_sha256),
+        counts={
+            "held_out_tasks": fills.given("held_out_tasks"),
+            "counted_held_out": fills.given("counted_held_out"),
+            "held_out_trials": trials,
+            "visible_tasks": fills.given("visible_tasks"),
+            "visible_trials": fills.given("visible_trials"),
+        },
+        seeds={
+            "bootstrap": fills.given("bootstrap_seed"),
+            "order": fills.given("order_seed"),
+            "seed_base": fills.given("seed_base"),
+        },
+        digests=digests,
+    )
+    public.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
+    return record
+
+
+def full_report(fills: Fills, machine: Machine, visible: Launch) -> str:
+    """The full design's report, beneath the withheld root, and the check of its held-out rows."""
+    trials = fills.given("held_out_trials")
+    places = fills.given("counted_held_out") * trials
+    held = _launch(fills, machine, Cell("held_out", "held_out", trials, places), visible.say)
+    where = designs_place(fills)
+    parts = [held.files() / "gathered.jsonl", visible.files() / "gathered.jsonl"]
+    primary = held.files() / "report.md"
+    if not all(p.exists() for p in (*parts, primary, where / "full.json")):
+        return "no gap: a cell of the full design has no report"
+    both = where / "full.trials.jsonl"
+    both.write_text("".join(p.read_text() for p in parts))
+    out = where / "full.report.md"
+    done = machine.call(
+        *("per-role", "report", "--design", str(where / "full.json"), "--trials", str(both)),
+        *("--out", str(out), "--store", str(fills.store)),
+    )
+    if done.status != 0:
+        return "no gap: the full design's report was refused (its words are kept, not shown)"
+    label = json.loads((where / "primary.json").read_bytes())["suites"][0]["label"]
+    if not designs.same_held_out_rows(primary.read_text(), out.read_text(), label):
+        return "instrument defect: the full design's held-out rows differ from the primary's"
+    return "the full design's report is written; its held-out rows equal the primary's"
 
 
 def main(argv: Sequence[str] | None = None, machine: Machine | None = None) -> int:
     """The launch's command line; ``machine`` stands in for every call outside this file."""
     parser = argparse.ArgumentParser(prog="launch.sh", description=__doc__.split("\n", 1)[0])
     parser.add_argument(
-        "command", choices=("check", "shakedown", "held-out", "rule-two", "visible", "halt")
+        "command",
+        choices=("check", "shakedown", "designs", "held-out", "rule-two", "visible", "halt"),
     )
     parser.add_argument("--fills", type=Path)
     parser.add_argument("--run-dir", type=Path)
+    parser.add_argument("--public", type=Path, help="designs: where design.json is written")
     args = parser.parse_args(argv)
     if args.command == "halt":
         if args.run_dir is None:
@@ -1035,6 +1134,11 @@ def main(argv: Sequence[str] | None = None, machine: Machine | None = None) -> i
         fills = load_fills(args.fills)
         if args.command == "rule-two":
             print(apply_rule_two(fills, machine, say).model_dump_json())
+            return 0
+        if args.command == "designs":
+            if args.public is None:
+                parser.error("designs needs --public")
+            print(json.dumps(write_designs(fills, machine, args.public), sort_keys=True))
             return 0
         keep = (
             Path(fills.given("base"))

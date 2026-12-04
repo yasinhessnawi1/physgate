@@ -27,6 +27,7 @@ LAUNCH_DIR = Path(__file__).resolve().parents[3] / "scripts" / "experiment" / "r
 if str(LAUNCH_DIR) not in sys.path:
     sys.path.insert(0, str(LAUNCH_DIR))
 
+import designs as role_designs  # noqa: E402
 import launch as role_launch  # noqa: E402
 
 VERSION = "a" * 64
@@ -86,11 +87,49 @@ class Stand:
             return 0, json.dumps({"findings": 0}) + "\n"
         if name == "harness-round --store":
             return self._harness(args)
+        if name == "baseline gather":
+            out = Path(args[args.index("--out") + 1])
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps({"gathered": args[args.index("--runs") + 1]}) + "\n")
+            return 0, json.dumps({"status": "gathered"}) + "\n"
+        if name == "per-role design":
+            return self._design(args)
+        if name == "per-role report":
+            return self._report(args)
         if name == "baseline run":
             pins = self.pins.pop(0) if self.pins else {"model": "claude-opus-5-5"}
             counts = {"visible": {"passed": 1, "failed": 2, "flaky": 0, "excluded": 0}}
             return 0, json.dumps({"counts": counts, "pins": pins, "id": "r" * 16}) + "\n"
         return 0, json.dumps({"status": "ok"}) + "\n"
+
+    def _design(self, args: list[str]) -> tuple[int, str]:
+        out = Path(args[args.index("--out") + 1])
+        tier = args[args.index("--tier") + 1]
+        design = {
+            "experiment": args[args.index("--experiment") + 1],
+            "seed": int(args[args.index("--seed") + 1]),
+            "suites": [
+                {
+                    "name": f"control_{tier}",
+                    "label": f"{tier} cell",
+                    "role": "control",
+                    "tier": tier,
+                    "tasks": [f"control.{tier}.{i}" for i in range(2)],
+                    "arms": ["harness", "raw"],
+                    "trials": int(args[args.index("--trials") + 1]),
+                    "version": VERSION,
+                }
+            ],
+        }
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(design, indent=1, sort_keys=True) + "\n")
+        return 0, json.dumps({"sha256": _sha(out)}) + "\n"
+
+    def _report(self, args: list[str]) -> tuple[int, str]:
+        design = json.loads(Path(args[args.index("--design") + 1]).read_text())
+        sections = [f"### {s['label']}\nrows of {s['name']}\n" for s in design["suites"]]
+        Path(args[args.index("--out") + 1]).write_text("# report\n" + "".join(sections))
+        return 0, "{}\n"
 
     def _harness(self, args: list[str]) -> tuple[int, str]:
         place = int(args[args.index("--only") + 1])
@@ -187,6 +226,7 @@ def rig(tmp_path: Path) -> tuple[Stand, Path]:
         "short_trials": 1,
         "held_out_trials": 2,
         "rule_two": {"m_h": 0.5, "m_r": 0.05, "l_1": 50.0, "plan": "both"},
+        "gap_allowed": False,
     }
     path = tmp_path / "fills.json"
     path.write_text(json.dumps(fills))
@@ -619,3 +659,95 @@ def test_the_shell_door_runs_the_launch_and_refuses_an_unfilled_file(tmp_path: P
     )
     assert done.returncode == 1, done.stderr
     assert json.loads(done.stdout.strip().splitlines()[-1])["refused_because"] == "unfilled"
+
+
+# ----------------------------------------------------------------------------- the designs
+
+
+def test_the_designs_are_written_once_beneath_the_withheld_root_and_published_by_digest_alone(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    public = stand.root / "design.json"
+    machine = _machine(stand, stand.root / "checkout")
+    assert (
+        role_launch.main(["designs", "--fills", str(fills), "--public", str(public)], machine) == 0
+    )
+    where = stand.store / "control" / "withheld" / "launch" / "designs"
+    assert sorted(p.name for p in where.iterdir()) == [
+        "full.json",
+        "primary.json",
+        "value",
+        "visible.json",
+    ]
+    value = (where / "value").read_bytes()
+    assert len(value) == 32
+    record = json.loads(public.read_text())
+    for name in ("primary", "visible", "full"):
+        data = (where / f"{name}.json").read_bytes()
+        assert record["digests"][name] == hashlib.sha256(value + data).hexdigest()
+    printed = capsys.readouterr().out + public.read_text()
+    assert "control.held_out" not in printed and "control.visible" not in printed
+    assert record["counts"]["held_out_trials"] == 2 and record["check_sha256"] == CHECK
+    full = json.loads((where / "full.json").read_text())
+    assert [s["tier"] for s in full["suites"]] == ["held_out", "visible"]
+    again = role_launch.main(["designs", "--fills", str(fills), "--public", str(public)], machine)
+    assert again == 1, "the designs were written a second time, with a second value"
+
+
+def test_the_full_design_composes_only_two_one_suite_designs_of_one_experiment() -> None:
+    def one(tier: str, seed: int = 1) -> bytes:
+        suite = {
+            "name": f"control_{tier}",
+            "label": tier,
+            "role": "control",
+            "tier": tier,
+            "tasks": [f"t.{tier}"],
+            "arms": ["harness", "raw"],
+            "trials": 1,
+        }
+        return json.dumps({"experiment": "x", "seed": seed, "suites": [suite]}).encode()
+
+    composed = json.loads(role_designs.compose_full(one("held_out"), one("visible")))
+    assert [s["tier"] for s in composed["suites"]] == ["held_out", "visible"]
+    with pytest.raises(role_designs.DesignsError, match="another experiment or seed"):
+        role_designs.compose_full(one("held_out"), one("visible", seed=2))
+    with pytest.raises(role_designs.DesignsError, match="one suite"):
+        role_designs.compose_full(one("visible"), one("visible"))
+
+
+def test_the_full_design_is_rendered_only_where_a_gap_may_be_and_its_held_out_rows_checked(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    machine = _machine(stand, stand.root / "checkout")
+    public = stand.root / "design.json"
+    assert (
+        role_launch.main(["designs", "--fills", str(fills), "--public", str(public)], machine) == 0
+    )
+    assert _main(rig, "held-out", capsys)[0] == 0
+    _edit(fills, gap_allowed=True)
+    code, out = _main(rig, "visible", capsys)
+    assert code == 0, out
+    assert "its held-out rows equal the primary's" in out
+    reports = stand.named("per-role", "report")
+    assert any("full.json" in " ".join(c) for c in reports)
+
+
+def test_no_full_design_is_rendered_where_the_probe_allows_no_gap(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    _edit(fills, gap_allowed=False)
+    code, out = _main(rig, "visible", capsys)
+    assert code == 0 and "no gap" in out
+    assert not any("full.json" in " ".join(c) for c in stand.named("per-role", "report"))
+
+
+def test_held_out_rows_that_differ_are_an_instrument_defect() -> None:
+    primary = "# r\n### held out cell\nrow A\n### visible cell\nrow B\n"
+    full = "# r\n### held out cell\nrow A\n### visible cell\nrow C\n"
+    assert role_designs.same_held_out_rows(primary, full, "held out cell")
+    assert not role_designs.same_held_out_rows(
+        primary, full.replace("row A", "row Z"), "held out cell"
+    )
