@@ -1488,6 +1488,13 @@ def main() -> None:
             json.dumps({"reference": {k: v for k, v in ref.items() if k != "payloads"}}),
             flush=True,
         )
+        if ref["exit"] != 0 or ref["step"] != "done":
+            # Every cycle is judged against the reference (§5); a broken one judges nothing.
+            stopped = {**stamp, "reference": {k: v for k, v in ref.items() if k != "payloads"}}
+            stopped["stopped"] = "the reference run did not end done; no cycle was run"
+            (out / "results.json").write_text(json.dumps({"summary": stopped, "cycles": []}))
+            print(json.dumps(stopped), flush=True)
+            sys.exit(3)
         api.on_request = serve if args.arm in TOOL_ARMS else hold
         results = []
         for seed in seeds(args.seeds):
