@@ -37,6 +37,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import traceback
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -387,7 +388,7 @@ def write(path: Path, fields: dict[str, Any]) -> Path:
 
 
 def step(
-    log: Log, machine: launch.Machine, name: str, argv: Sequence[str]
+    log: Log, machine: launch.Machine, name: str, argv: Sequence[str], *, waits: int = 60
 ) -> tuple[int, list[str]]:
     """One ``launch.sh`` command, its exit and what it printed."""
     log(f"== launch.sh {name}")
@@ -402,6 +403,12 @@ def step(
     for line in lines:
         log(f"    | {line[:400]}")
     log(f"    exit {status}")
+    if status == 1 and lines and '"refused_because": "heavy_job"' in lines[-1] and waits > 0:
+        # Another session's tests on a shared laptop: the refusal is right, and the step is
+        # started again once they have ended, as an operator would.
+        log("    another heavy job is alive: the step starts again in a minute")
+        time.sleep(60)
+        return step(log, machine, name, argv, waits=waits - 1)
     return status, lines
 
 
