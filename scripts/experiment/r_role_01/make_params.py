@@ -7,6 +7,11 @@ the base: the launch parameters of the reference brief's whole design run, with 
 and id replaced by a named placeholder, ``<NAME>``, anywhere in a string. This script makes the
 pinned file from it, in four steps, each a fixed rule:
 
+0. **The base is the committed one,** ``params_base.json`` beside this script, byte for byte;
+   any other is refused. Its reserved key ``_derived`` names, by dotted path, every field the
+   steps below change, and must name exactly those (it is never in the made file), so every
+   other field is the original's.
+
 1. **Placeholders.** Each ``<NAME>`` is replaced by the value given for it on the command line
    (``--set NAME=VALUE``). A placeholder left without a value, or a value no placeholder asks
    for, is refused, so nothing is filled by a default.
@@ -22,11 +27,14 @@ pinned file from it, in four steps, each a fixed rule:
    version's validation and held-out tiers), each place's digest, every canary of the store, and
    every registered run root of the store, withheld whole.
 
+A ``role_python`` that names an interpreter other than the tool environment's is refused here,
+as the run's configuration would refuse it at its first decomposition.
+
 It writes the file once (refused where it exists, and refused inside this checkout, so the file
 is never committed) and prints its sha256 alone: never a path, a canary or a value.
 
-Usage: ``python make_params.py --base BASE --store STORE --version V --out FILE
-[--set NAME=VALUE ...]``.
+Usage: ``python make_params.py [--base BASE] --store STORE --version V --out FILE
+[--set NAME=VALUE ...]``; ``--base`` defaults to the committed one, and is held to it.
 """
 
 from __future__ import annotations
@@ -65,6 +73,12 @@ TABLE: Mapping[str, Any] = {
     "network": "none",
 }
 PLACEHOLDER = re.compile(r"<([A-Z][A-Z0-9_]*)>")
+#: The base's reserved key: every field the derivation changes, by dotted path.
+DERIVED = "_derived"
+#: The fields read from the store and the version (step 4).
+STORE_FIELDS = ("held_out", "held_out_sha256", "held_out_canaries", "withheld_whole")
+#: The base the file is made from, committed beside this script.
+COMMITTED_BASE = Path(__file__).resolve().parent / "params_base.json"
 
 
 class MakeError(Exception):
@@ -80,6 +94,29 @@ def placeholders(value: Any) -> set[str]:  # noqa: ANN401 - any JSON value
     if isinstance(value, list):
         return set().union(*(placeholders(v) for v in value))
     return set()
+
+
+def placeholder_paths(value: Any, path: str = "") -> set[str]:  # noqa: ANN401 - any JSON value
+    """The dotted path of every field whose value holds a placeholder (a list's items, its own)."""
+    if isinstance(value, str):
+        return {path} if PLACEHOLDER.search(value) else set()
+    if isinstance(value, dict):
+        return set().union(
+            set(),
+            *(placeholder_paths(v, f"{path}.{k}" if path else str(k)) for k, v in value.items()),
+        )
+    if isinstance(value, list):
+        return set().union(set(), *(placeholder_paths(v, path) for v in value))
+    return set()
+
+
+def derived_fields(base: Mapping[str, Any]) -> set[str]:
+    """Every field the derivation changes, by dotted path.
+
+    The table's flags, the two model pins, the store's facts, and every field a placeholder
+    stands in.
+    """
+    return {*TABLE, "models.roles", "models.reviewers", *STORE_FIELDS, *placeholder_paths(base)}
 
 
 def fill(value: Any, values: Mapping[str, str]) -> Any:  # noqa: ANN401 - any JSON value
@@ -134,6 +171,10 @@ def make(
     base: Mapping[str, Any], values: Mapping[str, str], store: Path, version: str
 ) -> dict[str, Any]:
     """The pinned file's fields: the base filled, the table, one role, the store's facts."""
+    marked = base.get(DERIVED)
+    base = {k: v for k, v in base.items() if k != DERIVED}
+    if not isinstance(marked, list) or sorted(marked) != sorted(derived_fields(base)):
+        raise MakeError("the base's marks are not the fields the derivation changes")
     asked = placeholders(base)
     if asked - set(values):
         raise MakeError(
@@ -145,6 +186,10 @@ def make(
     filled.update(TABLE)
     filled["models"] = one_role(filled.get("models") or {})
     filled.update(store_facts(store, version))
+    tools = filled.get("tool_environment")
+    interpreter = tools.get("interpreter") if isinstance(tools, dict) else None
+    if filled.get("role_python") not in (None, interpreter):
+        raise MakeError("role_python names an interpreter other than the tool environment's")
     return filled
 
 
@@ -170,7 +215,7 @@ def _inside_this_checkout(path: Path) -> bool:
 def main(argv: Sequence[str] | None = None) -> int:
     """Make the file once and print its sha256 alone, or one refusal line."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("--base", type=Path, required=True)
+    parser.add_argument("--base", type=Path, default=COMMITTED_BASE)
     parser.add_argument("--store", type=Path, required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--out", type=Path, required=True)
@@ -180,6 +225,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         values = dict(v.split("=", 1) for v in args.values if "=" in v)
         if len(values) != len(args.values):
             raise MakeError("each value is given as NAME=VALUE, each name once")
+        if args.base.read_bytes() != COMMITTED_BASE.read_bytes():
+            raise MakeError("the base is not the committed one, byte for byte")
         if args.out.exists():
             raise MakeError("the file is there already: it is made once")
         if _inside_this_checkout(args.out):

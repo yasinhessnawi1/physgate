@@ -1,0 +1,85 @@
+{
+ "_derived": [
+  "ablation",
+  "account",
+  "design_review",
+  "escalation_backend",
+  "gate_mode",
+  "held_out",
+  "held_out_canaries",
+  "held_out_sha256",
+  "hooks",
+  "models.reviewers",
+  "models.roles",
+  "network",
+  "os_layer_absent",
+  "parts_on_hand",
+  "queue_decisions",
+  "reportable",
+  "review_compaction",
+  "reviewers",
+  "role_python",
+  "skills",
+  "tool_environment.interpreter",
+  "tool_environment.native.avr-gcc",
+  "tool_environment.roots",
+  "withheld_whole"
+ ],
+ "ablation": false,
+ "account": "<ACCOUNT>",
+ "auth": "subscription",
+ "bounds": {
+  "binary_max_retries": 0,
+  "infra_retry_delays_s": [
+   60.0,
+   300.0
+  ],
+  "session_max_turns": 150,
+  "session_wall_clock_s": 7200.0
+ },
+ "design_review": "observe",
+ "effort": "high",
+ "escalation_backend": "rules",
+ "gate_mode": "on",
+ "held_out": [],
+ "held_out_canaries": [],
+ "held_out_sha256": [],
+ "hooks": "on",
+ "max_output_tokens": 64000,
+ "models": {
+  "decomposition": "claude-opus-5-5",
+  "reviewers": {
+   "control": "claude-sonnet-5",
+   "design": "claude-sonnet-5",
+   "firmware": "claude-sonnet-5",
+   "integration": "claude-sonnet-5",
+   "sizing": "claude-sonnet-5"
+  },
+  "roles": {
+   "control": "claude-opus-5-5",
+   "firmware": "claude-opus-5-5",
+   "integration": "claude-opus-5-5",
+   "sizing": "claude-opus-5-5"
+  }
+ },
+ "network": "open",
+ "os_layer_absent": "refuse",
+ "parts_on_hand": "on",
+ "queue_decisions": "act",
+ "reportable": false,
+ "review_compaction": "on",
+ "reviewers": "paired",
+ "role_python": "<ROLE_PYTHON>",
+ "skills": "on",
+ "thinking_display": "summarized",
+ "token_ceiling": 2000000,
+ "tool_environment": {
+  "interpreter": "<TOOL_INTERPRETER>",
+  "native": {
+   "avr-gcc": "<TOOL_AVR_GCC>"
+  },
+  "roots": [
+   "<TOOL_ROOTS>"
+  ]
+ }
+}

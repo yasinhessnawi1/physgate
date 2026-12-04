@@ -6,11 +6,16 @@ registered flag, keeps the control role alone, and reads the protected places, t
 canaries and the run roots from the store. On the stand-in store the file it makes passes the
 round driver's own refusals of a parameter file, where the base (four roles, nothing withheld)
 does not; the file is written once, never inside the checkout, and only its digest is printed.
+
+The committed base itself (``params_base.json``, beside the script) holds no path, home, address
+or id, only placeholders and plain words; it marks exactly the fields the derivation changes; the
+command reads no other base; and filled on the rig it makes a file the round's own check accepts.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -32,6 +37,39 @@ from physgate.evaluation.harness_round import (  # noqa: E402
     version_tasks,
 )
 
+#: The committed base, as the round account's terminal reads it.
+COMMITTED = SCRIPTS / "params_base.json"
+#: A string of the committed base other than a placeholder: an enum value or a model's name,
+#: never a path, a home, an address or an id of anyone's.
+PLAIN = re.compile(r"^[a-z0-9_][a-z0-9_.-]*$")
+
+
+def _committed() -> dict[str, Any]:
+    fields: dict[str, Any] = json.loads(COMMITTED.read_bytes())
+    return fields
+
+
+def _strings(value: Any) -> list[str]:  # noqa: ANN401 - any JSON value
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [*value, *(s for v in value.values() for s in _strings(v))]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v)]
+    return []
+
+
+def _values(rig: Rig) -> dict[str, str]:
+    """A value for every placeholder of the committed base, from the rig where it has one."""
+    tools = rig.root / "toolenv"
+    return {
+        "ACCOUNT": json.loads(rig.params.read_bytes())["account"]["name"],
+        "TOOL_ROOTS": str(tools),
+        "TOOL_INTERPRETER": str(tools / "venv" / "bin" / "python"),
+        "ROLE_PYTHON": str(tools / "venv" / "bin" / "python"),
+        "TOOL_AVR_GCC": str(tools / "bin" / "avr-gcc"),
+    }
+
 
 def _base(rig: Rig) -> dict[str, Any]:
     """The rig's parameters sanitised as the committed base is.
@@ -46,6 +84,7 @@ def _base(rig: Rig) -> dict[str, Any]:
     for name in ("held_out", "held_out_sha256", "held_out_canaries", "withheld_whole"):
         fields[name] = []
     fields["reportable"] = False
+    fields[make_params.DERIVED] = sorted(make_params.derived_fields(fields))
     return fields
 
 
@@ -95,14 +134,12 @@ def test_the_command_prints_the_digest_alone_writes_once_and_never_in_the_checko
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     rig = make_rig(tmp_path / "rig")
-    base = tmp_path / "base.json"
-    base.write_text(json.dumps(_base(rig)))
-    name = json.loads(rig.params.read_bytes())["account"]["name"]
     out = tmp_path / "made" / "params.json"
     out.parent.mkdir()
     argv = [
-        *("--base", str(base), "--store", str(rig.made.store)),
-        *("--version", rig.made.version, "--set", f"ACCOUNT={name}"),
+        *("--base", str(COMMITTED), "--store", str(rig.made.store)),
+        *("--version", rig.made.version),
+        *(f"--set={k}={v}" for k, v in _values(rig).items()),
     ]
     assert make_params.main([*argv, "--out", str(out)]) == 0
     printed = json.loads(capsys.readouterr().out)
@@ -112,3 +149,87 @@ def test_the_command_prints_the_digest_alone_writes_once_and_never_in_the_checko
     inside = Path(make_params.__file__).resolve().parent / "params.json"
     assert make_params.main([*argv, "--out", str(inside)]) == 1
     assert not inside.exists()
+
+
+def test_the_committed_base_holds_no_path_home_address_or_id_only_placeholders_and_words() -> None:
+    base = _committed()
+    for text in _strings(base):
+        if make_params.PLACEHOLDER.fullmatch(text):
+            continue
+        assert PLAIN.fullmatch(text), f"the committed base holds {text!r}: not a plain word"
+    raw = COMMITTED.read_text()
+    for kind in ("/", "~", "@", "\\"):
+        assert kind not in raw, f"the committed base holds {kind!r}"
+
+
+def test_the_committed_base_marks_exactly_the_fields_the_derivation_changes() -> None:
+    base = _committed()
+    fields = {k: v for k, v in base.items() if k != make_params.DERIVED}
+    assert sorted(base[make_params.DERIVED]) == sorted(make_params.derived_fields(fields))
+    # Every flag of the table, the two model pins, the store's facts and every placeholder.
+    assert set(make_params.TABLE) <= set(base[make_params.DERIVED])
+    assert {"models.roles", "models.reviewers", "account", "role_python"} <= set(
+        base[make_params.DERIVED]
+    )
+
+
+def test_the_committed_base_on_the_rig_makes_a_file_the_round_s_own_check_accepts(
+    tmp_path: Path,
+) -> None:
+    rig = make_rig(tmp_path / "rig")
+    with pytest.raises(RoundError):
+        _check(rig, COMMITTED)
+    values = _values(rig)
+    made = make_params.make(_committed(), values, rig.made.store, rig.made.version)
+    out = tmp_path / "params.json"
+    out.write_bytes(make_params.canonical(made))
+    _check(rig, out)
+    assert make_params.DERIVED not in made
+    assert not make_params.placeholders(made)
+    assert made["account"] == values["ACCOUNT"]
+    assert made["role_python"] == made["tool_environment"]["interpreter"]
+    assert made["tool_environment"]["roots"] == [values["TOOL_ROOTS"]]
+    # Every field the base does not mark is the original's, byte for byte.
+    base = _committed()
+    touched = {path.split(".", 1)[0] for path in base[make_params.DERIVED]}
+    kept = {name for name in base if name not in touched and name != make_params.DERIVED}
+    assert kept, "the base keeps no field of the original"
+    for name in kept:
+        assert made[name] == base[name], name
+    assert made["models"]["decomposition"] == base["models"]["decomposition"]
+
+
+def test_a_base_whose_marks_differ_from_the_derivation_s_fields_is_refused(tmp_path: Path) -> None:
+    rig = make_rig(tmp_path / "rig")
+    base = _committed()
+    base[make_params.DERIVED] = [x for x in base[make_params.DERIVED] if x != "network"]
+    with pytest.raises(make_params.MakeError, match="marks"):
+        make_params.make(base, _values(rig), rig.made.store, rig.made.version)
+    del base[make_params.DERIVED]
+    with pytest.raises(make_params.MakeError, match="marks"):
+        make_params.make(base, _values(rig), rig.made.store, rig.made.version)
+
+
+def test_a_role_python_other_than_the_tool_interpreter_is_refused(tmp_path: Path) -> None:
+    rig = make_rig(tmp_path / "rig")
+    values = {**_values(rig), "ROLE_PYTHON": "/elsewhere/python3"}
+    with pytest.raises(make_params.MakeError, match="role_python"):
+        make_params.make(_committed(), values, rig.made.store, rig.made.version)
+
+
+def test_the_command_refuses_a_base_that_is_not_the_committed_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rig = make_rig(tmp_path / "rig")
+    other = tmp_path / "base.json"
+    base = _committed()
+    base["effort"] = "low"
+    other.write_text(json.dumps(base))
+    argv = [
+        *("--store", str(rig.made.store), "--version", rig.made.version),
+        *(f"--set={k}={v}" for k, v in _values(rig).items()),
+    ]
+    assert make_params.main([*argv, "--base", str(other), "--out", str(tmp_path / "p.json")]) == 1
+    assert json.loads(capsys.readouterr().out)["refused_because"] == "params"
+    assert make_params.main([*argv, "--out", str(tmp_path / "q.json")]) == 0
+    assert set(json.loads(capsys.readouterr().out)) == {"params_sha256"}
