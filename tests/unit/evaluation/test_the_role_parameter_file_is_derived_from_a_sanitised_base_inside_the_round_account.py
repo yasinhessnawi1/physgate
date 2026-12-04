@@ -265,3 +265,22 @@ def test_a_refusal_prints_fixed_words_never_a_path(
     printed = capsys.readouterr().out
     assert "secret-place" not in printed and str(tmp_path) not in printed
     assert json.loads(printed)["refused_because"] == "params"
+
+
+def test_a_store_that_cannot_be_read_is_said_in_fixed_words(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = make_rig(tmp_path / "rig")
+
+    def unreadable(_store: Path, _version: str) -> dict[str, Any]:
+        raise RuntimeError(f"{tmp_path}/secret-place/held_out: not as expected")
+
+    monkeypatch.setattr(make_params, "store_facts", unreadable)
+    argv = [
+        *("--store", str(rig.made.store), "--version", rig.made.version),
+        *(f"--set={k}={v}" for k, v in _values(rig).items()),
+        *("--out", str(tmp_path / "p.json")),
+    ]
+    assert make_params.main(argv) == 1
+    printed = capsys.readouterr().out
+    assert "secret-place" not in printed and json.loads(printed)["refused_because"] == "params"

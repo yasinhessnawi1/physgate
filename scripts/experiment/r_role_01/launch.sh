@@ -7,9 +7,17 @@
 #   launch.sh held-out   --fills FILE   the held-out cell at the committed trials, and its report
 #   launch.sh rule-two   --fills FILE   the time rule's second application, printed to commit
 #   launch.sh visible    --fills FILE   the visible block (with the ablation arm where it fits)
-#   launch.sh halt       --run-dir DIR  a stopped trial's halt: its kind and cause, nothing else
+#   launch.sh designs    --fills FILE --public FILE
+#                                       the design files, once, before the first counted trial;
+#                                       they freeze the fill file
+#   launch.sh halt       --run-dir DIR  a stopped trial's halt: its kind and cause, fixed words
+#   launch.sh withheld   --fills FILE --place DIR
+#                                       after a withheld_halt: beneath_held_out_root yes or no,
+#                                       and the root's kind, never a path
 #
-# Every value comes from the fill file; the launch refuses to start while any is unfilled. The
+# Every value comes from the fill file, the registered constants excepted; the launch refuses to
+# start while any is unfilled. The base lies outside the operator's home; held-out raw rounds
+# write beside it, in <base>.protected-raw (mode 700). The
 # sequencing, the refusals, the stops and what is never shown are in launch.py beside this file,
 # whose module text says each. A start after a stop goes on from the launch's own ledger.
 #

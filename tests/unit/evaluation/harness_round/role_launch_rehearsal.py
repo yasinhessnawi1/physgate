@@ -368,8 +368,8 @@ def fills_for(
         "binary_sha256": _sha(binary),
         "digests": {name: _sha(CHECKOUT / name) for name in PINNED},
         "owner_home": str(owner),
-        "min_free_bytes": 1,
-        # The counts, seeds and last run day are the registered ones, which the launch fills in.
+        # The counts, seeds, last run day and disk floor are the registered ones, which the
+        # launch fills in.
         "counted_held_out": held_out,
         "gap_allowed": True,
         "one_trial_rungs": True,

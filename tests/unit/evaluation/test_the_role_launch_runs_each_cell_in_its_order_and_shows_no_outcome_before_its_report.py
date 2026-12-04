@@ -223,8 +223,8 @@ class Stand:
             "arms": {"reviewers_off": {"pass": 0, "fail": 1, "dropped_places": []}},
             "trial": trial,
         }
-        if self.params_digest is not None:
-            line["params_sha256"] = self.params_digest
+        if self.params_digest != "absent":
+            line["params_sha256"] = self.params_digest or _sha(self.root / "params.json")
         if place in self.jump:
             self.clock[0] += self.jump[place]
         return (3 if raw_pair == "at_cell_end" else 0), json.dumps(line) + "\n"
@@ -874,7 +874,7 @@ def test_working_hours_leave_out_a_halt_held_open_and_elapsed_hours_keep_every_w
     halts = role_launch.halt_spans(events)
     assert halts == [role_launch.Span(at(10, 30), at(11, 0))]
     # The halt lies between the two calls (the wait after the first): outside both, it is not
-    # taken off again (F2).
+    # taken off again.
     calls = [role_launch.Span(at(10, 0), at(10, 30)), role_launch.Span(at(11, 0), at(11, 10))]
     assert role_launch.working_hours(calls, halts) == pytest.approx(40 / 60)
     assert role_launch.elapsed_hours(calls) == pytest.approx(70 / 60)
@@ -1270,6 +1270,7 @@ def test_a_fill_file_is_held_to_the_registered_values(
     assert (fills.full_trials, fills.short_trials, fills.visible_trials) == (3, 2, 2)
     assert (fills.seed_base, fills.order_seed, fills.bootstrap_seed) == (1, 1124, 20261124)
     assert (fills.held_out_tasks, fills.visible_tasks) == (8, 8)
+    assert fills.min_free_bytes == 3 * 1024**3
     assert fills.deadline == datetime(2026, 12, 14, 23, 0, tzinfo=UTC)
     path.write_text(json.dumps({"experiment": "R-ROLE-01", "deadline": "2026-12-15T23:00:00Z"}))
     with pytest.raises(role_launch.LaunchError):
@@ -1285,7 +1286,6 @@ def test_a_fill_file_is_held_to_the_registered_values(
         {"gap_allowed": True},
         {"order_seed": 7},
         {"counted_held_out": 1},
-        {"held_out_trials": 1},
     ],
 )
 def test_a_fill_changed_after_the_designs_refuses_every_counted_cell(
@@ -1294,20 +1294,58 @@ def test_a_fill_changed_after_the_designs_refuses_every_counted_cell(
     stand, fills = rig
     _edit(fills, **change)
     code, out = _main(rig, "held-out", capsys)
-    assert code == 1 and _refused(out) in ("fills_changed", "time_rule_differs"), out
+    assert code == 1 and _refused(out) == "fills_changed", out
     assert stand.named("harness-round") == []
 
 
-def test_the_second_application_is_set_once(
+def test_the_held_out_trials_and_the_second_application_are_each_set_once(
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     stand, fills = rig
     _ready(rig, capsys)
     assert _main(rig, "visible", capsys)[0] == 0
-    rule = json.loads(fills.read_text())["rule_two"]
-    _edit(fills, rule_two={**rule, "plan": "nothing"})
-    code, out = _main(rig, "visible", capsys)
-    assert code == 1 and _refused(out) in ("fills_changed", "time_rule_differs"), out
+    f = role_launch.load_fills(fills)
+    rule = f.given("rule_two")
+    # Held here alone, apart from the time rule computed again (which would refuse it first).
+    with pytest.raises(role_launch.LaunchError) as refused:
+        role_launch.hold_to_the_designs(
+            f.model_copy(update={"rule_two": rule.model_copy(update={"plan": "nothing"})})
+        )
+    assert refused.value.reason == "fills_changed"
+    with pytest.raises(role_launch.LaunchError) as refused:
+        role_launch.hold_to_the_designs(f.model_copy(update={"held_out_trials": 1}))
+    assert refused.value.reason == "fills_changed"
+    role_launch.hold_to_the_designs(f)
+
+
+def test_the_arm_s_fields_filled_after_the_designs_are_set_once(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A launch whose held-out cell started without the arm fills the arm's fields before the
+    # visible block: that is no change to a frozen fill, but it is set once.
+    stand, fills = rig
+    arm = {k: json.loads(fills.read_text())[k] for k in role_launch.ARM_FIELDS}
+    _edit(fills, **dict.fromkeys(role_launch.ARM_FIELDS))
+    assert _designs(rig, again=True) == 0
+    assert _main(rig, "held-out", capsys)[0] == 0
+    _edit(fills, **arm)
+    f = role_launch.load_fills(fills)
+    role_launch.hold_to_the_designs(f)
+    with pytest.raises(role_launch.LaunchError) as refused:
+        role_launch.hold_to_the_designs(f.model_copy(update={"ablation_name": "another"}))
+    assert refused.value.reason == "fills_changed"
+
+
+@pytest.mark.parametrize("name", ["gap_allowed", "one_trial_rungs", "may_not_start", "params"])
+def test_the_designs_are_refused_while_a_fill_they_freeze_is_unfilled(
+    rig: tuple[Stand, Path], name: str
+) -> None:
+    # Filled after the designs, it would differ from the frozen digest and hold every counted
+    # cell for good: so the designs wait for it.
+    stand, fills = rig
+    _edit(fills, **{name: None})
+    assert _designs(rig, again=True) == 1
+    assert not (stand.store / "control" / "withheld" / "launch" / "designs").exists()
 
 
 def test_a_counted_cell_does_not_start_without_its_designs(
@@ -1514,11 +1552,12 @@ def test_each_run_whose_budget_differs_is_written_to_the_ledger(
     assert [(x["place"], x["budget"]) for x in defects] == [(1, 3)]
 
 
+@pytest.mark.parametrize("digest", ["f" * 64, "absent"])
 def test_a_round_that_ran_from_another_parameter_file_stops_the_launch(
-    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str], digest: str
 ) -> None:
     stand, _fills = rig
-    stand.params_digest = "f" * 64
+    stand.params_digest = digest
     code, out = _main(rig, "held-out", capsys)
     assert code == 1 and _refused(out) == "params_differ", out
 

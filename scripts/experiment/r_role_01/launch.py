@@ -24,7 +24,14 @@ Commands:
   ablation arm mixed in, or alone, or nothing; with the cut inside the block checked after each
   trial.
 - ``rule-two``: the time rule's second application, from the held-out cell's own wall clocks.
-- ``halt RUN_DIR``: a stopped trial's halt, its kind and cause only, never anything else of it.
+- ``designs``: the design files, once, before the first counted trial; they freeze the fill
+  file (its digest kept beside them), so a counted cell starts only with its designs and with
+  every fill as it was then, but for the held-out trials (set at the designs), the second
+  application and the arm's fields (each set once, the first time a cell starts with it). The
+  counts, seeds, last run day and disk floor are the registered constants (:data:`REGISTERED`).
+- ``halt --run-dir RUN_DIR``: a stopped trial's halt, in fixed words: its kind and cause only.
+- ``withheld --fills FILE --place DIR``: after a ``withheld_halt``, whether what the session's
+  sentinel found lies beneath a held-out root, and the root's kind; never a path.
 
 How a cell runs. Each place of the cell's order is one call of ``physgate harness-round
 --only PLACE`` (``--resume`` after the first). A place whose sheet says its raw pair runs now is
@@ -43,9 +50,12 @@ no verdict, and the launch writes the stops that left it so, by name and count, 
 
 What is shown. Until a cell's report is written nobody reads a pass or a fail: every printed or
 logged line has the outcome counts (``pass``, ``fail``, ``flaky`` under a tier or an arm,
-``passed``, ``failed``, ``flaky`` under a raw round's counts) taken out by name first. Everything
-of the held-out cell (its log, its design, its gathered records and its report) is written
-beneath the role's withheld root and never printed.
+``passed``, ``failed``, ``flaky`` under a raw round's counts) taken out by name first. The
+held-out cell's log, design, gathered records and report are written beneath the role's
+withheld root and never printed; its raw rounds (which the baseline round refuses beneath a
+held-out root) write in a directory of their own beside the base, ``<base>.protected-raw``,
+mode 700, read by nobody before the report. The base must lie where the launch check does not
+walk (not in the operator's home), or its own records would refuse the next start.
 
 Hours. A trial's working hours are the spans of the launch's own calls that worked on it (the
 decomposition, the plan's review and the run, inside the round's call), less the spans its run's
@@ -124,9 +134,21 @@ REGISTERED: dict[str, Any] = {
     "full_trials": 3,
     "short_trials": 2,
     "deadline": datetime(2026, 12, 14, 23, 0, tzinfo=UTC),
+    "min_free_bytes": 3 * 1024**3,
 }
 #: The fill fields set after the designs are written, each once: every other is frozen there.
-SET_LATER = ("held_out_trials", "rule_two")
+#: The held-out trials are recorded at the designs, the second application and the arm's fields
+#: the first time a cell starts with them (a launch may start its held-out cell without the arm).
+SET_LATER = (
+    "held_out_trials",
+    "rule_two",
+    "ablation_name",
+    "ablation_params",
+    "ablation_params_sha256",
+)
+#: The fills the designs freeze that a cell's own refusals would read only later: the designs
+#: wait for them, so none is filled after the freeze.
+FROZEN_AT_THE_DESIGNS = ("gap_allowed", "one_trial_rungs", "may_not_start")
 #: The repair budget a run records where the change that records it is in the launch commit,
 #: and where it is not (its opening line then names none, which the code reads as three).
 BUDGET_WITH_THE_CHANGE = 5
@@ -305,13 +327,20 @@ def hold_to_the_designs(fills: Fills) -> None:
         raise LaunchError("fills_changed", "a fill has changed since the designs were written")
     if record.get("held_out_trials") != fills.held_out_trials:
         raise LaunchError("fills_changed", "the held-out trials are set once, at the designs")
-    if fills.rule_two is None:
-        return
-    rule = where / RULE_TWO
-    if not rule.exists():
-        rule.write_text(fills.rule_two.model_dump_json() + "\n")
-    elif RuleTwo.model_validate_json(rule.read_bytes()) != fills.rule_two:
-        raise LaunchError("fills_changed", "the time rule's second application is set once")
+    if fills.rule_two is not None:
+        rule = where / RULE_TWO
+        if not rule.exists():
+            rule.write_text(fills.rule_two.model_dump_json() + "\n")
+        elif RuleTwo.model_validate_json(rule.read_bytes()) != fills.rule_two:
+            raise LaunchError("fills_changed", "the time rule's second application is set once")
+    arm = {name: getattr(fills, name) for name in ARM_FIELDS}
+    if all(value is not None for value in arm.values()):
+        given = json.loads(json.dumps(arm, default=str))
+        kept = where / ARM_RECORD
+        if not kept.exists():
+            kept.write_text(json.dumps(given, sort_keys=True) + "\n")
+        elif json.loads(kept.read_bytes()) != given:
+            raise LaunchError("fills_changed", "the arm's fields are set once")
 
 
 # ------------------------------------------------------------------------- what is shown
@@ -836,7 +865,7 @@ class Launch:
                     f"place {place}: harness-round exited {done.status}",
                 )
             given = done.line.get("params_sha256")
-            if given is not None and given != self.fills.given("params_sha256"):
+            if given != self.fills.given("params_sha256"):
                 raise LaunchError(
                     "params_differ", f"place {place}: the round ran from another parameter file"
                 )
@@ -1643,6 +1672,7 @@ def designs_place(fills: Fills) -> Path:
 #: application once a cell has started with it.
 FROZEN = "fills.json"
 RULE_TWO = "rule_two.json"
+ARM_RECORD = "arm.json"
 
 
 def write_designs(fills: Fills, machine: Machine, public: Path) -> dict[str, Any]:
@@ -1654,6 +1684,12 @@ def write_designs(fills: Fills, machine: Machine, public: Path) -> dict[str, Any
     for the designs. The fills are frozen here: their digest is kept beside the designs.
     """
     trials = fills.given("held_out_trials")
+    missing = fills.unfilled(also=FROZEN_AT_THE_DESIGNS)
+    if missing:
+        raise LaunchError(
+            "unfilled",
+            "the designs freeze the fills, and these are unfilled: " + ", ".join(missing),
+        )
     where = designs_place(fills)
     if public.exists() or where.exists():
         raise LaunchError(
