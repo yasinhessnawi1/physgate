@@ -55,12 +55,12 @@ def _last_step(line: dict[str, Any]) -> tuple[str, list[str]]:
     return state.next_step().kind, list(state.sign_offs_open())
 
 
-def _one_place(rig: Rig, scored: dict[str, Any] | None, **how: Any) -> list[Path]:  # noqa: ANN401
+def _one_place(rig: Rig, scored: dict[str, Any], **how: Any) -> list[Path]:  # noqa: ANN401
     answers: list[Path] = []
 
-    def scorer(_task: Any, answer: Path) -> dict[str, Any] | None:  # noqa: ANN401
+    def scorer(_task: Any, answer: Path) -> dict[str, Any]:  # noqa: ANN401
         answers.append(answer)
-        return None if scored is None else dict(scored)
+        return dict(scored)
 
     status, summary = run_round(
         rig.inputs(trials=1, tasks=1, seed_base=1, order_seed=1124),

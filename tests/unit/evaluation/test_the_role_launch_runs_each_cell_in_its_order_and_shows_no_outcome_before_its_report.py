@@ -1,0 +1,621 @@
+"""R-ROLE-01's launch: its refusals, each cell's order, its stops, nothing shown before a report.
+
+The launch calls the ``physgate`` commands as a person would; here a scripted stand-in answers
+each with the line and exit status the command prints, and writes the files the command says it
+wrote (each trial's one-entry set and sheet). No round, session or model runs. The rows hold the
+launch to its stated order (each raw pair right after its harness trial, the pairs with no figure
+last as one round over the cell), to its stops by name, to the audits before the report, to the
+held-out cell's files lying beneath the withheld root, and to no outcome count reaching what it
+prints or logs before the cell's report is written.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import sys
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+LAUNCH_DIR = Path(__file__).resolve().parents[3] / "scripts" / "experiment" / "r_role_01"
+if str(LAUNCH_DIR) not in sys.path:
+    sys.path.insert(0, str(LAUNCH_DIR))
+
+import launch as role_launch  # noqa: E402
+
+VERSION = "a" * 64
+CHECK = "c" * 64
+COMMIT = "d" * 40
+START = datetime(2026, 12, 10, 18, 0, tzinfo=UTC)
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@dataclass
+class Stand:
+    """The ``physgate`` commands and git, scripted: every call recorded, each answered."""
+
+    root: Path
+    store: Path
+    #: Per harness place: the sheet's raw pair (``now`` or ``at_cell_end``), its class, its arm.
+    places: dict[int, dict[str, Any]] = field(default_factory=dict)
+    #: Exit statuses to answer, in turn, before the normal answer: per command name.
+    first: dict[str, list[tuple[int, dict[str, Any]]]] = field(default_factory=dict)
+    exits: dict[str, int] = field(default_factory=dict)
+    pins: list[dict[str, Any]] = field(default_factory=list)
+    owner_findings: int = 1
+    head: str = COMMIT
+    dirty: str = ""
+    calls: list[list[str]] = field(default_factory=list)
+    clock: list[datetime] = field(default_factory=lambda: [START])
+    dropped: set[int] = field(default_factory=set)
+
+    def now(self) -> datetime:
+        self.clock[0] += timedelta(minutes=1)
+        return self.clock[0]
+
+    def sleep(self, seconds: float) -> None:
+        self.clock[0] += timedelta(seconds=seconds)
+
+    def run(self, argv: Sequence[str]) -> tuple[int, str]:
+        args = list(argv)
+        if args[0] == "git":
+            return (0, self.head + "\n") if "rev-parse" in args else (0, self.dirty)
+        args = args[1:]  # the stand-in's own name
+        self.calls.append(args)
+        name = " ".join(args[:2])
+        queued = self.first.get(name)
+        if queued:
+            status, line = queued.pop(0)
+            return status, json.dumps(line) + "\n"
+        if name in self.exits:
+            return self.exits[name], json.dumps({"refused_because": "scripted"}) + "\n"
+        if name == "tiers launch-check" and "--also" in args:
+            home = args[args.index("--also") + 1]
+            lines = [f"finding: not_established: {home}"] * self.owner_findings
+            return 1, "\n".join([*lines, json.dumps({"findings": self.owner_findings})]) + "\n"
+        if name.startswith("tiers"):
+            return 0, json.dumps({"findings": 0}) + "\n"
+        if name == "harness-round --store":
+            return self._harness(args)
+        if name == "baseline run":
+            pins = self.pins.pop(0) if self.pins else {"model": "claude-opus-5-5"}
+            counts = {"visible": {"passed": 1, "failed": 2, "flaky": 0, "excluded": 0}}
+            return 0, json.dumps({"counts": counts, "pins": pins, "id": "r" * 16}) + "\n"
+        return 0, json.dumps({"status": "ok"}) + "\n"
+
+    def _harness(self, args: list[str]) -> tuple[int, str]:
+        place = int(args[args.index("--only") + 1])
+        if "--drop-ablation" in args:
+            for p, how in self.places.items():
+                if how.get("arm") == "ablation":
+                    self.dropped.add(p)
+        if place in self.dropped:
+            return 1, json.dumps({"refused_because": "only_dropped"}) + "\n"
+        tier = args[args.index("--tier") + 1]
+        out = Path(args[args.index("--out") + 1])
+        how = self.places.get(place, {})
+        arm = how.get("arm", "harness")
+        if tier == "visible":
+            where = out / ("ablation.reviewers_off" if arm == "ablation" else "") / "trials"
+        else:
+            where = self.store / "control" / "withheld" / "harness" / "round-1" / "trials"
+        where.mkdir(parents=True, exist_ok=True)
+        runs = where / f"{place:04d}.runs.json"
+        run_dir = self.root / "runs" / f"{place:04d}-0"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        runs.write_text(
+            json.dumps({"format": 1, "trials": [{"run_dir": str(run_dir), "trial": 0}]})
+        )
+        raw_pair = "never" if arm == "ablation" else how.get("raw_pair", "now")
+        sheet = {
+            "arm": arm,
+            "index": place,
+            "raw_pair": raw_pair,
+            "class": how.get("class"),
+            "excluded": "events: cut" if how.get("class") else None,
+            "run_dir": str(run_dir),
+            "runs": str(runs),
+        }
+        (where / f"{place:04d}.trial.json").write_text(json.dumps(sheet))
+        trial: dict[str, Any] = {"arm": arm, "index": place, "runs": str(runs)}
+        if tier == "visible":
+            trial["raw_pair"] = raw_pair
+        line = {
+            "status": "trial_assembled",
+            "round": "round-1",
+            "tiers": {tier: {"trials": 9, "assembled": place + 1, "pass": 1, "fail": 1}},
+            "arms": {"reviewers_off": {"pass": 0, "fail": 1, "dropped_places": []}},
+            "trial": trial,
+        }
+        return (3 if raw_pair == "at_cell_end" else 0), json.dumps(line) + "\n"
+
+    def named(self, *head: str) -> list[list[str]]:
+        return [c for c in self.calls if c[: len(head)] == list(head)]
+
+
+@pytest.fixture
+def rig(tmp_path: Path) -> tuple[Stand, Path]:
+    store = tmp_path / "store"
+    (store / "control").mkdir(parents=True)
+    (store / "control" / f"{VERSION}.check.json").write_text(json.dumps({"sha256": CHECK}))
+    checkout = tmp_path / "checkout"
+    (checkout / "knowledge").mkdir(parents=True)
+    rubric = checkout / "knowledge" / "rubric.md"
+    rubric.write_text("the rubric\n")
+    for name in ("params.json", "params.reviewers_off.json", "claude"):
+        (tmp_path / name).write_text(name)
+    (tmp_path / "base").mkdir()
+    fills = {
+        "experiment": "R-ROLE-01",
+        "commit": COMMIT,
+        "store": str(store),
+        "base": str(tmp_path / "base"),
+        "run_root": str(tmp_path / "runs"),
+        "target_from": str(tmp_path / "target"),
+        "install": str(tmp_path / "install"),
+        "prices": "2026-10-16",
+        "version": VERSION,
+        "check_sha256": CHECK,
+        "params": str(tmp_path / "params.json"),
+        "params_sha256": _sha(tmp_path / "params.json"),
+        "ablation_name": "reviewers_off",
+        "ablation_params": str(tmp_path / "params.reviewers_off.json"),
+        "ablation_params_sha256": _sha(tmp_path / "params.reviewers_off.json"),
+        "binary": str(tmp_path / "claude"),
+        "binary_sha256": _sha(tmp_path / "claude"),
+        "digests": {"knowledge/rubric.md": _sha(rubric)},
+        "owner_home": str(tmp_path / "owner"),
+        "deadline": "2026-12-14T23:00:00Z",
+        "min_free_bytes": 3 * 1024**3,
+        "seed_base": 1,
+        "order_seed": 1124,
+        "bootstrap_seed": 20261124,
+        "held_out_tasks": 3,
+        "counted_held_out": 2,
+        "visible_tasks": 2,
+        "visible_trials": 1,
+        "full_trials": 2,
+        "short_trials": 1,
+        "held_out_trials": 2,
+        "rule_two": {"m_h": 0.5, "m_r": 0.05, "l_1": 50.0, "plan": "both"},
+    }
+    path = tmp_path / "fills.json"
+    path.write_text(json.dumps(fills))
+    return Stand(root=tmp_path, store=store), path
+
+
+def _machine(stand: Stand, checkout: Path, **how: Any) -> role_launch.Machine:  # noqa: ANN401
+    return role_launch.Machine(
+        physgate=["physgate"],
+        checkout=checkout,
+        now=stand.now,
+        sleep=stand.sleep,
+        run=stand.run,
+        heavy_jobs=how.get("heavy_jobs", list),
+        free_bytes=how.get("free_bytes", lambda _p: 10 * 1024**3),
+    )
+
+
+def _main(
+    rig: tuple[Stand, Path], command: str, capsys: pytest.CaptureFixture[str], **how: Any
+) -> tuple[int, str]:
+    stand, fills = rig
+    code = role_launch.main(
+        [command, "--fills", str(fills)], _machine(stand, stand.root / "checkout", **how)
+    )
+    return code, capsys.readouterr().out
+
+
+def _refused(out: str) -> str:
+    return str(json.loads(out.strip().splitlines()[-1])["refused_because"])
+
+
+def _edit(fills: Path, **changes: Any) -> None:  # noqa: ANN401
+    data = json.loads(fills.read_text())
+    data.update(changes)
+    fills.write_text(json.dumps(data))
+
+
+def _never_shows_an_outcome(text: str) -> None:
+    for name in ('"pass"', '"fail"', '"flaky"', '"passed"', '"failed"'):
+        assert name not in text, f"{name} was printed or logged before a report"
+
+
+# ----------------------------------------------------------------------------- pre-flight
+
+
+def test_an_unfilled_fill_refuses_the_launch_naming_each_field_before_any_call(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    _edit(fills, version=None, check_sha256=None)
+    code, out = _main(rig, "check", capsys)
+    assert code == 1 and _refused(out) == "unfilled"
+    assert "version" in out and "check_sha256" in out
+    assert stand.calls == []
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"head": "e" * 40}, "commit"),
+        ({"dirty": "?? stray.txt\n"}, "unclean"),
+        ({"check": "0" * 64}, "check_record"),
+        ({"rubric": "another rubric\n"}, "digest"),
+        ({"binary": "another build"}, "digest"),
+        ({"free_bytes": 1}, "disk"),
+        ({"heavy_jobs": ["pytest: 4242"]}, "heavy_job"),
+        ({"values_check": 1}, "values_check"),
+        ({"check_target": 1}, "check_target"),
+        ({"owner_findings": 0}, "owner_home"),
+        ({"owner_findings": 2}, "owner_home"),
+    ],
+)
+def test_each_pre_flight_refusal_stops_the_launch_by_its_name(
+    rig: tuple[Stand, Path],
+    capsys: pytest.CaptureFixture[str],
+    change: dict[str, Any],
+    reason: str,
+) -> None:
+    stand, fills = rig
+    how: dict[str, Any] = {}
+    if "head" in change:
+        stand.head = change["head"]
+    if "dirty" in change:
+        stand.dirty = change["dirty"]
+    if "check" in change:
+        _edit(fills, check_sha256=change["check"])
+    if "rubric" in change:
+        (stand.root / "checkout" / "knowledge" / "rubric.md").write_text(change["rubric"])
+    if "binary" in change:
+        (stand.root / "claude").write_text(change["binary"])
+    if "free_bytes" in change:
+        how["free_bytes"] = lambda _p: change["free_bytes"]
+    if "heavy_jobs" in change:
+        how["heavy_jobs"] = lambda: change["heavy_jobs"]
+    if "values_check" in change:
+        stand.exits["tiers values-check"] = 1
+    if "check_target" in change:
+        stand.exits["tiers check-target"] = 1
+    if "owner_findings" in change:
+        stand.owner_findings = change["owner_findings"]
+    code, out = _main(rig, "held-out", capsys, **how)
+    assert code == 1 and _refused(out) == reason, out
+    assert stand.named("harness-round") == [], "a trial started past a pre-flight refusal"
+
+
+def test_a_check_passes_every_refusal_keeps_every_output_and_starts_nothing(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    code, out = _main(rig, "check", capsys)
+    assert code == 0, out
+    assert out.strip().endswith("every check passed; nothing started")
+    kept = sorted(p.name for p in (stand.root / "base" / "launch" / "checks").glob("*/*.out"))
+    assert kept == ["check_target.out", "launch_check.out", "owner_home.out", "values_check.out"]
+    assert stand.named("harness-round") == [] and stand.named("baseline") == []
+
+
+# ----------------------------------------------------------------------------- the cells
+
+
+def test_the_held_out_cell_runs_each_raw_pair_after_its_trial_and_the_deferred_last(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    stand.places = {1: {"raw_pair": "at_cell_end"}}
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 0, out
+    order = [
+        ("harness", c[c.index("--only") + 1]) if c[0] == "harness-round" else (c[0], c[1])
+        for c in stand.calls
+        if c[0] in ("harness-round", "baseline", "per-role")
+    ]
+    assert order == [
+        ("harness", "0"),
+        ("baseline", "run"),
+        ("harness", "1"),
+        ("harness", "2"),
+        ("baseline", "run"),
+        ("harness", "3"),
+        ("baseline", "run"),
+        ("baseline", "run"),  # the deferred pair, last, as one round over the cell
+        ("baseline", "audit"),
+        ("baseline", "audit"),
+        ("baseline", "audit"),
+        ("baseline", "audit"),
+        ("baseline", "audit"),
+        ("baseline", "gather"),
+        ("per-role", "design"),
+        ("per-role", "report"),
+    ]
+    harness = stand.named("harness-round")
+    assert "--resume" not in harness[0] and all("--resume" in c for c in harness[1:])
+    deferred = stand.named("baseline", "run")[-1]
+    assert "--cell" in deferred, "the deferred pairs were not capped by the cell's rule"
+    entries = json.loads(Path(deferred[deferred.index("--runs") + 1]).read_text())["trials"]
+    assert len(entries) == 1
+    # Everything of the held-out cell lies beneath the withheld root; nothing is said of it.
+    withheld = stand.store / "control" / "withheld" / "launch" / "held_out"
+    assert (withheld / "ledger.jsonl").exists()
+    for c in stand.named("per-role"):
+        assert c[c.index("--out") + 1].startswith(str(withheld))
+    assert not (stand.root / "base" / "launch" / "held_out").exists()
+    _never_shows_an_outcome(out)
+    _never_shows_an_outcome((withheld / "ledger.jsonl").read_text())
+
+
+def test_a_wait_for_the_usage_limit_sleeps_until_its_instant_and_takes_the_same_place_again(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    after = (START + timedelta(hours=3)).isoformat()
+    stand.first["harness-round --store"] = [(75, {"waiting": {"resume_after": after}})]
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 0, out
+    places = [c[c.index("--only") + 1] for c in stand.named("harness-round")]
+    assert places[:2] == ["0", "0"]
+    assert "--limit-reset" not in " ".join(" ".join(c) for c in stand.calls)
+    assert stand.clock[0] > START + timedelta(hours=3)
+
+
+def test_a_wait_for_a_person_stops_the_launch_and_the_next_start_goes_on_from_its_ledger(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    stand.first["baseline run"] = [(77, {"waiting": {"why": "credential_refused"}})]
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 77 and _refused(out) == "waiting_for_a_person"
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 0, out
+    raw = stand.named("baseline", "run")
+    assert "--resume" not in raw[0] and "--resume" in raw[1], "the raw round was not resumed"
+    places = [c[c.index("--only") + 1] for c in stand.named("harness-round")]
+    assert places.count("0") == 1, "an assembled place was taken on again"
+
+
+def test_an_exclusion_of_the_exposure_class_stops_the_round_at_once(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    stand.places = {0: {"class": "exposure"}}
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 1 and _refused(out) == "exposure"
+    assert stand.named("baseline") == [], "a raw trial ran after an exposure"
+
+
+@pytest.mark.parametrize("stop", ["move", "withheld_halt", "pair", "trial_not_kept"])
+def test_a_raw_round_s_stop_stops_the_launch_by_its_name_and_a_settled_one_is_resumed(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str], stop: str
+) -> None:
+    stand, _fills = rig
+    stand.first["baseline run"] = [(1, {"refused_because": stop})]
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 1 and _refused(out) == stop
+    if stop == "move":
+        code, out = _main(rig, "held-out", capsys)
+        assert code == 0, out
+        second = stand.named("baseline", "run")[1]
+        assert "--resume" in second, "a stop the round's resume settles was not resumed"
+
+
+def test_a_raw_round_whose_pins_differ_from_the_first_round_s_stops_the_launch(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    stand.pins = [{"model": "claude-opus-5-5"}, {"model": "another"}]
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 1 and _refused(out) == "pins_differ"
+
+
+def test_no_report_is_written_where_an_audit_does_not_exit_zero(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    stand.exits["baseline audit"] = 1
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 0
+    assert "no report: the record audit did not exit 0" in out
+    assert stand.named("baseline", "gather") == [] and stand.named("per-role") == []
+
+
+def test_a_cell_the_gatherer_refuses_has_no_verdict_with_its_stops_named(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    stand.exits["baseline gather"] = 1
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 0
+    assert "no verdict: the cell was not gathered (scripted)" in out
+    assert stand.named("per-role") == []
+
+
+def test_the_visible_block_mixes_the_arm_in_pairs_no_raw_trial_with_it_and_audits_it_apart(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    stand.places = {1: {"arm": "ablation"}, 2: {"arm": "ablation"}}
+    code, out = _main(rig, "visible", capsys)
+    assert code == 0, out
+    harness = stand.named("harness-round")
+    assert all("--ablation" in c and "reviewers_off" in c for c in harness)
+    assert len(stand.named("baseline", "run")) == 2, "an ablation trial was given a raw pair"
+    audits = stand.named("baseline", "audit")
+    assert any("--ablation" in c for c in audits), "the arm was not audited as a cell of its own"
+    _never_shows_an_outcome(out)
+    ledger = stand.root / "base" / "launch" / "visible" / "ledger.jsonl"
+    _never_shows_an_outcome(ledger.read_text())
+
+
+def test_the_cut_inside_the_block_drops_the_arm_once_and_says_the_words_on_every_later_call(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    stand.places = {1: {"arm": "ablation"}, 2: {"arm": "ablation"}}
+    # One hour of trials per harness-type place cannot fit in the hours left to the deadline.
+    _edit(fills, rule_two={"m_h": 100.0, "m_r": 0.05, "l_1": 50.0, "plan": "both"})
+    code, out = _main(rig, "visible", capsys)
+    assert code == 0, out
+    harness = stand.named("harness-round")
+    assert all("--drop-ablation" in c for c in harness), "a call after the drop left its words out"
+    assert {c[c.index("--dropped-by") + 1] for c in harness} == {"launch_script"}
+    assert "the ablation arm's remaining places are dropped" in out
+    assert len(stand.named("baseline", "run")) == 2
+
+
+def test_the_visible_block_does_not_run_where_the_time_rule_left_it_no_hours(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    _edit(fills, rule_two={"m_h": 1.0, "m_r": 1.0, "l_1": 0.5, "plan": "nothing"})
+    code, out = _main(rig, "visible", capsys)
+    assert code == 0 and "does not run" in out
+    assert stand.named("harness-round") == []
+
+
+def test_no_trial_starts_after_the_last_run_day(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    _edit(fills, deadline="2026-12-10T18:00:00Z")
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 1 and _refused(out) == "last_run_day"
+    assert stand.named("harness-round") == []
+
+
+def test_the_shakedown_runs_both_rounds_on_the_practice_version_and_applies_the_first_rule(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    _edit(fills, shakedown=True, held_out_trials=None, rule_two=None)
+    stand.places = {1: {"arm": "ablation"}}
+    code, out = _main(rig, "shakedown", capsys)
+    assert code == 0, out
+    harness = stand.named("harness-round")
+    assert all("--shakedown" in c for c in [*harness, *stand.named("baseline", "run")])
+    tiers = [c[c.index("--tier") + 1] for c in harness]
+    assert tiers == ["held_out", "held_out", "visible", "visible"]
+    visible = [c for c in harness if "visible" in c]
+    assert all("--ablation" in c and c[c.index("--tasks") + 1] == "1" for c in visible)
+    applied = json.loads(out.strip().splitlines()[-1])
+    assert applied["rule"] == "one" and applied["held_out_trials"] in (1, 2)
+    assert set(applied) == {"rule", "t_h", "t_r", "l_0", "held_out_trials"}
+
+
+def test_the_shakedown_is_refused_on_a_counted_fill_file(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    code, out = _main(rig, "shakedown", capsys)
+    assert code == 1 and _refused(out) == "not_a_shakedown"
+    assert stand.named("harness-round") == []
+
+
+def test_the_second_application_reads_the_held_out_cell_s_own_hours(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    assert _main(rig, "held-out", capsys)[0] == 0
+    code, out = _main(rig, "rule-two", capsys)
+    assert code == 0, out
+    applied = json.loads(out.strip().splitlines()[-1])
+    assert applied["plan"] in ("both", "visible", "nothing")
+    assert applied["m_h"] > 0 and applied["m_r"] > 0
+
+
+# ------------------------------------------------------------------------- the time rule
+
+
+def test_the_first_application_keeps_the_full_trials_only_where_they_fit() -> None:
+    assert role_launch.rule_one(0.5, 0.05, 11.55, counted=7, full=3, short=2) == 3
+    assert role_launch.rule_one(0.5, 0.05, 11.54, counted=7, full=3, short=2) == 2
+
+
+def test_the_second_application_takes_the_first_candidate_that_fits() -> None:
+    # 16 (M_H + M_R) + 16 M_H, then 16 (M_H + M_R), then nothing.
+    assert role_launch.rule_two(0.5, 0.05, 16.8, places=16, ablation_places=16) == "both"
+    assert role_launch.rule_two(0.5, 0.05, 16.79, places=16, ablation_places=16) == "visible"
+    assert role_launch.rule_two(0.5, 0.05, 8.79, places=16, ablation_places=16) == "nothing"
+
+
+def test_the_cut_fires_only_once_the_remaining_trials_no_longer_fit() -> None:
+    assert not role_launch.cut_inside_the_block(4, 2, m_h=1.0, m_r=0.5, hours_left=5.0)
+    assert role_launch.cut_inside_the_block(4, 2, m_h=1.0, m_r=0.5, hours_left=4.99)
+
+
+def test_working_hours_leave_out_a_halt_held_open_and_elapsed_hours_keep_every_wait(
+    tmp_path: Path,
+) -> None:
+    events = tmp_path / "events.jsonl"
+    lines = [
+        {"kind": "run_started", "ts": "2026-12-10T10:00:00Z"},
+        {"kind": "halted", "ts": "2026-12-10T10:30:00Z"},
+        {"kind": "resumed", "ts": "2026-12-10T11:00:00Z"},
+        {"kind": "merged", "ts": "2026-12-10T11:10:00Z"},
+    ]
+    events.write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+    assert role_launch.halt_open_s(events) == 1800.0
+    calls = [
+        role_launch.Span(
+            datetime(2026, 12, 10, 10, tzinfo=UTC), datetime(2026, 12, 10, 10, 30, tzinfo=UTC)
+        ),
+        role_launch.Span(
+            datetime(2026, 12, 10, 11, tzinfo=UTC), datetime(2026, 12, 10, 11, 10, tzinfo=UTC)
+        ),
+    ]
+    assert role_launch.working_hours(calls, 0.0) == pytest.approx(40 / 60)
+    assert role_launch.elapsed_hours(calls) == pytest.approx(70 / 60)
+
+
+# ------------------------------------------------------------------------- what is shown
+
+
+def test_the_outcome_counts_are_taken_out_by_name_and_nothing_else() -> None:
+    line: dict[str, Any] = {
+        "tiers": {"visible": {"pass": 3, "fail": 1, "flaky": 0, "unscored": 1, "excluded": 0}},
+        "arms": {"reviewers_off": {"pass": 1, "fail": 0, "flaky": 0, "dropped": 2}},
+        "counts": {"held_out": {"passed": 2, "failed": 1, "flaky": 0, "unscored": 0}},
+        "round": "r",
+    }
+    shown = role_launch.strip_outcomes(line)
+    assert shown == {
+        "tiers": {"visible": {"unscored": 1, "excluded": 0}},
+        "arms": {"reviewers_off": {"dropped": 2}},
+        "counts": {"held_out": {"unscored": 0}},
+        "round": "r",
+    }
+    assert line["tiers"]["visible"]["pass"] == 3, "the line read was changed"
+
+
+def test_the_halt_reader_says_the_kind_and_cause_alone(tmp_path: Path) -> None:
+    lines = [
+        {"kind": "decomposed", "ts": "t", "plan": "a plan nobody may read"},
+        {"kind": "halted", "ts": "t", "reason": "incident", "detail": "withheld_file_unsure: x/y"},
+    ]
+    (tmp_path / "events.jsonl").write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+    assert role_launch.halt_of(tmp_path) == {"kind": "incident", "cause": "withheld_file_unsure"}
+    assert role_launch.halt_of(tmp_path / "gone")["kind"] == "unreadable"
+
+
+def test_the_shell_door_runs_the_launch_and_refuses_an_unfilled_file(tmp_path: Path) -> None:
+    fills = tmp_path / "fills.json"
+    fills.write_text(json.dumps({"experiment": "R-ROLE-01"}))
+    done = subprocess.run(
+        ["bash", str(LAUNCH_DIR / "launch.sh"), "check", "--fills", str(fills)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"RROLE_PYTHON": sys.executable, "PATH": "/usr/bin:/bin"},
+        timeout=120,
+    )
+    assert done.returncode == 1, done.stderr
+    assert json.loads(done.stdout.strip().splitlines()[-1])["refused_because"] == "unfilled"

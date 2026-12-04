@@ -12,6 +12,7 @@ from __future__ import annotations
 import random
 import statistics
 import sys
+from collections.abc import Sequence
 from fractions import Fraction
 from pathlib import Path
 
@@ -29,7 +30,7 @@ from physgate.evaluation.gaps.stats import cluster_bootstrap  # noqa: E402
 def _monte_carlo(numerators: tuple[int, ...], trials: int, label: str) -> tuple[float, float]:
     values = [n / trials for n in numerators]
 
-    def mean(sample: list[list[float]]) -> float:
+    def mean(sample: Sequence[Sequence[float]]) -> float:
         return statistics.fmean(sample[0])
 
     return cluster_bootstrap([values], mean, seed=20261124, label=label, draws=sim.DRAWS)
