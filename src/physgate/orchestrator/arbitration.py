@@ -198,18 +198,20 @@ def dispute_standing(
     earlier: Iterable[tuple[Conflict, str]],
     attempt: int,
     fix: bool,
+    budget: int,
     chosen: bool = False,
 ) -> Standing:
     """The standing of a dispute in ``attempt``, from the record's lines about the subtask.
 
     ``gate`` is the attempt's gate result, ``None`` where the gate was skipped; ``earlier`` the
     conflicts and levels ruled in the subtask's earlier attempts; ``fix`` whether this attempt is
-    the one fix a person ordered, which is always the last; ``chosen`` whether a person's choice
+    the one fix a person ordered, which is always the last; ``budget`` the repair budget the run
+    ran under, as its first line records it; ``chosen`` whether a person's choice
     of the domain's value holds for it (``RunState.chosen_holds``).
     """
     refused = gate is not None and gate.mode == "on" and gate.verdict == "fail"
     counted = sum(1 for seen, level in earlier if seen == conflict and level != NOT_COUNTED)
-    left = not fix and after_rejection(attempt) is not None
+    left = not fix and after_rejection(attempt, budget=budget) is not None
     return Standing(gate_refused=refused, counted_before=counted, attempt_left=left, chosen=chosen)
 
 

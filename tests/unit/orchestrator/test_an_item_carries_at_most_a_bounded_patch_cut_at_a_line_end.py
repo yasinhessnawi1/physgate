@@ -17,6 +17,7 @@ import pytest
 from orch_helpers import ticking_clock
 
 from physgate.orchestrator.arbitration import Held, Standing
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED
 from physgate.orchestrator.escalation import TO_THE_QUEUE, Decision
 from physgate.orchestrator.protocols import QuantityRef
 from physgate.orchestrator.queue import (
@@ -63,6 +64,7 @@ def _escalation(diff: str, item_id: str = "run-1-s1") -> QueueItem:
         artefact_diff=diff,
         trajectories=TRAJECTORIES,
         ts=TS,
+        budget=BUDGET_BEFORE_RECORDED,
     )
 
 
@@ -88,6 +90,7 @@ def _decided(diff: str) -> QueueItem:
         artefact_diff=diff,
         trajectories=TRAJECTORIES[:1],
         ts=TS,
+        budget=BUDGET_BEFORE_RECORDED,
     )
 
 
@@ -110,6 +113,7 @@ def _arbitration(diff: str) -> QueueItem:
         artefact_diff=diff,
         trajectories=TRAJECTORIES[:1],
         ts=TS,
+        budget=BUDGET_BEFORE_RECORDED,
     )
 
 

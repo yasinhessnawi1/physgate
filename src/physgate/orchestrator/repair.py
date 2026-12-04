@@ -2,9 +2,12 @@
 
 No model phrases a repair instruction: that would be a model deciding what the
 next attempt is told, which is routing. The wording is a fixed template per
-attempt (ARCH-030). The first rejection returns the finding. The second returns
-the finding, the check that failed and the number it computed, with its unit.
-The third is not repaired at all: it goes to the approval queue.
+attempt (ARCH-030). The first rejection returns the finding. Every later one the
+budget allows returns the finding, the check that failed and the number it
+computed, with its unit. The last attempt the budget allows is not repaired at
+all: it goes to the approval queue with every attempt's trajectory. The budget is
+the run's own, as its first line records it: five for a run started now, three
+for a run that records none.
 
 The text is what an agent reads, so it carries reasons and never identifiers
 from the process that built this harness.
@@ -19,7 +22,7 @@ from typing import TYPE_CHECKING, Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from physgate.orchestrator.arbitration import Held
-from physgate.orchestrator.budget import REPAIR_BUDGET, require_within_budget
+from physgate.orchestrator.budget import require_within_budget
 from physgate.orchestrator.common import NonEmptyStr
 from physgate.orchestrator.dispute import DISPUTES_DIR, QUANTITY_MAX, QUANTITY_PATTERN
 from physgate.orchestrator.exceptions import RepairBudgetExhaustedError
@@ -225,23 +228,24 @@ DECLARED_MARK = "(declared by the person: fixed, and no role changes it)"
 
 
 def repair_instruction(
-    attempt: int, finding: Finding, declared: Collection[tuple[str, str]] = ()
+    attempt: int, finding: Finding, declared: Collection[tuple[str, str]] = (), *, budget: int
 ) -> str:
     """The instruction the next attempt starts from, after ``attempt`` was rejected.
 
     A quantity the finding names that a person declared (``declared``, each ``(node, name)``)
     is named as fixed at every attempt, so the repair goes to what the role can change.
+    ``budget`` is the repair budget the run ran under.
 
     Raises:
         RepairBudgetExhaustedError: ``attempt`` was the last one; it escalates and
             is not repaired.
     """
-    require_within_budget(attempt)
-    if attempt == REPAIR_BUDGET:
+    require_within_budget(attempt, budget=budget)
+    if attempt == budget:
         msg = "the last attempt is escalated, not repaired"
         raise RepairBudgetExhaustedError(msg, attempt=str(attempt))
     lines = [
-        f"Attempt {attempt} of {REPAIR_BUDGET} was rejected by {_WHO[finding.source]}.",
+        f"Attempt {attempt} of {budget} was rejected by {_WHO[finding.source]}.",
         "",
         f"Finding: {finding.text}",
     ]
@@ -259,7 +263,7 @@ def repair_instruction(
         if attempt >= 2 or fixed:
             mark = f" {DECLARED_MARK}" if fixed else ""
             lines.append(f"Quantity: {q.node_id} {q.name} = {q.value:g} {q.unit}{mark}")
-    remaining = REPAIR_BUDGET - attempt
+    remaining = budget - attempt
     lines += [
         "",
         f"Fix what the finding names. {remaining} "
@@ -282,26 +286,29 @@ def quoted(text: str) -> list[str]:
     return ["<" * width, text, ">" * width]
 
 
-def person_repair_instruction(attempt: int, note: str, finding: Finding | None) -> str:
+def person_repair_instruction(
+    attempt: int, note: str, finding: Finding | None, *, budget: int
+) -> str:
     """The instruction the next attempt starts from, after a person rejected ``attempt``.
 
     A fixed template: the reviewer's finding when a review rejected the attempt, then the
     person's note, each quoted as data, then the line that nothing quoted changes the
-    specification. No model phrases any of it.
+    specification. No model phrases any of it. ``budget`` is the repair budget the run ran
+    under.
 
     Raises:
         RepairBudgetExhaustedError: ``attempt`` was the last one; a person's reject then ends
             the subtask, and there is no next attempt to instruct.
     """
-    require_within_budget(attempt)
-    if attempt == REPAIR_BUDGET:
+    require_within_budget(attempt, budget=budget)
+    if attempt == budget:
         msg = "the last attempt is not repaired"
         raise RepairBudgetExhaustedError(msg, attempt=str(attempt))
-    lines = [f"Attempt {attempt} of {REPAIR_BUDGET} was rejected by {_WHO['person']}.", ""]
+    lines = [f"Attempt {attempt} of {budget} was rejected by {_WHO['person']}.", ""]
     if finding is not None:
         lines += [f"The rejection by {_WHO[finding.source]} found:", *quoted(finding.text), ""]
     lines += ["A person wrote:", *quoted(note), "", STILL_GOVERNS]
-    remaining = REPAIR_BUDGET - attempt
+    remaining = budget - attempt
     lines += [
         "",
         f"Fix what the finding names. {remaining} "
@@ -357,25 +364,26 @@ def _standing(sized: Sequence[tuple[Held, Writer | None]]) -> list[str]:
 
 
 def chose_sizing_retry_instruction(
-    attempt: int, sized: Sequence[tuple[Held, Writer | None]], note: str | None
+    attempt: int, sized: Sequence[tuple[Held, Writer | None]], note: str | None, *, budget: int
 ) -> str:
     """The next attempt's instruction after a person chose sizing's value on ``attempt``'s dispute.
 
     A fixed template: the graph's value of each quantity the item ruled above the gate and who
     wrote it, never the dispute's reason or the words sizing typed beside its value, then the
-    person's note when there is one, each quoted as data. No model phrases any of it.
+    person's note when there is one, each quoted as data. No model phrases any of it. ``budget``
+    is the repair budget the run ran under.
 
     Raises:
         RepairBudgetExhaustedError: ``attempt`` was the last one; the choice orders the fix then.
     """
-    require_within_budget(attempt)
-    if attempt == REPAIR_BUDGET:
+    require_within_budget(attempt, budget=budget)
+    if attempt == budget:
         msg = "the last attempt is not retried; choosing sizing orders the fix"
         raise RepairBudgetExhaustedError(msg, attempt=str(attempt))
-    lines = [f"Attempt {attempt} of {REPAIR_BUDGET} {CHOSE_SIZING}", "", *_standing(sized)]
+    lines = [f"Attempt {attempt} of {budget} {CHOSE_SIZING}", "", *_standing(sized)]
     if note is not None:
         lines += ["A person wrote:", *quoted(note), ""]
-    remaining = REPAIR_BUDGET - attempt
+    remaining = budget - attempt
     value = "value" if len(sized) == 1 else "values"
     lines += [
         f"Work to the {value} the graph holds; {_withdraw(h for h, _ in sized)}. A dispute file "
@@ -390,16 +398,16 @@ def chose_sizing_retry_instruction(
 
 
 def chose_sizing_fix_instruction(
-    attempt: int, sized: Sequence[tuple[Held, Writer | None]], note: str | None
+    attempt: int, sized: Sequence[tuple[Held, Writer | None]], note: str | None, *, budget: int
 ) -> str:
     """The one fix's instruction after a person chose sizing's value on the last attempt's dispute.
 
     The same quotation as the retry's, then that the fix may not supply an input it lacks and is
-    the subtask's last attempt.
+    the subtask's last attempt. ``budget`` is the repair budget the run ran under.
     """
     it = "it" if len(sized) == 1 else "them"
     lines = [
-        f"Attempt {attempt} of {REPAIR_BUDGET}, the subtask's last, {CHOSE_SIZING}",
+        f"Attempt {attempt} of {budget}, the subtask's last, {CHOSE_SIZING}",
         "",
         *_standing(sized),
     ]

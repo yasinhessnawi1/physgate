@@ -42,6 +42,7 @@ from test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_not
 from test_a_queue_decision_acts_at_a_boundary import decide
 
 from physgate import roles
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.events import Event
 from physgate.orchestrator.queue import read_queue
 from physgate.orchestrator.repair import Finding, repair_instruction
@@ -50,7 +51,9 @@ from physgate.orchestrator.repair import Finding, repair_instruction
 pytestmark = pytest.mark.usefixtures("before_the_sign_off_rule")
 
 #: What the automated repair after the stand-in reviewer's rejection says, and nothing more.
-PLAIN = repair_instruction(1, Finding(source="review", text="the gain changed silently"))
+PLAIN = repair_instruction(
+    1, Finding(source="review", text="the gain changed silently"), budget=REPAIR_BUDGET
+)
 DIFFERS = (
     f'Interface "{OUT}", quantity "v": issued to this module as the plan\'s estimate '
     f'{ESTIMATE} "volt"; merged since as {SIZED} "volt".'

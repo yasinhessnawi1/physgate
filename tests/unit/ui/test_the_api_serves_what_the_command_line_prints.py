@@ -248,9 +248,29 @@ def test_the_config_names_the_manifest_id_every_gate_event_carries(
     assert {json.loads(line)["manifest_id"] for line in events.splitlines()} == {manifest_id}
 
 
-def test_the_config_sends_the_loop_s_own_attempts_per_subtask(world: dict[str, Path]) -> None:
+def test_the_config_sends_the_attempts_per_subtask_the_run_recorded(
+    world: dict[str, Path],
+) -> None:
     _, config = _api(world["root"], world["ui"], "/api/runs/0/run-clean/config")
-    assert json.loads(config)["repair_budget"] == REPAIR_BUDGET
+    assert json.loads(config)["repair_budget"] == REPAIR_BUDGET == 5
+
+
+def test_a_run_whose_first_line_names_no_budget_is_served_as_three_and_one_with_no_line_as_none(
+    world: dict[str, Path], tmp_path: Path
+) -> None:
+    root = _copy(world, tmp_path, "run-clean")
+    log = root / "run-clean" / "events.jsonl"
+    lines = log.read_text().splitlines(keepends=True)
+    first = json.loads(lines[0])
+    assert first.pop("repair_budget") == REPAIR_BUDGET
+    log.write_text(json.dumps(first, separators=(",", ":")) + "\n" + "".join(lines[1:]))
+    status, config = _api(root, world["ui"], "/api/runs/0/run-clean/config")
+    assert status == 200
+    assert json.loads(config)["repair_budget"] == 3
+    log.unlink()
+    status, config = _api(root, world["ui"], "/api/runs/0/run-clean/config")
+    assert status == 200
+    assert json.loads(config)["repair_budget"] is None
 
 
 def test_the_events_route_serves_every_line_of_the_log(world: dict[str, Path]) -> None:

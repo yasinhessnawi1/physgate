@@ -612,5 +612,6 @@ def escalation_item_of(loop: Loop) -> QueueItem:
         artefact_diff="diff",
         trajectories=tuple(f"sessions/sess-{n}/stdout.jsonl" for n in (1, 2, 3)),
         ts=TS,
+        budget=loop.state.repair_budget,
         consequence=item_consequence(loop.state, "s1", source=source_of(sub), scan_hits=()),
     )

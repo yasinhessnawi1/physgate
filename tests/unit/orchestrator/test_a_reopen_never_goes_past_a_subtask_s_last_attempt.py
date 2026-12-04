@@ -1,12 +1,15 @@
 """No reopen, fix or follow-up takes a subtask past the highest attempt number it can reach.
 
-A module that merged on attempt 3 and was followed up after sizing's closing pass merged on attempt
-4: the subtask's last number, though no fix a person ordered. When the follow-up's retest fails
+The cap is the run's repair budget and one: six in a run started now, under five, and four in a
+run whose first line names no budget, under three. Every row runs under both. A module that
+merged on the budget's last attempt and was followed up after sizing's closing pass merged on the
+cap: the subtask's last number, though no fix a person ordered. When the follow-up's retest fails
 and a person keeps the other module's work, the choice records only, as one on a module that
 merged on its fix does: the item says the module has no attempt left, the run goes on to its end,
 and replay accepts the line and refuses a reopen forged past the cap. Each other way to a next
-attempt stops at the cap too: the fix a person orders after a review that blocked on attempt 3 is
-attempt 4 and the subtask's last, and a follow-up at attempt 4 that does not merge ends.
+attempt stops at the cap too: the fix a person orders after a review that blocked on the budget's
+last attempt is at the cap and the subtask's last, and a follow-up at the cap that does not merge
+ends.
 """
 
 from __future__ import annotations
@@ -55,7 +58,8 @@ from test_a_queue_decision_acts_at_a_boundary import _layer, _of, _resume
 from test_a_reject_on_a_blocked_review_gets_one_fix import _blocked_then
 
 from physgate.orchestrator import decisions as deciding
-from physgate.orchestrator.budget import ATTEMPT_LIMIT
+from physgate.orchestrator import record
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, REPAIR_BUDGET, attempt_limit
 from physgate.orchestrator.events import EscalationDecided, SubtaskRejected, read_events
 from physgate.orchestrator.queue import read_queue
 from physgate.orchestrator.replay import replay
@@ -64,6 +68,14 @@ BOTH = ("iface.drive", "iface.tilt")
 DECLARED = (BUDGET, DRIVE, FW)
 #: The item of fw's pair with drive, the plan's second pair, once the follow-up's retest failed.
 ITEM = "run-1-contract-2"
+
+
+@pytest.fixture(params=[REPAIR_BUDGET, BUDGET_BEFORE_RECORDED], ids=["five", "three, unrecorded"])
+def budget(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> int:
+    """The repair budget each run of the row starts under: five, as now, or three, as before."""
+    monkeypatch.setattr(record, "RUN_BUDGET", request.param)
+    value: int = request.param
+    return value
 
 
 def _per_attempt(rig: Rig, target: str, by_attempt: dict[int, dict[str, Any]]) -> None:
@@ -82,16 +94,18 @@ def _per_attempt(rig: Rig, target: str, by_attempt: dict[int, dict[str, Any]]) -
     graph.proposals = proposals  # type: ignore[method-assign]
 
 
-def followed_up_at_the_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Rig:
-    """The run until it waits: fw merged on attempt 3, and its follow-up merged deviating."""
+def followed_up_at_the_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, budget: int) -> Rig:
+    """The run until it waits: fw merged on its budget's last; its follow-up merged deviating."""
     rig = rig_for(tmp_path, dispatcher=FakeDispatcher(trajectories=tmp_path / "run" / "sessions"))
     rig.config_overrides.update(ACTS)
     # The closing pass changes the supply's period and constrains fw's node: a follow-up is owed.
     closing = node("budget.supply", "sizing", "iface.drive", "fw.main", v=12, period=20)
     rig.diff.writes[CLOSING] = [closing]  # type: ignore[attr-defined]
-    # Reviews: budget, drive, then fw's first two rejected; every later one passes.
-    rig.reviewer.verdicts[:] = ["pass", "pass", "fail", "fail"]
-    _per_attempt(rig, FW, {ATTEMPT_LIMIT: node("fw.main", "firmware", *BOTH, v=11, period=10)})
+    # Reviews: budget, drive, then fw's every attempt but the budget's last rejected; every later
+    # one passes.
+    rig.reviewer.verdicts[:] = ["pass", "pass"] + ["fail"] * (budget - 1)
+    cap = attempt_limit(budget)
+    _per_attempt(rig, FW, {cap: node("fw.main", "firmware", *BOTH, v=11, period=10)})
     loop = rig.open()
     hooked(monkeypatch, loop, declared=DECLARED)
     start(loop, sizing=True)
@@ -103,12 +117,13 @@ def followed_up_at_the_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> R
 
 @pytest.mark.usefixtures("before_the_sign_off_rule")
 def test_a_choice_that_would_reopen_a_module_at_the_cap_records_only(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, budget: int
 ) -> None:
-    rig = followed_up_at_the_cap(tmp_path, monkeypatch)
+    cap = attempt_limit(budget)
+    rig = followed_up_at_the_cap(tmp_path, monkeypatch, budget)
     rows = lines(rig)
     (followed,) = of(rows, "subtask_reopened", cause="follow_up")
-    assert (followed["subtask_id"], followed["attempt"]) == (FW, ATTEMPT_LIMIT)
+    assert (followed["subtask_id"], followed["attempt"]) == (FW, cap)
     state = replay(read_events(rig.run_dir / "events.jsonl"))
     choices = deciding.contract_choices(state, state.contract_items[ITEM])
     assert (choices["producer"].why, choices["producer"].subtask) == ("spent", FW)
@@ -124,8 +139,8 @@ def test_a_choice_that_would_reopen_a_module_at_the_cap_records_only(
     (taken,) = of(rows, "decision_taken", item_id=ITEM)
     assert (taken["effect"], taken["acts"], taken.get("reopens")) == ("none", False, None)
     assert taken["why_not"] == "record_only_source"
-    assert [r["attempt"] for r in of(rows, "subtask_reopened", subtask_id=FW)] == [ATTEMPT_LIMIT]
-    assert [r.attempt for r in requests_of(rig, FW)] == [1, 2, 3, ATTEMPT_LIMIT]
+    assert [r["attempt"] for r in of(rows, "subtask_reopened", subtask_id=FW)] == [cap]
+    assert [r.attempt for r in requests_of(rig, FW)] == [*range(1, budget + 1), cap]
     # The run goes on to its end: integration runs, and the pair that failed completes neither.
     assert "integration_gate_ran" in kinds(rows)
     assert [r["subtask_id"] for r in of(rows, "module_completed")] == [BUDGET]
@@ -133,9 +148,10 @@ def test_a_choice_that_would_reopen_a_module_at_the_cap_records_only(
 
 
 def test_a_choice_at_the_cap_records_only_and_the_run_ends_once_the_sign_off_it_owes_is_given(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, budget: int
 ) -> None:
-    rig = followed_up_at_the_cap(tmp_path, monkeypatch)
+    cap = attempt_limit(budget)
+    rig = followed_up_at_the_cap(tmp_path, monkeypatch, budget)
     choose(rig.run_dir, "producer", item_id=ITEM)
     # Nothing reopens; integration waits for the signature the merged control module owes.
     assert again(rig, monkeypatch, declared=DECLARED) == "wait"
@@ -145,15 +161,16 @@ def test_a_choice_at_the_cap_records_only_and_the_run_ends_once_the_sign_off_it_
     rows = lines(rig)
     (taken,) = of(rows, "decision_taken", item_id=ITEM)
     assert (taken["effect"], taken["why_not"]) == ("none", "record_only_source")
-    assert [r["attempt"] for r in of(rows, "subtask_reopened", subtask_id=FW)] == [ATTEMPT_LIMIT]
+    assert [r["attempt"] for r in of(rows, "subtask_reopened", subtask_id=FW)] == [cap]
     assert "integration_gate_ran" in kinds(rows)
     assert refusal(rows) is None
 
 
 def test_replay_refuses_a_choice_that_reopens_a_module_at_the_cap(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, budget: int
 ) -> None:
-    rig = followed_up_at_the_cap(tmp_path, monkeypatch)
+    cap = attempt_limit(budget)
+    rig = followed_up_at_the_cap(tmp_path, monkeypatch, budget)
     choose(rig.run_dir, "producer", item_id=ITEM)
     again(rig, monkeypatch, declared=DECLARED)
     rows = lines(rig)
@@ -161,14 +178,15 @@ def test_replay_refuses_a_choice_that_reopens_a_module_at_the_cap(
     forged = {**rows[at], "effect": "reopen", "acts": True, "why_not": None, "reopens": FW}
     said = refusal([*rows[:at], forged])
     assert said is not None and "does other than the record allows" in said, said
-    # Nor does a reopen past the cap replay after it: its attempt is outside the schema.
+    # Nor does a reopen past the cap replay after it: under five its attempt is outside the
+    # schema, and under three replay holds it to the cap the run's own budget gives.
     reopen = {
         **{k: rows[at][k] for k in ("ts", "run_id", "gate_mode", "shown_sha256")},
         "kind": "subtask_reopened",
         "subtask_id": FW,
         "item_id": ITEM,
         "merge_commit": of(rows, "merged", subtask_id=FW)[-1]["merge_commit"],
-        "attempt": ATTEMPT_LIMIT + 1,
+        "attempt": cap + 1,
     }
     said = refusal([*rows[: at + 1], reopen])
     assert said is not None and "attempt" in said, said
@@ -178,49 +196,56 @@ def test_replay_refuses_a_choice_that_reopens_a_module_at_the_cap(
 
 
 @pytest.mark.parametrize("how", ["review blocked", "review fail"])
-def test_the_fix_after_a_block_on_attempt_three_is_the_last_attempt(
-    tmp_path: Path, how: str
+def test_the_fix_after_a_block_on_the_budget_s_last_attempt_is_the_last_attempt(
+    tmp_path: Path, how: str, budget: int
 ) -> None:
     run_dir = tmp_path / "run"
-    # Reviews 1 and 2 reject, 3 blocks, and the fix's own review (4) is not accepted.
-    verdicts = ["fail", "fail", "pass", "pass" if how == "review blocked" else "fail"]
-    results = {3: blocked_review()} | ({4: blocked_review()} if how == "review blocked" else {})
-    rig = _blocked_then(run_dir, on=3, reviewer=FakeReviewer(verdicts=verdicts, results=results))
+    cap = attempt_limit(budget)
+    # Every review before the budget's last rejects, that one blocks, and the fix's own review is
+    # not accepted.
+    verdicts = ["fail"] * (budget - 1) + ["pass", "pass" if how == "review blocked" else "fail"]
+    results = {budget: blocked_review()} | (
+        {cap: blocked_review()} if how == "review blocked" else {}
+    )
+    reviewer = FakeReviewer(verdicts=verdicts, results=results)
+    rig = _blocked_then(run_dir, on=budget, reviewer=reviewer)
     after, kind = _resume(rig)
     assert kind == "done"
     assert [(r.attempt, r.kind) for r in rig.dispatcher.requests] == [
-        (1, "attempt"),
-        (2, "attempt"),
-        (3, "attempt"),
-        (ATTEMPT_LIMIT, "fix"),
+        *((n, "attempt") for n in range(1, budget + 1)),
+        (cap, "fix"),
     ]
     ended_by = _of(run_dir, SubtaskRejected)
-    assert [(e.by, e.attempt) for e in ended_by] == [("fix_not_accepted", ATTEMPT_LIMIT)]
-    assert ATTEMPT_LIMIT not in [e.attempt for e in _of(run_dir, EscalationDecided)]
+    assert [(e.by, e.attempt) for e in ended_by] == [("fix_not_accepted", cap)]
+    assert cap not in [e.attempt for e in _of(run_dir, EscalationDecided)]
     assert len(read_queue(run_dir).items) == 1
     assert after.state.subtasks["s1"].status == "rejected"
 
 
 @pytest.mark.parametrize("how", ["review fail", "review blocked"])
-def test_a_follow_up_at_the_cap_that_does_not_merge_ends(tmp_path: Path, how: str) -> None:
-    # s1 merges on attempt 3 (the gate failed 1 and 2); its follow-up, attempt 4, is not accepted.
-    # The reviews are z0's, s1's third attempt's, the closing pass's, then the follow-up's.
+def test_a_follow_up_at_the_cap_that_does_not_merge_ends(
+    tmp_path: Path, how: str, budget: int
+) -> None:
+    # s1 merges on its budget's last attempt (the gate failed every one before); its follow-up, at
+    # the cap, is not accepted. The reviews are z0's, s1's last attempt's, the closing pass's, then
+    # the follow-up's.
+    cap = attempt_limit(budget)
     rig = slice_rig(tmp_path)
-    rig.gate = PerAttempt(verdicts=["fail", "fail"])
+    rig.gate = PerAttempt(verdicts=["fail"] * (budget - 1))
     rig.reviewer = FakeReviewer(
         verdicts=["pass", "pass", "pass", "fail"],
         results={4: blocked_review()} if how == "review blocked" else {},
     )
     assert ended(rig, plan=SLICE) == "done"
     events = events_of(rig)
-    assert [f["attempt"] for f in follow_ups(events)] == [ATTEMPT_LIMIT]
+    assert [f["attempt"] for f in follow_ups(events)] == [cap]
     rows = [e.model_dump(mode="json") for e in events]
     (end,) = of(rows, "follow_up_ended", subtask_id="s1")
     assert (end["attempt"], end["why"]) == (
-        ATTEMPT_LIMIT,
+        cap,
         "blocked" if how == "review blocked" else "rejected",
     )
-    assert max(r.attempt for r in rig.dispatcher.requests if r.subtask_id == "s1") == ATTEMPT_LIMIT
-    assert of(rows, "escalation_decided", subtask_id="s1", attempt=ATTEMPT_LIMIT) == []
+    assert max(r.attempt for r in rig.dispatcher.requests if r.subtask_id == "s1") == cap
+    assert of(rows, "escalation_decided", subtask_id="s1", attempt=cap) == []
     assert replay(events).subtasks["s1"].status == "done"
     assert refusal(rows) is None

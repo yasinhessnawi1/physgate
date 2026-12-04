@@ -29,6 +29,7 @@ from pydantic import (
     model_validator,
 )
 
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, RecordedBudget
 from physgate.orchestrator.common import GateMode
 from physgate.orchestrator.exceptions import RunStateError
 from physgate.orchestrator.protocols import (
@@ -231,6 +232,29 @@ class EscalationState(_Frozen):
     gate: GatePart | None
     #: ``None`` when no review verdict exists for the attempt.
     review: ReviewPart | None
+    #: The repair budget the run ran under, as its first line records it (ARCH-030). Left out of
+    #: the record under the budget before runs recorded one, three, so every state of a run
+    #: started before reads and hashes as before.
+    repair_budget: RecordedBudget | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unrecorded_budget(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.repair_budget is None:
+            data.pop("repair_budget", None)
+        return data
+
+    @model_validator(mode="after")
+    def _a_recorded_budget_is_not_the_unrecorded_one(self) -> EscalationState:
+        if self.repair_budget == BUDGET_BEFORE_RECORDED:
+            msg = "a state under the budget before it was recorded names none"
+            raise ValueError(msg)
+        return self
+
+    @property
+    def budget(self) -> int:
+        """The repair budget the run ran under: the recorded one, or three where none is."""
+        return BUDGET_BEFORE_RECORDED if self.repair_budget is None else self.repair_budget
 
     @property
     def attempt_end(self) -> AttemptEnd:
@@ -322,6 +346,9 @@ def escalation_state(state: RunState, subtask_id: str) -> EscalationState:
         else ChangesPart(refused_by=now.changes.refused_by, proposed=now.changes.proposed),
         gate=_gate(state, subtask_id),
         review=_review(state, subtask_id),
+        repair_budget=None
+        if state.repair_budget == BUDGET_BEFORE_RECORDED
+        else state.repair_budget,
     )
 
 

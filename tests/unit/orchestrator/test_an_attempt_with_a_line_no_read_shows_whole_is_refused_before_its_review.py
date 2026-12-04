@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evaluation"))
 from observe_rig import Reviewer, fake_run, target_repo  # noqa: E402
 
 from physgate.orchestrator.apply import GitChangeChecker, too_long  # noqa: E402
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.events import (  # noqa: E402
     AttemptRejected,
     Escalated,
@@ -228,7 +229,7 @@ def test_the_refused_attempt_is_repaired_never_reviewed_and_the_fixed_one_merges
     assert first.finding.subject is not None
     assert first.finding.subject.endswith("/impl.py")
     assert "line 1 of" in first.finding.text
-    told = repair_instruction(1, first.finding)
+    told = repair_instruction(1, first.finding, budget=REPAIR_BUDGET)
     assert "rejected by the review's read limit" in told
     assert f"line 1 of {first.finding.subject} is {len(LONG) - 1} bytes long" in told
     # The reviewer was never handed the refused attempt; its next attempt was.

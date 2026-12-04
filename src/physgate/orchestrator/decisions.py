@@ -49,7 +49,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from physgate.orchestrator.arbitration import clause_conflicts
-from physgate.orchestrator.budget import ATTEMPT_LIMIT, REPAIR_BUDGET, after_rejection
+from physgate.orchestrator.budget import after_rejection, attempt_limit
 from physgate.orchestrator.events import (
     ContractTested,
     DecisionEffect,
@@ -293,11 +293,13 @@ def contract_choices(state: RunState, tested: ContractTested) -> dict[Position, 
             # from: a reopen of it could not be carried out, so the item does not offer one (as a
             # rejected sign-off, whose fix is not ordered for such a module either, does not).
             why = "closed"
-        elif any(attempt.fix for attempt in sub.attempts) or last >= ATTEMPT_LIMIT:
+        elif any(attempt.fix for attempt in sub.attempts) or last >= attempt_limit(
+            state.repair_budget
+        ):
             # A follow-up can merge on the subtask's last number though it is no fix.
             why = "spent"
         choices[position] = ContractChoice(
-            why, side.module, side.subtask_id, last + 1, fix=last >= REPAIR_BUDGET
+            why, side.module, side.subtask_id, last + 1, fix=last >= state.repair_budget
         )
     return choices
 
@@ -372,7 +374,7 @@ def _on_choose(state: RunState, sub: SubtaskState) -> dict[Position, OnChoose]:
     """
     now = sub.attempts[-1]
     sizing: OnChoose
-    if not now.fix and after_rejection(now.number) is not None:
+    if not now.fix and after_rejection(now.number, budget=state.repair_budget) is not None:
         sizing = "retry"
     elif not any(attempt.fix for attempt in sub.attempts):
         sizing = "fix"
@@ -424,15 +426,18 @@ def closing_order(
     )
 
 
-def _on_reject(sub: SubtaskState, source: QueueSource) -> OnReject:
-    """What a reject does to the subtask's item: one fix, the next attempt, or the end."""
+def _on_reject(sub: SubtaskState, source: QueueSource, *, budget: int) -> OnReject:
+    """What a reject does to the subtask's item: one fix, the next attempt, or the end.
+
+    ``budget`` is the repair budget the run ran under.
+    """
     now = sub.attempts[-1]
     if source == "review_blocked":
         # Never a fix's own: a fix whose review blocked ends the subtask by rule and goes to no
         # person (the replay routes it so, and refuses a second fix).
         return "fix"
     fix_used = any(attempt.fix for attempt in sub.attempts)
-    if fix_used or after_rejection(now.number) is None:
+    if fix_used or after_rejection(now.number, budget=budget) is None:
         return "end_subtask"
     if source in ("review_unavailable", "escalation_decision"):
         return "retry"
@@ -489,7 +494,7 @@ def item_consequence(
         attempt=now.number,
         attempt_commit=commit,
         on_approve="merge_attempt" if why_not is None else "record_only",
-        on_reject=_on_reject(sub, source),
+        on_reject=_on_reject(sub, source, budget=state.repair_budget),
         why_record_only=why_not,
         confirmed_indicators=indicators,
         scan_hits=hits,
@@ -540,7 +545,10 @@ def person_order(
     if effect == "retry":
         before = rejected.rejected
         text = person_repair_instruction(
-            rejected.number, note or "", before.finding if before is not None else None
+            rejected.number,
+            note or "",
+            before.finding if before is not None else None,
+            budget=state.repair_budget,
         )
         return PersonOrder(
             kind="retry_after_reject", item_id=item_id, of_attempt=rejected.number, instruction=text
@@ -563,10 +571,14 @@ def _chose_sizing_order(
         if line.level != "gate"
     )
     if effect == "retry":
-        text = chose_sizing_retry_instruction(rejected.number, sized, note)
+        text = chose_sizing_retry_instruction(
+            rejected.number, sized, note, budget=state.repair_budget
+        )
         kind: PersonOrderKind = "retry_after_arbitration"
     elif effect == "fix":
-        text = chose_sizing_fix_instruction(rejected.number, sized, note)
+        text = chose_sizing_fix_instruction(
+            rejected.number, sized, note, budget=state.repair_budget
+        )
         kind = "fix_after_arbitration"
     else:
         return None
@@ -825,7 +837,9 @@ def sign_off_reject(state: RunState, module: str) -> SignOffReject:
         return "used"
     if state.integration is not None or sub.status != "done" or last is None or not last.merged:
         return "closed"
-    if any(attempt.fix for attempt in sub.attempts) or last.number >= ATTEMPT_LIMIT:
+    if any(attempt.fix for attempt in sub.attempts) or last.number >= attempt_limit(
+        state.repair_budget
+    ):
         return "spent"
     return "reopen"
 

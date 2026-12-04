@@ -50,6 +50,7 @@ from physgate.orchestrator.arbitration import (  # noqa: E402
     dispute_standing,
     require_table,
 )
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.events import (  # noqa: E402
     ArbitrationDecided,
     AttemptRejected,
@@ -210,30 +211,57 @@ def test_the_recorded_levels_are_the_table_s_names_in_order() -> None:
     ids=["refused in on", "failed in observe", "passed", "skipped"],
 )
 def test_the_gate_refused_only_where_it_blocks(gate: Any, refused: bool) -> None:
-    standing = dispute_standing(BUS, gate=gate, earlier=(), attempt=1, fix=False)
+    standing = dispute_standing(
+        BUS, gate=gate, earlier=(), attempt=1, fix=False, budget=REPAIR_BUDGET
+    )
     assert standing.gate_refused is refused
 
 
 def test_a_dispute_counts_earlier_attempts_of_its_quantity_unless_the_gate_decided_them() -> None:
     earlier = [(BUS, "gate"), (RAIL, "sizing"), (BUS, "sizing"), (BUS, "queue")]
-    standing = dispute_standing(BUS, gate=None, earlier=earlier, attempt=2, fix=False)
+    standing = dispute_standing(
+        BUS, gate=None, earlier=earlier, attempt=2, fix=False, budget=REPAIR_BUDGET
+    )
     assert standing.counted_before == 2
     assert (
-        dispute_standing(RAIL, gate=None, earlier=earlier, attempt=2, fix=False).counted_before == 1
+        dispute_standing(
+            RAIL, gate=None, earlier=earlier, attempt=2, fix=False, budget=REPAIR_BUDGET
+        ).counted_before
+        == 1
     )
-    only_gate = dispute_standing(BUS, gate=None, earlier=[(BUS, "gate")], attempt=2, fix=False)
+    only_gate = dispute_standing(
+        BUS, gate=None, earlier=[(BUS, "gate")], attempt=2, fix=False, budget=REPAIR_BUDGET
+    )
     assert only_gate.counted_before == 0
 
 
 @pytest.mark.parametrize(
-    ("attempt", "fix", "left"),
-    [(1, False, True), (2, False, True), (3, False, False), (4, True, False)],
-    ids=["first", "second", "third, the budget's last", "the person's fix"],
+    ("budget", "attempt", "fix", "left"),
+    [
+        (3, 1, False, True),
+        (3, 2, False, True),
+        (3, 3, False, False),
+        (3, 4, True, False),
+        (5, 3, False, True),
+        (5, 4, False, True),
+        (5, 5, False, False),
+        (5, 6, True, False),
+    ],
+    ids=[
+        "first of three",
+        "second of three",
+        "third, the last of three",
+        "the person's fix after three",
+        "third of five",
+        "fourth of five",
+        "fifth, the last of five",
+        "the person's fix after five",
+    ],
 )
 def test_an_attempt_is_left_unless_this_is_the_subtask_s_last(
-    attempt: int, fix: bool, left: bool
+    budget: int, attempt: int, fix: bool, left: bool
 ) -> None:
-    standing = dispute_standing(BUS, gate=None, earlier=(), attempt=attempt, fix=fix)
+    standing = dispute_standing(BUS, gate=None, earlier=(), attempt=attempt, fix=fix, budget=budget)
     assert standing.attempt_left is left
 
 

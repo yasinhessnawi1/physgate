@@ -23,8 +23,12 @@ from physgate.orchestrator.escalation_state import (
 )
 
 
-def ended(kind: AttemptEnd, attempt: int) -> EscalationState:
-    """The state of attempt ``attempt``, which ended as ``kind``, with nothing else recorded."""
+def ended(kind: AttemptEnd, attempt: int, budget: int | None = None) -> EscalationState:
+    """The state of attempt ``attempt``, which ended as ``kind``, with nothing else recorded.
+
+    ``budget`` is the repair budget the run's first line records; ``None``, a run that records
+    none and ran under three.
+    """
     rejected = kind == "rejected"
     return EscalationState(
         ledger=LedgerPart(
@@ -44,6 +48,7 @@ def ended(kind: AttemptEnd, attempt: int) -> EscalationState:
         changes=ChangesPart(refused_by=None, proposed=()),
         gate=None,
         review=None,
+        repair_budget=budget,
     )
 
 

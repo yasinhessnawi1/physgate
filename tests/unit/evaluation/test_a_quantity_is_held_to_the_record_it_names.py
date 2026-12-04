@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from observe_rig import fake_run, target_repo
 
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.events import (
     AttemptRejected,
     GateRan,
@@ -71,7 +72,7 @@ def test_a_quantity_that_differs_refuses_the_attempt_before_the_gate(tmp_path: P
     assert [c.outcome for c in first.series_checks] == ["differs"]
     rejected = next(e for e in events if isinstance(e, AttemptRejected))
     assert rejected.finding.source == "series"
-    instruction = repair_instruction(1, rejected.finding)
+    instruction = repair_instruction(1, rejected.finding, budget=REPAIR_BUDGET)
     assert "0.08 m" in instruction and "gives 0.07 m" in instruction
     gated = [e for e in events if isinstance(e, GateRan) and e.attempt == first.attempt]
     reviewed = [e for e in events if isinstance(e, ReviewRan) and e.attempt == first.attempt]

@@ -4,8 +4,9 @@ No record format is parsed here. Every file a handler reads is first made real a
 the allowlist, then handed to the package's own reader for that format:
 
 - the run configuration: ``load_run_config``, with its digest as the manifest id, and the
-  harness's attempts per subtask (``REPAIR_BUDGET``), a constant of the code, not of the record;
-  every field but the held-out tier's (``HELD_OUT_FIELDS``), which no answer carries;
+  attempts per subtask the run ran under, from the event log's first line, read by
+  ``parse_events`` (:func:`run_budget`); every field but the held-out tier's
+  (``HELD_OUT_FIELDS``), which no answer carries;
 - the event log: ``read_events``, whole or from a line on (``events_from``), for a page that
   follows a running run's log;
 - the task ledger: ``recorded_ledger``, read without writing and held to the log's projection,
@@ -59,7 +60,6 @@ from physgate.evaluation.observe.trace import read_traces
 from physgate.evaluation.whole.whatif import whole_design as whole_design
 from physgate.gate.graph import GraphView
 from physgate.orchestrator.accounting import TokenAccount
-from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.change_sets import change_history
 from physgate.orchestrator.closing_wait import closing_waits
 from physgate.orchestrator.common import render_jsonl, utc_now
@@ -70,8 +70,10 @@ from physgate.orchestrator.events import (
     Halted,
     Incident,
     InfraRetryScheduled,
+    RunStarted,
     SessionEnded,
     SessionSpawned,
+    parse_events,
     read_events,
 )
 from physgate.orchestrator.gate_events import recorded_gate_checks, recorded_gate_events
@@ -148,13 +150,33 @@ def _lines(body: str) -> Response:
 HELD_OUT_FIELDS = frozenset({"held_out", "held_out_canaries", "held_out_sha256", "withheld_whole"})
 
 
+def run_budget(log: Path) -> int | None:
+    """The repair budget the run at ``log`` ran under, from its first line; ``None`` before one.
+
+    Only the first line is read, by the package's own parser: the run's opening line names the
+    budget, or names none and the run ran under three (ARCH-030).
+
+    Raises:
+        CorruptEventLogError: the first line is not a record this package could have written.
+    """
+    if not log.is_file():
+        return None
+    with log.open("rb") as handle:
+        first = handle.readline()
+    if not first.endswith(b"\n"):
+        return None
+    opening = parse_events(first, log=str(log))
+    return opening[0].budget if opening and isinstance(opening[0], RunStarted) else None
+
+
 def config(context: Context, params: Mapping[str, str]) -> Response:
     """The run's recorded configuration less the held-out tier, its manifest id, and the attempts.
 
-    The attempts are the harness's own constant, sent beside the record rather than inside it,
-    so a screen that says "attempt 2 of 3" reads the 3 from the loop's code, not from a copy.
-    The manifest id is the digest of the whole record, as every event carries it; the tier's
-    fields are left out of the answer only (``HELD_OUT_FIELDS``).
+    The attempts are the repair budget the run ran under, as its event log's first line records
+    it (:func:`run_budget`), sent beside the configuration, so a screen that says "attempt 2 of
+    5" reads the 5 from the run's own record; ``None`` before the run wrote its first line. The
+    manifest id is the digest of the whole record, as every event carries it; the tier's fields
+    are left out of the answer only (``HELD_OUT_FIELDS``).
     """
     run_dir = run_dir_of(context, params)
     recorded = load_run_config(_file(context, run_dir, RUN_CONFIG))
@@ -162,7 +184,7 @@ def config(context: Context, params: Mapping[str, str]) -> Response:
         {
             "manifest_id": recorded.sha256(),
             "config": recorded.model_dump(mode="json", exclude=set(HELD_OUT_FIELDS)),
-            "repair_budget": REPAIR_BUDGET,
+            "repair_budget": run_budget(_file(context, run_dir, EVENTS)),
         }
     )
 

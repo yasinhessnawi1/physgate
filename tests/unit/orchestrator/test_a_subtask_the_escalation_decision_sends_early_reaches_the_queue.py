@@ -20,6 +20,7 @@ import pytest
 from escalation_states import register_stand_in, stand_in
 from loop_fakes import FakeGate, FakeReviewer, Rig, plan
 
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED
 from physgate.orchestrator.escalation import TO_THE_QUEUE, Decision
 from physgate.orchestrator.events import AttemptRejected, Escalated, EscalationDecided, read_events
 from physgate.orchestrator.exceptions import QueueError
@@ -149,6 +150,7 @@ def _item(decision: Decision, attempts: int = 1) -> object:
         artefact_diff="",
         trajectories=tuple(f"t{i}" for i in range(attempts)),
         ts="2026-10-11T00:00:00.000000Z",
+        budget=BUDGET_BEFORE_RECORDED,
     )
 
 

@@ -1,6 +1,9 @@
 """The repair budget, and the failures that are not the agent's.
 
-Three implementation attempts, then the approval queue (ARCH-030). Only a
+Five implementation attempts, then the approval queue (ARCH-030). Each run records on its
+opening line the budget it ran under, and every rule that reads the budget reads that run's
+own: a run that records none ran under three, the budget before it was raised, so every run
+recorded before keeps replaying as it did. Only a
 **rejected** attempt spends from the budget: the gate, the reviewer, the
 write-scope check or the store refused what the agent produced. An API error,
 a session stopped at its wall clock, a hit turn limit, a session that died
@@ -17,21 +20,37 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from physgate.lines import split_lines
 from physgate.orchestrator.exceptions import RepairBudgetExhaustedError
 
-#: Implementation attempts per subtask before it goes to the approval queue (ARCH-030).
-REPAIR_BUDGET = 3
+#: Implementation attempts per subtask before it goes to the approval queue (ARCH-030): the
+#: budget a run started on this code records on its opening line. Five since 4.12.2026, a
+#: judgement from the project's own runs rather than a study: the latest run needed four
+#: attempts for two of its subtasks, and five is that with one to spare.
+REPAIR_BUDGET = 5
 
-#: The highest attempt number a subtask can reach: the repair budget, and the one fix a person
-#: may order after a review that blocked (ARCH-133), which is outside the budget and always the
-#: subtask's last attempt. Every bound on an attempt number is this one; the replay holds an
-#: attempt past the budget to being that fix.
+#: The budget of a run whose opening line names none: every run recorded before the line named
+#: its budget ran under three.
+BUDGET_BEFORE_RECORDED = 3
+
+#: The highest attempt number a subtask of any run this code reads can reach: the largest
+#: budget, and the one fix a person may order after a review that blocked (ARCH-133), which is
+#: outside the budget and always the subtask's last attempt. It bounds the schemas; a run's own
+#: last number is :func:`attempt_limit` of its own budget, and replay holds it to that.
 ATTEMPT_LIMIT = REPAIR_BUDGET + 1
+
+#: A budget a run's opening line may record: one this code could have started a run under.
+RecordedBudget = Annotated[int, Field(ge=1, le=REPAIR_BUDGET)]
+
+
+def attempt_limit(budget: int) -> int:
+    """The highest attempt number a subtask of a run under ``budget`` can reach: its one fix."""
+    return budget + 1
+
 
 #: Why a session is an infrastructure outcome. Each is recorded, so an experiment
 #: can decide for itself how to count one (a turn limit may be an agent looping).
@@ -190,23 +209,28 @@ def classify_session_end(
     return SessionEnd(outcome="infrastructure", cause="unexpected_exit")
 
 
-def require_within_budget(attempt: int) -> int:
-    """Return ``attempt`` if the budget allows it to exist.
+def require_within_budget(attempt: int, *, budget: int) -> int:
+    """Return ``attempt`` if a run under ``budget`` allows it to exist.
+
+    ``budget`` is the run's own, as its opening line records it, never this code's constant.
 
     Raises:
-        RepairBudgetExhaustedError: it is below one or past the budget. A fourth
-            attempt is not something the loop can reach.
+        RepairBudgetExhaustedError: it is below one or past the budget. An attempt past
+            the budget is not something the loop can reach by a rejection.
     """
-    if not 1 <= attempt <= REPAIR_BUDGET:
+    if not 1 <= attempt <= budget:
         msg = "the repair budget allows no such attempt"
-        raise RepairBudgetExhaustedError(msg, attempt=str(attempt), budget=str(REPAIR_BUDGET))
+        raise RepairBudgetExhaustedError(msg, attempt=str(attempt), budget=str(budget))
     return attempt
 
 
-def after_rejection(attempt: int) -> int | None:
-    """The next attempt's number after ``attempt`` was rejected, or ``None`` to escalate."""
-    require_within_budget(attempt)
-    return None if attempt == REPAIR_BUDGET else attempt + 1
+def after_rejection(attempt: int, *, budget: int) -> int | None:
+    """The next attempt's number after ``attempt`` was rejected, or ``None`` to escalate.
+
+    ``budget`` is the run's own, as its opening line records it.
+    """
+    require_within_budget(attempt, budget=budget)
+    return None if attempt == budget else attempt + 1
 
 
 def infra_retry_delay(delays: tuple[float, ...], retries_done: int) -> float | None:

@@ -23,6 +23,7 @@ from stand_in_roles import stand_in_roles
 
 from physgate import roles
 from physgate.gate import laws
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED
 from physgate.orchestrator.cli import _harness_root
 from physgate.orchestrator.git import harness_git
 from physgate.orchestrator.run_config import HarnessState, harness_state
@@ -259,3 +260,16 @@ def tmp_path(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Path]:
     made = _made_outside(request)
     yield made
     _drop_unless_failed(made, request)
+
+
+@pytest.fixture
+def before_the_budget_was_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start each run as one recorded before a run named its repair budget: it ran under three.
+
+    For the tests whose scripted histories are three attempts long (three rejections and the
+    queue, a fix after the third, a reopen at the fourth), and for the records committed before
+    the budget was raised; the rows beside them at five run under the budget a run records now.
+    """
+    from physgate.orchestrator import record
+
+    monkeypatch.setattr(record, "RUN_BUDGET", BUDGET_BEFORE_RECORDED)
