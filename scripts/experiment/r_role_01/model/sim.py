@@ -58,9 +58,9 @@ UPPER_REACH = Fraction(math.ceil(0.975 * DRAWS), DRAWS)
 FAMILIES = ("spread", "half", "ends")
 SHIFTS = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5)
 #: The registered designs: R-ROLE-01's held-out cell (7 counted tasks at 3 trials, or 2 by its
-#: time rule) and R-ABL-01's visible cell (8 tasks at 2 trials).
+#: time rule) and R-ABL-01's visible cell (8 tasks at 2 trials, or 1 at a one-trial rung).
 TASKS = (7, 8)
-TRIALS = (2, 3)
+TRIALS = (1, 2, 3)
 REPLICATIONS = 10_000
 SEED = 20261204
 

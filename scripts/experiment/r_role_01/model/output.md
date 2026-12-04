@@ -4,6 +4,24 @@ Seed 20261204; 10000 replications per cell; ideal task-cluster bootstrap read at
 
 | Tasks | Trials | Base rates | Shift | Realised mean difference | Supported (lower end > 0) | Contradicted (upper end < 0) |
 |---|---|---|---|---|---|---|
+| 7 | 1 | spread | +0 points | +0.0 points | 0.042 | 0.042 |
+| 7 | 1 | spread | +10 points | +9.6 points | 0.099 | 0.015 |
+| 7 | 1 | spread | +20 points | +18.2 points | 0.183 | 0.005 |
+| 7 | 1 | spread | +30 points | +25.5 points | 0.293 | 0.001 |
+| 7 | 1 | spread | +40 points | +32.0 points | 0.406 | 0.000 |
+| 7 | 1 | spread | +50 points | +37.8 points | 0.537 | 0.000 |
+| 7 | 1 | half | +0 points | +0.0 points | 0.059 | 0.062 |
+| 7 | 1 | half | +10 points | +10.0 points | 0.114 | 0.031 |
+| 7 | 1 | half | +20 points | +20.0 points | 0.195 | 0.011 |
+| 7 | 1 | half | +30 points | +30.0 points | 0.320 | 0.003 |
+| 7 | 1 | half | +40 points | +40.0 points | 0.511 | 0.001 |
+| 7 | 1 | half | +50 points | +50.0 points | 0.773 | 0.000 |
+| 7 | 1 | ends | +0 points | +0.0 points | 0.003 | 0.003 |
+| 7 | 1 | ends | +10 points | +7.9 points | 0.023 | 0.000 |
+| 7 | 1 | ends | +20 points | +13.6 points | 0.070 | 0.000 |
+| 7 | 1 | ends | +30 points | +19.3 points | 0.152 | 0.000 |
+| 7 | 1 | ends | +40 points | +25.0 points | 0.252 | 0.000 |
+| 7 | 1 | ends | +50 points | +30.7 points | 0.388 | 0.000 |
 | 7 | 2 | spread | +0 points | +0.0 points | 0.056 | 0.060 |
 | 7 | 2 | spread | +10 points | +9.6 points | 0.168 | 0.015 |
 | 7 | 2 | spread | +20 points | +18.2 points | 0.328 | 0.003 |
@@ -40,6 +58,24 @@ Seed 20261204; 10000 replications per cell; ideal task-cluster bootstrap read at
 | 7 | 3 | ends | +30 points | +19.3 points | 0.631 | 0.000 |
 | 7 | 3 | ends | +40 points | +25.0 points | 0.781 | 0.000 |
 | 7 | 3 | ends | +50 points | +30.7 points | 0.887 | 0.000 |
+| 8 | 1 | spread | +0 points | +0.0 points | 0.049 | 0.051 |
+| 8 | 1 | spread | +10 points | +9.5 points | 0.118 | 0.016 |
+| 8 | 1 | spread | +20 points | +18.1 points | 0.220 | 0.005 |
+| 8 | 1 | spread | +30 points | +25.6 points | 0.342 | 0.001 |
+| 8 | 1 | spread | +40 points | +32.0 points | 0.482 | 0.000 |
+| 8 | 1 | spread | +50 points | +37.5 points | 0.614 | 0.000 |
+| 8 | 1 | half | +0 points | +0.0 points | 0.051 | 0.059 |
+| 8 | 1 | half | +10 points | +10.0 points | 0.108 | 0.025 |
+| 8 | 1 | half | +20 points | +20.0 points | 0.201 | 0.009 |
+| 8 | 1 | half | +30 points | +30.0 points | 0.338 | 0.002 |
+| 8 | 1 | half | +40 points | +40.0 points | 0.557 | 0.000 |
+| 8 | 1 | half | +50 points | +50.0 points | 0.855 | 0.000 |
+| 8 | 1 | ends | +0 points | +0.0 points | 0.004 | 0.004 |
+| 8 | 1 | ends | +10 points | +7.5 points | 0.027 | 0.000 |
+| 8 | 1 | ends | +20 points | +12.5 points | 0.080 | 0.000 |
+| 8 | 1 | ends | +30 points | +17.5 points | 0.154 | 0.000 |
+| 8 | 1 | ends | +40 points | +22.5 points | 0.266 | 0.000 |
+| 8 | 1 | ends | +50 points | +27.5 points | 0.395 | 0.000 |
 | 8 | 2 | spread | +0 points | +0.0 points | 0.057 | 0.059 |
 | 8 | 2 | spread | +10 points | +9.5 points | 0.168 | 0.014 |
 | 8 | 2 | spread | +20 points | +18.1 points | 0.343 | 0.004 |
