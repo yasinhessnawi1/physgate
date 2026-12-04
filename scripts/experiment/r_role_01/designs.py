@@ -122,7 +122,9 @@ def held_out_rows(report: str, label: str) -> str:
     if start < 0:
         raise DesignsError("no_section", "the report holds no section of the held-out suite")
     end = report.find("\n### ", start + len(head))
-    return report[start:] if end < 0 else report[start : end + 1]
+    section = report[start:] if end < 0 else report[start : end + 1]
+    # The blank lines that part it from a next section are the layout's, not its rows'.
+    return section.rstrip("\n") + "\n"
 
 
 def same_held_out_rows(primary_report: str, full_report: str, label: str) -> bool:

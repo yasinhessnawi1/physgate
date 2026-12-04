@@ -710,6 +710,9 @@ def test_the_shakedown_runs_both_rounds_on_the_practice_version_and_applies_the_
     # Found by the rehearsal: a shakedown's audits refused its practice version unless told.
     audits = stand.named("baseline", "audit")
     assert audits and all("--shakedown" in c for c in audits)
+    # And its reports, which refused the practice version's records unless told (the rehearsal).
+    reports = stand.named("per-role", "report")
+    assert reports and all("--shakedown" in c for c in reports)
     tiers = [c[c.index("--tier") + 1] for c in harness]
     assert tiers == ["held_out", "held_out", "visible", "visible"]
     visible = [c for c in harness if "visible" in c]
@@ -1569,3 +1572,16 @@ def test_a_printed_line_whose_tiers_are_a_list_is_shown_as_it_is() -> None:
     # outcome counts out of it raised in the shakedown's report.
     line = {"tiers": ["held_out"], "arms": ["harness", "raw"], "counts": ["x"], "sha256": "s"}
     assert role_launch.strip_outcomes(line) == line
+
+
+def test_held_out_rows_are_the_same_whether_their_section_ends_the_report_or_not() -> None:
+    # Found by the rehearsal: the real report puts a blank line between sections, so the held-out
+    # section followed by the visible one carried one more newline than the same section at the
+    # primary report's end, and equal rows were said to be an instrument defect.
+    rows = "### held out cell\n| harness | 1 |\n\n- a note.\n"
+    primary = "# report\n" + rows
+    full = "# report\n" + rows + "\n### visible cell\n| harness | 2 |\n"
+    assert role_designs.same_held_out_rows(primary, full, "held out cell")
+    assert not role_designs.same_held_out_rows(
+        primary, full.replace("| 1 |", "| 9 |"), "held out cell"
+    )

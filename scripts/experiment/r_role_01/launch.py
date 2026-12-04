@@ -1163,7 +1163,7 @@ class Launch:
         report = files / "report.md"
         done = self.machine.call(
             *("per-role", "report", "--design", str(design), "--trials", str(gathered)),
-            *("--out", str(report), "--store", self.store),
+            *("--out", str(report), "--store", self.store, *self._shake()),
         )
         self._log("report", None, done)
         if done.status != 0:
