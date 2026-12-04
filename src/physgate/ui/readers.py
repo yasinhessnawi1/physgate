@@ -76,6 +76,7 @@ from physgate.orchestrator.events import (
     parse_events,
     read_events,
 )
+from physgate.orchestrator.exceptions import CorruptEventLogError
 from physgate.orchestrator.gate_events import recorded_gate_checks, recorded_gate_events
 from physgate.orchestrator.queue import (
     DECOMPOSITION_STREAM,
@@ -156,8 +157,8 @@ def run_budget(log: Path) -> int | None:
     Only the first line is read, by the package's own parser: the run's opening line names the
     budget, or names none and the run ran under three (ARCH-030).
 
-    Raises:
-        CorruptEventLogError: the first line is not a record this package could have written.
+    ``None`` too where the first line is not a record this package could have written: the
+    log's own routes say so, and the configuration is still served.
     """
     if not log.is_file():
         return None
@@ -165,7 +166,11 @@ def run_budget(log: Path) -> int | None:
         first = handle.readline()
     if not first.endswith(b"\n"):
         return None
-    opening = parse_events(first, log=str(log))
+    try:
+        opening = parse_events(first, log=str(log))
+    except CorruptEventLogError:
+        # The log's own routes say why it cannot be read; the configuration is still served.
+        return None
     return opening[0].budget if opening and isinstance(opening[0], RunStarted) else None
 
 

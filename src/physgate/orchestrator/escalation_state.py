@@ -244,13 +244,6 @@ class EscalationState(_Frozen):
             data.pop("repair_budget", None)
         return data
 
-    @model_validator(mode="after")
-    def _a_recorded_budget_is_not_the_unrecorded_one(self) -> EscalationState:
-        if self.repair_budget == BUDGET_BEFORE_RECORDED:
-            msg = "a state under the budget before it was recorded names none"
-            raise ValueError(msg)
-        return self
-
     @property
     def budget(self) -> int:
         """The repair budget the run ran under: the recorded one, or three where none is."""

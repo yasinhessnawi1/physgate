@@ -285,15 +285,8 @@ class RunStarted(_Event):
     #: The repair budget the run ran under (ARCH-030), written by code on every run started since
     #: a run records it, never by a parameter; every rule that reads the budget reads this one.
     #: Left out of a run started before, which ran under three, so its line keeps its bytes; a
-    #: line that names three is one no code wrote.
+    #: line that names any budget but this code's is one no code wrote.
     repair_budget: RecordedBudget | None = None
-
-    @model_validator(mode="after")
-    def _a_recorded_budget_is_not_the_unrecorded_one(self) -> RunStarted:
-        if self.repair_budget == BUDGET_BEFORE_RECORDED:
-            msg = "a run under the budget before it was recorded names none"
-            raise ValueError(msg)
-        return self
 
     @property
     def budget(self) -> int:

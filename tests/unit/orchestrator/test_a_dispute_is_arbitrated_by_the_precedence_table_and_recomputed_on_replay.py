@@ -265,6 +265,17 @@ def test_an_attempt_is_left_unless_this_is_the_subtask_s_last(
     assert standing.attempt_left is left
 
 
+@pytest.mark.parametrize("budget", [3, 5])
+def test_an_attempt_past_the_budget_that_is_no_fix_has_none_left_and_raises_nothing(
+    budget: int,
+) -> None:
+    # A follow-up after sizing's closing pass, or a sign-off's fix, at the subtask's last number.
+    standing = dispute_standing(
+        BUS, gate=None, earlier=(), attempt=budget + 1, fix=False, budget=budget
+    )
+    assert standing.attempt_left is False
+
+
 # --- the line, and the replay -------------------------------------------------------------------
 #
 # Every log below is one the loop wrote; a forged log edits the loop's own lines, never inserts

@@ -35,7 +35,6 @@ from pydantic import (
     model_serializer,
 )
 
-from physgate.orchestrator.budget import after_rejection
 from physgate.orchestrator.common import NonEmptyStr
 from physgate.orchestrator.exceptions import ArbitrationError
 from physgate.orchestrator.protocols import GateResult, QuantityRef
@@ -211,7 +210,8 @@ def dispute_standing(
     """
     refused = gate is not None and gate.mode == "on" and gate.verdict == "fail"
     counted = sum(1 for seen, level in earlier if seen == conflict and level != NOT_COUNTED)
-    left = not fix and after_rejection(attempt, budget=budget) is not None
+    # An attempt past the budget that is no fix (a follow-up, a sign-off's fix) has none left.
+    left = not fix and attempt < budget
     return Standing(gate_refused=refused, counted_before=counted, attempt_left=left, chosen=chosen)
 
 

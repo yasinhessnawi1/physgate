@@ -76,5 +76,7 @@ def test_a_state_carries_the_budget_only_where_the_run_records_one() -> None:
     assert ended("rejected", 1, 5).model_dump(mode="json")["repair_budget"] == 5
     assert "repair_budget" not in ended("rejected", 1).model_dump(mode="json")
     assert ended("rejected", 1).budget == BUDGET_BEFORE_RECORDED
-    with pytest.raises(ValueError, match="names none"):
-        ended("rejected", 1, BUDGET_BEFORE_RECORDED)
+    # Only the budget this code writes may be carried; three is the reading of none.
+    for refused in (BUDGET_BEFORE_RECORDED, 4, 6):
+        with pytest.raises(ValueError, match="repair_budget"):
+            ended("rejected", 1, refused)

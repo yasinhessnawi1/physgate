@@ -273,6 +273,18 @@ def test_a_run_whose_first_line_names_no_budget_is_served_as_three_and_one_with_
     assert json.loads(config)["repair_budget"] is None
 
 
+def test_a_run_whose_first_line_is_corrupt_is_served_its_config_with_no_budget(
+    world: dict[str, Path], tmp_path: Path
+) -> None:
+    root = _copy(world, tmp_path, "run-clean")
+    log = root / "run-clean" / "events.jsonl"
+    lines = log.read_text().splitlines(keepends=True)
+    log.write_text("not a record\n" + "".join(lines[1:]))
+    status, config = _api(root, world["ui"], "/api/runs/0/run-clean/config")
+    assert status == 200, config
+    assert json.loads(config)["repair_budget"] is None
+
+
 def test_the_events_route_serves_every_line_of_the_log(world: dict[str, Path]) -> None:
     _, served = _api(world["root"], world["ui"], "/api/runs/0/run-on/events")
     log = (world["root"] / "run-on" / "events.jsonl").read_text().splitlines()

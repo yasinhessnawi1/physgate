@@ -189,7 +189,12 @@ def test_replay_refuses_a_choice_that_reopens_a_module_at_the_cap(
         "attempt": cap + 1,
     }
     said = refusal([*rows[: at + 1], reopen])
-    assert said is not None and "attempt" in said, said
+    if budget == BUDGET_BEFORE_RECORDED:
+        # Inside the schema's bound, so replay holds it to the cap the run's own budget gives.
+        assert said == "a reopen past the last attempt number the run's repair budget allows"
+    else:
+        assert said is not None and "subtask_reopened.attempt" in said, said
+        assert f"less than or equal to {cap}" in said, said
 
 
 # --- each other way to a next attempt stops at the cap ------------------------------------------
