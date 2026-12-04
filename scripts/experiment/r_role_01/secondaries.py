@@ -20,7 +20,12 @@ The cell is held to the design's denominator: ``--tasks`` tasks, each with ``--t
 each arm, or no figure is printed. A held-out cell's output is written beneath the withheld root
 by whoever runs it; it never names a task.
 
-Usage: ``python secondaries.py --gathered FILE --suite control_held_out --tasks 7 --trials 3``.
+The held-out cell's figures are Q1's: they print only once the time rule's second application
+is committed (``--fills``, the counted fill file, with its ``rule_two`` set), so no figure of the
+held-out cell is read before the last value the time rule sets.
+
+Usage: ``python secondaries.py --gathered FILE --suite control_held_out --tasks 7 --trials 3
+--fills FILE``.
 """
 
 from __future__ import annotations
@@ -154,6 +159,19 @@ def secondaries(lines: Iterable[str], *, suite: str, tasks: int, trials: int) ->
     return "\n".join(lines_out) + "\n"
 
 
+#: The suite whose figures wait for the time rule's second application.
+HELD_OUT_SUITE = "control_held_out"
+
+
+def _rule_two_committed(fills: Path | None) -> bool:
+    if fills is None:
+        return False
+    try:
+        return json.loads(fills.read_bytes()).get("rule_two") is not None
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """The command line: the secondaries, or one refusal line."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
@@ -161,7 +179,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--suite", required=True)
     parser.add_argument("--tasks", type=int, required=True)
     parser.add_argument("--trials", type=int, required=True)
+    parser.add_argument("--fills", type=Path, help="the counted fill file, its rule_two set")
     args = parser.parse_args(argv)
+    if args.suite == HELD_OUT_SUITE and not _rule_two_committed(args.fills):
+        said = "the held-out cell's figures wait for the time rule's second application"
+        print(json.dumps({"refused_because": "rule_two_not_committed", "error": said}))
+        return 1
     try:
         text = secondaries(
             args.gathered.read_text().splitlines(),

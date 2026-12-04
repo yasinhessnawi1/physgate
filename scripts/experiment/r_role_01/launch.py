@@ -60,6 +60,7 @@ import argparse
 import hashlib
 import json
 import os
+import secrets
 import shlex
 import shutil
 import statistics
@@ -70,7 +71,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
@@ -83,8 +84,11 @@ from physgate.evaluation.harness_round import (
     HARNESS_ROUNDS,
     ROUND_RECORD,
 )
-from physgate.evaluation.tiers.store import withheld_root
+from physgate.evaluation.launch_check import MACHINE_PLACES
+from physgate.evaluation.per_role.design import write_design
+from physgate.evaluation.tiers.store import role_root, withheld_root, work_root
 from physgate.evaluation.tiers.task import Role
+from physgate.orchestrator.events import LIMIT_CAUSE, HaltReason, IncidentCause
 from physgate.orchestrator.waiting import EXIT_WAITING_FOR_LIMIT
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -107,6 +111,30 @@ HEAVY_JOBS = (
 )
 #: The longest a launch sleeps at once while the round waits for the usage limit.
 WAIT_STEP_S = 300.0
+#: The values the criteria register (§3.2 counts, §3.3 seeds, §8.2 the last run day: 24:00 Oslo
+#: time on 14.12.2026). A fill file that names another is refused; one that names none takes
+#: these. Nothing of them is a person's to choose at the launch.
+REGISTERED: dict[str, Any] = {
+    "seed_base": 1,
+    "order_seed": 1124,
+    "bootstrap_seed": 20261124,
+    "held_out_tasks": 8,
+    "visible_tasks": 8,
+    "visible_trials": 2,
+    "full_trials": 3,
+    "short_trials": 2,
+    "deadline": datetime(2026, 12, 14, 23, 0, tzinfo=UTC),
+}
+#: The fill fields set after the designs are written, each once: every other is frozen there.
+SET_LATER = ("held_out_trials", "rule_two")
+#: The repair budget a run records where the change that records it is in the launch commit,
+#: and where it is not (its opening line then names none, which the code reads as three).
+BUDGET_WITH_THE_CHANGE = 5
+BUDGET_WITHOUT = 3
+#: What the halt reader may print: the halt reasons and incident causes the code names, and
+#: ``other`` for anything else. Never a halt's detail text.
+HALT_KINDS = frozenset(get_args(HaltReason))
+HALT_CAUSES = frozenset({*get_args(IncidentCause), LIMIT_CAUSE})
 
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Commit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
@@ -202,6 +230,9 @@ class Fills(BaseModel):
     #: The repair budget every counted harness run records on its opening line, or 3 where the
     #: change that records it is not in the launch commit (that line then names none).
     repair_budget: int | None = None
+    #: The merge commit of the change that records the repair budget on a run's opening line,
+    #: or ``unmerged``: *B* is derived from whether it is an ancestor of the launch commit.
+    budget_change: Commit | Literal["unmerged"] | None = None
     may_not_start: bool | None = None
 
     def unfilled(self, *, also: Sequence[str] = ()) -> list[str]:
@@ -231,11 +262,56 @@ class Fills(BaseModel):
 
 
 def load_fills(path: Path) -> Fills:
-    """The fill file, or the launch refused with the reason."""
+    """The fill file, held to the registered values, or the launch refused with the reason."""
     try:
-        return Fills.model_validate_json(path.read_bytes())
+        fills = Fills.model_validate_json(path.read_bytes())
     except (OSError, ValidationError) as exc:
         raise LaunchError("fills_unreadable", f"the fill file does not read: {exc}") from exc
+    differs = [
+        name
+        for name, value in REGISTERED.items()
+        if getattr(fills, name) is not None and getattr(fills, name) != value
+    ]
+    if differs:
+        raise LaunchError(
+            "not_registered",
+            "the fill file names other values than the registered ones: " + ", ".join(differs),
+        )
+    unset = {n: v for n, v in REGISTERED.items() if getattr(fills, n) is None}
+    return fills.model_copy(update=unset) if unset else fills
+
+
+def frozen_digest(fills: Fills) -> str:
+    """The digest of every fill but those set after the designs: frozen when they are written."""
+    fields = fills.model_dump(mode="json", exclude=set(SET_LATER))
+    return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
+
+
+def hold_to_the_designs(fills: Fills) -> None:
+    """Refuse a counted cell without its designs, or with a fill changed since they were written.
+
+    The designs step records the frozen fields' digest and the held-out trials; the time rule's
+    second application is recorded the first time a cell is started with it. Each of the two
+    is set once: a value that differs from the one recorded is refused, as is any other change.
+    """
+    where = designs_place(fills)
+    try:
+        record = json.loads((where / FROZEN).read_bytes())
+    except (OSError, ValueError) as exc:
+        raise LaunchError(
+            "no_designs", "a counted cell starts only once the designs are written"
+        ) from exc
+    if record.get("digest") != frozen_digest(fills):
+        raise LaunchError("fills_changed", "a fill has changed since the designs were written")
+    if record.get("held_out_trials") != fills.held_out_trials:
+        raise LaunchError("fills_changed", "the held-out trials are set once, at the designs")
+    if fills.rule_two is None:
+        return
+    rule = where / RULE_TWO
+    if not rule.exists():
+        rule.write_text(fills.rule_two.model_dump_json() + "\n")
+    elif RuleTwo.model_validate_json(rule.read_bytes()) != fills.rule_two:
+        raise LaunchError("fills_changed", "the time rule's second application is set once")
 
 
 # ------------------------------------------------------------------------- what is shown
@@ -289,9 +365,30 @@ class Span:
         return max(0.0, (self.end - self.start).total_seconds())
 
 
-def working_hours(calls: Sequence[Span], halted_s: float = 0.0) -> float:
-    """A trial's working hours: its calls' spans, less the time its run held a halt open."""
-    return max(0.0, sum(c.seconds for c in calls) - halted_s) / 3600.0
+def halt_spans(events: Path) -> list[Span]:
+    """The spans a run's event log holds a halt open: each halt to the line after it."""
+    try:
+        lines = [json.loads(x) for x in events.read_text().splitlines() if x.strip()]
+    except (OSError, ValueError):
+        return []
+    return [
+        Span(_instant(line["ts"]), _instant(after["ts"]))
+        for line, after in zip(lines, lines[1:], strict=False)
+        if line.get("kind") == "halted" and "ts" in line and "ts" in after
+    ]
+
+
+def _overlap(a: Span, b: Span) -> float:
+    return max(0.0, (min(a.end, b.end) - max(a.start, b.start)).total_seconds())
+
+
+def working_hours(calls: Sequence[Span], halts: Sequence[Span] = ()) -> float:
+    """A trial's working hours: its calls' spans, less only the part of them a halt held open.
+
+    A halt that lies between two calls is outside them already, and is not taken off again.
+    """
+    held = sum(_overlap(c, h) for c in calls for h in halts)
+    return max(0.0, sum(c.seconds for c in calls) - held) / 3600.0
 
 
 def elapsed_hours(calls: Sequence[Span]) -> float:
@@ -390,7 +487,7 @@ class Machine:
     sleep: Callable[[float], None] = time.sleep
     run: Callable[[Sequence[str]], tuple[int, str]] = field(default=lambda argv: _run(argv))
     heavy_jobs: Callable[[], list[str]] = field(default=lambda: _heavy_jobs())
-    free_bytes: Callable[[Path], int] = field(default=lambda p: shutil.disk_usage(p).free)
+    free_bytes: Callable[[Path], int] = field(default=lambda p: free_bytes(p))
 
     def call(self, *args: str) -> Done:
         """Run one ``physgate`` command and read its last JSON line."""
@@ -410,6 +507,14 @@ class Machine:
         if status != 0:
             raise LaunchError("git", f"git {' '.join(args)} exited {status}")
         return out
+
+
+def free_bytes(path: Path) -> int:
+    """The free bytes of the disk ``path`` lies on, or will: its nearest folder that exists."""
+    place = Path(os.path.abspath(path))
+    while not place.exists() and place != place.parent:
+        place = place.parent
+    return shutil.disk_usage(place).free
 
 
 def _toplevel(here: Path) -> Path:
@@ -463,6 +568,21 @@ def preflight(fills: Fills, machine: Machine, keep: Path, *, arm: bool = True) -
     if machine.git("status", "--porcelain", "--untracked-files=all").strip():
         raise LaunchError("unclean", "the checkout holds a change or a file git does not track")
     said.append(f"commit {head}, clean")
+    budget = derived_budget(fills, machine)
+    if fills.given("repair_budget") != budget:
+        raise LaunchError(
+            "repair_budget_differs",
+            f"the fill names repair budget {fills.repair_budget}; the ancestry test gives {budget}",
+        )
+    said.append(f"repair budget {budget}, from the ancestry test")
+    base = os.path.realpath(fills.given("base"))
+    walked = [os.path.realpath(p) for p in (Path.home(), *MACHINE_PLACES)]
+    if any(base == w or base.startswith(w.rstrip("/") + "/") for w in walked):
+        raise LaunchError(
+            "base_walked",
+            "the base lies where the launch check walks, so its own records would refuse the "
+            "next start: put it outside the operator's home and the machine's shared places",
+        )
     for name, expected in sorted(fills.given("digests").items()):
         if sha256_of(machine.checkout / name) != expected:
             raise LaunchError("digest", f"{name} is not at its pinned digest")
@@ -486,6 +606,22 @@ def preflight(fills: Fills, machine: Machine, keep: Path, *, arm: bool = True) -
     said.append("free disk above the floor; no other heavy job")
     said += launch_checks(fills, machine, keep)
     return said
+
+
+def derived_budget(fills: Fills, machine: Machine) -> int:
+    """*B*: 5 where the budget change's merge commit is an ancestor of the launch commit, else 3."""
+    change = fills.given("budget_change")
+    if change == "unmerged":
+        return BUDGET_WITHOUT
+    status, _ = machine.run(
+        [
+            *("git", "-C", str(machine.checkout), "merge-base", "--is-ancestor"),
+            *(change, fills.given("commit")),
+        ]
+    )
+    if status not in (0, 1):
+        raise LaunchError("git", "the ancestry test of the budget change did not answer")
+    return BUDGET_WITH_THE_CHANGE if status == 0 else BUDGET_WITHOUT
 
 
 def launch_checks(fills: Fills, machine: Machine, keep: Path) -> list[str]:
@@ -669,8 +805,14 @@ class Launch:
         # A round is resumed where its own record lies in its output directory (the round wrote it),
         # and started fresh where it does not: never decided from the launch's own lines alone.
         resume = (self.round_out / ROUND_RECORD).exists()
+        # The last run day holds a place's first start alone: a trial that started before it
+        # goes on after a usage-limit wait or a stop, as §8.1 item 5 has it.
+        started = any(
+            x.get("what") == "harness" and x.get("place") == place for x in self.ledger.of("call")
+        )
         while True:
-            self._before_a_trial()
+            self._before_a_trial(deadline=not started)
+            started = True
             done = self.machine.call(*self._harness_args(place, resume))
             self._log("harness", place, done)
             resume = True
@@ -691,6 +833,11 @@ class Launch:
                     str(done.line.get("refused_because", "refused")),
                     f"place {place}: harness-round exited {done.status}",
                 )
+            given = done.line.get("params_sha256")
+            if given is not None and given != self.fills.given("params_sha256"):
+                raise LaunchError(
+                    "params_differ", f"place {place}: the round ran from another parameter file"
+                )
             trial = done.line.get("trial") or {}
             runs = trial.get("runs")
             if not isinstance(runs, str):
@@ -701,6 +848,9 @@ class Launch:
             self._run_dir_named(index, sheet, done.line.get("round"))
             budget = opening_budget(Path(str(sheet.get("run_dir"))))
             if budget != self.fills.given("repair_budget"):
+                self.ledger.add(
+                    kind="conditions_defect", place=place, budget=budget, b=self.fills.repair_budget
+                )
                 self.say(
                     f"place {place}: conditions defect: the run's opening line names budget "
                     f"{budget}, not {self.fills.repair_budget}"
@@ -744,17 +894,36 @@ class Launch:
                 "run_dir_name", f"place {index}: the run directory is not named by its place"
             )
 
-    def _before_a_trial(self) -> None:
-        if self.machine.now() >= self.fills.given("deadline"):
+    def _before_a_trial(self, *, deadline: bool = True) -> None:
+        if deadline and self.machine.now() >= self.fills.given("deadline"):
             raise LaunchError("last_run_day", "no counted trial starts after the last run day")
         free = self.machine.free_bytes(self.base)
         if free < self.fills.given("min_free_bytes"):
             raise LaunchError("disk", f"{free} bytes free, below the launch's floor")
 
+    def raw_place(self) -> Path:
+        """Where the cell's raw rounds write: a held-out cell's in a directory of its own.
+
+        A held-out raw round's record holds its outcome counts, so its directory lies outside
+        the base, the store and every root, mode 700, and nobody reads it before the report
+        (R2). A visible cell's lie in the base.
+        """
+        if self.cell.tier != "held_out":
+            return self.base / "raw"
+        place = self.base.parent / f"{self.base.name}.protected-raw"
+        place.mkdir(mode=0o700, exist_ok=True)
+        place.chmod(0o700)
+        return place
+
     def raw_round(self, place: int, runs: str, *, cell: str | None = None) -> None:
-        """The raw round of one entry (or the cell's deferred ones), its stops classed by name."""
+        """The raw round of one entry (or the cell's deferred ones), its stops classed by name.
+
+        The raw pair and the deferred round start after the last run day too (§8.1 item 5):
+        only the disk is held before them. An entry excluded is run once more, the deferred
+        round's as well, and the round is said ended only once that has run.
+        """
         name = f"{self.cell.name}-{place:04d}" if cell is None else f"{self.cell.name}-deferred"
-        out = self.base / "raw" / name
+        out = self.raw_place() / name
         args = [
             *("baseline", "run", "--store", self.store, "--role", ROLE),
             *("--version", str(self.fills.version), "--runs", runs),
@@ -763,14 +932,24 @@ class Launch:
         ]
         if cell is not None:
             args += ["--cell", cell]
-        resume = (out / ROUND_RECORD).exists()
-        if not resume:
-            self._before_a_trial()
+        if not (out / ROUND_RECORD).exists():
+            self._before_a_trial(deadline=False)
+        self._started(place, out, runs, cell)
+        excluded = self._raw_call(place, name, out, args, "raw")
+        if excluded:
+            self._once_more(place, runs, out, cell)
+        self.ledger.add(kind="raw_ended", place=place, out=str(out), excluded=excluded)
+
+    def _started(self, place: int, out: Path, runs: str, cell: str | None) -> None:
         if not any(x.get("out") == str(out) for x in self.ledger.of("raw_started")):
-            self.ledger.add(kind="raw_started", place=place, out=str(out), runs=runs)
+            self.ledger.add(kind="raw_started", place=place, out=str(out), runs=runs, cell=cell)
+
+    def _raw_call(self, place: int, name: str, out: Path, args: Sequence[str], what: str) -> int:
+        """One raw round's calls until it ends: its usage-limit waits, its stops, its pins."""
+        resume = (out / ROUND_RECORD).exists()
         while True:
             done = self.machine.call(*args, *(["--resume"] if resume else []))
-            self._log("raw", place, done, out=str(out))
+            self._log(what, place, done, out=str(out))
             resume = True
             if done.status == EXIT_WAITING_FOR_LIMIT:
                 self._wait_for_limit(done.line)
@@ -780,15 +959,11 @@ class Launch:
             if done.status != 0:
                 self._raw_stop(name, done.line)
             self._pins_equal(name, done.line)
-            excluded = sum(
+            return sum(
                 int(c.get("excluded", 0))
                 for c in (done.line.get("counts") or {}).values()
                 if isinstance(c, dict)
             )
-            self.ledger.add(kind="raw_ended", place=place, out=str(out), excluded=excluded)
-            if excluded and cell is None:
-                self._once_more(place, runs, out)
-            return
 
     def _raw_stop(self, name: str, line: Mapping[str, Any]) -> None:
         why = str(line.get("refused_because", "refused"))
@@ -833,7 +1008,8 @@ class Launch:
                 raise LaunchError("pins_differ", f"{self.cell.name}: the arm {arm}'s pins differ")
         same_pins(self.fills, "harness", self.cell.name, pins)
 
-    def _once_more(self, place: int, runs: str, earlier: Path) -> None:
+    def _once_more(self, place: int, runs: str, earlier: Path, cell: str | None) -> None:
+        """The excluded entries run once more, in a round of their own, audited with the cell."""
         out = earlier.with_name(earlier.name + "-once-more")
         args = [
             *("baseline", "run", "--store", self.store, "--role", ROLE),
@@ -842,11 +1018,10 @@ class Launch:
             *("--rerun-of", str(earlier)),
             *self._shake(),
         ]
-        done = self.machine.call(*args)
-        self._log("raw_once_more", place, done, out=str(out))
-        if done.status != 0:
-            self._raw_stop(out.name, done.line)
-        self._pins_equal(out.name, done.line)
+        if cell is not None:
+            args += ["--cell", cell]
+        self._started(place, out, runs, cell)
+        self._raw_call(place, out.name, out, args, "raw_once_more")
 
     def run_places(self, *, on_each: Callable[[], None] | None = None) -> None:
         """Every place of the cell, in order, with each raw pair right after its harness trial."""
@@ -926,7 +1101,10 @@ class Launch:
             )
         ]
         for line in self.ledger.of("raw_started"):
-            audits.append((Path(line["out"]).name, ["--runs", line["runs"], "--out", line["out"]]))
+            cell = ["--cell", line["cell"]] if line.get("cell") else []
+            audits.append(
+                (Path(line["out"]).name, ["--runs", line["runs"], "--out", line["out"], *cell])
+            )
         if self.cell.ablation:
             arm = str(f.ablation_name)
             arm_runs = self.tier_runs(arm)
@@ -937,6 +1115,7 @@ class Launch:
             done = self.machine.call(
                 *("baseline", "audit", "--store", self.store, "--role", ROLE),
                 *("--version", str(f.version), "--prices", str(f.prices), *args),
+                *self._shake(),
             )
             self._log("audit", None, done, audited=name)
             if done.status != 0:
@@ -964,6 +1143,11 @@ class Launch:
             name = "visible.1"  # a one-trial rung's design, never the registered trials'
         registered = designs_place(f) / f"{name}.json"
         design = registered if registered.exists() else files / "design.json"
+        if not design.exists() and not self.fills.shakedown:
+            # A counted cell's design is the designs step's, written before its first trial:
+            # never one written here, after its records were seen.
+            self.ledger.add(kind="no_report", because="design_missing")
+            return f"no report: the {name} design is missing; a design is never written at report"
         if not design.exists():
             done = self.machine.call(
                 *("per-role", "design", "--store", self.store, "--role", ROLE),
@@ -1087,44 +1271,126 @@ def _dropped_places(line: Mapping[str, Any]) -> list[int]:
 
 
 def halt_of(run_dir: Path) -> dict[str, str]:
-    """A stopped run's halt, its kind and cause alone: the last halt line's reason and detail.
+    """A stopped run's halt, in fixed words alone: the last halt's kind and cause.
 
-    Nothing else of the run is read out: no plan, specification, stream or answer.
+    The kind is a halt reason the code names, the cause an incident cause it names (the text
+    before the detail's first colon), each ``other`` where it is not one of those. Nothing else
+    of the run is read out: no detail text, plan, specification, stream or answer.
     """
     try:
         lines = [json.loads(x) for x in (run_dir / "events.jsonl").read_text().splitlines() if x]
     except (OSError, ValueError):
         return {"kind": "unreadable", "cause": "the run's event log does not read"}
-    halts = [x for x in lines if x.get("kind") == "halted"]
+    halts = [x for x in lines if isinstance(x, dict) and x.get("kind") == "halted"]
     if not halts:
         return {"kind": "none", "cause": "the run's log holds no halt"}
     last = halts[-1]
+    kind = str(last.get("reason"))
     cause = str(last.get("detail", "")).split(":", 1)[0].strip()
-    return {"kind": str(last.get("reason")), "cause": cause}
+    return {
+        "kind": kind if kind in HALT_KINDS else "other",
+        "cause": cause if cause in HALT_CAUSES else "other",
+    }
+
+
+#: The words a sentinel's label opens with, by the kind of protected material it names.
+LABEL_KINDS = {"held-out entry": "held-out", "answer-key entry": "answer-key"}
+
+
+def withheld_reach(place: Path, store: Path, version: str) -> dict[str, str]:
+    """After a ``withheld_halt``: whether what the sentinel found lies beneath a held-out root.
+
+    Read from the raw trial's place (``place``, the round's record of work): every path or label
+    the session's sentinel logged when it halted on the withheld-file check. A label names its
+    kind (held-out or answer-key material); a path is judged against the store's held-out roots,
+    by their kind. Printed in fixed words alone, never a path: a path can hold a task's
+    directory name, which is its id. A log that cannot be read, or holds no such line, cannot
+    say no, and is read as yes (``not_established``).
+    """
+    from physgate.evaluation.per_role.arms.raw import WITHHELD_DECISION
+    from physgate.hooks.state import LOG_NAME
+
+    tiers = role_root(store, ROLE) / version
+    roots = {
+        "withheld": withheld_root(store, ROLE),
+        "work": work_root(store, ROLE),
+        "validation": tiers / "validation",
+        "held_out": tiers / "held_out",
+    }
+    found: set[str] = set()
+    named = False
+    try:
+        text = (place / "session" / "state" / LOG_NAME).read_text()
+    except OSError:
+        text = ""
+    for row in text.splitlines():
+        try:
+            record = json.loads(row)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("decision") != WITHHELD_DECISION:
+            continue
+        for problem in record.get("paths") or []:
+            named = True
+            entry = str(problem).rsplit(": ", 1)[0]
+            label = next((k for w, k in LABEL_KINDS.items() if entry.startswith(w)), None)
+            if label is not None:
+                found.add(label)
+                continue
+            real = os.path.realpath(entry)
+            for kind, root in roots.items():
+                top = os.path.realpath(root)
+                if real == top or real.startswith(top.rstrip("/") + "/"):
+                    found.add(kind)
+    if not named:
+        return {"beneath_held_out_root": "yes", "root_kind": "not_established"}
+    if not found:
+        return {"beneath_held_out_root": "no", "root_kind": "none"}
+    return {"beneath_held_out_root": "yes", "root_kind": ",".join(sorted(found))}
 
 
 # ------------------------------------------------------------------------- the time rule
 
 
 def trial_hours(launch: Launch) -> dict[str, list[tuple[float, float, datetime]]]:
-    """Each trial's working and elapsed hours and its end, by arm: ``harness`` and ``raw``."""
+    """Each trial's working and elapsed hours and its end, by arm.
+
+    ``harness`` and ``raw`` are the time rule's inputs; ``ablation`` holds the arm's trials,
+    which enter no projection but whose end is a session's end all the same (*L*). A harness
+    trial's working hours leave out only the part of its calls a halt of its run held open. The
+    deferred round's calls are one round over several entries: its span is shared among them.
+    """
     calls: dict[tuple[str, int], list[Span]] = {}
     for line in launch.ledger.of("call"):
         if line["what"] in ("harness", "raw", "raw_once_more") and line["place"] is not None:
             arm = "harness" if line["what"] == "harness" else "raw"
             span = Span(_instant(line["start"]), _instant(line["end"]))
             calls.setdefault((arm, int(line["place"])), []).append(span)
-    by_arm: dict[str, list[tuple[float, float, datetime]]] = {"harness": [], "raw": []}
+    by_arm: dict[str, list[tuple[float, float, datetime]]] = {
+        "harness": [],
+        "raw": [],
+        "ablation": [],
+    }
     runs = {int(x["place"]): x for x in launch.assembled()}
+    deferred = [x for x in launch.ledger.of("deferred_ended")]
+    shared = int(deferred[-1]["entries"]) if deferred else 1
     for (arm, place), spans in sorted(calls.items()):
+        kind = arm
         if arm == "harness" and runs.get(place, {}).get("arm") == ABLATION:
-            continue
-        halted = 0.0
+            kind = "ablation"
+        halts: list[Span] = []
         if arm == "harness" and runs.get(place, {}).get("run_dir"):
-            halted = halt_open_s(Path(runs[place]["run_dir"]) / "events.jsonl")
-        by_arm[arm].append(
-            (working_hours(spans, halted), elapsed_hours(spans), max(s.end for s in spans))
+            halts = halt_spans(Path(runs[place]["run_dir"]) / "events.jsonl")
+        working, elapsed, end = (
+            working_hours(spans, halts),
+            elapsed_hours(spans),
+            max(s.end for s in spans),
         )
+        if arm == "raw" and place < 0:
+            # The deferred round: one round's span, shared among its entries.
+            by_arm[kind] += [(working / shared, elapsed / shared, end)] * max(1, shared)
+            continue
+        by_arm[kind].append((working, elapsed, end))
     return by_arm
 
 
@@ -1231,6 +1497,7 @@ def run_held_out(
     if trials not in (fills.full_trials, fills.short_trials):
         raise LaunchError("unfilled", "the held-out trials are the time rule's, committed first")
     assert trials is not None
+    hold_to_the_designs(fills)
     places = fills.given("counted_held_out") * trials
     launch = _launch(fills, machine, Cell("held_out", "held_out", trials, places), say)
     launch.run_places()
@@ -1300,6 +1567,7 @@ def run_visible(
     fallback = shakedown if fills.given("held_out_trials") == 0 else None
     computed = apply_rule_two(fills, machine, say, fallback)
     held_to_the_rule(rule, computed, "visible block's rung and its inputs")
+    hold_to_the_designs(fills)
     if rule.plan == "nothing":
         return "the visible block does not run: the time rule left it no hours"
     both = rule.plan in WITH_THE_ARM
@@ -1369,10 +1637,19 @@ def designs_place(fills: Fills) -> Path:
     return withheld_root(Path(fills.given("store")), ROLE) / LAUNCH_PLACE / "designs"
 
 
+#: Beside the designs: the frozen fills' digest and the held-out trials, and the second
+#: application once a cell has started with it.
+FROZEN = "fills.json"
+RULE_TWO = "rule_two.json"
+
+
 def write_designs(fills: Fills, machine: Machine, public: Path) -> dict[str, Any]:
     """The primary and visible designs from the tier, the full one, the value and the record.
 
-    Written once, before the first counted trial, at the held-out trials the time rule set.
+    Written once, before the first counted trial, at the held-out trials the time rule set;
+    where the held-out cell does not start (0 trials), the visible design alone. Made in a
+    place of its own and moved into place whole, so a refused call leaves nothing that stands
+    for the designs. The fills are frozen here: their digest is kept beside the designs.
     """
     trials = fills.given("held_out_trials")
     where = designs_place(fills)
@@ -1380,23 +1657,34 @@ def write_designs(fills: Fills, machine: Machine, public: Path) -> dict[str, Any
         raise LaunchError(
             "designs_exist", "the designs were written already: they are written once"
         )
-    where.mkdir(parents=True, mode=0o700)
+    making = where.with_name(where.name + ".part")
+    if making.exists():
+        shutil.rmtree(making)
+    making.mkdir(parents=True, mode=0o700)
     shake = ["--shakedown"] if fills.shakedown else []
-    for name, tier, count in (
-        ("primary", "held_out", trials),
-        ("visible", "visible", fills.given("visible_trials")),
-    ):
+    wanted = [("visible", "visible", fills.given("visible_trials"))]
+    if trials:
+        wanted.insert(0, ("primary", "held_out", trials))
+    for name, tier, count in wanted:
         done = machine.call(
             *("per-role", "design", "--store", str(fills.store), "--role", ROLE),
             *("--version", str(fills.version), "--tier", tier, "--trials", str(count)),
             *("--seed", str(fills.bootstrap_seed), "--experiment", fills.experiment),
-            *("--out", str(where / f"{name}.json"), *shake),
+            *("--out", str(making / f"{name}.json"), *shake),
         )
         if done.status != 0:
+            shutil.rmtree(making)
             raise LaunchError(str(done.line.get("refused_because", "design")), f"the {name} design")
-    digests = designs.write_sealed(
-        where, (where / "primary.json").read_bytes(), (where / "visible.json").read_bytes()
-    )
+    visible = (making / "visible.json").read_bytes()
+    if trials:
+        digests = designs.write_sealed(making, (making / "primary.json").read_bytes(), visible)
+    else:
+        value = secrets.token_bytes(designs.VALUE_BYTES)
+        write_design(value, making / "value")
+        digests = designs.sealed(value, {"visible": visible})
+    frozen = {"digest": frozen_digest(fills), "held_out_trials": trials}
+    (making / FROZEN).write_text(json.dumps(frozen, sort_keys=True) + "\n")
+    making.rename(where)
     record = designs.public_record(
         experiment=fills.experiment,
         version=str(fills.version),
@@ -1449,10 +1737,20 @@ def main(argv: Sequence[str] | None = None, machine: Machine | None = None) -> i
     parser = argparse.ArgumentParser(prog="launch.sh", description=__doc__.split("\n", 1)[0])
     parser.add_argument(
         "command",
-        choices=("check", "shakedown", "designs", "held-out", "rule-two", "visible", "halt"),
+        choices=(
+            "check",
+            "shakedown",
+            "designs",
+            "held-out",
+            "rule-two",
+            "visible",
+            "halt",
+            "withheld",
+        ),
     )
     parser.add_argument("--fills", type=Path)
     parser.add_argument("--run-dir", type=Path)
+    parser.add_argument("--place", type=Path, help="withheld: the stopped raw trial's place")
     parser.add_argument("--public", type=Path, help="designs: where design.json is written")
     parser.add_argument(
         "--shakedown-fills",
@@ -1467,6 +1765,17 @@ def main(argv: Sequence[str] | None = None, machine: Machine | None = None) -> i
         return 0
     if args.fills is None:
         parser.error(f"{args.command} needs --fills")
+    if args.command == "withheld":
+        if args.place is None:
+            parser.error("withheld needs --place")
+        try:
+            fills = load_fills(args.fills)
+            said = withheld_reach(args.place, Path(fills.given("store")), str(fills.version))
+        except LaunchError as exc:
+            print(json.dumps({"refused_because": exc.reason}, sort_keys=True))
+            return exc.status
+        print(json.dumps(said, sort_keys=True))
+        return 0
     if machine is None:
         machine = Machine(
             physgate=shlex.split(os.environ.get("RROLE_PHYSGATE", "uv run --frozen physgate")),

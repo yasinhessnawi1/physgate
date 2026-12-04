@@ -7,10 +7,11 @@ the base: the launch parameters of the reference brief's whole design run, with 
 and id replaced by a named placeholder, ``<NAME>``, anywhere in a string. This script makes the
 pinned file from it, in four steps, each a fixed rule:
 
-0. **The base is the committed one,** ``params_base.json`` beside this script, byte for byte;
-   any other is refused. Its reserved key ``_derived`` names, by dotted path, every field the
-   steps below change, and must name exactly those (it is never in the made file), so every
-   other field is the original's.
+0. **The base is the committed one,** ``params_base.json`` beside this script, byte for byte,
+   and that file is at the digest this script pins (:data:`BASE_SHA256`); any other is
+   refused. Its reserved key ``_derived`` names, by dotted path, every field the steps below
+   change, and must name exactly those (it is never in the made file), so every other field is
+   the original's.
 
 1. **Placeholders.** Each ``<NAME>`` is replaced by the value given for it on the command line
    (``--set NAME=VALUE``). A placeholder left without a value, or a value no placeholder asks
@@ -21,7 +22,8 @@ pinned file from it, in four steps, each a fixed rule:
    paired reviewers, skills and hooks on, the rules backend, no network.
 3. **One role.** A round measures the control role alone: ``models.roles`` keeps the control
    role's model and no other; ``models.reviewers`` keeps the control reviewer, and the plan's
-   reviewer (``design``) where the base names one.
+   reviewer (``reviewers.design``) is kept as the base names it, since a reportable run's plan
+   is reviewed (``design_review: observe``); the reviewers of the other roles are dropped.
 4. **The store's own facts,** read from the store and the version as the round reads them: the
    protected places every session withholds (the role's withheld root, its work root, and the
    version's validation and held-out tiers), each place's digest, every canary of the store, and
@@ -31,9 +33,10 @@ A ``role_python`` that names an interpreter other than the tool environment's is
 as the run's configuration would refuse it at its first decomposition.
 
 It writes the file once (refused where it exists, and refused inside this checkout, so the file
-is never committed) and prints its sha256 alone: never a path, a canary or a value.
+is never committed) and prints its sha256 alone: never a path, a canary or a value. A refusal
+prints fixed words: a file that cannot be read is said so, never by its path.
 
-Usage: ``python make_params.py [--base BASE] --store STORE --version V --out FILE
+Usage: ``python derive_params.py [--base BASE] --store STORE --version V --out FILE
 [--set NAME=VALUE ...]``; ``--base`` defaults to the committed one, and is held to it.
 """
 
@@ -77,8 +80,9 @@ PLACEHOLDER = re.compile(r"<([A-Z][A-Z0-9_]*)>")
 DERIVED = "_derived"
 #: The fields read from the store and the version (step 4).
 STORE_FIELDS = ("held_out", "held_out_sha256", "held_out_canaries", "withheld_whole")
-#: The base the file is made from, committed beside this script.
+#: The base the file is made from, committed beside this script, and its digest.
 COMMITTED_BASE = Path(__file__).resolve().parent / "params_base.json"
+BASE_SHA256 = "92ec74d557bb96be79501b148c0fd366f4239f3bde8f153db3eb2fc650490927"
 
 
 class MakeError(Exception):
@@ -225,15 +229,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         values = dict(v.split("=", 1) for v in args.values if "=" in v)
         if len(values) != len(args.values):
             raise MakeError("each value is given as NAME=VALUE, each name once")
-        if args.base.read_bytes() != COMMITTED_BASE.read_bytes():
+        committed = COMMITTED_BASE.read_bytes()
+        if hashlib.sha256(committed).hexdigest() != BASE_SHA256:
+            raise MakeError("the committed base is not at the digest this script pins")
+        if args.base.read_bytes() != committed:
             raise MakeError("the base is not the committed one, byte for byte")
         if args.out.exists():
             raise MakeError("the file is there already: it is made once")
         if _inside_this_checkout(args.out):
             raise MakeError("the file is never made inside the checkout: it is never committed")
         data = canonical(make(json.loads(args.base.read_bytes()), values, args.store, args.version))
-    except (MakeError, OSError, ValueError) as exc:
+    except MakeError as exc:
         print(json.dumps({"refused_because": "params", "error": str(exc)}, sort_keys=True))
+        return 1
+    except OSError:
+        # Fixed words: an operating system's message names the file, and a path may name a task.
+        said = "a file the derivation reads or writes could not be read or written"
+        print(json.dumps({"refused_because": "params", "error": said}, sort_keys=True))
+        return 1
+    except ValueError:
+        said = "the base is not JSON"
+        print(json.dumps({"refused_because": "params", "error": said}, sort_keys=True))
         return 1
     args.out.write_bytes(data)
     print(json.dumps({"params_sha256": hashlib.sha256(data).hexdigest()}, sort_keys=True))

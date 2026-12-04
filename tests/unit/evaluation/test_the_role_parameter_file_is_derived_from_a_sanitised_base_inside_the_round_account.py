@@ -1,4 +1,4 @@
-"""R-ROLE-01's parameter file is made from a committed, sanitised base by fixed rules alone.
+"""R-ROLE-01's parameter file is derived from a committed, sanitised base by fixed rules alone.
 
 The base holds named placeholders where the round account's paths and ids go; the script fills
 each from a value given for it, refuses one left unfilled or a value nothing asks for, sets every
@@ -28,7 +28,7 @@ for _where in (ROUND_TESTS, SCRIPTS):
     if str(_where) not in sys.path:
         sys.path.insert(0, str(_where))
 
-import make_params  # noqa: E402
+import derive_params as make_params  # noqa: E402
 from round_rig import Rig, make_rig  # noqa: E402
 
 from physgate.evaluation.harness_round import (  # noqa: E402
@@ -233,3 +233,35 @@ def test_the_command_refuses_a_base_that_is_not_the_committed_one(
     assert json.loads(capsys.readouterr().out)["refused_because"] == "params"
     assert make_params.main([*argv, "--out", str(tmp_path / "q.json")]) == 0
     assert set(json.loads(capsys.readouterr().out)) == {"params_sha256"}
+
+
+def test_the_committed_base_is_held_to_the_digest_the_script_pins(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+
+    assert hashlib.sha256(COMMITTED.read_bytes()).hexdigest() == make_params.BASE_SHA256
+    rig = make_rig(tmp_path / "rig")
+    argv = [
+        *("--store", str(rig.made.store), "--version", rig.made.version),
+        *(f"--set={k}={v}" for k, v in _values(rig).items()),
+    ]
+    monkeypatch.setattr(make_params, "BASE_SHA256", "0" * 64)
+    assert make_params.main([*argv, "--out", str(tmp_path / "p.json")]) == 1
+    assert json.loads(capsys.readouterr().out)["refused_because"] == "params"
+    assert not (tmp_path / "p.json").exists()
+
+
+def test_a_refusal_prints_fixed_words_never_a_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rig = make_rig(tmp_path / "rig")
+    missing = tmp_path / "secret-place" / "base.json"
+    argv = [
+        *("--base", str(missing), "--store", str(rig.made.store)),
+        *("--version", rig.made.version, "--out", str(tmp_path / "p.json")),
+    ]
+    assert make_params.main(argv) == 1
+    printed = capsys.readouterr().out
+    assert "secret-place" not in printed and str(tmp_path) not in printed
+    assert json.loads(printed)["refused_because"] == "params"

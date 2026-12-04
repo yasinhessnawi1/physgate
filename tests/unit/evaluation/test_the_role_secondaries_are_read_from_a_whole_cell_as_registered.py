@@ -105,8 +105,30 @@ def test_the_command_writes_the_secondaries_or_one_refusal_line(
 ) -> None:
     gathered = tmp_path / "gathered.jsonl"
     gathered.write_text("\n".join(json.dumps(r) for r in _cell()))
+    fills = tmp_path / "fills.json"
+    fills.write_text(json.dumps({"rule_two": {"plan": "both"}}))
     argv = ["--gathered", str(gathered), "--suite", "control_held_out", "--trials", "3"]
+    argv += ["--fills", str(fills)]
     assert secondaries.main([*argv, "--tasks", "7"]) == 0
     printed = capsys.readouterr().out
     assert "sign-flip" in printed and not any(t in printed for t in TASKS)
     assert secondaries.main([*argv, "--tasks", "8"]) == 1
+
+
+def test_the_held_out_secondaries_print_only_once_the_second_application_is_committed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Held-out D and its p are figures of Q1's cell: none is read before the time rule's last
+    # application is committed, so no outcome can bear on it.
+    gathered = tmp_path / "gathered.jsonl"
+    gathered.write_text("\n".join(json.dumps(r) for r in _cell()))
+    argv = ["--gathered", str(gathered), "--suite", "control_held_out", "--trials", "3"]
+    argv += ["--tasks", "7"]
+    assert secondaries.main(argv) == 1
+    assert json.loads(capsys.readouterr().out)["refused_because"] == "rule_two_not_committed"
+    fills = tmp_path / "fills.json"
+    fills.write_text(json.dumps({"rule_two": None}))
+    assert secondaries.main([*argv, "--fills", str(fills)]) == 1
+    printed = capsys.readouterr().out
+    assert json.loads(printed)["refused_because"] == "rule_two_not_committed"
+    assert "sign-flip" not in printed

@@ -100,7 +100,8 @@ def public_record(
     digests: Mapping[str, str],
 ) -> dict[str, Any]:
     """What ``design.json`` publishes: never a task id, a brief or a design's bytes."""
-    if set(digests) != set(NAMES):
+    if set(digests) not in (set(NAMES), {"visible"}):
+        # The visible design alone where the held-out cell does not start (0 trials).
         raise DesignsError("digests", "the record names one digest per design, of the three")
     return {
         "format": 1,
