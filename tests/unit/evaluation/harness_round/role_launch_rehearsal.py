@@ -373,9 +373,9 @@ def fills_for(
         "counted_held_out": held_out,
         "gap_allowed": True,
         "one_trial_rungs": True,
-        # The change that records the budget is not in this branch: B is 3.
-        "budget_change": "unmerged",
-        "repair_budget": 3,
+        # The change that records the budget (#275) is merged as ba421e95: B is 5.
+        "budget_change": "ba421e952ccc98d4ff28789af0acdecd42933153",
+        "repair_budget": 5,
         "may_not_start": True,
     }
 
