@@ -71,9 +71,10 @@ Stop and report (do not rerun, do not change anything) if:
    `src/`, another binary, an existing output, or a failed point-7 positive
    control. Fix the cause outside the repository (clean checkout, the pinned
    binary, a new `$OUT`), never by editing the harness.
-2. **The reference run does not end `done`** (its line shows `"exit"` other
-   than 0 or `"step"` other than `"done"`): every cycle of that arm would be
-   judged against a broken reference. Stop the arm (Ctrl-C) and report.
+2. **The reference run does not end `done`**: the driver then runs no cycle,
+   prints `"stopped": "the reference run did not end done…"` and exits 3.
+   Every cycle would have been judged against a broken reference. Report it,
+   with `$OUT/<phase>/<arm>/reference/run.out`.
 3. **The shakedown shows a harness defect** (a check that fails for a reason
    in the harness, not the orchestrator; a heartbeat with `lines_parsed: 0`; a
    harness miss on both seeds of an arm). The harness may be fixed only before
