@@ -194,6 +194,10 @@ def test_a_whole_round_s_own_record_gives_the_primary(
     text = capsys.readouterr().out
     assert "Reading: not resolved." in text
     assert "- reviewers off, from the runs' logs (B = 3)" in text
+    # The output directory's summary counts the drop (0 here); it is not the round's record.
+    summary = [*_main_args(rig, tmp_path)[:-1], str(rig.root / "out" / ROUND_RECORD)]
+    assert analyse.main(summary) == 1
+    assert _refusal(capsys) == "round_record"
 
 
 def _run(tmp_path: Path, name: str, lines: list[dict[str, Any]], queue: Any = ()) -> str:  # noqa: ANN401
@@ -234,8 +238,9 @@ def test_the_logs_count_attempts_and_the_two_budget_shares_as_registered(tmp_pat
             {"kind": "escalated", "subtask_id": "c", "item_id": "ic"},
         ],
         queue=[
-            {"item_id": "ia", "subtask_id": "a", "source": "repair_budget_exhausted"},
-            {"item_id": "ic", "subtask_id": "c", "source": "escalation_decision"},
+            {"kind": "item", "item_id": "ia", "subtask_id": "a", "source": analyse.EXHAUSTED},
+            {"kind": "item", "item_id": "ic", "subtask_id": "c", "source": "escalation_decision"},
+            {"kind": "resolution", "item_id": "ic", "verb": "approve"},
         ],
     )
     # A first line naming no budget reads as three: "d"'s third attempt is blocked by its
@@ -253,7 +258,7 @@ def test_the_logs_count_attempts_and_the_two_budget_shares_as_registered(tmp_pat
             {"kind": "review_skipped", "subtask_id": "e", "attempt": 1},
             {"kind": "merged", "subtask_id": "e", "attempt": 1},
         ],
-        queue=[{"item_id": "id", "subtask_id": "d", "source": "review_blocked"}],
+        queue=[{"kind": "item", "item_id": "id", "subtask_id": "d", "source": "review_blocked"}],
     )
     counts = analyse.count_runs(
         [{"answer": "contract_lost", "run_dir": five}, {"answer": "found", "run_dir": three}]
@@ -452,6 +457,8 @@ def test_the_tasks_and_the_trials_are_the_design_s_never_typed(
     assert "Reading:" in capsys.readouterr().out
     for name, tasks, trials, suite, reason in (
         ("more.json", [*TASKS, "control.seen.8"], 2, "control_visible", "tasks"),
+        # As many tasks as the cell holds, one of them another: the ids are held, not a count.
+        ("swapped.json", [*TASKS[:-1], "control.seen.other"], 2, "control_visible", "tasks"),
         ("three.json", TASKS, 3, "control_visible", "missing"),
         ("held_out.json", TASKS, 2, "control_held_out", "design"),
     ):

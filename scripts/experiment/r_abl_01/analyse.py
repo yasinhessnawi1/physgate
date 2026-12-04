@@ -326,9 +326,8 @@ def _exhausted(run_dir: Path, items: Mapping[str, object]) -> set[object]:
     """The subtasks whose escalation's item the run's queue holds as a spent budget."""
     if not items:
         return set()
-    sources = {
-        str(x.get("item_id")): x.get("source") for x in _lines(run_dir / QUEUE, "queue_unreadable")
-    }
+    queue = _lines(run_dir / QUEUE, "queue_unreadable")
+    sources = {str(x.get("item_id")): x.get("source") for x in queue if x.get("kind") == "item"}
     if any(item not in sources for item in items):
         raise AnalysisError("queue_unreadable", "an escalation's item is not in the run's queue")
     return {sub for item, sub in items.items() if sources[item] == EXHAUSTED}
@@ -396,8 +395,12 @@ def read_round_record(path: Path) -> dict[str, Any]:
     mine = arms.get(ARM) if isinstance(arms, dict) else None
     if not isinstance(mine, dict) or "dropped" not in mine:
         raise AnalysisError("round_record", "the round's record names no reviewers-off arm")
-    if mine["dropped"] is not None:
+    dropped = mine["dropped"]
+    if isinstance(dropped, dict) and dropped.get("kind") == "arm_dropped":
         raise AnalysisError("arm_dropped", "the round's record says the arm was dropped")
+    if dropped is not None:
+        # The output directory's summary counts the drop as a number: it is not the record.
+        raise AnalysisError("round_record", "the record's drop is not the round record's line")
     return record
 
 
@@ -445,7 +448,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except AnalysisError as exc:
         print(json.dumps({"refused_because": exc.reason, "no_verdict": str(exc)}, sort_keys=True))
         return 1
-    sys.stdout.write(text + "\n".join(log_secondaries(record)) + "\n")
+    # The primary is written before any run's log is read.
+    sys.stdout.write(text)
+    sys.stdout.flush()
+    sys.stdout.write("\n".join(log_secondaries(record)) + "\n")
     return 0
 
 
