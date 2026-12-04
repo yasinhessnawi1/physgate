@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -58,6 +59,20 @@ class Stand:
     calls: list[list[str]] = field(default_factory=list)
     clock: list[datetime] = field(default_factory=lambda: [START])
     dropped: set[int] = field(default_factory=set)
+    #: What ``tiers status`` says of the version, and the pins the harness round's record holds.
+    status: dict[str, Any] = field(
+        default_factory=lambda: {
+            "role": "control",
+            "version": VERSION,
+            "state": "fresh",
+            "because": [],
+            "tiers": {"visible": {"sha256": "1" * 64}, "held_out": {"sha256": "2" * 64}},
+        }
+    )
+    harness_pins: dict[str, Any] = field(default_factory=lambda: {"claude_version": "2.1.301"})
+    arm_pins: dict[str, Any] | None = None
+    #: Places whose run directory is named otherwise than by their place.
+    misnamed: set[int] = field(default_factory=set)
 
     def now(self) -> datetime:
         self.clock[0] += timedelta(minutes=1)
@@ -88,6 +103,8 @@ class Stand:
             home = args[args.index("--also") + 1]
             lines = [f"finding: not_established: {home}"] * self.owner_findings
             return 1, "\n".join([*lines, json.dumps({"findings": self.owner_findings})]) + "\n"
+        if name == "tiers status":
+            return 0, json.dumps({"versions": [self.status]}) + "\n"
         if name.startswith("tiers"):
             return 0, json.dumps({"findings": 0}) + "\n"
         if name == "harness-round --store":
@@ -154,7 +171,16 @@ class Stand:
             where = self.store / "control" / "withheld" / "harness" / "round-1" / "trials"
         where.mkdir(parents=True, exist_ok=True)
         runs = where / f"{place:04d}.runs.json"
-        run_dir = self.root / "runs" / f"{place:04d}-0"
+        run_root = Path(os.path.realpath(args[args.index("--run-root") + 1]))
+        name = f"{place}-0" if place in self.misnamed else f"{place:04d}-0"
+        run_dir = run_root / "round-1" / name
+        record = self.store / "control" / "withheld" / "harness" / "round-1"
+        record.mkdir(parents=True, exist_ok=True)
+        held: dict[str, Any] = {"pins": self.harness_pins}
+        if "--ablation" in args:
+            arm_pins = self.harness_pins if self.arm_pins is None else self.arm_pins
+            held["arms"] = {"reviewers_off": {"pins": arm_pins}}
+        (record / "round.json").write_text(json.dumps(held))
         run_dir.mkdir(parents=True, exist_ok=True)
         runs.write_text(
             json.dumps({"format": 1, "trials": [{"run_dir": str(run_dir), "trial": 0}]})
@@ -209,6 +235,8 @@ def rig(tmp_path: Path) -> tuple[Stand, Path]:
         "prices": "2026-10-16",
         "version": VERSION,
         "check_sha256": CHECK,
+        "visible_sha256": "1" * 64,
+        "held_out_sha256": "2" * 64,
         "params": str(tmp_path / "params.json"),
         "params_sha256": _sha(tmp_path / "params.json"),
         "ablation_name": "reviewers_off",
@@ -788,3 +816,124 @@ def test_a_first_call_refused_before_its_round_exists_is_started_fresh_again(
     first, second = stand.named("harness-round")[:2]
     assert "--resume" not in first and "--resume" not in second
     assert "--resume" in stand.named("harness-round")[2]
+
+
+# ------------------------------------------------------------- pins, version and run names
+
+
+def test_harness_pins_that_differ_between_cells_stop_the_launch_before_the_report(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    assert _main(rig, "held-out", capsys)[0] == 0
+    stand.harness_pins = {"claude_version": "2.1.322"}
+    code, out = _main(rig, "visible", capsys)
+    assert code == 1 and _refused(out) == "pins_differ"
+    assert not [c for c in stand.named("baseline", "audit") if "visible" in " ".join(c)]
+
+
+@pytest.mark.parametrize("pins", [{"claude_version": "differs"}, "arm"])
+def test_a_round_whose_runs_or_arm_share_no_pin_set_stops_the_launch(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str], pins: Any
+) -> None:
+    stand, _fills = rig
+    if pins == "arm":
+        stand.places = {1: {"arm": "ablation"}}
+        stand.arm_pins = {"claude_version": "another"}
+        command = "visible"
+    else:
+        stand.harness_pins = pins
+        command = "held-out"
+    code, out = _main(rig, command, capsys)
+    assert code == 1 and _refused(out) == "pins_differ"
+
+
+def test_raw_pins_are_held_to_the_first_counted_round_s_across_cells(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    assert _main(rig, "held-out", capsys)[0] == 0
+    stand.pins = [{"model": "another"}]
+    code, out = _main(rig, "visible", capsys)
+    assert code == 1 and _refused(out) == "pins_differ"
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"because": ["exposed"], "state": "stale"}, "exposure"),
+        ({"because": ["exposed_unchecked"], "state": "stale"}, "exposure"),
+        ({"state": "refused", "because": ["manifest"]}, "version_refused"),
+        (
+            {"tiers": {"visible": {"sha256": "1" * 64}, "held_out": {"sha256": "9" * 64}}},
+            "tier_digest",
+        ),
+        ({"version": "b" * 64}, "version_unknown"),
+    ],
+)
+def test_the_version_is_held_to_its_digests_and_never_run_exposed(
+    rig: tuple[Stand, Path],
+    capsys: pytest.CaptureFixture[str],
+    change: dict[str, Any],
+    reason: str,
+) -> None:
+    stand, _fills = rig
+    stand.status.update(change)
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 1 and _refused(out) == reason
+    assert stand.named("harness-round") == []
+
+
+def test_a_version_stale_for_another_reason_is_a_deviation_said_and_not_a_stop(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    stand.status.update(state="stale", because=["brief_changed"])
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 0 and "deviation: the version reads stale for brief_changed" in out
+
+
+def test_the_check_record_is_read_again_before_the_report(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    check = stand.store / "control" / f"{VERSION}.check.json"
+    original = stand.run
+
+    def forge_after_the_last_raw(argv: Sequence[str]) -> tuple[int, str]:
+        if list(argv[1:3]) == ["baseline", "audit"]:
+            check.write_text(json.dumps({"sha256": "0" * 64}))
+        return original(argv)
+
+    machine = _machine(stand, stand.root / "checkout")
+    machine.run = forge_after_the_last_raw
+    stand.exits["baseline audit"] = 0
+    _, fills = rig
+    # The forgery lands at the first audit; the report's own reading comes before the audits of
+    # the next cell, so the launch stops when it next reads the record.
+    assert role_launch.main(["held-out", "--fills", str(fills)], machine) == 0
+    code = role_launch.main(["visible", "--fills", str(fills)], machine)
+    assert code == 1
+    assert _refused(capsys.readouterr().out) == "check_record"
+
+
+def test_a_run_directory_not_named_by_its_place_stops_the_launch(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    stand.misnamed = {0}
+    code, out = _main(rig, "held-out", capsys)
+    assert code == 1 and _refused(out) == "run_dir_name"
+    assert stand.named("baseline", "run") == []
+
+
+def test_the_held_out_tier_is_counted_once_through_its_vector_after_its_report(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, _fills = rig
+    assert _main(rig, "held-out", capsys)[0] == 0
+    vectors = stand.named("gaps", "vector")
+    assert len(vectors) == 1
+    names = [c[:2] for c in stand.calls]
+    assert names.index(["gaps", "vector"]) > names.index(["per-role", "report"])
+    assert vectors[0][vectors[0].index("--tier") + 1] == "held_out"

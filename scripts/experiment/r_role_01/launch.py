@@ -158,6 +158,9 @@ class Fills(BaseModel):
     prices: str | None = None
     version: Sha256 | None = None
     check_sha256: Sha256 | None = None
+    #: The two tiers' digests, as ``physgate tiers status`` prints them for the version.
+    visible_sha256: Sha256 | None = None
+    held_out_sha256: Sha256 | None = None
     params: Path | None = None
     params_sha256: Sha256 | None = None
     ablation_name: str | None = None
@@ -416,14 +419,7 @@ def preflight(fills: Fills, machine: Machine, keep: Path, *, arm: bool = True) -
         if sha256_of(Path(path)) != expected:
             raise LaunchError("digest", f"the {name} file is not at its pinned digest")
     said.append(f"{len(fills.given('digests')) + len(files)} pinned digests equal")
-    check = Path(fills.given("store")) / ROLE / f"{fills.version}.check.json"
-    try:
-        recorded = json.loads(check.read_bytes()).get("sha256")
-    except (OSError, ValueError, AttributeError) as exc:
-        raise LaunchError("check_record", "the version's check record does not read") from exc
-    if recorded != fills.check_sha256:
-        raise LaunchError("check_record", "the version's check record is not the pinned one")
-    said.append("check record at its pinned digest")
+    said += version_check(fills, machine)
     free = machine.free_bytes(Path(fills.given("base")))
     if free < fills.given("min_free_bytes"):
         raise LaunchError("disk", f"{free} bytes free, below the launch's floor")
@@ -645,6 +641,7 @@ class Launch:
             index = int(trial.get("index", place))
             sheet_path = Path(runs).with_name(f"{index:04d}.trial.json")
             sheet: dict[str, Any] = json.loads(sheet_path.read_bytes())
+            self._run_dir_named(index, sheet, done.line.get("round"))
             self.ledger.add(
                 kind="assembled",
                 place=place,
@@ -664,6 +661,25 @@ class Launch:
                     f"place {place}: an exclusion of the exposure class: the round stops",
                 )
             return sheet
+
+    def _run_dir_named(self, index: int, sheet: Mapping[str, Any], round_id: object) -> None:
+        """A trial's run directory is named by its place alone: ``<run root>/<round>/<iiii>-<n>``.
+
+        For the held-out cell a name is all an operator sees of a trial, so it carries the trial's
+        index in the order and never anything of its task.
+        """
+        run_dir = Path(str(sheet.get("run_dir")))
+        root = Path(os.path.realpath(self.fills.given("run_root")))
+        name = run_dir.name
+        index_part, _, attempt = name.partition("-")
+        if (
+            run_dir.parent != root / str(round_id)
+            or index_part != f"{index:04d}"
+            or not attempt.isdigit()
+        ):
+            raise LaunchError(
+                "run_dir_name", f"place {index}: the run directory is not named by its place"
+            )
 
     def _before_a_trial(self) -> None:
         if self.machine.now() >= self.fills.given("deadline"):
@@ -726,13 +742,33 @@ class Launch:
 
     def _pins_equal(self, name: str, line: Mapping[str, Any]) -> None:
         pins = line.get("pins")
-        if pins is None:
-            return
-        first = next(self.ledger.of("pins"), None)
-        if first is None:
-            self.ledger.add(kind="pins", round=name, pins=pins)
-        elif first["pins"] != pins:
-            raise LaunchError("pins_differ", f"raw {name}'s pins differ from the first round's")
+        if pins is not None:
+            same_pins(self.fills, "raw", name, pins)
+
+    def harness_pins(self) -> None:
+        """The harness round's pins: one set its runs share, the first counted round's.
+
+        Read from the round's record beneath the withheld root once its last place is
+        assembled; a pin its runs do not share, or one that differs from the first counted
+        harness round's (in any cell), stops the launch before the cell's report. An ablation
+        arm's runs must share the harness's pins.
+        """
+        round_id = next(x["round"] for x in self.assembled() if x.get("round"))
+        place = withheld_root(Path(self.store), ROLE) / HARNESS_ROUNDS / str(round_id)
+        record_path = place / ROUND_RECORD
+        try:
+            record = json.loads(record_path.read_bytes())
+        except (OSError, ValueError) as exc:
+            raise LaunchError("round_record", "the harness round's record does not read") from exc
+        pins = record.get("pins") or {}
+        if any(value == "differs" for value in pins.values()):
+            raise LaunchError(
+                "pins_differ", f"{self.cell.name}: the round's runs share no one pin set"
+            )
+        for arm, held in (record.get("arms") or {}).items():
+            if held.get("pins") != pins:
+                raise LaunchError("pins_differ", f"{self.cell.name}: the arm {arm}'s pins differ")
+        same_pins(self.fills, "harness", self.cell.name, pins)
 
     def _once_more(self, place: int, runs: str, earlier: Path) -> None:
         out = earlier.with_name(earlier.name + "-once-more")
@@ -772,6 +808,7 @@ class Launch:
                 continue
             self.say(f"place {place}: assembled ({sheet.get('arm')})")
         self.deferred_round()
+        self.harness_pins()
 
     def _raw_done(self, place: int) -> bool:
         return any(x.get("place") == place for x in self.ledger.of("raw_ended"))
@@ -815,6 +852,7 @@ class Launch:
     def report(self) -> str:
         """The audits, then the gatherer, the design and the report; or the cell's no verdict."""
         f, files = self.fills, self.files()
+        version_check(f, self.machine)  # the check record read again before any report
         audits: list[tuple[str, list[str]]] = [
             (
                 "harness",
@@ -881,8 +919,84 @@ class Launch:
         if done.status != 0:
             return "no report: the report refused the records (its words are kept, not shown)"
         self.ledger.add(kind="reported", report=str(report))
+        if self.cell.tier == "held_out" and not self.fills.shakedown:
+            # The harness arm's held-out tier is counted once through its vector, so the look
+            # is a measurement line in the register.
+            runs = self.tier_runs()
+            done = self.machine.call(
+                *("gaps", "vector", "--withheld", str(withheld_root(Path(self.store), ROLE))),
+                *("--version", str(f.version), "--tier", "held_out", "--runs", str(runs)),
+                *("--trials", str(runs.with_suffix("").with_suffix(".trials.jsonl"))),
+            )
+            self._log("gaps_vector", None, done)
+            if done.status != 0:
+                return "report written; the gap vector's look was refused (its words are kept)"
         where = "beneath the withheld root" if self.cell.tier == "held_out" else str(report)
         return f"report written ({where})"
+
+
+def same_pins(fills: Fills, kind: str, name: str, pins: Mapping[str, Any]) -> None:
+    """Hold ``pins`` to the first counted round's of the same kind, across every cell.
+
+    The first is kept in the launch's own file beside the base (a shakedown's in its own
+    base, so a practice round never sets the counted rounds' pins).
+    """
+    path = Path(fills.given("base")) / LAUNCH_PLACE / "pins.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    kept: dict[str, Any] = json.loads(path.read_bytes()) if path.exists() else {}
+    if kind not in kept:
+        kept[kind] = {"round": name, "pins": pins}
+        path.write_text(json.dumps(kept, sort_keys=True, indent=1) + "\n")
+    elif kept[kind]["pins"] != pins:
+        raise LaunchError(
+            "pins_differ",
+            f"{name}'s {kind} pins differ from the first round's ({kept[kind]['round']})",
+        )
+
+
+def version_check(fills: Fills, machine: Machine) -> list[str]:
+    """The version as ``tiers status`` reads it, and its check record, held to the fills.
+
+    Made before the first trial and again before each report: an exposure or a check record
+    that differs stops the experiment; a tier digest that differs is another version; a
+    version stale for another reason is a deviation, said and recorded, never a stop.
+    """
+    check = Path(fills.given("store")) / ROLE / f"{fills.version}.check.json"
+    try:
+        recorded = json.loads(check.read_bytes()).get("sha256")
+    except (OSError, ValueError, AttributeError) as exc:
+        raise LaunchError("check_record", "the version's check record does not read") from exc
+    if recorded != fills.check_sha256:
+        raise LaunchError("check_record", "the version's check record is not the pinned one")
+    done = machine.call("tiers", "status", "--store", str(fills.store))
+    found = [
+        v
+        for v in done.line.get("versions") or []
+        if v.get("role") == ROLE and v.get("version") == fills.version
+    ]
+    if len(found) != 1:
+        raise LaunchError("version_unknown", "tiers status does not list the version once")
+    version = found[0]
+    because = list(version.get("because") or [])
+    if version.get("state") == "refused":
+        raise LaunchError(
+            "version_refused", "tiers status refuses the version: " + ", ".join(because)
+        )
+    if {"exposed", "exposed_unchecked"} & set(because):
+        raise LaunchError(
+            "exposure", "tiers status says the version is exposed: nothing runs on it"
+        )
+    tiers = version.get("tiers") or {}
+    for tier, expected in (
+        ("visible", fills.given("visible_sha256")),
+        ("held_out", fills.given("held_out_sha256")),
+    ):
+        if (tiers.get(tier) or {}).get("sha256") != expected:
+            raise LaunchError("tier_digest", f"the {tier} tier is not at its pinned digest")
+    said = ["check record at its pinned digest", "tier digests equal; version not exposed"]
+    if version.get("state") == "stale":
+        said.append("deviation: the version reads stale for " + ", ".join(because))
+    return said
 
 
 def _dropped_places(line: Mapping[str, Any]) -> list[int]:
