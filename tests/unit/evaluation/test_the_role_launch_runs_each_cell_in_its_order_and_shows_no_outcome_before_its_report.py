@@ -937,3 +937,36 @@ def test_the_held_out_tier_is_counted_once_through_its_vector_after_its_report(
     names = [c[:2] for c in stand.calls]
     assert names.index(["gaps", "vector"]) > names.index(["per-role", "report"])
     assert vectors[0][vectors[0].index("--tier") + 1] == "held_out"
+
+
+def test_where_the_held_out_cell_did_not_run_rule_two_reads_the_shakedown_s_larger_hours(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    practice = stand.root / "practice.json"
+    data = json.loads(fills.read_text())
+    data.update(shakedown=True, base=str(stand.root / "practice-base"))
+    (stand.root / "practice-base").mkdir()
+    practice.write_text(json.dumps(data))
+    stand.places = {1: {"arm": "ablation"}}
+    machine = _machine(stand, stand.root / "checkout")
+    assert role_launch.main(["shakedown", "--fills", str(practice)], machine) == 0
+    capsys.readouterr()
+    argv = ["rule-two", "--fills", str(fills), "--shakedown-fills", str(practice)]
+    assert role_launch.main(argv, machine) == 0
+    applied = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    held = role_launch._launch(
+        role_launch.load_fills(practice),
+        machine,
+        role_launch.Cell("shakedown_held_out", "held_out", 1, 2),
+        print,
+    )
+    hours = role_launch.trial_hours(held)
+    assert applied["m_h"] == max(e for _, e, _ in hours["harness"])
+    assert applied["m_r"] == max(e for _, e, _ in hours["raw"])
+    assert (
+        role_launch.main(
+            ["rule-two", "--fills", str(fills), "--shakedown-fills", str(fills)], machine
+        )
+        == 1
+    )

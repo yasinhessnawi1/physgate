@@ -1100,8 +1100,35 @@ def run_held_out(fills: Fills, machine: Machine, say: Callable[[str], None]) -> 
     return launch.report()
 
 
-def apply_rule_two(fills: Fills, machine: Machine, say: Callable[[str], None]) -> RuleTwo:
-    """The second application, from the held-out cell's own elapsed hours."""
+def apply_rule_two(
+    fills: Fills,
+    machine: Machine,
+    say: Callable[[str], None],
+    shakedown: Fills | None = None,
+) -> RuleTwo:
+    """The second application, from the held-out cell's own elapsed hours.
+
+    Where the held-out cell did not run, ``shakedown`` is the shakedown's fill file: M_H and M_R
+    are then the larger of the elapsed hours of its two held-out harness trials and of their two
+    raw sessions, and L_1 runs from the end of the shakedown's last session.
+    """
+    visible = fills.given("visible_tasks") * fills.given("visible_trials")
+    if shakedown is not None:
+        if not shakedown.shakedown:
+            raise LaunchError("not_a_shakedown", "the fallback reads a shakedown's fill file")
+        held = _launch(shakedown, machine, Cell("shakedown_held_out", "held_out", 1, 2), say)
+        seen = _launch(
+            shakedown, machine, Cell("shakedown_visible", "visible", 1, 2, ablation=True), say
+        )
+        hours, other = trial_hours(held), trial_hours(seen)
+        if not hours["harness"] or not hours["raw"]:
+            raise LaunchError("no_hours", "the shakedown has no held-out trial to take hours from")
+        m_h = max(e for _, e, _ in hours["harness"])
+        m_r = max(e for _, e, _ in hours["raw"])
+        ends = [e for by_arm in (hours, other) for arm in by_arm.values() for _, _, e in arm]
+        l_1 = hours_until(fills.given("deadline"), max(ends))
+        plan = rule_two(m_h, m_r, l_1, places=visible, ablation_places=visible)
+        return RuleTwo(m_h=m_h, m_r=m_r, l_1=l_1, plan=plan)
     trials = fills.given("held_out_trials")
     places = fills.given("counted_held_out") * trials
     held = _launch(fills, machine, Cell("held_out", "held_out", trials, places), say)
@@ -1112,7 +1139,6 @@ def apply_rule_two(fills: Fills, machine: Machine, say: Callable[[str], None]) -
     m_r = statistics.median(e for _, e, _ in hours["raw"])
     last = max(e for _, _, e in hours["raw"])
     l_1 = hours_until(fills.given("deadline"), last)
-    visible = fills.given("visible_tasks") * fills.given("visible_trials")
     plan = rule_two(m_h, m_r, l_1, places=visible, ablation_places=visible)
     return RuleTwo(m_h=m_h, m_r=m_r, l_1=l_1, plan=plan)
 
@@ -1252,6 +1278,11 @@ def main(argv: Sequence[str] | None = None, machine: Machine | None = None) -> i
     parser.add_argument("--fills", type=Path)
     parser.add_argument("--run-dir", type=Path)
     parser.add_argument("--public", type=Path, help="designs: where design.json is written")
+    parser.add_argument(
+        "--shakedown-fills",
+        type=Path,
+        help="rule-two: the shakedown's fill file, where the held-out cell did not run",
+    )
     args = parser.parse_args(argv)
     if args.command == "halt":
         if args.run_dir is None:
@@ -1272,7 +1303,8 @@ def main(argv: Sequence[str] | None = None, machine: Machine | None = None) -> i
     try:
         fills = load_fills(args.fills)
         if args.command == "rule-two":
-            print(apply_rule_two(fills, machine, say).model_dump_json())
+            fallback = None if args.shakedown_fills is None else load_fills(args.shakedown_fills)
+            print(apply_rule_two(fills, machine, say, fallback).model_dump_json())
             return 0
         if args.command == "designs":
             if args.public is None:
