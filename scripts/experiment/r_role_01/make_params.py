@@ -1,0 +1,197 @@
+"""R-ROLE-01's parameter file, made inside the round account from a committed, sanitised base.
+
+The harness arm's parameters name places only the round account has (its store's protected
+places, its tool environment, its run roots) and the canaries of the version it runs on, so the
+file the experiment pins can be made only there, and is never committed. What is committed is
+the base: the launch parameters of the reference brief's whole design run, with every local path
+and id replaced by a named placeholder, ``<NAME>``, anywhere in a string. This script makes the
+pinned file from it, in four steps, each a fixed rule:
+
+1. **Placeholders.** Each ``<NAME>`` is replaced by the value given for it on the command line
+   (``--set NAME=VALUE``). A placeholder left without a value, or a value no placeholder asks
+   for, is refused, so nothing is filled by a default.
+2. **The registered table.** Every flag the experiment names takes its registered value
+   (:data:`TABLE`): a reportable run, no part taken away, the gate on, the plan's review
+   observed, decisions recorded, the OS layer required, no parts asked about, compaction on,
+   paired reviewers, skills and hooks on, the rules backend, no network.
+3. **One role.** A round measures the control role alone: ``models.roles`` keeps the control
+   role's model and no other; ``models.reviewers`` keeps the control reviewer, and the plan's
+   reviewer (``design``) where the base names one.
+4. **The store's own facts,** read from the store and the version as the round reads them: the
+   protected places every session withholds (the role's withheld root, its work root, and the
+   version's validation and held-out tiers), each place's digest, every canary of the store, and
+   every registered run root of the store, withheld whole.
+
+It writes the file once (refused where it exists, and refused inside this checkout, so the file
+is never committed) and prints its sha256 alone: never a path, a canary or a value.
+
+Usage: ``python make_params.py --base BASE --store STORE --version V --out FILE
+[--set NAME=VALUE ...]``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any, get_args
+
+from physgate.evaluation.tiers.canaries import store_canaries
+from physgate.evaluation.tiers.exposure import run_roots
+from physgate.evaluation.tiers.heldout import tier_digest
+from physgate.evaluation.tiers.store import role_root, withheld_root, work_root
+from physgate.evaluation.tiers.task import Role
+
+ROLE: Role = "control"
+#: The run parameters the experiment names, each at its registered value.
+TABLE: Mapping[str, Any] = {
+    "reportable": True,
+    "ablation": False,
+    "gate_mode": "on",
+    "design_review": "observe",
+    "queue_decisions": "record",
+    "os_layer_absent": "refuse",
+    "parts_on_hand": "off",
+    "review_compaction": "on",
+    "reviewers": "paired",
+    "skills": "on",
+    "hooks": "on",
+    "escalation_backend": "rules",
+    "network": "none",
+}
+PLACEHOLDER = re.compile(r"<([A-Z][A-Z0-9_]*)>")
+
+
+class MakeError(Exception):
+    """The file cannot be made from what was given, for the reason named."""
+
+
+def placeholders(value: Any) -> set[str]:  # noqa: ANN401 - any JSON value
+    """Every placeholder name a JSON value holds, at any depth."""
+    if isinstance(value, str):
+        return set(PLACEHOLDER.findall(value))
+    if isinstance(value, dict):
+        return set().union(*(placeholders(v) for v in value.values()), *map(placeholders, value))
+    if isinstance(value, list):
+        return set().union(*(placeholders(v) for v in value))
+    return set()
+
+
+def fill(value: Any, values: Mapping[str, str]) -> Any:  # noqa: ANN401 - any JSON value
+    """The value with every placeholder replaced by its given value."""
+    if isinstance(value, str):
+        return PLACEHOLDER.sub(lambda m: values[m.group(1)], value)
+    if isinstance(value, dict):
+        return {fill(k, values): fill(v, values) for k, v in value.items()}
+    if isinstance(value, list):
+        return [fill(v, values) for v in value]
+    return value
+
+
+def one_role(models: Mapping[str, Any]) -> dict[str, Any]:
+    """The models pinned to the control role alone, and its reviewers."""
+    roles = models.get("roles") or {}
+    reviewers = models.get("reviewers") or {}
+    if ROLE not in roles or ROLE not in reviewers:
+        raise MakeError("the base pins no model to the control role or its reviewer")
+    kept: dict[str, Any] = {ROLE: reviewers[ROLE]}
+    if "design" in reviewers:
+        kept["design"] = reviewers["design"]
+    return {**models, "roles": {ROLE: roles[ROLE]}, "reviewers": kept}
+
+
+def store_facts(store: Path, version: str) -> dict[str, Any]:
+    """The protected places, their digests, the store's canaries and its run roots."""
+    tiers = role_root(store, ROLE) / version
+    places = [
+        withheld_root(store, ROLE),
+        work_root(store, ROLE),
+        tiers / "validation",
+        tiers / "held_out",
+    ]
+    if not all(p.is_dir() for p in places):
+        raise MakeError("the store does not hold the version's protected places")
+    whole = sorted(
+        str(root)
+        for role in get_args(Role)
+        if role_root(store, role).exists()
+        for root in run_roots(store, role)
+    )
+    return {
+        "held_out": [str(p) for p in places],
+        "held_out_sha256": [tier_digest(p) for p in places],
+        "held_out_canaries": sorted(store_canaries(store)),
+        "withheld_whole": whole,
+    }
+
+
+def make(
+    base: Mapping[str, Any], values: Mapping[str, str], store: Path, version: str
+) -> dict[str, Any]:
+    """The pinned file's fields: the base filled, the table, one role, the store's facts."""
+    asked = placeholders(base)
+    if asked - set(values):
+        raise MakeError(
+            "placeholders left without a value: " + ", ".join(sorted(asked - set(values)))
+        )
+    if set(values) - asked:
+        raise MakeError("values no placeholder asks for: " + ", ".join(sorted(set(values) - asked)))
+    filled: dict[str, Any] = fill(dict(base), values)
+    filled.update(TABLE)
+    filled["models"] = one_role(filled.get("models") or {})
+    filled.update(store_facts(store, version))
+    return filled
+
+
+def canonical(fields: Mapping[str, Any]) -> bytes:
+    """The bytes the file holds: sorted keys, one space indent, a final newline."""
+    return (json.dumps(fields, indent=1, sort_keys=True) + "\n").encode("utf-8")
+
+
+def _inside_this_checkout(path: Path) -> bool:
+    here = Path(__file__).resolve().parent
+    done = subprocess.run(  # noqa: S603 - a fixed program
+        ["git", "-C", str(here), "rev-parse", "--show-toplevel"],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        return False
+    top = Path(done.stdout.strip()).resolve()
+    return path.resolve().is_relative_to(top)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Make the file once and print its sha256 alone, or one refusal line."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser.add_argument("--base", type=Path, required=True)
+    parser.add_argument("--store", type=Path, required=True)
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--set", dest="values", action="append", default=[], metavar="NAME=VALUE")
+    args = parser.parse_args(argv)
+    try:
+        values = dict(v.split("=", 1) for v in args.values if "=" in v)
+        if len(values) != len(args.values):
+            raise MakeError("each value is given as NAME=VALUE, each name once")
+        if args.out.exists():
+            raise MakeError("the file is there already: it is made once")
+        if _inside_this_checkout(args.out):
+            raise MakeError("the file is never made inside the checkout: it is never committed")
+        data = canonical(make(json.loads(args.base.read_bytes()), values, args.store, args.version))
+    except (MakeError, OSError, ValueError) as exc:
+        print(json.dumps({"refused_because": "params", "error": str(exc)}, sort_keys=True))
+        return 1
+    args.out.write_bytes(data)
+    print(json.dumps({"params_sha256": hashlib.sha256(data).hexdigest()}, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
