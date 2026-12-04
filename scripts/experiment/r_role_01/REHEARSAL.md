@@ -1,9 +1,10 @@
 # R-ROLE-01's launch, rehearsed on the rig
 
 The launch (`launch.sh` and `launch.py`), run end to end on the test rig with no model, no
-credential, no round account and no tier store. It ran on 4.12.2026 on a laptop. The run that
-went through was at `c2765f18`. The earlier runs, each stopped by a bug, are listed under
-[What failed, and the fix](#what-failed-and-the-fix).
+credential, no round account and no tier store. It ran on 4–5.12.2026 on a laptop. The run
+that went through was first at `c2765f18`, then again at `6f3c0174`, after the review's last
+fixes, with the same result step for step (the hours differ by seconds). The earlier runs,
+each stopped by a bug, are listed under [What failed, and the fix](#what-failed-and-the-fix).
 
 ## How it ran
 
@@ -47,15 +48,15 @@ There are two stores:
 `derive_params.py` derives each store's parameter file from the committed `params_base.json`.
 The arm's file is that file with `ablation: true`, `reportable: false` and `reviewers: off`.
 
-The fill files are left at the registered counts, seeds and last run day (the launch fills
-these in). They also set:
+The fill files are left at the registered counts, seeds, last run day and disk floor (the
+launch fills these in). They also set:
 
 - `budget_change: unmerged`, so *B* = 3 (the change that records the budget is not on this
   branch);
 - `gap_allowed: true`, `one_trial_rungs: true` and `may_not_start: true`;
 - each base outside `HOME`.
 
-## The run that went through (`c2765f18`)
+## The run that went through (`c2765f18`, and again at `6f3c0174`)
 
 | Step | Command | Exit | What it did and wrote |
 |---|---|---|---|
@@ -103,6 +104,16 @@ Each fix has a row in the launch's tests that fails without it.
   - `values-check` on the counted store is a stand-in.
 - **The hours are seconds**, so the time rule took the first rung both times. The other rungs
   are covered by the launch's tests, not by this run.
+- **Not met by a real command in this run.** These paths are held only by the launch's
+  scripted rows, so against the real commands they are unconfirmed. The run had no exclusion,
+  no trial without a figure and no halt, so none of them ran:
+  - the deferred round, and its audit with `--cell`;
+  - a once-more (`--rerun-of`, with `--cell` for the deferred round's);
+  - the reader after a `withheld_halt` (`launch.sh withheld`). It reads the sentinel's
+    `withheld` log lines in `<place>/session/state/hooks.log.jsonl`, where the raw arm's own
+    check reads them. Its fallback, where it finds no line, is `yes` (`not_established`).
+  The rig has rows for each cause (a trial with no figure, an excluded raw entry, a halt under
+  the real hooks), and a rehearsal that ran them would confirm these paths.
 
 ## The pull request's files
 
