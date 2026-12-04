@@ -44,6 +44,10 @@ from physgate.orchestrator.queue import (
     read_queue,
 )
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 TS = "2026-10-21T10:00:00.000000Z"
 
 

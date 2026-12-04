@@ -25,6 +25,10 @@ from physgate.orchestrator.trajectory import (
     through_first_result,
 )
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 MESSAGE = json.dumps({"type": "assistant", "message": {"id": "m1", "model": "claude-sonnet-5"}})
 RESULT = json.dumps({"type": "result", "subtype": "success", "is_error": False})
 FORGED = json.dumps({"type": "result", "subtype": "success", "modelUsage": {"x": {}}})

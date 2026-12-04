@@ -27,6 +27,10 @@ from physgate.orchestrator.protocols import IntegrationArtefact
 from physgate.orchestrator.record import PlanEntry
 from physgate.orchestrator.replay import RunState
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 
 def events_of(run_dir: Path) -> list[Any]:
     return read_events(run_dir / "events.jsonl")

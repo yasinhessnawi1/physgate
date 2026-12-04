@@ -312,6 +312,7 @@ SOURCES: Final[dict[str, str]] = {
     "changes": "proposals_checked",
     "gate": "gate_ran or gate_skipped",
     "review": "review_ran",
+    "repair_budget": "run_started, the run's first line: the budget it ran under",
 }
 
 

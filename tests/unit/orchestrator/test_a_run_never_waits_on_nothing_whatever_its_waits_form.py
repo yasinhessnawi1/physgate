@@ -42,6 +42,10 @@ from physgate import roles
 from physgate.orchestrator import record
 from physgate.orchestrator.queue import read_queue
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 #: Seeds whose plan ends in a wait with no item open when the run is not started under the
 #: ``wait_cycle`` rule: the defect itself. Found by running seeds 0 to 329 with the mark off (13
 #: of the 330), and held honest by the last row below, which runs each with the mark off. Of the

@@ -32,6 +32,10 @@ from physgate.orchestrator.exceptions import QueueItemMismatchError, ReviewUnava
 from physgate.orchestrator.loop import Loop
 from physgate.orchestrator.queue import QueueResolution, integration_item, unavailable_item
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 
 def test_an_indicator_confirmed_before_a_kill_stays_in_the_history_after_the_resume(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

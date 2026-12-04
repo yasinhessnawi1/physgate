@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from series_fixture import encode, record_dict
 
+from physgate.orchestrator.budget import ATTEMPT_LIMIT
 from physgate.orchestrator.trajectory import Seal, seal
 from physgate.series.exceptions import RecordRefusedError, RecordTamperedError
 from physgate.series.reader import read_record, record_path
@@ -180,8 +181,8 @@ def test_the_fix_a_person_ordered_has_a_record_path_of_its_own() -> None:
         ("../escape", 1, "s", "r"),
         ("a/b", 1, "s", "r"),
         ("sub", 0, "s", "r"),
-        # Past the last attempt a subtask can reach: the budget's three and the one fix.
-        ("sub", 5, "s", "r"),
+        # Past the last attempt a subtask of any run can reach: the budget's five and the one fix.
+        ("sub", ATTEMPT_LIMIT + 1, "s", "r"),
         ("sub", True, "s", "r"),
         ("sub", 1, "s/../t", "r"),
         ("sub", 1, "s", "R"),

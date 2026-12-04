@@ -76,6 +76,10 @@ from physgate.orchestrator.trajectory import seal
 from physgate.oslayer.probe import Present
 from physgate.reviewers.packet import person_order_text
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 ACTS = {
     "queue_decisions": "act",
     "os_layer": Present(mechanism="seatbelt", claude_version="2.1.301"),

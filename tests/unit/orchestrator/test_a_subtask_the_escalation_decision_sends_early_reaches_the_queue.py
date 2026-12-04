@@ -28,6 +28,10 @@ from physgate.orchestrator.queue import QueueSource, decided_item, read_queue
 from physgate.orchestrator.repair import Finding
 from physgate.orchestrator.replay import replay
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 ROOT = Path(__file__).resolve().parents[3]
 
 

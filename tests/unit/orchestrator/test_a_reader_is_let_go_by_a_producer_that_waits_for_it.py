@@ -52,7 +52,11 @@ from physgate.orchestrator.replay import replay
 #: These rows are the rule as marked ``release``: the cycle releases, before they were narrowed
 #: (the rule a run is started under now, ``release_2``, is in
 #: ``test_a_reader_is_held_only_on_a_producer_that_is_with_a_person.py``).
-pytestmark = pytest.mark.usefixtures("before_the_sign_off_rule", "under_release")
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures(
+    "before_the_sign_off_rule", "under_release", "before_the_budget_was_recorded"
+)
 
 INTEG = "integ"
 #: The real run: control reads firmware's interface (recorded first) and sizing's; firmware reads

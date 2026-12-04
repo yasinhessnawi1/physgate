@@ -56,6 +56,10 @@ from physgate.reviewers.packet import (  # noqa: E402
     split_parts,
 )
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 #: Run 7's line: 23 475 bytes on one line, a number export written without a line break.
 LONG = b"x = '" + b"9" * 23_469 + b"'\n"
 MODULE = "modules/control"

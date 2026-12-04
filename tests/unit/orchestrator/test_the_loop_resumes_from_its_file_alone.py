@@ -25,6 +25,10 @@ from physgate.orchestrator.replay import RunState
 from physgate.state.divergence import Divergence
 from physgate.state.task_ledger import TaskLedger
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 EIGHT = ["resolve", "spawn", "verify_reading", "implement", "gate", "review", "decide", "diff"]
 
 

@@ -350,9 +350,17 @@ def escalated_run(root: Path, name: str = "run-esc", *, acts: bool = False) -> P
     # A run that acts on decisions is configured inside the OS layer, as it must be.
     layer = Present(mechanism="seatbelt", claude_version="2.1.301")
     overrides = {"queue_decisions": "act", "os_layer": layer} if acts else {}
-    return fake_run(
-        root / "runs", name, repo, gate=Gate(fail_on={1, 2, 3}, cited=cited), overrides=overrides
-    )
+    from budget_rig import recorded_before_the_budget
+
+    # Three failed attempts and the queue: a run under the budget before runs recorded one.
+    with recorded_before_the_budget():
+        return fake_run(
+            root / "runs",
+            name,
+            repo,
+            gate=Gate(fail_on={1, 2, 3}, cited=cited),
+            overrides=overrides,
+        )
 
 
 #: The loop's own tests, whose rigs raise a failed contract's item and an unavailable review's.

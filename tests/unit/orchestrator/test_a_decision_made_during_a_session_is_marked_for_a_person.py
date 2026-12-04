@@ -18,6 +18,10 @@ from loop_fakes import FakeDispatcher, FakeGate, Rig, plan
 from physgate.cli import main
 from physgate.orchestrator.queue import ApprovalQueue
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 
 def test_a_decision_inside_a_session_window_is_marked_and_one_outside_is_not(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]

@@ -57,6 +57,10 @@ from physgate.orchestrator.record import DecompositionSummary
 from physgate.orchestrator.replay import Step, replay
 from physgate.state.store import Store
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 SECOND = sign_off_item_id("run-1", CONTROL, 2)
 THIRD = sign_off_item_id("run-1", CONTROL, 3)
 

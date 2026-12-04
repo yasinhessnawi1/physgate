@@ -40,7 +40,9 @@ from physgate.orchestrator import producer_wait, wait_cycle
 from physgate.orchestrator.events import read_events
 from physgate.orchestrator.replay import replay
 
-pytestmark = pytest.mark.usefixtures("before_the_sign_off_rule")
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_sign_off_rule", "before_the_budget_was_recorded")
 
 
 @pytest.fixture(autouse=True)

@@ -49,7 +49,9 @@ from physgate.orchestrator.events import read_events
 from physgate.orchestrator.replay import replay
 from physgate.orchestrator.waiting import printed_step
 
-pytestmark = pytest.mark.usefixtures("before_the_sign_off_rule")
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_sign_off_rule", "before_the_budget_was_recorded")
 
 CYCLE_OUTCOMES = ("producer_waits_for_reader", "producer_held_for_good")
 #: Sizing and control go to a person; firmware builds control's design and is read by electrical.

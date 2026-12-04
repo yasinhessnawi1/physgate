@@ -71,6 +71,10 @@ from physgate.orchestrator.repair import sign_off_fix_instruction
 from physgate.orchestrator.replay import Step, replay
 from physgate.reviewers.packet import fits_one_read, person_order_text
 
+#: Their scripted histories are three attempts long: runs under the budget before one was
+#: recorded.
+pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
+
 NOTE = "the phase margin is taken on the loop before the filter"
 
 

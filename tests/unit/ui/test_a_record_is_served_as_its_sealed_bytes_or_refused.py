@@ -34,6 +34,7 @@ import pytest
 from ui_rig import RECORDER, context_over, fake_ui, serving, snapshot
 from ui_series_rig import BIG_SEED, bound_run, series_runs
 
+from physgate.orchestrator.budget import ATTEMPT_LIMIT
 from physgate.orchestrator.events import SessionEnded, read_events
 from physgate.series.reader import SealedEntry, attempt_records
 from physgate.series.record import MAX_FILE_BYTES
@@ -261,7 +262,7 @@ def test_a_record_the_attempt_did_not_seal_is_404_and_nothing_beneath_the_run_is
     with serving(_context(world, root)) as live, RECORDER.recording():
         unsealed = live.request("GET", f"{base}/{entry.attempt}/planted_one")
         unknown = live.request("GET", f"{base}/{entry.attempt}/no_such_record")
-        too_far = live.request("GET", f"{base}/5/{entry.record.record_id}")
+        too_far = live.request("GET", f"{base}/{ATTEMPT_LIMIT + 1}/{entry.record.record_id}")
     with serving(_context(world)) as live:
         sealed_nothing = live.request(
             "GET", f"/api/runs/0/run-series-refused/series/{nothing[0]}/{nothing[1]}/loop_nominal"
