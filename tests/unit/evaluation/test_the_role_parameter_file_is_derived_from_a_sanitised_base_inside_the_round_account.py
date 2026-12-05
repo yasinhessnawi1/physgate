@@ -28,7 +28,7 @@ for _where in (ROUND_TESTS, SCRIPTS):
     if str(_where) not in sys.path:
         sys.path.insert(0, str(_where))
 
-import derive_params as make_params  # noqa: E402
+import derive_role_params as make_params  # noqa: E402
 from round_rig import Rig, make_rig  # noqa: E402
 
 from physgate.evaluation.harness_round import (  # noqa: E402

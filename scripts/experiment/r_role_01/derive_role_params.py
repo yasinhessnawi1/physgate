@@ -1,5 +1,9 @@
 """R-ROLE-01's parameter file, made inside the round account from a committed, sanitised base.
 
+Named ``derive_role_params.py``, not ``derive_params.py`` as the criteria's draft names it:
+R-ABL-01's script of that name lies in ``scripts/experiment/r_abl_01/``, and two modules of one
+name cannot both be imported or type-checked in one run of the repository's checks.
+
 The harness arm's parameters name places only the round account has (its store's protected
 places, its tool environment, its run roots) and the canaries of the version it runs on, so the
 file the experiment pins can be made only there, and is never committed. What is committed is
@@ -38,7 +42,7 @@ It writes the file once (refused where it exists, and refused inside this checko
 is never committed) and prints its sha256 alone: never a path, a canary or a value. A refusal
 prints fixed words: a file that cannot be read is said so, never by its path.
 
-Usage: ``python derive_params.py [--base BASE] --store STORE --version V --out FILE
+Usage: ``python derive_role_params.py [--base BASE] --store STORE --version V --out FILE
 [--set NAME=VALUE ...]``; ``--base`` defaults to the committed one, and is held to it.
 """
 

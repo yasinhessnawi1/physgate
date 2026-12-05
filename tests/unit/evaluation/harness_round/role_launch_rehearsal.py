@@ -19,7 +19,7 @@ stand-in store (the counted cells'). What stands in, and nothing else:
 
 Every other command (``tiers status``, ``launch-check``, ``check-target``, ``values-check``,
 ``baseline audit``, ``baseline gather``, ``per-role design``, ``per-role report``, ``gaps
-vector``) is the real one. ``derive_params.py`` makes both parameter files from the committed base.
+vector``) is the real one. ``derive_role_params.py`` makes both parameter files from the committed base.
 The checkout must be clean and at the commit given, as the launch requires.
 
 Usage: ``uv run --frozen python tests/unit/evaluation/harness_round/role_launch_rehearsal.py
@@ -51,7 +51,7 @@ for _where in (HERE, HERE.parent / "baseline", SCRIPTS, CHECKOUT / "tests"):
     if str(_where) not in sys.path:
         sys.path.insert(0, str(_where))
 
-import derive_params  # noqa: E402
+import derive_role_params  # noqa: E402
 import launch  # noqa: E402
 from baseline_fixtures import StandInStore  # noqa: E402
 from knowledge_fixture import build_fixture_library  # noqa: E402
@@ -83,7 +83,7 @@ PINNED = (
     "scripts/experiment/r_role_01/launch.py",
     "scripts/experiment/r_role_01/launch.sh",
     "scripts/experiment/r_role_01/designs.py",
-    "scripts/experiment/r_role_01/derive_params.py",
+    "scripts/experiment/r_role_01/derive_role_params.py",
     "scripts/experiment/r_role_01/params_base.json",
 )
 ARM = "reviewers_off"
@@ -303,15 +303,15 @@ def made_params(rig: Rig, where: Path, log: Log) -> tuple[Path, Path]:
     ]
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
-        status = derive_params.main(argv)
-    log(f"    derive_params.py --store <store> --version <v> --out <params> -> exit {status}")
+        status = derive_role_params.main(argv)
+    log(f"    derive_role_params.py --store <store> --version <v> --out <params> -> exit {status}")
     log(f"        {printed.getvalue().strip()}")
     if status != 0:
-        raise SystemExit(f"derive_params refused: {printed.getvalue()}")
+        raise SystemExit(f"derive_role_params refused: {printed.getvalue()}")
     fields = json.loads(out.read_bytes())
     fields.update(ablation=True, reportable=False, reviewers="off")
     arm = where / f"params.{ARM}.json"
-    arm.write_bytes(derive_params.canonical(fields))
+    arm.write_bytes(derive_role_params.canonical(fields))
     return out, arm
 
 
@@ -456,7 +456,7 @@ def rehearse(where: Path, *, on_step: Callable[[str, int], None] | None = None) 
     machine = launch.Machine(physgate=["physgate"], checkout=CHECKOUT, run=shim.run)
     fills_dir = where / "fills"
     fills_dir.mkdir()
-    log("== derive_params.py and the fill files")
+    log("== derive_role_params.py and the fill files")
     shake = fills_for(
         practice,
         shim,
