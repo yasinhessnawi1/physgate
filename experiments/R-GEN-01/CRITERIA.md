@@ -45,8 +45,9 @@ parameters of 1.2.
 
 The prompt digests were measured at master `4b535c78` with the briefs added, and measured again,
 equal, on that master with this experiment's files added. The launch check re-measures each
-digest at the harness commit before every call, and starts nothing on a difference.
-`brief_problems()` reports 0 problems for each brief.
+digest at the harness commit before every call, and starts nothing on a difference. A
+difference stops the runs: the registration is corrected by a new registration before the first
+run. `brief_problems()` reports 0 problems for each brief.
 
 ### 1.2 Fixed for every run
 
