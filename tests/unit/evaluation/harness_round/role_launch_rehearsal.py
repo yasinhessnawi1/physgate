@@ -19,8 +19,8 @@ stand-in store (the counted cells'). What stands in, and nothing else:
 
 Every other command (``tiers status``, ``launch-check``, ``check-target``, ``values-check``,
 ``baseline audit``, ``baseline gather``, ``per-role design``, ``per-role report``, ``gaps
-vector``) is the real one. ``derive_role_params.py`` makes both parameter files from the committed base.
-The checkout must be clean and at the commit given, as the launch requires.
+vector``) is the real one. ``derive_role_params.py`` makes both parameter files from the
+committed base. The checkout must be clean and at the commit given, as the launch requires.
 
 Usage: ``uv run --frozen python tests/unit/evaluation/harness_round/role_launch_rehearsal.py
 WHERE`` (``WHERE`` new). Each step's command, exit status and printed lines go to
