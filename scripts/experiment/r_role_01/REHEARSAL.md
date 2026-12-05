@@ -7,7 +7,9 @@ fixes, with the same result step for step (the hours differ by seconds). It ran 
 at `d9bab8e2`, the branch rebased on `master` with #275 merged as `ba421e95`: the fills name
 that commit as the budget change, the ancestry test gave *B* = 5, every one of the 60 runs'
 opening lines named budget 5, and no conditions defect was said. A fourth run, at `f9e0d88a`,
-after `physgate per-role design` took `--tasks`, wrote the shakedown's visible report too. The earlier runs,
+after `physgate per-role design` took `--tasks`, wrote the shakedown's visible report too. A fifth,
+at `85531c62`, with `role_python` null and each base held to its registered place, went through
+the same way. The earlier runs,
 each stopped by a bug, are listed under [What failed, and the fix](#what-failed-and-the-fix).
 
 ## How it ran
@@ -58,7 +60,8 @@ launch fills these in). They also set:
 - `budget_change: ba421e95` (#275's merge), so the ancestry test gives *B* = 5, and
   `repair_budget: 5` (the first two runs, before the rebase, named `unmerged` and 3);
 - `gap_allowed: true`, `one_trial_rungs: true` and `may_not_start: true`;
-- each base outside `HOME`.
+- each base a folder of its own, mode 700, made before the first start, directly in a parent
+  that stands for the registered one (see [Where the base lies](#where-the-base-lies)).
 
 ## The run that went through (`c2765f18`, and again at `6f3c0174`)
 
@@ -87,19 +90,38 @@ Each fix has a row in the launch's tests that fails without it.
 | 3 | `check`: `values-check` exited 1 on the stand-in store (8 tasks whose briefs give a reference number). | The rig's synthetic briefs; the check is right. | No code change: on that store the rehearsal stands in for it, as said above. |
 | 4 | `shakedown`: the first raw round stopped `pair_differs: tools`. | The rig's stand-in session installs no tool list. | No code change: the rehearsal's driver writes it, as the rig's own tests do. |
 | 5 | `shakedown`: every raw audit exited 3 (`practice_version`). | The launch did not tell the audit it was a shakedown. | Every audit of a shakedown carries `--shakedown`. |
-| 5 | `held-out`: the launch check found the shakedown's round and raw records under `HOME` (5 findings), so the counted cell could never start. | The bases lay in the operator's home, which the launch check walks. | A base where the launch check walks (the home, `/var/tmp`) is refused at `check`, before anything runs (`base_walked`). |
+| 5 | `held-out`: the launch check found the shakedown's round and raw records under `HOME` (5 findings), so the counted cell could never start. | The bases lay in the operator's home, which the launch check walks. | The base is held to its registered place at `check`, before anything runs (`base_walked`, `base_not_private`; see below). |
 | 6 | Another session's `pytest` was alive: `heavy_job` refused every step. | The refusal working as intended. | None in the launch. The rehearsal starts a refused step again a minute later, as an operator would. |
 | 7 | `shakedown` crashed while logging `per-role design`'s line. | That line prints `tiers` as a list, and the outcome stripper took it for an object. | The outcome stripper passes any field that is not an object through untouched. |
 | 8 | `shakedown`: `per-role report` refused (`practice version`). | The report was not told it was a shakedown. | A shakedown's reports carry `--shakedown`. |
 | 8 | `visible`: "instrument defect: the full design's held-out rows differ from the primary's", though the rows were equal. | The full report has a blank line before its next section, which the primary report does not. | The held-out section is compared without the blank lines that part it from the next section. |
 | 8 | `shakedown`: the visible round's report refused 2 of its 4 trials as missing. | The round runs one task (`--tasks 1`), but `per-role design` wrote the whole visible tier. | `per-role design --tasks N` names a visible tier's first N tasks in the order of their ids' digests, the round's own cut. A protected tier's design stays the tier's whole. The launch passes the cell's count. |
 
+## Where the base lies
+
+Every round's base is `/Users/Shared/physgate-rounds/<round>`. This is outside the round
+account's home and `/var/tmp`, which the launch check walks, and outside the store and the run
+roots, where the baseline round refuses its output. The round account creates it, mode 700,
+as its own. `launch.sh check` refuses:
+
+- a base that is not directly in that parent, or that lies where the launch check walks
+  (`base_walked`);
+- a base that is there but is not a folder of the user the launch runs as, mode 700
+  (`base_not_private`).
+
+A held-out cell's raw rounds write beside the base, in `<base>.protected-raw`, mode 700, in
+the same parent. In the rehearsal, a folder of its own stands for the parent.
+
+`role_python` stays null in the counted rounds' parameters, as in run 16's: the role
+sessions' Python is the tool environment's interpreter. The `~/role-python` interpreter of the
+pgrun sheet is the tier authoring command's `--role-python`, not a run parameter.
+
 ## Open: not fixed here
 
 - **Rig limits, which the round account removes:**
   - The stand-in loop runs with the plan's review `off` and `os_layer_absent: allow` (the
     rig's), not the table's `observe` and `refuse`.
-  - The derived file's tool environment, `role_python` and account are never measured,
+  - The derived file's tool environment and account are never measured,
     because no real `decompose` runs.
   - `values-check` on the counted store is a stand-in.
 - **The hours are seconds**, so the time rule took the first rung both times. The other rungs
