@@ -45,9 +45,10 @@ writing nothing, if the records are not every trial the design registered, once 
 published number lacks its record, or such a suite's version has no check record.
 
 ``physgate per-role design --store S --role control --version V --tier T --trials N --seed K
---experiment TEXT --out FILE [--arms A ...] [--label L] [--shakedown]`` writes the design that
-report requires for one tier of a version (:mod:`physgate.evaluation.per_role.design`): one
-suite, ``<role>_<tier>``, the tier's every task a harness round runs on it, the version named.
+--experiment TEXT --out FILE [--arms A ...] [--label L] [--tasks N] [--shakedown]`` writes the
+design that report requires for one tier of a version (:mod:`physgate.evaluation.per_role.design`):
+one suite, ``<role>_<tier>``, the tier's every task a harness round runs on it (a visible
+tier's first ``N`` with ``--tasks``, as a round given that count runs them), the version named.
 A protected tier's design is written beneath the role's withheld root, or refused
 (``out_not_withheld``) before anything of the version is read; a practice version's only with
 ``--shakedown``. It prints counts and the design's digest on one JSON line, or
@@ -175,6 +176,8 @@ def add_parser(subparsers: Any) -> None:
     des.add_argument("--experiment", required=True)
     des.add_argument("--arms", nargs="+", choices=("harness", "observe", "raw"))
     des.add_argument("--label")
+    # The first tasks only, as a round given ``--tasks`` runs them; a visible tier's alone.
+    des.add_argument("--tasks", type=int)
     des.add_argument("--out", type=Path, required=True, help="the new file the design goes in")
     # A practice version's design is a shakedown's: written only when said so.
     des.add_argument("--shakedown", action="store_true")
@@ -285,6 +288,7 @@ def _design(args: argparse.Namespace) -> int:
             arms=tuple(args.arms or ("harness", "raw")),
             label=args.label,
             shakedown=args.shakedown,
+            tasks=args.tasks,
         )
         digest = write_design(data, out)
     except PerRoleError as exc:
