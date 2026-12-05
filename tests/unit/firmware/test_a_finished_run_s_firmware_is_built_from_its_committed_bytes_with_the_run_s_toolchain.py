@@ -333,3 +333,21 @@ def test_the_command_refuses_in_words_and_exits_two(
     said = capsys.readouterr().err.strip().splitlines()
     assert "--env" in json.loads(said[0])["error"]
     assert "record" in json.loads(said[1])["error"]
+
+
+def test_the_command_and_the_screen_take_simulation_records_by_one_rule() -> None:
+    """A part's result record or a file in a folder never stands as the simulation record."""
+    named = json.dumps({"elf_sha256": ELF_SHA256}).encode()
+    for name, taken in (
+        ("avrsim_results.json", True),
+        ("sim.json", True),
+        ("bracket.result.json", False),
+        (".credentials.json", False),
+        ("results.jsonl", False),
+        ("scenarios/nominal.json", False),
+    ):
+        assert record.simulation_candidate(name) is taken, name
+        assert record.simulated_of({name: named}).elf_sha256 == (ELF_SHA256 if taken else None)
+    # Two records that name different programs name none.
+    other = json.dumps({"elf_sha256": "e" * 64}).encode()
+    assert record.simulated_of({"a.json": named, "b.json": other}).elf_sha256 is None

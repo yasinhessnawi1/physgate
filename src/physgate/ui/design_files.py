@@ -109,13 +109,11 @@ from xml.etree import ElementTree
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+import physgate.build.firmware.record as firmware_record
 from physgate.build.bom.check import LineResult, check_log
 from physgate.build.bom.sheet import EXAMPLE_SHEET, Sheet, SheetError, load_sheet
-from physgate.build.firmware import record as firmware_record
 from physgate.orchestrator.events import Merged, SubtaskPlanned, read_events
 from physgate.orchestrator.exceptions import OrchestratorError
-from physgate.roles import ROLES
-from physgate.roles.role import Role
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, PathRefusedError, UIError
 from physgate.ui.names import never_shown
 from physgate.ui.readers import EVENTS, run_dir_of
@@ -1328,9 +1326,9 @@ def _circuit(
 
 # -- a firmware module --------------------------------------------------------------------------
 
-#: The domain whose modules are read as firmware: a module is one where its plan line's role is a
-#: registered domain role of this domain.
-FIRMWARE_DOMAIN = "firmware"
+#: The roles whose modules are read as firmware: the registered domain roles of the firmware
+#: domain, by name. A test holds it to the role register; the server imports no register.
+FIRMWARE_ROLES = frozenset({"firmware"})
 #: The files at the top of a firmware module listed by name, beside its JSON files.
 FIRMWARE_TOP = frozenset({"platformio.ini", "README.md"})
 #: The endings of a C or C++ source or header, as PlatformIO builds them.
@@ -1374,8 +1372,7 @@ IMAGE_NO_SIMULATION = (
 
 def is_firmware(role: str) -> bool:
     """Whether a plan line's ``role`` is a registered domain role of the firmware domain."""
-    found = ROLES.get(role)
-    return isinstance(found, Role) and found.domain == FIRMWARE_DOMAIN
+    return role in FIRMWARE_ROLES
 
 
 def _long(text: object) -> str:
@@ -1393,7 +1390,7 @@ def _firmware_names(module: _Module) -> list[str]:
     found = [
         name
         for name in module.listing()
-        if name in FIRMWARE_TOP or (name.endswith(".json") and not name.endswith(RESULT_SUFFIX))
+        if name in FIRMWARE_TOP or firmware_record.simulation_candidate(name)
     ]
     walked = 0
     for top, endings in FIRMWARE_FOLDERS.items():
@@ -1476,7 +1473,7 @@ def _simulations(module: _Module, rows: Sequence[Mapping[str, Any]]) -> list[dic
     told: list[dict[str, Any]] = []
     for row in rows:
         name = str(row["file"])
-        if "/" in name or not name.endswith(".json") or row["sha256"] is None:
+        if not firmware_record.simulation_candidate(name) or row["sha256"] is None:
             continue
         path = module.file(name)
         if path is None:

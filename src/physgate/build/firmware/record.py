@@ -136,6 +136,20 @@ def sha256_of(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+#: A part's result record, which is read as a part and is never a simulation record.
+PART_RECORD_SUFFIX = ".result.json"
+_TOP_JSON = re.compile(rf"^{PLAIN}\.json$")
+
+
+def simulation_candidate(name: str) -> bool:
+    """Whether a file at the top of a module named ``name`` is read for a simulation record.
+
+    A plain name ending ``.json`` that is not a part's result record: the one rule the command
+    and the screen both take a module's simulation records by. No credential's name is one.
+    """
+    return _TOP_JSON.fullmatch(name) is not None and not name.endswith(PART_RECORD_SUFFIX)
+
+
 def simulated_elf(data: bytes) -> str | None:
     """The ELF sha256 ``data`` names, when it is a simulation record; else ``None``.
 
@@ -153,12 +167,18 @@ def simulated_elf(data: bytes) -> str | None:
 
 
 def simulated_of(records: Mapping[str, bytes]) -> Simulated:
-    """What the module's top-level JSON files, by name, say of the program they simulated.
+    """What the module's top-level files, by name, say of the program they simulated.
+
+    Only a :func:`simulation_candidate` is read; every other name is passed over.
 
     Raises:
         ImageError: a name is not one a record can hold.
     """
-    named = {name: simulated_elf(data) for name, data in sorted(records.items())}
+    named = {
+        name: simulated_elf(data)
+        for name, data in sorted(records.items())
+        if simulation_candidate(name)
+    }
     found = tuple(name for name, sha in named.items() if sha is not None)[:8]
     shas = {sha for sha in named.values() if sha is not None}
     try:

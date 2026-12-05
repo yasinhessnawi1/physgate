@@ -26,9 +26,14 @@ which the run makes before it dispatches).
 **Built contained.** ``pio run`` builds the module's default environments (or ``--env``) inside
 the containment the harness runs a module's exports again in (:mod:`physgate.oslayer.regeneration`):
 it reads the tool environment's roots and the system's own places, writes only the folder made
-for the call, and has no network. ``platformio.ini`` is a session's file and may name scripts,
-so it never runs outside that containment. Exactly one environment must leave a
-``firmware.elf`` and a ``firmware.hex``; anything else is no image.
+for the call, and has no network. On macOS a build needs three places more, each given to the
+call as a root it may read and run from (:data:`MACOS_BUILD_PLACES`): ``/etc/paths``, the
+system's ``/bin`` (SCons runs every compiler command through ``/bin/sh``) and Rosetta's
+runtime (the pinned compiler for macOS is an x86-64 program). ``platformio.ini`` is a session's
+file and may name scripts, so it never runs outside that containment. The contained build was
+measured on macOS; on Linux it runs under bubblewrap with the roots alone, unmeasured here.
+Exactly one environment must leave a ``firmware.elf`` and a ``firmware.hex``; anything else is
+no image.
 
 **Where.** ``<run>/firmware/<module directory>/`` holds ``firmware.elf``, ``firmware.hex`` and
 ``firmware.image.json``, or beneath ``--out``: a folder of derived views inside the run's
@@ -709,9 +714,7 @@ def _imaged(
     """
     files = committed(run_dir, one)
     _held_to_commit(run_dir, one, files)
-    simulated = simulated_of(
-        {name: data for name, data in files.items() if "/" not in name and name.endswith(".json")}
-    )
+    simulated = simulated_of({name: data for name, data in files.items() if "/" not in name})
     env, elf, hex_image = built(found, files, one.module.rpartition("/")[2], environment, runner)
     record = record_of(
         module=one.module,
@@ -779,7 +782,8 @@ DESCRIPTION = (
     "merged work must be those bytes. It is built with PlatformIO from the tool environment the "
     "run recorded (avr-gcc and PlatformIO held to the versions the run recorded), contained as "
     "the harness contains a module's exports made again (the environment's roots and the system "
-    "read, one folder written, no network). Exactly one PlatformIO environment must leave a "
+    "read, one folder written, no network; on macOS also /etc/paths read and /bin and Rosetta's "
+    "runtime run from). Exactly one PlatformIO environment must leave a "
     f"firmware.elf and a firmware.hex. Written with {RECORD_FILE} into the run's {IMAGES} "
     "folder, one folder per module directory, or beneath --out. The record says whether the "
     "ELF's sha256 is the one the module's simulation record names: a rebuilt image may differ "

@@ -187,6 +187,10 @@ ALLOWED_MODULES = {
     # Never the package's converter, which starts the CAD kernel's interpreter.
     "physgate.build.models3d.glb",
     "physgate.build.models3d.record",
+    # A firmware image's record, read beside a firmware module: pydantic and the standard
+    # library alone, bytes in and a record out; it opens no file and starts nothing. Never the
+    # package's command, which builds with PlatformIO.
+    "physgate.build.firmware.record",
 }
 #: The build packages' modules the server may import: readers and rule modules that run nothing.
 BUILD_READERS = frozenset(
@@ -199,6 +203,7 @@ BUILD_READERS = frozenset(
         "physgate.build.bom.sheet",
         "physgate.build.models3d.glb",
         "physgate.build.models3d.record",
+        "physgate.build.firmware.record",
     }
 )
 #: Names that load or evaluate code however they are reached.
@@ -312,6 +317,8 @@ def test_the_design_files_routes_read_a_module_s_files_and_import_no_tool_that_m
         # The bill-of-materials check's rules and sheet, for the verdict beside a parts list.
         "physgate.build.bom.check",
         "physgate.build.bom.sheet",
+        # A firmware image's record, read closed beside a firmware module.
+        "physgate.build.firmware.record",
         "physgate.orchestrator.events",
         "physgate.orchestrator.exceptions",
         "physgate.ui.exceptions",
@@ -328,6 +335,7 @@ def test_the_design_files_routes_read_a_module_s_files_and_import_no_tool_that_m
         "physgate.build.drawings.kernel",
         "physgate.build.bom.cli",
         "physgate.orchestrator.bom_return",
+        "physgate.build.firmware.run",
     ):
         assert _problems_of(f"from {planted} import x\n") == [f"planted.py: imports {planted}"]
     assert _problems_of("import subprocess\n") == ["planted.py: imports subprocess"]

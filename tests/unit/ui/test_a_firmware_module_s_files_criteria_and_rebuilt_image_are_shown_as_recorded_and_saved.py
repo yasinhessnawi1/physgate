@@ -50,6 +50,8 @@ from ui_rig import Live, context_over, evaluation_rig, fake_ui, serving
 
 import physgate.ui.downloads as downloads
 from physgate.build.firmware import record as written
+from physgate.roles import ROLES
+from physgate.roles.role import Role
 from physgate.ui import design_files
 from physgate.ui.table import ROUTES
 
@@ -199,7 +201,10 @@ def test_a_module_of_another_role_is_not_read_as_firmware(run_dir: Path, tmp_pat
         assert live.request("GET", f"{API}/build-files/all", headers=SAME)[0] == 404
 
 
-def test_the_firmware_role_is_the_registered_one_of_the_firmware_domain() -> None:
+def test_the_firmware_roles_are_the_registered_domain_roles_of_the_firmware_domain() -> None:
+    assert {
+        name for name, role in ROLES.items() if isinstance(role, Role) and role.domain == "firmware"
+    } == design_files.FIRMWARE_ROLES
     assert design_files.is_firmware("firmware")
     for other in ("electrical", "control", "mechanical", "sizing", "integration", "nobody"):
         assert not design_files.is_firmware(other), other

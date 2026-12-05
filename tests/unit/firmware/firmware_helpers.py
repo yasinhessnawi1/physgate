@@ -6,7 +6,7 @@ two kinds of line the command reads, and a record (``run.json``) naming the tool
 its sessions used. The environment is a stand-in root: its session file names ``pio``, and its
 ``avr-gcc`` and interpreter are scripts that answer the versions the run recorded. The build is
 a stand-in runner that writes an ELF and a HEX where PlatformIO would, so no row needs the
-toolchain; the integration row builds the real one where the environment is provisioned.
+toolchain.
 """
 
 from __future__ import annotations
