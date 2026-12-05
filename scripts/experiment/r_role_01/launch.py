@@ -1185,6 +1185,7 @@ class Launch:
                 *("--version", str(f.version), "--tier", self.cell.tier),
                 *("--trials", str(self.cell.trials), "--seed", str(f.bootstrap_seed)),
                 *("--experiment", f.experiment, "--out", str(design), *self._shake()),
+                *([] if self.cell.tasks is None else ["--tasks", str(self.cell.tasks)]),
             )
             self._log("design", None, done)
             if done.status != 0:

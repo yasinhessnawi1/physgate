@@ -717,6 +717,9 @@ def test_the_shakedown_runs_both_rounds_on_the_practice_version_and_applies_the_
     assert tiers == ["held_out", "held_out", "visible", "visible"]
     visible = [c for c in harness if "visible" in c]
     assert all("--ablation" in c and c[c.index("--tasks") + 1] == "1" for c in visible)
+    # Its visible design names the one task its round ran, so its report can be written.
+    designs = [c for c in stand.named("per-role", "design") if "visible" in c]
+    assert designs and all(c[c.index("--tasks") + 1] == "1" for c in designs)
     applied = json.loads(out.strip().splitlines()[-1])
     assert applied["rule"] == "one" and applied["held_out_trials"] in (1, 2)
     assert set(applied) == {"rule", "t_h", "t_r", "l_0", "held_out_trials"}
