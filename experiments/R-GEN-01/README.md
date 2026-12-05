@@ -26,8 +26,8 @@ run id, parameters copy, target, run directory, installation and review root it 
 
 Before each call, a launch wrapper kept outside the repository checks every value section 1.3
 lists against `CRITERIA.md` (commit, briefs, knowledge pins, binary, parameters, tool environment,
-planner prompt, OS layer, fresh places) and starts nothing on a difference. Its logs are the
-records section 1.4 lists.
+planner prompt, OS layer, fresh places) and starts nothing on a difference. Its logs are among
+the records section 1.4 lists.
 
 ## Which run counts
 

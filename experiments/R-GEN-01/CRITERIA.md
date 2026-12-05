@@ -208,8 +208,8 @@ round.
 In short: `plan` and `no_plan` count; `infrastructure`, the run-level voids and exit 75 are run
 again. `wall_clock` and the model's `refused` are the designer's endings, so they count.
 `budget_exhausted` does not count, since no budget is set on the planner's call. Under `observe`
-an `infrastructure` plan ending also reads `follows` `fail_run`, so `plan_class` decides, as in
-the table.
+an `infrastructure` plan ending reads `follows` `fail_run` (`void` for `library_refused`), so
+`plan_class` decides, as in the table.
 
 A run that is not counted is run again as the next try, in fresh places. The lost try is kept and
 reported.
