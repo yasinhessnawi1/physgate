@@ -1,0 +1,335 @@
+"""A finished run's firmware is built from its committed bytes with the run's toolchain.
+
+The run is a real git repository with its integration worktree where a run keeps it; the tool
+environment is a stand-in root whose programs answer the versions the run recorded, and the build
+is a stand-in that leaves an ELF and a HEX where PlatformIO would. No row needs the toolchain.
+Held:
+
+- only a module the log plans for the firmware role and merges is built, from the bytes git holds
+  at its merge commit, given to the build alone in a folder of the call's own; a module that
+  lies otherwise in the merged work, or that commits a link, is not built, and says so;
+- the ELF, the HEX and the record are written into the run's ``firmware`` folder and nowhere
+  else, the same bytes every time; the record says whether the ELF is the simulated image, and
+  a rebuilt ELF that is not is still written, said to differ;
+- the toolchain is the one the run recorded: ``avr-gcc`` and PlatformIO answering otherwise
+  refuses the whole call; a root that moved is found where it is named;
+- nothing is written while a command drives the run, into a folder inside the run that is not
+  its own, or through a link; whatever the build does other than leave one environment's
+  image is no image.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+from firmware_helpers import (
+    ELF,
+    ELF_SHA256,
+    FILES,
+    HEX,
+    MODULE,
+    Run,
+    StandIn,
+    finished_run,
+    tool_root,
+    tree_of,
+)
+
+from physgate.build.firmware import record, run
+from physgate.build.firmware.run import (
+    Found,
+    RunError,
+    build_roots,
+    build_run,
+    exit_status,
+    main,
+    toolchain,
+)
+from physgate.oslayer.containment import ContainmentError
+from physgate.ui import design_files
+
+
+@pytest.fixture
+def made(tmp_path: Path) -> Run:
+    return finished_run(tmp_path)
+
+
+@pytest.fixture
+def found(made: Run) -> Found:
+    return toolchain(made.run_dir)
+
+
+def _build(made: Run, found: Found, runner: StandIn, out: Path | None = None) -> run.Outcome:
+    return build_run(made.run_dir, out or made.run_dir / "firmware", found, runner=runner)
+
+
+def _record(made: Run) -> record.ImageRecord:
+    return record.parse((made.images / "firmware.image.json").read_bytes())
+
+
+# -- what is built, and from what ---------------------------------------------------------------
+
+
+def test_the_firmware_module_is_built_into_the_run_s_own_folder_with_its_record(
+    made: Run, found: Found
+) -> None:
+    runner = StandIn()
+    outcome = _build(made, found, runner)
+    assert [(line.module, line.change, line.reason) for line in outcome.lines] == [
+        (MODULE, "built", None)
+    ]
+    assert outcome.lines[0].matches_simulated is True
+    assert exit_status(outcome) == run.EXIT_MADE
+    assert (made.images / "firmware.elf").read_bytes() == ELF
+    assert (made.images / "firmware.hex").read_bytes() == HEX
+    told = _record(made)
+    assert (told.module, told.commit, told.environment) == (MODULE, made.commit, "balboa")
+    assert (told.elf.sha256, told.simulated.elf_sha256, told.matches_simulated) == (
+        ELF_SHA256,
+        ELF_SHA256,
+        True,
+    )
+    assert told.simulated.records == ("avrsim_results.json",)
+    assert told.toolchain.avr_gcc == "avr-gcc (GCC) 7.3.0"
+    assert told.toolchain.pio == "platformio 6.2.0"
+    assert told.toolchain.platformio == (
+        "platformio/atmelavr@5.3.0",
+        "platformio/toolchain-atmelavr@1.70300.191015",
+        "pololu/Balboa32U4@1.1.2",
+    )
+    assert sorted(os.listdir(made.images)) == [
+        "firmware.elf",
+        "firmware.hex",
+        "firmware.image.json",
+    ]
+    # The record says nothing of when or where: no path of this machine is in it.
+    text = (made.images / "firmware.image.json").read_text()
+    assert str(made.run_dir.parent.parent) not in text and "2026" not in text
+
+
+def test_the_build_is_given_the_committed_files_alone_and_runs_pio_on_them(
+    made: Run, found: Found
+) -> None:
+    runner = StandIn()
+    _build(made, found, runner)
+    ((argv, given, roots),) = runner.calls
+    assert given == FILES
+    assert argv[:3] == [str(found.pio), "run", "-d"]
+    assert "-e" not in argv
+    assert str(made.run_dir) not in " ".join(argv)
+    assert roots[: len(found.roots)] == list(found.roots)
+
+
+def test_the_screen_reads_the_record_the_command_wrote(made: Run, found: Found) -> None:
+    _build(made, found, StandIn())
+    assert record.parse(record.render(_record(made))) == _record(made)
+    assert design_files.IMAGE_SAME == "rebuilt, the same bytes as the simulated image"
+
+
+def test_only_merged_modules_of_the_firmware_role_are_built(made: Run, found: Found) -> None:
+    assert [one.module for one in run.firmware_modules(made.run_dir)] == [MODULE]
+
+
+def test_nothing_else_of_the_run_is_written(made: Run, found: Found) -> None:
+    before = tree_of(made.run_dir)
+    _build(made, found, StandIn())
+    assert tree_of(made.run_dir, without="firmware") == before
+    assert sorted(set(tree_of(made.run_dir)) - set(before)) == [
+        "firmware",
+        "firmware/modules",
+        f"firmware/{MODULE}",
+        f"firmware/{MODULE}/firmware.elf",
+        f"firmware/{MODULE}/firmware.hex",
+        f"firmware/{MODULE}/firmware.image.json",
+    ]
+
+
+def test_a_second_build_gives_the_same_bytes_and_changes_nothing(made: Run, found: Found) -> None:
+    _build(made, found, StandIn())
+    first = tree_of(made.run_dir)
+    stamp = (made.images / "firmware.image.json").stat().st_mtime_ns
+    outcome = _build(made, found, StandIn())
+    assert [line.change for line in outcome.lines] == ["unchanged"]
+    assert tree_of(made.run_dir) == first
+    assert (made.images / "firmware.image.json").stat().st_mtime_ns == stamp
+
+
+def test_a_rebuilt_image_that_is_not_the_simulated_one_is_written_and_said_to_differ(
+    made: Run, found: Found
+) -> None:
+    other = ELF + b"\x00 built at another path"
+    outcome = _build(made, found, StandIn({"balboa": (other, HEX)}))
+    ((line),) = outcome.lines
+    assert (line.change, line.matches_simulated) == ("built", False)
+    told = _record(made)
+    assert (told.matches_simulated, told.simulated.elf_sha256) == (False, ELF_SHA256)
+    assert told.elf.sha256 == record.sha256_of(other)
+
+
+def test_a_module_that_lies_otherwise_than_its_commit_holds_it_is_not_built(
+    made: Run, found: Found
+) -> None:
+    (made.module / "src" / "main.cpp").write_bytes(b"void setup() { /* edited */ }\n")
+    runner = StandIn()
+    outcome = _build(made, found, runner)
+    ((line),) = outcome.lines
+    assert line.change == "not built" and line.image is None
+    assert "not the bytes its module's merge committed" in (line.reason or "")
+    assert runner.calls == []
+    assert not (made.run_dir / "firmware").exists()
+    assert exit_status(outcome) == run.EXIT_NOT_ALL
+
+
+def test_a_module_that_commits_a_link_is_not_built(made: Run, found: Found) -> None:
+    os.symlink("../platformio.ini", made.module / "src" / "linked.ini")
+    made.commit_all("a link merged")
+    made.log({"kind": "merged", "subtask_id": "t1", "merge_commit": made.commit})
+    runner = StandIn()
+    ((line),) = _build(made, found, runner).lines
+    assert (line.change, runner.calls) == ("not built", [])
+    assert "as a link or a submodule" in (line.reason or "")
+
+
+def test_a_module_merged_again_is_built_from_the_later_commit(made: Run, found: Found) -> None:
+    _build(made, found, StandIn())
+    earlier = made.commit
+    (made.module / "src" / "main.cpp").write_bytes(FILES["src/main.cpp"] + b"\n")
+    later = made.commit_all("merged again")
+    made.log({"kind": "merged", "subtask_id": "t1", "merge_commit": later})
+    runner = StandIn({"balboa": (ELF + b"!", HEX)})
+    outcome = _build(made, found, runner)
+    assert [line.change for line in outcome.lines] == ["built again"]
+    assert runner.calls[0][1]["src/main.cpp"] == FILES["src/main.cpp"] + b"\n"
+    assert _record(made).commit == later != earlier
+
+
+@pytest.mark.parametrize(
+    ("runner", "words"),
+    [
+        (StandIn(code=1), "ended with an error"),
+        (StandIn(code=None), "ran out of its"),
+        (StandIn(leaves={}), "left no folder of images"),
+        (StandIn(leaves={"balboa": (ELF, HEX), "stack": (ELF, HEX)}), "left 2 environments"),
+        (StandIn(raises=ContainmentError("no wrapper")), "cannot be contained"),
+    ],
+)
+def test_whatever_the_build_does_but_leave_one_image_is_no_image(
+    made: Run, found: Found, runner: StandIn, words: str
+) -> None:
+    ((line),) = _build(made, found, runner).lines
+    assert line.change == "not built"
+    assert words in (line.reason or "")
+    assert not (made.run_dir / "firmware" / "modules").exists()
+
+
+def test_a_named_environment_is_asked_for_by_name(made: Run, found: Found) -> None:
+    runner = StandIn()
+    build_run(made.run_dir, made.run_dir / "firmware", found, "balboa", runner)
+    assert runner.calls[0][0][-2:] == ["-e", "balboa"]
+
+
+# -- the toolchain the run used ------------------------------------------------------------------
+
+
+def test_a_compiler_that_answers_another_version_refuses_the_call(made: Run) -> None:
+    tool_root(made.root, compiler="avr-gcc (GCC) 14.1.0")
+    with pytest.raises(RunError, match="not the version line the run recorded"):
+        toolchain(made.run_dir)
+
+
+def test_another_platformio_refuses_the_call(made: Run) -> None:
+    tool_root(made.root, platformio="6.1.18")
+    with pytest.raises(RunError, match="not the version the run recorded"):
+        toolchain(made.run_dir)
+
+
+def test_a_root_that_moved_is_found_where_it_is_named_and_held_the_same(
+    made: Run, tmp_path: Path
+) -> None:
+    moved = tmp_path / "moved-toolenv"
+    shutil.move(made.root, moved)
+    with pytest.raises(RunError):
+        toolchain(made.run_dir)
+    found = toolchain(made.run_dir, moved)
+    assert found.roots == (os.path.realpath(moved),)
+    assert str(found.pio).startswith(os.path.realpath(moved))
+    assert found.identity.avr_gcc == "avr-gcc (GCC) 7.3.0"
+
+
+def test_a_run_that_records_no_tool_environment_is_refused(made: Run) -> None:
+    (made.run_dir / "run.json").write_text(json.dumps({"run_id": "run-1"}), encoding="utf-8")
+    with pytest.raises(RunError, match="names no tool environment"):
+        toolchain(made.run_dir)
+
+
+def test_on_macos_the_build_reads_and_runs_only_the_system_places_it_needs(found: Found) -> None:
+    assert build_roots(found, "linux") == list(found.roots)
+    on_mac = build_roots(found, "darwin")
+    assert on_mac[: len(found.roots)] == list(found.roots)
+    assert set(on_mac[len(found.roots) :]) <= set(run.MACOS_BUILD_PLACES)
+    assert run.MACOS_BUILD_PLACES == (
+        "/private/etc/paths",
+        "/bin",
+        "/Library/Apple/usr/libexec/oah",
+    )
+
+
+# -- where it is written, and when ---------------------------------------------------------------
+
+
+def test_nothing_is_built_while_a_command_drives_the_run(made: Run, found: Found) -> None:
+    descriptor = os.open(made.run_dir, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        runner = StandIn()
+        with pytest.raises(RunError, match="driving this run"):
+            _build(made, found, runner)
+        assert runner.calls == []
+    finally:
+        os.close(descriptor)
+    assert not (made.run_dir / "firmware").exists()
+
+
+@pytest.mark.parametrize("inside", ["worktrees", "store", "firmware-other", "."])
+def test_a_folder_inside_the_run_that_is_not_its_own_is_refused(
+    made: Run, found: Found, inside: str
+) -> None:
+    with pytest.raises(RunError, match="inside the run's directory"):
+        _build(made, found, StandIn(), made.run_dir / inside)
+
+
+def test_another_folder_outside_the_run_is_written_into(
+    made: Run, found: Found, tmp_path: Path
+) -> None:
+    out = tmp_path / "images"
+    _build(made, found, StandIn(), out)
+    assert (out / MODULE / "firmware.elf").read_bytes() == ELF
+    assert not (made.run_dir / "firmware").exists()
+
+
+def test_a_name_in_the_folder_that_is_a_link_is_not_replaced(
+    made: Run, found: Found, tmp_path: Path
+) -> None:
+    made.images.mkdir(parents=True)
+    away = tmp_path / "away.elf"
+    away.write_bytes(b"not to be replaced")
+    os.symlink(away, made.images / "firmware.elf")
+    ((line),) = _build(made, found, StandIn()).lines
+    assert line.change == "not built" and "link or no file" in (line.reason or "")
+    assert away.read_bytes() == b"not to be replaced"
+
+
+def test_the_command_refuses_in_words_and_exits_two(
+    made: Run, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main([str(made.run_dir), "--env", "../x"]) == run.EXIT_REFUSED
+    (made.run_dir / "run.json").unlink()
+    assert main([str(made.run_dir)]) == run.EXIT_REFUSED
+    said = capsys.readouterr().err.strip().splitlines()
+    assert "--env" in json.loads(said[0])["error"]
+    assert "record" in json.loads(said[1])["error"]

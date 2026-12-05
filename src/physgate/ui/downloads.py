@@ -5,7 +5,8 @@ screens' own readers, never from a walk of the run's folders: of each part's dra
 run's ``drawings`` folder, its record, its sheet where the screen shows it, and the STEP file
 its record names where the bytes are the ones it names (:func:`_drawing_files`); of each module
 in the run's merged work, every file the design-files screen lists with its bytes measured, each
-part's result record the screen reads, and the picture of a schematic where the screen shows it
+part's result record the screen reads, the picture of a schematic where the screen shows it, and
+a firmware module's rebuilt ELF and HEX where the screen serves them through their record
 (:func:`_module_files`); and the assembly manual a person made after the run into the run's
 own ``manual`` folder, its document and the record of its inputs, which the Drawings screen
 lists from :func:`listing` (:func:`_manual_files`). A file is addressed by the run and its
@@ -18,11 +19,13 @@ descriptor must be a regular file with one name on disk: a link swapped in, or a
 given to a refused file, is refused there. The bytes read must hash to the id, so a file that
 changed after it was listed, or a directory above it swapped for one elsewhere, serves nothing.
 A sheet and a picture are held again to the same plain-drawing rule the screens hold them to.
+A firmware module's files are listed by the design-files screen as files of the module, so they
+are offered as every other file of a module is; no harness check is made on them, there or here.
 
 **Some names are never served, wherever they lie** (:func:`refusal`): a credential, the
 environment file, the server's own ``ui.out``, a session's stream or any other log of lines, and
 anything in a run's session or hook-state folders. The set's own shape already keeps them out,
-since every build file lies in one of four folders of the run; the rule holds besides, and no
+since every build file lies in one of five folders of the run; the rule holds besides, and no
 screen lists such a name either (:mod:`physgate.ui.names`).
 
 **The zip is made in memory, of exactly the set.** No temporary file, a fixed time on every
@@ -78,6 +81,14 @@ CONTENT_TYPES: Mapping[str, str] = {
     ".net": "text/plain; charset=utf-8",
     ".kicad_sch": "text/plain; charset=utf-8",
     ".md": "text/markdown; charset=utf-8",
+    ".ini": "text/plain; charset=utf-8",
+    ".c": "text/plain; charset=utf-8",
+    ".cpp": "text/plain; charset=utf-8",
+    ".h": "text/plain; charset=utf-8",
+    ".hpp": "text/plain; charset=utf-8",
+    ".ino": "text/plain; charset=utf-8",
+    ".py": "text/plain; charset=utf-8",
+    ".hex": "text/plain; charset=us-ascii",
 }
 OCTETS = "application/octet-stream"
 #: The folder of a run the assembly manual is written into after the run, and its two files: the
@@ -85,7 +96,7 @@ OCTETS = "application/octet-stream"
 MANUAL_DIR = "manual"
 MANUAL_FILES = ("manual.md", "manual.inputs.json")
 #: What each build file is, as the listing says: by the screen that offers it.
-Kind = Literal["drawing", "module", "picture", "manual"]
+Kind = Literal["drawing", "module", "picture", "manual", "firmware_image"]
 
 #: Folders never served from: a run's session folders, which hold every session's login and
 #: stream, and a session's hook state.
@@ -276,8 +287,9 @@ def _named(
 def _module_files(context: Context, run_dir: Path) -> list[BuildFile]:
     """Every module's files as the design-files screen offers them.
 
-    Every file it lists with its bytes measured, each part's result record it reads, and each
-    schematic's picture where it shows one. A module the screen refuses offers nothing.
+    Every file it lists with its bytes measured, each part's result record it reads, each
+    schematic's picture where it shows one, and a firmware module's ELF and HEX where it serves
+    them. A module the screen refuses offers nothing.
     """
     found: list[BuildFile] = []
     for planned in design_files._planned(context, run_dir):
@@ -333,6 +345,19 @@ def _shown_files(module: design_files._Module, shown: Mapping[str, Any]) -> list
                     str(image["sha256"]), where, path, design_files.svg_refusal, kind="picture"
                 )
             )
+    firmware = shown.get("firmware")
+    image = None if firmware is None else firmware["image"]
+    if image is not None and image["state"] == "served":
+        for told in (image["elf"], image["hex"]):
+            where = str(told["file"])
+            try:
+                path = module.held(tuple(where.split("/")), where)
+            except GuardRefusedError:
+                raise
+            except UIError:
+                continue
+            if path is not None:
+                found.append(BuildFile(str(told["sha256"]), where, path, kind="firmware_image"))
     return found
 
 
