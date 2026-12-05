@@ -53,9 +53,8 @@ from typing import Any, Literal
 
 import physgate.ui.design_files as design_files
 from physgate.build.drawings.record import MAX_RECORD_BYTES, RecordError
-from physgate.ui import drawings
+from physgate.ui import drawings, names
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, UIError
-from physgate.ui.names import never_shown
 from physgate.ui.readers import run_dir_of
 from physgate.ui.routes import PARAMETERS, Context, Response, json_response
 
@@ -99,8 +98,8 @@ MANUAL_FILES = ("manual.md", "manual.inputs.json")
 Kind = Literal["drawing", "module", "picture", "manual", "firmware_image"]
 
 #: Folders never served from: a run's session folders, which hold every session's login and
-#: stream, and a session's hook state.
-NEVER_FOLDERS = frozenset({"sessions", "state"})
+#: stream, and a session's hook state. The rule is :func:`physgate.ui.names.never_served`.
+NEVER_FOLDERS = names.NEVER_FOLDERS
 #: A download's name: a plain file name, the one form a header can carry without escaping.
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 
@@ -126,12 +125,7 @@ class BuildFile:
 
 def refusal(relative: str) -> str | None:
     """Why a file at ``relative`` (to the run) is never served, or ``None`` when it may be."""
-    names = relative.split("/")
-    if never_shown(names[-1]):
-        return "it is a credential, the environment file, the server's output or a log of lines"
-    if any(part in NEVER_FOLDERS for part in names[:-1]) or any(p.startswith(".") for p in names):
-        return "it lies in a session's or the hook layer's folder, or a hidden one"
-    return None
+    return names.never_served(relative)
 
 
 def download_name(relative: str) -> str:

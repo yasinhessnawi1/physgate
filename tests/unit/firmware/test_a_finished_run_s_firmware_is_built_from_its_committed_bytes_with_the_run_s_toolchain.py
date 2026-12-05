@@ -24,7 +24,10 @@ import fcntl
 import json
 import os
 import shutil
+import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 from firmware_helpers import (
@@ -50,7 +53,10 @@ from physgate.build.firmware.run import (
     main,
     toolchain,
 )
-from physgate.oslayer.containment import ContainmentError
+from physgate.build.schematics.kicad import Kicad, exported
+from physgate.oslayer import regeneration
+from physgate.oslayer.containment import ContainmentError, seatbelt_profile
+from physgate.toolenv.session import SessionWiring
 from physgate.ui import design_files
 
 
@@ -351,3 +357,84 @@ def test_the_command_and_the_screen_take_simulation_records_by_one_rule() -> Non
     # Two records that name different programs name none.
     other = json.dumps({"elf_sha256": "e" * 64}).encode()
     assert record.simulated_of({"a.json": named, "b.json": other}).elf_sha256 is None
+
+
+# -- the macOS places are this command's alone -----------------------------------------------------
+
+
+def _profiles(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Every Seatbelt profile the regeneration runner builds, by its arguments; nothing is run.
+
+    The program's run stands in: a build leaves its ELF and HEX in PlatformIO's build folder,
+    KiCad its one picture in the folder its arguments name.
+    """
+    built: list[dict[str, Any]] = []
+    real = seatbelt_profile
+
+    def capture(**kwargs: Any) -> str:  # noqa: ANN401 - the profile's arguments
+        built.append(kwargs)
+        return real(**kwargs)
+
+    def ran(
+        command: Sequence[str], work: Path, env: Mapping[str, str], timeout_s: float
+    ) -> tuple[int | None, str]:
+        if "PLATFORMIO_BUILD_DIR" in env:
+            out = Path(env["PLATFORMIO_BUILD_DIR"]) / "balboa"
+            out.mkdir(parents=True)
+            (out / "firmware.elf").write_bytes(ELF)
+            (out / "firmware.hex").write_bytes(HEX)
+        else:
+            out = Path(command[list(command).index("--output") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "wiring.svg").write_bytes(b"<svg/>")
+        return 0, ""
+
+    monkeypatch.setattr(regeneration, "seatbelt_profile", capture)
+    monkeypatch.setattr(regeneration, "_run", ran)
+    return built
+
+
+def _darwin() -> regeneration.Runner:
+    return regeneration.contained_runner(platform="darwin", withheld=tuple)
+
+
+def test_only_the_firmware_build_is_given_the_macos_places(
+    made: Run, found: Found, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The places go in by the command's own roots; the runner every other user shares adds none."""
+    built = _profiles(monkeypatch)
+    # The firmware build: its roots, then on macOS the places, read and run from.
+    run.built(found, FILES, "firmware", None, _darwin())
+    (firmware,) = built
+    assert list(firmware["exec_roots"]) == build_roots(found)
+    if sys.platform == "darwin":
+        places = [p for p in run.MACOS_BUILD_PLACES if os.path.exists(p)]
+        assert places and build_roots(found) == [*found.roots, *places]
+    # A schematic's picture: KiCad's root alone, none of the places.
+    kicad_root = tmp_path / "kicad-root"
+    kicad_root.mkdir()
+    picture = Kicad(kicad_root, kicad_root / "kicad-cli", SessionWiring(), "10.0.8")
+    built.clear()
+    exported(picture, b"(kicad_sch)", "wiring.kicad_sch", _darwin())
+    (kicad,) = built
+    assert list(kicad["exec_roots"]) == [str(kicad_root)]
+    assert not set(kicad["read_roots"]) & set(run.MACOS_BUILD_PLACES)
+    # The runner itself, as the change check runs a module's exports again: the roots it is given.
+    built.clear()
+    work = tmp_path / "work"
+    work.mkdir()
+    _darwin()(["/x/tool", "--output", str(work / "out")], work, {}, 1.0, ["/x"])
+    (plain,) = built
+    assert list(plain["exec_roots"]) == ["/x"]
+    assert not set(plain["read_roots"]) & set(run.MACOS_BUILD_PLACES)
+
+
+def test_no_other_module_names_the_macos_build_places() -> None:
+    source = Path(run.__file__).resolve().parents[3]
+    naming = sorted(
+        str(path.relative_to(source))
+        for path in source.rglob("*.py")
+        if "libexec/oah" in path.read_text(encoding="utf-8")
+        or "/private/etc/paths" in path.read_text(encoding="utf-8")
+    )
+    assert naming == ["physgate/build/firmware/run.py"]

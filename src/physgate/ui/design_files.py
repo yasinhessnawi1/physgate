@@ -115,7 +115,7 @@ from physgate.build.bom.sheet import EXAMPLE_SHEET, Sheet, SheetError, load_shee
 from physgate.orchestrator.events import Merged, SubtaskPlanned, read_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, PathRefusedError, UIError
-from physgate.ui.names import never_shown
+from physgate.ui.names import never_served, never_shown
 from physgate.ui.readers import EVENTS, run_dir_of
 from physgate.ui.routes import Context, Response, json_response
 
@@ -1401,6 +1401,9 @@ def _firmware_names(module: _Module) -> list[str]:
                 walked += 1
                 if walked > MAX_FIRMWARE_WALK:
                     break
+                # A credential's name is never opened, not even to ask whether it is a folder.
+                if never_shown(name):
+                    continue
                 if name.endswith(endings):
                     found.append("/".join((*folder, name)))
                 elif len(folder) < MAX_FIRMWARE_DEPTH:
@@ -1591,7 +1594,9 @@ def _firmware(
     module: _Module, merge: str | None
 ) -> tuple[list[dict[str, Any]], dict[str, Any]] | None:
     """A firmware module's file rows and what is told of it; ``None`` where it lists no file."""
-    names = [name for name in _firmware_names(module) if not never_shown(name.rpartition("/")[2])]
+    # No file is listed that the downloads would refuse: a credential's name, a log of lines,
+    # or a file under a session's or the hook layer's folder.
+    names = [name for name in _firmware_names(module) if never_served(module.shown(name)) is None]
     if not names:
         return None
     rows = [_firmware_row(module, name) for name in names]

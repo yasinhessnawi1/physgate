@@ -6,7 +6,9 @@
  * netlist's and a parts list's texts are shown as written. Beside a parts list the server sends
  * the bill-of-materials check's verdict for each line it could join by the maker's part number,
  * and every line of the check it could join to none: the check's own answers against example
- * prices, read here and never computed.
+ * prices, read here and never computed. A firmware module's simulation criteria are the
+ * record's own, met or not as it words them, and its rebuilt image is offered only where the
+ * server serves both its files through their record.
  *
  * **Open words stay open.** A file's standing against its record, an export's state and an
  * image's state are shown as written when the screen has no words for them: never refused, and
@@ -70,6 +72,8 @@ export interface ListedModule extends ModuleHead {
   readonly circuits: readonly string[];
   /** How many of its files are not the bytes a record names. */
   readonly changed: number;
+  /** A firmware module's count of files and its image's state; ``null`` for any other. */
+  readonly firmware: { readonly files: number; readonly image: string } | null;
 }
 
 export interface RefusedModule extends ModuleHead {
@@ -122,6 +126,16 @@ function listedRow(raw: unknown): ListedModule | RefusedModule {
     parts: names(row.parts, "a module's parts"),
     circuits: names(row.circuits, "a module's schematics"),
     changed: count(row.changed, "how many files changed"),
+    firmware: listedFirmware(row.firmware),
+  };
+}
+
+function listedFirmware(raw: unknown): ListedModule["firmware"] {
+  if (raw === null || raw === undefined) return null;
+  const found = object(raw, "a firmware module's line");
+  return {
+    files: count(found.files, "how many files a firmware module lists"),
+    image: nonEmpty(found.image, "a firmware image's state"),
   };
 }
 
@@ -351,10 +365,80 @@ export interface Circuit {
   readonly partsList: PartsList;
 }
 
+/** One criterion of a simulation record, as the record words it: read, never judged. */
+export interface Criterion {
+  readonly name: string;
+  /** The record's yes or no; ``null`` where it holds neither, and ``worded`` says what it holds. */
+  readonly met: boolean | null;
+  /** The record's value for ``met``, exactly as written (JSON). */
+  readonly worded: string;
+  /** The record's result text, cut to the server's bound; ``null`` where it gives none. */
+  readonly result: string | null;
+  /** The result text was longer than the server sends. */
+  readonly resultCut: boolean;
+}
+
+/** A simulation record of a firmware module: what simulated, which program, its criteria. */
+export interface Simulation {
+  readonly file: string;
+  /** ``read`` or ``refused`` today; another word is shown as written. */
+  readonly state: string;
+  readonly reason: string | null;
+  readonly simulator: string | null;
+  readonly elfSha256: string | null;
+  readonly criteria: readonly Criterion[];
+  readonly criteriaTotal: number;
+  /** What the criteria are, as the server says it. */
+  readonly criteriaMean: string | null;
+}
+
+/** One file of the rebuilt image, where it is served: its place in the run and its sha256. */
+export interface ImageFile {
+  readonly file: string;
+  readonly sha256: string;
+  readonly size: Quantity;
+}
+
+/**
+ * A firmware module's rebuilt image, read only through its record. ``none`` when no image was
+ * built; ``served`` when its ELF and HEX are the bytes the record names; ``changed`` when they
+ * are not; ``refused`` otherwise. ``simulated`` says, when served, whether the ELF is the image
+ * the run simulated: ``same``, ``differs`` or ``none`` (nothing to compare it with).
+ */
+export interface FirmwareImage {
+  readonly state: string;
+  readonly reason: string | null;
+  /** The server's own sentence for the image. */
+  readonly said: string;
+  readonly record: string;
+  readonly commit: string | null;
+  readonly environment: string | null;
+  readonly toolchain: {
+    readonly pio: string;
+    readonly avrGcc: string;
+    readonly platformio: readonly string[];
+  } | null;
+  readonly elf: ImageFile | null;
+  readonly hex: ImageFile | null;
+  readonly simulated: string | null;
+  readonly simulatedElfSha256: string | null;
+}
+
+/** What a firmware module's answer says beside its files. */
+export interface Firmware {
+  /** That no harness check is made on the files, as the server says it. */
+  readonly note: string;
+  readonly files: readonly string[];
+  readonly simulations: readonly Simulation[];
+  readonly image: FirmwareImage;
+}
+
 export interface ModuleDetail extends ModuleHead {
   readonly files: readonly FileRow[];
   readonly parts: readonly Part[];
   readonly circuits: readonly Circuit[];
+  /** ``null`` for a module of any other role. */
+  readonly firmware: Firmware | null;
 }
 
 function finite(value: unknown): value is number {
@@ -639,6 +723,93 @@ function circuit(raw: unknown): Circuit {
   };
 }
 
+function criterion(raw: unknown): Criterion {
+  const found = object(raw, "a criterion of a simulation record");
+  const met = found.met === null ? null : flag(found.met, "whether a criterion is met");
+  return {
+    name: nonEmpty(found.name, "a criterion's name"),
+    met,
+    worded: text(found.worded, "a criterion's met, as written"),
+    result: optionalText(found.result, "a criterion's result"),
+    resultCut: flag(found.result_cut, "whether a criterion's result is cut"),
+  };
+}
+
+function simulation(raw: unknown): Simulation {
+  const found = object(raw, "a simulation record");
+  const state = nonEmpty(found.state, "a simulation record's state");
+  const read = state === "read";
+  const criteria = read
+    ? list(found.criteria, "a simulation record's criteria").map(criterion)
+    : [];
+  const total = read ? count(found.criteria_total, "how many criteria a record holds") : 0;
+  // The criteria listed are some of those counted, never more.
+  if (total < criteria.length) throw new ShapeError("a simulation record's criteria, as counted");
+  return {
+    file: nonEmpty(found.file, "a simulation record's file"),
+    state,
+    reason: optionalText(found.reason, "why a simulation record is not read"),
+    simulator: read ? optionalText(found.simulator, "what simulated") : null,
+    elfSha256: read ? optionalText(found.elf_sha256, "the program a record simulated") : null,
+    criteria,
+    criteriaTotal: total,
+    criteriaMean: read ? optionalText(found.criteria_mean, "what the criteria are") : null,
+  };
+}
+
+function imageFile(raw: unknown, what: string): ImageFile | null {
+  if (raw === null) return null;
+  const found = object(raw, what);
+  return {
+    file: nonEmpty(found.file, `${what}: its file`),
+    sha256: nonEmpty(found.sha256, `${what}: its sha256`),
+    size: requireQuantity(found.size),
+  };
+}
+
+function firmwareImage(raw: unknown): FirmwareImage {
+  const what = "the firmware image";
+  const found = object(raw, what);
+  const tools = found.toolchain === null ? null : object(found.toolchain, `${what}: toolchain`);
+  const state = nonEmpty(found.state, `${what}: its state`);
+  const elf = imageFile(found.elf, `${what}: its ELF`);
+  const hex = imageFile(found.hex, `${what}: its HEX`);
+  // Served carries both files, and nothing else carries either: no file is offered unheld.
+  const held = state === "served" ? elf !== null && hex !== null : elf === null && hex === null;
+  if (!held) throw new ShapeError(`${what}: its files, as its state says`);
+  return {
+    state,
+    reason: optionalText(found.reason, `${what}: why it is not served`),
+    said: nonEmpty(found.said, `${what}: what is said of it`),
+    record: nonEmpty(found.record, `${what}: its record`),
+    commit: optionalText(found.commit, `${what}: the commit it was built from`),
+    environment: optionalText(found.environment, `${what}: the environment built`),
+    toolchain:
+      tools === null
+        ? null
+        : {
+            pio: text(tools.pio, `${what}: PlatformIO`),
+            avrGcc: text(tools.avr_gcc, `${what}: the compiler`),
+            platformio: names(tools.platformio, `${what}: the pinned packages`),
+          },
+    elf,
+    hex,
+    simulated: optionalText(found.simulated, `${what}: whether it is the simulated one`),
+    simulatedElfSha256: optionalText(found.simulated_elf_sha256, `${what}: the simulated ELF`),
+  };
+}
+
+function firmware(raw: unknown): Firmware | null {
+  if (raw === null || raw === undefined) return null;
+  const found = object(raw, "a firmware module");
+  return {
+    note: nonEmpty(found.note, "what a firmware module's files are"),
+    files: names(found.files, "a firmware module's files"),
+    simulations: list(found.simulations, "a firmware module's simulation records").map(simulation),
+    image: firmwareImage(found.image),
+  };
+}
+
 /** One module's answer, or a refusal of the whole: nothing of a module is shown in part. */
 export function moduleDetail(value: unknown): ModuleDetail {
   const answer = object(value, "a module's design files");
@@ -647,5 +818,6 @@ export function moduleDetail(value: unknown): ModuleDetail {
     files: list(answer.files, "a module's files").map(fileRow),
     parts: list(answer.parts, "a module's parts").map(part),
     circuits: list(answer.circuits, "a module's schematics").map(circuit),
+    firmware: firmware(answer.firmware),
   };
 }

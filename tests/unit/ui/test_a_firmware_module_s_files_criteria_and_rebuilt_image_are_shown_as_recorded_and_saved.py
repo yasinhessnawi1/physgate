@@ -422,3 +422,21 @@ def test_the_record_the_command_writes_is_the_one_the_screen_reads() -> None:
     assert made.matches_simulated is True
     assert written.IMAGES == "firmware"
     assert downloads.content_type("firmware/modules/s1/firmware.elf") == downloads.OCTETS
+
+
+@pytest.mark.parametrize("place", ["src/state/regs.cpp", "src/sessions/log.h", "tools/key"])
+def test_a_source_the_downloads_refuse_is_not_listed_either(
+    firmware: Planted, live: Live, place: str
+) -> None:
+    """A file under a session's or the hook layer's folder is neither listed nor served."""
+    data = b"// under a folder the downloads never serve: " + place.encode() + b"\n"
+    path = firmware.folder.joinpath(*place.split("/"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    shown = _module(live, firmware)
+    assert place not in {row["file"] for row in shown["files"]}
+    assert place not in shown["firmware"]["files"]
+    assert downloads.refusal(f"worktrees/_integration/{firmware.module_dir}/{place}") is not None
+    assert live.request("GET", f"{API}/build-files/{_sha256(data)}", headers=SAME)[0] == 404
+    # The module's other files are still listed beside it.
+    assert "src/main.cpp" in {row["file"] for row in shown["files"]}
