@@ -73,6 +73,7 @@ import os
 import secrets
 import shlex
 import shutil
+import stat
 import statistics
 import subprocess
 import sys
@@ -136,6 +137,10 @@ REGISTERED: dict[str, Any] = {
     "deadline": datetime(2026, 12, 14, 23, 0, tzinfo=UTC),
     "min_free_bytes": 3 * 1024**3,
 }
+#: Where every base lies, one folder per round: outside the round account's home and /var/tmp,
+#: which the launch check walks, and outside the store and the run roots.
+REGISTERED_BASE_PARENT = Path("/Users/Shared/physgate-rounds")
+BASE_PARENT: Path | None = REGISTERED_BASE_PARENT
 #: The fill fields set after the designs are written, each once: every other is frozen there.
 #: The held-out trials are recorded at the designs, the second application and the arm's fields
 #: the first time a cell starts with them (a launch may start its held-out cell without the arm).
@@ -606,14 +611,7 @@ def preflight(fills: Fills, machine: Machine, keep: Path, *, arm: bool = True) -
             f"the fill names repair budget {fills.repair_budget}; the ancestry test gives {budget}",
         )
     said.append(f"repair budget {budget}, from the ancestry test")
-    base = os.path.realpath(fills.given("base"))
-    walked = [os.path.realpath(p) for p in (Path.home(), *MACHINE_PLACES)]
-    if any(base == w or base.startswith(w.rstrip("/") + "/") for w in walked):
-        raise LaunchError(
-            "base_walked",
-            "the base lies where the launch check walks, so its own records would refuse the "
-            "next start: put it outside the operator's home and the machine's shared places",
-        )
+    said.append(base_place(Path(fills.given("base"))))
     for name, expected in sorted(fills.given("digests").items()):
         if sha256_of(machine.checkout / name) != expected:
             raise LaunchError("digest", f"{name} is not at its pinned digest")
@@ -637,6 +635,33 @@ def preflight(fills: Fills, machine: Machine, keep: Path, *, arm: bool = True) -
     said.append("free disk above the floor; no other heavy job")
     said += launch_checks(fills, machine, keep)
     return said
+
+
+def base_place(given: Path) -> str:
+    """Hold the base to its place: a folder of its own, directly in the registered parent.
+
+    The launch check walks the home of the user it runs as and ``/var/tmp``, so a base there
+    holds records its next start finds; the store and the run roots refuse a round's output.
+    So the base is ``/Users/Shared/physgate-rounds/<round>`` (:data:`BASE_PARENT`), made by the
+    round account, mode 700 and its own.
+    """
+    base = os.path.realpath(given)
+    walked = [os.path.realpath(p) for p in (Path.home(), *MACHINE_PLACES)]
+    parent = None if BASE_PARENT is None else os.path.realpath(BASE_PARENT)
+    inside = any(base == w or base.startswith(w.rstrip("/") + "/") for w in walked)
+    if inside or (parent is not None and os.path.dirname(base) != parent):
+        raise LaunchError(
+            "base_walked",
+            "the base is a folder directly in /Users/Shared/physgate-rounds, never where the "
+            "launch check walks (the operator's home, /var/tmp)",
+        )
+    if os.path.lexists(base):
+        st = os.lstat(base)
+        if not stat.S_ISDIR(st.st_mode) or st.st_mode & 0o077 or st.st_uid != os.getuid():
+            raise LaunchError(
+                "base_not_private", "the base is a folder of the round account's, mode 700"
+            )
+    return "the base lies in its registered parent, the round account's alone"
 
 
 def derived_budget(fills: Fills, machine: Machine) -> int:

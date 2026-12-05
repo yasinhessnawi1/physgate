@@ -294,7 +294,6 @@ def made_params(rig: Rig, where: Path, log: Log) -> tuple[Path, Path]:
         "ACCOUNT": "rehearsal-account",
         "TOOL_ROOTS": str(tools),
         "TOOL_INTERPRETER": str(tools / "venv" / "bin" / "python"),
-        "ROLE_PYTHON": str(tools / "venv" / "bin" / "python"),
         "TOOL_AVR_GCC": str(tools / "bin" / "avr-gcc"),
     }
     out = where / "params.json"
@@ -345,6 +344,9 @@ def fills_for(
     held_out = len(rig.made.tasks["held_out"])
     bases = rig.root.parent / "bases"
     bases.mkdir(exist_ok=True)
+    # Each base made by the round account before its first start, mode 700, in the parent the
+    # launch holds it to (stood in by ``bases``, :func:`rehearse`).
+    (bases / ("practice" if shakedown else "counted")).mkdir(mode=0o700)
     return {
         "experiment": "R-ROLE-01",
         "shakedown": shakedown,
@@ -428,6 +430,9 @@ def rehearse(where: Path, *, on_step: Callable[[str, int], None] | None = None) 
         os.environ[f"{key}_NAME"] = "rehearsal"
         os.environ[f"{key}_EMAIL"] = "rehearsal@example.invalid"
     log = Log(where / "rehearsal.log")
+    # The bases' registered parent, /Users/Shared/physgate-rounds, is the round account's; the
+    # rehearsal's own folder stands for it.
+    launch.BASE_PARENT = where / "bases"
     commit = subprocess.run(  # noqa: S603
         ["git", "-C", str(CHECKOUT), "rev-parse", "HEAD"],  # noqa: S607
         capture_output=True,

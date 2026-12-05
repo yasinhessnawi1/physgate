@@ -66,9 +66,13 @@ def _values(rig: Rig) -> dict[str, str]:
         "ACCOUNT": json.loads(rig.params.read_bytes())["account"]["name"],
         "TOOL_ROOTS": str(tools),
         "TOOL_INTERPRETER": str(tools / "venv" / "bin" / "python"),
-        "ROLE_PYTHON": str(tools / "venv" / "bin" / "python"),
         "TOOL_AVR_GCC": str(tools / "bin" / "avr-gcc"),
     }
+
+
+def base_marks() -> list[str]:
+    marks: list[str] = _committed()[make_params.DERIVED]
+    return marks
 
 
 def _base(rig: Rig) -> dict[str, Any]:
@@ -168,9 +172,7 @@ def test_the_committed_base_marks_exactly_the_fields_the_derivation_changes() ->
     assert sorted(base[make_params.DERIVED]) == sorted(make_params.derived_fields(fields))
     # Every flag of the table, the two model pins, the store's facts and every placeholder.
     assert set(make_params.TABLE) <= set(base[make_params.DERIVED])
-    assert {"models.roles", "models.reviewers", "account", "role_python"} <= set(
-        base[make_params.DERIVED]
-    )
+    assert {"models.roles", "models.reviewers", "account"} <= set(base[make_params.DERIVED])
 
 
 def test_the_committed_base_on_the_rig_makes_a_file_the_round_s_own_check_accepts(
@@ -187,7 +189,9 @@ def test_the_committed_base_on_the_rig_makes_a_file_the_round_s_own_check_accept
     assert make_params.DERIVED not in made
     assert not make_params.placeholders(made)
     assert made["account"] == values["ACCOUNT"]
-    assert made["role_python"] == made["tool_environment"]["interpreter"]
+    # The role sessions' Python is the tool environment's: role_python stays null, as run 16's.
+    assert made["role_python"] is None
+    assert "role_python" not in base_marks()
     assert made["tool_environment"]["roots"] == [values["TOOL_ROOTS"]]
     # Every field the base does not mark is the original's, byte for byte.
     base = _committed()
@@ -208,13 +212,6 @@ def test_a_base_whose_marks_differ_from_the_derivation_s_fields_is_refused(tmp_p
     del base[make_params.DERIVED]
     with pytest.raises(make_params.MakeError, match="marks"):
         make_params.make(base, _values(rig), rig.made.store, rig.made.version)
-
-
-def test_a_role_python_other_than_the_tool_interpreter_is_refused(tmp_path: Path) -> None:
-    rig = make_rig(tmp_path / "rig")
-    values = {**_values(rig), "ROLE_PYTHON": "/elsewhere/python3"}
-    with pytest.raises(make_params.MakeError, match="role_python"):
-        make_params.make(_committed(), values, rig.made.store, rig.made.version)
 
 
 def test_the_command_refuses_a_base_that_is_not_the_committed_one(

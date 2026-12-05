@@ -29,8 +29,10 @@ pinned file from it, in four steps, each a fixed rule:
    version's validation and held-out tiers), each place's digest, every canary of the store, and
    every registered run root of the store, withheld whole.
 
-A ``role_python`` that names an interpreter other than the tool environment's is refused here,
-as the run's configuration would refuse it at its first decomposition.
+``role_python`` stays null, as run 16's: the role sessions' Python is the tool environment's
+interpreter (the authoring command's ``--role-python`` interpreter is no run parameter). A
+``role_python`` other than the tool environment's would be refused here, as the run's
+configuration refuses it at its first decomposition.
 
 It writes the file once (refused where it exists, and refused inside this checkout, so the file
 is never committed) and prints its sha256 alone: never a path, a canary or a value. A refusal
@@ -82,7 +84,7 @@ DERIVED = "_derived"
 STORE_FIELDS = ("held_out", "held_out_sha256", "held_out_canaries", "withheld_whole")
 #: The base the file is made from, committed beside this script, and its digest.
 COMMITTED_BASE = Path(__file__).resolve().parent / "params_base.json"
-BASE_SHA256 = "92ec74d557bb96be79501b148c0fd366f4239f3bde8f153db3eb2fc650490927"
+BASE_SHA256 = "c3b70f0550d6daf6f6d9e8603a6da3cd996461e889cbe33a8cdcdafa9b08bd06"
 
 
 class MakeError(Exception):

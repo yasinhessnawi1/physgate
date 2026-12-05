@@ -244,7 +244,7 @@ def rig(tmp_path: Path) -> tuple[Stand, Path]:
     rubric.write_text("the rubric\n")
     for name in ("params.json", "params.reviewers_off.json", "claude"):
         (tmp_path / name).write_text(name)
-    (tmp_path / "base").mkdir()
+    (tmp_path / "base").mkdir(mode=0o700)
     fills = {
         "experiment": "R-ROLE-01",
         "commit": COMMIT,
@@ -291,7 +291,7 @@ def rig(tmp_path: Path) -> tuple[Stand, Path]:
     path = tmp_path / "fills.json"
     path.write_text(json.dumps(fills))
     practice = tmp_path / "practice.json"
-    (tmp_path / "practice-base").mkdir()
+    (tmp_path / "practice-base").mkdir(mode=0o700)
     practice.write_text(
         json.dumps(fills | {"shakedown": True, "base": str(tmp_path / "practice-base")})
     )
@@ -313,8 +313,12 @@ REGISTERED = dict(role_launch.REGISTERED)
 
 @pytest.fixture(autouse=True)
 def _unregistered(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The rows' fill files name small counts and their own last run day: none is registered."""
+    """The rows' fill files name small counts and their own last run day: none is registered.
+
+    Their bases lie in the row's own folder, which stands for the bases' registered parent.
+    """
     monkeypatch.setattr(role_launch, "REGISTERED", {})
+    monkeypatch.setattr(role_launch, "BASE_PARENT", None)
 
 
 def _designs(rig: tuple[Stand, Path], *, again: bool = False) -> int:
@@ -692,7 +696,7 @@ def test_the_shakedown_runs_both_rounds_on_the_practice_version_and_applies_the_
     (practice_store / "control").mkdir(parents=True)
     check = stand.store / "control" / f"{VERSION}.check.json"
     (practice_store / "control" / check.name).write_bytes(check.read_bytes())
-    (stand.root / "practice-base-2").mkdir()
+    (stand.root / "practice-base-2").mkdir(mode=0o700)
     _edit(
         fills,
         shakedown=True,
@@ -1456,7 +1460,7 @@ def test_the_shakedown_s_ablation_trial_s_end_bounds_the_hours_left(
     (practice_store / "control").mkdir(parents=True)
     check = stand.store / "control" / f"{VERSION}.check.json"
     (practice_store / "control" / check.name).write_bytes(check.read_bytes())
-    (stand.root / "practice-base-2").mkdir()
+    (stand.root / "practice-base-2").mkdir(mode=0o700)
     _edit(
         fills,
         shakedown=True,
@@ -1627,3 +1631,27 @@ def test_held_out_rows_are_the_same_whether_their_section_ends_the_report_or_not
     assert not role_designs.same_held_out_rows(
         primary, full.replace("| 1 |", "| 9 |"), "held out cell"
     )
+
+
+def test_a_base_lies_directly_in_the_registered_parent_and_is_its_owner_s_alone(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The base is /Users/Shared/physgate-rounds/<round>: outside the round account's home and
+    # /var/tmp, not in the store or a run root, mode 700, the round account's own. A stand-in
+    # parent here, held as the launch holds the registered one.
+    assert Path("/Users/Shared/physgate-rounds") == role_launch.REGISTERED_BASE_PARENT
+    stand, fills = rig
+    parent = stand.root / "rounds"
+    monkeypatch.setattr(role_launch, "BASE_PARENT", parent)
+    (parent / "r1").mkdir(parents=True, mode=0o700)
+    _edit(fills, base=str(parent / "r1"))
+    assert _main(rig, "check", capsys)[0] == 0
+    for elsewhere in (stand.root / "base", parent / "r1" / "deeper"):
+        elsewhere.mkdir(exist_ok=True, mode=0o700)
+        _edit(fills, base=str(elsewhere))
+        code, out = _main(rig, "check", capsys)
+        assert code == 1 and _refused(out) == "base_walked", out
+    (parent / "r2").mkdir(mode=0o755)
+    _edit(fills, base=str(parent / "r2"))
+    code, out = _main(rig, "check", capsys)
+    assert code == 1 and _refused(out) == "base_not_private", out
