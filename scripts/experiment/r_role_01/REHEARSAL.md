@@ -9,7 +9,8 @@ that commit as the budget change, the ancestry test gave *B* = 5, every one of t
 opening lines named budget 5, and no conditions defect was said. A fourth run, at `f9e0d88a`,
 after `physgate per-role design` took `--tasks`, wrote the shakedown's visible report too. A fifth,
 at `85531c62`, with `role_python` null and each base held to its registered place, went through
-the same way. The earlier runs,
+the same way, and so did a sixth at `31e804d5`, where the designs hold the typed held-out
+trials to rule one computed again. The earlier runs,
 each stopped by a bug, are listed under [What failed, and the fix](#what-failed-and-the-fix).
 
 ## How it ran
