@@ -3,12 +3,14 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 from task_fixtures import controller, own_task, write_task_dir
 
+from physgate.evaluation.per_role.leaks import NUMBER
 from physgate.evaluation.per_role.metrics import CONTROL_METRIC_UNITS
 from physgate.evaluation.tiers.authoring import (
     AuthoringError,
@@ -16,6 +18,7 @@ from physgate.evaluation.tiers.authoring import (
     require_author_model,
     split,
 )
+from physgate.evaluation.tiers.base import Identifier
 from physgate.evaluation.tiers.task import Task, load_task
 
 
@@ -32,7 +35,8 @@ def test_the_author_is_told_the_format_and_the_metrics_and_nothing_of_the_harnes
     for withheld in ("knowledge", "rubric", "reviewer", "gate", "physgate", "harness"):
         assert withheld not in brief.lower()
     # Sessions pooled together are told what their ids begin with, and nothing more.
-    assert "beginning with" not in brief
+    # (The name rule's "beginning with a letter" is not an id prefix.)
+    assert "dots allowed)" in brief and 'beginning with "' not in brief
     told_prefix = author_brief("control", count=8, id_prefix="b2.")
     assert 'dots allowed, beginning with "b2."' in told_prefix and "up to 8 tasks" in told_prefix
     assert "session" not in told_prefix.replace("Your session", "")
@@ -52,6 +56,7 @@ def test_the_author_is_told_every_name_the_scorer_reads_a_plant_and_an_answer_by
     assert '"version": "1.1.0"' in brief
     # The scorer needs a settling-time bound to set its horizon.
     assert "Every task bounds settling_time" in brief
+    assert 'a headline specification on settling_time with op "<="' in " ".join(brief.split())
     for metric in CONTROL_METRIC_UNITS:
         assert f"  - {metric}, in {CONTROL_METRIC_UNITS[metric]}: " in brief
 
@@ -68,9 +73,102 @@ def test_the_author_is_told_its_numerical_tools_and_to_write_each_task_as_it_goe
     # and never a refused call repeated (the loop that spent 80 M tokens on nothing).
     assert "fixed token budget" in brief and "stopped when it is spent" in brief
     flat = " ".join(brief.split())
-    assert "write each task completely" in flat and "before you begin the next" in flat
-    assert "a tool for every task\nis not worth building" in brief
-    assert "If a tool call is refused, do not repeat it" in brief
+    assert "write each task as one python3 script" in flat and "Then begin the next task" in flat
+    assert "A tool for every task is not worth building" in flat
+    assert "If a tool call is refused, do not repeat it" in flat
+
+
+def test_the_author_writes_each_task_with_one_script_that_checks_before_it_writes() -> None:
+    flat = " ".join(author_brief("control").split())
+    # One call per task, not one per file: the script holds the task and its references,
+    # runs the checks and writes every file only once they all pass.
+    assert "Every call you make costs the whole conversation again, so make few" in flat
+    assert "write each task as one python3 script, run in one call" in flat
+    assert "writes all of the task's files only when every check passes" in flat
+    assert "Checks, in each task's script, before it writes the task:" in flat
+
+
+def test_the_author_is_told_the_name_pattern_the_task_schema_holds_names_to() -> None:
+    flat = " ".join(author_brief("control").split())
+    assert "lower case letters, digits and _, beginning with a letter" in flat
+    assert "no space, no dash" in flat
+    # The words describe the schema's own pattern for a name.
+    pattern = next(
+        m.pattern for m in Identifier.__metadata__ if getattr(m, "pattern", None) is not None
+    )
+    assert pattern == r"^[a-z][a-z0-9_]*$"
+    assert "(settling_time, actuator_effort)" in flat
+    for example in ("settling_time", "actuator_effort"):
+        assert re.fullmatch(pattern, example)
+    for refused in ("settling time", "settling-time", "2_fast", "Overshoot"):
+        assert not re.fullmatch(pattern, refused)
+    assert "every name matches the pattern above" in flat
+
+
+def test_the_author_is_told_expect_json_names_a_spec_not_a_metric() -> None:
+    flat = " ".join(author_brief("control").split())
+    assert "expect.json names a spec by its name" in flat
+    assert "each expect.json names a spec of the task" in flat
+
+
+def test_the_brief_states_the_leak_check_exactly_as_the_validator_holds_it() -> None:
+    brief = author_brief("control")
+    told = f're.findall(r"{NUMBER.pattern}", brief)'
+    assert told == r're.findall(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", brief)'
+    assert told in brief
+
+
+def test_the_author_is_told_why_two_and_ten_leak_and_that_digits_in_names_count() -> None:
+    flat = " ".join(author_brief("control").split())
+    assert "Every brief holds 2 (the 2 % of settling_time), 10 (order at most 10)" in flat
+    assert "digits inside names and units count" in flat
+    assert "a name ending in _3 gives 3, a unit s**3 gives 3" in flat
+    assert "a gain of 2" in flat and "a time constant of 10" in flat
+    # The numbers it names are the numbers the validator would read in every brief.
+    assert {2.0, 10.0} <= {float(x) for x in NUMBER.findall(flat)}
+
+
+def test_the_author_is_shown_plant_coefficients_numbered_from_the_highest_power() -> None:
+    flat = " ".join(author_brief("control").split())
+    assert "the number counts from the highest power down, it is not the power" in flat
+    assert 'plant_den_0 = 0.5 (unit "s**2"), plant_den_1 = 1.2 (unit "s")' in flat
+    assert 'plant_den_2 = 0 (unit "1")' in flat
+
+
+def test_the_example_task_in_the_brief_loads_as_a_real_task(tmp_path: Path) -> None:
+    brief = author_brief("control")
+    block = brief[brief.index("\n  task.json:\n") : brief.index("inputs and specs are lists")]
+    heads = (
+        "  task.json:",
+        "  references/good/answer.json:",
+        "  references/bad_overshoot/expect.json:",
+    )
+    files: dict[str, Any] = {}
+    for head, after in zip(heads, (*heads[1:], None), strict=True):
+        start = block.index(f"\n{head}\n") + len(head) + 2
+        end = block.index(f"\n{after}\n") if after is not None else len(block)
+        files[head.strip().rstrip(":")] = json.loads(block[start:end])
+    task_dir = tmp_path / files["task.json"]["id"]
+    for name, data in files.items():
+        (task_dir / name).parent.mkdir(parents=True, exist_ok=True)
+        (task_dir / name).write_text(json.dumps(data))
+    # The bad reference's answer: any answer will do for loading; scoring is not asked here.
+    (task_dir / "references/bad_overshoot/answer.json").write_text(
+        json.dumps(files["references/good/answer.json"])
+    )
+    loaded = load_task(task_dir)
+    assert sorted(ref.name for ref in loaded.references) == ["bad_overshoot", "good"]
+    assert {ref.name: ref.fails for ref in loaded.references}["bad_overshoot"] == "overshoot"
+    assert "inputs and specs are lists, never a mapping by name" in brief
+    assert '"form"' in json.dumps(files["references/good/answer.json"])
+
+
+def test_the_author_never_cds_and_keeps_the_work_directory_to_task_directories() -> None:
+    flat = " ".join(author_brief("control").split())
+    assert "never cd" in flat
+    assert "the file tools may not write in $TMPDIR" in flat
+    assert "The directory you work in holds task directories and nothing else" in flat
+    assert "any other directory there is counted as a task that failed" in flat
 
 
 def _stage(root: Path, count: int = 24) -> Path:

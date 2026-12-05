@@ -61,20 +61,32 @@ def require_author_model(author: str, implementer: str) -> None:
         raise AuthoringError(msg, author=author)
 
 
+#: The brief, as a ``.format`` template. It tells the author how the leak check reads a brief
+#: (every number, digits inside names and units included, so the 2 and 10 every brief holds
+#: rule out a gain of 2 or a time constant of 10), the name pattern a spec and a ``composes``
+#: entry are held to, that ``expect.json`` names a spec, that the work directory holds task
+#: directories only, to write each task with one checking script rather than a call per file,
+#: how plant coefficients are numbered, which shell forms the hooks refuse, and one example
+#: task's files in their exact shape (``inputs`` a list, every answer holding ``form``).
+#: Long lines are continued with a backslash, which leaves the text itself unbroken.
 AUTHOR_BRIEF = """\
 You are writing evaluation tasks for one engineering design role: {role}.
 
 Write up to {count} tasks, one at a time. Your session has a fixed token budget and is
 stopped when it is spent, or when too long passes without a new complete task; every
-task directory that is complete at that moment is kept, and nothing else is. So write
-each task completely (task.json and its references) before you begin the next, and
-begin with a task, not with tools. Each task is a directory under the directory you work
-in, named by the task's id, holding:
+task directory that is complete at that moment is kept, and nothing else is. Every call
+you make costs the whole conversation again, so make few: write each task as one python3
+script, run in one call, that holds the task and its references as data, runs the checks
+below on them, and writes all of the task's files only when every check passes. Then
+begin the next task. Begin with a task, not with tools. Each task is a directory under the
+directory you work in, named by the task's id, holding:
   - task.json: the task, in the format below;
   - references/good/{answer}: an answer that meets every headline specification;
   - references/bad_<what it gets wrong>/{answer} and expect.json, at least one per task:
     an answer built to fail one named headline specification, and
     expect.json = {{"fails": "<that spec's name>"}}.
+The directory you work in holds task directories and nothing else: any other directory
+there is counted as a task that failed.
 
 task.json fields:
   id (lower case, dots allowed{id_rule}), role "{role}", tier "visible", source {{"kind": "own"}},
@@ -85,11 +97,41 @@ task.json fields:
   specs (each {{"name", "metric", "op", "bound", "counts": "headline", "composes": [...]}};
   op is one of >=, <=, >, <, in; bound is {{"value", "unit"}} or two of them for "in"),
   scorer {{"id": "{scorer}", "version": "{scorer_version}"}}.
+Every spec's name, every entry of a composes list and the <what it gets wrong> of a bad
+reference are written in lower case letters, digits and _, beginning with a letter
+(settling_time, actuator_effort); no space, no dash. expect.json names a spec by its name.
+
+One task's files, exactly in this shape (the numbers here are placeholders: never reuse
+them; the id is yours, beginning as told above):
+  task.json:
+{{"id": "example.task", "role": "{role}", "tier": "visible", "source": {{"kind": "own"}},
+ "brief": "...",
+ "inputs": [{{"name": "plant_gain", "value": 3.7, "unit": "1"}},
+            {{"name": "plant_num_0", "value": 1, "unit": "1"}},
+            {{"name": "plant_den_0", "value": 0.8, "unit": "s"}},
+            {{"name": "plant_den_1", "value": 1, "unit": "1"}}],
+ "answer": {{"path": "{answer}", "form": "{form}"}},
+ "specs": [{{"name": "settling_time", "metric": "settling_time", "op": "<=",
+            "bound": {{"value": 4.4, "unit": "s"}}, "counts": "headline", "composes": ["speed"]}},
+           {{"name": "overshoot", "metric": "overshoot", "op": "<=",
+            "bound": {{"value": 15, "unit": "percent"}}, "counts": "headline", "composes": \
+["damping"]}}],
+ "scorer": {{"id": "{scorer}", "version": "{scorer_version}"}}}}
+  references/good/{answer}:
+{{"form": "{form}", "gain": {{"value": 2.6, "unit": "1"}},
+ "num": [{{"value": 0.9, "unit": "s"}}, {{"value": 1, "unit": "1"}}],
+ "den": [{{"value": 1, "unit": "s"}}, {{"value": 0, "unit": "1"}}]}}
+  references/bad_overshoot/expect.json:
+{{"fails": "overshoot"}}
+inputs and specs are lists, never a mapping by name; every answer file holds "form".
 
 The plant, given in inputs, is G(s) = plant_gain * N(s) / D(s) * exp(-plant_delay * s),
 s in 1/s:
   - plant_num_0, plant_num_1, ...: the coefficients of N(s), highest power first, and
     plant_den_0, plant_den_1, ...: those of D(s), each numbered from 0 with no gap;
+    the number counts from the highest power down, it is not the power: for
+    D(s) = 0.5 s**2 + 1.2 s, plant_den_0 = 0.5 (unit "s**2"), plant_den_1 = 1.2 (unit "s")
+    and plant_den_2 = 0 (unit "1");
   - the coefficient of s^k is written in the unit "s**k" ("s" for k = 1, "1" for k = 0);
   - plant_gain (unit "1") and plant_delay (unit "s") are optional: 1 and 0 when absent;
   - actuator_limit: what the actuator can deliver, in the unit of the controller's output
@@ -109,11 +151,36 @@ with the coefficients of N and D highest power first, each {{"value", "unit"}} i
 of its power as above. It is proper (N no higher in degree than D) and of order at most 10.
 Every task's brief tells the designer this format and the file to write it to.
 
-Tools: in the directory you work in, python3 has python-control 0.10.1, numpy and scipy,
-and nothing else can be installed (there is no network). A few short python3 calls per
-task, to check a reference against the metrics above, are enough; a tool for every task
-is not worth building. If a tool call is refused, do not repeat it: write the task's
-files with what you know and move on.
+Tools: python3 has python-control 0.10.1, numpy and scipy, and nothing else can be
+installed (there is no network). Run your scripts from the directory you work in, as
+python3 -I - <<'EOF' ... EOF, and never cd: a call that moves to a place named by a
+variable is refused when its text holds a * or a {{. If you want one module shared by
+your scripts, write it from the shell (cat > "$TMPDIR/check.py" <<'EOF' ... EOF; the
+file tools may not write in $TMPDIR) and import it from there by its full path. A tool
+for every task is not worth building. If a tool call is refused, do not repeat it:
+change what the refusal names, or write the task's files with what you know and move on.
+
+Checks, in each task's script, before it writes the task:
+  - the task has a headline specification on settling_time with op "<=", whatever else
+    it bounds: the scorer refuses a task without one, since its horizon comes from it;
+  - the good reference passes every headline specification, and each bad reference fails
+    the one it names, by the metrics above;
+  - the leak check, as the validator holds it: every number written anywhere in the brief
+    is read, those inside names, units and words included, as
+    re.findall(r"[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?", brief); none of them may
+    equal (math.isclose) the good reference's gain or any coefficient of its N or D, other
+    than 0, 1 and -1. Every brief holds 2 (the 2 % of settling_time), 10 (order at most
+    10), every given value and every bound, and digits inside names and units count (a
+    name ending in _3 gives 3, a unit s**3 gives 3). So a round design repeats one easily: a gain \
+of 2, a zero
+    placed exactly on a plant pole, a time constant of 10. Move it a little (a gain of
+    2.3, a zero at 2.2) and check again;
+  - every name matches the pattern above, and each expect.json names a spec of the task;
+  - the files have the example's shape: read each one back with json.load and compare its
+    keys and the types of its values with the example above;
+  - every coefficient's unit matches its place: in a list of n + 1 coefficients (inputs
+    plant_num_*, plant_den_*, and the answer's num and den), the one numbered or placed i
+    is in the unit of s**(n - i), and the scorer refuses a task or an answer where one is not.
 
 Rules:
   - every task composes at least two requirements: the "composes" lists of its headline
