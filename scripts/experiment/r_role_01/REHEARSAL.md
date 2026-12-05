@@ -6,7 +6,8 @@ that went through was first at `c2765f18`, then again at `6f3c0174`, after the r
 fixes, with the same result step for step (the hours differ by seconds). It ran a third time
 at `d9bab8e2`, the branch rebased on `master` with #275 merged as `ba421e95`: the fills name
 that commit as the budget change, the ancestry test gave *B* = 5, every one of the 60 runs'
-opening lines named budget 5, and no conditions defect was said. The earlier runs,
+opening lines named budget 5, and no conditions defect was said. A fourth run, at `f9e0d88a`,
+after `physgate per-role design` took `--tasks`, wrote the shakedown's visible report too. The earlier runs,
 each stopped by a bug, are listed under [What failed, and the fix](#what-failed-and-the-fix).
 
 ## How it ran
@@ -65,7 +66,7 @@ launch fills these in). They also set:
 |---|---|---|---|
 | 0 | `derive_params.py` (practice store, then stand-in store) | 0, 0 | Printed each file's sha256 and nothing else. Each file passes the round driver's own check of a parameter file. |
 | 1 | `launch.sh check` (counted fills) | 0 | Passed:<br>• commit and clean tree<br>• *B* = 3 from the ancestry test<br>• 8 pinned digests<br>• the check record<br>• the tier digests<br>• disk and heavy jobs<br>• the three launch checks<br>• the owner's-home check (exactly one `not_established`)<br>Wrote `launch/checks/<time>/*.out`. Started nothing. |
-| 2 | `launch.sh shakedown` (practice fills) | 0 | **Held-out round:** 2 places, 2 one-entry raw rounds, audits, gather and report. "report written (beneath the withheld root)".<br>**Visible round:** 1 harness place, its raw pair and 1 ablation place, then audits. No report (see the open finding).<br>**Rule 1:** *T*_H = 0.0006 h, *T*_R = 0.00003 h, *L*₀ = 240.3 h, so 3 held-out trials. |
+| 2 | `launch.sh shakedown` (practice fills) | 0 | **Held-out round:** 2 places, 2 one-entry raw rounds, audits, gather and report. "report written (beneath the withheld root)".<br>**Visible round:** 1 harness place, its raw pair and 1 ablation place, then audits. Its report was refused until the fourth run (row 8 below), which wrote it.<br>**Rule 1:** *T*_H = 0.0006 h, *T*_R = 0.00003 h, *L*₀ = 240.3 h, so 3 held-out trials. |
 | 3 | `launch.sh designs` | 0 | Wrote the primary (3 trials), visible (2) and full designs, the private value and `fills.json` (the frozen fills' digest and `held_out_trials`) beneath the withheld root. Printed the public record: counts, seeds and digests, and no task id. |
 | 4 | `launch.sh held-out --shakedown-fills …` | 0 | Rule 1 computed again from the shakedown's ledgers. Held to the designs.<br>24 places (8 tasks × 3 trials), each with its one-entry raw round in `<base>.protected-raw/` (mode 700, outside the base).<br>Audits, gather and report beneath the withheld root, then `gaps vector` (exit 0). |
 | 5 | `launch.sh rule-two` | 0 | *M*_H = 0.0011 h, *M*_R = 0.00004 h, *L*₁ = 240.3 h, so the rung is `both`. |
@@ -91,14 +92,10 @@ Each fix has a row in the launch's tests that fails without it.
 | 7 | `shakedown` crashed while logging `per-role design`'s line. | That line prints `tiers` as a list, and the outcome stripper took it for an object. | The outcome stripper passes any field that is not an object through untouched. |
 | 8 | `shakedown`: `per-role report` refused (`practice version`). | The report was not told it was a shakedown. | A shakedown's reports carry `--shakedown`. |
 | 8 | `visible`: "instrument defect: the full design's held-out rows differ from the primary's", though the rows were equal. | The full report has a blank line before its next section, which the primary report does not. | The held-out section is compared without the blank lines that part it from the next section. |
+| 8 | `shakedown`: the visible round's report refused 2 of its 4 trials as missing. | The round runs one task (`--tasks 1`), but `per-role design` wrote the whole visible tier. | `per-role design --tasks N` names a visible tier's first N tasks in the order of their ids' digests, the round's own cut. A protected tier's design stays the tier's whole. The launch passes the cell's count. |
 
 ## Open: not fixed here
 
-- **The shakedown's visible round has no report.** The round runs one task (`--tasks 1`, R6),
-  but `physgate per-role design` takes no task count. Its design is therefore the whole
-  visible tier (2 tasks), and the report refuses the missing trials. Its harness trial, raw
-  pair, ablation trial and audits all run. A count of tasks on `per-role design` (or a report
-  over the trials run) would close this. It is a change to the command, outside this branch.
 - **Rig limits, which the round account removes:**
   - The stand-in loop runs with the plan's review `off` and `os_layer_absent: allow` (the
     rig's), not the table's `observe` and `refuse`.
