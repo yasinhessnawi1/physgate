@@ -68,7 +68,8 @@ def require_author_model(author: str, implementer: str) -> None:
 #: directories only, to write each task with one checking script rather than a call per file,
 #: how plant coefficients are numbered, which shell forms the hooks refuse, and one example
 #: task's files in their exact shape (``inputs`` a list, every answer holding ``form``).
-#: Long lines are continued with a backslash, which leaves the text itself unbroken.
+#: Its own lines are at most 92 characters wide; the metric lines are built from
+#: :data:`CONTROL_METRIC_MEANINGS`.
 AUTHOR_BRIEF = """\
 You are writing evaluation tasks for one engineering design role: {role}.
 
@@ -89,7 +90,8 @@ The directory you work in holds task directories and nothing else: any other dir
 there is counted as a task that failed.
 
 task.json fields:
-  id (lower case, dots allowed{id_rule}), role "{role}", tier "visible", source {{"kind": "own"}},
+  id (lower case, dots allowed{id_rule}),
+  role "{role}", tier "visible", source {{"kind": "own"}},
   brief (what the designer reads: the problem, every given value with its unit, every
   requirement the answer is held to, and where to write the answer),
   inputs (every given value as {{"name", "value", "unit"}}; a bare number is an error),
@@ -112,10 +114,11 @@ them; the id is yours, beginning as told above):
             {{"name": "plant_den_1", "value": 1, "unit": "1"}}],
  "answer": {{"path": "{answer}", "form": "{form}"}},
  "specs": [{{"name": "settling_time", "metric": "settling_time", "op": "<=",
-            "bound": {{"value": 4.4, "unit": "s"}}, "counts": "headline", "composes": ["speed"]}},
+            "bound": {{"value": 4.4, "unit": "s"}}, "counts": "headline",
+            "composes": ["speed"]}},
            {{"name": "overshoot", "metric": "overshoot", "op": "<=",
-            "bound": {{"value": 15, "unit": "percent"}}, "counts": "headline", "composes": \
-["damping"]}}],
+            "bound": {{"value": 15, "unit": "percent"}}, "counts": "headline",
+            "composes": ["damping"]}}],
  "scorer": {{"id": "{scorer}", "version": "{scorer_version}"}}}}
   references/good/{answer}:
 {{"form": "{form}", "gain": {{"value": 2.6, "unit": "1"}},
@@ -156,13 +159,16 @@ installed (there is no network). Run your scripts from the directory you work in
 python3 -I - <<'EOF' ... EOF, and never cd: a call that moves to a place named by a
 variable is refused when its text holds a * or a {{. If you want one module shared by
 your scripts, write it from the shell (cat > "$TMPDIR/check.py" <<'EOF' ... EOF; the
-file tools may not write in $TMPDIR) and import it from there by its full path. A tool
-for every task is not worth building. If a tool call is refused, do not repeat it:
-change what the refusal names, or write the task's files with what you know and move on.
+file tools may not write in $TMPDIR) and import it after adding its folder to sys.path
+(sys.path.insert(0, os.environ["TMPDIR"])), since python3 -I does not search the
+current folder. A tool for every task is not worth building. If a tool call is refused,
+do not repeat it: change what the refusal names, or write the task's files with what you
+know and move on.
 
 Checks, in each task's script, before it writes the task:
-  - the task has a headline specification on settling_time with op "<=", whatever else
-    it bounds: the scorer refuses a task without one, since its horizon comes from it;
+  - the task has a headline specification on settling_time (op "<=" is the safe form, or
+    "in" with its upper bound): the scorer refuses a task with none, since its horizon
+    comes from it;
   - the good reference passes every headline specification, and each bad reference fails
     the one it names, by the metrics above;
   - the leak check, as the validator holds it: every number written anywhere in the brief
@@ -171,16 +177,17 @@ Checks, in each task's script, before it writes the task:
     equal (math.isclose) the good reference's gain or any coefficient of its N or D, other
     than 0, 1 and -1. Every brief holds 2 (the 2 % of settling_time), 10 (order at most
     10), every given value and every bound, and digits inside names and units count (a
-    name ending in _3 gives 3, a unit s**3 gives 3). So a round design repeats one easily: a gain \
-of 2, a zero
-    placed exactly on a plant pole, a time constant of 10. Move it a little (a gain of
-    2.3, a zero at 2.2) and check again;
-  - every name matches the pattern above, and each expect.json names a spec of the task;
+    name ending in _3 gives 3, a unit s**3 gives 3). So a round design repeats one easily:
+    a gain of 2, a zero placed exactly on a plant pole, a time constant of 10. Move it a
+    little (a gain of 2.3, a zero at 2.2) and check again;
+  - every name matches the pattern above, and each expect.json names a headline spec of
+    the task;
   - the files have the example's shape: read each one back with json.load and compare its
     keys and the types of its values with the example above;
   - every coefficient's unit matches its place: in a list of n + 1 coefficients (inputs
     plant_num_*, plant_den_*, and the answer's num and den), the one numbered or placed i
-    is in the unit of s**(n - i), and the scorer refuses a task or an answer where one is not.
+    is in the unit of s**(n - i), and the scorer refuses a task or an answer where one
+    is not.
 
 Rules:
   - every task composes at least two requirements: the "composes" lists of its headline

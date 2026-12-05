@@ -10,8 +10,10 @@ from typing import Any
 import pytest
 from task_fixtures import controller, own_task, write_task_dir
 
+from physgate.evaluation.per_role.answer import power_unit, read_lti_tf
 from physgate.evaluation.per_role.leaks import NUMBER
 from physgate.evaluation.per_role.metrics import CONTROL_METRIC_UNITS
+from physgate.evaluation.per_role.plant import read_plant
 from physgate.evaluation.tiers.authoring import (
     AuthoringError,
     author_brief,
@@ -56,9 +58,17 @@ def test_the_author_is_told_every_name_the_scorer_reads_a_plant_and_an_answer_by
     assert '"version": "1.1.0"' in brief
     # The scorer needs a settling-time bound to set its horizon.
     assert "Every task bounds settling_time" in brief
-    assert 'a headline specification on settling_time with op "<="' in " ".join(brief.split())
     for metric in CONTROL_METRIC_UNITS:
         assert f"  - {metric}, in {CONTROL_METRIC_UNITS[metric]}: " in brief
+
+
+def test_the_author_checks_for_a_settling_time_bound_the_scorer_takes_its_horizon_from() -> None:
+    # The scorer's side of this is pinned in tests/scoring, where python-control is.
+    flat = " ".join(author_brief("control").split())
+    assert (
+        'a headline specification on settling_time (op "<=" is the safe form, or "in" with its'
+        " upper bound): the scorer refuses a task with none, since its horizon comes from it;"
+    ) in flat
 
 
 def test_the_author_is_not_promised_a_scoring_command_it_does_not_have() -> None:
@@ -108,7 +118,7 @@ def test_the_author_is_told_the_name_pattern_the_task_schema_holds_names_to() ->
 def test_the_author_is_told_expect_json_names_a_spec_not_a_metric() -> None:
     flat = " ".join(author_brief("control").split())
     assert "expect.json names a spec by its name" in flat
-    assert "each expect.json names a spec of the task" in flat
+    assert "each expect.json names a headline spec of the task" in flat
 
 
 def test_the_brief_states_the_leak_check_exactly_as_the_validator_holds_it() -> None:
@@ -133,6 +143,11 @@ def test_the_author_is_shown_plant_coefficients_numbered_from_the_highest_power(
     assert "the number counts from the highest power down, it is not the power" in flat
     assert 'plant_den_0 = 0.5 (unit "s**2"), plant_den_1 = 1.2 (unit "s")' in flat
     assert 'plant_den_2 = 0 (unit "1")' in flat
+    # The unit words are the scorer's own, power by power.
+    assert f'("{power_unit(1)}" for k = 1, "{power_unit(0)}" for k = 0)' in flat
+    assert f'plant_den_0 = 0.5 (unit "{power_unit(2)}")' in flat
+    assert f'plant_den_1 = 1.2 (unit "{power_unit(1)}")' in flat
+    assert f'plant_den_2 = 0 (unit "{power_unit(0)}")' in flat
 
 
 def test_the_example_task_in_the_brief_loads_as_a_real_task(tmp_path: Path) -> None:
@@ -161,14 +176,34 @@ def test_the_example_task_in_the_brief_loads_as_a_real_task(tmp_path: Path) -> N
     assert {ref.name: ref.fails for ref in loaded.references}["bad_overshoot"] == "overshoot"
     assert "inputs and specs are lists, never a mapping by name" in brief
     assert '"form"' in json.dumps(files["references/good/answer.json"])
+    # The scorer reads the example's plant and its good answer as they stand.
+    plant = read_plant(loaded.task)
+    assert len(plant.num) == 1 and len(plant.den) == 2
+    good = read_lti_tf(task_dir / "references/good/answer.json")
+    assert len(good.num) == 2 and len(good.den) == 2
 
 
 def test_the_author_never_cds_and_keeps_the_work_directory_to_task_directories() -> None:
     flat = " ".join(author_brief("control").split())
     assert "never cd" in flat
     assert "the file tools may not write in $TMPDIR" in flat
+    # The scripts run isolated, so a shared module is reached through sys.path.
+    assert "python3 -I - <<'EOF' ... EOF" in flat
+    assert 'sys.path.insert(0, os.environ["TMPDIR"])' in flat
+    assert "since python3 -I does not search the current folder" in flat
     assert "The directory you work in holds task directories and nothing else" in flat
     assert "any other directory there is counted as a task that failed" in flat
+
+
+@pytest.mark.parametrize("id_prefix", ["", "control.r2a."])
+def test_no_line_of_the_brief_is_wider_than_ninety_two_characters(id_prefix: str) -> None:
+    brief = author_brief("control", id_prefix=id_prefix)
+    # The metric lines are built from the metrics' meanings, not from the brief's text.
+    metric_lines = tuple(f"  - {metric}, in " for metric in CONTROL_METRIC_UNITS)
+    wide = [
+        line for line in brief.splitlines() if len(line) > 92 and not line.startswith(metric_lines)
+    ]
+    assert wide == []
 
 
 def _stage(root: Path, count: int = 24) -> Path:
