@@ -281,3 +281,30 @@ def test_a_store_that_cannot_be_read_is_said_in_fixed_words(
     assert make_params.main(argv) == 1
     printed = capsys.readouterr().out
     assert "secret-place" not in printed and json.loads(printed)["refused_because"] == "params"
+
+
+def test_the_file_is_written_once_even_where_it_appears_after_the_check(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Made between the derivation's look and its write, the file is never written over, and the
+    # refusal is said in fixed words.
+    rig = make_rig(tmp_path / "rig")
+    out = tmp_path / "made" / "params.json"
+    out.parent.mkdir()
+    real = make_params.make
+
+    def make_then_appear(*args: Any, **kwargs: Any) -> dict[str, Any]:  # noqa: ANN401
+        made: dict[str, Any] = real(*args, **kwargs)
+        out.write_text("someone else's\n")
+        return made
+
+    monkeypatch.setattr(make_params, "make", make_then_appear)
+    argv = [
+        *("--store", str(rig.made.store), "--version", rig.made.version),
+        *(f"--set={k}={v}" for k, v in _values(rig).items()),
+        *("--out", str(out)),
+    ]
+    assert make_params.main(argv) == 1
+    assert out.read_text() == "someone else's\n"
+    printed = capsys.readouterr().out
+    assert json.loads(printed)["refused_because"] == "params" and str(tmp_path) not in printed

@@ -498,7 +498,13 @@ def rehearse(where: Path, *, on_step: Callable[[str, int], None] | None = None) 
     log(f"    filled held_out_trials = {rule_one['held_out_trials']} (the first application)")
     public = where / "design.json"
     status, _ = step(
-        log, machine, "designs", ["designs", "--fills", str(count_path), "--public", str(public)]
+        log,
+        machine,
+        "designs",
+        [
+            *("designs", "--fills", str(count_path), "--public", str(public)),
+            *("--shakedown-fills", str(shake_path)),
+        ],
     )
     done("designs", status)
     if status != 0:

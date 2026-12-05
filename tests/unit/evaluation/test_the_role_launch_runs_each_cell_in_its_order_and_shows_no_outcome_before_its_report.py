@@ -336,7 +336,9 @@ def _designs(rig: tuple[Stand, Path], *, again: bool = False) -> int:
         shutil.rmtree(where, ignore_errors=True)
         public.unlink(missing_ok=True)
     machine = _machine(stand, stand.root / "checkout")
-    return role_launch.main(["designs", "--fills", str(fills), "--public", str(public)], machine)
+    argv = ["designs", "--fills", str(fills), "--public", str(public)]
+    argv += ["--shakedown-fills", str(stand.practice)]
+    return role_launch.main(argv, machine)
 
 
 def _machine(stand: Stand, checkout: Path, **how: Any) -> role_launch.Machine:  # noqa: ANN401
@@ -946,7 +948,6 @@ def test_the_designs_are_written_once_beneath_the_withheld_root_and_published_by
 ) -> None:
     stand, fills = rig
     public = stand.root / "design.json"
-    machine = _machine(stand, stand.root / "checkout")
     assert _designs(rig, again=True) == 0
     where = stand.store / "control" / "withheld" / "launch" / "designs"
     assert sorted(p.name for p in where.iterdir()) == [
@@ -967,7 +968,7 @@ def test_the_designs_are_written_once_beneath_the_withheld_root_and_published_by
     assert record["counts"]["held_out_trials"] == 2 and record["check_sha256"] == CHECK
     full = json.loads((where / "full.json").read_text())
     assert [s["tier"] for s in full["suites"]] == ["held_out", "visible"]
-    again = role_launch.main(["designs", "--fills", str(fills), "--public", str(public)], machine)
+    again = _designs(rig)
     assert again == 1, "the designs were written a second time, with a second value"
 
 
@@ -1573,6 +1574,15 @@ def test_at_no_held_out_trials_the_designs_hold_the_visible_one_and_a_refusal_le
     rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     stand, fills = rig
+    # The last run day a minute after the shakedown's last session: rule one gives no trials.
+    machine = _machine(stand, stand.root / "checkout")
+    shake = role_launch.load_fills(stand.practice or fills)
+    applied = role_launch.apply_rule_one(
+        role_launch.load_fills(fills), shake, machine, lambda _: None
+    )
+    deadline = role_launch.load_fills(fills).given("deadline")
+    last = deadline - timedelta(hours=applied["l_0"])
+    _edit(fills, deadline=(last + timedelta(minutes=1)).isoformat())
     _edit(fills, held_out_trials=0)
     where = stand.store / "control" / "withheld" / "launch" / "designs"
     stand.exits["per-role design"] = 1
@@ -1655,3 +1665,39 @@ def test_a_base_lies_directly_in_the_registered_parent_and_is_its_owner_s_alone(
     _edit(fills, base=str(parent / "r2"))
     code, out = _main(rig, "check", capsys)
     assert code == 1 and _refused(out) == "base_not_private", out
+
+
+def test_the_designs_freeze_only_the_held_out_trials_the_time_rule_gives(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Rule one gives the fixture's trials; 0 typed in their place would freeze a cell that does
+    # not start, and the primary would be lost for good. Refused before anything is written.
+    stand, fills = rig
+    assert role_launch.load_fills(fills).held_out_trials == 2
+    _edit(fills, held_out_trials=0)
+    where = stand.store / "control" / "withheld" / "launch" / "designs"
+    assert _designs(rig, again=True) == 1
+    assert _refused(capsys.readouterr().out) == "time_rule_differs"
+    assert not where.exists() and not (stand.root / "design.json").exists()
+    # Without the shakedown's records the rule cannot be computed again: refused too.
+    machine = _machine(stand, stand.root / "checkout")
+    argv = ["designs", "--fills", str(fills), "--public", str(stand.root / "design.json")]
+    assert role_launch.main(argv, machine) == 1
+    assert not where.exists()
+
+
+def test_the_visible_block_at_no_held_out_trials_holds_them_to_the_time_rule(
+    rig: tuple[Stand, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stand, fills = rig
+    _edit(fills, held_out_trials=0)
+    machine = _machine(stand, stand.root / "checkout")
+    shake = role_launch.load_fills(stand.practice or fills)
+    # The second application as its fallback gives it, so rule one alone can refuse the 0.
+    rule = role_launch.apply_rule_two(role_launch.load_fills(fills), machine, print, shake)
+    _edit(fills, rule_two=rule.model_dump())
+    capsys.readouterr()
+    code, out = _main(rig, "visible", capsys)
+    assert code == 1 and _refused(out) == "time_rule_differs", out
+    assert "held-out trials" in out
+    assert stand.named("harness-round") == []

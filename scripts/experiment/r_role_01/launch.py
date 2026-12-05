@@ -1622,6 +1622,12 @@ def run_visible(
         raise LaunchError("unfilled", "the visible block is the time rule's, committed first")
     fills.given("gap_allowed")  # the probe's verdict is read before the block, not after it
     fallback = shakedown if fills.given("held_out_trials") == 0 else None
+    if fills.held_out_trials == 0:
+        # A held-out cell that did not start: its 0 is the time rule's, or the primary is lost.
+        if shakedown is None:
+            raise LaunchError("unfilled", "the visible block needs the shakedown's fill file")
+        first = apply_rule_one(fills, shakedown, machine, say)["held_out_trials"]
+        held_to_the_rule(0, first, "held-out trials")
     computed = apply_rule_two(fills, machine, say, fallback)
     held_to_the_rule(rule, computed, "visible block's rung and its inputs")
     hold_to_the_designs(fills)
@@ -1701,7 +1707,9 @@ RULE_TWO = "rule_two.json"
 ARM_RECORD = "arm.json"
 
 
-def write_designs(fills: Fills, machine: Machine, public: Path) -> dict[str, Any]:
+def write_designs(
+    fills: Fills, machine: Machine, public: Path, shakedown: Fills | None = None
+) -> dict[str, Any]:
     """The primary and visible designs from the tier, the full one, the value and the record.
 
     Written once, before the first counted trial, at the held-out trials the time rule set;
@@ -1710,6 +1718,12 @@ def write_designs(fills: Fills, machine: Machine, public: Path) -> dict[str, Any
     for the designs. The fills are frozen here: their digest is kept beside the designs.
     """
     trials = fills.given("held_out_trials")
+    # The trials frozen here are the time rule's, computed again from the shakedown's records:
+    # a typed value that differs is refused before anything is written.
+    if shakedown is None:
+        raise LaunchError("unfilled", "the designs need the shakedown's fill file")
+    computed = apply_rule_one(fills, shakedown, machine, lambda _: None)["held_out_trials"]
+    held_to_the_rule(trials, computed, "held-out trials")
     missing = fills.unfilled(also=FROZEN_AT_THE_DESIGNS)
     if missing:
         raise LaunchError(
@@ -1858,7 +1872,8 @@ def main(argv: Sequence[str] | None = None, machine: Machine | None = None) -> i
         if args.command == "designs":
             if args.public is None:
                 parser.error("designs needs --public")
-            print(json.dumps(write_designs(fills, machine, args.public), sort_keys=True))
+            shake = None if args.shakedown_fills is None else load_fills(args.shakedown_fills)
+            print(json.dumps(write_designs(fills, machine, args.public, shake), sort_keys=True))
             return 0
         keep = (
             Path(fills.given("base"))

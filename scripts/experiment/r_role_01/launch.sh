@@ -7,9 +7,9 @@
 #   launch.sh held-out   --fills FILE   the held-out cell at the committed trials, and its report
 #   launch.sh rule-two   --fills FILE   the time rule's second application, printed to commit
 #   launch.sh visible    --fills FILE   the visible block (with the ablation arm where it fits)
-#   launch.sh designs    --fills FILE --public FILE
-#                                       the design files, once, before the first counted trial;
-#                                       they freeze the fill file
+#   launch.sh designs    --fills FILE --public FILE --shakedown-fills FILE
+#                                       the design files, once, before the first counted trial,
+#                                       at the trials time rule one gives; they freeze the fills
 #   launch.sh halt       --run-dir DIR  a stopped trial's halt: its kind and cause, fixed words
 #   launch.sh withheld   --fills FILE --place DIR
 #                                       after a withheld_halt: beneath_held_out_root yes or no,

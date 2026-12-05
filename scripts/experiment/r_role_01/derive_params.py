@@ -241,6 +241,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         if _inside_this_checkout(args.out):
             raise MakeError("the file is never made inside the checkout: it is never committed")
         data = canonical(make(json.loads(args.base.read_bytes()), values, args.store, args.version))
+        # Written once: a file there by now, however it came, is never written over.
+        with args.out.open("xb") as handle:
+            handle.write(data)
+    except FileExistsError:
+        said = "the file is there already: it is made once"
+        print(json.dumps({"refused_because": "params", "error": said}, sort_keys=True))
+        return 1
     except MakeError as exc:
         print(json.dumps({"refused_because": "params", "error": str(exc)}, sort_keys=True))
         return 1
@@ -257,7 +264,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         said = "the store or the version could not be read as the derivation reads them"
         print(json.dumps({"refused_because": "params", "error": said}, sort_keys=True))
         return 1
-    args.out.write_bytes(data)
     print(json.dumps({"params_sha256": hashlib.sha256(data).hexdigest()}, sort_keys=True))
     return 0
 
