@@ -104,6 +104,8 @@ APPROVED = {
             # comparison shows and does not, and a simulator figure labelled as the largest over
             # the paths run.
             ("final_v12", "8711c55e6ef2738a923dc95da72f97803c6ec5d938dbdda11725c71cb2b8c6d7", 56),
+            # The system named generically; the robot's meaning kept.
+            ("final_v13", "e8717e2e386f58abb7c2b6fd23036d246bfb864b0a4d4ed37d275bdf005d8f7c", 56),
         ),
         ("AC", "DS", "AP", "RH"),
     ),
@@ -137,6 +139,8 @@ APPROVED = {
             ("final_v5", "d63d5daf943790c9c726907794483d6185d8bfdaf841cadc66d504762abb58d0", 61),
             # The same inherited-condition and absent-input rules as control's eighth version.
             ("final_v6", "82715e9b989d461cecd49f27d1d7c1f6d8c69883f92606cad052c2ecab6ca0b2", 61),
+            # The system named generically; the robot's meaning kept.
+            ("final_v7", "c28a4b08b6c7220fdf89188213a8c51f1c59ea65b2a3d2053fbb86cc5892c029", 61),
         ),
         ("MA", "MS", "MP", "MH"),
     ),
