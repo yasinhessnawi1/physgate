@@ -12,7 +12,7 @@ Usage (from a checkout whose converter is ``G``'s)::
   to ``29f9568c…``, the one word changed by script, the result held to ``0573ef04…``, one
   word-level change); then the fixed call, word for word, is run on it, and its output must be
   ``2efbb6a8…``, 40,095 bytes. Its rule rows are printed against R-PG-03's hand-picked 4 and 18,
-  with the rows that differ by id.
+  with the rows that differ by id (``rules_check.py``'s ``rb_difference``).
 - ``new``: the converter at ``G`` (its blob held to §3.1's) on the sheet, with
   ``--label gen-v1-<sys> --prose drop`` and each named prose line's sha256, and no
   ``--keep-values-from``. Then, from the converter's own reading of the table:
@@ -25,7 +25,8 @@ Usage (from a checkout whose converter is ``G``'s)::
     more;
   - **the rows by kind of source, and in a changed unit form,** read from the notes by the fixed
     phrases of :data:`SOURCE_KINDS` and :data:`UNIT_FORM`, each kind with its row ids;
-  - **the rule rows** by §2.4's mechanical rule (:func:`rule_rows`);
+  - **the rule rows** by §2.4's mechanical rule, ``rules_check.py``'s one definition
+    (:func:`rule_rows`);
   - **the givens** §2.4 requires of the system, each found (with its rows) or missing;
   - **the telltale words** in what a session or a review reads: 0;
   - **the re-check:** its three counts and the digest of the sheet it was taken on, against the
@@ -67,17 +68,13 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pins  # noqa: E402
+import rules_check  # noqa: E402
 from pins import RefusedError  # noqa: E402
 
 #: The row id as the converter reads one (``R3.01``, ``R3a.01``): its section and its letter.
 ROW_ID = re.compile(r"R(?P<section>[0-9]+)(?P<letter>[a-z]?)\.(?P<row>[0-9]{2})")
 #: The section a sheet gives its givens under (§2.4: 'a section "Design givens"').
 GIVENS_HEADING = "design givens"
-
-#: §2.4's mechanical rule: rule 2's rows and rule 5's rows, each by its case-folded phrases in the
-#: quantity text, the value cell or the note. "nominal" is not a trigger.
-RULE_2_PHRASES = ("absolute maximum", "abs max")
-RULE_5_PHRASES = ("typical", "typ.", "efficiency")
 
 #: The kinds of source a note must name (§2.4, "How the minimums and sources are read"), each read
 #: from the note by its fixed, case-folded phrase.
@@ -226,22 +223,23 @@ def prose_naming_a_row(conv: ModuleType, table: Any) -> list[dict[str, Any]]:  #
     ]
 
 
-def rule_rows(cells: dict[str, list[str]]) -> dict[str, list[str]]:
-    """§2.4's rule rows, by one mechanical rule for every sheet, in the table's order.
+#: The record's names for ``rules_check.py``'s two rules.
+RULES = {"rule_2": "rule 2", "rule_5": "rule 5"}
 
-    - rule 2's rows: the quantity text, the value cell or the note holds "absolute maximum" or
-      "abs max", case-folded;
-    - rule 5's rows: the same fields hold "typical", "typ." or "efficiency", case-folded.
-      "nominal" is not a trigger.
+
+def rule_rows(text: str) -> dict[str, list[str]]:
+    """§2.4's rule rows of a table, in the table's order: ``rules_check.py``'s one definition.
+
+    The rows are read there and nowhere else; here they are only named as the record names them.
     """
-    out: dict[str, list[str]] = {"rule_2": [], "rule_5": []}
-    for row_id, row in cells.items():
-        text = " ".join((row[1], row[2], row[6])).casefold()
-        if any(p in text for p in RULE_2_PHRASES):
-            out["rule_2"].append(row_id)
-        if any(p in text for p in RULE_5_PHRASES):
-            out["rule_5"].append(row_id)
-    return out
+    found = rules_check.rule_rows(text)
+    return {mine: found[theirs] for mine, theirs in RULES.items()}
+
+
+def rule_rows_against_r_pg_03(rows: dict[str, list[str]]) -> dict[str, Any]:
+    """``rb``'s rule rows against R-PG-03's hand-picked 4 and 18: ``rules_check.py``'s reading."""
+    found = rules_check.rb_difference({theirs: rows[mine] for mine, theirs in RULES.items()})
+    return {mine: found[theirs] for mine, theirs in RULES.items()}
 
 
 def note_kinds(cells: dict[str, list[str]]) -> dict[str, dict[str, Any]]:
@@ -605,7 +603,7 @@ def check_new(
         copies=copies(conv, table),
         roles=roles_facts(reading.get("roles"), table.cells, headings),
         notes_by_kind=note_kinds(table.cells),
-        rule_rows=rule_rows(table.cells),
+        rule_rows=rule_rows(text),
         givens=givens_facts(system, reading.get("givens"), sheet["rows"]),
         telltale_words=telltale_words(table.cells, sheet),
         reading_sha256=reading_sha,
@@ -656,7 +654,6 @@ def check_rb(into: Path, reading_path: Path | None = None) -> dict[str, Any]:
     conv = converter_module()
     frozen = pins.REPO / "experiments" / "R-PG-03"
     rpg03 = pins.load_by_path("rpg03_sheet_check", frozen / "sheet_check.py")
-    rules = pins.load_by_path("rpg03_rules_check", frozen / "rules_check.py")
     reading, reading_sha = read_reading(reading_path)
     if reading.get("givens"):
         raise RefusedError("rb's sheet is fixed at the freeze: it has no givens to read")
@@ -691,8 +688,7 @@ def check_rb(into: Path, reading_path: Path | None = None) -> dict[str, Any]:
     sheet = json.loads(sheet_bytes)
     text = edited.decode("utf-8")
     table = conv.read_table(text)
-    mechanical = rule_rows(table.cells)
-    hand = {"rule_2": list(rules.ABS_MAX_ROWS), "rule_5": list(rules.TYPICAL_ROWS)}
+    mechanical = rule_rows(text)
     found.update(
         table_sha256=pins.sha256_bytes(edited),
         sources_sha256=pins.sha256_bytes(sheet_bytes),
@@ -701,15 +697,7 @@ def check_rb(into: Path, reading_path: Path | None = None) -> dict[str, Any]:
         roles=roles_facts(reading.get("roles"), table.cells, headings_of(conv, text)),
         notes_by_kind=note_kinds(table.cells),
         rule_rows=mechanical,
-        rule_rows_against_r_pg_03={
-            rule: {
-                "mechanical": len(mechanical[rule]),
-                "hand_picked": len(hand[rule]),
-                "only_mechanical": [r for r in mechanical[rule] if r not in hand[rule]],
-                "only_hand_picked": [r for r in hand[rule] if r not in mechanical[rule]],
-            }
-            for rule in ("rule_2", "rule_5")
-        },
+        rule_rows_against_r_pg_03=rule_rows_against_r_pg_03(mechanical),
         telltale_words=telltale_words(table.cells, sheet),
         reading_sha256=reading_sha,
     )

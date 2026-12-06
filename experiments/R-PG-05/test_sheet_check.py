@@ -100,20 +100,25 @@ def recheck_of(table: Path, tmp: Path, name: str = "recheck.json") -> Path:
 # ---------------------------------------------------------------- the mechanical readings
 
 
-def test_the_rule_rows_follow_the_one_mechanical_rule() -> None:
-    cells = {
-        "R1.01": ["R1.01", "Absolute Maximum supply", "6", "V", "u", DATE, "-"],
-        "R1.02": ["R1.02", "supply", "6", "V", "u", DATE, "abs max rating"],
-        "R1.03": ["R1.03", "speed", "typ. 400", "rpm", "u", DATE, "-"],
-        "R1.04": ["R1.04", "speed", "400", "rpm", "u", DATE, "TYPICAL value"],
-        "R1.05": ["R1.05", "peak efficiency", "80", "%", "u", DATE, "-"],
-        "R1.06": ["R1.06", "nominal voltage", "6", "V", "u", DATE, "nominal"],
-        "R1.07": ["R1.07", "typing speed", "4", "Hz", "u", DATE, "abs. max"],
-    }
-    assert sc.rule_rows(cells) == {
-        "rule_2": ["R1.01", "R1.02"],
-        "rule_5": ["R1.03", "R1.04", "R1.05"],
-    }
+def test_the_rule_rows_are_rules_check_s_one_definition() -> None:
+    """The record's rule rows are ``rules_check.rule_rows``'s, only renamed; no matching here."""
+    import rules_check
+
+    lines = [
+        row("R1.01", "Absolute  Maximum supply", "6", "V"),
+        row("R1.02", "supply", "6", "V", "abs max rating"),
+        row("R1.03", "speed", "400", "rpm", "typ. at 6 V"),
+        row("R1.04", "speed", "400", "rpm", "TYPICAL value"),
+        row("R1.05", "peak efficiency", "80", "%"),
+        row("R1.06", "nominal voltage", "6", "V", "nominal"),
+        row("R1.07", "typing speed", "4", "Hz", "abs. max"),
+    ]
+    text = "# Parts sheet\n\n## 1. Part\n\n" + HEAD + "\n".join(lines) + "\n"
+    found = sc.rule_rows(text)
+    theirs = rules_check.rule_rows(text)
+    assert found == {"rule_2": theirs["rule 2"], "rule_5": theirs["rule 5"]}
+    assert found == {"rule_2": ["R1.01", "R1.02"], "rule_5": ["R1.03", "R1.04", "R1.05"]}
+    assert not hasattr(sc, "RULE_2_PHRASES") and not hasattr(sc, "RULE_5_PHRASES")
 
 
 def test_the_kinds_of_source_and_the_unit_forms_are_read_from_the_notes() -> None:
@@ -436,11 +441,17 @@ def test_rb_s_sheet_is_made_by_r_pg_03_s_step_and_the_fixed_call(tmp_path: Path)
     assert found["sources_sha256"] == pins.RB_SOURCES_SHA256
     assert found["sources_bytes"] == pins.RB_SOURCES_BYTES
     against = found["rule_rows_against_r_pg_03"]
-    assert against["rule_2"]["hand_picked"] == 4 and against["rule_5"]["hand_picked"] == 18
+    assert against["rule_2"]["rpg03_rows"] == 4 and against["rule_5"]["rpg03_rows"] == 18
     for rule in ("rule_2", "rule_5"):
         mech = set(found["rule_rows"][rule])
-        assert set(against[rule]["only_mechanical"]) <= mech
-        assert against[rule]["mechanical"] == len(mech)
+        assert set(against[rule]["only_here"]) <= mech
+        assert against[rule]["rows"] == len(mech)
+    # The rows rules_check.py reads off the same table, by the same rule.
+    import rules_check
+
+    edited = (tmp_path / "rb" / pins.TABLE_NAME).read_text(encoding="utf-8")
+    theirs = rules_check.rule_rows(edited)
+    assert found["rule_rows"] == {"rule_2": theirs["rule 2"], "rule_5": theirs["rule 5"]}
     # R-PG-03's own sheet_check.py and this one live side by side in one process.
     assert sys.modules["sheet_check"] is sc
     assert str(sys.modules["rpg03_sheet_check"].__file__).endswith("R-PG-03/sheet_check.py")
