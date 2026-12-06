@@ -469,9 +469,38 @@ def made(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path, dict[str
     return root, pass_dir, filled
 
 
+def sheet_records(root: Path, systems: tuple[str, ...]) -> dict[str, dict[str, Any]]:
+    """Each set's "Sheets filled" record, in ``sheet_check.py --record``'s fields."""
+    import sheet_check
+
+    out = {}
+    for k, s in enumerate(systems):
+        sheet = (root / "sets" / f"gen-v1-{s}" / t.SHEET_NAME).read_bytes()
+        counts = {"rows_with_a_number": 60 + k, "roles_with_two_or_more_alternatives": 5 + k}
+        out[s] = {"system": s, "sources_sha256": t.sha256_bytes(sheet), "counts": counts}
+        assert set(out[s]) <= set(sheet_check.RECORD_FIELDS)
+    return out
+
+
 def test_a_whole_tally_on_the_fixture(made: tuple[Path, Path, dict[str, str]]) -> None:
     root, pass_dir, filled = made
-    out = t.tally(pass_dir, root / "sets", filled, root / "log", ANCHOR, 200, root / "tw")
+    clock = [{"utc": "2026-12-08T10:00:00Z", "event": "decision", "decision": "launch"}]
+    out = t.tally(
+        pass_dir, root / "sets", filled, root / "log", ANCHOR, 200, root / "tw",
+        sheet_records=sheet_records(root, ("rb", "pt")), runs=root / "runs", clock_lines=clock,
+    )  # fmt: skip
+    size = {"rows_with_a_number": 61, "roles_with_two_or_more_alternatives": 6}
+    assert out["systems"]["pt"]["sheet_size"] == size
+    assert out["sheet_sizes"]["rb"]["rows_with_a_number"] == 60
+    assert out["criteria"]["G1"]["sheet_sizes"] == {"pt": size}
+    assert set(out["catch_reading"]["unit"]["sheet_sizes"]) == {"rb", "pt"}
+    assert out["control_reading"]["sheet_sizes"]["pt"] == size
+    assert out["J_gate_pooled_in_class"]["sheet_sizes"] == {"pt": size}
+    assert out["coverage_reading"]["sheet_sizes"]["pt"] == size
+    reading = out["R-PG-02's reading, older gate"]["unknown_names"]
+    assert (reading["fresh"], reading["old"]) == (44, 15)
+    assert out["clock"]["decisions"] == {"launch": 1}
+    assert out["systems"]["pt"]["authoring_record"]["sessions"] == 0
     assert out["outcome"] == "measured" and out["measured"] == ["rb", "pt"]
     pt = out["systems"]["pt"]
     assert pt["figures"]["TF"]["k"] == 0 and pt["figures"]["R_gate"]["k"] == 20
@@ -496,6 +525,79 @@ def test_no_rb_is_registered_not_run(made: tuple[Path, Path, dict[str, str]]) ->
     out = t.tally(pass_dir, root / "sets", only, root / "log", ANCHOR, 50, None)
     assert out["outcome"] == "registered, not run"
     assert "criteria" not in out and "catch_reading" not in out
+
+
+def test_a_sheet_record_of_another_sheet_or_none_is_refused(
+    made: tuple[Path, Path, dict[str, str]],
+) -> None:
+    """A measured system's sheet record must be given, and taken on its set's own sheet."""
+    root, pass_dir, filled = made
+    records = sheet_records(root, ("rb", "pt"))
+    other = {**records, "pt": {**records["pt"], "sources_sha256": "0" * 64}}
+    for given in (other, {"rb": records["rb"]}):
+        with pytest.raises(t.TallyError):
+            t.tally(
+                pass_dir, root / "sets", filled, root / "log", ANCHOR, 50, None,
+                sheet_records=given,
+            )  # fmt: skip
+
+
+def test_the_first_base_is_the_lowest_round_logged(tmp_path: Path) -> None:
+    """``commands.md`` counts base rounds from 1: the first base is the lowest round's."""
+    where = tmp_path / "pt" / "attempt-1"
+    where.mkdir(parents=True)
+    (where / "set.json").write_text(json.dumps({"manifest_sha256": "m"}))
+    for k in (2, 1, 10):
+        (where / f"base-round-{k}.json").write_bytes(f"round {k}".encode())
+    assert t.first_base(tmp_path, "pt", "m") == b"round 1"
+    assert t.first_base(tmp_path, "pt", "other") is None
+
+
+def outcome_line(turn: int, message: str, cut: str | None, tokens: int | None) -> dict[str, Any]:
+    """One turn's outcome in ``session.run_turn``'s fields, half an hour long."""
+    return {
+        "turn": turn,
+        "label": "x",
+        "message": message,
+        "cut": cut,
+        "tokens": tokens,
+        "num_turns": 2,
+        "started_utc": f"2026-12-08T1{turn}:00:00Z",
+        "ended_utc": f"2026-12-08T1{turn}:30:00Z",
+    }
+
+
+def test_the_authoring_record_reads_the_turns_session_py_wrote(tmp_path: Path) -> None:
+    """§6.4 item 10 from the turns' outcomes and audits and the checks' log, by kind."""
+    runs, log = tmp_path / "runs", tmp_path / "runs" / "log"
+    turns = [
+        outcome_line(1, "launch.txt", "usage_limit", 100),
+        outcome_line(2, "resume.txt", None, 50),
+        outcome_line(3, "facts-pt-1-base-1.txt", "infrastructure", None),
+        outcome_line(4, "resume.txt", None, 7),
+    ]
+    for attempt, sessions in ((1, ("W-1",)), (2, ("W-1", "E-1", "E-2"))):
+        for name in sessions:
+            d = runs / "pt" / f"attempt-{attempt}" / name / "turns"
+            d.mkdir(parents=True)
+    w = runs / "pt" / "attempt-2" / "W-1" / "turns"
+    for line in turns:
+        stem = w / f"{line['turn']:02d}-x"
+        stem.with_suffix(".outcome.json").write_text(json.dumps(line))
+        failed = ["a model other than the pinned one"] if line["turn"] == 4 else []
+        stem.with_suffix(".audit.json").write_text(json.dumps({"failed": failed}))
+    (log / "pt" / "attempt-1").mkdir(parents=True)
+    guard = {"round": 1, "turn_1_guard_failure": True}
+    (log / "pt" / "attempt-1" / "base_checks.jsonl").write_text(json.dumps(guard) + "\n")
+    rec = t.authoring_record(runs, log, "pt")
+    assert (rec["attempts"], rec["restarts"], rec["sessions"], rec["replacements"]) == (2, 1, 4, 1)
+    assert (rec["turns"], rec["model_turns"], rec["fact_rounds"]) == (4, 8, 1)
+    assert rec["resumes_by_kind"] == {"usage_limit": 1, "infrastructure": 1}
+    assert rec["cuts_by_kind"] == {"usage_limit": 1, "infrastructure": 1}
+    assert rec["audit_failures_by_kind"] == {"a model other than the pinned one": 1}
+    assert rec["turn_1_guard_failures"] == 1
+    assert (rec["tokens"], rec["turns_reporting_no_tokens"]) == (157, 1)
+    assert rec["wall_clock"]["hours"] == 3.5 and rec["wall_clock"]["hours_turns_ran"] == 2.0
 
 
 def test_a_set_not_at_its_filled_digest_is_refused(made: tuple[Path, Path, dict[str, str]]) -> None:

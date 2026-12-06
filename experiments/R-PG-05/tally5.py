@@ -4,7 +4,14 @@ Usage (from the repository root, with ``python -I``)::
 
     tally5.py --pass <gate_pass.py run dir> --sets <dir of gen-v1-<sys>> --set-filled <json>
               --authoring <checks.py log dir> --anchor <gate_pass.py anchor output>
-              [--draws 10000]
+              --sheet-records <dir of <sys>.json> --runs <the authoring's place>
+              --clock-record <clock.py's record> --work <new dir> [--draws 10000]
+
+``--sheet-records`` holds each system's "Sheets filled" record as ``sheet_check.py --record``
+wrote it (``<sys>.json``, ``rb``'s included); ``--runs`` is ``commands.md``'s ``$RUNS``, whose
+``<sys>/attempt-<n>/W-<k>`` and ``E-<k>`` are the sessions ``session.py`` made; ``--clock-record``
+is ``clock.py``'s own record (``clock.jsonl``). Of a session only its turns' ``*.outcome.json``
+and ``*.audit.json`` are read: never a stream, a message, a stderr or ``config/``.
 
 Read-only over its inputs; prints one JSON document. No model reads a record.
 
@@ -30,7 +37,13 @@ and ``j_of``. Nothing else of it. Everything else is written here:
   its own seed, 13);
 - **G1, G2, G4**, each "met", "not met" or "not decided"; the catch reading's table (L_rb, L_a,
   L_p) with the words each pattern may be called;
-- **"registered, not run"** when ``rb`` has no passed set (§2.6 rule 8).
+- **"registered, not run"** when ``rb`` has no passed set (§2.6 rule 8);
+- **the sheet's size beside every figure** (§6.4 item 11): rows with a number and roles with two
+  or more alternatives, from each system's "Sheets filled" record, held to the set's own sheet;
+- **the authoring record** (§6.4 item 10): sessions, turns, fact rounds, restarts and
+  replacements; resumes and cuts by kind, audit failures by kind (the turn-1 guard's apart) and
+  tokens; the wall clock per pair; every host-check finding, stop and clock decision with its time;
+- **R-PG-02's "44 and 15"**, printed only under "R-PG-02's reading, older gate" (§6.2).
 """
 
 from __future__ import annotations
@@ -99,6 +112,25 @@ KNOWN_LIMITS: dict[str, tuple[str, str | None, frozenset[str]]] = {
 
 #: R-PG-02's published gate J (§6.2), printed beside and deciding nothing.
 RPG02_GATE_J = {"fresh": 0.50, "old": 0.40}
+
+#: §6.2: R-PG-02's unknown-name counts, printed only under this heading and compared with nothing.
+RPG02_READING = "R-PG-02's reading, older gate"
+RPG02_UNKNOWN_NAMES = {
+    "line": (
+        "Quantity names the catalogue does not know, recorded unchecked: 44 distinct names on the "
+        "fresh set, 15 on the old (R-PG-02 RESULT.md)"
+    ),
+    "fresh": 44,
+    "old": 15,
+    "note": "R-PG-02's count, at an older gate; this experiment's is written anew by §4.4's tiers",
+}
+
+#: The sheet's file in a set, and the two §6.4 item 11 counts of a "Sheets filled" record.
+SHEET_NAME = "sources.json"
+SHEET_SIZE = ("rows_with_a_number", "roles_with_two_or_more_alternatives")
+#: The runner's fixed message for a resume, and the prefix of a facts message (``commands.md``).
+RESUME_MESSAGE = "resume.txt"
+FACTS_PREFIX = "facts-"
 
 
 class TallyError(Exception):
@@ -852,14 +884,175 @@ def base_returns(authoring: Path, system: str) -> dict[str, Any]:
     return {"base_designs": written, "returned": k, "BR": proportion(k, written), "attempts": rows}
 
 
+def base_round(path: Path) -> int | None:
+    """The round of a ``base-round-<k>.json`` snapshot, or ``None`` for any other name."""
+    m = re.fullmatch(r"base-round-([0-9]+)\.json", path.name)
+    return None if m is None else int(m.group(1))
+
+
 def first_base(authoring: Path, system: str, manifest: str) -> bytes | None:
-    """The writer's first ``base.json`` of the attempt whose set passed (§4.4)."""
+    """The writer's first ``base.json`` of the attempt whose set passed (§4.4).
+
+    The first is the snapshot of the lowest round ``checks.py`` logged (``commands.md`` counts
+    rounds from 1).
+    """
     for a in sorted((authoring / system).glob("attempt-*")):
         said = a / "set.json"
         if said.is_file() and json.loads(said.read_text()).get("manifest_sha256") == manifest:
-            first = a / "base-round-0.json"
-            return first.read_bytes() if first.is_file() else None
+            rounds = {k: p for p in a.glob("base-round-*.json") if (k := base_round(p)) is not None}
+            return rounds[min(rounds)].read_bytes() if rounds else None
     return None
+
+
+# ---------------------------------------------------------------- the sheet's size (§6.4 item 11)
+
+
+def sheet_size(record: Mapping[str, Any], sheet: bytes, system: str) -> dict[str, Any]:
+    """§6.4 item 11 from a "Sheets filled" record, held to the set's own sheet.
+
+    Raises:
+        TallyError: the record is another system's, was taken on another sheet, or lacks a count.
+    """
+    if record.get("system") != system:
+        raise TallyError(f"{system}'s sheet record is not {system}'s")
+    if record.get("sources_sha256") != sha256_bytes(sheet):
+        raise TallyError(f"{system}'s sheet record was not taken on gen-v1-{system}'s sheet")
+    counts = record.get("counts") or {}
+    if not all(isinstance(counts.get(k), int) for k in SHEET_SIZE):
+        raise TallyError(f"{system}'s sheet record lacks its counts")
+    return {k: counts[k] for k in SHEET_SIZE}
+
+
+def sizes_of(per: Mapping[str, Any], systems: Iterable[str]) -> dict[str, Any]:
+    """The sheet sizes of ``systems``, set beside a figure that reads them."""
+    return {s: (per.get(s) or {}).get("sheet_size") for s in systems}
+
+
+# ---------------------------------------------------------------- the authoring record (item 10)
+
+
+def _json_file(path: Path) -> dict[str, Any]:
+    data = json.loads(path.read_text())
+    if not isinstance(data, dict):
+        raise TallyError(f"{path.name} is not a JSON object")
+    return data
+
+
+def _hours(start: str, end: str) -> float:
+    from datetime import datetime
+
+    a = datetime.fromisoformat(start.replace("Z", "+00:00"))
+    b = datetime.fromisoformat(end.replace("Z", "+00:00"))
+    return round((b - a).total_seconds() / 3600, 4)
+
+
+def session_turns(session: Path) -> list[dict[str, Any]]:
+    """One session's turns, in order: each outcome with its audit's failures.
+
+    Only ``turns/*.outcome.json`` and ``turns/*.audit.json`` are read.
+    """
+    out = []
+    for path in (session / "turns").glob("*.outcome.json"):
+        outcome = _json_file(path)
+        audit = path.with_name(path.name.replace(".outcome.json", ".audit.json"))
+        failed = _json_file(audit).get("failed", []) if audit.is_file() else None
+        out.append({**outcome, "audit_failed": failed})
+    return sorted(out, key=lambda t: int(t["turn"]))
+
+
+def authoring_record(runs: Path, authoring: Path, system: str) -> dict[str, Any]:
+    """§6.4 item 10 for one pair, from ``session.py``'s turn records and ``checks.py``'s log.
+
+    - **sessions**: the writer's (``W-<k>``) and error sessions (``E-<k>``) of every attempt;
+      **restarts** are the attempts after the first, **replacements** the error sessions after an
+      attempt's first;
+    - **turns**: the turns of work (one message each) and the model turns they report;
+      **fact rounds**: the turns given a facts message;
+    - **resumes by kind**: a turn given ``resume.txt``, by the cut of the turn before it in its
+      session; **cuts by kind**; **audit failures by kind**, the turn-1 guard's (``checks.py``'s
+      log) apart; **tokens**, summed over the turns that report them;
+    - **the wall clock**: from the first turn's start to the last turn's end, and the hours the
+      turns ran.
+    """
+    root = runs / system
+    attempts = sorted(p for p in root.glob("attempt-*") if p.is_dir()) if root.is_dir() else []
+    sessions = 0
+    replacements = 0
+    turns: list[dict[str, Any]] = []
+    resumes: Counter[str] = Counter()
+    for a in attempts:
+        for kind in ("W", "E"):
+            found = sorted(p for p in a.glob(f"{kind}-*") if (p / "turns").is_dir())
+            sessions += len(found)
+            if kind == "E":
+                replacements += max(len(found) - 1, 0)
+            for session in found:
+                mine = session_turns(session)
+                for before, turn in zip([None, *mine], mine, strict=False):
+                    if turn.get("message") == RESUME_MESSAGE:
+                        resumes[str((before or {}).get("cut"))] += 1
+                turns += mine
+    guard = sum(
+        bool(line.get("turn_1_guard_failure"))
+        for a in sorted((authoring / system).glob("attempt-*"))
+        if (a / "base_checks.jsonl").is_file()
+        for line in read_records(a / "base_checks.jsonl")
+    )
+    tokens = [t["tokens"] for t in turns if isinstance(t.get("tokens"), int)]
+    model_turns = [t["num_turns"] for t in turns if isinstance(t.get("num_turns"), int)]
+    started = sorted(t["started_utc"] for t in turns if t.get("started_utc"))
+    ended = sorted(t["ended_utc"] for t in turns if t.get("ended_utc"))
+    return {
+        "attempts": len(attempts),
+        "restarts": max(len(attempts) - 1, 0),
+        "sessions": sessions,
+        "replacements": replacements,
+        "turns": len(turns),
+        "model_turns": sum(model_turns),
+        "turns_reporting_no_model_turns": len(turns) - len(model_turns),
+        "fact_rounds": sum(str(t.get("message", "")).startswith(FACTS_PREFIX) for t in turns),
+        "resumes": sum(resumes.values()),
+        "resumes_by_kind": dict(resumes),
+        "cuts_by_kind": dict(Counter(t["cut"] for t in turns if t.get("cut"))),
+        "audit_failures_by_kind": dict(
+            Counter(f for t in turns for f in (t.get("audit_failed") or ()))
+        ),
+        "turns_with_no_audit": sum(t.get("audit_failed") is None for t in turns),
+        "turn_1_guard_failures": guard,
+        "tokens": sum(tokens),
+        "turns_reporting_no_tokens": len(turns) - len(tokens),
+        "wall_clock": None
+        if not started or not ended
+        else {
+            "first_turn_started_utc": started[0],
+            "last_turn_ended_utc": ended[-1],
+            "hours": _hours(started[0], ended[-1]),
+            "hours_turns_ran": round(
+                sum(
+                    _hours(t["started_utc"], t["ended_utc"])
+                    for t in turns
+                    if t.get("started_utc") and t.get("ended_utc")
+                ),
+                4,
+            ),
+        },
+    }
+
+
+def clock_reading(lines: list[dict[str, Any]]) -> dict[str, Any]:
+    """§6.4 item 10's clock part: every host-check finding, stop and decision, with its time.
+
+    The clock's record holds only these, and the facts it fixed when it read them; it is
+    printed whole, with counts.
+    """
+    return {
+        "lines": lines,
+        "events": dict(Counter(str(line.get("event")) for line in lines)),
+        "decisions": dict(
+            Counter(str(line.get("decision")) for line in lines if line.get("event") == "decision")
+        ),
+        "host_findings": sum(line.get("event") == "host" for line in lines),
+    }
 
 
 # ---------------------------------------------------------------- the whole tally
@@ -873,12 +1066,19 @@ def tally(
     anchor: Mapping[str, Any],
     draws: int = BOOTSTRAP_DRAWS,
     work: Path | None = None,
+    sheet_records: Mapping[str, Mapping[str, Any]] | None = None,
+    runs: Path | None = None,
+    clock_lines: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Every figure of §4 and §6, or "registered, not run" when ``rb`` has no passed set.
 
+    ``sheet_records`` are the "Sheets filled" records by system, ``runs`` the authoring's place
+    and ``clock_lines`` the clock's record (§6.4 items 10 and 11); each left out reads "not
+    given" (the command line gives all three).
+
     Raises:
-        TallyError: a filled set's manifest is not on disk, or the pass ran under no admitted
-            scripts.
+        TallyError: a filled set's manifest is not on disk, a measured system's sheet record is
+            missing or not its set's, or the pass ran under no admitted scripts.
     """
     from physgate.evaluation.inject.corpus import Base, load_corpus
 
@@ -889,11 +1089,18 @@ def tally(
         "draws": draws,
         "scripts": said.get("scripts"),
         "first_label_counts": first_label_counts(),
+        RPG02_READING: {"unknown_names": RPG02_UNKNOWN_NAMES},
+        "clock": "not given" if clock_lines is None else clock_reading(clock_lines),
     }
     measured: set[str] = set()
     per: dict[str, Any] = {}
     for system in SYSTEMS:
-        out_s: dict[str, Any] = {"base_returns": base_returns(authoring, system)}
+        out_s: dict[str, Any] = {
+            "base_returns": base_returns(authoring, system),
+            "authoring_record": "not given"
+            if runs is None
+            else authoring_record(runs, authoring, system),
+        }
         manifest = set_filled.get(system)
         if manifest is None:
             out_s["status"] = "not measured"
@@ -902,6 +1109,13 @@ def tally(
         corpus = load_corpus(sets / f"gen-v1-{system}")
         if corpus.manifest_sha256 != manifest:
             raise TallyError(f"gen-v1-{system}'s manifest is not \"Set filled\"'s")
+        if sheet_records is None:
+            out_s["sheet_size"] = "not given"
+        elif system not in sheet_records:
+            raise TallyError(f'{system} is measured, and its "Sheets filled" record is not given')
+        else:
+            sheet = (sets / f"gen-v1-{system}" / SHEET_NAME).read_bytes()
+            out_s["sheet_size"] = sheet_size(sheet_records[system], sheet, system)
         mine = [r for r in records if r.get("system") == system]
         out_s.update(system_items(corpus, mine, draws, None if work is None else work / system))
         first = first_base(authoring, system, manifest)
@@ -919,6 +1133,7 @@ def tally(
     out["systems"] = {s: {k: v for k, v in d.items() if k != "items"} for s, d in per.items()}
     out["items"] = {s: d.get("items", []) for s, d in per.items()}
     out["measured"] = sorted(measured, key=SYSTEMS.index)
+    out["sheet_sizes"] = sizes_of(per, out["measured"])
     if "rb" not in measured:
         out["outcome"] = "registered, not run"
         out["why"] = "rb has no passed set (§2.6 rule 8): no criterion is scored, no figure claimed"
@@ -934,6 +1149,13 @@ def tally(
     prop = {s: k_n(s, "R_gate", ("propagation",)) for s in measured}
     out["criteria"] = {"G1": g1(tf, measured), "G2": g2(tf, measured), "G4": g4(prop, measured)}
     others = [s for s in OTHERS if s in measured]
+    in_class = [s for s in IN_CLASS if s in measured]
+    for name, systems in (
+        ("G1", in_class),
+        ("G2", [s for s in ("he",) if s in measured]),
+        ("G4", ["rb", *others]),
+    ):
+        out["criteria"][name]["sheet_sizes"] = sizes_of(per, systems)
     prop_02 = [k_n(s, "R_02", ("propagation",)) for s in others]
     out["criteria"]["G4"]["beside"] = {
         "R_02": proportion(sum(k for k, _ in prop_02), sum(n for _, n in prop_02)),
@@ -942,8 +1164,8 @@ def tally(
         "note": "the propagation check changed by 8 lines since the anchors were measured",
     }
     out["coverage_reading"] = coverage_reading(per, anchor)
+    out["coverage_reading"]["sheet_sizes"] = sizes_of(per, out["measured"])
     out["drift"] = drift(anchor)
-    in_class = [s for s in IN_CLASS if s in measured]
     pooled_tf = (sum(tf[s][0] for s in in_class), sum(tf[s][1] for s in in_class))
     out["control_reading"] = {
         "rb_TF": proportion(*tf["rb"]),
@@ -954,6 +1176,7 @@ def tally(
         },
         "pooled_in_class_against_rb": compared(*pooled_tf, *tf["rb"]) if in_class else None,
         "he_against_rb": compared(*tf["he"], *tf["rb"]) if "he" in measured else None,
+        "sheet_sizes": sizes_of(per, [s for s in SYSTEMS if s in measured]),
     }
     readings: dict[str, Any] = {}
     for name, cls in (("non-propagation", NON_PROPAGATION), *((c, (c,)) for c in NON_PROPAGATION)):
@@ -963,6 +1186,7 @@ def tally(
         )
         anchor_kn = anchor_count(anchor, name)
         readings[name] = catch_reading(pooled, k_n("rb", "R_gate", cls), anchor_kn)
+        readings[name]["sheet_sizes"] = sizes_of(per, ["rb", *in_class])
     out["catch_reading"] = readings
     pairs = [(i["R_gate"], 1 - i["TF"]) for s in in_class for i in items[s]]
     out["J_gate_pooled_in_class"] = {
@@ -970,6 +1194,7 @@ def tally(
         "interval": j_interval(pairs, draws),
         "rpg02_gate_J_beside": RPG02_GATE_J,
         "note": "assuming independent pairs; printed beside R-PG-02's and deciding nothing",
+        "sheet_sizes": sizes_of(per, in_class),
     }
     return out
 
@@ -1106,6 +1331,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--set-filled", type=Path, required=True)
     parser.add_argument("--authoring", type=Path, required=True)
     parser.add_argument("--anchor", type=Path, required=True)
+    parser.add_argument("--sheet-records", type=Path, required=True)
+    parser.add_argument("--runs", type=Path, required=True)
+    parser.add_argument("--clock-record", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--draws", type=int, default=BOOTSTRAP_DRAWS)
     args = parser.parse_args(argv)
@@ -1120,8 +1348,13 @@ def main(argv: list[str] | None = None) -> int:
             json.loads(args.anchor.read_text()),
             args.draws,
             args.work,
+            sheet_records={
+                p.stem: _json_file(p) for p in sorted(args.sheet_records.glob("*.json"))
+            },
+            runs=args.runs,
+            clock_lines=read_records(args.clock_record),
         )
-    except TallyError as exc:
+    except (TallyError, OSError, json.JSONDecodeError) as exc:
         print(json.dumps({"refused": str(exc)}))
         return 2
     print(json.dumps(found, indent=1, sort_keys=True, default=list))
