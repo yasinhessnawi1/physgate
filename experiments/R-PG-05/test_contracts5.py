@@ -106,11 +106,13 @@ def test_sheet_check_s_record_gives_the_tally_its_sheet_size(tmp_path: Path) -> 
     """``sheet_check.py --record``'s fields are the ones ``tally5.py`` reads (§6.4 item 11)."""
     table = tmp_path / "parts_sheet.md"
     table.write_text(fixture5.table_text())
+    import fills
+
     found = sheet_check.check_new("pt", table, tmp_path / "out")
-    where = tmp_path / "log" / tally5.SHEETS_DIR  # commands.md: --record $LOG/sheets/<sys>.json
-    where.mkdir(parents=True)
-    sheet_check.record(found, where / "pt.json")
-    fields = json.loads((where / "pt.json").read_text())
+    sheet_check.record(found, tmp_path / "pt-record.json")
+    filled = tmp_path / "fills"  # commands.md's $FILLS: fills.py puts the record there
+    fills.sheet("pt", filled, tmp_path / "pt-record.json", "not filled", None)
+    fields = json.loads((filled / tally5.SHEETS_DIR / "pt.json").read_text())
     sheet = (tmp_path / "out" / pins.SHEET_NAME).read_bytes()
     size = tally5.sheet_size(fields, sheet, "pt")
     assert size == {

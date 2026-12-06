@@ -19,8 +19,8 @@ Each is set once in the runner's shell, before step 1, and never changes.
 | `RUNS` | the authoring's place: **outside the checkout**, on a path with no telltale word (`physgate` is one) and no revision id; `session.py` and `checks.py` refuse any other |
 | `LOG` | `$RUNS/log`, the checks' full record, read by no one until the last pair has ended |
 | `TABLE_<sys>`, `SHEET_<sys>` | each system's `parts_sheet.md` and `sources.json`, at the digests "Sheets filled" records (`rb`'s made at `G` by `sheet_check.py rb`) |
-| `$LOG/sheets/<sys>.json` | each system's "Sheets filled" record, written by `sheet_check.py rb` or `sheet_check.py new <sys>` with `--record $LOG/sheets/<sys>.json` (never written over); the tally reads the sheet's size from it |
-| `CLOCK` | `$RUNS/clock.json`: `{"fills": "fills.json", "pairs": "pairs.json", "round_closed": "round_closed.jsonl", "record": "clock.jsonl", "commands": "$X/commands.md", "patterns": "$PATTERNS", "patterns_sha256": "$PATTERNS_SHA256"}` |
+| `FILLS` | `$RUNS/fills`, every fill of the authoring, each made by `fills.py` and never written over (§2): `fills.json` ("Proof filled" and each new sheet's decision), `sheets/<sys>.json` (each system's "Sheets filled" record), `fixed.json`, and `pairs.json` with its history `pairs.jsonl`. It is apart from `$LOG`, which no one reads until the last pair has ended |
+| `CLOCK` | `$RUNS/clock.json`: `{"fills": "fills/fills.json", "pairs": "fills/pairs.json", "round_closed": "round_closed.jsonl", "record": "clock.jsonl", "commands": "$X/commands.md", "patterns": "$PATTERNS", "patterns_sha256": "$PATTERNS_SHA256"}` |
 | `PATTERNS`, `PATTERNS_SHA256` | the filled host-check patterns (§1), kept outside the repository, and their sha256 |
 
 **The credential.** The run account's token is loaded into the runner's shell by R-PG-03's
@@ -40,11 +40,13 @@ argument. `rp3_drop_token` at the end of each window. `token.sh`'s own `run` mod
 | `continue.txt` (the continuation) | `c8f1c51357bc285335ba2de38da56df97535cc2c10e599ac9d3b216dcdaaa281` |
 | `facts_template.txt` (the facts template) | `6e8388eb24279e164b68016c4769244df3f8cebe26c02ea660442f431ac89e1a` |
 
-`$RUNS/fixed.json` maps `launch.txt`, `resume.txt` and `continue.txt` to these digests. A facts
+`$FILLS/fixed.json` maps `launch.txt`, `resume.txt` and `continue.txt` to these digests. It is
+made once, before §2, by `$PY $X/fills.py fixed --into $FILLS/fixed.json --launch $IN/launch.txt
+--resume $IN/resume.txt --continue $IN/continue.txt`, which holds each to `INPUTS.sha256`. A facts
 message is `checks.py`'s `<work>/message.txt` (the template with the bare facts), copied to a
 file whose name begins `facts-`.
 
-**Every `session.py turn` call below** carries `--binary $BIN --fixed $RUNS/fixed.json --clock
+**Every `session.py turn` call below** carries `--binary $BIN --fixed $FILLS/fixed.json --clock
 $CLOCK`, and, once a copy has passed, `--passed passed/passed.json` (the map of passed copies to
 their sha256 that `checks.py record-passed` writes). Without `--fixed` every turn's audit fails.
 
@@ -98,9 +100,13 @@ the check.
    $RUNS/proof/credential/credential.json --binary $BIN --patterns $PATTERNS --patterns-sha256
    $PATTERNS_SHA256 --out $RUNS/proof/proof_filled.json`. The facts hold this sheet's sha256 and
    the filled patterns' sha256; the filled file itself goes into the private set record.
-5. The facts are committed as "Proof filled" (dated). `fills.json`'s `proof_filled_utc` is that
-   commit's time; each sheet's decision is written there as it is committed ("filled" is the
-   owner's yes).
+5. The facts are committed as "Proof filled" (dated). Then `$PY $X/fills.py proof --into
+   $FILLS/fills.json --utc <that commit's time>`.
+   **Each sheet ("Sheets filled"):** `$PY $X/sheet_check.py rb` or `new <sys> ...` with `--record
+   $RUNS/sheet-records/<sys>.json`; then, as its decision is committed, `$PY $X/fills.py sheet
+   <sys> --fills $FILLS --record $RUNS/sheet-records/<sys>.json --decision filled|"not filled"
+   --utc <that commit's time>` ("filled" is the owner's yes; `rb`'s takes no `--decision`). It
+   puts the record in `$FILLS/sheets/<sys>.json`, where the tally reads the sheet's size.
 6. **The runner starts** the moment "Proof filled" is committed. Its start time is published.
 
 ## 3. Each window
@@ -123,8 +129,9 @@ Then the order, one session at a time. **Before every launch and every resume:**
 host check that is not clear is recorded and never stops the turn; a window's end stops it (cut
 `window_end`).
 
-The runner records each pair's state in `pairs.json`: `running` when `clock.py` gives its launch;
-`passed` when its injections hold; `capped` when a cap is reached. The clock records `skipped`,
+The runner records each pair's state with `$PY $X/fills.py pair <sys> --into $FILLS/pairs.json
+--state <state>`: `running` when `clock.py` gives its launch; `passed` when its injections hold;
+`capped` when a cap is reached. A state only moves forward. The clock records `skipped`,
 `cut` and `not run` itself.
 
 ## 4. One pair, `<sys>`, attempt `<n>`
@@ -141,7 +148,7 @@ attempt's folder is `attempt-1`; a later one is made only by `session.py restart
    format.md=$IN/common/format.md --file vocabulary.md=$IN/common/vocabulary.md --file
    risk_row_1.md=$IN/common/risk_row_1.md --file parts_sheet.md=$TABLE_<sys>`.
 2. `( rp3_exec_with_token $PY $X/session.py turn --root W-1 --label launch --message
-   $IN/launch.txt --binary $BIN --fixed $RUNS/fixed.json --clock $CLOCK )`.
+   $IN/launch.txt --binary $BIN --fixed $FILLS/fixed.json --clock $CLOCK )`.
 3. `$PY $X/checks.py base --dir W-1/scratch --table $TABLE_<sys> --sheet $SHEET_<sys> --work
    work-base-<k> --log $LOG --system <sys> --attempt <n> --round <k>` (`k` from 1).
    - 0: `$PY $X/checks.py record-passed --dir W-1/scratch --passed passed --what base`; go to 4.2.
@@ -160,8 +167,8 @@ the commons, `rules.md`, the table, and the passed `base.json` and `clean/a01.js
 passed/passed.json`, every passed copy).
 Then `$PY $X/checks.py injections --passed passed --error E-1/scratch --into $RUNS/<sys>/set-<n>
 --table ... --sheet ... --work work-inj --log $LOG --system <sys> --attempt <n>`. Nothing goes
-back to the error session. On 0 the pair has passed (`pairs.json`), and its manifest digest goes
-to "Set filled".
+back to the error session. On 0 the pair has passed (`fills.py pair <sys> --state passed`), and
+its manifest digest goes to "Set filled".
 
 ## 5. The routes (CRITERIA.md §2.5)
 
@@ -198,7 +205,15 @@ line is committed to this experiment's authoring record, and appended to `round_
 with `committed_utc`, the time of that commit. `clock.py` opens `W2` at the first found line's
 commit time.
 
-## 7. Not yet filled
+## 7. "Scripts filled" and "Scripts corrected" (R1)
+
+Not on the runner's path. After `gate_pass.py` and `tally5.py` are tested on fixtures, and before
+the anchor is read: `$PY $X/fills.py scripts --into $X/fills/scripts.json --gate-pass
+$X/gate_pass.py --tally $X/tally5.py`, committed. A correction: `$PY $X/fills.py corrected
+--into $X/fills/scripts.json --gate-pass ... --tally ... --test experiments/R-PG-05/test_<x>.py`,
+committed with that test.
+
+## 8. Not yet filled
 
 - `$PATTERNS`, the launchers' absolute paths of §1, before "Proof filled" (R-EV-01's launcher and
   the pan-tilt full run's command do not exist yet).

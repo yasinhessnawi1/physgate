@@ -522,10 +522,10 @@ def test_a_whole_tally_on_the_fixture(made: tuple[Path, Path, dict[str, str]]) -
 def test_the_command_line_reads_every_input_it_names(
     made: tuple[Path, Path, dict[str, str]], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """``main``: the sheet records in ``<log>/sheets/<sys>.json``, the runs, the clock's record."""
+    """``main``: the sheets' records in ``<fills>/sheets/``, the runs, the clock's record."""
     root, pass_dir, filled = made
-    records = root / "log" / t.SHEETS_DIR  # where commands.md has sheet_check.py --record them
-    records.mkdir(exist_ok=True)
+    records = tmp_path / "fills" / t.SHEETS_DIR  # where fills.py puts them; never in the log
+    records.mkdir(parents=True)
     for s, record in sheet_records(root, ("rb", "pt")).items():
         (records / f"{s}.json").write_text(json.dumps(record))
     (tmp_path / "filled.json").write_text(json.dumps(filled))
@@ -535,7 +535,7 @@ def test_the_command_line_reads_every_input_it_names(
     argv = [
         "--pass", str(pass_dir), "--sets", str(root / "sets"),
         "--set-filled", str(tmp_path / "filled.json"), "--authoring", str(root / "log"),
-        "--anchor", str(tmp_path / "anchor.json"),
+        "--anchor", str(tmp_path / "anchor.json"), "--fills", str(tmp_path / "fills"),
         "--runs", str(tmp_path / "runs"), "--clock-record", str(tmp_path / "clock.jsonl"),
         "--work", str(tmp_path / "work"), "--draws", "50",
     ]  # fmt: skip

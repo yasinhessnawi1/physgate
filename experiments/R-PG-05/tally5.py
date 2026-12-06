@@ -4,11 +4,12 @@ Usage (from the repository root, with ``python -I``)::
 
     tally5.py --pass <gate_pass.py run dir> --sets <dir of gen-v1-<sys>> --set-filled <json>
               --authoring <checks.py log dir> --anchor <gate_pass.py anchor output>
-              --runs <the authoring's place> --clock-record <clock.py's record>
-              --work <new dir> [--draws 10000]
+              --fills <the fills folder> --runs <the authoring's place>
+              --clock-record <clock.py's record> --work <new dir> [--draws 10000]
 
-Each system's "Sheets filled" record is read from the checks' log,
-``<authoring>/sheets/<sys>.json``, where ``sheet_check.py --record`` wrote it (``rb``'s included).
+Each system's "Sheets filled" record is read from the fills folder, ``<fills>/sheets/<sys>.json``,
+where ``fills.py sheet`` put ``sheet_check.py``'s record (``rb``'s included); the checks' log
+holds none of it.
 ``--runs`` is ``commands.md``'s ``$RUNS``: its ``<sys>/attempt-<n>/W-<k>`` and ``E-<k>`` are
 the sessions ``session.py`` made, ``<sys>/usage_limit_cuts.jsonl`` the pair's usage-limit cuts,
 and ``<sys>/attempt-<n>/route.txt`` the route that restarted an attempt. ``--clock-record`` is
@@ -134,7 +135,7 @@ SHEET_SIZE = ("rows_with_a_number", "roles_with_two_or_more_alternatives")
 #: The runner's fixed message for a resume, and the prefix of a facts message (``commands.md``).
 RESUME_MESSAGE = "resume.txt"
 FACTS_PREFIX = "facts-"
-#: Where the "Sheets filled" records lie in the checks' log, as ``<sys>.json`` (``commands.md``).
+#: Where the "Sheets filled" records lie in the fills folder, as ``<sys>.json`` (``fills.py``).
 SHEETS_DIR = "sheets"
 #: A pair's record of its usage-limit cuts, ``<runs>/<sys>/``, which ``session.py`` appends to.
 CUTS_RECORD = "usage_limit_cuts.jsonl"
@@ -1428,6 +1429,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--set-filled", type=Path, required=True)
     parser.add_argument("--authoring", type=Path, required=True)
     parser.add_argument("--anchor", type=Path, required=True)
+    parser.add_argument("--fills", type=Path, required=True)
     parser.add_argument("--runs", type=Path, required=True)
     parser.add_argument("--clock-record", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
@@ -1445,7 +1447,7 @@ def main(argv: list[str] | None = None) -> int:
             args.draws,
             args.work,
             sheet_records={
-                p.stem: _json_file(p) for p in sorted((args.authoring / SHEETS_DIR).glob("*.json"))
+                p.stem: _json_file(p) for p in sorted((args.fills / SHEETS_DIR).glob("*.json"))
             },
             runs=args.runs,
             clock_lines=read_records(args.clock_record),
