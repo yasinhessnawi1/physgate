@@ -525,14 +525,16 @@ def run(config: Path, mode: str, now: dt.datetime | None = None) -> dict[str, An
     at = now if now is not None else pins.now_utc()
     facts = gather(cfg)
     record = _lines(cfg["record"])
+    if mode == "states":
+        # Read-only: no host check, no fact brought up to now, nothing appended. A reading of
+        # the states never places rule 4's moment or any other.
+        mem = Reading(now=at, facts=facts, mem=remember(record), host={}, mode="states")
+        return {"utc": pins.utc_text(at), "pairs": states(mem, record)}
     host = host_line(cfg["commands"], at)
     if mode == "next":
         r = decide_next(at, facts, record, host)
-    elif mode == "tick":
-        r = decide_tick(at, facts, record, host)
     else:
-        r = read(at, facts, record, host, "states")
-        r.printed = {"utc": pins.utc_text(at), "pairs": states(r, record)}
+        r = decide_tick(at, facts, record, host)
     append(cfg["record"], r.lines)
     return r.printed
 

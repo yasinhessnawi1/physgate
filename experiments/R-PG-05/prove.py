@@ -268,6 +268,8 @@ def facts(
                 "token_sha256_prefix",
                 "os_uid",
                 "reached_first_line",
+                "ended",
+                "cut",
                 "exit",
                 "num_turns",
                 "tokens",

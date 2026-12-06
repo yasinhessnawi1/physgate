@@ -28,6 +28,24 @@ value never printed), and every `session.py turn` and `prove.py credential` call
 argument. `rp3_drop_token` at the end of each window. `token.sh`'s own `run` mode is not used
 (it calls `setsid`).
 
+**The fixed messages** (Appendix B), each a file of `$IN`, held to `INPUTS.sha256` by
+`inputs.py verify`:
+
+| File | sha256 |
+|---|---|
+| `launch.txt` (R-PG-03's) | `8b3c9d633bb6f8c938fccce88927b530707777aaf639caefb22998b9105ece66` |
+| `resume.txt` (R-PG-03's) | `cef9effd9c2c88b80ceb0b8dc172321f522d5f2a8ea2d9063b8f569523c714fc` |
+| `continue.txt` (the continuation) | `c8f1c51357bc285335ba2de38da56df97535cc2c10e599ac9d3b216dcdaaa281` |
+| `facts_template.txt` (the facts template) | `6e8388eb24279e164b68016c4769244df3f8cebe26c02ea660442f431ac89e1a` |
+
+`$RUNS/fixed.json` maps `launch.txt`, `resume.txt` and `continue.txt` to these digests. A facts
+message is `checks.py`'s `<work>/message.txt` (the template with the bare facts), copied to a
+file whose name begins `facts-`.
+
+**Every `session.py turn` call below** carries `--binary $BIN --fixed $RUNS/fixed.json --clock
+$CLOCK`, and, once a copy has passed, `--passed passed/passed.json` (the map of passed copies to
+their sha256 that `checks.py record-passed` writes). Without `--fixed` every turn's audit fails.
+
 **Exit codes.** `session.py` and `checks.py`: 0 holds; 1 a cut (`session.py`) or facts
 (`checks.py`); 2 refused; 3 an audit failure (the turn-1 guard included). `clock.py next`: 0 on
 `launch` only. A 2 from any script stops the runner, which reports the line to the orchestrator.
@@ -102,23 +120,23 @@ each new. Checks' work directories: `$RUNS/<sys>/attempt-<n>/work-<step>`, each 
    format.md=$IN/common/format.md --file vocabulary.md=$IN/common/vocabulary.md --file
    risk_row_1.md=$IN/common/risk_row_1.md --file parts_sheet.md=$TABLE_<sys>`.
 2. `( rp3_exec_with_token $PY $X/session.py turn --root W-1 --label launch --message
-   $IN/launch.txt --binary $BIN --fixed $RUNS/fixed.json --clock $CLOCK )`. `fixed.json` maps
-   `launch.txt`, `resume.txt` and `continue.txt` to their lines of `INPUTS.sha256`.
+   $IN/launch.txt --binary $BIN --fixed $RUNS/fixed.json --clock $CLOCK )`.
 3. `$PY $X/checks.py base --dir W-1/scratch --table $TABLE_<sys> --sheet $SHEET_<sys> --work
    work-base-<k> --log $LOG --system <sys> --attempt <n> --round <k>` (`k` from 1).
    - 0: `$PY $X/checks.py record-passed --dir W-1/scratch --passed passed --what base`; go to 4.2.
    - 1: the facts are `work-base-<k>/message.txt`. Copy it to `$RUNS/messages/facts-<sys>-<n>-base-<k>.txt`,
-     give it to the writer as a turn (`--label facts-base-<k>`, `--passed` the passed copies so far),
+     give it to the writer as a turn (`--label facts-base-<k>`),
      and check again with `k+1`. At most 4 fact rounds after the first check.
    - 3: the turn-1 guard: an audit failure (route 5.2). The runner deletes nothing.
 
-**4.2 The writer, turn 2.** A turn with `$IN/continue.txt` (`--label continue`, `--passed` the
-base's digest). Then `checks.py revisions` as in 4.1.3 (`work-rev-<k>`); facts rounds the same,
+**4.2 The writer, turn 2.** A turn with `$IN/continue.txt` (`--label continue`, `--passed
+passed/passed.json`, which now holds `base.json`). Then `checks.py revisions` as in 4.1.3 (`work-rev-<k>`); facts rounds the same,
 at most 4. On 0: `record-passed --what revisions`.
 
 **4.3 The error session.** `session.py new --root E-1` with `brief.md=$IN/briefs/brief_B.md`,
 the commons, `rules.md`, the table, and the passed `base.json` and `clean/a01.json` to
-`clean/a20.json` from `passed/`. One turn with `$IN/launch.txt` (`--passed` every passed copy).
+`clean/a20.json` from `passed/`. One turn with `$IN/launch.txt` (`--passed
+passed/passed.json`, every passed copy).
 Then `$PY $X/checks.py injections --passed passed --error E-1/scratch --into $RUNS/<sys>/set-<n>
 --table ... --sheet ... --work work-inj --log $LOG --system <sys> --attempt <n>`. Nothing goes
 back to the error session. On 0 the pair has passed (`pairs.json`), and its manifest digest goes
@@ -156,8 +174,6 @@ line is committed to this experiment's authoring record, and appended to `round_
 with `committed_utc`, the time of that commit. `clock.py` opens `W2` at the first found line's
 commit time.
 
-## 7. Files not yet fixed
+## 7. Not yet filled
 
-- `fixed.json` and every message digest come from `authoring/INPUTS.sha256` (`inputs.py`); this
-  sheet names them by file.
-- The host-check patterns of §1 are filled before "Proof filled".
+- The host-check patterns of §1, before "Proof filled".
