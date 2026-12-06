@@ -497,20 +497,18 @@ def test_the_image_is_held_to_the_last_merge_of_any_firmware_subtask_of_its_fold
         ]
         base = {k: last[k] for k in ("run_id", "gate_mode") if k in last}
         seq = int(last.get("seq", 0))
-        for at, (kind, extra) in enumerate(
+        appended: list[tuple[str, dict[str, object]]] = [
             (
-                (
-                    "subtask_planned",
-                    {
-                        "assigned_role": "firmware",
-                        "module_dir": firmware.module_dir,
-                        "spec_path": ".physgate/specs/again.md",
-                    },
-                ),
-                ("merged", {"attempt": 1, "attempt_commit": "c" * 40, "merge_commit": later}),
+                "subtask_planned",
+                {
+                    "assigned_role": "firmware",
+                    "module_dir": firmware.module_dir,
+                    "spec_path": ".physgate/specs/again.md",
+                },
             ),
-            start=1,
-        ):
+            ("merged", {"attempt": 1, "attempt_commit": "c" * 40, "merge_commit": later}),
+        ]
+        for at, (kind, extra) in enumerate(appended, start=1):
             line = {
                 **base,
                 "seq": seq + at,
