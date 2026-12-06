@@ -7,6 +7,13 @@ this process's environment, never in an argument)::
     python -I session.py turn --root <dir> --label <label> --message <file> --binary <path>
         [--resume <session id>] [--passed <passed.json>] [--fixed <fixed.json>]
         [--clock <clock config.json>]
+    python -I session.py restart --attempt <$RUNS/<sys>/attempt-<n>> --route <2|6>
+
+**The pair's record** (``commands.md`` §4 and §5): every usage-limit cut is appended to
+``$RUNS/<sys>/usage_limit_cuts.jsonl`` with its time, attempt, session and turn, and its number
+in the session and in the pair; a repeated one (route 4: the resumed turn cut again, or the
+session's third) is an audit failure of its turn. ``restart`` makes a restarted attempt's folder
+with ``route.txt``, the route that restarted it (2, or 6, which spends no restart).
 
 **The sandbox** (§2.3, R-PG-02's): ``new`` makes ``scratch/`` with the session's inputs only, and
 ``config/`` beside it: its own home and runtime config directory, an empty server list
@@ -78,6 +85,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pins  # noqa: E402
+import tally5  # noqa: E402 - route 4's reading and the record names are the tally's own
 from pins import RefusedError  # noqa: E402
 
 #: R-PG-02's guard, copied beside this script byte for byte.
@@ -608,10 +616,81 @@ def run_turn(
         "tokens": result_tokens(text),
         "secret_scan": secret_scan(root, token),
     }
+    outcome["usage_limit_cut"] = record_cut(root, outcome) if cut == "usage_limit" else None
     stem.with_suffix(".outcome.json").write_text(
         json.dumps(outcome, indent=1, sort_keys=True) + "\n"
     )
     return outcome
+
+
+# ---------------------------------------------------------------- the pair's record
+
+
+def pair_place(root: Path) -> tuple[Path, str | None]:
+    """The pair's folder for a session's directory, and the session's attempt.
+
+    In ``commands.md``'s layout (``$RUNS/<sys>/attempt-<n>/W-<k>`` or ``E-<k>``) the pair's folder
+    is ``$RUNS/<sys>``; a session elsewhere (the proof's) keeps its record in its own directory.
+    """
+    if re.fullmatch(r"[WE]-[1-9][0-9]*", root.name) and tally5.attempt_number(root.parent):
+        return root.parent.parent, root.parent.name
+    return root, None
+
+
+def record_cut(root: Path, outcome: Mapping[str, Any]) -> dict[str, Any]:
+    """Append a usage-limit cut to the pair's cut record (route 4); the line appended.
+
+    It holds the cut's time, its attempt, session and turn, the message the turn was given, the
+    cut of the session's turn before it, and the cut's number in the session and in the pair.
+    ``tally5.py`` reads route 4's audit failures from these lines alone.
+    """
+    pair, attempt = pair_place(root)
+    record = pair / tally5.CUTS_RECORD
+    earlier = tally5.read_records(record) if record.is_file() else []
+    before = [
+        json.loads(p.read_text())
+        for p in (root / "turns").glob("*.outcome.json")
+        if int(json.loads(p.read_text())["turn"]) < int(outcome["turn"])
+    ]
+    before.sort(key=lambda o: int(o["turn"]))
+    line = {
+        "utc": outcome["ended_utc"],
+        "attempt": attempt,
+        "session": root.name,
+        "turn": outcome["turn"],
+        "label": outcome["label"],
+        "message": outcome["message"],
+        "session_id": outcome["session_id"],
+        "cut_before": before[-1].get("cut") if before else None,
+        "cut_in_session": 1 + sum(o.get("cut") == "usage_limit" for o in before),
+        "cut_in_pair": 1 + len(earlier),
+        "resets_at_epoch": (outcome.get("limit") or {}).get("resets_at_epoch"),
+    }
+    with record.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(line, sort_keys=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    return line
+
+
+def record_restart(attempt: Path, route: str) -> dict[str, Any]:
+    """A restarted attempt's folder, made with the route that restarted it (``route.txt``).
+
+    Route 2 is a restart (§2.5); route 6, ``rb`` not resumable in ``W2``, spends none.
+
+    Raises:
+        RefusedError: the route is neither, the folder is not a later attempt's, or it exists.
+    """
+    if route not in tally5.RESTART_ROUTES:
+        raise RefusedError("a restart's route is 2 or 6")
+    number = tally5.attempt_number(attempt)
+    if number is None or number < 2:
+        raise RefusedError("a restarted attempt's folder is attempt-<n>, n from 2")
+    if attempt.exists():
+        raise RefusedError(f"{attempt.name} exists: a restart's folder is always new")
+    attempt.mkdir(parents=True)
+    (attempt / tally5.ROUTE_FILE).write_text(route + "\n")
+    return {"attempt": attempt.name, "route": route}
 
 
 # ---------------------------------------------------------------- the audit
@@ -692,6 +771,9 @@ def audit(
         failed.append("a message from anyone but the runner's fixed files")
     if not held["holds"]:
         failed.append(PASSED_COPY_FAILURE)
+    cut = outcome.get("usage_limit_cut")
+    if isinstance(cut, Mapping) and tally5.route_4_repeat(cut) is not None:
+        failed.append(tally5.ROUTE_4_FAILURE)
     found = {
         "tool_calls": dict(tools),
         "tools_not_allowed_tried": sorted(set(tools) - set(ALLOWED_TOOLS)),
@@ -752,8 +834,14 @@ def main(argv_: list[str] | None = None) -> int:
     t.add_argument("--passed", type=Path)
     t.add_argument("--fixed", type=Path)
     t.add_argument("--clock", type=Path, help="clock.py's config: the per-minute reading")
+    r = sub.add_parser("restart")
+    r.add_argument("--attempt", type=Path, required=True)
+    r.add_argument("--route", required=True)
     args = parser.parse_args(argv_)
     try:
+        if args.cmd == "restart":
+            print(json.dumps(record_restart(args.attempt, args.route), sort_keys=True))
+            return 0
         if args.cmd == "new":
             files = {}
             for given in args.file:
@@ -796,6 +884,7 @@ def main(argv_: list[str] | None = None) -> int:
                     "num_turns": outcome["num_turns"],
                     "tokens": outcome["tokens"],
                     "guard_refusals": found["guard_refusals"],
+                    "usage_limit_cut": outcome["usage_limit_cut"],
                     "audit_failed": found["failed"],
                 },
                 sort_keys=True,

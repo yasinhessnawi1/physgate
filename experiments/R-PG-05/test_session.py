@@ -25,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import pins  # noqa: E402
 import session  # noqa: E402
+import tally5  # noqa: E402
 
 DUMMY = "sk-ant-oat01-test-dummy-not-a-credential"
 
@@ -425,6 +426,64 @@ def test_a_usage_limit_turn_is_a_usage_limit_cut(
     out = session.run_turn(root, "launch", message, None, binary=binary, token=DUMMY)
     assert out["cut"] == "usage_limit"
     assert out["limit"]["resets_at_epoch"] == RESETS_AT
+
+
+def test_every_usage_limit_cut_is_recorded_and_a_repeat_fails_the_audit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Route 4: the pair's cut record; the resumed turn cut again is an audit failure."""
+    binary = fake_binary(tmp_path / "bin", STREAMS["limit"], monkeypatch, code=1)
+    runs = tmp_path / "runs"
+    root = runs / "pt" / "attempt-1" / "W-1"
+    session.prepare(root, {"brief.md": b"THE BRIEF\n"})
+    launch, resume = tmp_path / "launch.txt", tmp_path / "resume.txt"
+    launch.write_text("Read brief.md in this directory, then do what it says.\n")
+    resume.write_text("Go on.\n")
+    first = session.run_turn(root, "launch", launch, None, binary=binary, token=DUMMY)
+    second = session.run_turn(root, "resume", resume, "s-1", binary=binary, token=DUMMY)
+    record = (runs / "pt" / tally5.CUTS_RECORD).read_text().splitlines()
+    lines = [json.loads(x) for x in record]
+    assert [(x["cut_in_session"], x["cut_in_pair"]) for x in lines] == [(1, 1), (2, 2)]
+    assert (lines[0]["cut_before"], lines[1]["cut_before"]) == (None, "usage_limit")
+    assert lines[1]["attempt"] == "attempt-1" and lines[1]["session"] == "W-1"
+    assert lines[1]["turn"] == 2 and lines[1]["utc"] == second["ended_utc"]
+    assert first["usage_limit_cut"] == lines[0] and second["usage_limit_cut"] == lines[1]
+    fixed = {"launch.txt": pins.sha256_file(launch), "resume.txt": pins.sha256_file(resume)}
+    assert tally5.ROUTE_4_FAILURE not in session.audit(root, first, {}, fixed)["failed"]
+    assert tally5.ROUTE_4_FAILURE in session.audit(root, second, {}, fixed)["failed"]
+    found = tally5.authoring_record(runs, runs / "log", "pt")
+    assert found["usage_limit_cuts"] == 2
+    assert found["audit_failures_by_kind"] == {tally5.ROUTE_4_FAILURE: 1}
+    assert found["route_4_repeats"][0]["turn"] == 2
+
+
+def test_route_4_reads_a_resumed_turn_cut_again_or_a_session_s_third_cut() -> None:
+    """Once per turn, and 2 usage-limit resumes per session (§2.5)."""
+    resumed = {"message": "resume.txt", "cut_before": "usage_limit", "cut_in_session": 2}
+    assert tally5.route_4_repeat(resumed) is not None
+    after_infra = {"message": "resume.txt", "cut_before": "infrastructure", "cut_in_session": 2}
+    assert tally5.route_4_repeat(after_infra) is None
+    third = {"message": "facts-pt-1-base-1.txt", "cut_before": None, "cut_in_session": 3}
+    assert tally5.route_4_repeat(third) is not None
+
+
+def test_a_restart_s_folder_carries_its_route(tmp_path: Path) -> None:
+    """``restart`` writes route 2 or 6 into a new attempt's ``route.txt``; the tally reads it."""
+    runs = tmp_path / "runs"
+    pair = runs / "rb"
+    assert session.main(["restart", "--attempt", str(pair / "attempt-2"), "--route", "2"]) == 0
+    assert (pair / "attempt-2" / "route.txt").read_text() == "2\n"
+    for attempt, route in (("attempt-2", "2"), ("attempt-1", "2"), ("attempt-3", "5"), ("x", "2")):
+        with pytest.raises(pins.RefusedError):
+            session.record_restart(pair / attempt, route)
+    assert session.main(["restart", "--attempt", str(pair / "attempt-1"), "--route", "2"]) == 2
+    session.record_restart(pair / "attempt-3", "6")
+    (pair / "attempt-1").mkdir()
+    (pair / "attempt-4").mkdir()  # made by hand: no route
+    found = tally5.authoring_record(runs, runs / "log", "rb")
+    assert found["attempts"] == 4 and found["restarts"] == 2
+    assert found["restarts_by_route"] == {"2": 1, "6": 1, "unrecorded": 1}
+    assert found["restarts_with_no_route"] == ["attempt-4"]
 
 
 def test_a_turn_with_no_result_is_an_infrastructure_cut(

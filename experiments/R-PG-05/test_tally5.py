@@ -522,10 +522,10 @@ def test_a_whole_tally_on_the_fixture(made: tuple[Path, Path, dict[str, str]]) -
 def test_the_command_line_reads_every_input_it_names(
     made: tuple[Path, Path, dict[str, str]], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """``main``: the sheet records by ``<sys>.json``, the runs, the clock's record; or refused."""
+    """``main``: the sheet records in ``<log>/sheets/<sys>.json``, the runs, the clock's record."""
     root, pass_dir, filled = made
-    records = tmp_path / "sheets"
-    records.mkdir()
+    records = root / "log" / t.SHEETS_DIR  # where commands.md has sheet_check.py --record them
+    records.mkdir(exist_ok=True)
     for s, record in sheet_records(root, ("rb", "pt")).items():
         (records / f"{s}.json").write_text(json.dumps(record))
     (tmp_path / "filled.json").write_text(json.dumps(filled))
@@ -535,7 +535,7 @@ def test_the_command_line_reads_every_input_it_names(
     argv = [
         "--pass", str(pass_dir), "--sets", str(root / "sets"),
         "--set-filled", str(tmp_path / "filled.json"), "--authoring", str(root / "log"),
-        "--anchor", str(tmp_path / "anchor.json"), "--sheet-records", str(records),
+        "--anchor", str(tmp_path / "anchor.json"),
         "--runs", str(tmp_path / "runs"), "--clock-record", str(tmp_path / "clock.jsonl"),
         "--work", str(tmp_path / "work"), "--draws", "50",
     ]  # fmt: skip
@@ -616,8 +616,11 @@ def test_the_authoring_record_reads_the_turns_session_py_wrote(tmp_path: Path) -
         failed = ["a model other than the pinned one"] if line["turn"] == 4 else []
         stem.with_suffix(".audit.json").write_text(json.dumps({"failed": failed}))
     (log / "pt" / "attempt-1").mkdir(parents=True)
-    guard = {"round": 1, "turn_1_guard_failure": True}
+    guard = {"round": 1, "turn_1_guard_failure": True, "utc": "2026-12-08T11:40:00Z"}
     (log / "pt" / "attempt-1" / "base_checks.jsonl").write_text(json.dumps(guard) + "\n")
+    (log / "pt" / "attempt-2").mkdir(parents=True)
+    last = {"utc": "2026-12-08T15:10:00Z", "holds": True}
+    (log / "pt" / "attempt-2" / "injection_checks.jsonl").write_text(json.dumps(last) + "\n")
     rec = t.authoring_record(runs, log, "pt")
     assert (rec["attempts"], rec["restarts"], rec["sessions"], rec["replacements"]) == (2, 1, 4, 1)
     assert (rec["turns"], rec["model_turns"], rec["fact_rounds"]) == (4, 8, 1)
@@ -626,7 +629,19 @@ def test_the_authoring_record_reads_the_turns_session_py_wrote(tmp_path: Path) -
     assert rec["audit_failures_by_kind"] == {"a model other than the pinned one": 1}
     assert rec["turn_1_guard_failures"] == 1
     assert (rec["tokens"], rec["turns_reporting_no_tokens"]) == (157, 1)
-    assert rec["wall_clock"]["hours"] == 3.5 and rec["wall_clock"]["hours_turns_ran"] == 2.0
+    clock = rec["wall_clock"]
+    assert (clock["started_utc"], clock["ended_utc"]) == ("2026-12-08T11:00:00Z", last["utc"])
+    assert clock["ended_by"] == "the last check"
+    assert clock["last_turn_ended_utc"] == "2026-12-08T14:30:00Z"
+    assert clock["hours"] == 4.1667 and clock["hours_turns_ran"] == 2.0
+
+
+def test_the_wall_clock_ends_at_the_last_turn_when_no_check_follows_it() -> None:
+    """A pair cut before its checks: its wall clock ends at its last turn's end."""
+    turns = [outcome_line(1, "launch.txt", "window_end", 1)]
+    clock = t.wall_clock(turns, ["2026-12-08T10:00:00Z"])
+    assert clock is not None and clock["ended_by"] == "the last turn"
+    assert clock["ended_utc"] == "2026-12-08T11:30:00Z" and clock["hours"] == 0.5
 
 
 def test_a_set_not_at_its_filled_digest_is_refused(made: tuple[Path, Path, dict[str, str]]) -> None:

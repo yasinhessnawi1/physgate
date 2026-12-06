@@ -4,14 +4,16 @@ Usage (from the repository root, with ``python -I``)::
 
     tally5.py --pass <gate_pass.py run dir> --sets <dir of gen-v1-<sys>> --set-filled <json>
               --authoring <checks.py log dir> --anchor <gate_pass.py anchor output>
-              --sheet-records <dir of <sys>.json> --runs <the authoring's place>
-              --clock-record <clock.py's record> --work <new dir> [--draws 10000]
+              --runs <the authoring's place> --clock-record <clock.py's record>
+              --work <new dir> [--draws 10000]
 
-``--sheet-records`` holds each system's "Sheets filled" record as ``sheet_check.py --record``
-wrote it (``<sys>.json``, ``rb``'s included); ``--runs`` is ``commands.md``'s ``$RUNS``, whose
-``<sys>/attempt-<n>/W-<k>`` and ``E-<k>`` are the sessions ``session.py`` made; ``--clock-record``
-is ``clock.py``'s own record (``clock.jsonl``). Of a session only its turns' ``*.outcome.json``
-and ``*.audit.json`` are read: never a stream, a message, a stderr or ``config/``.
+Each system's "Sheets filled" record is read from the checks' log,
+``<authoring>/sheets/<sys>.json``, where ``sheet_check.py --record`` wrote it (``rb``'s included).
+``--runs`` is ``commands.md``'s ``$RUNS``: its ``<sys>/attempt-<n>/W-<k>`` and ``E-<k>`` are
+the sessions ``session.py`` made, ``<sys>/usage_limit_cuts.jsonl`` the pair's usage-limit cuts,
+and ``<sys>/attempt-<n>/route.txt`` the route that restarted an attempt. ``--clock-record`` is
+``clock.py``'s own record (``clock.jsonl``). Of a session only its turns' ``*.outcome.json`` and
+``*.audit.json`` are read: never a stream, a message, a stderr or ``config/``.
 
 Read-only over its inputs; prints one JSON document. No model reads a record.
 
@@ -58,6 +60,7 @@ import re
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime
 from fractions import Fraction
 from pathlib import Path
 from types import ModuleType
@@ -131,6 +134,18 @@ SHEET_SIZE = ("rows_with_a_number", "roles_with_two_or_more_alternatives")
 #: The runner's fixed message for a resume, and the prefix of a facts message (``commands.md``).
 RESUME_MESSAGE = "resume.txt"
 FACTS_PREFIX = "facts-"
+#: Where the "Sheets filled" records lie in the checks' log, as ``<sys>.json`` (``commands.md``).
+SHEETS_DIR = "sheets"
+#: A pair's record of its usage-limit cuts, ``<runs>/<sys>/``, which ``session.py`` appends to.
+CUTS_RECORD = "usage_limit_cuts.jsonl"
+#: Route 4: a session's usage-limit resumes, and the audit failure a repeated cut is.
+LIMIT_RESUMES = 2
+ROUTE_4_FAILURE = "a repeated usage-limit cut (route 4)"
+#: The file in a restarted attempt's folder naming the route that restarted it (``commands.md``
+#: §5): route 2 spends a restart; route 6 (``rb`` not resumable in ``W2``) spends none.
+ROUTE_FILE = "route.txt"
+RESTART_ROUTES = ("2", "6")
+FREE_RESTART_ROUTE = "6"
 
 
 class TallyError(Exception):
@@ -939,10 +954,7 @@ def _json_file(path: Path) -> dict[str, Any]:
 
 
 def _hours(start: str, end: str) -> float:
-    from datetime import datetime
-
-    a = datetime.fromisoformat(start.replace("Z", "+00:00"))
-    b = datetime.fromisoformat(end.replace("Z", "+00:00"))
+    a, b = _instant(start), _instant(end)
     return round((b - a).total_seconds() / 3600, 4)
 
 
@@ -971,11 +983,18 @@ def authoring_record(runs: Path, authoring: Path, system: str) -> dict[str, Any]
     - **resumes by kind**: a turn given ``resume.txt``, by the cut of the turn before it in its
       session; **cuts by kind**; **audit failures by kind**, the turn-1 guard's (``checks.py``'s
       log) apart; **tokens**, summed over the turns that report them;
-    - **the wall clock**: from the first turn's start to the last turn's end, and the hours the
-      turns ran.
+    - **restarts** by the route each restarted attempt's ``route.txt`` names; route 6's spend no
+      restart and are counted apart, an attempt with no route is counted and listed;
+    - **route 4's audit failures**: the pair's usage-limit cuts that :func:`route_4_repeat` reads
+      as repeated, from ``session.py``'s cut record; counted under their own kind, never twice;
+    - **the wall clock**: from the first turn's start to the end of the pair's last check (or of
+      its last turn, if that is later), both times printed; and the hours the turns ran.
     """
     root = runs / system
-    attempts = sorted(p for p in root.glob("attempt-*") if p.is_dir()) if root.is_dir() else []
+    attempts = sorted(
+        (p for p in root.glob("attempt-*") if p.is_dir() and attempt_number(p) is not None),
+        key=lambda p: attempt_number(p) or 0,
+    ) if root.is_dir() else []  # fmt: skip
     sessions = 0
     replacements = 0
     turns: list[dict[str, Any]] = []
@@ -998,13 +1017,25 @@ def authoring_record(runs: Path, authoring: Path, system: str) -> dict[str, Any]
         if (a / "base_checks.jsonl").is_file()
         for line in read_records(a / "base_checks.jsonl")
     )
+    routes = restart_routes(attempts)
+    cuts = read_records(root / CUTS_RECORD) if (root / CUTS_RECORD).is_file() else []
+    repeated = [
+        {k: c.get(k) for k in ("utc", "attempt", "session", "turn")} | {"why": why}
+        for c in cuts
+        if (why := route_4_repeat(c)) is not None
+    ]
+    failures = Counter(
+        f for t in turns for f in (t.get("audit_failed") or ()) if f != ROUTE_4_FAILURE
+    )
+    if repeated:
+        failures[ROUTE_4_FAILURE] = len(repeated)
     tokens = [t["tokens"] for t in turns if isinstance(t.get("tokens"), int)]
     model_turns = [t["num_turns"] for t in turns if isinstance(t.get("num_turns"), int)]
-    started = sorted(t["started_utc"] for t in turns if t.get("started_utc"))
-    ended = sorted(t["ended_utc"] for t in turns if t.get("ended_utc"))
     return {
         "attempts": len(attempts),
-        "restarts": max(len(attempts) - 1, 0),
+        "restarts": sum(r != FREE_RESTART_ROUTE for r in routes.values()),
+        "restarts_by_route": dict(Counter(routes.values())),
+        "restarts_with_no_route": sorted(a for a, r in routes.items() if r == "unrecorded"),
         "sessions": sessions,
         "replacements": replacements,
         "turns": len(turns),
@@ -1014,28 +1045,94 @@ def authoring_record(runs: Path, authoring: Path, system: str) -> dict[str, Any]
         "resumes": sum(resumes.values()),
         "resumes_by_kind": dict(resumes),
         "cuts_by_kind": dict(Counter(t["cut"] for t in turns if t.get("cut"))),
-        "audit_failures_by_kind": dict(
-            Counter(f for t in turns for f in (t.get("audit_failed") or ()))
-        ),
+        "audit_failures_by_kind": dict(failures),
+        "usage_limit_cuts": len(cuts),
+        "route_4_repeats": repeated,
         "turns_with_no_audit": sum(t.get("audit_failed") is None for t in turns),
         "turn_1_guard_failures": guard,
         "tokens": sum(tokens),
         "turns_reporting_no_tokens": len(turns) - len(tokens),
-        "wall_clock": None
-        if not started or not ended
-        else {
-            "first_turn_started_utc": started[0],
-            "last_turn_ended_utc": ended[-1],
-            "hours": _hours(started[0], ended[-1]),
-            "hours_turns_ran": round(
-                sum(
-                    _hours(t["started_utc"], t["ended_utc"])
-                    for t in turns
-                    if t.get("started_utc") and t.get("ended_utc")
-                ),
-                4,
+        "wall_clock": wall_clock(turns, check_times(authoring, system)),
+    }
+
+
+def attempt_number(path: Path) -> int | None:
+    """The ``n`` of an ``attempt-<n>`` folder, or ``None`` for any other name."""
+    m = re.fullmatch(r"attempt-([1-9][0-9]*)", path.name)
+    return None if m is None else int(m.group(1))
+
+
+def restart_routes(attempts: list[Path]) -> dict[str, str]:
+    """Each restarted attempt's route (``route.txt``): ``2``, ``6``, or ``unrecorded``.
+
+    The first attempt is no restart. A ``route.txt`` naming any other route reads as written.
+    """
+    out = {}
+    for a in attempts:
+        if attempt_number(a) == 1:
+            continue
+        given = a / ROUTE_FILE
+        out[a.name] = given.read_text().strip() if given.is_file() else "unrecorded"
+    return out
+
+
+def route_4_repeat(cut: Mapping[str, Any]) -> str | None:
+    """Route 4: whether a usage-limit cut is an audit failure of its turn, and why; else ``None``.
+
+    It is when the cut turn resumed a turn the usage limit had cut (the resumed turn cut again),
+    or when its session had already used its 2 usage-limit resumes (the session's third cut).
+    ``cut`` is one line of ``session.py``'s cut record.
+    """
+    if cut.get("message") == RESUME_MESSAGE and cut.get("cut_before") == "usage_limit":
+        return "the resumed turn was cut by a usage limit again"
+    if int(cut.get("cut_in_session") or 0) > LIMIT_RESUMES:
+        return "the session had used its 2 usage-limit resumes"
+    return None
+
+
+def check_times(authoring: Path, system: str) -> list[str]:
+    """The time of every check ``checks.py`` logged for a pair, each written when it ended."""
+    out = []
+    for a in (authoring / system).glob("attempt-*"):
+        for name in ("base_checks.jsonl", "revision_checks.jsonl", "injection_checks.jsonl"):
+            if (a / name).is_file():
+                out += [str(ln["utc"]) for ln in read_records(a / name) if ln.get("utc")]
+    return out
+
+
+def _instant(text: str) -> datetime:
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def wall_clock(turns: list[dict[str, Any]], checks: list[str]) -> dict[str, Any] | None:
+    """A pair's wall clock: from its first turn's start to the end of its last check.
+
+    The last check is the procedure's last step; were a turn to end later (a pair cut before its
+    checks), the end is that turn's. Both ends are printed, with which one closed it.
+    """
+    started = sorted((t["started_utc"] for t in turns if t.get("started_utc")), key=_instant)
+    if not started:
+        return None
+    turn_ends = sorted((t["ended_utc"] for t in turns if t.get("ended_utc")), key=_instant)
+    last_check = max(checks, key=_instant) if checks else None
+    last_turn = turn_ends[-1] if turn_ends else None
+    ends = [e for e in (last_check, last_turn) if e is not None]
+    end = max(ends, key=_instant) if ends else started[0]
+    return {
+        "started_utc": started[0],
+        "ended_utc": end,
+        "ended_by": "the last check" if end == last_check else "the last turn",
+        "last_check_utc": last_check,
+        "last_turn_ended_utc": last_turn,
+        "hours": _hours(started[0], end),
+        "hours_turns_ran": round(
+            sum(
+                _hours(t["started_utc"], t["ended_utc"])
+                for t in turns
+                if t.get("started_utc") and t.get("ended_utc")
             ),
-        },
+            4,
+        ),
     }
 
 
@@ -1331,7 +1428,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--set-filled", type=Path, required=True)
     parser.add_argument("--authoring", type=Path, required=True)
     parser.add_argument("--anchor", type=Path, required=True)
-    parser.add_argument("--sheet-records", type=Path, required=True)
     parser.add_argument("--runs", type=Path, required=True)
     parser.add_argument("--clock-record", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
@@ -1349,7 +1445,7 @@ def main(argv: list[str] | None = None) -> int:
             args.draws,
             args.work,
             sheet_records={
-                p.stem: _json_file(p) for p in sorted(args.sheet_records.glob("*.json"))
+                p.stem: _json_file(p) for p in sorted((args.authoring / SHEETS_DIR).glob("*.json"))
             },
             runs=args.runs,
             clock_lines=read_records(args.clock_record),

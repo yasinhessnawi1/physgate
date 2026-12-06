@@ -95,7 +95,11 @@ def test_a_pair_s_sessions_checks_and_tally_share_one_layout(
     assert (record["attempts"], record["sessions"], record["replacements"]) == (1, 2, 0)
     assert (record["turns"], record["model_turns"], record["tokens"]) == (1, 3, 115)
     assert record["audit_failures_by_kind"] == {} and record["turns_with_no_audit"] == 0
-    assert record["wall_clock"]["first_turn_started_utc"] == outcome["started_utc"]
+    clock = record["wall_clock"]
+    assert clock["started_utc"] == outcome["started_utc"]
+    assert clock["ended_by"] == "the last check"
+    last = json.loads((log / "pt" / "attempt-1" / "injection_checks.jsonl").read_text())
+    assert clock["ended_utc"] == last["utc"]
 
 
 def test_sheet_check_s_record_gives_the_tally_its_sheet_size(tmp_path: Path) -> None:
@@ -103,7 +107,10 @@ def test_sheet_check_s_record_gives_the_tally_its_sheet_size(tmp_path: Path) -> 
     table = tmp_path / "parts_sheet.md"
     table.write_text(fixture5.table_text())
     found = sheet_check.check_new("pt", table, tmp_path / "out")
-    fields = sheet_check.record(found, tmp_path / "pt.json")
+    where = tmp_path / "log" / tally5.SHEETS_DIR  # commands.md: --record $LOG/sheets/<sys>.json
+    where.mkdir(parents=True)
+    sheet_check.record(found, where / "pt.json")
+    fields = json.loads((where / "pt.json").read_text())
     sheet = (tmp_path / "out" / pins.SHEET_NAME).read_bytes()
     size = tally5.sheet_size(fields, sheet, "pt")
     assert size == {

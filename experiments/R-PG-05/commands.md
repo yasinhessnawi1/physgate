@@ -19,6 +19,7 @@ Each is set once in the runner's shell, before step 1, and never changes.
 | `RUNS` | the authoring's place: **outside the checkout**, on a path with no telltale word (`physgate` is one) and no revision id; `session.py` and `checks.py` refuse any other |
 | `LOG` | `$RUNS/log`, the checks' full record, read by no one until the last pair has ended |
 | `TABLE_<sys>`, `SHEET_<sys>` | each system's `parts_sheet.md` and `sources.json`, at the digests "Sheets filled" records (`rb`'s made at `G` by `sheet_check.py rb`) |
+| `$LOG/sheets/<sys>.json` | each system's "Sheets filled" record, written by `sheet_check.py rb` or `sheet_check.py new <sys>` with `--record $LOG/sheets/<sys>.json` (never written over); the tally reads the sheet's size from it |
 | `CLOCK` | `$RUNS/clock.json`: `{"fills": "fills.json", "pairs": "pairs.json", "round_closed": "round_closed.jsonl", "record": "clock.jsonl", "commands": "$X/commands.md", "patterns": "$PATTERNS", "patterns_sha256": "$PATTERNS_SHA256"}` |
 | `PATTERNS`, `PATTERNS_SHA256` | the filled host-check patterns (§1), kept outside the repository, and their sha256 |
 
@@ -129,7 +130,10 @@ The runner records each pair's state in `pairs.json`: `running` when `clock.py` 
 ## 4. One pair, `<sys>`, attempt `<n>`
 
 Session directories: `$RUNS/<sys>/attempt-<n>/W-<k>` (writer) and `.../E-<k>` (error session),
-each new. Checks' work directories: `$RUNS/<sys>/attempt-<n>/work-<step>`, each new.
+each new. Checks' work directories: `$RUNS/<sys>/attempt-<n>/work-<step>`, each new. The first
+attempt's folder is `attempt-1`; a later one is made only by `session.py restart` (§5).
+`session.py` appends every usage-limit cut of the pair to `$RUNS/<sys>/usage_limit_cuts.jsonl`
+(its time, attempt, session, turn, and its number in the session and in the pair).
 
 **4.1 The writer, turn 1.**
 1. `$PY $X/session.py new --root W-1 --file brief.md=$IN/briefs/<sys>/brief_A.md --file
@@ -164,8 +168,10 @@ to "Set filled".
 1. **Facts:** at most 4 fact rounds per turn's output (4.1, 4.2).
 2. **The pair restarts from scratch** (attempt `n+1`, new directories, the same inputs and
    messages) when the writer's output still fails after its 4th fact round, or the writer's
-   audit fails in any turn (`session.py` exit 3, or `checks.py base` exit 3). At most 2
-   restarts per pair; a third is the cap: `capped`.
+   audit fails in any turn (`session.py` exit 3, or `checks.py base` exit 3). The new attempt's
+   folder is made by `$PY $X/session.py restart --attempt $RUNS/<sys>/attempt-<n+1> --route 2`,
+   which writes the route into its `route.txt`. At most 2 restarts per pair; a third is the cap:
+   `capped`.
 3. **The error session is replaced** (`E-<k+1>`, the passed copies, the same messages) when its
    injections fail (`checks.py injections` exit 1 or 3) or its audit fails. At most 2
    replacements per pair attempt; then the cap.
@@ -173,13 +179,14 @@ to "Set filled".
    recorded (`limit.resets_at_epoch`, or the text's reset), then `clock.py next`, then a turn
    with `$IN/resume.txt` and `--resume <session id>`. Once per turn, and at most 2 per session: a
    second usage-limit cut of the resumed turn, or a third in the session, is an audit failure of
-   that turn.
+   that turn: `session.py` reads it from the pair's cut record and exits 3 (route 2 or 3).
 5. **An infrastructure cut** (cut `infrastructure`): resumed with `$IN/resume.txt` after 60, 900
    and 2,700 s, each after `clock.py next`; then once more after the owner confirms the service is
    back; then the pair stops as at a cap. It spends no cap and is never an audit failure.
 6. **`rb` stopped at `E1`** (`clock.py` `stop` for `rb`): resumed once with `$IN/resume.txt` when
    `W2` opens (the clock gives `launch` for `rb`). If the binary cannot resume it, the pair
-   restarts from scratch without spending a restart.
+   restarts from scratch without spending a restart: `$PY $X/session.py restart --attempt
+   $RUNS/rb/attempt-<n+1> --route 6`.
 7. **Any other pair stopped at a window's end:** cut, never resumed.
 
 ## 6. The round's close (rule 7)
