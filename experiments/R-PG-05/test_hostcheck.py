@@ -137,3 +137,21 @@ def test_this_hosts_process_list_is_read_with_whole_lines() -> None:
     procs = hc.processes()
     assert any(pid == os.getpid() for pid, _ in procs)
     assert hc.PS == ("ps", "-axww", "-o", "pid=,command=")
+
+
+def test_the_committed_sheet_refuses_the_check_until_its_patterns_are_filled() -> None:
+    text = hc.COMMANDS.read_text(encoding="utf-8")
+    with pytest.raises(pins.RefusedError, match="full path"):
+        hc.patterns(text)
+    block_ = text.split(hc.BEGIN, 1)[1].split(hc.END, 1)[0]
+    names = [x.split(" = ")[0] for x in block_.splitlines() if " = " in x]
+    assert names == [
+        "authoring-round",
+        "planning-launch",
+        "pan-tilt-launch",
+        "ev01-launch",
+        "role-launch-sh",
+        "role-launch-py",
+    ]
+    filled = text.replace(block_, "\n" + "\n".join(f"{n} = /opt/jobs/{n}" for n in names) + "\n")
+    assert list(hc.patterns(filled)) == names
