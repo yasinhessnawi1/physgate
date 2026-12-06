@@ -16,7 +16,11 @@ and ``<sys>/attempt-<n>/route.txt`` the route that restarted an attempt. ``--clo
 ``clock.py``'s own record (``clock.jsonl``). Of a session only its turns' ``*.outcome.json`` and
 ``*.audit.json`` are read: never a stream, a message, a stderr or ``config/``.
 
-Read-only over its inputs; prints one JSON document. No model reads a record.
+Read-only over its inputs; prints one JSON document. No model reads a record. It runs only as
+the ``tally5.py`` the pass ran under: its own sha256 must be ``pass.json``'s
+``scripts["tally5.py"]``, the digest ``gate_pass.py`` admitted from "Scripts filled" or a dated
+"Scripts corrected" fill (R1); else it refuses. Every pooled figure is printed with "assuming
+independent twins" (§6.2); a pooled figure over no system measured reads "not measured".
 
 **Imports** from R-PG-02's frozen ``tally.py``, loaded by path and held to its sha256, only these
 (§6.2): ``changed_nodes``, ``intersects``, ``is_stated_headroom``, ``_continuous_rows``, ``wilson``
@@ -40,7 +44,9 @@ and ``j_of``. Nothing else of it. Everything else is written here:
   its own seed, 13);
 - **G1, G2, G4**, each "met", "not met" or "not decided"; the catch reading's table (L_rb, L_a,
   L_p) with the words each pattern may be called;
-- **"registered, not run"** when ``rb`` has no passed set (§2.6 rule 8);
+- **"registered, not run"** when ``rb`` has no passed set (§2.6 rule 8): then no set is read and
+  no per-system figure is computed, and each system's base returns and authoring record are
+  printed as a record only;
 - **the sheet's size beside every figure** (§6.4 item 11): rows with a number and roles with two
   or more alternatives, from each system's "Sheets filled" record, held to the set's own sheet;
 - **the authoring record** (§6.4 item 10): sessions, turns, fact rounds, restarts and
@@ -159,6 +165,30 @@ class TallyError(Exception):
 def sha256_bytes(data: bytes) -> str:
     """The sha256 of ``data``, in hex."""
     return hashlib.sha256(data).hexdigest()
+
+
+def own_sha256() -> str:
+    """The sha256 of this file, as it stands."""
+    return sha256_bytes(Path(__file__).resolve().read_bytes())
+
+
+def admitted_self(said: Mapping[str, Any]) -> dict[str, Any]:
+    """R1: the pass's record of the scripts it ran under, this file's own digest among them.
+
+    ``gate_pass.py`` writes into ``pass.json`` the pair it admitted ("Scripts filled"'s, or a
+    dated "Scripts corrected" fill's). The tally runs only as that ``tally5.py``: its own sha256
+    must be the one recorded there. (It loads no ``gate_pass.py``, so only its own is checked.)
+
+    Raises:
+        TallyError: the pass records no scripts, or another ``tally5.py``.
+    """
+    scripts = said.get("scripts")
+    if not isinstance(scripts, Mapping) or scripts.get("tally5.py") != own_sha256():
+        raise TallyError(
+            "this tally5.py is not the one the pass ran under (R1): its sha256 is not "
+            "pass.json's scripts' tally5.py"
+        )
+    return dict(scripts)
 
 
 def rpg02() -> ModuleType:
@@ -661,6 +691,15 @@ def check_table(results: Iterable[dict[str, Any]]) -> dict[str, Any]:
 # ---------------------------------------------------------------- the criteria
 
 
+#: §6.2: "Every pooled bound is printed with the words 'assuming independent twins'."
+INDEPENDENT_TWINS = "assuming independent twins"
+
+
+def pooled(k: int, n: int, systems: Iterable[str]) -> dict[str, Any]:
+    """A figure pooled over systems: k of n, its Wilson interval, its systems and §6.2's words."""
+    return {**proportion(k, n), "systems": list(systems), "note": INDEPENDENT_TWINS}
+
+
 def g1(tf: Mapping[str, tuple[int, int]], measured: set[str]) -> dict[str, Any]:
     """G1: TF = 0 over the in-class systems measured; decided with at least one."""
     systems = [s for s in IN_CLASS if s in measured]
@@ -668,7 +707,12 @@ def g1(tf: Mapping[str, tuple[int, int]], measured: set[str]) -> dict[str, Any]:
         return {"verdict": "not decided", "systems": []}
     k = sum(tf[s][0] for s in systems)
     n = sum(tf[s][1] for s in systems)
-    return {"verdict": "met" if k == 0 else "not met", "systems": systems, "TF": [k, n]}
+    return {
+        "verdict": "met" if k == 0 else "not met",
+        "systems": systems,
+        "TF": [k, n],
+        "TF_pooled": pooled(k, n, systems),
+    }
 
 
 def g2(tf: Mapping[str, tuple[int, int]], measured: set[str]) -> dict[str, Any]:
@@ -684,10 +728,11 @@ def g4(prop: Mapping[str, tuple[int, int]], measured: set[str]) -> dict[str, Any
     systems = [s for s in OTHERS if s in measured]
     k = sum(prop[s][0] for s in systems)
     n = sum(prop[s][1] for s in systems)
+    figure = {"systems": systems, "R_gate": [k, n], "R_gate_pooled": pooled(k, n, systems)}
     if len(systems) < G4_MIN_SYSTEMS:
-        return {"verdict": "not decided", "systems": systems, "R_gate": [k, n]}
+        return {"verdict": "not decided", **figure}
     met = n > 0 and Fraction(k, n) >= G4_BOUND
-    return {"verdict": "met" if met else "not met", "systems": systems, "R_gate": [k, n]}
+    return {"verdict": "met" if met else "not met", **figure}
 
 
 def smallest_fall(n: int, k_ref: int, n_ref: int) -> int | None:
@@ -720,21 +765,33 @@ def catch_words(l_rb: str, l_a: str, l_p: str, fall_points: int | None) -> str:
     return "higher than " + " and ".join(named) + ", with both figures"
 
 
+#: §7: a system not measured reads so; so does a pooled figure over no system measured.
+NOT_MEASURED = "not measured"
+
+
 def catch_reading(
-    pooled: tuple[int, int], rb: tuple[int, int], anchor: tuple[int, int]
+    in_class: tuple[int, int],
+    rb: tuple[int, int],
+    anchor: tuple[int, int],
+    systems: Iterable[str] = (),
 ) -> dict[str, Any]:
-    """L_rb, L_a and L_p for one figure, and its words."""
-    l_rb = compared(*pooled, *rb)
-    l_a = compared(*pooled, *anchor)
+    """L_rb, L_a and L_p for one figure, and its words.
+
+    With no in-class system measured (``in_class`` of 0 items) there is no pooled figure to set
+    beside the references: the reading is "not measured", never "no difference shown".
+    """
     l_p = compared(*rb, *anchor)
-    fall = smallest_fall(pooled[1], *rb) if pooled[1] and rb[1] else None
+    beside = {"rb": proportion(*rb), "anchor": proportion(*anchor), "L_p": l_p}
+    if in_class[1] == 0:
+        return {"in_class_pooled": NOT_MEASURED, **beside, "words": NOT_MEASURED}
+    l_rb = compared(*in_class, *rb)
+    l_a = compared(*in_class, *anchor)
+    fall = smallest_fall(in_class[1], *rb) if rb[1] else None
     return {
-        "in_class_pooled": proportion(*pooled),
-        "rb": proportion(*rb),
-        "anchor": proportion(*anchor),
+        "in_class_pooled": pooled(*in_class, systems),
+        **beside,
         "L_rb": l_rb,
         "L_a": l_a,
-        "L_p": l_p,
         "words": catch_words(l_rb["label"], l_a["label"], l_p["label"], fall),
     }
 
@@ -1175,23 +1232,42 @@ def tally(
     given" (the command line gives all three).
 
     Raises:
-        TallyError: a filled set's manifest is not on disk, a measured system's sheet record is
-            missing or not its set's, or the pass ran under no admitted scripts.
+        TallyError: this ``tally5.py`` is not the one the pass ran under (R1), a filled set's
+            manifest is not on disk, or a measured system's sheet record is missing or not its
+            set's.
     """
     from physgate.evaluation.inject.corpus import Base, load_corpus
 
     said = json.loads((pass_dir / "pass.json").read_text())
-    records = read_records(pass_dir / "records.jsonl")
+    scripts = admitted_self(said)
     out: dict[str, Any] = {
         "seed": BOOTSTRAP_SEED,
         "draws": draws,
-        "scripts": said.get("scripts"),
+        "scripts": scripts,
         "first_label_counts": first_label_counts(),
         RPG02_READING: {"unknown_names": RPG02_UNKNOWN_NAMES},
         "clock": "not given" if clock_lines is None else clock_reading(clock_lines),
     }
-    measured: set[str] = set()
     per: dict[str, Any] = {}
+    if "rb" not in set_filled:
+        # §2.6 rule 8: no criterion scored, no figure claimed; the authoring record (every
+        # system's base returns included) is published as a record only. Nothing of a set is
+        # read, so no per-system figure is computed.
+        for system in SYSTEMS:
+            per[system] = {
+                "base_returns": base_returns(authoring, system),
+                "authoring_record": "not given"
+                if runs is None
+                else authoring_record(runs, authoring, system),
+                "status": "record only",
+            }
+        out["systems"] = per
+        out["measured"] = []
+        out["outcome"] = "registered, not run"
+        out["why"] = "rb has no passed set (§2.6 rule 8): no criterion is scored, no figure claimed"
+        return out
+    records = read_records(pass_dir / "records.jsonl")
+    measured: set[str] = set()
     for system in SYSTEMS:
         out_s: dict[str, Any] = {
             "base_returns": base_returns(authoring, system),
@@ -1232,10 +1308,6 @@ def tally(
     out["items"] = {s: d.get("items", []) for s, d in per.items()}
     out["measured"] = sorted(measured, key=SYSTEMS.index)
     out["sheet_sizes"] = sizes_of(per, out["measured"])
-    if "rb" not in measured:
-        out["outcome"] = "registered, not run"
-        out["why"] = "rb has no passed set (§2.6 rule 8): no criterion is scored, no figure claimed"
-        return out
     out["outcome"] = "measured"
     items = {s: per[s]["items"] for s in measured}
 
@@ -1256,7 +1328,7 @@ def tally(
         out["criteria"][name]["sheet_sizes"] = sizes_of(per, systems)
     prop_02 = [k_n(s, "R_02", ("propagation",)) for s in others]
     out["criteria"]["G4"]["beside"] = {
-        "R_02": proportion(sum(k for k, _ in prop_02), sum(n for _, n in prop_02)),
+        "R_02": pooled(sum(k for k, _ in prop_02), sum(n for _, n in prop_02), others),
         "rb": proportion(*prop["rb"]),
         "anchor_at_G": proportion(*anchor_count(anchor, "propagation")),
         "note": "the propagation check changed by 8 lines since the anchors were measured",
@@ -1267,31 +1339,27 @@ def tally(
     pooled_tf = (sum(tf[s][0] for s in in_class), sum(tf[s][1] for s in in_class))
     out["control_reading"] = {
         "rb_TF": proportion(*tf["rb"]),
-        "pooled_in_class_TF": {
-            **proportion(*pooled_tf),
-            "systems": in_class,
-            "note": "assuming independent twins",
-        },
+        "pooled_in_class_TF": pooled(*pooled_tf, in_class) if in_class else NOT_MEASURED,
         "pooled_in_class_against_rb": compared(*pooled_tf, *tf["rb"]) if in_class else None,
         "he_against_rb": compared(*tf["he"], *tf["rb"]) if "he" in measured else None,
         "sheet_sizes": sizes_of(per, [s for s in SYSTEMS if s in measured]),
     }
     readings: dict[str, Any] = {}
     for name, cls in (("non-propagation", NON_PROPAGATION), *((c, (c,)) for c in NON_PROPAGATION)):
-        pooled = (
+        in_class_kn = (
             sum(k_n(s, "R_gate", cls)[0] for s in in_class),
             sum(k_n(s, "R_gate", cls)[1] for s in in_class),
         )
         anchor_kn = anchor_count(anchor, name)
-        readings[name] = catch_reading(pooled, k_n("rb", "R_gate", cls), anchor_kn)
+        readings[name] = catch_reading(in_class_kn, k_n("rb", "R_gate", cls), anchor_kn, in_class)
         readings[name]["sheet_sizes"] = sizes_of(per, ["rb", *in_class])
     out["catch_reading"] = readings
     pairs = [(i["R_gate"], 1 - i["TF"]) for s in in_class for i in items[s]]
     out["J_gate_pooled_in_class"] = {
-        "J": None if not pairs else round(j_of(pairs), 4),
+        "J": NOT_MEASURED if not pairs else round(j_of(pairs), 4),
         "interval": j_interval(pairs, draws),
         "rpg02_gate_J_beside": RPG02_GATE_J,
-        "note": "assuming independent pairs; printed beside R-PG-02's and deciding nothing",
+        "note": f"{INDEPENDENT_TWINS}; printed beside R-PG-02's and deciding nothing",
         "sheet_sizes": sizes_of(per, in_class),
     }
     return out

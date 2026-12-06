@@ -152,7 +152,8 @@ def sets(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, str]
     return root / "sets", {"pt": load_corpus(root / "sets" / "gen-v1-pt").manifest_sha256}
 
 
-FACTS = {"scripts": {"under": "fixture"}, "section_3_1": "held"}
+ANCHOR_FILLED = {"date": "2026-12-07", "gate_pass.py": A, "tally5.py": B, "anchor_sha256": C}
+FACTS = {"scripts": {"under": "fixture"}, "section_3_1": "held", "anchor_filled": ANCHOR_FILLED}
 
 
 def test_the_pass_uses_seed_101_and_repeats_byte_for_byte(
@@ -190,6 +191,34 @@ def test_a_set_not_at_its_filled_digest_or_an_existing_output_refuses(
     (tmp_path / "q").mkdir()
     with pytest.raises(gp.RefusedError):
         gp.run(root, {}, tmp_path / "q", FACTS)
+
+
+@pytest.mark.parametrize(
+    "anchor_filled",
+    [None, {**ANCHOR_FILLED, "anchor_sha256": None}, {**ANCHOR_FILLED, "date": "soon"}],
+    ids=["none", "no-anchor-digest", "undated"],
+)
+def test_the_pass_refuses_before_anchor_filled_is_on_record(
+    sets: tuple[Path, dict[str, str]], tmp_path: Path, anchor_filled: dict[str, Any] | None
+) -> None:
+    """§3.3: "Anchor filled" comes after "Scripts filled" and before the gate pass of the sets."""
+    root, filled = sets
+    facts = {**FACTS, "anchor_filled": anchor_filled}
+    with pytest.raises(gp.RefusedError, match="Anchor filled"):
+        gp.run(root, filled, tmp_path / "p", facts)
+    with pytest.raises(gp.RefusedError, match="Anchor filled"):
+        gp.again(root, filled, tmp_path / "p", tmp_path / "q", facts)
+    assert not (tmp_path / "p").exists() and not (tmp_path / "q").exists()
+
+
+def test_preflight_carries_anchor_filled_from_the_fills() -> None:
+    """The committed fills' "Anchor filled" reaches the pass, or ``None`` when it is not there."""
+    mine = gp.script_digests()
+    said = {"Scripts filled": {"date": "2026-12-07", **mine}}
+    assert gp.preflight(fills=said, is_tracked=no)["anchor_filled"] is None
+    entry = {"date": "2026-12-07", **mine, "anchor_sha256": C}
+    got = gp.preflight(fills={**said, gp.ANCHOR_FILLED: entry}, is_tracked=no)
+    assert gp.anchor_on_record(got) == entry
 
 
 def test_the_anchor_needs_ten_per_class(sets: tuple[Path, dict[str, str]], tmp_path: Path) -> None:

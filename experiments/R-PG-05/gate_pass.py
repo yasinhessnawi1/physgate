@@ -20,7 +20,9 @@ Modelled on R-PG-02's ``regate.py``. Before anything is gated, each subcommand:
   ``experiments/R-PG-05/fills/scripts.json`` as committed at ``HEAD``, never from the working
   tree. What it ran under is recorded.
 
-- ``run``: each system whose "Set filled" digest is given, held to it: its base alone, and every
+- ``run`` (and ``again``): only once "Anchor filled" is in the committed fills (§3.3: the anchor
+  is read after "Scripts filled" and before the gate pass of the new set). Then each system
+  whose "Set filled" digest is given, held to it: its base alone, and every
   injected item and clean twin as one change set over the base (``_gate``), the ids from seed
   **101**. The records go to ``<into>/records.jsonl`` (one line each, sorted keys) and the facts
   to ``<into>/pass.json``. Prints counts and digests only.
@@ -61,6 +63,8 @@ ANCHOR_CORPORA = ("v1", "fresh-v1")
 ANCHOR_PER_CLASS = 10
 FILLS = "experiments/R-PG-05/fills/scripts.json"
 SCRIPTS = ("gate_pass.py", "tally5.py")
+#: §3.3's fill, which ``fills.py anchor`` adds to the same committed fills.
+ANCHOR_FILLED = "Anchor filled"
 TEST_PATH = re.compile(r"experiments/R-PG-05/test_[A-Za-z0-9_]+\.py")
 DATE = re.compile(r"\d{4}-\d\d-\d\d")
 
@@ -271,13 +275,35 @@ def preflight(
     fills: Mapping[str, Any] | None = None,
     is_tracked: Callable[[str], bool] | None = None,
 ) -> dict[str, Any]:
-    """§3.1's hold and R1's admission, before anything is gated."""
+    """§3.1's hold and R1's admission, before anything is gated; "Anchor filled", if on record."""
     held = hold_g(repo)
     if fills is None:
         committed(repo)
         fills = read_fills(repo)
     scripts = admit(fills, script_digests(), is_tracked or tracked(repo))
-    return {**held, "scripts": scripts}
+    return {**held, "scripts": scripts, "anchor_filled": fills.get(ANCHOR_FILLED)}
+
+
+def anchor_on_record(facts: Mapping[str, Any]) -> dict[str, Any]:
+    """§3.3: "Anchor filled" is on record before the gate pass of the new sets.
+
+    It is ``fills.py anchor``'s entry in the committed fills: dated, naming the two scripts'
+    sha256 recorded at "Scripts filled" and the anchor output's sha256.
+
+    Raises:
+        RefusedError: it is not on record, or not of that form.
+    """
+    entry = facts.get("anchor_filled")
+    if not isinstance(entry, Mapping):
+        raise RefusedError(
+            '"Anchor filled" is not on record: the new sets are gated only after it (§3.3)'
+        )
+    _pair(entry, '"Anchor filled"')
+    if not isinstance(entry.get("anchor_sha256"), str) or not re.fullmatch(
+        r"[0-9a-f]{64}", entry["anchor_sha256"]
+    ):
+        raise RefusedError('"Anchor filled" does not name the anchor output\'s sha256')
+    return dict(entry)
 
 
 # ---------------------------------------------------------------- the pass
@@ -330,14 +356,15 @@ def records_bytes(lines: list[dict[str, Any]]) -> bytes:
 def run(
     sets: Path, set_filled: Mapping[str, str], into: Path, facts: dict[str, Any]
 ) -> dict[str, Any]:
-    """The pass over every filled set, after :func:`preflight`.
+    """The pass over every filled set, after :func:`preflight` and "Anchor filled".
 
     Raises:
-        RefusedError: ``into`` exists, a set is not at its "Set filled" digest, or a system is
-            not one of the five.
+        RefusedError: "Anchor filled" is not on record, ``into`` exists, a set is not at its
+            "Set filled" digest, or a system is not one of the five.
     """
     from physgate.evaluation.inject.corpus import load_corpus
 
+    anchor_on_record(facts)
     if into.exists():
         raise RefusedError("the output directory exists: nothing is written over")
     unknown = set(set_filled) - set(SYSTEMS)

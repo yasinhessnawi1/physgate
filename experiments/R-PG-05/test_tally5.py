@@ -398,6 +398,15 @@ def test_each_pattern_has_its_fixed_words(labels: tuple[str, str, str], start: s
     assert t.catch_words(*labels, 20).startswith(start)
 
 
+def test_a_catch_reading_over_no_in_class_system_is_not_measured() -> None:
+    """§7: with no in-class system measured there is no figure, never "no difference shown"."""
+    reading = t.catch_reading((0, 0), (3, 15), (16, 60))
+    assert reading["words"] == "not measured" and reading["in_class_pooled"] == "not measured"
+    assert "L_rb" not in reading and reading["L_p"]["label"] == "not resolved"
+    pooled = t.catch_reading((5, 15), (3, 15), (16, 60), ["pt"])["in_class_pooled"]
+    assert pooled["note"] == "assuming independent twins" and pooled["systems"] == ["pt"]
+
+
 def test_the_protocol_clause_and_the_fall_size() -> None:
     words = t.catch_words("not resolved", "lower", "lower", None)
     assert words.endswith("the protocol lowers the robot's own rate")
@@ -447,7 +456,15 @@ def fixture_pass(tmp_path: Path, systems: tuple[str, ...]) -> tuple[Path, dict[s
         (tmp_path / "log" / s / "attempt-1" / "base-round-0.json").write_bytes(
             (w / "base.json").read_bytes()
         )
-    gate_pass.run(tmp_path / "sets", filled, tmp_path / "pass", {"scripts": {"under": "fixture"}})
+    facts = {
+        "scripts": {"under": "fixture", **gate_pass.script_digests()},
+        "anchor_filled": {
+            "date": "2026-12-07",
+            **gate_pass.script_digests(),
+            "anchor_sha256": "a" * 64,
+        },
+    }
+    gate_pass.run(tmp_path / "sets", filled, tmp_path / "pass", facts)
     return tmp_path / "pass", filled
 
 
@@ -549,11 +566,60 @@ def test_the_command_line_reads_every_input_it_names(
 
 
 def test_no_rb_is_registered_not_run(made: tuple[Path, Path, dict[str, str]]) -> None:
+    """§2.6 rule 8: no figure is claimed, so none is computed; the record is printed only."""
     root, pass_dir, filled = made
     only = {"pt": filled["pt"]}
-    out = t.tally(pass_dir, root / "sets", only, root / "log", ANCHOR, 50, None)
+    out = t.tally(pass_dir, root / "no-sets", only, root / "log", ANCHOR, 50, root / "nr")
     assert out["outcome"] == "registered, not run"
     assert "criteria" not in out and "catch_reading" not in out
+    assert "items" not in out and "sheet_sizes" not in out and out["measured"] == []
+    for system in t.SYSTEMS:
+        assert set(out["systems"][system]) == {"base_returns", "authoring_record", "status"}
+    assert out["systems"]["pt"]["base_returns"]["base_designs"] == 1
+    assert not (root / "nr").exists()
+
+
+def test_the_tally_runs_only_as_the_tally5_py_the_pass_ran_under(
+    made: tuple[Path, Path, dict[str, str]], tmp_path: Path
+) -> None:
+    """R1: the pass records the admitted tally5.py's sha256; another tally5.py refuses."""
+    import shutil
+
+    root, pass_dir, filled = made
+    assert json.loads((pass_dir / "pass.json").read_text())["scripts"]["tally5.py"] == (
+        t.own_sha256()
+    )
+    for scripts in ({"under": "fixture", "tally5.py": "0" * 64}, {"under": "fixture"}, None):
+        other = tmp_path / f"pass-{len(scripts or {})}"
+        shutil.copytree(pass_dir, other)
+        said = json.loads((other / "pass.json").read_text())
+        (other / "pass.json").write_text(json.dumps({**said, "scripts": scripts}))
+        with pytest.raises(t.TallyError, match="R1"):
+            t.tally(other, root / "sets", filled, root / "log", ANCHOR, 50, None)
+
+
+def test_every_pooled_bound_assumes_independent_twins_and_none_pools_nothing(
+    made: tuple[Path, Path, dict[str, str]],
+) -> None:
+    """§6.2: every pooled bound with its words; with no in-class system, "not measured"."""
+    root, pass_dir, filled = made
+    out = t.tally(pass_dir, root / "sets", filled, root / "log", ANCHOR, 50, None)
+    words = "assuming independent twins"
+    assert out["criteria"]["G1"]["TF_pooled"]["note"] == words
+    assert out["criteria"]["G1"]["TF_pooled"]["wilson"] == t.wilson(0, 20)
+    assert out["criteria"]["G4"]["R_gate_pooled"]["note"] == words
+    assert out["criteria"]["G4"]["beside"]["R_02"]["note"] == words
+    assert out["control_reading"]["pooled_in_class_TF"]["note"] == words
+    assert words in out["J_gate_pooled_in_class"]["note"]
+    for reading in out["catch_reading"].values():
+        assert reading["in_class_pooled"]["note"] == words
+    rb_only = t.tally(pass_dir, root / "sets", {"rb": filled["rb"]}, root / "log", ANCHOR, 50, None)
+    for reading in rb_only["catch_reading"].values():
+        assert reading["words"] == "not measured"
+        assert reading["in_class_pooled"] == "not measured"
+    assert rb_only["control_reading"]["pooled_in_class_TF"] == "not measured"
+    assert rb_only["J_gate_pooled_in_class"]["J"] == "not measured"
+    assert rb_only["criteria"]["G1"]["verdict"] == "not decided"
 
 
 def test_a_sheet_record_of_another_sheet_or_none_is_refused(
