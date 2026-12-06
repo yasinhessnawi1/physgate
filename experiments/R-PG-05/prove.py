@@ -3,9 +3,12 @@ r"""R-PG-05, CRITERIA.md §2.3 and §3.4: "Proof filled"'s facts.
 Usage (on the authoring host, from the checkout)::
 
     python -I prove.py sandbox    --out <new dir> --binary <path>
-    python -I prove.py credential --out <new dir> --binary <path> [--commands <commands.md>]
+    python -I prove.py credential --out <new dir> --binary <path> --patterns <filled file>
+                                  --patterns-sha256 <sha256> [--commands <commands.md>]
     python -I prove.py facts      --sandbox <dir>/proof.json --credential <dir>/credential.json
-                                  --binary <path> [--commands <commands.md>] --out <new file>
+                                  --binary <path> --patterns <filled file>
+                                  --patterns-sha256 <sha256> [--commands <commands.md>]
+                                  --out <new file>
 
 **The sandbox proof** (§2.3), adapted from R-PG-03's ``authoring.py`` ``prove()``, on the scripted
 endpoint (``tests/integration/orchestrator/scripted_endpoint.py``) with its dummy credential, so
@@ -28,7 +31,9 @@ another real-model run:
   line. Its exit, end, turns and tokens are recorded (counts only); its stream stays in its
   directory.
 
-**The facts** join both with the pinned binary's sha256, ``commands.md``'s sha256 and the time.
+**The facts** join both with the pinned binary's sha256, ``commands.md``'s sha256, the filled
+host-check patterns' sha256 (the file itself is kept outside the repository, ``hostcheck.py``)
+and the time.
 They are refused unless the sandbox holds and the start reached its first stream line.
 """
 
@@ -195,12 +200,14 @@ def token_from_environment() -> str:
 def credential(
     out: Path,
     binary: Path,
-    commands: Path = hostcheck.COMMANDS,
+    host: Callable[[], dict[str, Any]],
     run: Run = session.run_turn,
-    host: Callable[[Path], dict[str, Any]] = hostcheck.check,
 ) -> dict[str, Any]:
-    """The credential check: shape, digest prefix, user id, and one no-tool start (§3.4)."""
-    line = host(commands)
+    """The credential check: shape, digest prefix, user id, and one no-tool start (§3.4).
+
+    ``host`` is the host check, with the filled patterns; the start waits unless it is clear.
+    """
+    line = host()
     if line.get("host") != "clear":
         raise RefusedError("the host check is not clear: the credential start waits")
     token = token_from_environment()
@@ -245,7 +252,12 @@ def credential(
 
 
 def facts(
-    proof: dict[str, Any], cred: dict[str, Any], binary: Path, commands: Path
+    proof: dict[str, Any],
+    cred: dict[str, Any],
+    binary: Path,
+    commands: Path,
+    filled: Path,
+    filled_sha256: str,
 ) -> dict[str, Any]:
     """The facts of "Proof filled": refused unless the sandbox holds and the start got a line."""
     digest = pins.sha256_file(session.admit_binary(binary))
@@ -255,7 +267,7 @@ def facts(
         raise RefusedError("the credential start did not reach the binary's first stream line")
     if proof.get("binary_sha256") != digest or cred.get("binary_sha256") != digest:
         raise RefusedError("the proof and the credential check did not run the pinned binary")
-    hostcheck.patterns(commands.read_text(encoding="utf-8"))
+    hostcheck.patterns(commands.read_text(encoding="utf-8"), filled.read_bytes(), filled_sha256)
     return {
         "fill": "Proof filled",
         "sandbox_holds": True,
@@ -277,6 +289,7 @@ def facts(
             )
         },
         "commands_sha256": pins.sha256_file(commands),
+        "patterns_sha256": filled_sha256,
         "proof_utc": pins.utc_text(pins.now_utc()),
     }
 
@@ -292,11 +305,15 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--out", type=Path, required=True)
     c.add_argument("--binary", type=Path, required=True)
     c.add_argument("--commands", type=Path, default=hostcheck.COMMANDS)
+    c.add_argument("--patterns", type=Path, required=True)
+    c.add_argument("--patterns-sha256", required=True)
     f = sub.add_parser("facts")
     f.add_argument("--sandbox", type=Path, required=True)
     f.add_argument("--credential", type=Path, required=True)
     f.add_argument("--binary", type=Path, required=True)
     f.add_argument("--commands", type=Path, default=hostcheck.COMMANDS)
+    f.add_argument("--patterns", type=Path, required=True)
+    f.add_argument("--patterns-sha256", required=True)
     f.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
@@ -307,13 +324,20 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0 if found["holds"] else 1
         if args.cmd == "credential":
-            found = credential(args.out.resolve(), args.binary.resolve(), args.commands)
+            patterns, digest, commands = args.patterns, args.patterns_sha256, args.commands
+            found = credential(
+                args.out.resolve(),
+                args.binary.resolve(),
+                lambda: hostcheck.check(patterns, digest, commands),
+            )
             shown = ("token_sha256_prefix", "os_uid", "reached_first_line", "exit", "tokens")
             print(json.dumps({k: found[k] for k in shown}, sort_keys=True))
             return 0 if found["reached_first_line"] else 1
         proof = json.loads(args.sandbox.read_bytes())
         cred = json.loads(args.credential.read_bytes())
-        found = facts(proof, cred, args.binary.resolve(), args.commands)
+        found = facts(
+            proof, cred, args.binary.resolve(), args.commands, args.patterns, args.patterns_sha256
+        )
         if args.out.exists():
             raise RefusedError("the facts' file exists: a fill is never written over")
         args.out.write_text(json.dumps(found, indent=1, sort_keys=True) + "\n")

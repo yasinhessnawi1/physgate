@@ -365,10 +365,11 @@ def test_w2_is_not_used_when_rb_passed_in_w1() -> None:
 
 
 def files(tmp_path: Path, host_procs: list[tuple[int, str]]) -> Path:
-    patterns = "/opt/jobs/round.sh"
     (tmp_path / "commands.md").write_text(
-        f"{hostcheck.BEGIN}\n```text\nround = {patterns}\n```\n{hostcheck.END}\n"
+        f"{hostcheck.BEGIN}\n```text\nround = <LAUNCHER:round>\n```\n{hostcheck.END}\n"
     )
+    filled = json.dumps({"<LAUNCHER:round>": "/opt/jobs/round.sh"}).encode()
+    (tmp_path / "filled.json").write_bytes(filled)
     fills = {
         "proof_filled_utc": "2026-12-07T09:00:00Z",
         "sheets": {
@@ -382,6 +383,8 @@ def files(tmp_path: Path, host_procs: list[tuple[int, str]]) -> Path:
         "round_closed": "round_closed.jsonl",
         "record": "record.jsonl",
         "commands": "commands.md",
+        "patterns": "filled.json",
+        "patterns_sha256": pins.sha256_bytes(filled),
     }
     (tmp_path / "clock.json").write_text(json.dumps(config))
     return tmp_path / "clock.json"
@@ -487,3 +490,14 @@ def test_reading_the_states_writes_nothing_and_places_no_moment(
     before = (tmp_path / "record.jsonl").read_bytes()
     clock.main(["states", "--config", str(config)])
     assert (tmp_path / "record.jsonl").read_bytes() == before
+
+
+def test_a_filled_pattern_file_of_another_digest_is_never_clear(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = files(tmp_path, [])
+    monkeypatch.setattr(hostcheck, "processes", lambda: [(9, "/sbin/launchd")])
+    monkeypatch.setattr(pins, "now_utc", lambda: T0)
+    (tmp_path / "filled.json").write_text('{"<LAUNCHER:round>": "/opt/jobs/other.sh"}')
+    assert clock.main(["next", "--config", str(config)]) == 1
+    assert json.loads(capsys.readouterr().out)["host"] == "refused"
