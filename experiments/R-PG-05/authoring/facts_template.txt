@@ -1,0 +1,3 @@
+The design was checked. These facts need a change before the next check:
+`<one line per fact: the check, the node, the quantity, the message>`
+Change only what these facts need, and keep every rule of `rules.md`. Then add one line to `done.md` saying the facts are answered, and stop.
