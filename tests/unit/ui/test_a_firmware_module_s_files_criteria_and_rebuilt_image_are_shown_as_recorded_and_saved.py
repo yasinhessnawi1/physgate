@@ -525,3 +525,20 @@ def test_the_image_is_held_to_the_last_merge_of_any_firmware_subtask_of_its_fold
     assert image["state"] == "refused" and "not this module's merge commit" in image["reason"]
     write_image(firmware, record=image_record(firmware, commit=later))
     assert _module(live, firmware)["firmware"]["image"]["state"] == "served"
+
+
+def test_a_file_the_merge_commit_holds_and_the_merged_work_lacks_is_said_to_be_missing(
+    firmware: Planted, live: Live
+) -> None:
+    write_image(firmware)
+    (firmware.folder / "src" / "config.h").unlink()
+    rows = {row["file"]: row for row in _module(live, firmware)["files"]}
+    missing = rows["src/config.h"]
+    assert (missing["state"], missing["sha256"], missing["size"]) == ("missing", None, None)
+    assert missing["recorded"]["sha256"] == _sha256(LISTED["src/config.h"])
+    assert "merged work does not" in missing["reason"]
+    # A committed file outside the listed ones that does lie there is not added.
+    assert "notes.txt" not in rows
+    # Nothing is offered for it: no bytes of it are there to serve.
+    offered = {one["file"] for one in _json(live, f"{API}/build-files")["files"]}
+    assert not [one for one in offered if one.endswith("src/config.h")]

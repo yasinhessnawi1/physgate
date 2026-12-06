@@ -1379,6 +1379,10 @@ FIRMWARE_SCOPE = (
     "file of the module outside these is not listed here; the image's command builds every "
     "file the merge committed, and the image's record names each"
 )
+#: Why a file the merge commit holds is shown without its bytes.
+MISSING_FROM_WORK = (
+    "missing: the module's merge commit holds this file, and the run's merged work does not"
+)
 #: A criterion whose name is empty or prints as nothing, as it is sent.
 NO_NAME = "(no name)"
 #: Why a file of the module is not among those the image was built from.
@@ -1660,13 +1664,41 @@ def _firmware_image(
 
 
 def _held_to_commit(
-    rows: list[dict[str, Any]], sources: Mapping[str, firmware_record.Source], record: str
+    module: _Module,
+    rows: list[dict[str, Any]],
+    sources: Mapping[str, firmware_record.Source],
+    record: str,
 ) -> None:
     """Say of each file read whether it is the bytes the merge commit holds, by the image's record.
 
     A file the record does not name is said to be not in the merge commit; one it names other
     bytes for is changed; one it names these bytes for matches. A file not read is left as it is.
+    A file the record names that the merged work does not hold is added as missing, unless the
+    downloads would never serve its name; past :data:`MAX_ENTRIES` rows none is added.
     """
+    listed = {str(row["file"]) for row in rows}
+    for place, source in sources.items():
+        if len(rows) >= MAX_ENTRIES:
+            break
+        if place in listed or never_served(module.shown(place)) is not None:
+            continue
+        try:
+            found = module.held((*module.parts, *place.split("/")), module.shown(place))
+        except DesignFileRefusedError:
+            continue
+        if found is None:
+            claim = {"sha256": source.sha256, "size": _bytes(source.size.value), "by": record}
+            rows.append(
+                {
+                    "file": place,
+                    "size": None,
+                    "sha256": None,
+                    "recorded": claim,
+                    "claims": [claim],
+                    "state": "missing",
+                    "reason": MISSING_FROM_WORK,
+                }
+            )
     for row in rows:
         if row["sha256"] is None:
             continue
@@ -1692,7 +1724,7 @@ def _firmware(
     simulations = _simulations(module, rows)
     image, sources = _firmware_image(module, merge, simulations)
     if sources is not None:
-        _held_to_commit(rows, sources, str(image["record"]))
+        _held_to_commit(module, rows, sources, str(image["record"]))
     return rows, {
         "note": FIRMWARE_NOT_CHECKED,
         "scope": FIRMWARE_SCOPE,

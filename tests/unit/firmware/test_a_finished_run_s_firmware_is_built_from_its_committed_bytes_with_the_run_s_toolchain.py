@@ -588,3 +588,84 @@ def test_the_one_rule_takes_a_folder_s_last_firmware_merge_and_nothing_else() ->
     ]
     assert record.firmware_merges(lines) == {"modules/fw": b}
     assert record.firmware_merges(lines[:5]) == {}
+
+
+# -- a record the screen would refuse is never written ---------------------------------------------
+
+
+def _record_of(sources: Mapping[str, bytes]) -> record.ImageRecord:
+    return record.record_of(
+        module=MODULE,
+        commit="a" * 40,
+        environment="balboa",
+        toolchain=record.Toolchain(
+            pio="platformio 6.2.0", avr_gcc="avr-gcc (GCC) 7.3.0", platformio=()
+        ),
+        elf=ELF,
+        hex_image=HEX,
+        simulated=record.simulated_of({}),
+        sources=sources,
+    )
+
+
+def _sources_rendering_to(size: int) -> dict[str, bytes]:
+    """Files whose record renders to exactly ``size`` bytes: as many long names as it takes.
+
+    Each name is plain and sorted by its index, so a letter added to the last name adds one byte
+    to the record and moves nothing; the last name is made of segments a plain name may be.
+    """
+    segment = "s" * 127
+
+    def padding(length: int) -> str:
+        parts: list[str] = []
+        while length > 0:
+            take = min(127, length)
+            if length - take == 1:
+                take -= 1
+            parts.append("t" * take)
+            length -= take + (1 if length > take else 0)
+        return "/".join(parts)
+
+    def named(count: int, last: int) -> dict[str, bytes]:
+        names = [f"f{i:04d}/{segment}/{segment}/{segment}" for i in range(count - 1)]
+        names.append(f"f{count - 1:04d}/" + padding(last))
+        return dict.fromkeys(names, b"x")
+
+    def rendered(count: int, last: int) -> int:
+        # As render writes it, without its bound: the size asked for may be past it.
+        told = _record_of(named(count, last)).model_dump(mode="json", by_alias=True)
+        return len((json.dumps(told, indent=1, sort_keys=True) + "\n").encode("utf-8"))
+
+    one, two = rendered(2, 1), rendered(3, 1)
+    count = 2 + (size - 600 - one) // (two - one)
+    last = 1 + size - rendered(count, 1)
+    assert 0 < last <= 900, last
+    assert rendered(count, last) == size
+    return named(count, last)
+
+
+def test_render_writes_a_record_at_the_screen_s_bound_and_refuses_one_byte_more() -> None:
+    most = record.MAX_RECORD_BYTES
+    at = _record_of(_sources_rendering_to(most))
+    data = record.render(at)
+    assert len(data) == most
+    assert record.parse(data) == at
+    over = _record_of(_sources_rendering_to(most + 1))
+    with pytest.raises(record.ImageError, match="screen reads at most"):
+        record.render(over)
+
+
+def test_the_largest_record_the_command_can_make_is_refused_not_written(
+    made: Run, found: Found, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2048 files of long names render past the bound: the command says so and writes nothing."""
+    long = {f"d{i:04d}/" + "/".join(["n" * 120] * 3): b"x" for i in range(record.MAX_SOURCES)}
+    with pytest.raises(record.ImageError):
+        record.render(_record_of(long))
+    monkeypatch.setattr(record, "MAX_RECORD_BYTES", 400)
+    ((line),) = _build(made, found, StandIn()).lines
+    assert line.change == "not built"
+    assert "screen reads at most 400" in (line.reason or "")
+    assert not (made.run_dir / "firmware" / "modules").exists() or not any(
+        (made.run_dir / "firmware").rglob("*.json")
+    )

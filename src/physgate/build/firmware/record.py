@@ -310,9 +310,21 @@ def record_of(  # noqa: PLR0913 - each is one fact of the record
 
 
 def render(record: ImageRecord) -> bytes:
-    """The record's bytes: sorted keys, one indent, a final newline."""
+    """The record's bytes: sorted keys, one indent, a final newline.
+
+    Raises:
+        ImageError: they come to more than :data:`MAX_RECORD_BYTES`, the most the screen reads:
+            a record the screen would refuse is never written.
+    """
     told = record.model_dump(mode="json", by_alias=True)
-    return (json.dumps(told, indent=1, sort_keys=True) + "\n").encode("utf-8")
+    data = (json.dumps(told, indent=1, sort_keys=True) + "\n").encode("utf-8")
+    if len(data) > MAX_RECORD_BYTES:
+        msg = (
+            f"the image's record comes to {len(data)} bytes and the screen reads at most "
+            f"{MAX_RECORD_BYTES}, so nothing is written"
+        )
+        raise ImageError(msg)
+    return data
 
 
 def parse(data: bytes) -> ImageRecord:
