@@ -79,6 +79,7 @@ def test_the_turn_1_guard_is_an_audit_failure_and_deletes_nothing(tmp_path: Path
     assert len(list((w / "clean").glob("*.json"))) == 20
     (line,) = log_lines(tmp_path, "base_checks.jsonl")
     assert line["turn_1_guard_failure"] is True and line["clean_files_after_turn_1"] == 20
+    assert line["returned_by_gate"] is False and "gate_failing_records" in line
     assert not (tmp_path / "work-1-0" / "message.txt").exists()
 
 
@@ -186,8 +187,8 @@ def test_a_missing_revision_and_a_lost_quantity(tmp_path: Path) -> None:
     got = run_revisions(tmp_path, w)
     assert got["by_check"]["the loader"] == 1
     assert "the revision does not load" in facts_r(tmp_path)[0]["message"]
-    # Rule 3 runs once all twenty load; here one is missing, so only the loader speaks.
-    assert "rule 3" not in got["by_check"]
+    # The rules run on the revisions that loaded, so one round reports both.
+    assert got["by_check"]["rule 3"] == 1
     (w / "clean" / "a20.json").write_bytes(a20)
     got = run_revisions(tmp_path / "again", w)
     assert got["by_check"] == {"rule 3": 1}
@@ -285,6 +286,15 @@ def test_the_cli_prints_counts_only(tmp_path: Path) -> None:
     assert done.returncode == 1, done.stdout + done.stderr
     printed = json.loads(done.stdout)
     assert printed["facts"] == 2 and "imu" not in done.stdout and "sample_rate" not in done.stdout
+
+
+def test_a_work_path_that_would_fail_every_packet_is_refused(tmp_path: Path) -> None:
+    w = f.write_writer(tmp_path / "w")
+    table, sheet = f.write_inputs(tmp_path / "in")
+    for bad in ("planted-work", "work-a07"):
+        with pytest.raises(checks.RefusedError):
+            checks.revisions_row(w, table, sheet, tmp_path / bad, tmp_path / "log", "pt", 1, 0)
+        assert not (tmp_path / bad).exists()
 
 
 def test_an_unknown_system_is_refused(tmp_path: Path) -> None:
