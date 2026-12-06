@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import argparse
 import difflib
-import hashlib
 import json
 import re
 import sys
@@ -44,8 +43,15 @@ OUT = HERE / "authoring"
 CRITERIA = HERE / "CRITERIA.md"
 RPG02_COMMON = REPO / "experiments" / "R-PG-02" / "fresh-authoring" / "briefs" / "common"
 RPG03_AUTHORING = REPO / "experiments" / "R-PG-03" / "authoring"
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 
-SYSTEMS = ("rb", "pt", "he", "wi", "ls")
+import pins  # noqa: E402
+from pins import PLACEHOLDER as PLACEHOLDER  # noqa: E402
+from pins import RefusedError as RefusedError  # noqa: E402
+from pins import sha256_bytes as sha256_bytes  # noqa: E402
+
+SYSTEMS = pins.ORDER
 #: R-PG-02's common files (§2.3), by their published digests (its ``BRIEFS.sha256``).
 COMMONS = {
     "architecture.md": "e01e87163eedb3ab490ab3934f640306ef9a489eff374b89c0dab10d0de9f4b9",
@@ -56,8 +62,8 @@ COMMONS = {
 #: R-PG-03's files used byte for byte, by the digests the criteria give in full.
 RPG03_FILES = {
     "rules.md": "e89bdfbfeb1c9b0cd70bfea44de4c68c05d3ba5310937139f49524aec114af11",
-    "launch.txt": "8b3c9d633bb6f8c938fccce88927b530707777aaf639caefb22998b9105ece66",
-    "resume.txt": "cef9effd9c2c88b80ceb0b8dc172321f522d5f2a8ea2d9063b8f569523c714fc",
+    "launch.txt": pins.LAUNCH_SHA256,
+    "resume.txt": pins.RESUME_SHA256,
 }
 BRIEF_A_SHA256 = "b10f82e64f093a007b14e0623f0cd768e335c03eaf15cf6762a84633e7900651"
 BRIEF_B_SHA256 = "db3ecade7b54a17eeb578d6ebe30787bcc567eb5bde05023f8b45c3d2c0d2ff4"
@@ -65,7 +71,7 @@ BRIEF_B_SHA256 = "db3ecade7b54a17eeb578d6ebe30787bcc567eb5bde05023f8b45c3d2c0d2f
 #: Appendix A's rows, their texts as the criteria write them: (where, R-PG-03's, this
 #: experiment's by system). A system not named keeps R-PG-03's text. ``<SYSTEM>`` is filled from
 #: §2.2. An old or new text of the edge bullet holds " ... ", which keeps what lies between.
-OTHERS = ("pt", "he", "wi", "ls")
+OTHERS = pins.NEW_SYSTEMS
 APPENDIX_A: tuple[tuple[str, str, dict[str, str]], ...] = (
     (
         "brief_A, reading list item 5",
@@ -136,17 +142,6 @@ APPENDIX_A: tuple[tuple[str, str, dict[str, str]], ...] = (
     ),
 )
 ELLIPSIS = " ... "
-#: Appendix B's facts template's placeholder line, as the criteria write it.
-PLACEHOLDER = "`<one line per fact: the check, the node, the quantity, the message>`"
-
-
-class RefusedError(Exception):
-    """A source is not at its digest, or a text is not where the criteria put it."""
-
-
-def sha256_bytes(data: bytes) -> str:
-    """The sha256 of ``data``, in hex."""
-    return hashlib.sha256(data).hexdigest()
 
 
 def held(path: Path, digest: str) -> bytes:

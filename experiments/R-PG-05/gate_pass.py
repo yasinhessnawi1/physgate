@@ -37,7 +37,6 @@ Modelled on R-PG-02's ``regate.py``. Before anything is gated, each subcommand:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import subprocess
@@ -53,8 +52,11 @@ if str(REPO / "src") not in sys.path:
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import tally5  # noqa: E402 - the other admitted script: the systems and the digest are its
+from tally5 import SYSTEMS as SYSTEMS  # noqa: E402
+from tally5 import sha256_bytes as sha256_bytes  # noqa: E402
+
 SEED = 101
-SYSTEMS = ("rb", "pt", "he", "wi", "ls")
 ANCHOR_CORPORA = ("v1", "fresh-v1")
 ANCHOR_PER_CLASS = 10
 FILLS = "experiments/R-PG-05/fills/scripts.json"
@@ -107,11 +109,6 @@ CATALOGUE = {
 
 class RefusedError(Exception):
     """A hash, a script or an input is not the one the criteria fix."""
-
-
-def sha256_bytes(data: bytes) -> str:
-    """The sha256 of ``data``, in hex."""
-    return hashlib.sha256(data).hexdigest()
 
 
 def git(repo: Path, *args: str) -> str:
@@ -382,8 +379,6 @@ def again(
 
 def anchor(corpora: Path, into: Path, facts: dict[str, Any], draws: int = 10_000) -> dict[str, Any]:
     """§3.3: the robot's published sets gated at ``G`` and scored here; counts only."""
-    import tally5
-
     from physgate.evaluation.inject.corpus import load_corpus, require_complete
 
     if into.exists():

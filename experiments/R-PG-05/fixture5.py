@@ -51,7 +51,7 @@ def table_text(rows: tuple[tuple[str, ...], ...] = TABLE_ROWS) -> str:
 
 def sheet_bytes(table: str | None = None) -> bytes:
     """The converter's sheet of the invented table."""
-    converter = rules_check.load_by_path("rpg05_converter", rules_check.CONVERTER)
+    converter = rules_check.load_by_path("r5_parts_sheet_sources", rules_check.CONVERTER)
     data: bytes = converter.convert(
         table_text() if table is None else table, label="gen-v1-test", prose="drop"
     )

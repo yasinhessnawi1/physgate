@@ -42,7 +42,7 @@ def table(rows: tuple[tuple[str, ...], ...] = ROWS) -> str:
 
 
 def sheet_bytes(text: str) -> bytes:
-    converter = rc.load_by_path("rpg05_converter", rc.CONVERTER)
+    converter = rc.load_by_path("r5_parts_sheet_sources", rc.CONVERTER)
     data: bytes = converter.convert(text, label="an invented sheet", prose="drop")
     return data
 

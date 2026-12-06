@@ -50,7 +50,6 @@ import json
 import os
 import stat
 import sys
-import time
 from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
@@ -64,27 +63,23 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import gate_pass  # noqa: E402
+import pins  # noqa: E402
 import rules_check  # noqa: E402
 import tally5  # noqa: E402
+from pins import AUTHOR_MODEL, SHEET_NAME, TABLE_NAME  # noqa: E402
+from pins import RefusedError as RefusedError  # noqa: E402
 
-SYSTEMS = ("rb", "pt", "he", "wi", "ls")
+SYSTEMS = pins.ORDER
 IDS = tuple(f"a{k:02d}" for k in range(1, 21))
 PER_CLASS = 5
 EDGES = 5
-AUTHOR_MODEL = "claude-opus-5-5"
 FEWER_EDGES = "the base holds fewer than five distinct cross-domain edges"
 TURN_1_GUARD = "the turn-1 guard"
-TABLE_NAME = "parts_sheet.md"
-SHEET_NAME = "sources.json"
-
-
-class RefusedError(Exception):
-    """An input is not one this script can read faithfully."""
 
 
 def utc() -> str:
     """Now, in UTC, to the second."""
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    return pins.utc_text(pins.now_utc())
 
 
 def plain_work(work: Path) -> None:
@@ -96,12 +91,7 @@ def plain_work(work: Path) -> None:
     Raises:
         RefusedError: the path holds one.
     """
-    import re
-
-    from physgate.evaluation.inject.corpus import telltales
-
-    path = str(Path(work).resolve())
-    if telltales(path) or re.search(r"(?<![A-Za-z0-9])a[0-9]{2}(?![A-Za-z0-9])", path):
+    if pins.telltale_path(work):
         raise RefusedError(
             "the work directory's path holds a telltale word or a revision's id; every packet "
             "made under it would fail the blindness check. Name another work directory"
@@ -319,7 +309,7 @@ def base_row(
             "utc": utc(),
             "base_sha256": None
             if found["base_bytes"] is None
-            else rules_check.sha256_bytes(found["base_bytes"]),
+            else pins.sha256_bytes(found["base_bytes"]),
             "turn_1_guard_failure": guard,
             "clean_files_after_turn_1": found["turn_1_guard"],
             "facts": found["facts"],
@@ -331,7 +321,7 @@ def base_row(
                 list(tally5.record_key(r.model_dump(mode="json"), base_q)) for r in gate_fails
             ],
             "gate": None if result is None else result.model_dump(mode="json"),
-            "checks_sha256": rules_check.sha256_bytes(Path(__file__).read_bytes()),
+            "checks_sha256": pins.sha256_bytes(Path(__file__).read_bytes()),
         },
     )
     return {
@@ -488,7 +478,7 @@ def record_passed(directory: Path, passed: Path, what: str) -> dict[str, Any]:
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
             dest.chmod(0o444)
-        record[rel] = rules_check.sha256_bytes(data)
+        record[rel] = pins.sha256_bytes(data)
     passed.mkdir(parents=True, exist_ok=True)
     record_path.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
     return {"recorded": len(rels), "passed_copies": len(record)}
@@ -536,7 +526,7 @@ def assemble(
 
     def held(rel: str) -> bytes:
         data = rules_check.read_inside(passed, rel)
-        if data is None or rules_check.sha256_bytes(data) != record.get(rel):
+        if data is None or pins.sha256_bytes(data) != record.get(rel):
             raise RefusedError(f"{rel} is not at its recorded digest")
         return data
 
@@ -548,7 +538,7 @@ def assemble(
         raw = rules_check.read_inside(error, f"injections/{rid}.json")
         if raw is None:
             raise RefusedError(f"injections/{rid}.json cannot be read")
-        digests[f"injections/{rid}.json"] = rules_check.sha256_bytes(raw)
+        digests[f"injections/{rid}.json"] = pins.sha256_bytes(raw)
         i = json.loads(raw)
         if c.get("id") != rid or i.get("id") != rid:
             raise RefusedError(f"{rid}: a file's id is not its name")
@@ -691,7 +681,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.system, args.attempt, args.passed, args.error.resolve(), args.table,
                 args.sheet, args.into, args.work, args.log,
             )  # fmt: skip
-    except (RefusedError, gate_pass.RefusedError, rules_check.RefusedError) as exc:
+    except (RefusedError, gate_pass.RefusedError) as exc:
         print(json.dumps({"refused": str(exc)}))
         return 2
     print(json.dumps(found, sort_keys=True))

@@ -184,28 +184,21 @@ def settings(python: str, config: Path, scratch: Path) -> dict[str, Any]:
 MCP: dict[str, dict[str, Any]] = {"mcpServers": {}}
 
 
-#: A revision's id as a whole word: a path holding one fails every packet's blindness check.
-REVISION_ID = re.compile(r"(?<![A-Za-z0-9])a[0-9]{2}(?![A-Za-z0-9])")
-
-
 def plain_place(root: Path) -> None:
     """Refuse a session's directory inside the checkout, or whose path holds a telltale word.
 
     ``checks.py`` builds its packets from the session's directory, and the blindness check holds
     every packet's paths to the telltale words and the revisions' ids: a path holding one
     (``physgate`` among them, so any place inside the checkout) would fail every check. The rule
-    is ``checks.py``'s own (``plain_work``), with the instrument's own telltale words.
+    is ``checks.py``'s own (``plain_work``): both read :func:`pins.telltale_path`.
 
     Raises:
         RefusedError: the place is inside the checkout or holds such a word.
     """
-    pins.use_checkout_src()
-    from physgate.evaluation.inject.corpus import telltales
-
     path = root.resolve()
     if path.is_relative_to(pins.REPO.resolve()):
         raise RefusedError("a session's directory lies outside the checkout")
-    if telltales(str(path)) or REVISION_ID.search(str(path)):
+    if pins.telltale_path(path):
         raise RefusedError(
             "a session's directory's path holds a telltale word or a revision's id; name another"
         )
@@ -492,29 +485,13 @@ def secret_scan(root: Path, token: str) -> dict[str, int]:
 def copies(scratch: Path, passed: Mapping[str, str]) -> dict[str, Any]:
     """Every passed copy in a session's directory against its recorded sha256.
 
-    A copy that is gone, is not a regular file (a symlink among them), or lies outside the
-    directory reads as gone.
+    ``rules_check.py``'s reading, the one ``checks.py`` uses: a copy that is gone, is not a
+    regular file, or is reached through a symlink (so one lying outside the directory) reads as
+    gone.
     """
-    changed, gone = [], []
-    inside = os.path.realpath(scratch)
-    for rel, digest in sorted(passed.items()):
-        path = scratch / rel
-        try:
-            mode = path.lstat().st_mode
-        except OSError:
-            gone.append(rel)
-            continue
-        real = os.path.realpath(path)
-        if not stat.S_ISREG(mode) or os.path.commonpath([real, inside]) != inside:
-            gone.append(rel)
-        elif pins.sha256_file(path) != digest:
-            changed.append(rel)
-    return {
-        "passed_copies": len(passed),
-        "changed": changed,
-        "gone": gone,
-        "holds": not changed and not gone,
-    }
+    import rules_check
+
+    return rules_check.copies(scratch, passed)
 
 
 # ---------------------------------------------------------------- one turn

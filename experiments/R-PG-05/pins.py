@@ -6,6 +6,12 @@ filled", ...) is never typed here.
 
 The module is named ``pins`` and not ``common``: R-PG-03's scripts, which this experiment loads by
 path, import their own ``common``, and the two must never share a name.
+
+**One definition each.** Every script of the experiment takes its shared values and helpers from
+here, except the two that R1 admits by their own sha256 (``gate_pass.py`` and ``tally5.py``): they
+import nothing of this directory but each other, so that no file outside the admitted pair can
+change what they compute. The values they hold too (``G``, the converter's blob, the five systems)
+are taken here *from them*, never the reverse.
 """
 
 from __future__ import annotations
@@ -13,6 +19,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -21,18 +28,22 @@ from types import ModuleType
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 SRC = REPO / "src"
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import gate_pass  # noqa: E402 - the admitted pair holds G, the converter's blob and the systems
 
 # ---- the gate at G (§3.1) ----
 
 #: ``G``, the gate under test: the freeze commit's parent.
-G = "4b535c788a3e9688a80d244b5aaa8b6057d2cb01"
+G = gate_pass.G
 CONVERTER = "scripts/parts_sheet_sources.py"
-CONVERTER_BLOB = "03904bd5f367e85b4ccc08f8f52c1ea77b21079c"
+CONVERTER_BLOB = gate_pass.BLOBS[CONVERTER]
 
 # ---- the sheets (§2.4) ----
 
 #: The order of authoring (§2.6 rule 1).
-ORDER = ("rb", "pt", "he", "wi", "ls")
+ORDER = gate_pass.SYSTEMS
 NEW_SYSTEMS = ORDER[1:]
 #: R-PG-02's authors' table and its ``sources.json`` (the one ``rb``'s call keeps values from).
 R_PG_02_TABLE = "experiments/R-PG-02/fresh-authoring/briefs/parts_sheet.md"
@@ -65,6 +76,10 @@ TOKEN_VARIABLE = "CLAUDE_CODE_OAUTH_TOKEN"
 #: The launch and resume messages, byte for byte (Appendix B).
 LAUNCH_SHA256 = "8b3c9d633bb6f8c938fccce88927b530707777aaf639caefb22998b9105ece66"
 RESUME_SHA256 = "cef9effd9c2c88b80ceb0b8dc172321f522d5f2a8ea2d9063b8f569523c714fc"
+#: The facts template's middle line (Appendix B), replaced by one line per fact.
+PLACEHOLDER = "`<one line per fact: the check, the node, the quantity, the message>`"
+#: A revision's id as a whole word: a path holding one fails every packet's blindness check.
+REVISION_ID = re.compile(r"(?<![A-Za-z0-9])a[0-9]{2}(?![A-Za-z0-9])")
 
 # ---- the clock (§2.6) ----
 
@@ -129,6 +144,21 @@ def parse_utc(text: str) -> dt.datetime:
 def now_utc() -> dt.datetime:
     """The clock, in UTC."""
     return dt.datetime.now(UTC)
+
+
+def telltale_path(path: Path) -> bool:
+    """Whether ``path``, resolved, holds a telltale word or a revision's id.
+
+    A packet's paths are held to the telltale words and to each item's id by the blindness check,
+    so a session's or a check's directory on such a path would fail every packet, and those facts
+    would go back to the writer. ``physgate`` is a telltale word, so every place inside the
+    checkout is one.
+    """
+    use_checkout_src()
+    from physgate.evaluation.inject.corpus import telltales
+
+    text = str(Path(path).resolve())
+    return bool(telltales(text) or REVISION_ID.search(text))
 
 
 def use_checkout_src() -> None:

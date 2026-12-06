@@ -45,30 +45,34 @@ from __future__ import annotations
 
 import argparse
 import ast
-import hashlib
-import importlib.util
 import json
 import os
 import re
 import stat
 import sys
+from collections.abc import Mapping
 from fractions import Fraction
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 if str(REPO / "src") not in sys.path:
     sys.path.insert(0, str(REPO / "src"))  # ``python -I`` drops PYTHONPATH
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 
-CONVERTER = REPO / "scripts" / "parts_sheet_sources.py"
+import pins  # noqa: E402
+from pins import PLACEHOLDER  # noqa: E402
+from pins import RefusedError as RefusedError  # noqa: E402
+from pins import load_by_path as load_by_path  # noqa: E402
+from pins import sha256_bytes as sha256_bytes  # noqa: E402
+
+CONVERTER = REPO / pins.CONVERTER
 #: R-PG-03's script, whose two hand-picked lists ``rows --rb`` is compared with (read, never run).
 RPG03_RULES = REPO / "experiments" / "R-PG-03" / "rules_check.py"
 #: The facts template of Appendix B, a fixed file published with its sha256.
 TEMPLATE = HERE / "authoring" / "facts_template.txt"
-#: The template's middle line, replaced by one line per fact.
-PLACEHOLDER = "`<one line per fact: the check, the node, the quantity, the message>`"
 
 RULE_2_WORDS = ("absolute maximum", "abs max")
 RULE_5_WORDS = ("typical", "typ.", "efficiency")
@@ -81,16 +85,7 @@ SHARE = Fraction(5, 1000)
 MAX_READ = 16 * 1024 * 1024
 
 
-class RefusedError(Exception):
-    """An input is not one this script can read faithfully."""
-
-
 # ---------------------------------------------------------------- reading
-
-
-def sha256_bytes(data: bytes) -> str:
-    """The sha256 of ``data``, in hex."""
-    return hashlib.sha256(data).hexdigest()
 
 
 def read_inside(root: Path, rel: str) -> bytes | None:
@@ -131,26 +126,13 @@ def read_inside(root: Path, rel: str) -> bytes | None:
     return data
 
 
-def load_by_path(name: str, path: Path) -> ModuleType:
-    """A module loaded from ``path`` under ``name``, once."""
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"{path.name} cannot be loaded")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 def table_cells(table: str) -> dict[str, list[str]]:
     """Every row's seven cells, as the converter at ``G`` reads them, by row id.
 
     Raises:
         RefusedError: the converter refuses the table.
     """
-    converter = load_by_path("rpg05_converter", CONVERTER)
+    converter = load_by_path("r5_parts_sheet_sources", CONVERTER)
     try:
         read = converter.read_table(table)
     except converter.SheetRefusedError as exc:
@@ -407,7 +389,7 @@ def check(directory: Path, ids: list[str], sheet: Sheet) -> dict[str, Any]:
     }
 
 
-def copies(directory: Path, record: dict[str, str]) -> dict[str, Any]:
+def copies(directory: Path, record: Mapping[str, str]) -> dict[str, Any]:
     """Every passed copy in a session's directory against its recorded sha256."""
     changed, gone = [], []
     for rel, digest in sorted(record.items()):
