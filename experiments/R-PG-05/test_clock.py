@@ -467,3 +467,23 @@ def test_the_fixed_times_are_the_criterias() -> None:
     assert pins.LATEST_LAUNCH == 5 * H
     assert pins.E1 - pins.VOID_MOMENT == pins.VOID_HOURS
     assert pins.ORDER == ("rb", "pt", "he", "wi", "ls")
+
+
+def test_reading_the_states_writes_nothing_and_places_no_moment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = files(tmp_path, [])
+    monkeypatch.setattr(pins, "now_utc", lambda: T0)
+
+    def never() -> list[tuple[int, str]]:
+        raise AssertionError("the states reading ran the host check")
+
+    monkeypatch.setattr(hostcheck, "processes", never)
+    assert clock.main(["states", "--config", str(config)]) == 1
+    assert not (tmp_path / "record.jsonl").exists()
+    states = json.loads(capsys.readouterr().out)["pairs"]
+    assert {s["state"] for s in states.values()} == {"waiting"}
+    (tmp_path / "record.jsonl").write_text('{"event": "decision", "utc": "x"}\n')
+    before = (tmp_path / "record.jsonl").read_bytes()
+    clock.main(["states", "--config", str(config)])
+    assert (tmp_path / "record.jsonl").read_bytes() == before
