@@ -60,7 +60,7 @@ const LISTING = {
       role: "firmware",
       state: "read",
       subtask: FIRMWARE,
-      firmware: { files: 8, image: "served" },
+      firmware: { files: 15, image: "served" },
     },
   ],
 };
@@ -74,7 +74,11 @@ interface ServedImage {
   hex: { file: string; sha256: string } | null;
 }
 interface Served {
-  firmware: { image: ServedImage; simulations: { criteria: { met: unknown }[] }[] };
+  files: { file: string; state: string; reason: string | null }[];
+  firmware: {
+    image: ServedImage;
+    simulations: { criteria: { name: string; met: unknown }[] }[];
+  };
 }
 
 const copy = <T,>(value: T): T => structuredClone(value);
@@ -171,7 +175,7 @@ describe("a firmware module's answer is read as the server sends it", () => {
     expect(moduleDetail(other).firmware).toBeNull();
     const [line] = modulesListing(LISTING);
     expect(line?.kind === "read" ? line.firmware : undefined).toEqual({
-      files: 8,
+      files: 15,
       image: "served",
     });
   });
@@ -205,7 +209,7 @@ describe("the Design files screen over a firmware module", () => {
     const host = await mount();
     const list = host.querySelector('nav[aria-label="Modules with design files"]');
     expect(text(list)).toContain("Module firmware");
-    expect(text(list)).toContain("Firmware, 8 files");
+    expect(text(list)).toContain("Firmware, 15 files");
   });
 
   it("says no harness check is made on the files, and lists each with its download", async () => {
@@ -294,5 +298,42 @@ describe("the Design files screen over a firmware module", () => {
       root = null;
       document.body.replaceChildren();
     }
+  });
+
+  it("says which files are listed, and that the build's input is every committed file", async () => {
+    const host = await mount();
+    const scope = text(host.querySelector("[data-firmware-scope]"));
+    expect(scope).toContain("the files platformio.ini names");
+    expect(scope).toContain("builds every file the merge committed");
+  });
+
+  it("marks a file the merge commit does not hold, in red, with its reason", async () => {
+    const changed = copy(SERVED);
+    const row = changed.files.find((one) => one.file === "src/main.cpp");
+    if (row === undefined) throw new Error("no row");
+    row.state = "not_in_merge_commit";
+    row.reason = "not in the merge commit: the image was built without it";
+    answer = changed;
+    const host = await mount();
+    const line = host.querySelector('tr[data-file="src/main.cpp"]');
+    expect(text(line)).toContain("Not in the merge commit");
+    expect(line?.querySelector('[data-warning="yes"]')).not.toBeNull();
+  });
+
+  it("draws a criterion the record left with no name, and two of one name, each on its row", async () => {
+    const changed = copy(SERVED);
+    const [simulation] = changed.firmware.simulations;
+    const [first] = simulation?.criteria ?? [];
+    if (simulation === undefined || first === undefined) throw new Error("no criterion");
+    simulation.criteria = [
+      { ...first, name: "" },
+      { ...first, name: "twice" },
+      { ...first, name: "twice" },
+    ];
+    answer = changed;
+    const host = await mount();
+    const panel = section(host, "Simulation record avrsim_results.json");
+    const names = [...(panel?.querySelectorAll("tbody th") ?? [])].map((th) => text(th));
+    expect(names).toEqual(["(no name)", "twice", "twice"]);
   });
 });

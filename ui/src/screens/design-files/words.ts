@@ -133,6 +133,7 @@ export const DESIGN_FILES_COPY = {
   simulator: "Simulated by",
   simulatedProgram: "Program simulated (ELF sha256)",
   criterion: "Criterion",
+  noName: "(no name)",
   met: "Met",
   result: "Result, as recorded",
   metYes: "Met",
@@ -257,6 +258,7 @@ export function standingWords(state: string): string {
     conflict: "Its records disagree",
     not_recorded: "No record names its bytes",
     missing: "Missing: its record names it",
+    not_in_merge_commit: "Not in the merge commit",
     refused: "Not read",
   };
   return known[state] ?? spaced(state);

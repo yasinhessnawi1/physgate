@@ -428,6 +428,8 @@ export interface FirmwareImage {
 export interface Firmware {
   /** That no harness check is made on the files, as the server says it. */
   readonly note: string;
+  /** Which of the module's files are listed, and that the build's input is every one. */
+  readonly scope: string | null;
   readonly files: readonly string[];
   readonly simulations: readonly Simulation[];
   readonly image: FirmwareImage;
@@ -727,7 +729,8 @@ function criterion(raw: unknown): Criterion {
   const found = object(raw, "a criterion of a simulation record");
   const met = found.met === null ? null : flag(found.met, "whether a criterion is met");
   return {
-    name: nonEmpty(found.name, "a criterion's name"),
+    // Any text: a name the record left empty is shown as such, never refusing the module.
+    name: text(found.name, "a criterion's name"),
     met,
     worded: text(found.worded, "a criterion's met, as written"),
     result: optionalText(found.result, "a criterion's result"),
@@ -804,6 +807,7 @@ function firmware(raw: unknown): Firmware | null {
   const found = object(raw, "a firmware module");
   return {
     note: nonEmpty(found.note, "what a firmware module's files are"),
+    scope: optionalText(found.scope, "which of a firmware module's files are listed"),
     files: names(found.files, "a firmware module's files"),
     simulations: list(found.simulations, "a firmware module's simulation records").map(simulation),
     image: firmwareImage(found.image),

@@ -4,9 +4,17 @@
 the merge commit whose bytes were built, the PlatformIO environment built, the toolchain as its
 programs answered and as the tool environment pins it, the ELF and the HEX by name, size and
 sha256, which of the module's simulation records were read and the one ELF sha256 they name, and
-whether the ELF built has that sha256. It holds no time and no path of the machine. It is
-closed: a field it does not name refuses it, and a ``matches_simulated`` that does not follow
+whether the ELF built has that sha256, and every file of the module the merge commit holds by
+its place in the module, size and sha256 (the build's input, so a file in the merged work that
+the commit does not hold can be said to be so). It holds no time and no path of the machine. It
+is closed: a field it does not name refuses it, and a ``matches_simulated`` that does not follow
 from the two sha256 it sits beside refuses it too.
+
+**Which modules are firmware, and which commit is a module's** (:func:`is_firmware`,
+:func:`firmware_merges`): one rule, here, that the command that builds an image and the screen
+that serves it both take. A module directory is a firmware module's when a subtask's first plan
+line names it with a role of the firmware domain; its merge commit is the last ``merged`` line
+of the log for any such subtask, since that merge left the files the run's merged work holds.
 
 **A simulation record** is a JSON object at the top of a firmware module that names the sha256
 of the program it simulated as ``elf_sha256`` (the field the run's simulator ``avrsim`` writes
@@ -20,7 +28,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -38,8 +46,9 @@ IMAGES = "firmware"
 ELF_FILE = "firmware.elf"
 HEX_FILE = "firmware.hex"
 RECORD_FILE = "firmware.image.json"
-#: The most a record may hold.
-MAX_RECORD_BYTES = 1 << 16
+#: The most a record may hold, and the most files of the module it names.
+MAX_RECORD_BYTES = 1 << 20
+MAX_SOURCES = 2048
 #: The most of a simulation record that is read to find the sha256 it names.
 MAX_SIMULATION_BYTES = 1 << 20
 #: The field of a simulation record that names the program's sha256.
@@ -56,6 +65,52 @@ Environment = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_][A-Za-z0-9
 #: A line a program answered or a pin names: printable ASCII, bounded.
 Said = Annotated[str, StringConstraints(min_length=1, max_length=200, pattern=r"^[\x20-\x7e]+$")]
 RecordName = Annotated[str, StringConstraints(pattern=rf"^{PLAIN}\.json$")]
+#: A file's place in its module: plain names, joined.
+Place = Annotated[str, StringConstraints(max_length=1024, pattern=rf"^{PLAIN}(/{PLAIN})*$")]
+_COMMIT = re.compile(r"^([0-9a-f]{40}|[0-9a-f]{64})$")
+_MODULE_DIR = re.compile(rf"^{PLAIN}(/{PLAIN})*$")
+#: The roles whose modules are firmware: the registered domain roles of the firmware domain, by
+#: name. A test holds it to the role register; neither the command nor the server imports one.
+FIRMWARE_ROLES = frozenset({"firmware"})
+
+
+def is_firmware(role: str) -> bool:
+    """Whether a plan line's ``role`` is a registered domain role of the firmware domain."""
+    return role in FIRMWARE_ROLES
+
+
+def firmware_merges(
+    lines: Iterable[tuple[str, str, str | None, str | None, str | None]],
+) -> dict[str, str]:
+    """Each firmware module directory with its merge commit, in the order first planned.
+
+    ``lines`` are the log's lines in order, each as (kind, subtask, role, module directory,
+    merge commit), the fields a line does not hold ``None``. A subtask's first plan line gives
+    its role and directory; a directory is a firmware module's when such a line names it with a
+    firmware role; its commit is the last ``merged`` line of any of its firmware subtasks. A
+    directory that is not plain names, a commit that is no object name, and a directory no
+    firmware subtask merged are no firmware module here.
+    """
+    planned: dict[str, tuple[str, str]] = {}
+    merged: dict[str, str] = {}
+    for kind, subtask, role, module_dir, commit in lines:
+        if kind == "subtask_planned" and role is not None and module_dir is not None:
+            planned.setdefault(subtask, (role, module_dir))
+        elif kind == "merged" and commit is not None and subtask in planned:
+            role, module_dir = planned[subtask]
+            if is_firmware(role) and _COMMIT.fullmatch(commit) is not None:
+                merged.pop(module_dir, None)
+                merged[module_dir] = commit
+    order = [
+        module_dir
+        for role, module_dir in dict.fromkeys(planned.values())
+        if is_firmware(role) and _MODULE_DIR.fullmatch(module_dir) is not None
+    ]
+    return {
+        module_dir: merged[module_dir]
+        for module_dir in dict.fromkeys(order)
+        if module_dir in merged
+    }
 
 
 class ImageError(ValueError):
@@ -98,6 +153,14 @@ class Toolchain(_Closed):
     platformio: tuple[Said, ...] = Field(max_length=32)
 
 
+class Source(_Closed):
+    """A file of the module as the merge commit holds it: its place, size and sha256."""
+
+    file: Place
+    size: Bytes
+    sha256: Sha256
+
+
 class Simulated(_Closed):
     """The module's simulation records read, and the one ELF sha256 they name, if one."""
 
@@ -121,12 +184,18 @@ class ImageRecord(_Closed):
     simulated: Simulated
     #: Whether the ELF's sha256 is the one the simulation records name; ``None``: they name none.
     matches_simulated: bool | None
+    #: Every file of the module the merge commit holds, by its place in the module, sorted.
+    sources: tuple[Source, ...] = Field(min_length=1, max_length=MAX_SOURCES)
 
     @model_validator(mode="after")
     def _matches_follows(self) -> ImageRecord:
         named = self.simulated.elf_sha256
         if self.matches_simulated != (None if named is None else named == self.elf.sha256):
             msg = "matches_simulated does not follow from the two sha256 it sits beside"
+            raise ValueError(msg)
+        places = [one.file for one in self.sources]
+        if places != sorted(set(places)):
+            msg = "the sources are not each named once, in order"
             raise ValueError(msg)
         return self
 
@@ -196,6 +265,7 @@ def record_of(  # noqa: PLR0913 - each is one fact of the record
     elf: bytes,
     hex_image: bytes,
     simulated: Simulated,
+    sources: Mapping[str, bytes],
 ) -> ImageRecord:
     """The record of the image ``elf`` and ``hex_image``, built from ``commit``'s module.
 
@@ -225,6 +295,14 @@ def record_of(  # noqa: PLR0913 - each is one fact of the record
                 },
                 "simulated": simulated,
                 "matches_simulated": None if named is None else named == elf_sha,
+                "sources": tuple(
+                    {
+                        "file": place,
+                        "size": {"value": len(data), "unit": "byte"},
+                        "sha256": sha256_of(data),
+                    }
+                    for place, data in sorted(sources.items())
+                ),
             }
         )
     except ValidationError as exc:

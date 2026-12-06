@@ -63,6 +63,7 @@ def add_firmware(run: Path) -> Path:
         elf=ELF,
         hex_image=HEX,
         simulated=record.simulated_of({}),
+        sources={"src/main.cpp": b"void setup() {}\n"},
     )
     (module / record.RECORD_FILE).write_bytes(record.render(made_record))
     return folder

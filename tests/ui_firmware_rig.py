@@ -41,7 +41,20 @@ SIMULATION: dict[str, Any] = {
 SIMULATION_FILE = "avrsim_results.json"
 #: The files a firmware screen lists, by their place in the module.
 LISTED: dict[str, bytes] = {
-    "platformio.ini": b"[env:balboa]\nplatform = platformio/atmelavr@5.3.0\nboard = a-star32U4\n",
+    "platformio.ini": (
+        b"[platformio]\nboard_dir = myboards\n\n"
+        b"[env:balboa]\nplatform = platformio/atmelavr@5.3.0\nboard = a-star32U4\n"
+        b"extra_scripts =\n    pre:scripts/version.py\n"
+        b"    post:$PROJECT_DIR/extra.py, ../outside.py\n"
+        b"board_build.ldscript = link/balboa.ld ; the linker script\n"
+    ),
+    "extra.py": b'Import("env")\n',
+    "scripts/version.py": b'Import("env")\nenv.Append(CPPDEFINES=["VERSION=1"])\n',
+    "link/balboa.ld": b"MEMORY { flash (rx) : ORIGIN = 0, LENGTH = 28K }\n",
+    "myboards/balboa.json": b'{"name": "a board of the module"}\n',
+    "boards/a-star.json": b'{"name": "a board in the boards folder"}\n',
+    "lib/motors/library.json": b'{"name": "motors"}\n',
+    "lib/motors/src/motors.cpp": b"void motors() {}\n",
     "README.md": b"# Firmware\n\nSimulated, not measured on a board.\n",
     SIMULATION_FILE: (json.dumps(SIMULATION, indent=1) + "\n").encode(),
     "src/main.cpp": b'#include "config.h"\nvoid setup() {}\nvoid loop() {}\n',
@@ -57,6 +70,7 @@ UNLISTED: dict[str, bytes] = {
     "build/firmware.elf": b"an image built into the module\n",
     ".pio/build/balboa/firmware.elf": b"PlatformIO's own build folder\n",
     "scenarios/nominal.jsonl": b'{"a line": 1}\n',
+    "link/notes.txt": b"a note beside the linker script\n",
 }
 
 
@@ -134,6 +148,16 @@ def image_record(
             "elf_sha256": simulated,
         },
         "matches_simulated": None if simulated is None else simulated == elf_sha,
+        # Every file the merge committed: here, every file planted that is not hidden.
+        "sources": [
+            {
+                "file": place,
+                "size": {"value": len(data), "unit": "byte"},
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+            for place, data in sorted({**LISTED, **UNLISTED}.items())
+            if not place.startswith(".")
+        ],
     }
 
 

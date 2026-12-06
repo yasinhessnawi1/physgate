@@ -1006,9 +1006,9 @@ function SimulationPanel({ simulation }: { readonly simulation: Simulation }) {
               </tr>
             </thead>
             <tbody>
-              {simulation.criteria.map((criterion) => (
-                <tr key={criterion.name} data-criterion={criterion.name}>
-                  <th scope="row">{criterion.name}</th>
+              {simulation.criteria.map((criterion, index) => (
+                <tr key={String(index)} data-criterion={criterion.name}>
+                  <th scope="row">{criterion.name.trim() === "" ? COPY.noName : criterion.name}</th>
                   <MetCell criterion={criterion} />
                   <td className="pg-design-cell">
                     {criterion.result}
@@ -1109,6 +1109,11 @@ function FirmwarePanels({ firmware }: { readonly firmware: Firmware }) {
         <p className="pg-design-line" data-firmware-note>
           {firmware.note}
         </p>
+        {firmware.scope !== null && (
+          <p className="pg-panel-note" data-firmware-scope>
+            {firmware.scope}
+          </p>
+        )}
       </Panel>
       <FirmwareImagePanel image={firmware.image} />
       {firmware.simulations.length === 0 ? (

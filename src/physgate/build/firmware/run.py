@@ -1,9 +1,10 @@
 """``python -m physgate.build.firmware RUN``: the image of every firmware module a run merged.
 
 **Which modules.** A run's merged modules lie in its integration worktree
-(``<run>/worktrees/_integration/<module directory>``). A firmware module is a module directory
-the run's event log plans for a subtask whose role is of the firmware domain, as the operator
-UI reads it (:func:`physgate.ui.design_files.is_firmware`), and that the log then merged.
+(``<run>/worktrees/_integration/<module directory>``). A firmware module and its merge commit
+are taken from the run's event log by the one rule the operator UI takes them by
+(:func:`physgate.build.firmware.record.firmware_merges`): a module directory a subtask of the
+firmware domain plans, and the last merge of any such subtask.
 
 **Built from what the module committed.** The module's files are taken from git at the
 module's merge commit, as the run's log names it, read through the harness's own git layer
@@ -30,8 +31,17 @@ for the call, and has no network. On macOS a build needs three places more, each
 call as a root it may read and run from (:data:`MACOS_BUILD_PLACES`): ``/etc/paths``, the
 system's ``/bin`` (SCons runs every compiler command through ``/bin/sh``) and Rosetta's
 runtime (the pinned compiler for macOS is an x86-64 program). ``platformio.ini`` is a session's
-file and may name scripts, so it never runs outside that containment. The contained build was
-measured on macOS; on Linux it runs under bubblewrap with the roots alone, unmeasured here.
+file and may name scripts, so it never runs outside that containment. Anything the contained
+build can read, a script of the module can put into the image, and the image is published as a
+build file: so the build reads the environment's roots and the system's places alone, and
+nothing of the run, the harness or the person's home. The contained build was measured on
+macOS; on Linux it runs under bubblewrap with the roots alone, unmeasured here.
+
+**What the build left is read without following a link.** A script of the module runs inside
+the build and can put anything where its output goes: a link in place of the build folder or
+of the call's temporary folder, or a pipe in place of the ELF. So the image is read from the
+call's own folder down, one name at a time, each folder opened relative to the one above it and
+never through a link, and each file must be a regular file of one name on disk.
 Exactly one environment must leave a ``firmware.elf`` and a ``firmware.hex``; anything else is
 no image.
 
@@ -44,7 +54,7 @@ the ELF's sha256 is the one the module's simulation record names: a build that e
 it was built at may differ from the image the session simulated, and is said to.
 
 **After the run is over.** The command refuses while a command drives the run (it holds the run
-directory's lock), as the pictures' command does.
+directory's lock), and where the filesystem cannot say whether one does.
 
 The lock probe, the refusal of ``--out`` and the write under a new name are written here as the
 pictures' command writes them; the two are not yet one module.
@@ -54,6 +64,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import fcntl
 import json
 import os
 import re
@@ -77,11 +88,11 @@ from physgate.build.firmware.record import (
     RECORD_FILE,
     ImageError,
     Toolchain,
+    firmware_merges,
     record_of,
     render,
     simulated_of,
 )
-from physgate.build.schematics.run import driven
 from physgate.orchestrator.exceptions import GitError
 from physgate.orchestrator.git import git, git_blob
 from physgate.oslayer.containment import ContainmentError
@@ -95,7 +106,6 @@ from physgate.oslayer.regeneration import (
 from physgate.toolenv.exceptions import ToolEnvironmentError
 from physgate.toolenv.record import ToolEnvironment, run_program
 from physgate.toolenv.session import read_wiring, wire
-from physgate.ui.design_files import is_firmware
 
 #: The run's event log and record, the most of each that is read, and its merged modules.
 EVENTS = "events.jsonl"
@@ -179,11 +189,10 @@ class Line:
 
 @dataclass(frozen=True)
 class Outcome:
-    """What one call did: a line per module, and whether the lock could be asked."""
+    """What one call did: a line per module, and the toolchain it was built with."""
 
     lines: tuple[Line, ...]
     toolchain: Toolchain
-    lock_asked: bool
 
 
 # --- the run ----------------------------------------------------------------------------------
@@ -209,20 +218,18 @@ def _bounded(path: Path, most: int, what: str) -> bytes:
 
 
 def firmware_modules(run_dir: Path) -> tuple[Module, ...]:
-    """Each merged firmware module of the run, with its last merge commit, in the plan's order.
+    """Each merged firmware module of the run, with its merge commit, in the plan's order.
 
-    The log is read line by line as JSON, for two kinds of line alone: a subtask's plan line
-    gives its role and module directory, and its last ``merged`` line the commit. A last line
-    cut mid-write is left out. A module directory that is not plain names, or a commit that is
-    no object name, is no module here; a module directory two firmware subtasks plan is one.
+    The log is read line by line as JSON; the module directories and their commits are the ones
+    :func:`physgate.build.firmware.record.firmware_merges` takes from it, the rule the screen
+    takes them by too. A last line cut mid-write is left out.
 
     Raises:
         RunError: the directory holds no event log, it cannot be read, or a whole line of it is
             not a JSON object.
     """
     raw = _bounded(run_dir / EVENTS, MAX_LOG_BYTES, "event log")
-    planned: dict[str, str] = {}
-    commits: dict[str, str] = {}
+    lines: list[tuple[str, str, str | None, str | None, str | None]] = []
     for number, line in enumerate(raw[: raw.rfind(b"\n") + 1].splitlines(), start=1):
         try:
             held = json.loads(line)
@@ -233,32 +240,42 @@ def firmware_modules(run_dir: Path) -> tuple[Module, ...]:
             msg = f"line {number} of the run's event log is no event"
             raise RunError(msg)
         subtask, kind = held.get("subtask_id"), held.get("kind")
-        if not isinstance(subtask, str):
+        if not isinstance(subtask, str) or not isinstance(kind, str):
             continue
-        module, role, commit = (
-            held.get("module_dir"),
-            held.get("assigned_role"),
-            held.get("merge_commit"),
-        )
-        if (
-            kind == "subtask_planned"
-            and isinstance(module, str)
-            and isinstance(role, str)
-            and is_firmware(role)
-        ):
-            planned.setdefault(subtask, module)
-        elif kind == "merged" and isinstance(commit, str):
-            commits[subtask] = commit
-    found: dict[str, Module] = {}
-    for subtask, module in planned.items():
-        commit = commits.get(subtask)
-        if (
-            commit is not None
-            and _MODULE_DIR.fullmatch(module) is not None
-            and _COMMIT.fullmatch(commit) is not None
-        ):
-            found[module] = Module(module, commit)
-    return tuple(found.values())
+        role, module, commit = (_text(held.get(key)) for key in _FIELDS)
+        lines.append((kind, subtask, role, module, commit))
+    return tuple(Module(module, commit) for module, commit in firmware_merges(lines).items())
+
+
+#: The fields of a log line the rule reads beside its kind and subtask.
+_FIELDS = ("assigned_role", "module_dir", "merge_commit")
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def driven(run_dir: Path) -> bool | None:
+    """Whether a command is driving the run now; None when this filesystem cannot say.
+
+    A driving command holds the run directory's lock for as long as it drives. Asking for it
+    exclusively, without waiting, fails exactly while one does; it is given back at once.
+    """
+    try:
+        descriptor = os.open(run_dir, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return None
+    try:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        except OSError:
+            return None
+        fcntl.flock(descriptor, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(descriptor)
 
 
 def committed(run_dir: Path, one: Module) -> dict[str, bytes]:
@@ -373,9 +390,13 @@ def _moved(path: str, recorded: ToolEnvironment, roots: tuple[str, ...]) -> Path
     Raises:
         RunError: it lies in no recorded root.
     """
+    named = os.path.normpath(path)
     for was, now in zip(recorded.roots, roots, strict=False):
-        if _inside(path, was):
-            return Path(now) / os.path.relpath(path, was)
+        root = os.path.normpath(was)
+        if _inside(named, root):
+            relative = os.path.relpath(named, root)
+            if relative.split(os.sep)[0] != "..":
+                return Path(os.path.normpath(Path(now) / relative))
     msg = "a program the run recorded lies in none of its recorded roots"
     raise RunError(msg)
 
@@ -491,35 +512,105 @@ def default_runner() -> Runner:
 
 
 def _remove(work: Path) -> None:
+    """Remove the call's folder; a folder the build left unwritable is opened up first.
+
+    Each folder is opened without following a link and changed through its descriptor, so a
+    link the build left is never followed to change a place outside the call's folder.
+    """
     for folder, directories, _ in os.walk(work):
         for name in directories:
-            path = os.path.join(folder, name)
-            if not os.path.islink(path):
-                with contextlib.suppress(OSError):
-                    os.chmod(path, 0o700)  # noqa: S103 - a folder this module made
+            with contextlib.suppress(OSError):
+                descriptor = os.open(
+                    os.path.join(folder, name), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+                )
+                try:
+                    os.fchmod(descriptor, 0o700)  # noqa: S103 - a folder this module made
+                finally:
+                    os.close(descriptor)
     shutil.rmtree(work, ignore_errors=True)
 
 
-def _left(path: Path) -> bytes:
-    """The bytes of a file the build left: a regular file through no link, within the bound.
+_FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+_FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+
+
+def _opened(parent: int, name: str, what: str) -> int:
+    """The folder ``name`` in the folder ``parent``, opened through no link.
 
     Raises:
-        BuildError: it is not so.
+        BuildError: it is a link, no folder, or cannot be opened.
     """
     try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-        with os.fdopen(descriptor, "rb") as handle:
-            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
-                msg = f"what the build left as {path.name} is not a regular file"
-                raise BuildError(msg)
-            data = handle.read(MAX_IMAGE_BYTES + 1)
+        return os.open(name, _FOLDER, dir_fd=parent)
     except OSError as exc:
-        msg = f"the build left no {path.name} that can be read"
+        msg = f"the build left {what} that is a link, no folder, or cannot be opened"
         raise BuildError(msg) from exc
+
+
+def _left(folder: int, name: str) -> bytes:
+    """The bytes of the file ``name`` the build left in ``folder``: one regular file, no link.
+
+    Raises:
+        BuildError: it is a link, not a regular file, has a second name on disk, or is over the
+            bound.
+    """
+    try:
+        descriptor = os.open(name, _FILE, dir_fd=folder)
+    except OSError as exc:
+        msg = f"the build left no {name} that can be read as a plain file"
+        raise BuildError(msg) from exc
+    with os.fdopen(descriptor, "rb") as handle:
+        held = os.fstat(handle.fileno())
+        if not stat.S_ISREG(held.st_mode) or held.st_nlink != 1:
+            msg = f"what the build left as {name} is not a regular file of one name on disk"
+            raise BuildError(msg)
+        data = handle.read(MAX_IMAGE_BYTES + 1)
     if len(data) > MAX_IMAGE_BYTES:
-        msg = f"the build's {path.name} is over {MAX_IMAGE_BYTES} bytes"
+        msg = f"the build's {name} is over {MAX_IMAGE_BYTES} bytes"
         raise BuildError(msg)
     return data
+
+
+def _collected(work: Path, build: tuple[str, ...]) -> tuple[str, bytes, bytes]:
+    """The one environment's ELF and HEX the build left, read from ``work`` down, no link.
+
+    ``build`` is PlatformIO's build folder as names beneath ``work``. Every folder on the way is
+    opened relative to the one above it and never through a link.
+
+    Raises:
+        BuildError: a folder on the way is a link or no folder, the build left not exactly one
+            environment with an ELF, or a file is not one regular file of one name.
+    """
+    opened: list[int] = []
+    try:
+        opened.append(os.open(work, _FOLDER))
+        for at, name in enumerate(build):
+            what = "its build folder" if at == len(build) - 1 else f"the folder {name}"
+            opened.append(_opened(opened[-1], name, what))
+        with os.scandir(opened[-1]) as entries:
+            folders = sorted(entry.name for entry in entries if entry.is_dir(follow_symlinks=False))
+        made: list[str] = []
+        for name in folders:
+            if _ENVIRONMENT.fullmatch(name) is None:
+                continue
+            with contextlib.suppress(OSError):
+                os.stat(f"{name}/{ELF_FILE}", dir_fd=opened[-1], follow_symlinks=False)
+                made.append(name)
+        if len(made) != 1:
+            msg = (
+                f"the build left {len(made)} environments' images, not one: name the one to "
+                "build with --env"
+            )
+            raise BuildError(msg)
+        environment = _opened(opened[-1], made[0], "its environment's folder")
+        opened.append(environment)
+        return made[0], _left(environment, ELF_FILE), _left(environment, HEX_FILE)
+    except OSError as exc:
+        msg = "the build left no folder of images that can be read"
+        raise BuildError(msg) from exc
+    finally:
+        for descriptor in reversed(opened):
+            os.close(descriptor)
 
 
 def build_roots(found: Found, platform: str = sys.platform) -> list[str]:
@@ -558,10 +649,11 @@ def built(
         except ToolEnvironmentError as exc:
             msg = f"the tool environment's session file cannot be wired: {exc}"
             raise BuildError(msg) from exc
-        build_dir = Path(variables.get(BUILD_VARIABLE, ""))
-        if not variables.get(BUILD_VARIABLE) or not _inside(str(build_dir), str(temp)):
+        build_dir = os.path.normpath(variables.get(BUILD_VARIABLE, ""))
+        if not variables.get(BUILD_VARIABLE) or not _inside(build_dir, str(temp)):
             msg = f"the session file sets no {BUILD_VARIABLE} inside the call's own folder"
             raise BuildError(msg)
+        build = tuple(Path(os.path.relpath(build_dir, work)).parts)
         env = {
             "PATH": f"/usr/bin{os.pathsep}/bin",
             "HOME": str(home),
@@ -590,23 +682,7 @@ def built(
         if code != 0:
             msg = "the build ended with an error and made no image"
             raise BuildError(msg)
-        try:
-            made = sorted(
-                entry.name
-                for entry in os.scandir(build_dir)
-                if entry.is_dir(follow_symlinks=False)
-                and os.path.lexists(build_dir / entry.name / ELF_FILE)
-            )
-        except OSError as exc:
-            msg = "the build left no folder of images"
-            raise BuildError(msg) from exc
-        if len(made) != 1 or _ENVIRONMENT.fullmatch(made[0]) is None:
-            msg = (
-                f"the build left {len(made)} environments' images, not one: name the one to "
-                "build with --env"
-            )
-            raise BuildError(msg)
-        return made[0], _left(build_dir / made[0] / ELF_FILE), _left(build_dir / made[0] / HEX_FILE)
+        return _collected(work, build)
     finally:
         _remove(work)
 
@@ -724,6 +800,7 @@ def _imaged(
         elf=elf,
         hex_image=hex_image,
         simulated=simulated,
+        sources=files,
     )
     try:
         change = _placed(_folder(out, one.module), elf, hex_image, render(record))
@@ -747,10 +824,13 @@ def build_run(
     """
     modules = firmware_modules(run_dir)
     driving = driven(run_dir)
-    if driving is True:
+    if driving is not False:
         msg = (
             "a command is driving this run now (it holds the run directory's lock): its "
             "images are built after it is over"
+            if driving
+            else "this filesystem cannot say whether a command is driving the run (its lock "
+            "cannot be asked), so nothing is built"
         )
         raise RunError(msg)
     refusal = out_refusal(run_dir, out)
@@ -764,7 +844,7 @@ def build_run(
             lines.append(Line(one.module, "not built", str(exc), None, None))
         else:
             lines.append(Line(one.module, change, None, f"{one.module}/{ELF_FILE}", same))
-    return Outcome(tuple(lines), found.identity, lock_asked=driving is not None)
+    return Outcome(tuple(lines), found.identity)
 
 
 def exit_status(outcome: Outcome) -> int:
@@ -798,10 +878,6 @@ _SAID_SIMULATED: Mapping[bool | None, str] = {
     False: ", differs from the simulated image",
     None: "",
 }
-NOT_ASKED = (
-    "lock: this filesystem refuses the run directory's lock, so whether a command is driving "
-    "the run could not be asked; the modules were built as they lay"
-)
 
 
 def _refuse(message: str) -> int:
@@ -848,7 +924,6 @@ def main(argv: list[str]) -> int:
     if args.json:
         told = {
             "toolchain": outcome.toolchain.model_dump(mode="json"),
-            "lock_asked": outcome.lock_asked,
             "out": str(out),
             "exit_status": status,
             "modules": [
@@ -869,8 +944,6 @@ def main(argv: list[str]) -> int:
         f"{outcome.toolchain.avr_gcc}"
     )
     print(f"written into: {out}")
-    if not outcome.lock_asked:
-        print(NOT_ASKED)
     for line in outcome.lines:
         tail = f": {line.reason}" if line.reason else ""
         print(f"{line.module}: {line.change}{_SAID_SIMULATED[line.matches_simulated]}{tail}")

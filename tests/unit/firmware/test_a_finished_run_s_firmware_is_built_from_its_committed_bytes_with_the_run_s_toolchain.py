@@ -26,6 +26,7 @@ import os
 import shutil
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +57,8 @@ from physgate.build.firmware.run import (
 from physgate.build.schematics.kicad import Kicad, exported
 from physgate.oslayer import regeneration
 from physgate.oslayer.containment import ContainmentError, seatbelt_profile
+from physgate.roles import ROLES
+from physgate.roles.role import Role
 from physgate.toolenv.session import SessionWiring
 from physgate.ui import design_files
 
@@ -101,6 +104,10 @@ def test_the_firmware_module_is_built_into_the_run_s_own_folder_with_its_record(
         True,
     )
     assert told.simulated.records == ("avrsim_results.json",)
+    # Every file the merge commit holds of the module, as built: the build's whole input.
+    assert {one.file: one.sha256 for one in told.sources} == {
+        place: record.sha256_of(data) for place, data in FILES.items()
+    }
     assert told.toolchain.avr_gcc == "avr-gcc (GCC) 7.3.0"
     assert told.toolchain.pio == "platformio 6.2.0"
     assert told.toolchain.platformio == (
@@ -219,7 +226,7 @@ def test_a_module_merged_again_is_built_from_the_later_commit(made: Run, found: 
     [
         (StandIn(code=1), "ended with an error"),
         (StandIn(code=None), "ran out of its"),
-        (StandIn(leaves={}), "left no folder of images"),
+        (StandIn(leaves={}), "its build folder that is a link, no folder"),
         (StandIn(leaves={"balboa": (ELF, HEX), "stack": (ELF, HEX)}), "left 2 environments"),
         (StandIn(raises=ContainmentError("no wrapper")), "cannot be contained"),
     ],
@@ -438,3 +445,146 @@ def test_no_other_module_names_the_macos_build_places() -> None:
         or "/private/etc/paths" in path.read_text(encoding="utf-8")
     )
     assert naming == ["physgate/build/firmware/run.py"]
+
+
+# -- what the build left is read through no link ---------------------------------------------------
+
+
+@dataclass
+class Tampering(StandIn):
+    """A build whose script leaves, after the image, something in place of what is read.
+
+    ``how`` names what: the build folder, the call's temporary folder or the environment's
+    folder as a link to a folder outside the call that holds an image; the ELF as a pipe; the
+    ELF as a second name of a file outside the call.
+    """
+
+    how: str = "build"
+    outside: Path = Path()
+
+    def __call__(
+        self,
+        argv: Sequence[str],
+        work: Path,
+        env: Mapping[str, str],
+        timeout_s: float,
+        roots: Sequence[str],
+    ) -> tuple[int | None, str]:
+        """Build as the stand-in does, then put the link, the pipe or the second name."""
+        said = super().__call__(argv, work, env, timeout_s, roots)
+        build = Path(env["PLATFORMIO_BUILD_DIR"])
+        planted = self.outside / "pio-build" / "balboa"
+        planted.mkdir(parents=True, exist_ok=True)
+        (planted / "firmware.elf").write_bytes(OUTSIDE)
+        (planted / "firmware.hex").write_bytes(OUTSIDE)
+        if self.how == "build":
+            shutil.rmtree(build)
+            build.symlink_to(self.outside / "pio-build", target_is_directory=True)
+        elif self.how == "temp":
+            temp = Path(env["TMPDIR"])
+            temp.rename(work / "moved-temp")
+            temp.symlink_to(self.outside, target_is_directory=True)
+        elif self.how == "environment":
+            shutil.rmtree(build / "balboa")
+            (build / "balboa").symlink_to(planted, target_is_directory=True)
+        elif self.how == "fifo":
+            (build / "balboa" / "firmware.elf").unlink()
+            os.mkfifo(build / "balboa" / "firmware.elf")
+        elif self.how == "second name":
+            (build / "balboa" / "firmware.elf").unlink()
+            os.link(planted / "firmware.elf", build / "balboa" / "firmware.elf")
+        return said
+
+
+#: Bytes outside the call's folder, which no image may carry.
+OUTSIDE = b"bytes of a file outside the build's own folder"
+
+
+@pytest.mark.parametrize("how", ["build", "temp", "environment", "fifo", "second name"])
+def test_a_link_a_pipe_or_a_second_name_the_build_leaves_is_never_read_as_the_image(
+    made: Run, found: Found, tmp_path: Path, how: str
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    ((line),) = _build(made, found, Tampering(how=how, outside=outside)).lines
+    assert line.change == "not built", line
+    assert not (made.run_dir / "firmware" / "modules").exists()
+    for path in made.run_dir.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            assert OUTSIDE not in path.read_bytes(), path
+
+
+def test_nothing_is_built_where_the_filesystem_cannot_say_whether_the_run_is_driven(
+    made: Run, found: Found, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "driven", lambda _: None)
+    runner = StandIn()
+    with pytest.raises(RunError, match="cannot say whether a command is driving"):
+        _build(made, found, runner)
+    assert runner.calls == []
+    assert not (made.run_dir / "firmware").exists()
+
+
+def test_a_path_the_run_recorded_is_found_beneath_its_root_once_made_plain(
+    made: Run, found: Found
+) -> None:
+    recorded = found.environment
+    root = recorded.roots[0]
+    assert run._moved(f"{root}/venv/../venv/bin/python", recorded, found.roots) == Path(
+        root, "venv", "bin", "python"
+    )
+    with pytest.raises(RunError):
+        run._moved(f"{root}/../elsewhere/avr-gcc", recorded, found.roots)
+
+
+def test_the_roles_are_the_registered_domain_roles_of_the_firmware_domain() -> None:
+    assert {
+        name for name, role in ROLES.items() if isinstance(role, Role) and role.domain == "firmware"
+    } == record.FIRMWARE_ROLES
+
+
+def test_the_command_imports_no_module_of_the_operator_ui() -> None:
+    source = Path(run.__file__).read_text(encoding="utf-8")
+    assert "physgate.ui" not in source
+    assert "physgate.build.schematics" not in source
+
+
+def test_a_later_firmware_subtask_s_merge_of_the_same_folder_is_the_commit_built(
+    made: Run, found: Found
+) -> None:
+    (made.module / "src" / "main.cpp").write_bytes(FILES["src/main.cpp"] + b"// closing\n")
+    later = made.commit_all("a closing subtask merged the same folder")
+    made.log(
+        {
+            "kind": "subtask_planned",
+            "subtask_id": "t4",
+            "assigned_role": "firmware",
+            "module_dir": MODULE,
+        },
+        {"kind": "merged", "subtask_id": "t4", "merge_commit": later},
+    )
+    assert [(one.module, one.commit) for one in run.firmware_modules(made.run_dir)] == [
+        (MODULE, later)
+    ]
+    runner = StandIn()
+    _build(made, found, runner)
+    assert _record(made).commit == later
+    assert runner.calls[0][1]["src/main.cpp"].endswith(b"// closing\n")
+
+
+def test_the_one_rule_takes_a_folder_s_last_firmware_merge_and_nothing_else() -> None:
+    a, b, c = "a" * 40, "b" * 40, "c" * 40
+    lines = [
+        ("subtask_planned", "f1", "firmware", "modules/fw", None),
+        ("subtask_planned", "e1", "electrical", "modules/fw", None),
+        ("subtask_planned", "f2", "firmware", "modules/fw", None),
+        ("subtask_planned", "f3", "firmware", "../out", None),
+        ("subtask_planned", "f1", "electrical", "modules/other", None),
+        ("merged", "f2", None, None, a),
+        ("merged", "f1", None, None, b),
+        ("merged", "e1", None, None, c),
+        ("merged", "f3", None, None, c),
+        ("merged", "nobody", None, None, c),
+    ]
+    assert record.firmware_merges(lines) == {"modules/fw": b}
+    assert record.firmware_merges(lines[:5]) == {}

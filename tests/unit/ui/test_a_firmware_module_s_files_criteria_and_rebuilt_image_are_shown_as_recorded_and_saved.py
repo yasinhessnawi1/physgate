@@ -135,6 +135,10 @@ def test_a_firmware_module_lists_its_committed_files_by_name_size_and_sha256_and
         assert (row["state"], row["recorded"], row["claims"]) == ("not_recorded", None, []), place
     assert shown["parts"] == [] and shown["circuits"] == []
     told = shown["firmware"]
+    assert told["scope"] == design_files.FIRMWARE_SCOPE
+    # What platformio.ini names is listed, a name that leaves the module is not.
+    assert {"scripts/version.py", "extra.py", "link/balboa.ld", "myboards/balboa.json"} <= set(rows)
+    assert not [one for one in rows if "outside" in one]
     assert told["note"] == design_files.FIRMWARE_NOT_CHECKED
     assert "no harness check is made" in told["note"]
     assert sorted(told["files"]) == sorted(LISTED)
@@ -204,10 +208,10 @@ def test_a_module_of_another_role_is_not_read_as_firmware(run_dir: Path, tmp_pat
 def test_the_firmware_roles_are_the_registered_domain_roles_of_the_firmware_domain() -> None:
     assert {
         name for name, role in ROLES.items() if isinstance(role, Role) and role.domain == "firmware"
-    } == design_files.FIRMWARE_ROLES
-    assert design_files.is_firmware("firmware")
+    } == written.FIRMWARE_ROLES
+    assert written.is_firmware("firmware")
     for other in ("electrical", "control", "mechanical", "sizing", "integration", "nobody"):
-        assert not design_files.is_firmware(other), other
+        assert not written.is_firmware(other), other
 
 
 def test_a_link_among_the_sources_is_never_followed_nor_saved(
@@ -413,6 +417,11 @@ def test_the_record_the_command_writes_is_the_one_the_screen_reads() -> None:
         elf=ELF,
         hex_image=HEX,
         simulated=simulated,
+        sources={
+            place: data
+            for place, data in {**LISTED, **UNLISTED}.items()
+            if not place.startswith(".")
+        },
     )
     planted = Planted("s1", "modules/s1", Path("/nowhere/worktrees/_integration/modules/s1"))
     by_rig = image_record(planted, commit="a" * 40)
@@ -440,3 +449,79 @@ def test_a_source_the_downloads_refuse_is_not_listed_either(
     assert live.request("GET", f"{API}/build-files/{_sha256(data)}", headers=SAME)[0] == 404
     # The module's other files are still listed beside it.
     assert "src/main.cpp" in {row["file"] for row in shown["files"]}
+
+
+@pytest.mark.parametrize("name", ["", "   ", "\u0001\u0002"])
+def test_a_criterion_with_no_name_that_prints_is_sent_as_one_with_no_name(
+    firmware: Planted, live: Live, name: str
+) -> None:
+    told = dict(SIMULATION, criteria={name: {"met": True, "result": "as recorded"}})
+    (firmware.folder / SIMULATION_FILE).write_text(json.dumps(told), encoding="utf-8")
+    (simulation,) = _module(live, firmware)["firmware"]["simulations"]
+    ((criterion),) = simulation["criteria"]
+    assert criterion["name"] == design_files.NO_NAME == "(no name)"
+    assert criterion["met"] is True
+
+
+def test_with_the_image_s_record_each_file_is_held_to_the_merge_commit_it_names(
+    firmware: Planted, live: Live
+) -> None:
+    write_image(firmware)
+    added = firmware.folder / "src" / "added_later.cpp"
+    added.write_bytes(b"void later() {}\n")
+    edited = firmware.folder / "src" / "config.h"
+    edited.write_bytes(b"#define UPDATE_RATE 200\n")
+    rows = {row["file"]: row for row in _module(live, firmware)["files"]}
+    assert rows["src/added_later.cpp"]["state"] == "not_in_merge_commit"
+    assert "not in the merge commit" in rows["src/added_later.cpp"]["reason"]
+    assert rows["src/config.h"]["state"] == "changed"
+    assert rows["src/config.h"]["recorded"]["sha256"] == _sha256(LISTED["src/config.h"])
+    assert rows["src/main.cpp"]["state"] == "matches"
+    assert (
+        rows["src/main.cpp"]["recorded"]["by"]
+        == f"firmware/{firmware.module_dir}/firmware.image.json"
+    )
+    # The image itself is still served: its own bytes are the ones its record names.
+    assert _module(live, firmware)["firmware"]["image"]["state"] == "served"
+
+
+def test_the_image_is_held_to_the_last_merge_of_any_firmware_subtask_of_its_folder(
+    firmware: Planted, live: Live
+) -> None:
+    """The rule the command builds by: a later firmware merge of the same folder is the commit."""
+    run_dir = firmware.folder.parents[3]
+    later = "b" * 40
+    with (run_dir / "events.jsonl").open("a", encoding="utf-8") as log:
+        last = [json.loads(line) for line in (run_dir / "events.jsonl").read_text().splitlines()][
+            -1
+        ]
+        base = {k: last[k] for k in ("run_id", "gate_mode") if k in last}
+        seq = int(last.get("seq", 0))
+        for at, (kind, extra) in enumerate(
+            (
+                (
+                    "subtask_planned",
+                    {
+                        "assigned_role": "firmware",
+                        "module_dir": firmware.module_dir,
+                        "spec_path": ".physgate/specs/again.md",
+                    },
+                ),
+                ("merged", {"attempt": 1, "attempt_commit": "c" * 40, "merge_commit": later}),
+            ),
+            start=1,
+        ):
+            line = {
+                **base,
+                "seq": seq + at,
+                "ts": last["ts"],
+                "kind": kind,
+                "subtask_id": "firmware-again",
+                **extra,
+            }
+            log.write(json.dumps(line) + "\n")
+    write_image(firmware)
+    image = _module(live, firmware)["firmware"]["image"]
+    assert image["state"] == "refused" and "not this module's merge commit" in image["reason"]
+    write_image(firmware, record=image_record(firmware, commit=later))
+    assert _module(live, firmware)["firmware"]["image"]["state"] == "served"
