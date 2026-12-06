@@ -613,6 +613,8 @@ def test_every_pooled_bound_assumes_independent_twins_and_none_pools_nothing(
     assert words in out["J_gate_pooled_in_class"]["note"]
     for reading in out["catch_reading"].values():
         assert reading["in_class_pooled"]["note"] == words
+        assert reading["anchor"]["note"] == words
+    assert out["criteria"]["G4"]["beside"]["anchor_at_G"]["note"] == words
     rb_only = t.tally(pass_dir, root / "sets", {"rb": filled["rb"]}, root / "log", ANCHOR, 50, None)
     for reading in rb_only["catch_reading"].values():
         assert reading["words"] == "not measured"
@@ -620,6 +622,8 @@ def test_every_pooled_bound_assumes_independent_twins_and_none_pools_nothing(
     assert rb_only["control_reading"]["pooled_in_class_TF"] == "not measured"
     assert rb_only["J_gate_pooled_in_class"]["J"] == "not measured"
     assert rb_only["criteria"]["G1"]["verdict"] == "not decided"
+    assert rb_only["criteria"]["G4"]["R_gate_pooled"] == "not measured"
+    assert rb_only["criteria"]["G4"]["beside"]["R_02"] == "not measured"
 
 
 def test_a_sheet_record_of_another_sheet_or_none_is_refused(

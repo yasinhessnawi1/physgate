@@ -304,6 +304,22 @@ def test_rb_s_check_after_e1_waits_for_w2_and_never_cuts_it() -> None:
     assert said(run.check(dt.datetime(2026, 12, 12, 9, 40, tzinfo=UTC), "rb")) == (None, "rb")
 
 
+def test_the_clock_before_a_check_at_w2s_close_cuts_a_pair_running_in_w2() -> None:
+    """Rule 5 at W2's close: a non-rb pair running then is cut and its check is not run."""
+    run = Run()
+    run.next(T0)
+    run.pairs["rb"] = "running"
+    run.tick(pins.E1)
+    run.close_round(dt.datetime(2026, 12, 12, 9, 0, tzinfo=UTC))
+    assert said(run.next(dt.datetime(2026, 12, 12, 9, 30, tzinfo=UTC))) == ("launch", "rb")
+    run.pairs.update(rb="passed", pt="running")
+    assert said(run.check(pins.W2_CLOSE - S, "pt")) == (None, "pt")
+    assert said(run.check(pins.W2_CLOSE, "pt")) == ("stop", "pt")
+    assert run.pair_lines()["pt"] == "cut"
+    run.pairs["pt"] = "passed"
+    assert said(run.check(pins.W2_CLOSE + S, "pt")) == ("stop", "pt")
+
+
 def test_a_capped_rb_ends_its_pair_and_needs_no_w2() -> None:
     run = Run()
     run.next(T0)

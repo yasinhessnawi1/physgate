@@ -228,6 +228,11 @@ $X/gate_pass.py --tally $X/tally5.py`, committed. A correction: `$PY $X/fills.py
 --into $X/fills/scripts.json --gate-pass ... --tally ... --test experiments/R-PG-05/test_<x>.py`,
 committed with that test.
 
+**"Anchor filled"** (§3.3), after "Scripts filled" and before the gate pass of the new sets:
+`$PY $X/gate_pass.py anchor --into <a new dir>`, then `$PY $X/fills.py anchor --into
+$X/fills/scripts.json --anchor <that dir>/anchor.json`, committed. `gate_pass.py run` and
+`again` refuse until it is in the committed fills.
+
 ## 8. Not yet filled
 
 - `$PATTERNS`, the launchers' absolute paths of §1, before "Proof filled" (R-EV-01's launcher and

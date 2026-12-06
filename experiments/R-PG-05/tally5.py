@@ -693,11 +693,24 @@ def check_table(results: Iterable[dict[str, Any]]) -> dict[str, Any]:
 
 #: §6.2: "Every pooled bound is printed with the words 'assuming independent twins'."
 INDEPENDENT_TWINS = "assuming independent twins"
+#: §7: a system not measured reads so; so does a pooled figure over no system measured.
+NOT_MEASURED = "not measured"
 
 
-def pooled(k: int, n: int, systems: Iterable[str]) -> dict[str, Any]:
-    """A figure pooled over systems: k of n, its Wilson interval, its systems and §6.2's words."""
-    return {**proportion(k, n), "systems": list(systems), "note": INDEPENDENT_TWINS}
+def pooled(k: int, n: int, systems: Iterable[str]) -> dict[str, Any] | str:
+    """A figure pooled over systems: k of n, its Wilson interval, its systems and §6.2's words.
+
+    Over no system there is no figure: it reads "not measured".
+    """
+    names = list(systems)
+    if not names:
+        return NOT_MEASURED
+    return {**proportion(k, n), "systems": names, "note": INDEPENDENT_TWINS}
+
+
+def anchor_pooled(k: int, n: int) -> dict[str, Any]:
+    """The anchor at ``G``: its two published corpora pooled, so with §6.2's words too."""
+    return {**proportion(k, n), "corpora": "v1 and fresh-v1", "note": INDEPENDENT_TWINS}
 
 
 def g1(tf: Mapping[str, tuple[int, int]], measured: set[str]) -> dict[str, Any]:
@@ -765,10 +778,6 @@ def catch_words(l_rb: str, l_a: str, l_p: str, fall_points: int | None) -> str:
     return "higher than " + " and ".join(named) + ", with both figures"
 
 
-#: §7: a system not measured reads so; so does a pooled figure over no system measured.
-NOT_MEASURED = "not measured"
-
-
 def catch_reading(
     in_class: tuple[int, int],
     rb: tuple[int, int],
@@ -781,14 +790,18 @@ def catch_reading(
     beside the references: the reading is "not measured", never "no difference shown".
     """
     l_p = compared(*rb, *anchor)
-    beside = {"rb": proportion(*rb), "anchor": proportion(*anchor), "L_p": l_p}
+    beside = {"rb": proportion(*rb), "anchor": anchor_pooled(*anchor), "L_p": l_p}
     if in_class[1] == 0:
         return {"in_class_pooled": NOT_MEASURED, **beside, "words": NOT_MEASURED}
     l_rb = compared(*in_class, *rb)
     l_a = compared(*in_class, *anchor)
     fall = smallest_fall(in_class[1], *rb) if rb[1] else None
     return {
-        "in_class_pooled": pooled(*in_class, systems),
+        "in_class_pooled": {
+            **proportion(*in_class),
+            "systems": list(systems),
+            "note": INDEPENDENT_TWINS,
+        },
         **beside,
         "L_rb": l_rb,
         "L_a": l_a,
@@ -1330,7 +1343,7 @@ def tally(
     out["criteria"]["G4"]["beside"] = {
         "R_02": pooled(sum(k for k, _ in prop_02), sum(n for _, n in prop_02), others),
         "rb": proportion(*prop["rb"]),
-        "anchor_at_G": proportion(*anchor_count(anchor, "propagation")),
+        "anchor_at_G": anchor_pooled(*anchor_count(anchor, "propagation")),
         "note": "the propagation check changed by 8 lines since the anchors were measured",
     }
     out["coverage_reading"] = coverage_reading(per, anchor)
@@ -1339,7 +1352,7 @@ def tally(
     pooled_tf = (sum(tf[s][0] for s in in_class), sum(tf[s][1] for s in in_class))
     out["control_reading"] = {
         "rb_TF": proportion(*tf["rb"]),
-        "pooled_in_class_TF": pooled(*pooled_tf, in_class) if in_class else NOT_MEASURED,
+        "pooled_in_class_TF": pooled(*pooled_tf, in_class),
         "pooled_in_class_against_rb": compared(*pooled_tf, *tf["rb"]) if in_class else None,
         "he_against_rb": compared(*tf["he"], *tf["rb"]) if "he" in measured else None,
         "sheet_sizes": sizes_of(per, [s for s in SYSTEMS if s in measured]),
