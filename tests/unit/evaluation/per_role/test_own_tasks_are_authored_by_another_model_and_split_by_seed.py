@@ -5,7 +5,7 @@ import json
 import random
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from task_fixtures import controller, own_task, write_task_dir
@@ -103,9 +103,8 @@ def test_the_author_is_told_the_name_pattern_the_task_schema_holds_names_to() ->
     assert "lower case letters, digits and _, beginning with a letter" in flat
     assert "no space, no dash" in flat
     # The words describe the schema's own pattern for a name.
-    pattern = next(
-        m.pattern for m in Identifier.__metadata__ if getattr(m, "pattern", None) is not None
-    )
+    patterns = [getattr(m, "pattern", None) for m in get_args(Identifier)[1:]]
+    pattern = next(p for p in patterns if isinstance(p, str))
     assert pattern == r"^[a-z][a-z0-9_]*$"
     assert "(settling_time, actuator_effort)" in flat
     for example in ("settling_time", "actuator_effort"):
