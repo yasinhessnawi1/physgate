@@ -156,6 +156,16 @@ def test_prepare_refuses_an_old_directory_a_name_outside_and_a_memory_file(tmp_p
         session.prepare(tmp_path / "up" / "s", {})
 
 
+def test_a_session_never_lives_in_the_checkout_or_on_a_telltale_path(tmp_path: Path) -> None:
+    with pytest.raises(pins.RefusedError, match="outside the checkout"):
+        session.prepare(pins.REPO / "experiments" / "R-PG-05" / "never-made", {})
+    assert not (pins.REPO / "experiments" / "R-PG-05" / "never-made").exists()
+    for name in ("answers", "planted", "a07", "corpus-x"):
+        with pytest.raises(pins.RefusedError, match="telltale"):
+            session.prepare(tmp_path / name / "W", {})
+    session.prepare(tmp_path / "rb-attempt-1" / "W", {})
+
+
 # ---------------------------------------------------------------- the binary
 
 
@@ -587,6 +597,25 @@ def test_a_leaked_credential_fails_the_audit(
     assert out["secret_scan"]["token_value"] == 1
     fixed = {"launch.txt": pins.sha256_file(message)}
     assert "a secret in the session's files" in session.audit(root, out, {}, fixed)["failed"]
+
+
+def test_the_command_line_exits_3_on_an_audit_failure_and_1_on_a_cut(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv(pins.TOKEN_VARIABLE, DUMMY)
+    binary = fake_binary(tmp_path / "bin", [INIT, DONE], monkeypatch, mode="leak")
+    root, message = new_session(tmp_path)
+    turn = ["turn", "--root", str(root), "--label", "launch", "--message", str(message)]
+    assert session.main([*turn, "--binary", str(binary)]) == 3
+    assert DUMMY not in capsys.readouterr().out
+    binary = fake_binary(tmp_path / "bin2", [INIT], monkeypatch, code=1)
+    fixed = tmp_path / "fixed.json"
+    fixed.write_text(json.dumps({"launch.txt": pins.sha256_file(message)}))
+    root2 = tmp_path / "sess2"
+    session.prepare(root2, {"brief.md": b"B"})
+    turn2 = ["turn", "--root", str(root2), "--label", "launch", "--message", str(message)]
+    assert session.main([*turn2, "--binary", str(binary), "--fixed", str(fixed)]) == 1
+    assert json.loads(capsys.readouterr().out)["cut"] == "infrastructure"
 
 
 def test_the_fixed_launch_and_resume_are_held_to_their_pins(tmp_path: Path) -> None:

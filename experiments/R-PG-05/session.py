@@ -47,6 +47,12 @@ fixed files (or a facts message); at the turn's end, a passed copy (``base.json`
 ``clean/*.json``) changed or gone. A guard refusal, and a mention of a gate or an answer, are
 recorded, never failures.
 
+**Where a session lives.** Outside the checkout, on a path that holds no telltale word
+(``physgate`` is one) and no revision's id, as ``checks.py`` requires of its work directories.
+
+**Exit codes**, as ``checks.py``'s: 0 the turn completed and its audit holds; 1 the turn was cut
+(usage limit, infrastructure or a window's end); 2 refused; 3 an audit failure.
+
 Every turn's message, stream, stderr, outcome and audit are kept under ``<root>/turns/``. What is
 printed is counts, digests, the exit, the cut and the audit's failures: no stream text.
 """
@@ -178,16 +184,45 @@ def settings(python: str, config: Path, scratch: Path) -> dict[str, Any]:
 MCP: dict[str, dict[str, Any]] = {"mcpServers": {}}
 
 
+#: A revision's id as a whole word: a path holding one fails every packet's blindness check.
+REVISION_ID = re.compile(r"(?<![A-Za-z0-9])a[0-9]{2}(?![A-Za-z0-9])")
+
+
+def plain_place(root: Path) -> None:
+    """Refuse a session's directory inside the checkout, or whose path holds a telltale word.
+
+    ``checks.py`` builds its packets from the session's directory, and the blindness check holds
+    every packet's paths to the telltale words and the revisions' ids: a path holding one
+    (``physgate`` among them, so any place inside the checkout) would fail every check. The rule
+    is ``checks.py``'s own (``plain_work``), with the instrument's own telltale words.
+
+    Raises:
+        RefusedError: the place is inside the checkout or holds such a word.
+    """
+    pins.use_checkout_src()
+    from physgate.evaluation.inject.corpus import telltales
+
+    path = root.resolve()
+    if path.is_relative_to(pins.REPO.resolve()):
+        raise RefusedError("a session's directory lies outside the checkout")
+    if telltales(str(path)) or REVISION_ID.search(str(path)):
+        raise RefusedError(
+            "a session's directory's path holds a telltale word or a revision's id; name another"
+        )
+
+
 def prepare(root: Path, files: Mapping[str, bytes]) -> tuple[Path, Path]:
     """A new session's directory: ``scratch/`` with its inputs only, and ``config/`` beside it.
 
     Raises:
-        RefusedError: the root exists, an input's name leaves ``scratch/``, or a memory file
+        RefusedError: the root exists, lies inside the checkout or on a path with a telltale
+            word or a revision's id, an input's name leaves ``scratch/``, or a memory file
             stands above the root (the binary would load it).
     """
     if root.exists():
         raise RefusedError(f"{root.name} exists: a session's directory is always new")
     resolved = root.resolve()
+    plain_place(resolved)
     for parent in resolved.parents:
         for name in ("CLAUDE.md", "CLAUDE.local.md"):
             if (parent / name).exists():
@@ -722,7 +757,10 @@ def fixed_messages(path: Path | None) -> dict[str, str]:
 
 
 def main(argv_: list[str] | None = None) -> int:
-    """One subcommand; counts, digests, the exit, the cut and the audit's failures only."""
+    """One subcommand; counts, digests, the exit, the cut and the audit's failures only.
+
+    Exit 0: completed, audit holds; 1: cut; 2: refused; 3: an audit failure.
+    """
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     new = sub.add_parser("new")
@@ -786,7 +824,9 @@ def main(argv_: list[str] | None = None) -> int:
                 sort_keys=True,
             )
         )
-        return 0 if outcome["cut"] is None and not found["failed"] else 1
+        if found["failed"]:
+            return 3
+        return 0 if outcome["cut"] is None else 1
     except (RefusedError, OSError, ValueError) as exc:
         print(json.dumps({"refused": str(exc)}))
         return 2

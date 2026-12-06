@@ -24,6 +24,7 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import hostcheck  # noqa: E402
 import pins  # noqa: E402
 import prove  # noqa: E402
 
@@ -270,7 +271,7 @@ def test_the_credential_start_is_one_no_tool_turn_and_shows_no_token(
 ) -> None:
     binary = fake_binary(tmp_path, monkeypatch, [INIT, DONE])
     monkeypatch.setenv(pins.TOKEN_VARIABLE, DUMMY)
-    monkeypatch.setattr(prove.hostcheck, "check", clear)
+    monkeypatch.setattr(hostcheck, "check", clear)
     code = prove.main(
         ["credential", "--out", str(tmp_path / "c"), "--binary", str(binary)]
         + ["--commands", str(commands_file(tmp_path))]
