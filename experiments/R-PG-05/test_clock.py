@@ -56,6 +56,12 @@ class Run:
         self.record += r.lines
         return r.printed
 
+    def check(self, at: dt.datetime, system: str, host: dict[str, Any] = CLEAR) -> dict[str, Any]:
+        """The reading before a check of ``system``'s pair."""
+        r = clock.decide_check(at, self.facts(), self.record, host, system)
+        self.record += r.lines
+        return r.printed
+
     def events(self, name: str) -> list[dict[str, Any]]:
         return [x for x in self.record if x.get("event") == name]
 
@@ -71,6 +77,7 @@ class Run:
                 "mtime_utc": pins.utc_text(committed - 2 * H),
                 "w2_closed": False,
                 "committed_utc": pins.utc_text(committed),
+                "commit": "c" * 40,
             }
         )
 
@@ -258,6 +265,45 @@ def test_the_runners_call_before_a_resume_at_e1_stops_too() -> None:
     assert said(run.next(pins.E1)) == ("stop", "pt")
 
 
+def test_the_clock_before_a_check_cuts_a_pair_the_window_has_ended() -> None:
+    """Rule 5: cut before its set passes, a pair reads not measured even if a later check holds."""
+    run = Run()
+    run.next(T0)
+    run.pairs.update(rb="passed", pt="running")
+    line = run.check(pins.E1 - S, "pt", BUSY)
+    assert said(line) == (None, "pt")  # a busy host is recorded, never waited on, before a check
+    assert run.events("host")[-1]["mode"] == "check"
+    assert said(run.check(pins.E1, "pt")) == ("stop", "pt")
+    assert run.pair_lines()["pt"] == "cut"
+    run.pairs["pt"] = "passed"  # the runner writes "passed" after a later check holds
+    assert said(run.check(pins.E1 + S, "pt")) == ("stop", "pt")
+    state = clock.states(clock.read(pins.E1 + S, run.facts(), run.record, CLEAR, "states"), [])
+    assert state["pt"]["state"] == "cut"
+
+
+def test_a_check_after_the_tick_cut_its_pair_is_stopped() -> None:
+    """A pair the clock has already cut is never checked."""
+    run = Run()
+    run.next(T0)
+    run.pairs.update(rb="passed", pt="running")
+    assert said(run.tick(pins.E1)) == ("stop", "pt")
+    line = run.check(pins.E1 + S, "pt")
+    assert said(line) == ("stop", "pt") and "cut" in line["why"]
+
+
+def test_rb_s_check_after_e1_waits_for_w2_and_never_cuts_it() -> None:
+    """Rule 6: rb is never cut by the clock; its pending check is its first step in W2."""
+    run = Run()
+    run.next(T0)
+    run.pairs["rb"] = "running"
+    assert said(run.check(pins.E1, "rb")) == ("stop", "rb")
+    assert run.pair_lines() == {"rb": "held"}
+    assert said(run.check(pins.E1 + H, "rb")) == ("stop", "rb")
+    run.close_round(dt.datetime(2026, 12, 12, 9, 0, tzinfo=UTC))
+    assert said(run.next(dt.datetime(2026, 12, 12, 9, 30, tzinfo=UTC))) == ("launch", "rb")
+    assert said(run.check(dt.datetime(2026, 12, 12, 9, 40, tzinfo=UTC), "rb")) == (None, "rb")
+
+
 def test_a_capped_rb_ends_its_pair_and_needs_no_w2() -> None:
     run = Run()
     run.next(T0)
@@ -284,6 +330,7 @@ def test_w2_opens_at_the_commit_of_the_first_found_line_only() -> None:
             "mtime_utc": None,
             "w2_closed": False,
             "committed_utc": "2026-12-10T08:05:00Z",
+            "commit": "c" * 40,
         }
     )
     assert said(run.next(dt.datetime(2026, 12, 10, 9, 0, tzinfo=UTC))) == ("wait", None)
@@ -441,6 +488,17 @@ def test_the_ticker_stops_only_at_a_windows_end(
         ("fills.json", {"proof_filled_utc": "2026-12-07T09:00:00"}),
         ("pairs.json", {"rb": {"state": "cut"}}),
         ("pairs.json", {"xx": {"state": "running"}}),
+        (
+            "round_closed.jsonl",
+            {
+                "utc": "2026-12-10T08:00:00Z",
+                "found": True,
+                "file": "visible",
+                "mtime_utc": "2026-12-10T07:00:00Z",
+                "w2_closed": False,
+                "committed_utc": "2026-12-10T08:05:00Z",
+            },
+        ),
     ],
 )
 def test_facts_of_another_form_are_refused(
@@ -455,6 +513,25 @@ def test_facts_of_another_form_are_refused(
     (tmp_path / name).write_text(json.dumps(body))
     assert clock.main(["next", "--config", str(config)]) == 2
     assert "refused" in capsys.readouterr().out
+
+
+def test_the_command_line_before_a_check_exits_0_only_when_it_may_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``clock.py check --system``: 0 when the check may run, 1 on ``stop``, 2 with no system."""
+    config = files(tmp_path, [])
+    monkeypatch.setattr(hostcheck, "processes", lambda: [])
+    monkeypatch.setattr(pins, "now_utc", lambda: T0)
+    assert clock.main(["next", "--config", str(config)]) == 0
+    (tmp_path / "pairs.json").write_text(
+        json.dumps({"rb": {"state": "running", "utc": "2026-12-07T10:00:00Z"}})
+    )
+    assert clock.main(["check", "--config", str(config), "--system", "rb"]) == 0
+    assert clock.main(["check", "--config", str(config)]) == 2
+    monkeypatch.setattr(pins, "now_utc", lambda: pins.E1)
+    assert clock.main(["check", "--config", str(config), "--system", "rb"]) == 1
+    printed = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
+    assert printed[-1]["decision"] == "stop" and printed[-1]["system"] == "rb"
 
 
 def test_the_config_names_exactly_its_files(tmp_path: Path) -> None:
@@ -501,3 +578,14 @@ def test_a_filled_pattern_file_of_another_digest_is_never_clear(
     (tmp_path / "filled.json").write_text('{"<LAUNCHER:round>": "/opt/jobs/other.sh"}')
     assert clock.main(["next", "--config", str(config)]) == 1
     assert json.loads(capsys.readouterr().out)["host"] == "refused"
+
+
+def test_commands_md_reads_the_clock_before_every_check_and_w2_from_the_fills() -> None:
+    """§13: the command sheet calls the clock before every check, as before every launch."""
+    text = (HERE / "commands.md").read_text()
+    pair = text[text.index("## 4. One pair") : text.index("## 5. The routes")]
+    for kind in ("base", "revisions", "injections"):
+        at = pair.index(f"checks.py {kind}")
+        assert "clock.py check" in pair[max(0, at - 160) : at], kind
+    assert '"round_closed": "fills/round_closed.jsonl"' in text
+    assert "fills.py\nround-closed" in text or "fills.py round-closed" in text

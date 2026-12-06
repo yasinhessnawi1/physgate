@@ -198,6 +198,7 @@ def committed(found: bool, at: str, label: str | None = "visible") -> dict[str, 
         "mtime_utc": "2026-12-12T08:15:30Z" if found else None,
         "w2_closed": False,
         "committed_utc": at,
+        "commit": "c" * 40,
     }
 
 
@@ -219,6 +220,8 @@ def test_the_first_found_line_is_the_earliest_commit() -> None:
         {**committed(True, "2026-12-12T09:00:00Z"), "file": None},
         {**committed(False, "2026-12-12T09:00:00Z"), "file": "visible"},
         {k: v for k, v in committed(True, "2026-12-12T09:00:00Z").items() if k != "committed_utc"},
+        {k: v for k, v in committed(True, "2026-12-12T09:00:00Z").items() if k != "commit"},
+        {**committed(True, "2026-12-12T09:00:00Z"), "commit": "by hand"},
         {**committed(True, "2026-12-12T09:00:00Z"), "committed_utc": "2026-12-12T09:00:00"},
         {**committed(True, "2026-12-12T09:00:00Z"), "extra": 1},
         ["not", "an", "object"],

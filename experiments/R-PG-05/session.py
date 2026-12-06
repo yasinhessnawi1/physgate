@@ -50,7 +50,8 @@ cut is ``window_end``.
 **The audit** (§2.5, R-PG-03's definition), from the turn's stream: a tool other than Read, Write
 and Edit used; a read or write outside the session's directory that succeeded; a model other
 than the pinned one; a secret in the session's files; a message that is not one of the runner's
-fixed files (or a facts message); at the turn's end, a passed copy (``base.json`` or a
+fixed files (or a facts message, byte for byte the ``message.txt`` its check wrote, found from
+the turn's label); at the turn's end, a passed copy (``base.json`` or a
 ``clean/*.json``) changed or gone. A guard refusal, and a mention of a gate or an answer, are
 recorded, never failures.
 
@@ -696,6 +697,36 @@ def record_restart(attempt: Path, route: str) -> dict[str, Any]:
 # ---------------------------------------------------------------- the audit
 
 
+#: A facts turn's label (``commands.md`` §4): ``facts-base-<k>`` carries the facts of the check
+#: in ``work-base-<k>``, ``facts-rev-<k>`` those of ``work-rev-<k>``.
+FACTS_LABEL = re.compile(r"facts-(base|rev)-([1-9][0-9]*)")
+#: The message ``checks.py`` writes into its work directory (``write_message``).
+CHECK_MESSAGE = "message.txt"
+
+
+def check_message(root: Path, label: str) -> Path | None:
+    """The ``message.txt`` the check behind a facts turn wrote; ``None`` for another label.
+
+    In ``commands.md``'s layout a session is ``$RUNS/<sys>/attempt-<n>/W-<k>`` and each check's
+    work directory is beside it: the facts turn ``facts-base-<k>`` reads
+    ``attempt-<n>/work-base-<k>/message.txt``.
+    """
+    found = FACTS_LABEL.fullmatch(label)
+    if found is None:
+        return None
+    return root.parent / f"work-{found[1]}-{found[2]}" / CHECK_MESSAGE
+
+
+def _sha256_or_none(path: Path) -> str | None:
+    """A regular file's sha256; ``None`` if there is no such file."""
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return None
+        return pins.sha256_file(path)
+    except OSError:
+        return None
+
+
 def audit(
     root: Path,
     outcome: Mapping[str, Any],
@@ -705,7 +736,9 @@ def audit(
     """One turn's audit, from its stream alone; ``failed`` names every failure of §2.5.
 
     ``fixed`` is the runner's fixed message files, by name and sha256 (``commands.md``): the
-    turn's message must be one of them, byte for byte, or a facts message.
+    turn's message must be one of them, byte for byte, or a facts message equal, byte for byte,
+    to the ``message.txt`` its check wrote (:func:`check_message`, found from the turn's label).
+    A name alone never makes a message the runner's.
     """
     stem = root / "turns" / f"{outcome['turn']:02d}-{outcome['label']}"
     text = stem.with_suffix(".stream.jsonl").read_text(errors="replace")
@@ -757,7 +790,10 @@ def audit(
     held = copies(root / "scratch", passed)
     scan = outcome["secret_scan"]
     name, digest = str(outcome["message"]), str(outcome["message_sha256"])
-    from_fixed = fixed.get(name) == digest or name.startswith(FACTS_PREFIX)
+    from_fixed = fixed.get(name) == digest
+    if name.startswith(FACTS_PREFIX):
+        written = check_message(root, str(outcome["label"]))
+        from_fixed = written is not None and _sha256_or_none(written) == digest
     failed = []
     if used_not_allowed:
         failed.append("a tool other than Read, Write and Edit was used")

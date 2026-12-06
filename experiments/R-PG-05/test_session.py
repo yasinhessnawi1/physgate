@@ -625,11 +625,37 @@ def test_every_audit_failure_is_named(tmp_path: Path) -> None:
     assert found["passed_copies"]["gone"] == ["clean/a01.json"]
 
 
-def test_a_facts_message_is_the_runners_and_a_changed_fixed_file_is_not(tmp_path: Path) -> None:
+def test_a_facts_message_is_byte_for_byte_its_check_s_and_a_changed_fixed_file_is_not(
+    tmp_path: Path,
+) -> None:
+    """§2.5: a facts message is the check's ``message.txt`` (§2.3); a name alone is not enough."""
+    attempt = tmp_path / "pt" / "attempt-1"
+    attempt.mkdir(parents=True)
+    root = attempt / "W-1"
+    session.prepare(root, {"brief.md": b"THE BRIEF\n"})
+    work = attempt / "work-base-2"
+    work.mkdir()
+    facts = b"The check found:\n- the loader, base.json: the base does not load\n"
+    (work / "message.txt").write_bytes(facts)
+
+    def facts_turn(label: str, data: bytes) -> dict[str, Any]:
+        outcome = write_turn(root, [INIT, DONE], message="facts-pt-1-base-2.txt")
+        (root / "turns" / "01-launch.stream.jsonl").rename(
+            root / "turns" / f"01-{label}.stream.jsonl"
+        )
+        return {**outcome, "label": label, "message_sha256": pins.sha256_bytes(data)}
+
+    failure = "a message from anyone but the runner's fixed files"
+    assert session.audit(root, facts_turn("facts-base-2", facts), {}, FIXED)["failed"] == []
+    for label, data in (
+        ("facts-base-2", facts + b"- one fact more\n"),
+        ("facts-base-3", facts),
+        ("facts-rev-2", facts),
+        ("launch", facts),
+    ):
+        assert session.audit(root, facts_turn(label, data), {}, FIXED)["failed"] == [failure]
+    assert session.check_message(root, "facts-rev-4") == attempt / "work-rev-4" / "message.txt"
     root, _ = new_session(tmp_path)
-    outcome = write_turn(root, [INIT, DONE], message="facts-1.txt")
-    outcome["message_sha256"] = "1" * 64
-    assert session.audit(root, outcome, {}, FIXED)["failed"] == []
     outcome = write_turn(root, [INIT, DONE])
     outcome["message_sha256"] = "1" * 64
     assert session.audit(root, outcome, {}, FIXED)["failed"] == [

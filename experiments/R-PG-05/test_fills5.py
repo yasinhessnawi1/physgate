@@ -173,3 +173,85 @@ def test_the_command_line_refuses_with_exit_2(
     said: dict[str, Any] = json.loads(capsys.readouterr().out)
     assert "cannot move" in said["refused"]
     assert not (tmp_path / "p.json").exists()
+
+
+def test_anchor_filled_names_the_filled_scripts_once(tmp_path: Path) -> None:
+    """§3.3: "Anchor filled" after "Scripts filled", naming its two sha256; written once."""
+    into = tmp_path / "scripts.json"
+    gate, tally = scripts(tmp_path)
+    out = tmp_path / "anchor.json"
+    pair = fills.script_pair(gate, tally)
+    out.write_text(json.dumps({"scripts": {"under": "Scripts filled", **pair}, "corpora": {}}))
+    with pytest.raises(pins.RefusedError, match="Scripts filled"):
+        fills.anchor_filled(into, out)
+    fills.scripts_filled(into, gate, tally)
+    first = into.read_text()
+    entry = fills.anchor_filled(into, out)
+    written = json.loads(into.read_text())
+    assert written[gate_pass.ANCHOR_FILLED] == entry
+    assert written["Scripts filled"] == json.loads(first)["Scripts filled"]
+    assert {k: entry[k] for k in gate_pass.SCRIPTS} == pair
+    assert entry["anchor_sha256"] == pins.sha256_file(out)
+    assert gate_pass.anchor_on_record({"anchor_filled": entry}) == entry
+    with pytest.raises(pins.RefusedError, match="on file already"):
+        fills.anchor_filled(into, out)
+    other = tmp_path / "other.json"
+    other.write_text(json.dumps({"scripts": {"gate_pass.py": "0" * 64, "tally5.py": "1" * 64}}))
+    fresh = tmp_path / "fresh.json"
+    fills.scripts_filled(fresh, gate, tally)
+    with pytest.raises(gate_pass.RefusedError):
+        fills.anchor_filled(fresh, other)
+
+
+def git(repo: Path, *args: str, when: str | None = None) -> str:
+    """One git command in the test's own repository, its committer time fixed when given."""
+    import os
+    import subprocess
+
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid"}
+    env |= {"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+    if when is not None:
+        env |= {"GIT_COMMITTER_DATE": when, "GIT_AUTHOR_DATE": when}
+    done = subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, env=env, check=True
+    )
+    return done.stdout.strip()
+
+
+def test_a_round_close_line_s_commit_time_is_read_from_git_never_given(tmp_path: Path) -> None:
+    """Rule 7: W2's hours count from the commit; ``committed_utc`` is the commit's own time."""
+    import round_closed
+
+    repo = tmp_path / "record"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    line = {
+        "utc": "2026-12-12T09:00:00Z",
+        "found": True,
+        "file": "visible",
+        "mtime_utc": "2026-12-12T08:15:30Z",
+        "w2_closed": False,
+    }
+    (repo / "lines.jsonl").write_text(json.dumps(line, sort_keys=True) + "\n")
+    git(repo, "add", "lines.jsonl")
+    git(repo, "commit", "-q", "-m", "a round-close line", when="2026-12-12T10:05:00+01:00")
+    sha = git(repo, "rev-parse", "HEAD")
+    given = tmp_path / "line.json"
+    given.write_text(json.dumps(line))
+    into = tmp_path / "fills" / "round_closed.jsonl"
+    argv = ["round-closed", "--into", str(into), "--line", str(given), "--repo", str(repo)]
+    assert fills.main([*argv, "--commit", "HEAD"]) == 0
+    written = [json.loads(x) for x in into.read_text().splitlines()]
+    assert written == [{**line, "committed_utc": "2026-12-12T09:05:00Z", "commit": sha}]
+    first = round_closed.first_found(written)
+    assert first is not None and first["committed_utc"] == "2026-12-12T09:05:00Z"
+    assert fills.main([*argv, "--commit", "HEAD"]) == 2  # on file already
+    (repo / "other.txt").write_text("x\n")
+    git(repo, "add", "other.txt")
+    git(repo, "commit", "-q", "-m", "something else", when="2026-12-12T11:00:00+01:00")
+    with pytest.raises(pins.RefusedError, match="did not add"):
+        fills.round_closed(into, given, repo, "HEAD")
+    given.write_text(json.dumps({**line, "committed_utc": "2026-12-12T09:00:00Z"}))
+    with pytest.raises(pins.RefusedError, match="printed line"):
+        fills.round_closed(into, given, repo, sha)
+    assert len(into.read_text().splitlines()) == 1

@@ -30,9 +30,10 @@ is not ``nothing``, does not close the round by the second way.
 
 It prints one line, and nothing else: the time; found or not; which file, by its label
 (``visible`` or ``held_out``, never a path); and that file's modification time. Each line is
-committed to this experiment's authoring record. ``W2``'s hours count from the commit of the first
-line that reports found (``clock.py`` reads it), and the delay from the file's time to that commit
-is published.
+committed to this experiment's authoring record, and ``fills.py round-closed`` then appends it
+with that commit's id and committer time, read from git. ``W2``'s hours count from the commit of
+the first line that reports found (``clock.py`` reads it), and the delay from the file's time to
+that commit is published.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import stat
 import sys
 from pathlib import Path
@@ -117,21 +119,33 @@ def reading(base: Path, store: Path, now: dt.datetime | None = None) -> dict[str
     return line
 
 
+#: The fields of the printed line, and those ``fills.py round-closed`` adds when it is committed.
+PRINTED = ("utc", "found", "file", "mtime_utc", "w2_closed")
+COMMITTED = ("committed_utc", "commit")
+
+
 def parse_line(raw: object) -> dict[str, Any]:
     """One committed line, its fields checked: the one form ``clock.py`` reads.
 
-    A committed line is the printed line with ``committed_utc``, the time of the commit that added
-    it, beside it.
+    A committed line is the printed line with ``committed_utc``, the committer time of the commit
+    that added it, and ``commit``, that commit's id, beside it: both written by ``fills.py
+    round-closed`` from git, never by hand.
 
     Raises:
-        RefusedError: the line is not one this script prints, or a found line names no file or
-            time.
+        RefusedError: the line is not one this script prints with its commit beside it, or a
+            found line names no file or time.
     """
     if not isinstance(raw, dict):
         raise RefusedError("a round-close line is not an object")
-    keys = {"utc", "found", "file", "mtime_utc", "w2_closed", "committed_utc"}
-    if set(raw) != keys or not isinstance(raw["found"], bool):
-        raise RefusedError("a round-close line does not hold this script's fields")
+    if set(raw) != {*PRINTED, *COMMITTED} or not isinstance(raw["found"], bool):
+        raise RefusedError(
+            "a round-close line does not hold this script's fields and its commit, as "
+            "fills.py round-closed writes them"
+        )
+    if not isinstance(raw["commit"], str) or not re.fullmatch(
+        r"[0-9a-f]{40}|[0-9a-f]{64}", raw["commit"]
+    ):
+        raise RefusedError("a round-close line's commit is not a commit id")
     pins.parse_utc(str(raw["utc"]))
     pins.parse_utc(str(raw["committed_utc"]))
     if raw["found"]:

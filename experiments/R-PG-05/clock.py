@@ -4,6 +4,7 @@ Usage (the runner, on the authoring host)::
 
     python -I clock.py next   --config <clock.json>   before every launch and resume
     python -I clock.py tick   --config <clock.json>   every minute while a turn runs
+    python -I clock.py check  --config <clock.json> --system <sys>   before every check
     python -I clock.py states --config <clock.json>   the pair states and their times
 
 ``session.py --clock <clock.json>`` makes the per-minute call itself while a turn runs.
@@ -23,7 +24,9 @@ state. It reads no check fact and no count. ``clock.json`` names the files::
 - ``pairs``: ``{"rb": {"state": "waiting" | "running" | "passed" | "capped", "utc": <time>},
   ...}``, the runner's record of each pair; a pair not named is waiting.
 - ``round_closed``: one committed line per row (JSON lines), as ``round_closed.py`` printed it,
-  with ``committed_utc``, the time of the commit that added it.
+  with ``committed_utc``, the committer time of the commit that added it, and ``commit``, its id:
+  both written by ``fills.py round-closed`` from git. A line of any other form refuses the
+  reading, so ``W2`` opens only from that script-written record.
 - ``record``: this script's own record (JSON lines, appended, never rewritten). It holds every
   decision with its time; every host-check wait and finding with its time and the patterns found;
   and the facts that hold from the moment they are read: the first allowed launch and each
@@ -34,7 +37,10 @@ state. It reads no check fact and no count. ``clock.json`` names the files::
 ``not run``, with the system it is for and its reason. ``launch`` is the only one on which the
 runner launches or resumes anything. The per-minute ``tick`` prints ``stop`` when a window's end
 stops the running turn; otherwise its line has no decision (``null``), because the turn simply
-runs on: a host check that is not clear then is recorded, never a stop (rule 2).
+runs on: a host check that is not clear then is recorded, never a stop (rule 2). The ``check``
+reading before each check is the tick's, for the pair named: ``stop`` when a window's end has cut
+it (or the clock has otherwise ended it, or ``rb`` waits for ``W2``), so that a later check that
+holds never makes a cut pair "passed" (rule 5); otherwise no decision, and the check runs.
 
 **The rules, as applied here:**
 - **Rule 4.** The first allowed launch is the first reading at which "Proof filled" holds and the
@@ -430,6 +436,38 @@ def decide_tick(
     return r
 
 
+def decide_check(
+    now: dt.datetime,
+    facts: Facts,
+    record: list[dict[str, Any]],
+    host: dict[str, Any],
+    system: str,
+) -> Reading:
+    """Before every check of ``system``'s pair: ``stop`` if a window's end has stopped it.
+
+    Rule 5: a launched pair other than ``rb`` that the window's end cuts before its set passes
+    reads "not measured", even if a later check would hold. So the clock is read before each
+    check as before each launch: at a window's end it applies rules 3, 5, 6 and 7 as the tick
+    does, and a pair the clock has cut, not run or skipped is never checked. ``rb`` stopped at
+    ``E1`` is checked only once ``W2`` has opened (rule 6). Rule 2's host wait is for launches
+    and resumes; a host check not clear here is recorded, never waited on.
+    """
+    if system not in pins.ORDER:
+        raise RefusedError("the system is one of rb, pt, he, wi, ls")
+    r = read(now, facts, record, host, "check")
+    stopped = _end_w1(r) or _close_w2(r)
+    mine = r.mem.pairs.get(system)
+    if stopped is not None and stopped.get("system") in (system, None):
+        r.printed = stopped
+    elif mine in ENDED:
+        r.printed = r.decide("stop", system, f"the pair is {mine}: its check is not run")
+    elif mine == "held" and (r.mem.w2_open is None or r.mem.w2_closed):
+        r.printed = r.decide("stop", system, "rb stopped at E1: its check waits for W2 (rule 6)")
+    else:
+        r.printed = r.decide(None, system, "the check may run")
+    return r
+
+
 # ---------------------------------------------------------------- the states the experimenter sees
 
 
@@ -523,8 +561,14 @@ def append(path: Path, lines: list[dict[str, Any]]) -> None:
         os.fsync(handle.fileno())
 
 
-def run(config: Path, mode: str, now: dt.datetime | None = None) -> dict[str, Any]:
-    """One reading from the files: its line is printed, its record lines appended."""
+def run(
+    config: Path, mode: str, now: dt.datetime | None = None, system: str | None = None
+) -> dict[str, Any]:
+    """One reading from the files: its line is printed, its record lines appended.
+
+    Raises:
+        RefusedError: a ``check`` reading names no system, or a file is not of its form.
+    """
     cfg, sha256 = load_config(config)
     at = now if now is not None else pins.now_utc()
     facts = gather(cfg)
@@ -537,6 +581,10 @@ def run(config: Path, mode: str, now: dt.datetime | None = None) -> dict[str, An
     host = host_line(cfg, sha256, at)
     if mode == "next":
         r = decide_next(at, facts, record, host)
+    elif mode == "check":
+        if system is None:
+            raise RefusedError("a reading before a check names its system (--system)")
+        r = decide_check(at, facts, record, host, system)
     else:
         r = decide_tick(at, facts, record, host)
     append(cfg["record"], r.lines)
@@ -562,17 +610,24 @@ def ticker(config: Path) -> Any:  # noqa: ANN401 - session.py's Tick
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Print one line; exit 0 on ``launch``, 1 on any other decision or none, 2 if refused."""
+    """Print one line; exit 2 if refused.
+
+    ``next``, ``tick``, ``states``: 0 on ``launch``, else 1. ``check``: 0 when the check may run
+    (no decision), 1 on ``stop``.
+    """
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("mode", choices=("next", "tick", "states"))
+    parser.add_argument("mode", choices=("next", "tick", "check", "states"))
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--system", help="check: the pair whose check is next")
     args = parser.parse_args(argv)
     try:
-        line = run(args.config, args.mode)
+        line = run(args.config, args.mode, system=args.system)
     except (RefusedError, OSError, ValueError, KeyError) as exc:
         print(json.dumps({"utc": pins.utc_text(pins.now_utc()), "refused": str(exc)}))
         return 2
     print(json.dumps(line, sort_keys=True))
+    if args.mode == "check":
+        return 0 if line.get("decision") is None else 1
     return 0 if line.get("decision") == "launch" else 1
 
 

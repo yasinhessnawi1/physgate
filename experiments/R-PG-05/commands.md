@@ -19,8 +19,8 @@ Each is set once in the runner's shell, before step 1, and never changes.
 | `RUNS` | the authoring's place: **outside the checkout**, on a path with no telltale word (`physgate` is one) and no revision id; `session.py` and `checks.py` refuse any other |
 | `LOG` | `$RUNS/log`, the checks' full record, read by no one until the last pair has ended |
 | `TABLE_<sys>`, `SHEET_<sys>` | each system's `parts_sheet.md` and `sources.json`, at the digests "Sheets filled" records (`rb`'s made at `G` by `sheet_check.py rb`) |
-| `FILLS` | `$RUNS/fills`, every fill of the authoring, each made by `fills.py` and never written over (§2): `fills.json` ("Proof filled" and each new sheet's decision), `sheets/<sys>.json` (each system's "Sheets filled" record), `fixed.json`, and `pairs.json` with its history `pairs.jsonl`. It is apart from `$LOG`, which no one reads until the last pair has ended |
-| `CLOCK` | `$RUNS/clock.json`: `{"fills": "fills/fills.json", "pairs": "fills/pairs.json", "round_closed": "round_closed.jsonl", "record": "clock.jsonl", "commands": "$X/commands.md", "patterns": "$PATTERNS", "patterns_sha256": "$PATTERNS_SHA256"}` |
+| `FILLS` | `$RUNS/fills`, every fill of the authoring, each made by `fills.py` and never written over (§2): `fills.json` ("Proof filled" and each new sheet's decision), `sheets/<sys>.json` (each system's "Sheets filled" record), `fixed.json`, `pairs.json` with its history `pairs.jsonl`, and `round_closed.jsonl` (§6). It is apart from `$LOG`, which no one reads until the last pair has ended |
+| `CLOCK` | `$RUNS/clock.json`: `{"fills": "fills/fills.json", "pairs": "fills/pairs.json", "round_closed": "fills/round_closed.jsonl", "record": "clock.jsonl", "commands": "$X/commands.md", "patterns": "$PATTERNS", "patterns_sha256": "$PATTERNS_SHA256"}` |
 | `PATTERNS`, `PATTERNS_SHA256` | the filled host-check patterns (§1), kept outside the repository, and their sha256 |
 
 **The credential.** The run account's token is loaded into the runner's shell by R-PG-03's
@@ -129,6 +129,13 @@ Then the order, one session at a time. **Before every launch and every resume:**
 host check that is not clear is recorded and never stops the turn; a window's end stops it (cut
 `window_end`).
 
+**Before every check** (`checks.py base`, `revisions` and `injections`): `$PY $X/clock.py check
+--config $CLOCK --system <sys>`. Exit 0: run the check. Exit 1 (`stop`): the window's end has cut
+the pair, or the clock has ended it: the check is **not run**, the pair is never recorded
+`passed`, and nothing of it goes to "Set filled" (a pair cut before its set passes reads "not
+measured", even if a later check would hold). For `rb` stopped at `E1`, the pending check is its
+first step once `W2` opens and `clock.py next` gives `launch` for it.
+
 The runner records each pair's state with `$PY $X/fills.py pair <sys> --into $FILLS/pairs.json
 --state <state>`: `running` when `clock.py` gives its launch; `passed` when its injections hold;
 `capped` when a cap is reached. A state only moves forward. The clock records `skipped`,
@@ -149,23 +156,28 @@ attempt's folder is `attempt-1`; a later one is made only by `session.py restart
    risk_row_1.md=$IN/common/risk_row_1.md --file parts_sheet.md=$TABLE_<sys>`.
 2. `( rp3_exec_with_token $PY $X/session.py turn --root W-1 --label launch --message
    $IN/launch.txt --binary $BIN --fixed $FILLS/fixed.json --clock $CLOCK )`.
-3. `$PY $X/checks.py base --dir W-1/scratch --table $TABLE_<sys> --sheet $SHEET_<sys> --work
+3. `$PY $X/clock.py check --config $CLOCK --system <sys>` (exit 0, else §3), then
+   `$PY $X/checks.py base --dir W-1/scratch --table $TABLE_<sys> --sheet $SHEET_<sys> --work
    work-base-<k> --log $LOG --system <sys> --attempt <n> --round <k>` (`k` from 1).
    - 0: `$PY $X/checks.py record-passed --dir W-1/scratch --passed passed --what base`; go to 4.2.
    - 1: the facts are `work-base-<k>/message.txt`. Copy it to `$RUNS/messages/facts-<sys>-<n>-base-<k>.txt`,
      give it to the writer as a turn (`--label facts-base-<k>`),
-     and check again with `k+1`. At most 4 fact rounds after the first check.
+     and check again with `k+1`. At most 4 fact rounds after the first check. The label names
+     the check: `session.py`'s audit holds the message, byte for byte, to that check's
+     `work-base-<k>/message.txt`, and any other message is an audit failure.
    - 3: the turn-1 guard: an audit failure (route 5.2). The runner deletes nothing.
 
 **4.2 The writer, turn 2.** A turn with `$IN/continue.txt` (`--label continue`, `--passed
-passed/passed.json`, which now holds `base.json`). Then `checks.py revisions` as in 4.1.3 (`work-rev-<k>`); facts rounds the same,
+passed/passed.json`, which now holds `base.json`). Then `clock.py check` and `checks.py revisions` as in 4.1.3 (`work-rev-<k>`); facts rounds the same
+(`work-rev-<k>/message.txt` copied to `facts-<sys>-<n>-rev-<k>.txt`, `--label facts-rev-<k>`),
 at most 4. On 0: `record-passed --what revisions`.
 
 **4.3 The error session.** `session.py new --root E-1` with `brief.md=$IN/briefs/brief_B.md`,
 the commons, `rules.md`, the table, and the passed `base.json` and `clean/a01.json` to
 `clean/a20.json` from `passed/`. One turn with `$IN/launch.txt` (`--passed
 passed/passed.json`, every passed copy).
-Then `$PY $X/checks.py injections --passed passed --error E-1/scratch --into $RUNS/<sys>/set-<n>
+Then `$PY $X/clock.py check --config $CLOCK --system <sys>` (exit 0, else §3), and
+`$PY $X/checks.py injections --passed passed --error E-1/scratch --into $RUNS/<sys>/set-<n>
 --table ... --sheet ... --work work-inj --log $LOG --system <sys> --attempt <n>`. Nothing goes
 back to the error session. On 0 the pair has passed (`fills.py pair <sys> --state passed`), and
 its manifest digest goes to "Set filled".
@@ -201,8 +213,11 @@ its manifest digest goes to "Set filled".
 `round_closed.py` is a step of the counted round's own command sheet, run there, in the account
 that holds the round, after each stage and every hour after the visible stage:
 `$PY $X/round_closed.py --base <the round's base> --store <the round's store>`. Each printed
-line is committed to this experiment's authoring record, and appended to `round_closed.jsonl`
-with `committed_utc`, the time of that commit. `clock.py` opens `W2` at the first found line's
+line is committed to this experiment's authoring record. Then, never by hand: `$PY $X/fills.py
+round-closed --into $FILLS/round_closed.jsonl --line <the printed line's file> --repo <the
+repository it was committed in> --commit <that commit's id>`, which checks that the commit added
+the line and appends it with `commit` and `committed_utc`, the commit's committer time as git
+gives it. `clock.py` reads only lines of that form, and opens `W2` at the first found line's
 commit time.
 
 ## 7. "Scripts filled" and "Scripts corrected" (R1)

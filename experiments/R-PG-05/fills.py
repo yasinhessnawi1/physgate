@@ -4,11 +4,14 @@ Usage (from the checkout, with ``python -I``; ``$FILLS`` is ``commands.md``'s fi
 
     fills.py scripts   --into <scripts.json> --gate-pass <gate_pass.py> --tally <tally5.py>
     fills.py corrected --into <scripts.json> --gate-pass <file> --tally <file> --test <test path>
+    fills.py anchor    --into <scripts.json> --anchor <gate_pass.py anchor's anchor.json>
     fills.py fixed     --into $FILLS/fixed.json --launch <file> --resume <file> --continue <file>
     fills.py proof     --into $FILLS/fills.json [--utc <the "Proof filled" commit's time>]
     fills.py sheet <sys> --fills $FILLS --record <sheet_check.py --record file>
                        [--decision filled|"not filled"] [--utc <the commit's time>]
     fills.py pair <sys> --into $FILLS/pairs.json --state running|passed|capped [--utc <time>]
+    fills.py round-closed --into $FILLS/round_closed.jsonl --line <round_closed.py's line>
+                          --repo <the repository the line was committed in> --commit <id>
 
 **No fill is ever written over.** A file made whole (``fixed.json``, a sheet's record) is refused
 if it exists. A file that gains entries keeps every entry it holds byte for byte and is replaced
@@ -21,12 +24,17 @@ date as the UTC date.
 - ``scripts`` / ``corrected``: R1's fills, in the form ``gate_pass.py`` admits (it is read back
   through ``gate_pass.admit`` before it is written). A correction cites a fixture test by its
   path (``experiments/R-PG-05/test_*.py``).
+- ``anchor``: "Anchor filled" (§3.3), once, in the same file: the two scripts' sha256 recorded at
+  "Scripts filled" and the anchor output's sha256. ``gate_pass.py run`` refuses without it.
 - ``fixed``: the runner's fixed messages by name, each held to ``authoring/INPUTS.sha256``.
 - ``proof`` and ``sheet``: what ``clock.py`` reads (``fills.json``), and each system's "Sheets
   filled" record (``$FILLS/sheets/<sys>.json``, ``sheet_check.py``'s own record, byte for byte),
   which the tally reads for the sheet's size. ``filled`` (the owner's yes) is refused for a sheet
   whose record does not hold; ``rb``'s sheet takes no decision.
 - ``pair``: the runner's record of each pair's state, which ``clock.py`` reads.
+- ``round-closed``: a committed ``round_closed.py`` line, with ``committed_utc``, the committer
+  time git gives the commit that added it, and ``commit``, its id; appended to
+  ``round_closed.jsonl``, which ``clock.py`` reads (rule 7). No time here is given by hand.
 
 Prints the fill written, as JSON. Exit 0 when written, 2 when refused.
 """
@@ -37,6 +45,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from collections.abc import Mapping
@@ -46,6 +55,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gate_pass  # noqa: E402
 import pins  # noqa: E402
+import round_closed as round_closed_mod  # noqa: E402
 from pins import RefusedError  # noqa: E402
 
 #: The fixed messages' file names, as ``session.py`` and the audit read them.
@@ -155,6 +165,41 @@ def scripts_corrected(into: Path, gate: Path, tally: Path, test: str) -> dict[st
     return entry
 
 
+def anchor_filled(into: Path, anchor_json: Path) -> dict[str, Any]:
+    """Write "Anchor filled" (§3.3) into the scripts' fills, once.
+
+    It names the two scripts' sha256 recorded at "Scripts filled" (§1), the sha256 of
+    ``gate_pass.py anchor``'s ``anchor.json`` and of its records, and which admitted pair the
+    anchor ran under. ``gate_pass.py run`` gates nothing before it is committed.
+
+    Raises:
+        RefusedError: "Scripts filled" is not on file, "Anchor filled" is, or the anchor output
+            does not record admitted scripts.
+    """
+    fills = read(into, {})
+    filled = fills.get("Scripts filled")
+    if not isinstance(filled, Mapping):
+        raise RefusedError('"Scripts filled" is not on file: the anchor is read after it')
+    if gate_pass.ANCHOR_FILLED in fills:
+        raise RefusedError('"Anchor filled" is on file already')
+    data = anchor_json.read_bytes()
+    anchor = json.loads(data)
+    ran = anchor.get("scripts") if isinstance(anchor, dict) else None
+    if not isinstance(ran, Mapping):
+        raise RefusedError("the anchor output records no scripts")
+    pair = {name: str(ran.get(name)) for name in gate_pass.SCRIPTS}
+    gate_pass.admit(fills, pair, lambda _: True)
+    entry = {
+        "date": today(),
+        **{name: filled[name] for name in gate_pass.SCRIPTS},
+        "anchor_sha256": pins.sha256_bytes(data),
+        "records_sha256": anchor.get("records_sha256"),
+        "ran_under": ran.get("under"),
+    }
+    replace(into, {**fills, gate_pass.ANCHOR_FILLED: entry})
+    return entry
+
+
 # ---------------------------------------------------------------- the runner's fills
 
 
@@ -259,6 +304,64 @@ def pair(into: Path, system: str, state: str, utc: str | None) -> dict[str, Any]
     return {system: entry}
 
 
+def _git(repo: Path, *args: str) -> str:
+    """One git command's stripped output in ``repo``.
+
+    Raises:
+        RefusedError: git fails.
+    """
+    done = subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=False
+    )
+    if done.returncode != 0:
+        raise RefusedError(f"git {args[0]} failed in the round-close record's repository")
+    return done.stdout.strip()
+
+
+def round_closed(into: Path, line_file: Path, repo: Path, commit: str) -> dict[str, Any]:
+    """A committed round-close line, with its commit's id and time, appended to ``into``.
+
+    Rule 7: ``W2``'s hours count from the commit of the first line that reports found. So that
+    time is never written by hand: it is the commit's committer time, read from git, and the
+    commit must be one that added this very line (``round_closed.py``'s printed line, compared
+    as JSON). ``clock.py`` reads only lines of this form (``round_closed.parse_line``).
+
+    Raises:
+        RefusedError: the line is not ``round_closed.py``'s printed form, the commit added no such
+            line or is dated before the reading, or the line and commit are on file already.
+    """
+    line = json.loads(line_file.read_bytes())
+    if not isinstance(line, dict) or set(line) != set(round_closed_mod.PRINTED):
+        raise RefusedError("the line is not round_closed.py's printed line")
+    sha = _git(repo, "rev-parse", "--verify", f"{commit}^{{commit}}")
+    diff = _git(repo, "show", "--format=", "--unified=0", "--no-color", "--no-ext-diff", sha)
+    added = []
+    for raw in diff.splitlines():
+        if raw.startswith("+") and not raw.startswith("+++"):
+            try:
+                added.append(json.loads(raw[1:]))
+            except ValueError:
+                continue
+    if line not in added:
+        raise RefusedError("the commit did not add this round-close line")
+    when = pins.parse_utc(_git(repo, "show", "-s", "--format=%cI", sha))
+    if when < pins.parse_utc(str(line["utc"])):
+        raise RefusedError("the commit is dated before the reading it records")
+    entry = {**line, "committed_utc": pins.utc_text(when), "commit": sha}
+    round_closed_mod.parse_line(entry)
+    on_file = []
+    if into.exists():
+        on_file = [json.loads(x) for x in into.read_text(encoding="utf-8").splitlines() if x]
+    if any(e.get("commit") == sha and {k: e.get(k) for k in line} == line for e in on_file):
+        raise RefusedError("this line and commit are on file already")
+    into.parent.mkdir(parents=True, exist_ok=True)
+    with into.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    return entry
+
+
 # ---------------------------------------------------------------- the command line
 
 
@@ -273,6 +376,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--gate-pass", type=Path, required=True)
         p.add_argument("--tally", type=Path, required=True)
     c.add_argument("--test", required=True)
+    a = sub.add_parser("anchor")
+    a.add_argument("--into", type=Path, required=True)
+    a.add_argument("--anchor", type=Path, required=True)
     f = sub.add_parser("fixed")
     f.add_argument("--into", type=Path, required=True)
     f.add_argument("--launch", type=Path, required=True)
@@ -292,6 +398,11 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--into", type=Path, required=True)
     r.add_argument("--state", choices=("running", "passed", "capped"), required=True)
     r.add_argument("--utc")
+    k = sub.add_parser("round-closed")
+    k.add_argument("--into", type=Path, required=True)
+    k.add_argument("--line", type=Path, required=True)
+    k.add_argument("--repo", type=Path, required=True)
+    k.add_argument("--commit", required=True)
     args = parser.parse_args(argv)
     try:
         written: Any
@@ -299,6 +410,8 @@ def main(argv: list[str] | None = None) -> int:
             written = scripts_filled(args.into, args.gate_pass, args.tally)
         elif args.cmd == "corrected":
             written = scripts_corrected(args.into, args.gate_pass, args.tally, args.test)
+        elif args.cmd == "anchor":
+            written = anchor_filled(args.into, args.anchor)
         elif args.cmd == "fixed":
             files = {"launch.txt": args.launch, "resume.txt": args.resume}
             written = fixed(args.into, {**files, "continue.txt": args.continue_})
@@ -306,6 +419,8 @@ def main(argv: list[str] | None = None) -> int:
             written = proof(args.into, args.utc)
         elif args.cmd == "sheet":
             written = sheet(args.system, args.fills, args.record, args.decision, args.utc)
+        elif args.cmd == "round-closed":
+            written = round_closed(args.into, args.line, args.repo, args.commit)
         else:
             written = pair(args.into, args.system, args.state, args.utc)
     except (RefusedError, gate_pass.RefusedError, OSError, ValueError) as exc:
