@@ -87,6 +87,27 @@ def utc() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+def plain_work(work: Path) -> None:
+    """Refuse a work directory whose path holds a telltale word or a revision's id.
+
+    A packet's paths are held to the telltale words and to each item's id by the blindness
+    check, so such a path would fail every packet, and those facts would go back to the writer.
+
+    Raises:
+        RefusedError: the path holds one.
+    """
+    import re
+
+    from physgate.evaluation.inject.corpus import telltales
+
+    path = str(Path(work).resolve())
+    if telltales(path) or re.search(r"(?<![A-Za-z0-9])a[0-9]{2}(?![A-Za-z0-9])", path):
+        raise RefusedError(
+            "the work directory's path holds a telltale word or a revision's id; every packet "
+            "made under it would fail the blindness check. Name another work directory"
+        )
+
+
 def attempt_log(log: Path, system: str, attempt: int) -> Path:
     """An attempt's directory in the records.
 
@@ -274,6 +295,7 @@ def base_row(
     """
     if work.exists():
         raise RefusedError("the work directory exists: nothing is written over")
+    plain_work(work)
     where = attempt_log(log, system, attempt)
     snapshot = where / f"base-round-{round_}.json"
     if snapshot.exists():
@@ -301,7 +323,10 @@ def base_row(
             "turn_1_guard_failure": guard,
             "clean_files_after_turn_1": found["turn_1_guard"],
             "facts": found["facts"],
-            "returned_by_gate": bool(gate_fails),
+            # A return is facts sent back; after a turn-1 guard failure none are, so the gate's
+            # failures on that round are logged but are no return (§4.3).
+            "returned_by_gate": bool(gate_fails) and not guard,
+            "gate_failing_records": len(gate_fails),
             "gate_keys": [
                 list(tally5.record_key(r.model_dump(mode="json"), base_q)) for r in gate_fails
             ],
@@ -393,8 +418,10 @@ def check_revisions_row(
             require_blind(made, (rid,))
         except Exception as exc:  # noqa: BLE001 - the blindness check's refusal is the fact
             facts.append(fact("the blindness check", place, "-", "-", str(exc)))
-    if len(loaded) == len(IDS):
-        facts += rules_check.check(directory, list(IDS), rules_check.Sheet(sheet, table))["facts"]
+    if loaded:
+        facts += rules_check.check(directory, list(loaded), rules_check.Sheet(sheet, table))[
+            "facts"
+        ]
     return facts
 
 
@@ -415,6 +442,7 @@ def revisions_row(
     """
     if work.exists():
         raise RefusedError("the work directory exists: nothing is written over")
+    plain_work(work)
     where = attempt_log(log, system, attempt)
     facts = check_revisions_row(directory, table.read_text(), sheet.read_bytes(), work / "packets")
     work.mkdir(parents=True, exist_ok=True)
@@ -585,6 +613,7 @@ def injections_row(
     """
     if work.exists():
         raise RefusedError("the work directory exists: nothing is written over")
+    plain_work(work)
     where = attempt_log(log, system, attempt)
     try:
         digests = assemble(system, passed, error, table.read_bytes(), sheet.read_bytes(), into)
