@@ -637,6 +637,21 @@ def test_a_facts_message_is_the_runners_and_a_changed_fixed_file_is_not(tmp_path
     ]
 
 
+def test_a_passed_copy_past_the_read_bound_is_changed_an_audit_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CRITERIA.md §2.5: "a passed copy ... changed or gone" is an audit failure, of any size."""
+    import rules_check
+
+    root, _ = new_session(tmp_path)
+    outcome = write_turn(root, [INIT, DONE])
+    (root / "scratch" / "base.json").write_bytes(b"{}" + b" " * 64)
+    monkeypatch.setattr(rules_check, "MAX_READ", 16)
+    found = session.audit(root, outcome, {"base.json": pins.sha256_bytes(b"{}")}, FIXED)
+    assert found["passed_copies"]["changed"] == ["base.json"]
+    assert found["failed"] == [session.PASSED_COPY_FAILURE]
+
+
 def test_a_passed_copy_replaced_by_a_symlink_is_gone(tmp_path: Path) -> None:
     root, _ = new_session(tmp_path)
     outside = tmp_path / "elsewhere.json"

@@ -390,10 +390,19 @@ def check(directory: Path, ids: list[str], sheet: Sheet) -> dict[str, Any]:
 
 
 def copies(directory: Path, record: Mapping[str, str]) -> dict[str, Any]:
-    """Every passed copy in a session's directory against its recorded sha256."""
+    """Every passed copy in a session's directory against its recorded sha256.
+
+    CRITERIA.md §2.5 counts "a passed copy ... changed or gone" as an audit failure and sets no
+    size: a copy larger than a read's bound cannot be the recorded copy (each was read within that
+    bound when it passed), so it is read as changed, never refused.
+    """
     changed, gone = [], []
     for rel, digest in sorted(record.items()):
-        data = read_inside(directory, rel)
+        try:
+            data = read_inside(directory, rel)
+        except RefusedError:  # larger than a read's bound: not the copy that passed
+            changed.append(rel)
+            continue
         if data is None:
             gone.append(rel)
         elif sha256_bytes(data) != digest:
