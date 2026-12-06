@@ -70,6 +70,31 @@ with one no line of the check carries, or with one two lines carry, says which; 
 of the check that no row of the list is joined to is listed beside the list, so a failing line
 is never out of sight because no row names it.
 
+**A firmware module's files are listed, and none is checked.** A module whose plan line names a
+role of the firmware domain has its committed files listed by name, size and sha256 under the
+same rules as every other file here: ``platformio.ini`` and ``README.md`` and the JSON files at
+its top, and the sources, headers, scenarios and tools in its folders of those names
+(:data:`FIRMWARE_FOLDERS`), each by an ending of its folder's, and the files ``platformio.ini``
+names; the answer says which these are (:data:`FIRMWARE_SCOPE`). A file under a folder the
+downloads never serve from is not listed either. No harness check is made on
+them: no source is compiled, no simulation run again, no criterion judged
+(:data:`FIRMWARE_NOT_CHECKED`). A top-level JSON file that names the program it simulated
+(:func:`physgate.build.firmware.record.simulated_elf`) is read as a simulation record, and its
+criteria are shown as it words them, met or not, never judged.
+
+**The firmware image is served only through its record**, as a schematic's picture is: a command
+a person runs after the run (``python -m physgate.build.firmware``) builds the module's committed
+bytes at its merge commit with the run's toolchain and writes the ELF, the HEX and a small closed
+record into the run's folder of firmware images, outside every module. The record must be of this
+module and this run's merge commit, and both images' bytes the ones it names, else nothing is
+served and the answer says why. The ELF's sha256 is held to the module's simulation record as
+read now, never to what the image's record says of it: where they are equal the image is said
+to be the simulated one's bytes, where they are not it is said to be rebuilt and to differ from
+the simulated image, and where no simulation record names one image there is nothing to compare.
+With no record the answer says that no image was built. The record names every file of the
+module the merge commit holds: where it is of this module and its merge commit, each file listed
+is said to match it, to have changed, or to be not in the merge commit.
+
 **No path of the machine.** Every file is named relative to the run or to its module.
 """
 
@@ -88,12 +113,13 @@ from xml.etree import ElementTree
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+import physgate.build.firmware.record as firmware_record
 from physgate.build.bom.check import LineResult, check_log
 from physgate.build.bom.sheet import EXAMPLE_SHEET, Sheet, SheetError, load_sheet
 from physgate.orchestrator.events import Merged, SubtaskPlanned, read_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, PathRefusedError, UIError
-from physgate.ui.names import never_shown
+from physgate.ui.names import never_served, never_shown
 from physgate.ui.readers import EVENTS, run_dir_of
 from physgate.ui.routes import Context, Response, json_response
 
@@ -1302,6 +1328,412 @@ def _circuit(
     return told
 
 
+# -- a firmware module --------------------------------------------------------------------------
+
+#: The files at the top of a firmware module listed by name, beside its JSON and Python files.
+FIRMWARE_TOP = frozenset({"platformio.ini", "README.md"})
+#: The endings of a top-level file that is listed: a record, or a script ``platformio.ini`` runs.
+TOP_ENDINGS = (".py",)
+#: The endings of a C or C++ source or header, as PlatformIO builds them.
+SOURCE_ENDINGS = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".ino", ".S", ".s")
+#: The folders of a firmware module that are listed, each with the endings of the files listed in
+#: it. A folder inside one of them is listed the same way, to :data:`MAX_FIRMWARE_DEPTH` names.
+FIRMWARE_FOLDERS: Mapping[str, tuple[str, ...]] = {
+    "src": SOURCE_ENDINGS,
+    "include": SOURCE_ENDINGS,
+    "lib": (*SOURCE_ENDINGS, "library.json", "library.properties"),
+    "boards": (".json",),
+    "scenarios": (".json",),
+    "tools": (".py",),
+}
+#: The keys of ``platformio.ini`` whose values name files of the project, each listed where it
+#: names one in the module by plain names; ``board_dir`` names a folder of board definitions.
+INI_FILE_KEYS = frozenset({"extra_scripts", "board_build.ldscript", "board_dir"})
+#: The most of ``platformio.ini`` that is read to find the files it names.
+MAX_INI_BYTES = 1 << 16
+_INI_PREFIXES = ("pre:", "post:", "$PROJECT_DIR/", "${PROJECT_DIR}/", "./")
+MAX_FIRMWARE_DEPTH = 4
+#: The most names of a firmware module's folders that are looked at, in all.
+MAX_FIRMWARE_WALK = 4096
+#: The most criteria of one simulation record that are sent, and of one criterion's result text.
+MAX_CRITERIA = 256
+MAX_RESULT_TEXT = 2000
+#: The most of a firmware image's ELF or HEX that is read.
+MAX_IMAGE_BYTES = 16 << 20
+#: What every firmware module's answer says of its files.
+FIRMWARE_NOT_CHECKED = (
+    "these are the files the module merged, by name, size and sha256, as it committed them: no "
+    "harness check is made on them here; no source is compiled, no simulation is run again and "
+    "no criterion is judged"
+)
+#: What a simulation record's criteria are, as shown.
+CRITERIA_AS_RECORDED = (
+    "each criterion as the module's simulation record words it, met or not: read, never judged; "
+    "simulated on the target's instruction set, not measured on a board"
+)
+#: What every firmware module's answer says of which files are listed, and which are not.
+FIRMWARE_SCOPE = (
+    "listed: platformio.ini, README.md, the JSON and Python files at the module's top, the files "
+    "platformio.ini names (its extra scripts, linker script and board folder), and the sources, "
+    "headers, board definitions, library manifests, scenarios and tools in their folders. A "
+    "file of the module outside these is not listed here; the image's command builds every "
+    "file the merge committed, and the image's record names each"
+)
+#: Why a file the merge commit holds is shown without its bytes.
+MISSING_FROM_WORK = (
+    "missing: the module's merge commit holds this file, and the run's merged work does not"
+)
+#: A criterion whose name is empty or prints as nothing, as it is sent.
+NO_NAME = "(no name)"
+#: Why a file of the module is not among those the image was built from.
+NOT_IN_COMMIT = (
+    "not in the merge commit: the module's merge committed no file of this name, so the image "
+    "was built without it"
+)
+#: What is said of the firmware image, by how it stands.
+IMAGE_NONE = "no image was built"
+IMAGE_SAME = "rebuilt, the same bytes as the simulated image"
+IMAGE_DIFFERS = "rebuilt, differs from the simulated image"
+IMAGE_NO_SIMULATION = (
+    "rebuilt; no simulation record of the module names one image to compare it with"
+)
+
+
+def _long(text: object) -> str:
+    """A longer text of a file a run produced: printable, and cut to :data:`MAX_RESULT_TEXT`."""
+    return "".join(ch if ch.isprintable() else " " for ch in str(text))[:MAX_RESULT_TEXT]
+
+
+def _firmware_names(module: _Module) -> list[str]:
+    """Every file of a firmware module that is listed, by its place in the module.
+
+    The top's named files and JSON files (a part's result record is read as a part, not here),
+    then each folder of :data:`FIRMWARE_FOLDERS` with the files of its endings, one name at a
+    time, to a depth and a number of names looked at; nothing past :data:`MAX_ENTRIES`.
+    """
+    found = [
+        name
+        for name in module.listing()
+        if name in FIRMWARE_TOP
+        or name.endswith(TOP_ENDINGS)
+        or firmware_record.simulation_candidate(name)
+    ]
+    named = _ini_named(module)
+    walked = 0
+    for top, endings in FIRMWARE_FOLDERS.items():
+        waiting: list[tuple[str, ...]] = [(top,)]
+        while waiting and walked < MAX_FIRMWARE_WALK:
+            folder = waiting.pop(0)
+            for name in module.listing(*folder):
+                walked += 1
+                if walked > MAX_FIRMWARE_WALK:
+                    break
+                # A credential's name is never opened, not even to ask whether it is a folder.
+                if never_shown(name):
+                    continue
+                if name.endswith(endings):
+                    found.append("/".join((*folder, name)))
+                elif len(folder) < MAX_FIRMWARE_DEPTH:
+                    waiting.append((*folder, name))
+    for place, is_folder in named:
+        if is_folder:
+            parts = tuple(place.split("/"))
+            found += ["/".join((*parts, n)) for n in module.listing(*parts) if n.endswith(".json")]
+        else:
+            found.append(place)
+    return list(dict.fromkeys(found))[:MAX_ENTRIES]
+
+
+def _ini_named(module: _Module) -> list[tuple[str, bool]]:
+    """The files and the board folder ``platformio.ini`` names in the module, each once.
+
+    Read bounded and as text, never run: each value of a key of :data:`INI_FILE_KEYS`, split on
+    commas and spaces, its ``pre:``/``post:`` and project-folder prefixes taken off, kept where
+    it is plain names inside the module. A ``board_dir`` is a folder, the others files.
+    """
+    try:
+        path = module.file("platformio.ini")
+        if path is None:
+            return []
+        text = _read(path, MAX_INI_BYTES).decode("utf-8", "replace")
+    except (DesignFileRefusedError, _NotReadError):
+        return []
+    named: list[tuple[str, bool]] = []
+    key = ""
+    for line in text.splitlines():
+        stripped = line.split(";", 1)[0].strip()
+        if not stripped or stripped.startswith(("[", "#")):
+            key = "" if stripped.startswith("[") else key
+            continue
+        if not line[:1].isspace() and "=" in stripped:
+            key, _, stripped = (part.strip() for part in stripped.partition("="))
+        if key not in INI_FILE_KEYS:
+            continue
+        for token in re.split(r"[\s,]+", stripped):
+            for prefix in _INI_PREFIXES:
+                token = token.removeprefix(prefix)
+            if token and _plain_directory(token):
+                named.append((token, key == "board_dir"))
+    return list(dict.fromkeys(named))
+
+
+def _firmware_row(module: _Module, name: str) -> dict[str, Any]:
+    """One file of a firmware module: its size and sha256 as found. No record names its bytes."""
+    told: dict[str, Any] = {
+        "file": name,
+        "size": None,
+        "sha256": None,
+        "recorded": None,
+        "claims": [],
+        "reason": None,
+    }
+    try:
+        path = module.file(*name.split("/"))
+    except DesignFileRefusedError as exc:
+        return {**told, "state": "refused", "reason": str(exc)}
+    if path is None:
+        return {**told, "state": "refused", "reason": "it is not a plain file"}
+    try:
+        size, digest = _measured(path)
+    except _NotReadError as exc:
+        return {**told, "state": "refused", "reason": str(exc)}
+    return {**told, "size": _bytes(size), "sha256": digest, "state": "not_recorded"}
+
+
+def _criteria(found: object) -> tuple[list[dict[str, Any]], int]:
+    """A simulation record's criteria as it words them, and how many it holds.
+
+    A mapping of criteria by name, or a list of objects each naming itself. Each criterion's
+    ``met`` is sent as recorded: a yes or no as it is, ``None`` where the record holds neither,
+    and ``worded`` its value as written; its ``result`` text where it gives one.
+    """
+    if isinstance(found, Mapping):
+        items = list(found.items())
+    elif isinstance(found, list):
+        items = [
+            (one.get("name", one.get("id", str(at))), one)
+            for at, one in enumerate(found)
+            if isinstance(one, Mapping)
+        ]
+    else:
+        return [], 0
+    shown: list[dict[str, Any]] = []
+    for name, entry in items[:MAX_CRITERIA]:
+        said = _cut(name)
+        met = entry.get("met") if isinstance(entry, Mapping) else entry
+        result = entry.get("result") if isinstance(entry, Mapping) else None
+        shown.append(
+            {
+                "name": said if said.strip() else NO_NAME,
+                "met": met if isinstance(met, bool) else None,
+                "worded": _cut(json.dumps(met)),
+                "result": _long(result) if isinstance(result, str) else None,
+                "result_cut": isinstance(result, str) and len(result) > MAX_RESULT_TEXT,
+            }
+        )
+    return shown, len(items)
+
+
+def _simulations(module: _Module, rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The module's simulation records, each as read: what simulated, the program, the criteria.
+
+    A top-level JSON file of the module that is not one is left out: nothing is said of it here.
+    The bytes read must be the ones its row measured.
+    """
+    told: list[dict[str, Any]] = []
+    for row in rows:
+        name = str(row["file"])
+        if not firmware_record.simulation_candidate(name) or row["sha256"] is None:
+            continue
+        path = module.file(name)
+        if path is None:
+            continue
+        try:
+            data = _read(path, firmware_record.MAX_SIMULATION_BYTES)
+        except _NotReadError:
+            continue
+        named = firmware_record.simulated_elf(data)
+        if named is None:
+            continue
+        if hashlib.sha256(data).hexdigest() != row["sha256"]:
+            why = "the file changed while it was being read"
+            told.append({"file": name, "state": "refused", "reason": why})
+            continue
+        record = json.loads(data)
+        simulator = record.get("avrsim", record.get("simulator"))
+        criteria, total = _criteria(record.get("criteria"))
+        told.append(
+            {
+                "file": name,
+                "state": "read",
+                "reason": None,
+                "simulator": _cut(simulator) if isinstance(simulator, str) else None,
+                "elf_sha256": named,
+                "criteria": criteria,
+                "criteria_total": total,
+                "criteria_mean": CRITERIA_AS_RECORDED,
+            }
+        )
+    return told
+
+
+def _firmware_image(
+    module: _Module, merge: str | None, simulations: Sequence[Mapping[str, Any]]
+) -> tuple[dict[str, Any], Mapping[str, firmware_record.Source] | None]:
+    """The module's rebuilt image, read through its record, and the files it was built from.
+
+    Its ELF and HEX are given by their place in the run, sha256 and size where both are the
+    bytes the record names, and the state is then ``served``. Whether the ELF is the simulated
+    image is judged here from the module's simulation records as read now, and a record that
+    says otherwise of it is refused. The files the record names as the merge commit's are given
+    wherever the record is of this module and its merge commit, served or not; else ``None``.
+    """
+    sources: Mapping[str, firmware_record.Source] | None = None
+    folder = (firmware_record.IMAGES, *module.module_dir.split("/"))
+    told: dict[str, Any] = {
+        "record": "/".join((*folder, firmware_record.RECORD_FILE)),
+        "state": "none",
+        "said": IMAGE_NONE,
+        "reason": None,
+        "commit": None,
+        "environment": None,
+        "toolchain": None,
+        "elf": None,
+        "hex": None,
+        "simulated": None,
+        "simulated_elf_sha256": None,
+    }
+
+    def refused(
+        why: str, state: str = "refused"
+    ) -> tuple[dict[str, Any], Mapping[str, firmware_record.Source] | None]:
+        said = f"the image is not served: {why}"
+        told_now = {**told, "state": state, "said": said, "reason": why, "elf": None, "hex": None}
+        return told_now, sources
+
+    try:
+        path = module.held((*folder, firmware_record.RECORD_FILE), told["record"])
+        if path is None or not path.is_file():
+            return told, None
+        record = firmware_record.parse(_read(path, firmware_record.MAX_RECORD_BYTES))
+        if record.module != module.module_dir:
+            return refused("the image's record is of another module")
+        if merge is None:
+            return refused("the run's log records no merge of this module to hold the image to")
+        if record.commit != merge:
+            return refused(
+                "the image's record names a commit that is not this module's merge commit in "
+                "the run's log"
+            )
+        sources = {one.file: one for one in record.sources}
+        told |= {
+            "commit": record.commit,
+            "environment": record.environment,
+            "toolchain": record.toolchain.model_dump(mode="json"),
+        }
+        for key, image in (("elf", record.elf), ("hex", record.hex)):
+            where = "/".join((*folder, image.file))
+            at = module.held((*folder, image.file), where)
+            if at is None or not at.is_file():
+                return refused(f"the {key.upper()} its record names is not there")
+            data = _read(at, MAX_IMAGE_BYTES)
+            digest = hashlib.sha256(data).hexdigest()
+            if digest != image.sha256 or len(data) != image.size.value:
+                why = f"the {key.upper()}'s bytes are not the ones its record names"
+                return refused(why, "changed")
+            told[key] = {"file": where, "sha256": digest, "size": _bytes(len(data))}
+    except (DesignFileRefusedError, _NotReadError) as exc:
+        return refused(str(exc))
+    except firmware_record.ImageError as exc:
+        return refused(f"the image's record is not one this view reads: {_cut(str(exc))}")
+    named = {str(one["elf_sha256"]) for one in simulations if one["state"] == "read"}
+    simulated = next(iter(named)) if len(named) == 1 else None
+    same = None if simulated is None else simulated == record.elf.sha256
+    if record.matches_simulated != same or record.simulated.elf_sha256 != simulated:
+        return refused(
+            "the image's record says otherwise of the simulated image than the module's "
+            "simulation records as they lie now"
+        )
+    return {
+        **told,
+        "state": "served",
+        "said": IMAGE_NO_SIMULATION if same is None else IMAGE_SAME if same else IMAGE_DIFFERS,
+        "simulated": "none" if same is None else "same" if same else "differs",
+        "simulated_elf_sha256": simulated,
+    }, sources
+
+
+def _held_to_commit(
+    module: _Module,
+    rows: list[dict[str, Any]],
+    sources: Mapping[str, firmware_record.Source],
+    record: str,
+) -> None:
+    """Say of each file read whether it is the bytes the merge commit holds, by the image's record.
+
+    A file the record does not name is said to be not in the merge commit; one it names other
+    bytes for is changed; one it names these bytes for matches. A file not read is left as it is.
+    A file the record names that the merged work does not hold is added as missing, unless the
+    downloads would never serve its name; past :data:`MAX_ENTRIES` rows none is added.
+    """
+    listed = {str(row["file"]) for row in rows}
+    for place, source in sources.items():
+        if len(rows) >= MAX_ENTRIES:
+            break
+        if place in listed or never_served(module.shown(place)) is not None:
+            continue
+        try:
+            found = module.held((*module.parts, *place.split("/")), module.shown(place))
+        except DesignFileRefusedError:
+            continue
+        if found is None:
+            claim = {"sha256": source.sha256, "size": _bytes(source.size.value), "by": record}
+            rows.append(
+                {
+                    "file": place,
+                    "size": None,
+                    "sha256": None,
+                    "recorded": claim,
+                    "claims": [claim],
+                    "state": "missing",
+                    "reason": MISSING_FROM_WORK,
+                }
+            )
+    for row in rows:
+        if row["sha256"] is None:
+            continue
+        held = sources.get(str(row["file"]))
+        if held is None:
+            row |= {"state": "not_in_merge_commit", "reason": NOT_IN_COMMIT}
+            continue
+        claim = {"sha256": held.sha256, "size": _bytes(held.size.value), "by": record}
+        same = held.sha256 == row["sha256"] and held.size.value == row["size"]["value"]
+        row |= {"recorded": claim, "claims": [claim], "state": "matches" if same else "changed"}
+
+
+def _firmware(
+    module: _Module, merge: str | None
+) -> tuple[list[dict[str, Any]], dict[str, Any]] | None:
+    """A firmware module's file rows and what is told of it; ``None`` where it lists no file."""
+    # No file is listed that the downloads would refuse: a credential's name, a log of lines,
+    # or a file under a session's or the hook layer's folder.
+    names = [name for name in _firmware_names(module) if never_served(module.shown(name)) is None]
+    if not names:
+        return None
+    rows = [_firmware_row(module, name) for name in names]
+    simulations = _simulations(module, rows)
+    image, sources = _firmware_image(module, merge, simulations)
+    if sources is not None:
+        _held_to_commit(module, rows, sources, str(image["record"]))
+    return rows, {
+        "note": FIRMWARE_NOT_CHECKED,
+        "scope": FIRMWARE_SCOPE,
+        "files": names,
+        "simulations": simulations,
+        "image": image,
+    }
+
+
 # -- the routes -------------------------------------------------------------------------------
 
 
@@ -1313,6 +1745,9 @@ class _Planned:
     role: str
     module_dir: str
     merge: dict[str, Any] | None
+    #: A firmware module's merge commit by the rule the image's command takes it by: the last
+    #: merge of any firmware subtask that plans its directory. ``None`` for any other module.
+    firmware_commit: str | None = None
 
 
 def _planned(context: Context, run_dir: Path) -> list[_Planned]:
@@ -1325,13 +1760,25 @@ def _planned(context: Context, run_dir: Path) -> list[_Planned]:
         return []
     planned: dict[str, tuple[str, str]] = {}
     merges: dict[str, dict[str, Any]] = {}
+    lines: list[tuple[str, str, str | None, str | None, str | None]] = []
     for event in read_events(path):
         if isinstance(event, SubtaskPlanned):
             planned.setdefault(event.subtask_id, (event.assigned_role, event.module_dir))
+            lines.append(
+                (event.kind, event.subtask_id, event.assigned_role, event.module_dir, None)
+            )
         elif isinstance(event, Merged):
             merges[event.subtask_id] = {"attempt": event.attempt, "commit": event.merge_commit}
+            lines.append((event.kind, event.subtask_id, None, None, event.merge_commit))
+    firmware = firmware_record.firmware_merges(lines)
     return [
-        _Planned(subtask, role, module_dir, merges.get(subtask))
+        _Planned(
+            subtask,
+            role,
+            module_dir,
+            merges.get(subtask),
+            firmware.get(module_dir) if firmware_record.is_firmware(role) else None,
+        )
         for subtask, (role, module_dir) in planned.items()
         if _plain_directory(module_dir)
     ]
@@ -1375,11 +1822,18 @@ def _shown(
         for name in module.listing()
         if (matched := _SCHEMATIC_FILE.fullmatch(name)) is not None
     ]
-    if not parts and not stems:
+    firmware = (
+        _firmware(module, planned.firmware_commit)
+        if firmware_record.is_firmware(planned.role)
+        else None
+    )
+    if not parts and not stems and firmware is None:
         return None
     # Asked only where a parts list may be shown: a module with no schematic reads no line.
     asked = verdicts and bool(stems)
     checked = _checked(context, run_dir) if asked else _Checked((), NOT_ASKED)
+    if firmware is not None:
+        files += [row for row in firmware[0] if row["file"] not in rows]
     return {
         **_head(planned, module),
         "files": files,
@@ -1387,6 +1841,7 @@ def _shown(
         "circuits": [
             _circuit(module, stem, rows, _merge_commit(planned), checked) for stem in stems
         ],
+        "firmware": None if firmware is None else firmware[1],
     }
 
 
@@ -1418,6 +1873,12 @@ def listing(context: Context, params: Mapping[str, str]) -> Response:
                 "parts": [part["part"] for part in shown["parts"]],
                 "circuits": [circuit["name"] for circuit in shown["circuits"]],
                 "changed": sum(1 for row in shown["files"] if row["state"] == "changed"),
+                "firmware": None
+                if shown["firmware"] is None
+                else {
+                    "files": len(shown["firmware"]["files"]),
+                    "image": shown["firmware"]["image"]["state"],
+                },
             }
         )
     return json_response({"folder": "/".join(MERGED_WORK), "modules": rows})

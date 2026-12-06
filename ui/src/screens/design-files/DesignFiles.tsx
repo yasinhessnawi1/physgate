@@ -20,6 +20,13 @@
  * loads nothing; the screen says what made it, and says "changed since recorded" in its place
  * when its bytes or the schematic's are not the ones the record names. The picture is what is
  * shown while the drawing is made and wherever it cannot be, and stays one click away after.
+ *
+ * A firmware module shows its committed files with the rest, the server's sentence that no
+ * harness check is made on them, each simulation record's criteria as the record words them (met,
+ * not met, or the record's own value; a result text the server cut is said to be cut), and the
+ * image a person built after the run: "no image was built", or, served through its record, whether
+ * it is the simulated image's bytes, with a download of its ELF and its HEX. A rebuilt image that
+ * differs is said to, and nothing is offered as the simulated image.
  */
 import "./design-files.css";
 
@@ -30,8 +37,12 @@ import {
   type BomLine,
   type Circuit,
   designFilesRoute,
+  type Criterion,
   type ExportState,
   type FileRow,
+  type Firmware,
+  type FirmwareImage,
+  type ImageFile,
   type ModuleDetail,
   moduleDetail,
   type ModuleRow,
@@ -40,6 +51,7 @@ import {
   type Part,
   type RecordedQuantity,
   schematicImageRoute,
+  type Simulation,
 } from "../../api/designFiles";
 import type { RunConfig } from "../../api/records";
 import { Id } from "../../design/components/data/Id";
@@ -65,6 +77,8 @@ import {
   bomVerdict,
   DESIGN_FILES_COPY as COPY,
   fileKind,
+  imageWords,
+  metWords,
   QUANTITY_NAMES,
   spaced,
   standingWords,
@@ -193,6 +207,9 @@ function Row({
               {COPY.schematicOf(name)}
             </State>
           ))}
+          {row.firmware !== null && (
+            <State icon="minus">{COPY.firmwareOf(row.firmware.files)}</State>
+          )}
           {row.changed > 0 && <Standing state="changed" />}
         </span>
       )}
@@ -933,6 +950,183 @@ function CircuitPanels({
   );
 }
 
+function MetCell({ criterion }: { readonly criterion: Criterion }) {
+  return (
+    <td
+      className="pg-design-cell"
+      data-met={criterion.met === null ? "as-worded" : String(criterion.met)}
+    >
+      <State icon="minus">{metWords(criterion.met, criterion.worded)}</State>
+    </td>
+  );
+}
+
+function SimulationPanel({ simulation }: { readonly simulation: Simulation }) {
+  const title = COPY.simulationTitle(simulation.file);
+  if (simulation.state !== "read")
+    return (
+      <Panel title={title}>
+        <StateBanner kind="error" title={COPY.simulationRefused}>
+          {simulation.reason ?? spaced(simulation.state)}
+        </StateBanner>
+      </Panel>
+    );
+  return (
+    <Panel title={title} aside={<State icon="minus">{COPY.asRecorded}</State>}>
+      {simulation.criteriaMean !== null && (
+        <p className="pg-panel-note" data-criteria-mean>
+          {simulation.criteriaMean}
+        </p>
+      )}
+      <Facts
+        facts={[
+          ...(simulation.simulator === null
+            ? []
+            : ([[COPY.simulator, simulation.simulator]] as const)),
+          ...(simulation.elfSha256 === null
+            ? []
+            : ([
+                [
+                  COPY.simulatedProgram,
+                  <Id key="elf" value={simulation.elfSha256} short={12} name="the simulated ELF" />,
+                ],
+              ] as const)),
+        ]}
+      />
+      {simulation.criteria.length === 0 ? (
+        <p className="pg-panel-empty">{COPY.noCriteria}</p>
+      ) : (
+        <div className="pg-design-scroll">
+          <table className="pg-design-table" aria-label={title}>
+            <thead>
+              <tr>
+                <th scope="col">{COPY.criterion}</th>
+                <th scope="col">{COPY.met}</th>
+                <th scope="col">{COPY.result}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {simulation.criteria.map((criterion, index) => (
+                <tr key={String(index)} data-criterion={criterion.name}>
+                  <th scope="row">{criterion.name.trim() === "" ? COPY.noName : criterion.name}</th>
+                  <MetCell criterion={criterion} />
+                  <td className="pg-design-cell">
+                    {criterion.result}
+                    {criterion.resultCut && (
+                      <span className="pg-muted" data-result-cut>
+                        {" "}
+                        {COPY.resultCut}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {simulation.criteriaTotal > simulation.criteria.length && (
+        <p className="pg-panel-note">
+          {COPY.moreCriteria(simulation.criteria.length, simulation.criteriaTotal)}
+        </p>
+      )}
+    </Panel>
+  );
+}
+
+function ImageLine({ label, file }: { readonly label: string; readonly file: ImageFile }) {
+  return (
+    <p className="pg-panel-note pg-figure-line" data-file={file.file} data-image-file>
+      {label} <Id value={file.file} copy={false} />{" "}
+      <Quantity value={file.size.value} unit={file.size.unit} readable />{" "}
+      <Id value={file.sha256} short={12} name={`sha256 of ${file.file}`} />{" "}
+      <Download sha256={file.sha256} file={file.file} />
+    </p>
+  );
+}
+
+function FirmwareImagePanel({ image }: { readonly image: FirmwareImage }) {
+  if (image.state === "none")
+    return (
+      <Panel title={COPY.imageTitle}>
+        <p className="pg-design-line" data-firmware-image="none">
+          {COPY.imageNone}. {COPY.imageNoneBody}
+        </p>
+      </Panel>
+    );
+  if (image.state !== "served" || image.elf === null || image.hex === null)
+    return (
+      <Panel title={COPY.imageTitle}>
+        <StateBanner
+          kind="error"
+          title={image.state === "changed" ? COPY.imageChangedTitle : COPY.imageNotServed}
+        >
+          <span data-firmware-image={image.state}>{image.reason ?? spaced(image.state)}</span>
+        </StateBanner>
+      </Panel>
+    );
+  const differs = image.simulated !== "same";
+  return (
+    <Panel title={COPY.imageTitle} aside={<State icon="minus">{COPY.imageMade}</State>}>
+      <p
+        className={differs ? "pg-design-line pg-design-warning" : "pg-design-line"}
+        data-firmware-image="served"
+        data-simulated={image.simulated ?? "none"}
+      >
+        {imageWords(image.simulated)}
+      </p>
+      <ImageLine label={COPY.elfFile} file={image.elf} />
+      <ImageLine label={COPY.hexFile} file={image.hex} />
+      <Facts
+        facts={[
+          ...(image.commit === null
+            ? []
+            : ([
+                [
+                  COPY.builtFrom,
+                  <Id key="commit" value={image.commit} short={12} name="the commit built" />,
+                ],
+              ] as const)),
+          ...(image.environment === null ? [] : ([[COPY.environment, image.environment]] as const)),
+          ...(image.toolchain === null
+            ? []
+            : ([
+                [
+                  COPY.toolchain,
+                  `${image.toolchain.pio}; ${image.toolchain.avrGcc}; ${image.toolchain.platformio.join(", ")}`,
+                ],
+              ] as const)),
+        ]}
+      />
+    </Panel>
+  );
+}
+
+function FirmwarePanels({ firmware }: { readonly firmware: Firmware }) {
+  return (
+    <>
+      <Panel title={COPY.firmwareTitle} aside={<State icon="minus">{COPY.notCheckedTitle}</State>}>
+        <p className="pg-design-line" data-firmware-note>
+          {firmware.note}
+        </p>
+        {firmware.scope !== null && (
+          <p className="pg-panel-note" data-firmware-scope>
+            {firmware.scope}
+          </p>
+        )}
+      </Panel>
+      <FirmwareImagePanel image={firmware.image} />
+      {firmware.simulations.length === 0 ? (
+        <Panel title={COPY.firmwareTitle}>
+          <p className="pg-panel-empty">{COPY.noSimulation}</p>
+        </Panel>
+      ) : (
+        firmware.simulations.map((one) => <SimulationPanel key={one.file} simulation={one} />)
+      )}
+    </>
+  );
+}
+
 function Detail({
   module,
   base,
@@ -995,6 +1189,7 @@ function Detail({
       {module.circuits.map((circuit) => (
         <CircuitPanels key={circuit.name} circuit={circuit} module={module} base={base} />
       ))}
+      {module.firmware !== null && <FirmwarePanels firmware={module.firmware} />}
       <Panel title={COPY.otherFilesTitle}>
         <Files title={COPY.otherFilesTitle} rows={module.files} />
       </Panel>

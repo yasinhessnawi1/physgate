@@ -1,0 +1,521 @@
+{
+  "circuits": [],
+  "files": [
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "bb6533d413fde9f7517b72e1bd9925d5eedef6a6b96a05b3f9900a3ce3ebb05a",
+          "size": {
+            "unit": "byte",
+            "value": 48
+          }
+        }
+      ],
+      "file": "README.md",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "bb6533d413fde9f7517b72e1bd9925d5eedef6a6b96a05b3f9900a3ce3ebb05a",
+        "size": {
+          "unit": "byte",
+          "value": 48
+        }
+      },
+      "sha256": "bb6533d413fde9f7517b72e1bd9925d5eedef6a6b96a05b3f9900a3ce3ebb05a",
+      "size": {
+        "unit": "byte",
+        "value": 48
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "5e61787dc810e6cc57f257a5b1b72b1b50cba0830b2146d9fbe706d187af0b50",
+          "size": {
+            "unit": "byte",
+            "value": 3115
+          }
+        }
+      ],
+      "file": "avrsim_results.json",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "5e61787dc810e6cc57f257a5b1b72b1b50cba0830b2146d9fbe706d187af0b50",
+        "size": {
+          "unit": "byte",
+          "value": 3115
+        }
+      },
+      "sha256": "5e61787dc810e6cc57f257a5b1b72b1b50cba0830b2146d9fbe706d187af0b50",
+      "size": {
+        "unit": "byte",
+        "value": 3115
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "2ec1ab2480ccc83003e49db3907b2456c8304b7d71cf2157af5f65a51286e5f5",
+          "size": {
+            "unit": "byte",
+            "value": 14
+          }
+        }
+      ],
+      "file": "extra.py",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "2ec1ab2480ccc83003e49db3907b2456c8304b7d71cf2157af5f65a51286e5f5",
+        "size": {
+          "unit": "byte",
+          "value": 14
+        }
+      },
+      "sha256": "2ec1ab2480ccc83003e49db3907b2456c8304b7d71cf2157af5f65a51286e5f5",
+      "size": {
+        "unit": "byte",
+        "value": 14
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "2002b2344505c4413447f5f36de9be32f16bf3dad5662aad38f741165ac7635a",
+          "size": {
+            "unit": "byte",
+            "value": 251
+          }
+        }
+      ],
+      "file": "platformio.ini",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "2002b2344505c4413447f5f36de9be32f16bf3dad5662aad38f741165ac7635a",
+        "size": {
+          "unit": "byte",
+          "value": 251
+        }
+      },
+      "sha256": "2002b2344505c4413447f5f36de9be32f16bf3dad5662aad38f741165ac7635a",
+      "size": {
+        "unit": "byte",
+        "value": 251
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "9566cf5c032777417a7b15d8e05e945a3cf891fbf6c03535de83d067193d2d1c",
+          "size": {
+            "unit": "byte",
+            "value": 24
+          }
+        }
+      ],
+      "file": "src/config.h",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "9566cf5c032777417a7b15d8e05e945a3cf891fbf6c03535de83d067193d2d1c",
+        "size": {
+          "unit": "byte",
+          "value": 24
+        }
+      },
+      "sha256": "9566cf5c032777417a7b15d8e05e945a3cf891fbf6c03535de83d067193d2d1c",
+      "size": {
+        "unit": "byte",
+        "value": 24
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "d4b35b056c415d4d87117918f7a3bf1005b83a36664b3f99189fb40522721768",
+          "size": {
+            "unit": "byte",
+            "value": 51
+          }
+        }
+      ],
+      "file": "src/main.cpp",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "d4b35b056c415d4d87117918f7a3bf1005b83a36664b3f99189fb40522721768",
+        "size": {
+          "unit": "byte",
+          "value": 51
+        }
+      },
+      "sha256": "d4b35b056c415d4d87117918f7a3bf1005b83a36664b3f99189fb40522721768",
+      "size": {
+        "unit": "byte",
+        "value": 51
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "5a894794a69eff935925a80f8363bfbfddaa78853246951a01181466f9f8032b",
+          "size": {
+            "unit": "byte",
+            "value": 21
+          }
+        }
+      ],
+      "file": "src/drivers/motor.cpp",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "5a894794a69eff935925a80f8363bfbfddaa78853246951a01181466f9f8032b",
+        "size": {
+          "unit": "byte",
+          "value": 21
+        }
+      },
+      "sha256": "5a894794a69eff935925a80f8363bfbfddaa78853246951a01181466f9f8032b",
+      "size": {
+        "unit": "byte",
+        "value": 21
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "160b0a26894907ab818e2a2f225e0a5c73ed711bf1edaf681fb9d68e0fb6d0c7",
+          "size": {
+            "unit": "byte",
+            "value": 19
+          }
+        }
+      ],
+      "file": "lib/motors/library.json",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "160b0a26894907ab818e2a2f225e0a5c73ed711bf1edaf681fb9d68e0fb6d0c7",
+        "size": {
+          "unit": "byte",
+          "value": 19
+        }
+      },
+      "sha256": "160b0a26894907ab818e2a2f225e0a5c73ed711bf1edaf681fb9d68e0fb6d0c7",
+      "size": {
+        "unit": "byte",
+        "value": 19
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "b3e52b773802fc965b529b5d94b708517d1d0be0b32d686ab26dfc55def0578c",
+          "size": {
+            "unit": "byte",
+            "value": 17
+          }
+        }
+      ],
+      "file": "lib/motors/src/motors.cpp",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "b3e52b773802fc965b529b5d94b708517d1d0be0b32d686ab26dfc55def0578c",
+        "size": {
+          "unit": "byte",
+          "value": 17
+        }
+      },
+      "sha256": "b3e52b773802fc965b529b5d94b708517d1d0be0b32d686ab26dfc55def0578c",
+      "size": {
+        "unit": "byte",
+        "value": 17
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "da25ebb423b1bc7f128a413e4b4f830582b3ecc6b34e1e8160f22b9f1def2243",
+          "size": {
+            "unit": "byte",
+            "value": 41
+          }
+        }
+      ],
+      "file": "boards/a-star.json",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "da25ebb423b1bc7f128a413e4b4f830582b3ecc6b34e1e8160f22b9f1def2243",
+        "size": {
+          "unit": "byte",
+          "value": 41
+        }
+      },
+      "sha256": "da25ebb423b1bc7f128a413e4b4f830582b3ecc6b34e1e8160f22b9f1def2243",
+      "size": {
+        "unit": "byte",
+        "value": 41
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "0bf9a55ee4482c0553d15f685158f69783ceeb623e2508de6ccc14a036e8ae27",
+          "size": {
+            "unit": "byte",
+            "value": 41
+          }
+        }
+      ],
+      "file": "scenarios/nominal.json",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "0bf9a55ee4482c0553d15f685158f69783ceeb623e2508de6ccc14a036e8ae27",
+        "size": {
+          "unit": "byte",
+          "value": 41
+        }
+      },
+      "sha256": "0bf9a55ee4482c0553d15f685158f69783ceeb623e2508de6ccc14a036e8ae27",
+      "size": {
+        "unit": "byte",
+        "value": 41
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "d4d44d7209d2024396b8c75ac70a2ccd9d7c420c20a99b33fcd8827e56d600e5",
+          "size": {
+            "unit": "byte",
+            "value": 28
+          }
+        }
+      ],
+      "file": "tools/fwsim.py",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "d4d44d7209d2024396b8c75ac70a2ccd9d7c420c20a99b33fcd8827e56d600e5",
+        "size": {
+          "unit": "byte",
+          "value": 28
+        }
+      },
+      "sha256": "d4d44d7209d2024396b8c75ac70a2ccd9d7c420c20a99b33fcd8827e56d600e5",
+      "size": {
+        "unit": "byte",
+        "value": 28
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "fd932ed8773fde8e104fb1a36b3205d3d99e10b84d7ef3d9c33a07d17c71be60",
+          "size": {
+            "unit": "byte",
+            "value": 34
+          }
+        }
+      ],
+      "file": "myboards/balboa.json",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "fd932ed8773fde8e104fb1a36b3205d3d99e10b84d7ef3d9c33a07d17c71be60",
+        "size": {
+          "unit": "byte",
+          "value": 34
+        }
+      },
+      "sha256": "fd932ed8773fde8e104fb1a36b3205d3d99e10b84d7ef3d9c33a07d17c71be60",
+      "size": {
+        "unit": "byte",
+        "value": 34
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "3d7e2eb89bf53fc06853b0f63b27d8c45f021de265fe4248b8d834483d53dfa0",
+          "size": {
+            "unit": "byte",
+            "value": 51
+          }
+        }
+      ],
+      "file": "scripts/version.py",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "3d7e2eb89bf53fc06853b0f63b27d8c45f021de265fe4248b8d834483d53dfa0",
+        "size": {
+          "unit": "byte",
+          "value": 51
+        }
+      },
+      "sha256": "3d7e2eb89bf53fc06853b0f63b27d8c45f021de265fe4248b8d834483d53dfa0",
+      "size": {
+        "unit": "byte",
+        "value": 51
+      },
+      "state": "matches"
+    },
+    {
+      "claims": [
+        {
+          "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+          "sha256": "013b25bf57a58fcf075e2dd2b29c6a7d761aec0c2c3b2954d64ed2a34f1f6a57",
+          "size": {
+            "unit": "byte",
+            "value": 49
+          }
+        }
+      ],
+      "file": "link/balboa.ld",
+      "reason": null,
+      "recorded": {
+        "by": "firmware/modules/firmware-4e1a20/firmware.image.json",
+        "sha256": "013b25bf57a58fcf075e2dd2b29c6a7d761aec0c2c3b2954d64ed2a34f1f6a57",
+        "size": {
+          "unit": "byte",
+          "value": 49
+        }
+      },
+      "sha256": "013b25bf57a58fcf075e2dd2b29c6a7d761aec0c2c3b2954d64ed2a34f1f6a57",
+      "size": {
+        "unit": "byte",
+        "value": 49
+      },
+      "state": "matches"
+    }
+  ],
+  "firmware": {
+    "files": [
+      "README.md",
+      "avrsim_results.json",
+      "extra.py",
+      "platformio.ini",
+      "src/config.h",
+      "src/main.cpp",
+      "src/drivers/motor.cpp",
+      "lib/motors/library.json",
+      "lib/motors/src/motors.cpp",
+      "boards/a-star.json",
+      "scenarios/nominal.json",
+      "tools/fwsim.py",
+      "myboards/balboa.json",
+      "scripts/version.py",
+      "link/balboa.ld"
+    ],
+    "image": {
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "elf": {
+        "file": "firmware/modules/firmware-4e1a20/firmware.elf",
+        "sha256": "5ebe8c47eb51d97e7693478efd1f7a90d917949086e5ec277a9db136c2a3fceb",
+        "size": {
+          "unit": "byte",
+          "value": 1031
+        }
+      },
+      "environment": "balboa",
+      "hex": {
+        "file": "firmware/modules/firmware-4e1a20/firmware.hex",
+        "sha256": "cac3e874a909ea19cadd7bcdd6baacbd4d054f11efe9f05b42cd80da07b3e3b7",
+        "size": {
+          "unit": "byte",
+          "value": 56
+        }
+      },
+      "reason": null,
+      "record": "firmware/modules/firmware-4e1a20/firmware.image.json",
+      "said": "rebuilt, the same bytes as the simulated image",
+      "simulated": "same",
+      "simulated_elf_sha256": "5ebe8c47eb51d97e7693478efd1f7a90d917949086e5ec277a9db136c2a3fceb",
+      "state": "served",
+      "toolchain": {
+        "avr_gcc": "avr-gcc (GCC) 7.3.0",
+        "pio": "platformio 6.2.0",
+        "platformio": ["platformio/atmelavr@5.3.0", "pololu/Balboa32U4@1.1.2"]
+      }
+    },
+    "note": "these are the files the module merged, by name, size and sha256, as it committed them: no harness check is made on them here; no source is compiled, no simulation is run again and no criterion is judged",
+    "scope": "listed: platformio.ini, README.md, the JSON and Python files at the module's top, the files platformio.ini names (its extra scripts, linker script and board folder), and the sources, headers, board definitions, library manifests, scenarios and tools in their folders. A file of the module outside these is not listed here; the image's command builds every file the merge committed, and the image's record names each",
+    "simulations": [
+      {
+        "criteria": [
+          {
+            "met": true,
+            "name": "3_update_rate",
+            "result": "1192 updates; period 159677..160344 cycles; xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "result_cut": true,
+            "worded": "true"
+          },
+          {
+            "met": false,
+            "name": "7_pwm_frequency",
+            "result": "PB5 19000.00 Hz, outside 20 kHz +- 1 %",
+            "result_cut": false,
+            "worded": "false"
+          },
+          {
+            "met": null,
+            "name": "13_tilt_stop_latency",
+            "result": "no marker was reached",
+            "result_cut": false,
+            "worded": "\"not evaluable\""
+          }
+        ],
+        "criteria_mean": "each criterion as the module's simulation record words it, met or not: read, never judged; simulated on the target's instruction set, not measured on a board",
+        "criteria_total": 3,
+        "elf_sha256": "5ebe8c47eb51d97e7693478efd1f7a90d917949086e5ec277a9db136c2a3fceb",
+        "file": "avrsim_results.json",
+        "reason": null,
+        "simulator": "avrsim 0.5.0 avr8js 0.21.1 node 24.22.1",
+        "state": "read"
+      }
+    ]
+  },
+  "folder": "worktrees/_integration/modules/firmware-4e1a20",
+  "merge": {
+    "attempt": 1,
+    "commit": "0123456789abcdef0123456789abcdef01234567"
+  },
+  "module_dir": "modules/firmware-4e1a20",
+  "name": "firmware-4e1a20",
+  "parts": [],
+  "role": "firmware",
+  "subtask": "firmware-4e1a20"
+}

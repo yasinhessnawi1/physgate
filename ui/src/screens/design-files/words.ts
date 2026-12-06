@@ -125,7 +125,57 @@ export const DESIGN_FILES_COPY = {
     `The first ${String(shown)} of ${String(total)} lines are shown.`,
   exportRefused: "This file is not shown",
   otherFilesTitle: "Every file of this module's design",
+  firmwareOf: (n: number) => `Firmware, ${String(n)} ${n === 1 ? "file" : "files"}`,
+  firmwareTitle: "Firmware",
+  firmwareFilesTitle: "The module's committed files",
+  simulationTitle: (file: string) => `Simulation record ${file}`,
+  simulationRefused: "This simulation record is not read",
+  simulator: "Simulated by",
+  simulatedProgram: "Program simulated (ELF sha256)",
+  criterion: "Criterion",
+  noName: "(no name)",
+  met: "Met",
+  result: "Result, as recorded",
+  metYes: "Met",
+  metNo: "Not met",
+  metWorded: (worded: string) => `As worded: ${worded}`,
+  resultCut: "The record's text is longer; this is its start.",
+  noCriteria: "The record words no criterion.",
+  moreCriteria: (shown: number, total: number) =>
+    `The first ${String(shown)} of ${String(total)} criteria are shown.`,
+  noSimulation: "The module holds no simulation record.",
+  imageTitle: "Firmware image",
+  imageNone: "No image was built",
+  imageSame: "Rebuilt, the same bytes as the simulated image",
+  imageDiffers: "Rebuilt, differs from the simulated image",
+  imageNoSimulation:
+    "Rebuilt; no simulation record of the module names one image to compare it with",
+  imageNotServed: "The firmware image is not served",
+  imageChangedTitle: "Changed since recorded: the firmware image is not served",
+  imageNoneBody:
+    "A person builds it after the run with python -m physgate.build.firmware; the run committed no built program.",
+  imageMade: "Built after the run from the module's committed files; the run did not make it.",
+  elfFile: "ELF",
+  hexFile: "HEX",
+  builtFrom: "Built from the module at commit",
+  environment: "PlatformIO environment",
+  toolchain: "Toolchain",
 } as const;
+
+/** What is said of a served firmware image, by whether it is the simulated one. */
+export function imageWords(simulated: string | null): string {
+  if (simulated === "same") return DESIGN_FILES_COPY.imageSame;
+  if (simulated === "differs") return DESIGN_FILES_COPY.imageDiffers;
+  if (simulated === "none") return DESIGN_FILES_COPY.imageNoSimulation;
+  return simulated === null ? DESIGN_FILES_COPY.imageNoSimulation : spaced(simulated);
+}
+
+/** A criterion's met as the record words it: met, not met, or the record's own value. */
+export function metWords(met: boolean | null, worded: string): string {
+  if (met === true) return DESIGN_FILES_COPY.metYes;
+  if (met === false) return DESIGN_FILES_COPY.metNo;
+  return DESIGN_FILES_COPY.metWorded(worded);
+}
 
 /** A verdict of the bill-of-materials check in words; another word is shown as written. */
 const BOM_VERDICTS: Readonly<Record<string, string>> = {
@@ -187,6 +237,12 @@ export function fileKind(file: string): string {
     [".csv", "Parts list"],
     [".svg", "Image of the schematic"],
     [".pdf", "PDF"],
+    [".elf", "Firmware image, ELF"],
+    [".hex", "Firmware image, Intel HEX"],
+    [".cpp", "C++ source"],
+    [".c", "C source"],
+    [".h", "C/C++ header"],
+    ["platformio.ini", "PlatformIO project"],
   ];
   return kinds.find(([end]) => file.endsWith(end))?.[1] ?? "Other file";
 }
@@ -202,6 +258,7 @@ export function standingWords(state: string): string {
     conflict: "Its records disagree",
     not_recorded: "No record names its bytes",
     missing: "Missing: its record names it",
+    not_in_merge_commit: "Not in the merge commit",
     refused: "Not read",
   };
   return known[state] ?? spaced(state);
