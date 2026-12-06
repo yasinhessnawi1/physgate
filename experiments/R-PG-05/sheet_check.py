@@ -27,11 +27,15 @@ Usage (from a checkout whose converter is ``G``'s)::
     phrases of :data:`SOURCE_KINDS` and :data:`UNIT_FORM`, each kind with its row ids;
   - **the rule rows** by §2.4's mechanical rule, ``rules_check.py``'s one definition
     (:func:`rule_rows`);
-  - **the givens** §2.4 requires of the system, each found (with its rows) or missing;
-  - **the telltale words** in what a session or a review reads: 0;
+  - **the givens** §2.4 requires of the system, each found (with its rows) or missing; the sheet
+    has a "Design givens" section, every declared given's row sits inside it, and no row outside
+    it has a distributor's page for its source;
+  - **the telltale words** in what a session or a review reads, the table read whole (its cells,
+    prose and headings): 0;
   - **the re-check:** its three counts and the digest of the sheet it was taken on, against the
     sheet's own; where they differ, the edits between them (rows dropped, notes changed, any
-    other edit, which needs a second re-check).
+    other edit, which needs a second re-check); and every row it found different or unreachable
+    dropped (an unreachable row) or dropped or corrected (a different row).
 
 **Roles and givens are a declared reading, verified here** (``--reading``)::
 
@@ -46,8 +50,9 @@ three parts), the section headed "Design givens" left out, and every given is mi
 reading's sha256 is recorded.
 
 ``--recheck`` is the re-checker's counts: ``{"sheet_sha256": …, "confirmed": n, "different": n,
-"unreachable": n}``. ``--record`` writes the "Sheets filled" record's fields to a new file. The
-owner's yes or no is never written here.
+"unreachable": n}``, and, when ``different`` or ``unreachable`` is above 0, the rows so found by
+id (``"different_rows": [...]``, ``"unreachable_rows": [...]``). ``--record`` writes the "Sheets
+filled" record's fields to a new file. The owner's yes or no is never written here.
 
 Counts, row ids and digests only: no cell, note, prose line or heading text is printed.
 """
@@ -211,6 +216,30 @@ def headings_of(conv: ModuleType, markdown: str) -> dict[str, str]:
     return out
 
 
+def givens_section(conv: ModuleType, markdown: str) -> dict[str, Any]:
+    """The "Design givens" section: whether the sheet has one, and the rows inside it.
+
+    The section runs from a heading that names "Design givens" to the next heading of the same or
+    a higher level (fewer or as many ``#``), so a sub-heading inside it keeps its rows inside.
+    """
+    inside: list[str] = []
+    level: int | None = None
+    headings = 0
+    for line in conv.lines(markdown):
+        if not line.lstrip().startswith("|"):
+            if conv._HEADING.match(line):
+                depth = len(line.lstrip(" ")) - len(line.lstrip(" ").lstrip("#"))
+                if level is not None and depth <= level:
+                    level = None
+                if GIVENS_HEADING in line.strip().lstrip("#").strip().casefold():
+                    level, headings = depth, headings + 1
+            continue
+        cells = conv._cells(line)
+        if level is not None and cells and conv._ROW_ID.fullmatch(cells[0]):
+            inside.append(cells[0])
+    return {"present": headings > 0, "headings": headings, "rows": inside}
+
+
 def prose_naming_a_row(conv: ModuleType, table: Any) -> list[dict[str, Any]]:  # noqa: ANN401
     """Every prose line that names a row in passing: its line number and the sha256 it is named by.
 
@@ -255,14 +284,31 @@ def note_kinds(cells: dict[str, list[str]]) -> dict[str, dict[str, Any]]:
     return {k: {"count": len(v), "rows": v} for k, v in kinds.items()}
 
 
-def telltale_words(cells: dict[str, list[str]], sheet: dict[str, Any]) -> int:
-    """Telltale words in what is read: the table's cells; the sheet's label, givens and notes."""
+def outside_rows(conv: ModuleType, markdown: str) -> list[str]:
+    """Every line of the table that is not a row: its prose, headings and table heads."""
+    return [
+        line
+        for line in conv.lines(markdown)
+        if not (line.lstrip().startswith("|") and conv._ROW_ID.fullmatch(conv._cells(line)[0]))
+    ]
+
+
+def telltale_words(
+    cells: dict[str, list[str]], sheet: dict[str, Any], others: Sequence[str] = ()
+) -> int:
+    """Telltale words in what is read: the table's cells; the sheet's label, givens and notes.
+
+    ``others`` are the table's lines outside its rows (:func:`outside_rows`): its prose and
+    headings. A session reads ``parts_sheet.md`` whole, so they are scanned as the cells are, even
+    though the converter drops the prose from ``sources.json``.
+    """
     from physgate.evaluation.inject.corpus import telltales
 
     found = sum(len(telltales(cell)) for row in cells.values() for cell in row)
     found += len(telltales(str(sheet.get("label", ""))))
     for row in sheet["rows"].values():
         found += sum(len(telltales(str(row.get(k, "")))) for k in ("given", "note"))
+    found += sum(len(telltales(line)) for line in others)
     return found
 
 
@@ -401,15 +447,23 @@ def _dimension(conv_rows: dict[str, dict[str, Any]], row_id: str) -> Any:  # noq
     return parse(row["value"], str(row["unit"])).dimensionality
 
 
+#: Why a declared given's row outside the section does not stand (§2.4: 'a section "Design
+#: givens"'; every given sits in it).
+OUTSIDE_GIVENS = "outside the Design givens section"
+
+
 def givens_facts(
     system: str,
     declared: Any,  # noqa: ANN401 - the reading's own JSON
     rows: dict[str, dict[str, Any]],
+    inside: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Each required given found, with its rows, or missing (§2.4's givens table).
 
-    A declared row stands for a given only when it is on the sheet with a number, and its unit has
-    one of the given's dimensions.
+    A declared row stands for a given only when it is on the sheet with a number, its unit has
+    one of the given's dimensions, and, where ``inside`` (the rows of the "Design givens"
+    section, :func:`givens_section`) is given, it sits in that section. Every declared row outside
+    the section is also listed apart, in ``rows_outside_the_section``.
 
     Raises:
         RefusedError: the reading names a given §2.4 does not require of this system.
@@ -422,11 +476,15 @@ def givens_facts(
         raise RefusedError(f"the reading names givens {system} does not require")
     found: dict[str, list[str]] = {}
     refused: dict[str, dict[str, str]] = {}
+    outside: list[str] = []
     for given, kinds in required.items():
         wanted = [UREG.parse_units(DIMENSIONS[k]).dimensionality for k in kinds]
         for row_id in declared.get(given, []):
             if row_id not in rows:
                 refused.setdefault(given, {})[row_id] = "not on the sheet"
+            elif inside is not None and row_id not in inside:
+                refused.setdefault(given, {})[row_id] = OUTSIDE_GIVENS
+                outside.append(row_id)
             elif rows[row_id].get("value") is None:
                 refused.setdefault(given, {})[row_id] = "no number"
             elif _dimension(rows, row_id) not in wanted:
@@ -437,6 +495,7 @@ def givens_facts(
         "found": found,
         "missing": [g for g in required if g not in found],
         "rows_not_standing": refused,
+        "rows_outside_the_section": outside,
     }
 
 
@@ -462,14 +521,9 @@ def edits_between(conv: ModuleType, before: str, after: str) -> dict[str, Any]:
         else:
             other.append(row_id)
 
-    def outside(md: str) -> list[str]:
-        return [
-            line
-            for line in conv.lines(md)
-            if not (line.lstrip().startswith("|") and conv._ROW_ID.fullmatch(conv._cells(line)[0]))
-        ]
-
-    ops = difflib.SequenceMatcher(a=outside(before), b=outside(after), autojunk=False).get_opcodes()
+    ops = difflib.SequenceMatcher(
+        a=outside_rows(conv, before), b=outside_rows(conv, after), autojunk=False
+    ).get_opcodes()
     changed = sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in ops if tag != "equal")
     return {
         "rows_dropped": dropped,
@@ -486,35 +540,87 @@ def recheck_facts(
 ) -> dict[str, Any] | None:
     """The re-check's counts and digest, against the sheet now, with the edits between them.
 
+    §2.4: "A different row is corrected from its source or dropped. An unreachable row is
+    dropped." So the record names, by id, every row it counts different or unreachable
+    (``different_rows``, ``unreachable_rows``; needed whenever that count is above 0), and
+    ``not_dropped_or_corrected`` lists each one the sheet now does not answer for: on the very
+    sheet it checked, every such row; on a later sheet, an unreachable row that is not dropped, or
+    a different row that is neither dropped nor changed (a changed value needs a second re-check
+    besides, :func:`edits_between`).
+
     Raises:
-        RefusedError: the re-check's record is not its three counts and a digest, or the table
-            named as the re-checked one is not at its digest.
+        RefusedError: the re-check's record is not its three counts, a digest and the rows named,
+            a named row is not on the sheet it checked, or the table named as the re-checked one
+            is not at its digest.
     """
     if recheck is None:
         return None
     data = json.loads(recheck.read_bytes())
     fields = ("sheet_sha256", "confirmed", "different", "unreachable")
-    if not isinstance(data, dict) or set(data) != set(fields):
-        raise RefusedError(f"the re-check record holds exactly {', '.join(fields)}")
+    named = {"different": "different_rows", "unreachable": "unreachable_rows"}
+    if (
+        not isinstance(data, dict)
+        or not set(fields) <= set(data)
+        or set(data) - {*fields, *named.values()}
+    ):
+        raise RefusedError(
+            f"the re-check record holds exactly {', '.join(fields)}, and the rows it names"
+        )
     if not all(isinstance(data[k], int) and data[k] >= 0 for k in fields[1:]):
         raise RefusedError("the re-check's counts are whole numbers")
+    for count, key in named.items():
+        if key not in data:
+            continue
+        ids = data[key]
+        if (
+            not isinstance(ids, list)
+            or not all(isinstance(r, str) for r in ids)
+            or len(set(ids)) != len(ids)
+            or len(ids) != data[count]
+        ):
+            raise RefusedError(f"the re-check's {key} are {count}'s count of distinct row ids")
     now = pins.sha256_bytes(table_md)
     out: dict[str, Any] = {
         **data,
         "sheet_sha256_now": now,
         "same_sheet": data["sheet_sha256"] == now,
     }
+    flagged = {count: list(data.get(key, [])) for count, key in named.items() if data[count] > 0}
+    out["rows_named"] = all(named[count] in data for count in flagged)
     if out["same_sheet"]:
         out["edits_after"] = None
+        checked = conv.read_table(table_md.decode("utf-8")).cells
+        _named_on(checked, flagged)
+        out["not_dropped_or_corrected"] = [r for ids in flagged.values() for r in ids]
         return out
     if recheck_table is None:
         out["edits_after"] = "not read: the re-checked table was not given (--recheck-table)"
+        out["not_dropped_or_corrected"] = None  # not read: the sheet does not hold for that
         return out
     before = recheck_table.read_bytes()
     if pins.sha256_bytes(before) != data["sheet_sha256"]:
         raise RefusedError("the re-checked table is not at the re-check's digest")
-    out["edits_after"] = edits_between(conv, before.decode("utf-8"), table_md.decode("utf-8"))
+    _named_on(conv.read_table(before.decode("utf-8")).cells, flagged)
+    edits = edits_between(conv, before.decode("utf-8"), table_md.decode("utf-8"))
+    out["edits_after"] = edits
+    changed = {*edits["rows_dropped"], *edits["notes_changed"], *edits["other_row_edits"]}
+    out["not_dropped_or_corrected"] = [
+        *(r for r in flagged.get("unreachable", []) if r not in edits["rows_dropped"]),
+        *(r for r in flagged.get("different", []) if r not in changed),
+    ]
     return out
+
+
+def _named_on(cells: dict[str, list[str]], flagged: dict[str, list[str]]) -> None:
+    """Every row the re-check names is on the sheet it checked.
+
+    Raises:
+        RefusedError: one is not.
+    """
+    for count, ids in flagged.items():
+        for row_id in ids:
+            if row_id not in cells:
+                raise RefusedError(f"the re-check names {count} row {row_id}, not on its sheet")
 
 
 # ---------------------------------------------------------------- the sheets
@@ -596,16 +702,26 @@ def check_new(
     sheet_bytes = out.read_bytes()
     sheet = json.loads(sheet_bytes)
     headings = headings_of(conv, text)
+    section = givens_section(conv, text)
+    kinds = note_kinds(table.cells)
     found.update(
         sources_sha256=pins.sha256_bytes(sheet_bytes),
         sources_bytes=len(sheet_bytes),
         counts=sheet_counts(sheet, table, ran["printed"], named),
         copies=copies(conv, table),
         roles=roles_facts(reading.get("roles"), table.cells, headings),
-        notes_by_kind=note_kinds(table.cells),
+        notes_by_kind=kinds,
         rule_rows=rule_rows(text),
-        givens=givens_facts(system, reading.get("givens"), sheet["rows"]),
-        telltale_words=telltale_words(table.cells, sheet),
+        givens=givens_facts(system, reading.get("givens"), sheet["rows"], section["rows"]),
+        givens_section={
+            "present": section["present"],
+            "rows": len(section["rows"]),
+            # §2.4: a distributor's page is a source for the givens rows only.
+            "distributor_rows_outside": [
+                r for r in kinds["distributor_page"]["rows"] if r not in section["rows"]
+            ],
+        },
+        telltale_words=telltale_words(table.cells, sheet, outside_rows(conv, text)),
         reading_sha256=reading_sha,
         recheck=recheck_facts(conv, recheck, recheck_table, md),
     )
@@ -629,14 +745,25 @@ def why_not(found: dict[str, Any]) -> list[str]:
         out.append(f"fewer than {pins.MIN_ROWS_WITH_A_NUMBER} rows with a number")
     if counts["roles_with_two_or_more_alternatives"] < pins.MIN_ROLES:
         out.append(f"fewer than {pins.MIN_ROLES} roles with two or more alternatives")
+    if not found["givens_section"]["present"]:
+        out.append('the sheet has no "Design givens" section')
     if found["givens"]["missing"]:
         out.append("a given is missing")
+    if found["givens"]["rows_outside_the_section"]:
+        out.append(f"a given's row is {OUTSIDE_GIVENS}")
+    if found["givens_section"]["distributor_rows_outside"]:
+        out.append(f"a distributor's page is the source of a row {OUTSIDE_GIVENS}")
     if found["telltale_words"]:
         out.append("a telltale word")
     recheck = found["recheck"]
     if recheck is None:
         out.append("no re-check given")
-    elif not recheck["same_sheet"]:
+        return out
+    if not recheck["rows_named"]:
+        out.append("the re-check does not name its different or unreachable rows")
+    if recheck["not_dropped_or_corrected"]:
+        out.append("a row the re-check found different or unreachable is not dropped or corrected")
+    if not recheck["same_sheet"]:
         edits = recheck["edits_after"]
         if not isinstance(edits, dict):
             out.append("the edits after the re-check are not read")
@@ -698,7 +825,7 @@ def check_rb(into: Path, reading_path: Path | None = None) -> dict[str, Any]:
         notes_by_kind=note_kinds(table.cells),
         rule_rows=mechanical,
         rule_rows_against_r_pg_03=rule_rows_against_r_pg_03(mechanical),
-        telltale_words=telltale_words(table.cells, sheet),
+        telltale_words=telltale_words(table.cells, sheet, outside_rows(conv, text)),
         reading_sha256=reading_sha,
     )
     found["counts"]["roles_with_two_or_more_alternatives"] = found["roles"][
@@ -729,6 +856,7 @@ RECORD_FIELDS = (
     "rule_rows",
     "rule_rows_against_r_pg_03",
     "givens",
+    "givens_section",
     "roles",
     "reading_sha256",
     "recheck",

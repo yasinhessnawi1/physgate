@@ -379,6 +379,185 @@ def test_a_recheck_on_an_earlier_table_needs_that_table_and_its_digest(tmp_path:
         sc.check_new("wi", now, tmp_path / "o4", recheck=bad)
 
 
+def recheck_naming(
+    table: Path, tmp: Path, name: str, different: list[str], unreachable: list[str], named: bool
+) -> Path:
+    """A re-check's record on ``table``, its rows found different or unreachable named or not."""
+    data: dict[str, Any] = {
+        "sheet_sha256": pins.sha256_file(table),
+        "confirmed": 1,
+        "different": len(different),
+        "unreachable": len(unreachable),
+    }
+    if named:
+        data |= {"different_rows": different, "unreachable_rows": unreachable}
+    return write(tmp, name, data)
+
+
+def test_a_recheck_s_different_or_unreachable_row_on_the_sheet_it_checked_fails_it(
+    tmp_path: Path,
+) -> None:
+    """§2.4: a different row is corrected or dropped; an unreachable row is dropped."""
+    text = sheet_text(givens=WI_GIVENS, extra=(row("R20.01", "a", "1", "g"),))
+    table = write(tmp_path, "parts_sheet.md", text)
+    reading = write(tmp_path, "reading.json", wi_reading())
+    for k, (different, unreachable, named) in enumerate(
+        [([], ["R20.01"], True), (["R20.01"], [], True), ([], ["R20.01"], False)]
+    ):
+        recheck = recheck_naming(table, tmp_path, f"r{k}.json", different, unreachable, named)
+        found = sc.check_new("wi", table, tmp_path / f"o{k}", reading_path=reading, recheck=recheck)
+        assert not found["holds"], (different, unreachable, named)
+        if named:
+            assert found["recheck"]["not_dropped_or_corrected"] == ["R20.01"]
+        else:
+            assert (
+                "the re-check does not name its different or unreachable rows" in (found["why_not"])
+            )
+
+
+def test_a_recheck_s_rows_on_an_earlier_sheet_must_be_dropped_or_corrected_since(
+    tmp_path: Path,
+) -> None:
+    """On a later sheet an unreachable row is gone, a different row gone or changed."""
+    a, b = row("R20.01", "a", "1", "g"), row("R20.02", "b", "2", "g")
+    old = write(tmp_path, "old.md", sheet_text(givens=WI_GIVENS, extra=(a, b)))
+    reading = write(tmp_path, "reading.json", wi_reading())
+    recheck = recheck_naming(old, tmp_path, "r.json", ["R20.01"], ["R20.02"], True)
+
+    def check(name: str, *extra: str) -> dict[str, Any]:
+        now = write(tmp_path, f"{name}.md", sheet_text(givens=WI_GIVENS, extra=extra))
+        return sc.check_new(
+            "wi",
+            now,
+            tmp_path / name,
+            reading_path=reading,
+            recheck=recheck,
+            recheck_table=old,
+        )
+
+    fixed = check("fixed", row("R20.01", "a", "1", "g", "p. 4 of the maker's sheet"))
+    assert fixed["holds"], fixed["why_not"]
+    kept = check("kept", row("R20.01", "a", "1", "g", "p. 4"), b)
+    assert not kept["holds"] and kept["recheck"]["not_dropped_or_corrected"] == ["R20.02"]
+    untouched = check("untouched", a)
+    assert not untouched["holds"]
+    assert untouched["recheck"]["not_dropped_or_corrected"] == ["R20.01"]
+    stray = recheck_naming(old, tmp_path, "s.json", ["R20.09"], [], True)
+    with pytest.raises(pins.RefusedError, match="not on its sheet"):
+        sc.check_new("wi", old, tmp_path / "stray", recheck=stray)
+    miscounted = write(
+        tmp_path,
+        "m.json",
+        {**json.loads(recheck.read_text()), "different_rows": ["R20.01", "R20.02"]},
+    )
+    with pytest.raises(pins.RefusedError, match="count"):
+        sc.check_new("wi", old, tmp_path / "miscounted", recheck=miscounted)
+
+
+# ---------------------------------------------------------------- the givens section
+
+
+def test_the_givens_section_runs_to_the_next_heading_of_its_level() -> None:
+    """A sub-heading inside the section keeps its rows inside it."""
+    conv = sc.converter_module()
+    text = "\n".join(
+        [
+            "## 1. Part",
+            HEAD.rstrip("\n"),
+            row("R1.01", "a", "1", "g"),
+            "## 2. Design givens",
+            "### 2a. The drum",
+            HEAD.rstrip("\n"),
+            row("R2.01", "b", "1", "g"),
+            "#### a note heading",
+            HEAD.rstrip("\n"),
+            row("R2.02", "c", "1", "g"),
+            "## 3. Others",
+            HEAD.rstrip("\n"),
+            row("R3.01", "d", "1", "g"),
+        ]
+    )
+    section = sc.givens_section(conv, text + "\n")
+    assert section["present"] and section["rows"] == ["R2.01", "R2.02"]
+    assert not sc.givens_section(conv, "## 1. Part\n")["present"]
+
+
+def test_a_sheet_with_no_givens_section_does_not_hold(tmp_path: Path) -> None:
+    """§2.4: 'Each sheet has a section "Design givens"'."""
+    table = write(tmp_path, "parts_sheet.md", sheet_text())
+    found = sc.check_new("wi", table, tmp_path / "o", recheck=recheck_of(table, tmp_path))
+    assert not found["givens_section"]["present"]
+    assert 'the sheet has no "Design givens" section' in found["why_not"]
+
+
+def test_every_given_s_row_sits_in_the_design_givens_section(tmp_path: Path) -> None:
+    """Every given sits in the Design givens section; a row elsewhere does not stand for one."""
+    elsewhere = tuple(
+        row(f"R20.{k:02d}", *given) for k, given in enumerate(WI_GIVENS.values(), start=1)
+    )
+    text = sheet_text(givens=WI_GIVENS, extra=elsewhere)
+    table = write(tmp_path, "parts_sheet.md", text)
+    outside = {g: [f"R20.{k:02d}"] for k, g in enumerate(WI_GIVENS, start=1)}
+    found = sc.check_new(
+        "wi",
+        table,
+        tmp_path / "o",
+        reading_path=write(tmp_path, "reading.json", {"givens": outside}),
+        recheck=recheck_of(table, tmp_path),
+    )
+    assert not found["holds"]
+    assert found["givens"]["rows_outside_the_section"] == [f"R20.0{k}" for k in range(1, 5)]
+    assert f"a given's row is {sc.OUTSIDE_GIVENS}" in found["why_not"]
+
+
+def test_a_distributor_s_page_is_a_source_only_inside_the_givens_section(tmp_path: Path) -> None:
+    """§2.4: a distributor's product page, for a reference product's givens rows only."""
+    reading = write(tmp_path, "reading.json", wi_reading())
+    note = "the distributor's product page"
+    outside = sheet_text(givens=WI_GIVENS, extra=(row("R20.01", "a", "1", "g", note),))
+    table = write(tmp_path, "outside.md", outside)
+    found = sc.check_new(
+        "wi", table, tmp_path / "o1", reading_path=reading, recheck=recheck_of(table, tmp_path)
+    )
+    assert found["givens_section"]["distributor_rows_outside"] == ["R20.01"]
+    assert not found["holds"]
+    inside = sheet_text(givens=WI_GIVENS).replace(
+        row("R7.01", *WI_GIVENS["drum_or_spool_diameter"]),
+        row("R7.01", *WI_GIVENS["drum_or_spool_diameter"], note),
+    )
+    assert inside != sheet_text(givens=WI_GIVENS)
+    table = write(tmp_path, "inside.md", inside)
+    found = sc.check_new(
+        "wi", table, tmp_path / "o2", reading_path=reading, recheck=recheck_of(table, tmp_path)
+    )
+    assert found["holds"], found["why_not"]
+    assert found["notes_by_kind"]["distributor_page"]["rows"] == ["R7.01"]
+
+
+@pytest.mark.parametrize(
+    "where",
+    [{"prose": ("The base was planted here.",)}, {"heading": "## 20. Planted parts"}],
+    ids=["prose", "heading"],
+)
+def test_a_telltale_word_in_the_prose_or_a_heading_does_not_hold(
+    tmp_path: Path, where: dict[str, Any]
+) -> None:
+    """A session reads ``parts_sheet.md`` whole, prose and headings with the rows."""
+    text = sheet_text(givens=WI_GIVENS, prose=where.get("prose", ()))
+    if "heading" in where:
+        text += f"\n{where['heading']}\n"
+    table = write(tmp_path, "parts_sheet.md", text)
+    found = sc.check_new(
+        "wi",
+        table,
+        tmp_path / "o",
+        reading_path=write(tmp_path, "reading.json", wi_reading()),
+        recheck=recheck_of(table, tmp_path),
+    )
+    assert found["converter"]["exit"] == 0, found["converter"]
+    assert found["telltale_words"] == 1 and "a telltale word" in found["why_not"]
+
+
 # ---------------------------------------------------------------- the refusals and the record
 
 
