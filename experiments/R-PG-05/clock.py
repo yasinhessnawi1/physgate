@@ -15,7 +15,8 @@ the committed lines that read the counted round's close (``round_closed.py``); a
 state. It reads no check fact and no count. ``clock.json`` names the files::
 
     {"fills": <file>, "pairs": <file>, "round_closed": <file>, "record": <file>,
-     "commands": <commands.md>}
+     "commands": <commands.md>, "patterns": <the filled patterns, kept outside the repository>,
+     "patterns_sha256": <their sha256, as "Proof filled" records it>}
 
 - ``fills``: ``{"proof_filled_utc": <time> | null, "sheets": {"pt": {"decision": "filled" |
   "not filled", "utc": <time>}, ...}}``, from the committed fills; ``filled`` is the owner's yes.
@@ -84,7 +85,8 @@ CLOCK_STATES = ("cut", "skipped", "not run", "held")
 ENDED = frozenset({"passed", "capped", "cut", "skipped", "not run"})
 FILLED = "filled"
 NOT_FILLED = "not filled"
-CONFIG_KEYS = ("fills", "pairs", "round_closed", "record", "commands")
+CONFIG_KEYS = ("fills", "pairs", "round_closed", "record", "commands", "patterns")
+SHA_KEY = "patterns_sha256"
 
 
 # ---------------------------------------------------------------- the facts read
@@ -455,18 +457,20 @@ def states(r: Reading, record: list[dict[str, Any]]) -> dict[str, dict[str, Any]
 # ---------------------------------------------------------------- the files
 
 
-def load_config(path: Path) -> dict[str, Path]:
-    """``clock.json``: the files the clock reads and the record it appends to."""
+def load_config(path: Path) -> tuple[dict[str, Path], str]:
+    """``clock.json``: the files the clock reads, the record it appends to, the patterns' sha256."""
     data = json.loads(path.read_bytes())
-    if not isinstance(data, dict) or set(data) != set(CONFIG_KEYS):
-        raise RefusedError(f"clock.json names exactly {', '.join(CONFIG_KEYS)}")
+    if not isinstance(data, dict) or set(data) != {*CONFIG_KEYS, SHA_KEY}:
+        raise RefusedError(f"clock.json names exactly {', '.join((*CONFIG_KEYS, SHA_KEY))}")
+    if not isinstance(data[SHA_KEY], str):
+        raise RefusedError("clock.json's patterns_sha256 is not a digest")
     out = {}
     for key in CONFIG_KEYS:
         if not isinstance(data[key], str) or not data[key]:
             raise RefusedError(f"clock.json's {key} is not a path")
         given = Path(data[key])
         out[key] = given if given.is_absolute() else path.parent / given
-    return out
+    return out, data[SHA_KEY]
 
 
 def _json(path: Path, absent: object) -> object:
@@ -500,10 +504,10 @@ def gather(cfg: dict[str, Path]) -> Facts:
     return Facts(proof=proof, sheets=sheets, pairs=pairs, round_lines=lines, pair_times=times)
 
 
-def host_line(commands: Path, now: dt.datetime) -> dict[str, Any]:
+def host_line(cfg: dict[str, Path], sha256: str, now: dt.datetime) -> dict[str, Any]:
     """The host check's line; a check that cannot be made reads as refused, never clear."""
     try:
-        return hostcheck.check(commands, now=now)
+        return hostcheck.check(cfg["patterns"], sha256, cfg["commands"], now=now)
     except (RefusedError, OSError) as exc:
         return {"utc": pins.utc_text(now), "host": "refused", "why": str(exc)}
 
@@ -521,7 +525,7 @@ def append(path: Path, lines: list[dict[str, Any]]) -> None:
 
 def run(config: Path, mode: str, now: dt.datetime | None = None) -> dict[str, Any]:
     """One reading from the files: its line is printed, its record lines appended."""
-    cfg = load_config(config)
+    cfg, sha256 = load_config(config)
     at = now if now is not None else pins.now_utc()
     facts = gather(cfg)
     record = _lines(cfg["record"])
@@ -530,7 +534,7 @@ def run(config: Path, mode: str, now: dt.datetime | None = None) -> dict[str, An
         # the states never places rule 4's moment or any other.
         mem = Reading(now=at, facts=facts, mem=remember(record), host={}, mode="states")
         return {"utc": pins.utc_text(at), "pairs": states(mem, record)}
-    host = host_line(cfg["commands"], at)
+    host = host_line(cfg, sha256, at)
     if mode == "next":
         r = decide_next(at, facts, record, host)
     else:

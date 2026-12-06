@@ -31,14 +31,25 @@ import prove  # noqa: E402
 DUMMY = prove.endpoint_module().DUMMY_OAUTH_TOKEN
 PATTERNS = (
     "# commands\n\n<!-- host-check patterns begin -->\n```text\n"
-    "round = /opt/rounds/launch.py\n```\n<!-- host-check patterns end -->\n"
+    "round = <LAUNCHER:round>\n```\n<!-- host-check patterns end -->\n"
 )
+FILLED = json.dumps({"<LAUNCHER:round>": "/opt/rounds/launch.py"}).encode()
+FILLED_SHA256 = pins.sha256_bytes(FILLED)
 
 
 def commands_file(tmp_path: Path) -> Path:
     path = tmp_path / "commands.md"
     path.write_text(PATTERNS)
+    (tmp_path / "filled.json").write_bytes(FILLED)
     return path
+
+
+def filled_args(tmp_path: Path) -> list[str]:
+    commands = commands_file(tmp_path)
+    return ["--commands", str(commands), "--patterns", str(tmp_path / "filled.json")] + [
+        "--patterns-sha256",
+        FILLED_SHA256,
+    ]
 
 
 def fake_binary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: list[str]) -> Path:
@@ -230,11 +241,11 @@ def test_the_proof_refuses_a_binary_that_is_not_the_pin(tmp_path: Path) -> None:
 # ---------------------------------------------------------------- the credential check
 
 
-def clear(_: Path) -> dict[str, Any]:
+def clear(*_: object) -> dict[str, Any]:
     return {"utc": "2026-12-07T10:00:00Z", "host": "clear"}
 
 
-def found_other(_: Path) -> dict[str, Any]:
+def found_other(*_: object) -> dict[str, Any]:
     return {"utc": "2026-12-07T10:00:00Z", "host": "found", "patterns": ["round"]}
 
 
@@ -250,7 +261,7 @@ def test_the_credential_start_waits_for_a_clear_host(
     binary = fake_binary(tmp_path, monkeypatch, [INIT, DONE])
     monkeypatch.setenv(pins.TOKEN_VARIABLE, DUMMY)
     with pytest.raises(pins.RefusedError, match="host check"):
-        prove.credential(tmp_path / "c", binary, commands_file(tmp_path), host=found_other)
+        prove.credential(tmp_path / "c", binary, host=found_other)
     assert not (tmp_path / "c").exists()
     assert not (tmp_path / "bin" / "argv.json").exists()
 
@@ -262,7 +273,7 @@ def test_a_token_of_another_shape_is_refused_without_quoting_it(
     binary = fake_binary(tmp_path, monkeypatch, [INIT, DONE])
     monkeypatch.setenv(pins.TOKEN_VARIABLE, token)
     with pytest.raises(pins.RefusedError) as caught:
-        prove.credential(tmp_path / "c", binary, commands_file(tmp_path), host=clear)
+        prove.credential(tmp_path / "c", binary, host=clear)
     assert token == "" or token not in str(caught.value)
 
 
@@ -274,7 +285,7 @@ def test_the_credential_start_is_one_no_tool_turn_and_shows_no_token(
     monkeypatch.setattr(hostcheck, "check", clear)
     code = prove.main(
         ["credential", "--out", str(tmp_path / "c"), "--binary", str(binary)]
-        + ["--commands", str(commands_file(tmp_path))]
+        + filled_args(tmp_path)
     )
     printed = capsys.readouterr().out
     assert code == 0
@@ -297,7 +308,7 @@ def test_a_start_with_no_stream_line_does_not_reach(
 ) -> None:
     binary = fake_binary(tmp_path, monkeypatch, [])
     monkeypatch.setenv(pins.TOKEN_VARIABLE, DUMMY)
-    found = prove.credential(tmp_path / "c", binary, commands_file(tmp_path), host=clear)
+    found = prove.credential(tmp_path / "c", binary, host=clear)
     assert found["reached_first_line"] is False and found["cut"] == "infrastructure"
 
 
@@ -310,23 +321,32 @@ def test_the_facts_join_the_proof_the_credential_and_the_command_sheet(
     binary = fake_binary(tmp_path, monkeypatch, [])
     digest = pins.sha256_file(binary)
     commands = commands_file(tmp_path)
+    pat = tmp_path / "filled.json"
     proof = {"holds": True, "binary_sha256": digest, "proved_utc": "2026-12-07T09:00:00Z"}
     cred = {"reached_first_line": True, "binary_sha256": digest, "token_sha256_prefix": "abcd1234"}
-    found = prove.facts(proof, cred, binary, commands)
+    found = prove.facts(proof, cred, binary, commands, pat, FILLED_SHA256)
     assert found["fill"] == "Proof filled"
     assert found["commands_sha256"] == pins.sha256_file(commands)
+    assert found["patterns_sha256"] == FILLED_SHA256
+    assert "/opt/rounds" not in json.dumps(found)
     assert found["binary_sha256"] == digest
     assert found["credential"]["token_sha256_prefix"] == "abcd1234"
     with pytest.raises(pins.RefusedError):
-        prove.facts({**proof, "holds": False}, cred, binary, commands)
+        prove.facts({**proof, "holds": False}, cred, binary, commands, pat, FILLED_SHA256)
     with pytest.raises(pins.RefusedError):
-        prove.facts(proof, {**cred, "reached_first_line": False}, binary, commands)
+        prove.facts(
+            proof, {**cred, "reached_first_line": False}, binary, commands, pat, FILLED_SHA256
+        )
     with pytest.raises(pins.RefusedError):
-        prove.facts({**proof, "binary_sha256": "0" * 64}, cred, binary, commands)
-    unfilled = tmp_path / "unfilled.md"
-    unfilled.write_text(PATTERNS.replace("/opt/rounds/launch.py", "<FULL PATH>"))
+        prove.facts(
+            {**proof, "binary_sha256": "0" * 64}, cred, binary, commands, pat, FILLED_SHA256
+        )
     with pytest.raises(pins.RefusedError):
-        prove.facts(proof, cred, binary, unfilled)
+        prove.facts(proof, cred, binary, commands, pat, "0" * 64)
+    unfilled = tmp_path / "unfilled.json"
+    unfilled.write_bytes(json.dumps({"<LAUNCHER:round>": "<LAUNCHER:round>"}).encode())
+    with pytest.raises(pins.RefusedError):
+        prove.facts(proof, cred, binary, commands, unfilled, pins.sha256_file(unfilled))
 
 
 def test_the_facts_are_never_written_over(
@@ -343,7 +363,7 @@ def test_the_facts_are_never_written_over(
     code = prove.main(
         ["facts", "--sandbox", str(tmp_path / "proof.json"), "--credential"]
         + [str(tmp_path / "cred.json"), "--binary", str(binary)]
-        + ["--commands", str(commands_file(tmp_path)), "--out", str(out)]
+        + [*filled_args(tmp_path), "--out", str(out)]
     )
     assert code == 2 and "never written over" in capsys.readouterr().out
 

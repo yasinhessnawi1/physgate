@@ -19,7 +19,8 @@ Each is set once in the runner's shell, before step 1, and never changes.
 | `RUNS` | the authoring's place: **outside the checkout**, on a path with no telltale word (`physgate` is one) and no revision id; `session.py` and `checks.py` refuse any other |
 | `LOG` | `$RUNS/log`, the checks' full record, read by no one until the last pair has ended |
 | `TABLE_<sys>`, `SHEET_<sys>` | each system's `parts_sheet.md` and `sources.json`, at the digests "Sheets filled" records (`rb`'s made at `G` by `sheet_check.py rb`) |
-| `CLOCK` | `$RUNS/clock.json`: `{"fills": "fills.json", "pairs": "pairs.json", "round_closed": "round_closed.jsonl", "record": "clock.jsonl", "commands": "$X/commands.md"}` |
+| `CLOCK` | `$RUNS/clock.json`: `{"fills": "fills.json", "pairs": "pairs.json", "round_closed": "round_closed.jsonl", "record": "clock.jsonl", "commands": "$X/commands.md", "patterns": "$PATTERNS", "patterns_sha256": "$PATTERNS_SHA256"}` |
+| `PATTERNS`, `PATTERNS_SHA256` | the filled host-check patterns (§1), kept outside the repository, and their sha256 |
 
 **The credential.** The run account's token is loaded into the runner's shell by R-PG-03's
 `token.sh` functions, sourced only: `rp3_load_token <run env file>` (the file's shape checked, the
@@ -52,34 +53,50 @@ their sha256 that `checks.py record-passed` writes). Without `--fixed` every tur
 
 ## 1. The host-check patterns
 
-`hostcheck.py` reads the lines between the two markers below, `<name> = <launcher's full path>`.
-Each is one launcher's full path, never a bare subcommand. A line that is not an absolute path
-refuses the check, so no check is ever clear until every line is filled.
+`hostcheck.py` reads the lines between the two markers below, `<label> = <LAUNCHER:<key>>`. Each
+placeholder stands for one launcher's **absolute path on the authoring host**, never a bare
+subcommand. Those paths name the host's accounts and private places, so they are not written
+here: they are filled in `$PATTERNS`, a JSON file kept outside the repository,
+`{"<LAUNCHER:<key>>": "<absolute path>", ...}`. Its sha256, `$PATTERNS_SHA256`, is recorded at
+"Proof filled", and the file goes into the private set record. `hostcheck.py` refuses the file
+unless it fills exactly these placeholders, every value is an absolute path, and its sha256 is
+`$PATTERNS_SHA256`; so no check is clear until every launcher is filled. It prints labels, never
+paths.
 
 <!-- host-check patterns begin -->
 ```text
-authoring-round = <FILL: the full path of the evaluation's task-authoring round script (Part 2)>
-planning-launch = <FILL: the full path of the planning-only runs' plan_launch.sh>
-pan-tilt-launch = <FILL: the full path of the pan-tilt head's full-run launch command>
-ev01-launch = <FILL: the full path of R-EV-01's launch script>
-role-launch-sh = <FILL: the full path of R-ROLE-01's launch.sh>
-role-launch-py = <FILL: the full path of R-ROLE-01's launch.py>
+authoring-round = <LAUNCHER:authoring_round>
+planning-launch = <LAUNCHER:r_gen_01_planning>
+pan-tilt-launch = <LAUNCHER:pan_tilt_full_run>
+ev01-launch = <LAUNCHER:r_ev_01>
+role-launch = <LAUNCHER:r_role_01>
 ```
 <!-- host-check patterns end -->
 
-R-ABL-01 has no launcher of its own: its arm runs inside R-ROLE-01's `launch.py`.
-`launch.sh` replaces itself with `launch.py` by `exec`, so only `role-launch-py` is seen while
-a round runs; both are listed.
+| Placeholder | The absolute path of |
+|---|---|
+| `<LAUNCHER:authoring_round>` | the evaluation's task-authoring round script (Part 2) |
+| `<LAUNCHER:r_gen_01_planning>` | the planning-only runs' `plan_launch.sh` |
+| `<LAUNCHER:pan_tilt_full_run>` | the pan-tilt head's full-run launch command (filled at "Proof filled") |
+| `<LAUNCHER:r_ev_01>` | R-EV-01's launch script (filled at "Proof filled") |
+| `<LAUNCHER:r_role_01>` | R-ROLE-01's `launch.py`, which also runs R-ABL-01's arm (it has no launcher of its own); `launch.sh` replaces itself with `launch.py` by `exec` |
+
+**Every launch in this procedure, and of every job above, uses the launcher's absolute path.** A
+launcher started by a relative path is a fault of the procedure that started it, not a miss of
+the check.
 
 ## 2. "Proof filled" (before the first allowed launch)
 
-1. `$PY $X/hostcheck.py` prints `clear` (else wait, and repeat; nothing below runs beside another
+1. `$PY $X/hostcheck.py --filled $PATTERNS --filled-sha256 $PATTERNS_SHA256` prints `clear` (else wait, and repeat; nothing below runs beside another
    real-model run).
 2. `$PY $X/prove.py sandbox --out $RUNS/proof/sandbox --binary $BIN`: exit 0, `holds` true.
-3. `( rp3_exec_with_token $PY $X/prove.py credential --out $RUNS/proof/credential --binary $BIN )`:
+3. `( rp3_exec_with_token $PY $X/prove.py credential --out $RUNS/proof/credential --binary $BIN
+   --patterns $PATTERNS --patterns-sha256 $PATTERNS_SHA256 )`:
    exit 0, `reached_first_line` true. One one-word, no-tool start on the run account.
 4. `$PY $X/prove.py facts --sandbox $RUNS/proof/sandbox/proof.json --credential
-   $RUNS/proof/credential/credential.json --binary $BIN --out $RUNS/proof/proof_filled.json`.
+   $RUNS/proof/credential/credential.json --binary $BIN --patterns $PATTERNS --patterns-sha256
+   $PATTERNS_SHA256 --out $RUNS/proof/proof_filled.json`. The facts hold this sheet's sha256 and
+   the filled patterns' sha256; the filled file itself goes into the private set record.
 5. The facts are committed as "Proof filled" (dated). `fills.json`'s `proof_filled_utc` is that
    commit's time; each sheet's decision is written there as it is committed ("filled" is the
    owner's yes).
@@ -176,4 +193,5 @@ commit time.
 
 ## 7. Not yet filled
 
-- The host-check patterns of §1, before "Proof filled".
+- `$PATTERNS`, the launchers' absolute paths of §1, before "Proof filled" (R-EV-01's launcher and
+  the pan-tilt full run's command do not exist yet).
