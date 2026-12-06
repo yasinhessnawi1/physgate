@@ -20,8 +20,8 @@ jobs:
   tests:
     name: tests
     runs-on: ubuntu-latest
-    # Measured about 6 min for the tests step and about 1 min of setup; the ceiling is over three times that, so a hung runner still stops.
-    timeout-minutes: 40
+    # The suite takes about 26 min on a normal runner and near 40 min on a slow one; 60 leaves room for that, and a hung runner still stops.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
