@@ -1,0 +1,154 @@
+{
+ "converter_blob": "03904bd5f367e85b4ccc08f8f52c1ea77b21079c",
+ "counts": {
+  "agree_with_the_converter": true,
+  "copied_rows": 86,
+  "notes": 198,
+  "prose_lines_dropped": 13,
+  "prose_lines_named": 0,
+  "reworded_rows": 0,
+  "roles_with_two_or_more_alternatives": 7,
+  "rows": 221,
+  "rows_with_a_number": 149
+ },
+ "givens": {
+  "found": {
+   "camera_mass": [
+    "R12.09"
+   ],
+   "camera_position_dimension": [
+    "R12.16",
+    "R12.17",
+    "R12.18",
+    "R12.19"
+   ],
+   "pan_base_mass": [
+    "R12.11"
+   ],
+   "payload_or_slew_rate": [
+    "R12.01"
+   ],
+   "tilt_motor_position_dimension": [
+    "R12.14",
+    "R12.15"
+   ],
+   "yoke_mass": [
+    "R12.10"
+   ]
+  },
+  "missing": [],
+  "rows_not_standing": {},
+  "rows_outside_the_section": []
+ },
+ "givens_section": {
+  "distributor_rows_outside": [],
+  "present": true,
+  "rows": 19
+ },
+ "holds": true,
+ "label": "gen-v1-pt",
+ "named_prose_lines": [],
+ "notes_by_kind": {
+  "catalogue_feed": {
+   "count": 0,
+   "rows": []
+  },
+  "changed_unit_form": {
+   "count": 3,
+   "rows": [
+    "R12.04",
+    "R12.06",
+    "R12.07"
+   ]
+  },
+  "distributor_page": {
+   "count": 0,
+   "rows": []
+  },
+  "third_party_copy": {
+   "count": 17,
+   "rows": [
+    "R4a.01",
+    "R4a.02",
+    "R4a.03",
+    "R4a.04",
+    "R4a.05",
+    "R4a.06",
+    "R4a.07",
+    "R4a.08",
+    "R5.05",
+    "R5.06",
+    "R5.07",
+    "R5.08",
+    "R5.09",
+    "R5.10",
+    "R5.11",
+    "R5.12",
+    "R5.13"
+   ]
+  }
+ },
+ "owner_answer": "not recorded by this script: the owner's yes or no is filled apart",
+ "reading_sha256": "b7d55c65f0fb758140902e961fd8340acbbad19f8ab1b12c390aab7e189cad10",
+ "recheck": {
+  "confirmed": 221,
+  "different": 0,
+  "edits_after": null,
+  "not_dropped_or_corrected": [],
+  "rows_named": true,
+  "same_sheet": true,
+  "sheet_sha256": "297dd7209db7a54e992d575d0d5eab54820c1804b8becc8f76c0b41ea171ff60",
+  "sheet_sha256_now": "297dd7209db7a54e992d575d0d5eab54820c1804b8becc8f76c0b41ea171ff60",
+  "unreachable": 0
+ },
+ "roles": {
+  "alternatives": {
+   "s1": 3,
+   "s10": 2,
+   "s11": 3,
+   "s2": 1,
+   "s3": 1,
+   "s4": 2,
+   "s5": 1,
+   "s6": 1,
+   "s7": 3,
+   "s8": 6,
+   "s9": 3
+  },
+  "reading": "declared",
+  "roles_with_two_or_more": 7,
+  "roles_with_two_or_more_names": [
+   "s1",
+   "s10",
+   "s11",
+   "s4",
+   "s7",
+   "s8",
+   "s9"
+  ]
+ },
+ "rule_rows": {
+  "rule_2": [
+   "R3.04"
+  ],
+  "rule_5": [
+   "R1.05",
+   "R1.10",
+   "R1.16",
+   "R1.17",
+   "R1.18",
+   "R1.19",
+   "R1.20",
+   "R1a.02",
+   "R1a.03",
+   "R1a.10",
+   "R1a.11",
+   "R5.03"
+  ]
+ },
+ "sources_sha256": "ef6ef83b30b2ae86d9c8cc1c090ccc5e6d0a13b0c61de5409d2a21969cbd47c1",
+ "system": "pt",
+ "table_sha256": "297dd7209db7a54e992d575d0d5eab54820c1804b8becc8f76c0b41ea171ff60",
+ "telltale_words": 0,
+ "why_not": []
+}

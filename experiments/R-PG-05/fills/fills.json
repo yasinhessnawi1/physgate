@@ -1,0 +1,21 @@
+{
+ "proof_filled_utc": null,
+ "sheets": {
+  "he": {
+   "decision": "filled",
+   "utc": "2026-12-06T19:00:48Z"
+  },
+  "ls": {
+   "decision": "filled",
+   "utc": "2026-12-06T19:00:49Z"
+  },
+  "pt": {
+   "decision": "filled",
+   "utc": "2026-12-06T19:00:47Z"
+  },
+  "wi": {
+   "decision": "filled",
+   "utc": "2026-12-06T19:00:49Z"
+  }
+ }
+}
