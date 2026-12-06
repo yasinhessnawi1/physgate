@@ -1,0 +1,213 @@
+{
+ "converter_blob": "03904bd5f367e85b4ccc08f8f52c1ea77b21079c",
+ "counts": {
+  "agree_with_the_converter": true,
+  "copied_rows": 0,
+  "notes": 166,
+  "prose_lines_dropped": 13,
+  "prose_lines_named": 0,
+  "reworded_rows": 0,
+  "roles_with_two_or_more_alternatives": 8,
+  "rows": 245,
+  "rows_with_a_number": 164
+ },
+ "givens": {
+  "found": {
+   "drum_or_spool_diameter": [
+    "R9.23"
+   ],
+   "frame_stock_mass_per_length": [
+    "R9.22"
+   ],
+   "rated_pull_or_lift": [
+    "R9.12",
+    "R9.13"
+   ],
+   "rope_breaking_strength_or_working_load": [
+    "R9.16"
+   ]
+  },
+  "missing": [],
+  "rows_not_standing": {},
+  "rows_outside_the_section": []
+ },
+ "givens_section": {
+  "distributor_rows_outside": [],
+  "present": true,
+  "rows": 11
+ },
+ "holds": true,
+ "label": "gen-v1-wi",
+ "named_prose_lines": [],
+ "notes_by_kind": {
+  "catalogue_feed": {
+   "count": 0,
+   "rows": []
+  },
+  "changed_unit_form": {
+   "count": 48,
+   "rows": [
+    "R2.01",
+    "R2a.01",
+    "R2b.01",
+    "R3.09",
+    "R3a.08",
+    "R3a.09",
+    "R4.04",
+    "R4a.03",
+    "R4a.06",
+    "R4a.09",
+    "R5.01",
+    "R5.02",
+    "R5.03",
+    "R5.04",
+    "R5.05",
+    "R5.06",
+    "R5.07",
+    "R5.08",
+    "R5.09",
+    "R5a.01",
+    "R5a.02",
+    "R5a.03",
+    "R5a.04",
+    "R5a.05",
+    "R5a.06",
+    "R5a.07",
+    "R5a.08",
+    "R5a.09",
+    "R5b.01",
+    "R5b.02",
+    "R5b.03",
+    "R5b.04",
+    "R5b.05",
+    "R5b.06",
+    "R5b.07",
+    "R5b.08",
+    "R5b.09",
+    "R8.05",
+    "R8.06",
+    "R8.07",
+    "R8.08",
+    "R8a.05",
+    "R8a.06",
+    "R8a.07",
+    "R8a.08",
+    "R8b.05",
+    "R8b.06",
+    "R9.16"
+   ]
+  },
+  "distributor_page": {
+   "count": 0,
+   "rows": []
+  },
+  "third_party_copy": {
+   "count": 17,
+   "rows": [
+    "R4.01",
+    "R4.02",
+    "R4.03",
+    "R4.04",
+    "R4.05",
+    "R4.06",
+    "R4.07",
+    "R4.08",
+    "R4a.01",
+    "R4a.02",
+    "R4a.03",
+    "R4a.04",
+    "R4a.05",
+    "R4a.06",
+    "R4a.07",
+    "R4a.08",
+    "R4a.09"
+   ]
+  }
+ },
+ "owner_answer": "not recorded by this script: the owner's yes or no is filled apart",
+ "reading_sha256": "11d39344b91df2b09ca5f92113db6a3a862b81375d9e32a8bc6b232dd5489749",
+ "recheck": {
+  "confirmed": 245,
+  "different": 0,
+  "edits_after": {
+   "lines_outside_rows_changed": 19,
+   "needs_a_second_recheck": false,
+   "notes_changed": [
+    "R9.12",
+    "R9.13",
+    "R9.14",
+    "R9.16",
+    "R9.17",
+    "R9.18",
+    "R9.19",
+    "R9.20",
+    "R9.21",
+    "R9.22",
+    "R9.23"
+   ],
+   "other_row_edits": [],
+   "rows_added": [],
+   "rows_dropped": []
+  },
+  "not_dropped_or_corrected": [],
+  "rows_named": true,
+  "same_sheet": false,
+  "sheet_sha256": "b1e539d4c62a88dbf79cead1bbc063e74bf3aacdfe7ebae79c46cee944be80b7",
+  "sheet_sha256_now": "8594fd1d3d519663ee1d7d5d8959383c85ff59678c76e82ed7749759b3c80d8a",
+  "unreachable": 0
+ },
+ "roles": {
+  "alternatives": {
+   "R1": 3,
+   "R2": 3,
+   "R3": 3,
+   "R4": 4,
+   "R5": 3,
+   "R6": 4,
+   "R7": 4,
+   "R8": 4
+  },
+  "reading": "declared",
+  "roles_with_two_or_more": 8,
+  "roles_with_two_or_more_names": [
+   "R1",
+   "R2",
+   "R3",
+   "R4",
+   "R5",
+   "R6",
+   "R7",
+   "R8"
+  ]
+ },
+ "rule_rows": {
+  "rule_2": [
+   "R2a.05",
+   "R2b.05"
+  ],
+  "rule_5": [
+   "R1.14",
+   "R1.15",
+   "R1.16",
+   "R1.17",
+   "R1.18",
+   "R1a.15",
+   "R1a.16",
+   "R1a.17",
+   "R1a.18",
+   "R1a.19",
+   "R1b.15",
+   "R1b.16",
+   "R1b.17",
+   "R1b.18",
+   "R1b.19",
+   "R2a.07",
+   "R2b.07"
+  ]
+ },
+ "sources_sha256": "13a05c2657f1da996a98ae9db4b51435359a3774a56e087d0e57e5540f04c5ec",
+ "system": "wi",
+ "table_sha256": "8594fd1d3d519663ee1d7d5d8959383c85ff59678c76e82ed7749759b3c80d8a",
+ "telltale_words": 0,
+ "why_not": []
+}

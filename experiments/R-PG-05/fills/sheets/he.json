@@ -1,0 +1,317 @@
+{
+ "converter_blob": "03904bd5f367e85b4ccc08f8f52c1ea77b21079c",
+ "counts": {
+  "agree_with_the_converter": true,
+  "copied_rows": 0,
+  "notes": 151,
+  "prose_lines_dropped": 17,
+  "prose_lines_named": 0,
+  "reworded_rows": 0,
+  "roles_with_two_or_more_alternatives": 8,
+  "rows": 176,
+  "rows_with_a_number": 156
+ },
+ "givens": {
+  "found": {
+   "board_thermal_conductivity": [
+    "R1.27"
+   ],
+   "board_thickness": [
+    "R1.07",
+    "R1.08"
+   ],
+   "box_inside_dimension": [
+    "R1.01",
+    "R1.02",
+    "R1.03"
+   ],
+   "heater_power_at_its_voltage": [
+    "R1.15"
+   ],
+   "heater_size": [
+    "R1.28",
+    "R1.29"
+   ],
+   "rated_ambient": [
+    "R1.12",
+    "R1.13"
+   ],
+   "setpoint_or_maximum_temperature": [
+    "R1.10",
+    "R1.25"
+   ],
+   "wall_thickness": [
+    "R1.26"
+   ]
+  },
+  "missing": [],
+  "rows_not_standing": {},
+  "rows_outside_the_section": []
+ },
+ "givens_section": {
+  "distributor_rows_outside": [],
+  "present": true,
+  "rows": 29
+ },
+ "holds": true,
+ "label": "gen-v1-he",
+ "named_prose_lines": [],
+ "notes_by_kind": {
+  "catalogue_feed": {
+   "count": 0,
+   "rows": []
+  },
+  "changed_unit_form": {
+   "count": 65,
+   "rows": [
+    "R1.10",
+    "R1.11",
+    "R1.12",
+    "R1.13",
+    "R1.14",
+    "R1.19",
+    "R1.20",
+    "R1.23",
+    "R1.25",
+    "R1.27",
+    "R2.04",
+    "R2.08",
+    "R2.09",
+    "R2.12",
+    "R2.15",
+    "R2.16",
+    "R2a.14",
+    "R3.09",
+    "R3.10",
+    "R3.13",
+    "R3a.08",
+    "R3a.09",
+    "R4.04",
+    "R4.06",
+    "R4.07",
+    "R4.09",
+    "R4a.04",
+    "R4a.11",
+    "R4a.13",
+    "R5.03",
+    "R5.04",
+    "R5.05",
+    "R5.06",
+    "R5.10",
+    "R5a.01",
+    "R5a.03",
+    "R5a.04",
+    "R5a.05",
+    "R6.02",
+    "R6.03",
+    "R6.04",
+    "R6.06",
+    "R6.07",
+    "R6.08",
+    "R6.09",
+    "R6.11",
+    "R6.12",
+    "R6.13",
+    "R6a.01",
+    "R6a.02",
+    "R6a.03",
+    "R6a.04",
+    "R6a.05",
+    "R7.11",
+    "R7a.08",
+    "R8.02",
+    "R8.03",
+    "R8.04",
+    "R8a.02",
+    "R8a.03",
+    "R8a.04",
+    "R9.01",
+    "R9.03",
+    "R9.04",
+    "R9.05"
+   ]
+  },
+  "distributor_page": {
+   "count": 24,
+   "rows": [
+    "R1.01",
+    "R1.02",
+    "R1.03",
+    "R1.04",
+    "R1.05",
+    "R1.06",
+    "R1.07",
+    "R1.08",
+    "R1.09",
+    "R1.10",
+    "R1.11",
+    "R1.12",
+    "R1.13",
+    "R1.14",
+    "R1.15",
+    "R1.16",
+    "R1.17",
+    "R1.18",
+    "R1.19",
+    "R1.20",
+    "R1.21",
+    "R1.22",
+    "R1.23",
+    "R1.24"
+   ]
+  },
+  "third_party_copy": {
+   "count": 39,
+   "rows": [
+    "R1.25",
+    "R1.27",
+    "R2a.01",
+    "R2a.02",
+    "R2a.03",
+    "R2a.05",
+    "R2a.06",
+    "R2a.07",
+    "R2a.09",
+    "R2a.10",
+    "R2a.11",
+    "R2a.13",
+    "R2a.14",
+    "R6.01",
+    "R6.02",
+    "R6.03",
+    "R6.04",
+    "R6.05",
+    "R6.06",
+    "R6.07",
+    "R6.08",
+    "R6.09",
+    "R6.10",
+    "R6.11",
+    "R6.12",
+    "R6.13",
+    "R6a.01",
+    "R6a.02",
+    "R6a.03",
+    "R6a.04",
+    "R6a.05",
+    "R6a.06",
+    "R6a.07",
+    "R6a.08",
+    "R9.01",
+    "R9.02",
+    "R9.03",
+    "R9.04",
+    "R9.05"
+   ]
+  }
+ },
+ "owner_answer": "not recorded by this script: the owner's yes or no is filled apart",
+ "reading_sha256": "a5239a6745942d308b6a2c3bd8841a4b28dd17ad85a19d9d614e3f706f23c26f",
+ "recheck": {
+  "confirmed": 176,
+  "different": 0,
+  "different_rows": [],
+  "edits_after": {
+   "lines_outside_rows_changed": 9,
+   "needs_a_second_recheck": false,
+   "notes_changed": [
+    "R1.01",
+    "R1.02",
+    "R1.03",
+    "R1.04",
+    "R1.05",
+    "R1.06",
+    "R1.07",
+    "R1.08",
+    "R1.09",
+    "R1.10",
+    "R1.11",
+    "R1.12",
+    "R1.13",
+    "R1.14",
+    "R1.15",
+    "R1.16",
+    "R1.17",
+    "R1.18",
+    "R1.19",
+    "R1.20",
+    "R1.21",
+    "R1.22",
+    "R1.23",
+    "R1.24",
+    "R1.25",
+    "R1.26",
+    "R1.27",
+    "R1.28",
+    "R1.29",
+    "R5.01",
+    "R5a.07",
+    "R5a.08",
+    "R5a.09",
+    "R8.01",
+    "R8a.01"
+   ],
+   "other_row_edits": [],
+   "rows_added": [],
+   "rows_dropped": [
+    "R2a.04",
+    "R2a.08",
+    "R2a.12"
+   ]
+  },
+  "not_dropped_or_corrected": [],
+  "rows_named": true,
+  "same_sheet": false,
+  "sheet_sha256": "7029e96510d634d5de4f909f3e6d99809dd33451342bf72dac18275a736e3234",
+  "sheet_sha256_now": "d8a540c5c00c23946c9067a1c79e0b03ac5fece5add02dc661668164fdf60feb",
+  "unreachable": 3,
+  "unreachable_rows": [
+   "R2a.04",
+   "R2a.08",
+   "R2a.12"
+  ]
+ },
+ "roles": {
+  "alternatives": {
+   "r2": 6,
+   "r3": 2,
+   "r4": 4,
+   "r5": 2,
+   "r6": 2,
+   "r7": 2,
+   "r8": 2,
+   "r9": 4
+  },
+  "reading": "declared",
+  "roles_with_two_or_more": 8,
+  "roles_with_two_or_more_names": [
+   "r2",
+   "r3",
+   "r4",
+   "r5",
+   "r6",
+   "r7",
+   "r8",
+   "r9"
+  ]
+ },
+ "rule_rows": {
+  "rule_2": [
+   "R3.07",
+   "R7.10"
+  ],
+  "rule_5": [
+   "R3a.02",
+   "R3a.03",
+   "R3a.10",
+   "R4.06",
+   "R4a.04",
+   "R4a.11"
+  ]
+ },
+ "sources_sha256": "8c1bc0434ccd1544bc9b092560cea9b32e45ff72ba64783d027d22601336ca9d",
+ "system": "he",
+ "table_sha256": "d8a540c5c00c23946c9067a1c79e0b03ac5fece5add02dc661668164fdf60feb",
+ "telltale_words": 0,
+ "why_not": []
+}
