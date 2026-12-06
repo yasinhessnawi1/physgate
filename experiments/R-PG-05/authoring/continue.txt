@@ -1,0 +1,1 @@
+Your base has been checked. Now write the twenty revisions, `clean/a01.json` to `clean/a20.json`, exactly as `brief.md` says. Do not change `base.json`. When all twenty exist, write `done.md` with one line per revision: its id and its summary. Then stop.
