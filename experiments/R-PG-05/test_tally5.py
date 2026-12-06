@@ -519,6 +519,35 @@ def test_a_whole_tally_on_the_fixture(made: tuple[Path, Path, dict[str, str]]) -
     assert "base_matches" in pt
 
 
+def test_the_command_line_reads_every_input_it_names(
+    made: tuple[Path, Path, dict[str, str]], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``main``: the sheet records by ``<sys>.json``, the runs, the clock's record; or refused."""
+    root, pass_dir, filled = made
+    records = tmp_path / "sheets"
+    records.mkdir()
+    for s, record in sheet_records(root, ("rb", "pt")).items():
+        (records / f"{s}.json").write_text(json.dumps(record))
+    (tmp_path / "filled.json").write_text(json.dumps(filled))
+    (tmp_path / "anchor.json").write_text(json.dumps(ANCHOR))
+    clock = {"utc": "2026-12-08T10:00:00Z", "event": "host", "line": {"host": "found"}}
+    (tmp_path / "clock.jsonl").write_text(json.dumps(clock) + "\n")
+    argv = [
+        "--pass", str(pass_dir), "--sets", str(root / "sets"),
+        "--set-filled", str(tmp_path / "filled.json"), "--authoring", str(root / "log"),
+        "--anchor", str(tmp_path / "anchor.json"), "--sheet-records", str(records),
+        "--runs", str(tmp_path / "runs"), "--clock-record", str(tmp_path / "clock.jsonl"),
+        "--work", str(tmp_path / "work"), "--draws", "50",
+    ]  # fmt: skip
+    assert t.main(argv) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["sheet_sizes"]["pt"]["rows_with_a_number"] == 61
+    assert out["clock"]["host_findings"] == 1
+    (tmp_path / "clock.jsonl").unlink()
+    assert t.main([*argv[:-4], "--work", str(tmp_path / "work-2")]) == 2
+    assert "refused" in json.loads(capsys.readouterr().out)
+
+
 def test_no_rb_is_registered_not_run(made: tuple[Path, Path, dict[str, str]]) -> None:
     root, pass_dir, filled = made
     only = {"pt": filled["pt"]}

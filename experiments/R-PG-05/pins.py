@@ -32,6 +32,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import gate_pass  # noqa: E402 - the admitted pair holds G, the converter's blob and the systems
+import tally5  # noqa: E402
 
 # ---- the gate at G (§3.1) ----
 
@@ -76,6 +77,8 @@ TOKEN_VARIABLE = "CLAUDE_CODE_OAUTH_TOKEN"
 #: The launch and resume messages, byte for byte (Appendix B).
 LAUNCH_SHA256 = "8b3c9d633bb6f8c938fccce88927b530707777aaf639caefb22998b9105ece66"
 RESUME_SHA256 = "cef9effd9c2c88b80ceb0b8dc172321f522d5f2a8ea2d9063b8f569523c714fc"
+#: A facts message's file name begins so (``commands.md`` §0): the tally counts them as fact rounds.
+FACTS_PREFIX = tally5.FACTS_PREFIX
 #: The facts template's middle line (Appendix B), replaced by one line per fact.
 PLACEHOLDER = "`<one line per fact: the check, the node, the quantity, the message>`"
 #: A revision's id as a whole word: a path holding one fails every packet's blindness check.

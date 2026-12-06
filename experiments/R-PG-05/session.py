@@ -104,8 +104,8 @@ GATE_WORDS = (
     "corpora/injected",
 )
 #: Facts messages are the one kind of message not a fixed file: the check's bare facts inside
-#: Appendix B's template, named ``facts*`` by the runner.
-FACTS_PREFIX = "facts"
+#: Appendix B's template, named ``facts-*`` by the runner (``commands.md`` §0).
+FACTS_PREFIX = pins.FACTS_PREFIX
 #: How often a running turn calls the clock (``commands.md``: every minute).
 TICK_S = 60.0
 #: How long a stopped process group is given after SIGTERM before SIGKILL.

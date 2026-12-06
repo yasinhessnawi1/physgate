@@ -37,6 +37,7 @@ def test_one_refusal_and_one_set_of_values_across_the_scripts() -> None:
     assert pins.G == gate_pass.G
     assert gate_pass.BLOBS[pins.CONVERTER] == pins.CONVERTER_BLOB
     assert tally5.SHEET_NAME == pins.SHEET_NAME
+    assert tally5.FACTS_PREFIX == pins.FACTS_PREFIX == session.FACTS_PREFIX == "facts-"
 
 
 def test_a_pair_s_sessions_checks_and_tally_share_one_layout(
@@ -44,8 +45,7 @@ def test_a_pair_s_sessions_checks_and_tally_share_one_layout(
 ) -> None:
     """``$RUNS/<sys>/attempt-<n>/W-<k>`` and ``E-<k>``, ``$RUNS/log/<sys>/attempt-<n>/``."""
     runs = tmp_path / "runs"
-    if pins.telltale_path(runs):
-        pytest.skip("the temporary directory's path holds a telltale word: give a --basetemp")
+    assert not pins.telltale_path(runs), "run under a --basetemp whose path holds no telltale word"
     attempt, log = runs / "pt" / "attempt-1", runs / "log"
     table, sheet = fixture5.write_inputs(tmp_path / "inputs")
 
