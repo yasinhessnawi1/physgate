@@ -172,6 +172,10 @@ def j_of(pairs: list[tuple[int, int]]) -> float:
 # ---------------------------------------------------------------- the record key
 
 
+#: A term as the gate spells it in a relation: ``heat_dissipation(electrical.heater)``.
+SPELLED = re.compile(r"(?<![A-Za-z0-9_.])([a-z][a-z0-9_]*)\(([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)\)")
+
+
 def _mentions(text: str, name: str) -> bool:
     """Whether ``text`` names ``name``, as the identifier or in words (``_`` read as a space)."""
     if re.search(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])", text):
@@ -196,15 +200,18 @@ def record_names(
 ) -> tuple[str, ...]:
     """The names of a record's quantities, sorted, by one rule.
 
-    Every name its details list (``quantities``, a term's or an input's ``name``); and every
-    quantity of a node the record names (``quantities`` maps a node to its quantity names in the
-    graph the record was made on) that its message or its details' expression mentions.
+    Every name its details list (``quantities``, a term's or an input's ``name``); every name
+    its message or its details' expression spells as a term, ``name(node)``, as the gate spells
+    a relation; and every quantity of a node the record names (``quantities`` maps a node to its
+    quantity names in the graph the record was made on) that its message or expression mentions,
+    as the identifier or in words.
     """
     details = record.get("details") or {}
     found = set(details.get("quantities", ()))
     found |= {t["name"] for t in details.get("terms", ())}
     found |= {i["name"] for i in details.get("inputs", ())}
     text = " ".join([record.get("message") or "", str(details.get("expression") or "")])
+    found |= {m.group(1) for m in SPELLED.finditer(text)}
     for node in record_nodes(record):
         for name in quantities.get(node, ()):
             if _mentions(text, name):
@@ -316,14 +323,14 @@ def score_twin(
         "TF": int(bool(fails)),
         "TF_without_stated_headroom": int(any(not k["stated_headroom"] for k in keyed)),
         "failing": keyed,
-        "warn": dict(
-            Counter(
-                r["name"]
-                + (f":{(r.get('details') or {}).get('law_id')}" if r["name"] == "laws" else "")
-                for r in warns
-            )
-        ),
+        "warn": dict(Counter(warn_name(r) for r in warns)),
     }
+
+
+def warn_name(record: dict[str, Any]) -> str:
+    """A ``warn`` record's check, and its law for the laws check."""
+    law = (record.get("details") or {}).get("law_id")
+    return f"{record['name']}:{law}" if record["name"] == "laws" and law else record["name"]
 
 
 def continuous_limits(corpus: Any, patch_nodes: Iterable[dict[str, Any]]) -> frozenset[str]:  # noqa: ANN401
@@ -715,6 +722,13 @@ def system_items(
         q_inj = graph_quantities(corpus.base.nodes, a.injected.nodes)
         q_twin = graph_quantities(corpus.base.nodes, a.clean.nodes)
         scored = score_item(injected, twin, changed, q_inj, q_twin, a.expected_check)
+        scored["injected_vocabulary_relations"] = sorted(
+            {
+                m
+                for r in outcomes(injected, "fail")
+                for m in vocabulary_relations(r, record_names(r, q_inj))
+            }
+        )
         tw = score_twin(twin, continuous_limits(corpus, a.clean.nodes), q_twin)
         items.append(
             {
@@ -737,9 +751,20 @@ def system_items(
         "base": check_table([base_result] if base_result else []),
     }
     if base_result is not None:
-        out["base_failing_keys"] = [
-            list(record_key(r, base_q)) for r in outcomes(base_result, "fail")
-        ]
+        fails = outcomes(base_result, "fail")
+        out["base_failing_keys"] = [list(record_key(r, base_q)) for r in fails]
+        named = [(r, record_names(r, base_q)) for r in fails]
+        out["base_matches"] = {
+            "known_limits": dict(Counter(m for r, n in named for m in known_limits(r, n))),
+            "vocabulary_relations": dict(
+                Counter(m for r, n in named for m in vocabulary_relations(r, n))
+            ),
+        }
+        out["base_warn"] = dict(Counter(warn_name(r) for r in outcomes(base_result, "warn")))
+    out["twin_warn"] = dict(sum((Counter(i["twin_warn"]) for i in items), Counter()))
+    out["vocabulary_relation_catches_on_injected"] = dict(
+        Counter(m for i in items for m in i["injected_vocabulary_relations"])
+    )
     if work is not None:
         out["coverage"] = coverage_of(corpus, work, draws)
     return out
@@ -881,9 +906,13 @@ def tally(
         out_s.update(system_items(corpus, mine, draws, None if work is None else work / system))
         first = first_base(authoring, system, manifest)
         if first is not None and work is not None:
-            base = Base.model_validate_json(first)
-            ev = evaluated_pairs(base, None, work / system / "coverage-first-base")
-            out_s.setdefault("coverage", {})["first_base"] = coverage(base.nodes, ev)
+            try:
+                base = Base.model_validate_json(first, strict=False)
+            except Exception:  # noqa: BLE001 - a first base that did not load is recorded so
+                out_s.setdefault("coverage", {})["first_base"] = "did not load"
+            else:
+                ev = evaluated_pairs(base, None, work / system / "coverage-first-base")
+                out_s.setdefault("coverage", {})["first_base"] = coverage(base.nodes, ev)
         out_s["status"] = "measured"
         measured.add(system)
         per[system] = out_s
@@ -904,6 +933,16 @@ def tally(
     tf = {s: k_n(s, "TF") for s in measured}
     prop = {s: k_n(s, "R_gate", ("propagation",)) for s in measured}
     out["criteria"] = {"G1": g1(tf, measured), "G2": g2(tf, measured), "G4": g4(prop, measured)}
+    others = [s for s in OTHERS if s in measured]
+    prop_02 = [k_n(s, "R_02", ("propagation",)) for s in others]
+    out["criteria"]["G4"]["beside"] = {
+        "R_02": proportion(sum(k for k, _ in prop_02), sum(n for _, n in prop_02)),
+        "rb": proportion(*prop["rb"]),
+        "anchor_at_G": proportion(*anchor_count(anchor, "propagation")),
+        "note": "the propagation check changed by 8 lines since the anchors were measured",
+    }
+    out["coverage_reading"] = coverage_reading(per, anchor)
+    out["drift"] = drift(anchor)
     in_class = [s for s in IN_CLASS if s in measured]
     pooled_tf = (sum(tf[s][0] for s in in_class), sum(tf[s][1] for s in in_class))
     out["control_reading"] = {
@@ -932,6 +971,93 @@ def tally(
         "rpg02_gate_J_beside": RPG02_GATE_J,
         "note": "assuming independent pairs; printed beside R-PG-02's and deciding nothing",
     }
+    return out
+
+
+#: §6.3's published robot anchors, at older gate trees: printed beside the anchor at ``G``.
+PUBLISHED = {
+    "v1": {
+        "source": "R-PG-01",
+        "twins_failed": [0, 40],
+        "caught": [17, 40],
+        "caught_per_class": {"unit": 4, "magnitude": 1, "equilibrium": 2, "propagation": 10},
+        "R-PG-02_old_right_reason": [16, 40],
+        "R-PG-02_old_per_class": {"unit": 4, "magnitude": 0, "equilibrium": 2, "propagation": 10},
+    },
+    "fresh-v1": {
+        "source": "R-PG-02 fresh",
+        "twins_failed": [0, 40],
+        "caught": [20, 40],
+        "right_reason": [20, 40],
+        "per_class": {"unit": 3, "magnitude": 0, "equilibrium": 7, "propagation": 10},
+    },
+}
+
+
+def drift(anchor: Mapping[str, Any]) -> dict[str, Any]:
+    """§6.4 item 9: the anchor at ``G`` beside its published counts; deciding nothing."""
+    out: dict[str, Any] = {}
+    for name, published in PUBLISHED.items():
+        here = (anchor.get("corpora") or {}).get(name)
+        keys = ("twin_failures", "caught", "R_02", "R_02_per_class", "R_gate")
+        out[name] = {
+            "published": published,
+            "at_G": None if here is None else {k: here.get(k) for k in keys},
+        }
+    return out
+
+
+def _first_base(per: Mapping[str, Any], system: str) -> Mapping[str, Any] | None:
+    cov = (per.get(system) or {}).get("coverage") or {}
+    value = cov.get("first_base")
+    return value if isinstance(value, Mapping) else None
+
+
+def coverage_reading(per: Mapping[str, Any], anchor: Mapping[str, Any]) -> dict[str, Any]:
+    """§6.4 item 4: each first-draft K against the reference rule fixed in advance.
+
+    An in-class system's against the lowest of the three robot bases (``rb``'s first base and
+    the anchor's two bases at ``G``); ``he``'s against the lowest in-class system's. The passed
+    bases' figures are printed beside.
+    """
+    out: dict[str, Any] = {}
+    for measure in ("K_share", "K_kind", "K_eval"):
+        robots = [
+            c["coverage_base"][measure]
+            for c in (anchor.get("corpora") or {}).values()
+            if (c.get("coverage_base") or {}).get(measure) is not None
+        ]
+        rb = _first_base(per, "rb")
+        if rb is not None and rb.get(measure) is not None:
+            robots.append(rb[measure])
+        low = min(robots) if robots else None
+        row: dict[str, Any] = {"lowest_robot_base": low}
+        firsts: dict[str, float] = {}
+        for s in IN_CLASS:
+            got = _first_base(per, s)
+            if got is None or got.get(measure) is None:
+                continue
+            firsts[s] = got[measure]
+            passed = ((per.get(s) or {}).get("coverage") or {}).get("base") or {}
+            row[s] = {
+                "first_base": got[measure],
+                "against_lowest_robot": None if low is None else round(got[measure] - low, 4),
+                "passed_base": passed.get(measure),
+            }
+        he = _first_base(per, "he")
+        low_in = min(firsts.values()) if firsts else None
+        if he is not None and he.get(measure) is not None:
+            row["he"] = {
+                "first_base": he[measure],
+                "against_lowest_in_class": None
+                if low_in is None
+                else round(he[measure] - low_in, 4),
+            }
+        out[measure] = row
+    out["expectations_never_scored"] = (
+        "in-class within 0.15 of the robot reference; he at least 0.10 below the lowest in-class "
+        "system (both JUDGEMENT)"
+    )
     return out
 
 

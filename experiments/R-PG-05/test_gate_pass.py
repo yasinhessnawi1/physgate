@@ -214,3 +214,5 @@ def test_the_anchor_prints_counts_only_and_names_the_scripts(
     assert out["scripts"]["tally5.py"] == gp.script_digests()["tally5.py"]
     printed = json.dumps(out)
     assert "a01" not in printed and "electrical." not in printed
+    again = gp.anchor_again(root, tmp_path / "a", tmp_path / "b", facts)
+    assert again["holds"] and again["compared"] == 41

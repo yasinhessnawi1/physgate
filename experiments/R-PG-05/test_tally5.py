@@ -230,6 +230,100 @@ def test_the_vocabulary_relations_by_key() -> None:
     ]
 
 
+# ---------------------------------------------------------------- keys on the gate's own records
+
+
+URL = "https://example.invalid/x"
+
+
+def gated(tmp: Path, *nodes: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, set[str]]]]:
+    """The failing and warning records the gate at ``G`` writes on a small invented graph."""
+    from physgate.evaluation.inject.corpus import Base
+    from physgate.evaluation.inject.runner import check_base
+
+    base = Base.model_validate({"label": "x", "nodes": list(nodes)}, strict=False)
+    result = check_base(base, tmp / "g").model_dump(mode="json")
+    q = t.graph_quantities(nodes)
+    return [(r, q) for r in result["checks"] if r["outcome"] in ("fail", "warn")]
+
+
+def gnode(
+    nid: str, domain: str, kind: str = "component", edges: tuple[str, ...] = (), **q: Any
+) -> dict[str, Any]:
+    payload = fixture5.node(nid, domain, {k: (v, u, URL) for k, (v, u) in q.items()}, edges)
+    payload["kind"] = kind
+    return payload
+
+
+def matched(found: list[tuple[dict[str, Any], dict[str, set[str]]]]) -> dict[tuple[str, str], Any]:
+    return {(r["scope"], r["outcome"]): t.known_limits(r, t.record_names(r, q)) for r, q in found}
+
+
+def test_l2_on_the_gate_s_heat_budget_record_across_two_nodes(tmp_path: Path) -> None:
+    found = gated(
+        tmp_path,
+        gnode("mechanical.box", "mechanical", "module", heat_rejection_capacity=(1, "W")),
+        gnode(
+            "electrical.heater", "electrical", edges=("mechanical.box",), heat_dissipation=(5, "W")
+        ),
+    )
+    got = matched(found)
+    assert got[("system", "fail")] == ["L2"]
+    assert got[("module", "warn")] == []  # module scope only warns, and L2's key is system scope
+
+
+def test_l3_on_the_gate_s_junction_record(tmp_path: Path) -> None:
+    found = gated(
+        tmp_path,
+        gnode(
+            "electrical.fet",
+            "electrical",
+            ambient_temperature=(25, "degC"),
+            thermal_resistance=(10, "K/W"),
+            heat_dissipation=(5, "W"),
+            max_temperature=(50, "degC"),
+        ),
+    )
+    assert matched(found)[("system", "fail")] == ["L3"]
+
+
+def test_l4_on_both_wordings_of_the_gate_s_stall_record(tmp_path: Path) -> None:
+    across = gated(
+        tmp_path / "a",
+        gnode("electrical.driver", "electrical", current_limit=(1, "A")),
+        gnode(
+            "electrical.motor", "electrical", edges=("electrical.driver",), stall_current=(1.5, "A")
+        ),
+    )
+    own = gated(
+        tmp_path / "b",
+        gnode("electrical.motor", "electrical", stall_current=(1.5, "A"), current_limit=(1, "A")),
+    )
+    assert matched(across)[("system", "fail")] == ["L4"]
+    assert matched(own)[("system", "fail")] == ["L4"]
+    # R-PG-02's stated-headroom marker is in the first wording only.
+    r_across = next(r for r, _ in across if r["scope"] == "system")
+    r_own = next(r for r, _ in own if r["scope"] == "system")
+    assert t.is_stated_headroom(r_across, frozenset({"electrical.driver"}))
+    assert not t.is_stated_headroom(r_own, frozenset({"electrical.motor"}))
+
+
+def test_l1_on_the_gate_s_magnitude_record(tmp_path: Path) -> None:
+    found = gated(tmp_path, gnode("electrical.imu", "electrical", sample_rate=(50_000, "Hz")))
+    assert matched(found)[("system", "fail")] == ["L1"]
+
+
+def test_a_mass_balance_is_no_vocabulary_relation(tmp_path: Path) -> None:
+    found = gated(
+        tmp_path,
+        gnode("mechanical.frame", "mechanical", "module", mass=(1, "kg")),
+        gnode("mechanical.bar", "mechanical", edges=("mechanical.frame",), mass=(0.2, "kg")),
+    )
+    for r, q in found:
+        assert r["name"] == "conservation" and t.record_names(r, q) == ("mass",)
+        assert t.vocabulary_relations(r, t.record_names(r, q)) == []
+
+
 # ---------------------------------------------------------------- one item
 
 
@@ -389,6 +483,11 @@ def test_a_whole_tally_on_the_fixture(made: tuple[Path, Path, dict[str, str]]) -
     assert pt["coverage"]["first_base"]["K_share"] == 1.0
     assert out["catch_reading"]["non-propagation"]["anchor"]["n"] == 60
     assert out["systems"]["pt"]["base_returns"]["base_designs"] == 1
+    assert out["criteria"]["G4"]["beside"]["anchor_at_G"]["n"] == 20
+    assert out["coverage_reading"]["K_share"]["pt"]["first_base"] == 1.0
+    assert out["drift"]["v1"]["published"]["caught"] == [17, 40]
+    assert pt["twin_warn"] == {} or isinstance(pt["twin_warn"], dict)
+    assert "base_matches" in pt
 
 
 def test_no_rb_is_registered_not_run(made: tuple[Path, Path, dict[str, str]]) -> None:

@@ -5,6 +5,7 @@ Usage (from a checkout whose §3.1 hashes are ``G``'s, with ``python -I``)::
     gate_pass.py run    --sets <dir> --set-filled <json> --into <new dir>
     gate_pass.py again  --sets <dir> --set-filled <json> --first <run dir> --into <new dir>
     gate_pass.py anchor --corpora <dir holding v1 and fresh-v1> --into <new dir>
+    gate_pass.py anchor-again --corpora <dir> --first <anchor dir> --into <new dir>
 
 Modelled on R-PG-02's ``regate.py``. Before anything is gated, each subcommand:
 
@@ -29,6 +30,8 @@ Modelled on R-PG-02's ``regate.py``. Before anything is gated, each subcommand:
   complete at ten per class, gated the same way and scored by ``tally5.py``'s definitions. Prints
   counts only, nothing per item, and the two scripts' sha256. The builder never opens these
   corpora; the anchor is run once, after "Scripts filled".
+- ``anchor-again`` (R6 for the anchor): the anchor's corpora gated once more into a fresh
+  directory, record for record against the first anchor's, byte for byte.
 """
 
 from __future__ import annotations
@@ -371,13 +374,8 @@ def again(
 ) -> dict[str, Any]:
     """R6: a second pass into a fresh directory, line for line against the first."""
     run(sets, set_filled, into, facts)
-    a = (first / "records.jsonl").read_bytes().splitlines()
-    b = (into / "records.jsonl").read_bytes().splitlines()
-    differ = sum(x != y for x, y in zip(a, b, strict=False)) + abs(len(a) - len(b))
     return {
-        "compared": min(len(a), len(b)),
-        "differ": differ,
-        "holds": differ == 0 and len(a) == len(b) and bool(a),
+        **compare(first / "records.jsonl", into / "records.jsonl"),
         "scripts": facts["scripts"],
     }
 
@@ -411,6 +409,37 @@ def anchor(corpora: Path, into: Path, facts: dict[str, Any], draws: int = 10_000
     return out
 
 
+def compare(first: Path, second: Path) -> dict[str, Any]:
+    """Two record files, line for line, byte for byte."""
+    a = first.read_bytes().splitlines()
+    b = second.read_bytes().splitlines()
+    differ = sum(x != y for x, y in zip(a, b, strict=False)) + abs(len(a) - len(b))
+    return {
+        "compared": min(len(a), len(b)),
+        "differ": differ,
+        "holds": differ == 0 and len(a) == len(b) and bool(a),
+    }
+
+
+def anchor_again(corpora: Path, first: Path, into: Path, facts: dict[str, Any]) -> dict[str, Any]:
+    """R6 for the anchor: its corpora gated again, against the first anchor's records."""
+    from physgate.evaluation.inject.corpus import load_corpus, require_complete
+
+    if into.exists():
+        raise RefusedError("the output directory exists: nothing is written over")
+    into.mkdir(parents=True)
+    every: list[dict[str, Any]] = []
+    for name in ANCHOR_CORPORA:
+        corpus = load_corpus(corpora / name)
+        require_complete(corpus, ANCHOR_PER_CLASS)
+        every += gate_corpus(corpus, name, into / "work")
+    (into / "records.jsonl").write_bytes(records_bytes(every))
+    return {
+        **compare(first / "records.jsonl", into / "records.jsonl"),
+        "scripts": facts["scripts"],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     """One subcommand; counts and digests only; exit 0 only if it holds."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
@@ -425,11 +454,17 @@ def main(argv: list[str] | None = None) -> int:
     k = sub.add_parser("anchor")
     k.add_argument("--corpora", type=Path, default=REPO / "corpora" / "injected-errors")
     k.add_argument("--into", type=Path, required=True)
+    k2 = sub.add_parser("anchor-again")
+    k2.add_argument("--corpora", type=Path, default=REPO / "corpora" / "injected-errors")
+    k2.add_argument("--first", type=Path, required=True)
+    k2.add_argument("--into", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         facts = preflight()
         if args.cmd == "anchor":
             found = anchor(args.corpora, args.into, facts)
+        elif args.cmd == "anchor-again":
+            found = anchor_again(args.corpora, args.first, args.into, facts)
         else:
             filled = json.loads(args.set_filled.read_text())
             if args.cmd == "run":
