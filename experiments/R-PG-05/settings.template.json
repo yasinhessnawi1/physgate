@@ -1,0 +1,16 @@
+{
+ "disableAllHooks": false,
+ "hooks": {
+  "PreToolUse": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "command",
+      "command": "<python> -I <config>/guard.py <scratch>"
+     }
+    ]
+   }
+  ]
+ }
+}
