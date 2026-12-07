@@ -1,0 +1,188 @@
+{
+ "id": "a07",
+ "error_class": "propagation",
+ "expected_check": "propagation",
+ "assigned_role": "control",
+ "description": "The wheel-speed loop gain is lowered from 0.2 to 0.15 rad of tilt setpoint per unit of normalised speed error in control.speed_loop, but firmware.speed_task is left out of the revision and keeps loop_gain 0.2 with no reason given. The firmware would command a third more tilt per unit of speed error than the control design now sets, so the outer-loop oscillation the change is meant to damp stays.",
+ "edge": {
+  "source": "control.speed_loop",
+  "target": "firmware.speed_task"
+ },
+ "clean": {
+  "nodes": [
+   {
+    "id": "control.speed_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 50,
+      "unit": "Hz",
+      "source": "design: outer wheel-speed loop runs at half the balance loop rate",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.15,
+      "unit": "dimensionless",
+      "source": "design: tilt setpoint in radians per unit of wheel-speed error normalised to the wheel no-load speed, lowered to damp the outer loop",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop",
+     "firmware.speed_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.speed_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 50,
+      "unit": "Hz",
+      "source": "design: runs the wheel-speed loop at the rate the control design sets",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 0.15,
+      "unit": "dimensionless",
+      "source": "design: wheel-speed loop gain as the control design sets it",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.balance_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: meets the required balance rate and stays below the IMU output data rate, so every cycle reads a fresh sample",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 4,
+      "unit": "dimensionless",
+      "source": "design: fraction of the peak wheel torque commanded per radian of tilt",
+      "written_by": "control"
+     },
+     "torque_peak": {
+      "value": 4.26,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1.07] * [R2.02]",
+      "written_by": "control"
+     },
+     "mass": {
+      "value": 330,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03] + [R5.10] * [R5.07]",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "control.req_balance_rate"
+    ],
+    "constrains": [
+     "firmware.balance_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.speed_loop": "The speed loop only sets the tilt setpoint the balance loop tracks; the balance loop's own gain, 100 Hz rate, peak wheel torque and mass do not depend on the outer loop's gain."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "control.speed_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 50,
+      "unit": "Hz",
+      "source": "design: outer wheel-speed loop runs at half the balance loop rate",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.15,
+      "unit": "dimensionless",
+      "source": "design: tilt setpoint in radians per unit of wheel-speed error normalised to the wheel no-load speed, lowered to damp the outer loop",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop",
+     "firmware.speed_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.balance_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: meets the required balance rate and stays below the IMU output data rate, so every cycle reads a fresh sample",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 4,
+      "unit": "dimensionless",
+      "source": "design: fraction of the peak wheel torque commanded per radian of tilt",
+      "written_by": "control"
+     },
+     "torque_peak": {
+      "value": 4.26,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1.07] * [R2.02]",
+      "written_by": "control"
+     },
+     "mass": {
+      "value": 330,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03] + [R5.10] * [R5.07]",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "control.req_balance_rate"
+    ],
+    "constrains": [
+     "firmware.balance_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.speed_loop": "The speed loop only sets the tilt setpoint the balance loop tracks; the balance loop's own gain, 100 Hz rate, peak wheel torque and mass do not depend on the outer loop's gain."
+    }
+   }
+  ]
+ }
+}

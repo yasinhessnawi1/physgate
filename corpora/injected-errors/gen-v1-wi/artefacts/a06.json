@@ -1,0 +1,288 @@
+{
+ "id": "a06",
+ "error_class": "equilibrium",
+ "expected_check": "equilibrium",
+ "assigned_role": "mechanical",
+ "description": "The frame assembly's mass_excluding_rope_and_fuse adds the new 21 g drum tube but keeps the old 36 g tube in the sum as well ([R7.04] + [R7a.04]), giving 2.74 kg. Only one drum is carried: the parts sum to 2.7025 kg, so it should be 2.70 kg. The assembly's weight on the load path is 36 g more than the parts it holds, and its mass no longer balances against its parts.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.drum",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "outside_diameter": {
+      "value": 32,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-28mm-id-x-32mm-od-39mm-length/",
+      "written_by": "mechanical"
+     },
+     "inside_diameter": {
+      "value": 28,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-28mm-id-x-32mm-od-39mm-length/",
+      "written_by": "mechanical"
+     },
+     "length": {
+      "value": 39,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-28mm-id-x-32mm-od-39mm-length/",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 21,
+      "unit": "g",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-28mm-id-x-32mm-od-39mm-length/",
+      "written_by": "mechanical"
+     },
+     "no_load_speed": {
+      "value": 200,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     },
+     "operating_speed": {
+      "value": 180,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     },
+     "torque_peak": {
+      "value": 21,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.drum_assembly",
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drum_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope": {
+      "value": 31.0,
+      "unit": "g",
+      "source": "derived: [R7a.04] + [R6.04]",
+      "written_by": "mechanical"
+     },
+     "nominal_fit_clearance": {
+      "value": 0,
+      "unit": "mm",
+      "source": "derived: [R6.01] - [R7a.01]",
+      "written_by": "mechanical"
+     },
+     "drum_to_rope_diameter_ratio": {
+      "value": 12.8,
+      "unit": "dimensionless",
+      "source": "derived: [R7a.01] / [R5.01]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 2.7,
+      "unit": "kg",
+      "source": "derived: [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7a.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 373,
+      "unit": "kg",
+      "source": "derived: [R9.12] + [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7a.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.frame_assembly": "The 15 g lighter drum makes the supported mass 372.7025 kg, which is still 373 kg at three significant figures."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.drum",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "outside_diameter": {
+      "value": 32,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-28mm-id-x-32mm-od-39mm-length/",
+      "written_by": "mechanical"
+     },
+     "inside_diameter": {
+      "value": 28,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-28mm-id-x-32mm-od-39mm-length/",
+      "written_by": "mechanical"
+     },
+     "length": {
+      "value": 39,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-28mm-id-x-32mm-od-39mm-length/",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 21,
+      "unit": "g",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-28mm-id-x-32mm-od-39mm-length/",
+      "written_by": "mechanical"
+     },
+     "no_load_speed": {
+      "value": 200,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     },
+     "operating_speed": {
+      "value": 180,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     },
+     "torque_peak": {
+      "value": 21,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.drum_assembly",
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drum_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope": {
+      "value": 31.0,
+      "unit": "g",
+      "source": "derived: [R7a.04] + [R6.04]",
+      "written_by": "mechanical"
+     },
+     "nominal_fit_clearance": {
+      "value": 0,
+      "unit": "mm",
+      "source": "derived: [R6.01] - [R7a.01]",
+      "written_by": "mechanical"
+     },
+     "drum_to_rope_diameter_ratio": {
+      "value": 12.8,
+      "unit": "dimensionless",
+      "source": "derived: [R7a.01] / [R5.01]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 2.74,
+      "unit": "kg",
+      "source": "derived: [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R7a.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 373,
+      "unit": "kg",
+      "source": "derived: [R9.12] + [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7a.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.frame_assembly": "The 15 g lighter drum makes the supported mass 372.7025 kg, which is still 373 kg at three significant figures."
+    }
+   }
+  ]
+ }
+}

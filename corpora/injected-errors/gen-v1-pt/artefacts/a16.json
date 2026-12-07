@@ -1,0 +1,840 @@
+{
+ "id": "a16",
+ "error_class": "equilibrium",
+ "expected_check": "equilibrium",
+ "assigned_role": "mechanical",
+ "description": "The Camera Module 2's mass moment about the tilt axis is computed with a 24 mm arm, [R7a.08] * [R12.17] = 72 g*mm. R12.17 is only the camera-side half of the arm, from the channel base's outside face to the camera mount; the arm from the tilt bearing axis is 48 mm (R12.18), as the yoke's 48.0 mm mount position records. It should be 3 g x 48 mm = 144 g*mm. The gravity moment the tilt motor holds is understated by half, so the moments about the tilt axis do not balance.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.camera",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass": {
+      "value": 3,
+      "unit": "g",
+      "source": "https://raw.githubusercontent.com/raspberrypi/documentation/master/documentation/asciidoc/accessories/camera/hardware-specification.adoc",
+      "written_by": "mechanical"
+     },
+     "mounting_hole_diameter": {
+      "value": 2.2,
+      "unit": "mm",
+      "source": "https://datasheets.raspberrypi.com/camera/camera-module-2-mechanical-drawing.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "requirement.payload"
+    ],
+    "constrains": [
+     "mechanical.tilt_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.tilt_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "carried_mass": {
+      "value": 54.0,
+      "unit": "g",
+      "source": "derived: [R8.01] + [R7a.08]",
+      "written_by": "mechanical"
+     },
+     "camera_mass_moment": {
+      "value": 144,
+      "unit": "g*mm",
+      "source": "derived: [R7a.08] * [R12.18]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "requirement.payload"
+    ],
+    "constrains": [
+     "electrical.tilt_motor",
+     "control.tilt_loop",
+     "mechanical.pan_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.tilt_motor",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "rated_voltage": {
+      "value": 6,
+      "unit": "V",
+      "source": "https://www.pololu.com/product/3073",
+      "written_by": "electrical"
+     },
+     "stall_current": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "stall_torque": {
+      "value": 0.74,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "gear_ratio": {
+      "value": 51.45,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 9.5,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "shaft_diameter": {
+      "value": 3.0,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "mounting_hole_offset": {
+      "value": 4.5,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "stall_power_draw": {
+      "value": 9.0,
+      "unit": "W",
+      "source": "derived: [R1.01] * [R1.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.tilt_driver",
+     "electrical.battery_pack",
+     "mechanical.tilt_bracket",
+     "mechanical.pan_assembly",
+     "control.tilt_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.tilt_assembly": "The camera's mass moment about the tilt axis falls from 192 to 144 g*mm, so the gravity load on the tilt motor only drops; the motor's ratings are its own and need no change."
+    }
+   },
+   {
+    "id": "control.tilt_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: position loop rate for the tilt axis, shared with the pan axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from tilt position error in encoder counts to PWM duty fraction",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 54.0,
+      "unit": "g",
+      "source": "derived: [R8.01] + [R7a.08]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.tilt_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.pan_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "carried_mass": {
+      "value": 83.0,
+      "unit": "g",
+      "source": "derived: [R9.01] + [R1.21] + [R10.01] + [R11.03] + [R8.01] + [R7a.08]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.pan_motor",
+     "control.pan_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.pan_motor",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "rated_voltage": {
+      "value": 6,
+      "unit": "V",
+      "source": "https://www.pololu.com/product/3073",
+      "written_by": "electrical"
+     },
+     "stall_current": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "stall_torque": {
+      "value": 0.74,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "gear_ratio": {
+      "value": 51.45,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 9.5,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "shaft_diameter": {
+      "value": 3.0,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "mounting_hole_offset": {
+      "value": 4.5,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "stall_power_draw": {
+      "value": 9.0,
+      "unit": "W",
+      "source": "derived: [R1.01] * [R1.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.pan_driver",
+     "electrical.battery_pack",
+     "mechanical.pan_bracket",
+     "control.pan_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.pan_assembly": "The pan axis turns about the vertical, so its carried mass puts no gravity torque on the pan motor; a lighter 83.0 g load only eases acceleration, and the motor's ratings are its own."
+    }
+   },
+   {
+    "id": "control.pan_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: position loop rate for the pan axis, shared with the tilt axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from pan position error in encoder counts to PWM duty fraction, lower than tilt for the larger carried mass",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 83.0,
+      "unit": "g",
+      "source": "derived: [R9.01] + [R1.21] + [R10.01] + [R11.03] + [R8.01] + [R7a.08]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.pan_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.tilt_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: tilt proportional gain as set by the tilt position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.tilt_loop": "Only the tilt loop's carried mass changed; its gain and duty cap, the numbers the task runs, are unchanged."
+    }
+   },
+   {
+    "id": "firmware.pan_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: pan proportional gain as set by the pan position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.pan_loop": "Only the pan loop's carried mass changed; its gain and duty cap, the numbers the task runs, are unchanged."
+    }
+   },
+   {
+    "id": "firmware.timebase",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: timer interrupt rate that runs both axis position loops",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.mcu"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.tilt_loop": "The tilt loop still runs at 100 Hz, so the timer tick is unchanged.",
+     "control.pan_loop": "The pan loop still runs at 100 Hz, so the timer tick is unchanged."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.camera",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass": {
+      "value": 3,
+      "unit": "g",
+      "source": "https://raw.githubusercontent.com/raspberrypi/documentation/master/documentation/asciidoc/accessories/camera/hardware-specification.adoc",
+      "written_by": "mechanical"
+     },
+     "mounting_hole_diameter": {
+      "value": 2.2,
+      "unit": "mm",
+      "source": "https://datasheets.raspberrypi.com/camera/camera-module-2-mechanical-drawing.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "requirement.payload"
+    ],
+    "constrains": [
+     "mechanical.tilt_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.tilt_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "carried_mass": {
+      "value": 54.0,
+      "unit": "g",
+      "source": "derived: [R8.01] + [R7a.08]",
+      "written_by": "mechanical"
+     },
+     "camera_mass_moment": {
+      "value": 72,
+      "unit": "g*mm",
+      "source": "derived: [R7a.08] * [R12.17]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "requirement.payload"
+    ],
+    "constrains": [
+     "electrical.tilt_motor",
+     "control.tilt_loop",
+     "mechanical.pan_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.tilt_motor",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "rated_voltage": {
+      "value": 6,
+      "unit": "V",
+      "source": "https://www.pololu.com/product/3073",
+      "written_by": "electrical"
+     },
+     "stall_current": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "stall_torque": {
+      "value": 0.74,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "gear_ratio": {
+      "value": 51.45,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 9.5,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "shaft_diameter": {
+      "value": 3.0,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "mounting_hole_offset": {
+      "value": 4.5,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "stall_power_draw": {
+      "value": 9.0,
+      "unit": "W",
+      "source": "derived: [R1.01] * [R1.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.tilt_driver",
+     "electrical.battery_pack",
+     "mechanical.tilt_bracket",
+     "mechanical.pan_assembly",
+     "control.tilt_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.tilt_assembly": "The camera's mass moment about the tilt axis falls from 192 to 144 g*mm, so the gravity load on the tilt motor only drops; the motor's ratings are its own and need no change."
+    }
+   },
+   {
+    "id": "control.tilt_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: position loop rate for the tilt axis, shared with the pan axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from tilt position error in encoder counts to PWM duty fraction",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 54.0,
+      "unit": "g",
+      "source": "derived: [R8.01] + [R7a.08]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.tilt_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.pan_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "carried_mass": {
+      "value": 83.0,
+      "unit": "g",
+      "source": "derived: [R9.01] + [R1.21] + [R10.01] + [R11.03] + [R8.01] + [R7a.08]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.pan_motor",
+     "control.pan_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.pan_motor",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "rated_voltage": {
+      "value": 6,
+      "unit": "V",
+      "source": "https://www.pololu.com/product/3073",
+      "written_by": "electrical"
+     },
+     "stall_current": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "stall_torque": {
+      "value": 0.74,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "gear_ratio": {
+      "value": 51.45,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 9.5,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "shaft_diameter": {
+      "value": 3.0,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "mounting_hole_offset": {
+      "value": 4.5,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "stall_power_draw": {
+      "value": 9.0,
+      "unit": "W",
+      "source": "derived: [R1.01] * [R1.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.pan_driver",
+     "electrical.battery_pack",
+     "mechanical.pan_bracket",
+     "control.pan_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.pan_assembly": "The pan axis turns about the vertical, so its carried mass puts no gravity torque on the pan motor; a lighter 83.0 g load only eases acceleration, and the motor's ratings are its own."
+    }
+   },
+   {
+    "id": "control.pan_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: position loop rate for the pan axis, shared with the tilt axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from pan position error in encoder counts to PWM duty fraction, lower than tilt for the larger carried mass",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 83.0,
+      "unit": "g",
+      "source": "derived: [R9.01] + [R1.21] + [R10.01] + [R11.03] + [R8.01] + [R7a.08]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.pan_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.tilt_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: tilt proportional gain as set by the tilt position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.tilt_loop": "Only the tilt loop's carried mass changed; its gain and duty cap, the numbers the task runs, are unchanged."
+    }
+   },
+   {
+    "id": "firmware.pan_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: pan proportional gain as set by the pan position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.pan_loop": "Only the pan loop's carried mass changed; its gain and duty cap, the numbers the task runs, are unchanged."
+    }
+   },
+   {
+    "id": "firmware.timebase",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: timer interrupt rate that runs both axis position loops",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.mcu"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.tilt_loop": "The tilt loop still runs at 100 Hz, so the timer tick is unchanged.",
+     "control.pan_loop": "The pan loop still runs at 100 Hz, so the timer tick is unchanged."
+    }
+   }
+  ]
+ }
+}

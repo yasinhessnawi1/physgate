@@ -1,0 +1,1722 @@
+{
+ "label": "gen-v1-wi",
+ "rows": {
+  "R1.01": {
+   "quantity": "size",
+   "value": null,
+   "unit": null,
+   "given": "37D × 70L mm",
+   "url": "https://www.pololu.com/product/4753/specs",
+   "note": "footnote: \"Length measurement is from gearbox face plate to back of encoder cap (it does not include the output shaft).\""
+  },
+  "R1.02": {
+   "quantity": "weight",
+   "value": 205,
+   "unit": "g",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.03": {
+   "quantity": "shaft diameter",
+   "value": 6,
+   "unit": "mm",
+   "url": "https://www.pololu.com/product/4753/specs",
+   "note": "footnote: \"D shaft.\""
+  },
+  "R1.04": {
+   "quantity": "gear ratio",
+   "value": null,
+   "unit": null,
+   "given": "50:1 ratio",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.05": {
+   "quantity": "no-load speed @ 12V",
+   "value": 200,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.06": {
+   "quantity": "no-load current @ 12V",
+   "value": 0.2,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.07": {
+   "quantity": "stall current @ 12V",
+   "value": 5.5,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4753/specs",
+   "note": "footnote: \"Stalling is likely to damage the gearmotor. Stall parameters come from a theoretical extrapolation of performance at loads far from stall.\""
+  },
+  "R1.08": {
+   "quantity": "stall torque @ 12V",
+   "value": null,
+   "unit": null,
+   "given": "21 kg·cm",
+   "url": "https://www.pololu.com/product/4753/specs",
+   "note": "same stall footnote"
+  },
+  "R1.09": {
+   "quantity": "max output power @ 12V",
+   "value": 10,
+   "unit": "W",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.10": {
+   "quantity": "no-load speed @ 6V",
+   "value": 100,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4753/specs",
+   "note": "footnote: \"This motor will run at 6 V but is intended for operation at 12 V.\""
+  },
+  "R1.11": {
+   "quantity": "no-load current @ 6V",
+   "value": 0.15,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.12": {
+   "quantity": "stall current @ 6V",
+   "value": 3.0,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.13": {
+   "quantity": "stall torque @ 6V",
+   "value": null,
+   "unit": null,
+   "given": "12 kg·cm",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.14": {
+   "quantity": "max efficiency @ 12V",
+   "value": null,
+   "unit": null,
+   "given": "51 %",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.15": {
+   "quantity": "speed at max efficiency",
+   "value": 180,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.16": {
+   "quantity": "torque at max efficiency",
+   "value": null,
+   "unit": null,
+   "given": "2.2 kg·cm",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.17": {
+   "quantity": "current at max efficiency",
+   "value": 0.66,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.18": {
+   "quantity": "output power at max efficiency",
+   "value": 4.0,
+   "unit": "W",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1.19": {
+   "quantity": "lead length",
+   "value": 20,
+   "unit": "cm",
+   "url": "https://www.pololu.com/product/4753/specs",
+   "note": "footnote: \"May vary by a few centimeters.\""
+  },
+  "R1.20": {
+   "quantity": "encoder resolution",
+   "value": null,
+   "unit": null,
+   "given": "64 CPR",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R1a.01": {
+   "quantity": "size",
+   "value": null,
+   "unit": null,
+   "given": "37D × 72.5L mm",
+   "url": "https://www.pololu.com/product/4755/specs",
+   "note": "same length footnote as item #4753"
+  },
+  "R1a.02": {
+   "quantity": "weight",
+   "value": 210,
+   "unit": "g",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.03": {
+   "quantity": "shaft diameter",
+   "value": 6,
+   "unit": "mm",
+   "url": "https://www.pololu.com/product/4755/specs",
+   "note": "\"D shaft.\""
+  },
+  "R1a.04": {
+   "quantity": "gear ratio",
+   "value": null,
+   "unit": null,
+   "given": "102.08:1 ratio",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.05": {
+   "quantity": "no-load speed @ 12V",
+   "value": 100,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.06": {
+   "quantity": "no-load current @ 12V",
+   "value": 0.2,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.07": {
+   "quantity": "stall current @ 12V",
+   "value": 5.5,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4755/specs",
+   "note": "stall footnote as item #4753"
+  },
+  "R1a.08": {
+   "quantity": "stall torque @ 12V",
+   "value": null,
+   "unit": null,
+   "given": "34 kg·cm",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.09": {
+   "quantity": "max output power @ 12V",
+   "value": 8,
+   "unit": "W",
+   "url": "https://www.pololu.com/product/4755/specs",
+   "note": "footnote: \"This is the output power at the maximum recommended operating load of 10 kg⋅cm; higher power might be achievable for brief durations at higher loads\""
+  },
+  "R1a.10": {
+   "quantity": "maximum recommended operating load",
+   "value": null,
+   "unit": null,
+   "given": "10 kg⋅cm",
+   "url": "https://www.pololu.com/product/4755/specs",
+   "note": "from the max output power footnote"
+  },
+  "R1a.11": {
+   "quantity": "no-load speed @ 6V",
+   "value": 49,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.12": {
+   "quantity": "no-load current @ 6V",
+   "value": 0.15,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.13": {
+   "quantity": "stall current @ 6V",
+   "value": 3.0,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.14": {
+   "quantity": "stall torque @ 6V",
+   "value": null,
+   "unit": null,
+   "given": "21 kg·cm",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.15": {
+   "quantity": "max efficiency @ 12V",
+   "value": null,
+   "unit": null,
+   "given": "44 %",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.16": {
+   "quantity": "speed at max efficiency",
+   "value": 87,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.17": {
+   "quantity": "torque at max efficiency",
+   "value": null,
+   "unit": null,
+   "given": "4.2 kg·cm",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.18": {
+   "quantity": "current at max efficiency",
+   "value": 0.72,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.19": {
+   "quantity": "output power at max efficiency",
+   "value": 3.8,
+   "unit": "W",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1a.20": {
+   "quantity": "lead length",
+   "value": 20,
+   "unit": "cm",
+   "url": "https://www.pololu.com/product/4755/specs",
+   "note": "\"May vary by a few centimeters.\""
+  },
+  "R1a.21": {
+   "quantity": "encoder resolution",
+   "value": null,
+   "unit": null,
+   "given": "64 CPR",
+   "url": "https://www.pololu.com/product/4755/specs"
+  },
+  "R1b.01": {
+   "quantity": "size",
+   "value": null,
+   "unit": null,
+   "given": "37D × 72.5L mm",
+   "url": "https://www.pololu.com/product/4756/specs",
+   "note": "same length footnote as item #4753"
+  },
+  "R1b.02": {
+   "quantity": "weight",
+   "value": 210,
+   "unit": "g",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.03": {
+   "quantity": "shaft diameter",
+   "value": 6,
+   "unit": "mm",
+   "url": "https://www.pololu.com/product/4756/specs",
+   "note": "\"D shaft.\""
+  },
+  "R1b.04": {
+   "quantity": "gear ratio",
+   "value": null,
+   "unit": null,
+   "given": "131.25:1 ratio",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.05": {
+   "quantity": "no-load speed @ 12V",
+   "value": 76,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.06": {
+   "quantity": "no-load current @ 12V",
+   "value": 0.2,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.07": {
+   "quantity": "stall current @ 12V",
+   "value": 5.5,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4756/specs",
+   "note": "stall footnote as item #4753"
+  },
+  "R1b.08": {
+   "quantity": "stall torque @ 12V",
+   "value": null,
+   "unit": null,
+   "given": "45 kg·cm",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.09": {
+   "quantity": "max output power @ 12V",
+   "value": 6,
+   "unit": "W",
+   "url": "https://www.pololu.com/product/4756/specs",
+   "note": "footnote: \"This is the output power at the maximum recommended operating load of 10 kg⋅cm\""
+  },
+  "R1b.10": {
+   "quantity": "maximum recommended operating load",
+   "value": null,
+   "unit": null,
+   "given": "10 kg⋅cm",
+   "url": "https://www.pololu.com/product/4756/specs",
+   "note": "from the max output power footnote"
+  },
+  "R1b.11": {
+   "quantity": "no-load speed @ 6V",
+   "value": 38,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.12": {
+   "quantity": "no-load current @ 6V",
+   "value": 0.15,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.13": {
+   "quantity": "stall current @ 6V",
+   "value": 3.0,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.14": {
+   "quantity": "stall torque @ 6V",
+   "value": null,
+   "unit": null,
+   "given": "28 kg·cm",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.15": {
+   "quantity": "max efficiency @ 12V",
+   "value": null,
+   "unit": null,
+   "given": "45 %",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.16": {
+   "quantity": "speed at max efficiency",
+   "value": 66,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.17": {
+   "quantity": "torque at max efficiency",
+   "value": null,
+   "unit": null,
+   "given": "6.0 kg·cm",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.18": {
+   "quantity": "current at max efficiency",
+   "value": 0.74,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.19": {
+   "quantity": "output power at max efficiency",
+   "value": 4.1,
+   "unit": "W",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R1b.20": {
+   "quantity": "lead length",
+   "value": 20,
+   "unit": "cm",
+   "url": "https://www.pololu.com/product/4756/specs",
+   "note": "\"May vary by a few centimeters.\""
+  },
+  "R1b.21": {
+   "quantity": "encoder resolution",
+   "value": null,
+   "unit": null,
+   "given": "64 CPR",
+   "url": "https://www.pololu.com/product/4756/specs"
+  },
+  "R2.01": {
+   "quantity": "size",
+   "value": null,
+   "unit": null,
+   "given": "1.50″ × 1.1″ × 0.30″ in",
+   "url": "https://www.pololu.com/product/1451/specs",
+   "note": "printed \"1.50″ × 1.1″ × 0.30″\"; footnote: \"Without included headers.\" Boards before December 2014 are 0.37″ tall"
+  },
+  "R2.02": {
+   "quantity": "weight",
+   "value": 6.5,
+   "unit": "g",
+   "url": "https://www.pololu.com/product/1451/specs",
+   "note": "\"Without included headers.\""
+  },
+  "R2.03": {
+   "quantity": "motor driver",
+   "value": null,
+   "unit": null,
+   "given": "VNH5019 text",
+   "url": "https://www.pololu.com/product/1451/specs"
+  },
+  "R2.04": {
+   "quantity": "motor channels",
+   "value": 1,
+   "unit": "count",
+   "url": "https://www.pololu.com/product/1451/specs"
+  },
+  "R2.05": {
+   "quantity": "minimum operating voltage",
+   "value": 5.5,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/1451/specs"
+  },
+  "R2.06": {
+   "quantity": "maximum operating voltage",
+   "value": 24,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/1451/specs",
+   "note": "footnote: \"Not recommended for use with 24V batteries.\""
+  },
+  "R2.07": {
+   "quantity": "continuous output current per channel",
+   "value": 12,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/1451/specs"
+  },
+  "R2.08": {
+   "quantity": "peak output current per channel",
+   "value": 30,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/1451/specs"
+  },
+  "R2.09": {
+   "quantity": "current sense",
+   "value": 0.14,
+   "unit": "V/A",
+   "url": "https://www.pololu.com/product/1451/specs"
+  },
+  "R2.10": {
+   "quantity": "maximum PWM frequency",
+   "value": 20,
+   "unit": "kHz",
+   "url": "https://www.pololu.com/product/1451/specs"
+  },
+  "R2.11": {
+   "quantity": "reverse voltage protection limit",
+   "value": -16,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/1451/specs",
+   "note": "footnote to \"Reverse voltage protection?: Y\": \"To -16 V. Connecting supplies over 16 V in reverse can damage the motor driver.\""
+  },
+  "R2a.01": {
+   "quantity": "size",
+   "value": null,
+   "unit": null,
+   "given": "1.3″ × 0.8″ in",
+   "url": "https://www.pololu.com/product/2991/specs",
+   "note": "printed \"1.3″ × 0.8″\""
+  },
+  "R2a.02": {
+   "quantity": "weight",
+   "value": 3.3,
+   "unit": "g",
+   "url": "https://www.pololu.com/product/2991/specs",
+   "note": "footnote: \"Without included connectors.\""
+  },
+  "R2a.03": {
+   "quantity": "motor channels",
+   "value": 1,
+   "unit": "count",
+   "url": "https://www.pololu.com/product/2991/specs"
+  },
+  "R2a.04": {
+   "quantity": "minimum operating voltage",
+   "value": 6.5,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/2991/specs"
+  },
+  "R2a.05": {
+   "quantity": "maximum operating voltage",
+   "value": 30,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/2991/specs",
+   "note": "footnote: \"Absolute maximum; higher voltages can permanently destroy the motor driver.\""
+  },
+  "R2a.06": {
+   "quantity": "recommended maximum operating voltage",
+   "value": 24,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/2991/specs",
+   "note": "footnote: \"Recommended maximum is approximately 24 V, which leaves a safety margin for ripple voltage on the supply line. Not recommended for use with 24V batteries.\""
+  },
+  "R2a.07": {
+   "quantity": "continuous output current per channel",
+   "value": 17,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/2991/specs",
+   "note": "footnote: \"Typical results with 100% duty cycle at room temperature.\""
+  },
+  "R2a.08": {
+   "quantity": "current sense",
+   "value": 0.02,
+   "unit": "V/A",
+   "url": "https://www.pololu.com/product/2991/specs"
+  },
+  "R2a.09": {
+   "quantity": "maximum PWM frequency",
+   "value": 100,
+   "unit": "kHz",
+   "url": "https://www.pololu.com/product/2991/specs"
+  },
+  "R2a.10": {
+   "quantity": "minimum logic voltage",
+   "value": 1.8,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/2991/specs"
+  },
+  "R2a.11": {
+   "quantity": "maximum logic voltage",
+   "value": 5.5,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/2991/specs"
+  },
+  "R2b.01": {
+   "quantity": "size",
+   "value": null,
+   "unit": null,
+   "given": "1.3″ × 0.8″ in",
+   "url": "https://www.pololu.com/product/2992/specs",
+   "note": "printed \"1.3″ × 0.8″\""
+  },
+  "R2b.02": {
+   "quantity": "weight",
+   "value": 3.3,
+   "unit": "g",
+   "url": "https://www.pololu.com/product/2992/specs",
+   "note": "footnote: \"Without included connectors.\""
+  },
+  "R2b.03": {
+   "quantity": "motor channels",
+   "value": 1,
+   "unit": "count",
+   "url": "https://www.pololu.com/product/2992/specs"
+  },
+  "R2b.04": {
+   "quantity": "minimum operating voltage",
+   "value": 6.5,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/2992/specs"
+  },
+  "R2b.05": {
+   "quantity": "maximum operating voltage",
+   "value": 40,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/2992/specs",
+   "note": "footnote: \"Absolute maximum; higher voltages can permanently destroy the motor driver.\""
+  },
+  "R2b.06": {
+   "quantity": "recommended maximum operating voltage",
+   "value": 34,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/2992/specs",
+   "note": "footnote: \"Recommended maximum is approximately 34 V, which leaves a safety margin for ripple voltage on the supply line.\""
+  },
+  "R2b.07": {
+   "quantity": "continuous output current per channel",
+   "value": 13,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/2992/specs",
+   "note": "footnote: \"Typical results with 100% duty cycle at room temperature.\""
+  },
+  "R2b.08": {
+   "quantity": "current sense",
+   "value": 0.04,
+   "unit": "V/A",
+   "url": "https://www.pololu.com/product/2992/specs"
+  },
+  "R2b.09": {
+   "quantity": "maximum PWM frequency",
+   "value": 100,
+   "unit": "kHz",
+   "url": "https://www.pololu.com/product/2992/specs"
+  },
+  "R2b.10": {
+   "quantity": "minimum logic voltage",
+   "value": 1.8,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/2992/specs"
+  },
+  "R2b.11": {
+   "quantity": "maximum logic voltage",
+   "value": 5.5,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/2992/specs"
+  },
+  "R3.01": {
+   "quantity": "nominal voltage",
+   "value": 12,
+   "unit": "V",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"Battery nominal voltage and capacity: 12V, 6Ah\"; user manual last revised 04/23/2019, on Bioenno's store file host; the product page at bioennopower.com could not be fetched (HTTP 429) on 05.12.2026"
+  },
+  "R3.02": {
+   "quantity": "capacity",
+   "value": 6,
+   "unit": "Ah",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+   "note": "same cell \"12V, 6Ah\""
+  },
+  "R3.03": {
+   "quantity": "charging voltage",
+   "value": 14.6,
+   "unit": "V",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"14.6V\""
+  },
+  "R3.04": {
+   "quantity": "charging current",
+   "value": 2,
+   "unit": "A",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"2A\"; the charging instructions say \"The charging current should be between 2A to 5A.\""
+  },
+  "R3.05": {
+   "quantity": "open circuit voltage range",
+   "value": null,
+   "unit": null,
+   "given": "10-14.6 VDC",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"10-14.6VDC\""
+  },
+  "R3.06": {
+   "quantity": "maximum continuous discharge current",
+   "value": 12,
+   "unit": "A",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"12A\""
+  },
+  "R3.07": {
+   "quantity": "maximum peak pulse current",
+   "value": 24,
+   "unit": "A",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"24A (2 sec.)\""
+  },
+  "R3.08": {
+   "quantity": "maximum load power",
+   "value": 144,
+   "unit": "watts",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+   "note": "\"Please make sure your electrical load consumes a current less than 12A continuous and 144 watts of power.\""
+  },
+  "R3.09": {
+   "quantity": "weight",
+   "value": 0.7,
+   "unit": "kg",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+   "note": "printed \"1.4 lbs. (0.7 kg.)\""
+  },
+  "R3.10": {
+   "quantity": "dimensions",
+   "value": null,
+   "unit": null,
+   "given": "108 x 64 x 69 mm",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"4.4 in. x 2.6 in. x 2.8 in. (108 mm x 64 mm x 69 mm)\""
+  },
+  "R3.11": {
+   "quantity": "operating temperature",
+   "value": null,
+   "unit": null,
+   "given": "- 10°C to 60°C °C",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf"
+  },
+  "R3.12": {
+   "quantity": "protection",
+   "value": null,
+   "unit": null,
+   "given": "Overcharge, overdischarge, overcurrent, temperature, balancing text",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+   "note": "\"Protection: PCM/BMS\"; FAQ: past the rated continuous current \"the PCM shuts off the battery after 2 sec.\""
+  },
+  "R3a.01": {
+   "quantity": "nominal voltage",
+   "value": 12,
+   "unit": "V",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1203A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"12V, 3Ah\""
+  },
+  "R3a.02": {
+   "quantity": "capacity",
+   "value": 3,
+   "unit": "Ah",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1203A_User_Manual_rev_04_23_2019.pdf",
+   "note": "same cell"
+  },
+  "R3a.03": {
+   "quantity": "charging voltage",
+   "value": 14.6,
+   "unit": "V",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1203A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"14.6V\""
+  },
+  "R3a.04": {
+   "quantity": "charging current",
+   "value": null,
+   "unit": null,
+   "given": "2A-3A A",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1203A_User_Manual_rev_04_23_2019.pdf"
+  },
+  "R3a.05": {
+   "quantity": "maximum continuous discharge current",
+   "value": 7,
+   "unit": "A",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1203A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"7A\""
+  },
+  "R3a.06": {
+   "quantity": "maximum peak pulse current",
+   "value": 14,
+   "unit": "A",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1203A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"14A (2 sec.)\""
+  },
+  "R3a.07": {
+   "quantity": "maximum load power",
+   "value": 84,
+   "unit": "watts",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1203A_User_Manual_rev_04_23_2019.pdf",
+   "note": "\"less than 7A continuous and 84 watts of power\""
+  },
+  "R3a.08": {
+   "quantity": "weight",
+   "value": 0.63,
+   "unit": "kg",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1203A_User_Manual_rev_04_23_2019.pdf",
+   "note": "printed \"0.8 lbs. (0.63 kg.)\"; the two figures in that cell do not agree with each other, and both are copied as printed"
+  },
+  "R3a.09": {
+   "quantity": "weight (imperial)",
+   "value": 0.8,
+   "unit": "lbs",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1203A_User_Manual_rev_04_23_2019.pdf",
+   "note": "printed \"0.8 lbs.\"; same cell \"0.8 lbs. (0.63 kg.)\""
+  },
+  "R3a.10": {
+   "quantity": "dimensions",
+   "value": null,
+   "unit": null,
+   "given": "68 x 54 x 72 mm",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1203A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"2.6 in. x 2.2 in. x 2.6 in. (68 mm x 54 mm x 72 mm)\""
+  },
+  "R3b.01": {
+   "quantity": "nominal voltage",
+   "value": 12,
+   "unit": "V",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1212A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"12V, 12Ah\""
+  },
+  "R3b.02": {
+   "quantity": "capacity",
+   "value": 12,
+   "unit": "Ah",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1212A_User_Manual_rev_04_23_2019.pdf",
+   "note": "same cell"
+  },
+  "R3b.03": {
+   "quantity": "charging voltage",
+   "value": 14.6,
+   "unit": "V",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1212A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"14.6V\""
+  },
+  "R3b.04": {
+   "quantity": "charging current",
+   "value": 2,
+   "unit": "A",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1212A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"2A\""
+  },
+  "R3b.05": {
+   "quantity": "maximum continuous discharge current",
+   "value": 20,
+   "unit": "A",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1212A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"20A\""
+  },
+  "R3b.06": {
+   "quantity": "maximum peak pulse current",
+   "value": 40,
+   "unit": "A",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1212A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"40A (2 sec.)\""
+  },
+  "R3b.07": {
+   "quantity": "maximum load power",
+   "value": 240,
+   "unit": "watts",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1212A_User_Manual_rev_04_23_2019.pdf",
+   "note": "\"less than 20A continuous and 240 watts of power\""
+  },
+  "R3b.08": {
+   "quantity": "weight",
+   "value": 1.5,
+   "unit": "kg",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1212A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"3.3 lbs. (1.5 kg)\""
+  },
+  "R3b.09": {
+   "quantity": "dimensions",
+   "value": null,
+   "unit": null,
+   "given": "215 x 56 x 79 mm",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1212A_User_Manual_rev_04_23_2019.pdf",
+   "note": "cell \"8.5 in. x 2.2 in. x 3.1 in. (215 mm x 56 mm x 79 mm)\""
+  },
+  "R3b.10": {
+   "quantity": "series connection",
+   "value": null,
+   "unit": null,
+   "given": "This battery will not operate in series configuration. text",
+   "url": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1212A_User_Manual_rev_04_23_2019.pdf"
+  },
+  "R4.01": {
+   "quantity": "ampere rating",
+   "value": 10,
+   "unit": "A",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "ordering table, catalog number 257 010, body colour Red; SOURCE CAVEAT: third-party copy of Littelfuse's 257 series sheet, hosted by RS Components; littelfuse.com refused automated access on 05.12.2026, so no newer revision was checked"
+  },
+  "R4.02": {
+   "quantity": "voltage rating",
+   "value": null,
+   "unit": null,
+   "given": "32 VDC",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "ordering table, column \"Voltage Rating (VDC)\"; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4.03": {
+   "quantity": "nominal cold resistance",
+   "value": null,
+   "unit": null,
+   "given": "0.0077 Ohms",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "ordering table; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4.04": {
+   "quantity": "minimum melting I²t",
+   "value": null,
+   "unit": null,
+   "given": "115 A2 Sec.",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "printed \"A² Sec.\"; ordering table, column \"Minimum Melting I 2 t (A2 Sec.)\"; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4.05": {
+   "quantity": "interrupting rating",
+   "value": 1000,
+   "unit": "A",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "cell \"INTERRUPTING RATING: 1000A @ 32VDC\"; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4.06": {
+   "quantity": "opening time at 110% of ampere rating",
+   "value": null,
+   "unit": null,
+   "given": "100 Hours Minimum text",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "electrical characteristics, 1–40 Amp; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4.07": {
+   "quantity": "opening time at 200% of ampere rating",
+   "value": null,
+   "unit": null,
+   "given": ".15 sec., Min.; 5 sec., Max. text",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "electrical characteristics, 3 – 40 Amp; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4.08": {
+   "quantity": "opening time at 350% of ampere rating",
+   "value": null,
+   "unit": null,
+   "given": ".080 sec., Min.; 0.5 sec., Max. text",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "electrical characteristics, 3 – 40 Amp; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4a.01": {
+   "quantity": "257 015 ampere rating",
+   "value": 15,
+   "unit": "A",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "body colour Blue, voltage rating 32 VDC; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4a.02": {
+   "quantity": "257 015 nominal cold resistance",
+   "value": null,
+   "unit": null,
+   "given": "0.0048 Ohms",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4a.03": {
+   "quantity": "257 015 minimum melting I²t",
+   "value": null,
+   "unit": null,
+   "given": "340 A2 Sec.",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "printed \"A² Sec.\"; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4a.04": {
+   "quantity": "257 020 ampere rating",
+   "value": 20,
+   "unit": "A",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "body colour Yellow, voltage rating 32 VDC; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4a.05": {
+   "quantity": "257 020 nominal cold resistance",
+   "value": null,
+   "unit": null,
+   "given": "0.0033 Ohms",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4a.06": {
+   "quantity": "257 020 minimum melting I²t",
+   "value": null,
+   "unit": null,
+   "given": "520 A2 Sec.",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "printed \"A² Sec.\"; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4a.07": {
+   "quantity": "257 025 ampere rating",
+   "value": 25,
+   "unit": "A",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "body colour Natural, voltage rating 32 VDC; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4a.08": {
+   "quantity": "257 025 nominal cold resistance",
+   "value": null,
+   "unit": null,
+   "given": "0.0025 Ohms",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R4a.09": {
+   "quantity": "257 025 minimum melting I²t",
+   "value": null,
+   "unit": null,
+   "given": "1080 A2 Sec.",
+   "url": "https://assets.rs-online.com/v1698936282/Datasheets/681cc411c267c0f30ba69238f150b741.pdf",
+   "note": "printed \"A² Sec.\"; third-party copy, mirror caveat as for the first fuse row"
+  },
+  "R5.01": {
+   "quantity": "diameter",
+   "value": 2.5,
+   "unit": "mm",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"MM\"; imperial 7/64; 8-strand construction at this size (page footnote)"
+  },
+  "R5.02": {
+   "quantity": "circumference",
+   "value": 7.5,
+   "unit": "mm",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"MM\""
+  },
+  "R5.03": {
+   "quantity": "weight per 100 m",
+   "value": 0.45,
+   "unit": "kg",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"KG\""
+  },
+  "R5.04": {
+   "quantity": "weight per 100 ft",
+   "value": 0.3,
+   "unit": "lbs",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"LBS\""
+  },
+  "R5.05": {
+   "quantity": "average strength",
+   "value": 730,
+   "unit": "kg",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"KG\"; spliced rope"
+  },
+  "R5.06": {
+   "quantity": "minimum strength",
+   "value": 650,
+   "unit": "kg",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"KG\"; spliced rope"
+  },
+  "R5.07": {
+   "quantity": "ISO 2307 strength",
+   "value": null,
+   "unit": null,
+   "given": "0.73 metric tons",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"METRIC TONS\"; unspliced rope"
+  },
+  "R5.08": {
+   "quantity": "average strength (imperial)",
+   "value": null,
+   "unit": null,
+   "given": "1,600 lbs",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"LBS\"; spliced rope"
+  },
+  "R5.09": {
+   "quantity": "minimum strength (imperial)",
+   "value": null,
+   "unit": null,
+   "given": "1,400 lbs",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"LBS\"; spliced rope"
+  },
+  "R5a.01": {
+   "quantity": "diameter",
+   "value": 3,
+   "unit": "mm",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"MM\"; column \"DIAM. (MM)\"; imperial \"DIAM. (INCH)\" 1/8"
+  },
+  "R5a.02": {
+   "quantity": "circumference",
+   "value": 9,
+   "unit": "mm",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"MM\"; column \"CIRC. (MM)\""
+  },
+  "R5a.03": {
+   "quantity": "weight per 100 m",
+   "value": 0.74,
+   "unit": "kg",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"KG\"; column \"WEIGHT PER 100 M (KG)\""
+  },
+  "R5a.04": {
+   "quantity": "weight per 100 ft",
+   "value": 0.5,
+   "unit": "lbs",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"LBS\"; column \"WEIGHT PER 100 FT. (LBS)\""
+  },
+  "R5a.05": {
+   "quantity": "average strength",
+   "value": null,
+   "unit": null,
+   "given": "1,100 kg",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"KG\"; column \"AVG. STRENGTH (KG)\"; spliced rope"
+  },
+  "R5a.06": {
+   "quantity": "minimum strength",
+   "value": null,
+   "unit": null,
+   "given": "1,000 kg",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"KG\"; column \"MIN. STRENGTH (KG)\"; spliced rope"
+  },
+  "R5a.07": {
+   "quantity": "ISO 2307 strength",
+   "value": null,
+   "unit": null,
+   "given": "1.1 metric tons",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"METRIC TONS\"; column \"ISO 2307 STRENGTH (METRIC TONS)\"; unspliced rope"
+  },
+  "R5a.08": {
+   "quantity": "average strength (imperial)",
+   "value": null,
+   "unit": null,
+   "given": "2,500 lbs",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"LBS\"; column \"AVG. STRENGTH (LBS)\"; spliced rope"
+  },
+  "R5a.09": {
+   "quantity": "minimum strength (imperial)",
+   "value": null,
+   "unit": null,
+   "given": "2,300 lbs",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"LBS\"; column \"MIN. STRENGTH (LBS)\"; spliced rope"
+  },
+  "R5b.01": {
+   "quantity": "diameter",
+   "value": 4,
+   "unit": "mm",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"MM\"; imperial 5/32"
+  },
+  "R5b.02": {
+   "quantity": "circumference",
+   "value": 12,
+   "unit": "mm",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"MM\""
+  },
+  "R5b.03": {
+   "quantity": "weight per 100 m",
+   "value": 1.1,
+   "unit": "kg",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"KG\""
+  },
+  "R5b.04": {
+   "quantity": "weight per 100 ft",
+   "value": 0.75,
+   "unit": "lbs",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"LBS\""
+  },
+  "R5b.05": {
+   "quantity": "average strength",
+   "value": null,
+   "unit": null,
+   "given": "1,800 kg",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"KG\"; spliced rope"
+  },
+  "R5b.06": {
+   "quantity": "minimum strength",
+   "value": null,
+   "unit": null,
+   "given": "1,600 kg",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"KG\"; spliced rope"
+  },
+  "R5b.07": {
+   "quantity": "ISO 2307 strength",
+   "value": null,
+   "unit": null,
+   "given": "1.8 metric tons",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"METRIC TONS\"; unspliced rope"
+  },
+  "R5b.08": {
+   "quantity": "average strength (imperial)",
+   "value": null,
+   "unit": null,
+   "given": "4,000 lbs",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"LBS\"; spliced rope"
+  },
+  "R5b.09": {
+   "quantity": "minimum strength (imperial)",
+   "value": null,
+   "unit": null,
+   "given": "3,600 lbs",
+   "url": "https://www.samsonrope.com/amsteel--blue",
+   "note": "printed \"LBS\"; spliced rope"
+  },
+  "R6.01": {
+   "quantity": "inside diameter",
+   "value": 32,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/32mm-id-flanged-ball-bearing-39mm-od-5mm-thickness/",
+   "note": "product title \"32mm ID Flanged Ball Bearing (39mm OD, 5mm Thickness)\""
+  },
+  "R6.02": {
+   "quantity": "outside diameter",
+   "value": 39,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/32mm-id-flanged-ball-bearing-39mm-od-5mm-thickness/",
+   "note": "product title"
+  },
+  "R6.03": {
+   "quantity": "thickness",
+   "value": 5,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/32mm-id-flanged-ball-bearing-39mm-od-5mm-thickness/",
+   "note": "product title"
+  },
+  "R6.04": {
+   "quantity": "weight",
+   "value": 10,
+   "unit": "g",
+   "url": "https://www.gobilda.com/32mm-id-flanged-ball-bearing-39mm-od-5mm-thickness/",
+   "note": "spec \"Weight: 10g\""
+  },
+  "R6.05": {
+   "quantity": "material",
+   "value": null,
+   "unit": null,
+   "given": "High-Carbon Steel text",
+   "url": "https://www.gobilda.com/32mm-id-flanged-ball-bearing-39mm-od-5mm-thickness/"
+  },
+  "R6a.01": {
+   "quantity": "inside diameter",
+   "value": 12,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/12mm-id-flanged-ball-bearing-32mm-od-10mm-thickness/",
+   "note": "product title \"12mm ID Flanged Ball Bearing (32mm OD, 10mm Thickness)\""
+  },
+  "R6a.02": {
+   "quantity": "outside diameter",
+   "value": 32,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/12mm-id-flanged-ball-bearing-32mm-od-10mm-thickness/",
+   "note": "product title"
+  },
+  "R6a.03": {
+   "quantity": "thickness",
+   "value": 10,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/12mm-id-flanged-ball-bearing-32mm-od-10mm-thickness/",
+   "note": "product title"
+  },
+  "R6a.04": {
+   "quantity": "weight",
+   "value": 36,
+   "unit": "g",
+   "url": "https://www.gobilda.com/12mm-id-flanged-ball-bearing-32mm-od-10mm-thickness/",
+   "note": "spec \"Weight: 36g\""
+  },
+  "R6b.01": {
+   "quantity": "inside diameter",
+   "value": 8,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/1611-series-flanged-ball-bearing-8mm-id-x-14mm-od-5mm-thickness-2-pack/",
+   "note": "product title"
+  },
+  "R6b.02": {
+   "quantity": "outside diameter",
+   "value": 14,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/1611-series-flanged-ball-bearing-8mm-id-x-14mm-od-5mm-thickness-2-pack/",
+   "note": "product title"
+  },
+  "R6b.03": {
+   "quantity": "thickness",
+   "value": 5,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/1611-series-flanged-ball-bearing-8mm-id-x-14mm-od-5mm-thickness-2-pack/",
+   "note": "product title"
+  },
+  "R6b.04": {
+   "quantity": "weight",
+   "value": 3,
+   "unit": "g",
+   "url": "https://www.gobilda.com/1611-series-flanged-ball-bearing-8mm-id-x-14mm-od-5mm-thickness-2-pack/",
+   "note": "spec \"3g Each\""
+  },
+  "R6b.05": {
+   "quantity": "bearings per pack",
+   "value": 2,
+   "unit": "count",
+   "url": "https://www.gobilda.com/1611-series-flanged-ball-bearing-8mm-id-x-14mm-od-5mm-thickness-2-pack/",
+   "note": "product title \"- 2 Pack\""
+  },
+  "R6c.01": {
+   "quantity": "inside diameter",
+   "value": 6,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/1611-series-flanged-ball-bearing-6mm-id-x-14mm-od-5mm-thickness-2-pack/",
+   "note": "product title"
+  },
+  "R6c.02": {
+   "quantity": "outside diameter",
+   "value": 14,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/1611-series-flanged-ball-bearing-6mm-id-x-14mm-od-5mm-thickness-2-pack/",
+   "note": "product title"
+  },
+  "R6c.03": {
+   "quantity": "thickness",
+   "value": 5,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/1611-series-flanged-ball-bearing-6mm-id-x-14mm-od-5mm-thickness-2-pack/",
+   "note": "product title"
+  },
+  "R6c.04": {
+   "quantity": "weight",
+   "value": 3,
+   "unit": "g",
+   "url": "https://www.gobilda.com/1611-series-flanged-ball-bearing-6mm-id-x-14mm-od-5mm-thickness-2-pack/",
+   "note": "spec \"3g Each\""
+  },
+  "R6c.05": {
+   "quantity": "bearings per pack",
+   "value": 2,
+   "unit": "count",
+   "url": "https://www.gobilda.com/1611-series-flanged-ball-bearing-6mm-id-x-14mm-od-5mm-thickness-2-pack/",
+   "note": "product title \"- 2 Pack\""
+  },
+  "R7.01": {
+   "quantity": "outside diameter",
+   "value": 32,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+   "note": "product title \"4102 Series Aluminum Flanged Tube (27mm ID x 32mm OD, 55mm Length)\"; the page says the tube seats in 32mm bore pillow blocks and 32mm bearings"
+  },
+  "R7.02": {
+   "quantity": "inside diameter",
+   "value": 27,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+   "note": "product title"
+  },
+  "R7.03": {
+   "quantity": "length",
+   "value": 55,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+   "note": "product title"
+  },
+  "R7.04": {
+   "quantity": "weight",
+   "value": 36,
+   "unit": "g",
+   "url": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+   "note": "spec \"Weight: 36g\"; the spec sheet PDF (https://www.gobilda.com/content/spec_sheets/4102-2732-0055_spec-sheet.pdf) also gives 36g"
+  },
+  "R7.05": {
+   "quantity": "material",
+   "value": null,
+   "unit": null,
+   "given": "Aluminum text",
+   "url": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+   "note": "finish \"Clear Anodized\""
+  },
+  "R7a.01": {
+   "quantity": "outside diameter",
+   "value": 32,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-28mm-id-x-32mm-od-39mm-length/",
+   "note": "product title; the page marks the item discontinued, replaced by SKU 4102-2732-0055"
+  },
+  "R7a.02": {
+   "quantity": "inside diameter",
+   "value": 28,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-28mm-id-x-32mm-od-39mm-length/",
+   "note": "product title"
+  },
+  "R7a.03": {
+   "quantity": "length",
+   "value": 39,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-28mm-id-x-32mm-od-39mm-length/",
+   "note": "spec \"Length: 39mm\""
+  },
+  "R7a.04": {
+   "quantity": "weight",
+   "value": 21,
+   "unit": "g",
+   "url": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-28mm-id-x-32mm-od-39mm-length/",
+   "note": "spec \"Weight: 21g\""
+  },
+  "R7b.01": {
+   "quantity": "spool diameter",
+   "value": 38,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/3410-series-servo-mount-winch-pulley-25t-spline-38mm-spool-diameter/",
+   "note": "product title \"3410 Series Servo Mount Winch Pulley (25T Spline, 38mm Spool Diameter)\"; the page marks the item discontinued, replaced by SKU 3407-0002-0112"
+  },
+  "R7b.02": {
+   "quantity": "weight",
+   "value": 9.0,
+   "unit": "g",
+   "url": "https://www.gobilda.com/3410-series-servo-mount-winch-pulley-25t-spline-38mm-spool-diameter/",
+   "note": "spec \"Weight: 9.0g\""
+  },
+  "R7b.03": {
+   "quantity": "material",
+   "value": null,
+   "unit": null,
+   "given": "Plastic text",
+   "url": "https://www.gobilda.com/3410-series-servo-mount-winch-pulley-25t-spline-38mm-spool-diameter/",
+   "note": "the page: \"It is a dual spool pulley\""
+  },
+  "R7d.01": {
+   "quantity": "spool circumference",
+   "value": 112,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/3407-series-hub-mount-winch-pulley-dual-spool-112mm-circumference/",
+   "note": "product title; the page states no diameter"
+  },
+  "R7d.02": {
+   "quantity": "weight (product page)",
+   "value": 5.7,
+   "unit": "g",
+   "url": "https://www.gobilda.com/3407-series-hub-mount-winch-pulley-dual-spool-112mm-circumference/",
+   "note": "spec \"Weight: 5.7g\"; conflicts with the spec sheet's 8.4g, both copied as printed"
+  },
+  "R7d.03": {
+   "quantity": "weight (spec sheet)",
+   "value": 8.4,
+   "unit": "g",
+   "url": "https://www.gobilda.com/content/spec_sheets/3407-0002-0112_spec_sheet.pdf",
+   "note": "\"Product Weight: 8.4g\", read from the rendered page"
+  },
+  "R7d.04": {
+   "quantity": "material",
+   "value": null,
+   "unit": null,
+   "given": "Plastic text",
+   "url": "https://www.gobilda.com/3407-series-hub-mount-winch-pulley-dual-spool-112mm-circumference/"
+  },
+  "R8.01": {
+   "quantity": "mass per length",
+   "value": 0.88,
+   "unit": "kg/m",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+   "note": "\"Mass (G)\"; RS PRO is RS Components' own brand"
+  },
+  "R8.02": {
+   "quantity": "profile size",
+   "value": null,
+   "unit": null,
+   "given": "40 x 20 mm",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf"
+  },
+  "R8.03": {
+   "quantity": "length",
+   "value": 2000,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf"
+  },
+  "R8.04": {
+   "quantity": "groove size",
+   "value": 8,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf"
+  },
+  "R8.05": {
+   "quantity": "moment of inertia Ix",
+   "value": null,
+   "unit": null,
+   "given": "4.98 cm4",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+   "note": "printed \"cm⁴\"; \"Moment of Inertia (Ix, Iy)\" lists 4.98 cm4 then 1.17 cm4"
+  },
+  "R8.06": {
+   "quantity": "moment of inertia Iy",
+   "value": null,
+   "unit": null,
+   "given": "1.17 cm4",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+   "note": "printed \"cm⁴\""
+  },
+  "R8.07": {
+   "quantity": "section modulus Wx",
+   "value": null,
+   "unit": null,
+   "given": "2.35 cm3",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+   "note": "printed \"cm³\"; \"Section Modulus (Wx, Wy)\" lists 2.35 cm3 then 1.05 cm3"
+  },
+  "R8.08": {
+   "quantity": "section modulus Wy",
+   "value": null,
+   "unit": null,
+   "given": "1.05 cm3",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+   "note": "printed \"cm³\""
+  },
+  "R8.09": {
+   "quantity": "material",
+   "value": null,
+   "unit": null,
+   "given": "Frame Profile anodized text",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+   "note": "features: \"Light-weight aluminium alloy\""
+  },
+  "R8a.01": {
+   "quantity": "mass per length",
+   "value": 1.48,
+   "unit": "kg/m",
+   "url": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+   "note": "\"Mass (G)\""
+  },
+  "R8a.02": {
+   "quantity": "profile size",
+   "value": null,
+   "unit": null,
+   "given": "20 x 55 mm",
+   "url": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+   "note": "\"Connecting Profile for Surface Profiles\""
+  },
+  "R8a.03": {
+   "quantity": "length",
+   "value": 2000,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/663c/A700000015512586.pdf"
+  },
+  "R8a.04": {
+   "quantity": "groove size",
+   "value": 8,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/663c/A700000015512586.pdf"
+  },
+  "R8a.05": {
+   "quantity": "moment of inertia Ix",
+   "value": null,
+   "unit": null,
+   "given": "2.02 cm4",
+   "url": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+   "note": "printed \"cm⁴\"; listed 2.02 cm4 then 10.79 cm4"
+  },
+  "R8a.06": {
+   "quantity": "moment of inertia Iy",
+   "value": null,
+   "unit": null,
+   "given": "10.79 cm4",
+   "url": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+   "note": "printed \"cm⁴\""
+  },
+  "R8a.07": {
+   "quantity": "section modulus Wx",
+   "value": null,
+   "unit": null,
+   "given": "1.93 cm3",
+   "url": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+   "note": "printed \"cm³\"; listed 1.93 cm3 then 3.91 cm3"
+  },
+  "R8a.08": {
+   "quantity": "section modulus Wy",
+   "value": null,
+   "unit": null,
+   "given": "3.91 cm3",
+   "url": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+   "note": "printed \"cm³\""
+  },
+  "R8b.01": {
+   "quantity": "mass per length",
+   "value": 1.75,
+   "unit": "kg/m",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+   "note": "p. 4 \"Similar Products\", column 761-3319"
+  },
+  "R8b.02": {
+   "quantity": "profile size",
+   "value": null,
+   "unit": null,
+   "given": "40 x 40 mm",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf"
+  },
+  "R8b.03": {
+   "quantity": "length",
+   "value": 1000,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+   "note": "the same table lists the 3000 mm length as 761-3322"
+  },
+  "R8b.05": {
+   "quantity": "moment of inertia (Ix, Iy)",
+   "value": null,
+   "unit": null,
+   "given": "9.18 cm4",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+   "note": "printed \"cm⁴\"; one figure printed for both axes"
+  },
+  "R8b.06": {
+   "quantity": "section modulus (Wx, Wy)",
+   "value": null,
+   "unit": null,
+   "given": "4.59 cm3",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+   "note": "printed \"cm³\"; one figure printed for both axes"
+  },
+  "R8b.07": {
+   "quantity": "number of grooves",
+   "value": 4,
+   "unit": "count",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf"
+  },
+  "R8c.01": {
+   "quantity": "mass per length",
+   "value": null,
+   "unit": null,
+   "given": "0,89 kg/m",
+   "url": "https://docs.rs-online.com/dd51/A700000015512464.pdf",
+   "note": "\"Mass (G)\", printed with a decimal comma"
+  },
+  "R8c.02": {
+   "quantity": "profile size",
+   "value": null,
+   "unit": null,
+   "given": "20 x 40 mm",
+   "url": "https://docs.rs-online.com/dd51/A700000015512464.pdf"
+  },
+  "R8c.03": {
+   "quantity": "length",
+   "value": 1000,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/dd51/A700000015512464.pdf"
+  },
+  "R8c.04": {
+   "quantity": "groove size",
+   "value": 5,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/dd51/A700000015512464.pdf"
+  },
+  "R8c.05": {
+   "quantity": "number of grooves",
+   "value": 6,
+   "unit": "count",
+   "url": "https://docs.rs-online.com/dd51/A700000015512464.pdf"
+  },
+  "R9.12": {
+   "quantity": "lifting capacity, 1st layer",
+   "value": 370,
+   "unit": "kg",
+   "url": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+   "note": "reference product's own document; cell \"800/370\" in the column \"Capacity (lbs/kg)\", 1st Layer, row BHW-0800"
+  },
+  "R9.13": {
+   "quantity": "lifting capacity, 1st layer (imperial)",
+   "value": 800,
+   "unit": "lbs",
+   "url": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+   "note": "reference product's own document; same cell \"800/370\""
+  },
+  "R9.14": {
+   "quantity": "lifting capacity, last layer",
+   "value": 170,
+   "unit": "kg",
+   "url": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+   "note": "reference product's own document; cell \"370/170\" in the column \"Capacity (lbs/kg)\", Last Layer, row BHW-0800"
+  },
+  "R9.16": {
+   "quantity": "winch wire rope breaking load",
+   "value": 1162,
+   "unit": "kg",
+   "url": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+   "note": "part maker's own document; the reference maker's rope table; printed \"Kg\" in the column \"Breaking Load (Kg)\"; \"Winch Wire Rope\" table, product code WWR-04-30, \"Available For\" BHW-0800"
+  },
+  "R9.17": {
+   "quantity": "winch wire rope diameter",
+   "value": 4,
+   "unit": "mm",
+   "url": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+   "note": "part maker's own document; the reference maker's rope table; \"Winch Wire Rope\" table, column \"Diameter (mm)\", product code WWR-04-30"
+  },
+  "R9.18": {
+   "quantity": "cable diameter",
+   "value": 4,
+   "unit": "mm",
+   "url": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+   "note": "reference product's own document; cell \"⌀4/⌀5/32\" in the column \"Cable Diameter (mm/inch)\", row BHW-0800"
+  },
+  "R9.19": {
+   "quantity": "unit weight",
+   "value": 3.0,
+   "unit": "kg",
+   "url": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+   "note": "reference product's own document; column \"Unit Weight (kg)\", row BHW-0800"
+  },
+  "R9.20": {
+   "quantity": "gear ratio",
+   "value": null,
+   "unit": null,
+   "given": "4.1:1 ratio",
+   "url": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+   "note": "reference product's own document; row BHW-0800"
+  },
+  "R9.21": {
+   "quantity": "handle length",
+   "value": 160,
+   "unit": "mm",
+   "url": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+   "note": "reference product's own document; column \"Handle Length (mm)\", row BHW-0800"
+  },
+  "R9.22": {
+   "quantity": "frame stock mass per length",
+   "value": 0.88,
+   "unit": "kg/m",
+   "url": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+   "note": "part maker's own document; maker datasheet for frame stock of this kind (RS PRO Strut Profile Type I, 40x20, the stock of this sheet's frame role, R8), \"Mass (G)\"; not the reference winch's own document"
+  },
+  "R9.23": {
+   "quantity": "spool diameter",
+   "value": 38,
+   "unit": "mm",
+   "url": "https://www.gobilda.com/3410-series-servo-mount-winch-pulley-25t-spline-38mm-spool-diameter/",
+   "note": "part maker's own document; maker product page for a winch spool (goBILDA 3410 Series Servo Mount Winch Pulley, SKU 3410-0025-0038), product title \"38mm Spool Diameter\"; not the reference winch's own document"
+  }
+ }
+}

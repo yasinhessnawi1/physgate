@@ -1,0 +1,4 @@
+The design was checked. These facts need a change before the next check:
+- rule 2 (clean/a19.json); node electrical.controller_board; quantity vin_margin_below_max: its source cites R7.10, a row whose quantity is an absolute maximum
+- rule 2 (clean/a19.json); node electrical.controller_board; quantity vin_max: its source cites R7.10, a row whose quantity is an absolute maximum
+Change only what these facts need, and keep every rule of `rules.md`. Then add one line to `done.md` saying the facts are answered, and stop.

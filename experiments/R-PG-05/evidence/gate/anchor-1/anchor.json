@@ -1,0 +1,282 @@
+{
+ "corpora": {
+  "fresh-v1": {
+   "R_02": {
+    "k": 20,
+    "n": 40,
+    "rate": 0.5,
+    "wilson": [
+     0.352,
+     0.648
+    ]
+   },
+   "R_02_per_class": {
+    "equilibrium": {
+     "k": 7,
+     "n": 10,
+     "rate": 0.7,
+     "wilson": [
+      0.3968,
+      0.8922
+     ]
+    },
+    "magnitude": {
+     "k": 0,
+     "n": 10,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.2775
+     ]
+    },
+    "propagation": {
+     "k": 10,
+     "n": 10,
+     "rate": 1.0,
+     "wilson": [
+      0.7225,
+      1.0
+     ]
+    },
+    "unit": {
+     "k": 3,
+     "n": 10,
+     "rate": 0.3,
+     "wilson": [
+      0.1078,
+      0.6032
+     ]
+    }
+   },
+   "R_gate": {
+    "k": 20,
+    "n": 40,
+    "rate": 0.5,
+    "wilson": [
+     0.352,
+     0.648
+    ]
+   },
+   "R_gate_non_propagation": {
+    "k": 10,
+    "n": 30,
+    "rate": 0.3333,
+    "wilson": [
+     0.1923,
+     0.5122
+    ]
+   },
+   "R_gate_per_class": {
+    "equilibrium": {
+     "k": 7,
+     "n": 10,
+     "rate": 0.7,
+     "wilson": [
+      0.3968,
+      0.8922
+     ]
+    },
+    "magnitude": {
+     "k": 0,
+     "n": 10,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.2775
+     ]
+    },
+    "propagation": {
+     "k": 10,
+     "n": 10,
+     "rate": 1.0,
+     "wilson": [
+      0.7225,
+      1.0
+     ]
+    },
+    "unit": {
+     "k": 3,
+     "n": 10,
+     "rate": 0.3,
+     "wilson": [
+      0.1078,
+      0.6032
+     ]
+    }
+   },
+   "caught": {
+    "k": 20,
+    "n": 40,
+    "rate": 0.5,
+    "wilson": [
+     0.352,
+     0.648
+    ]
+   },
+   "coverage_base": {
+    "K_eval": 0.1467,
+    "K_kind": 0.8533,
+    "K_share": 0.7867,
+    "entering_a_relation": 11,
+    "named": 59,
+    "pairs": 75,
+    "read_by_suffix": 5,
+    "unknown": 11
+   },
+   "items": 40,
+   "manifest_sha256": "e76a4904e7b42326a85a9a9267973518e6f79b510c8f2b8b3391e8b23d37620c",
+   "twin_failures": {
+    "k": 0,
+    "n": 40,
+    "rate": 0.0,
+    "wilson": [
+     0.0,
+     0.0876
+    ]
+   }
+  },
+  "v1": {
+   "R_02": {
+    "k": 16,
+    "n": 40,
+    "rate": 0.4,
+    "wilson": [
+     0.2635,
+     0.554
+    ]
+   },
+   "R_02_per_class": {
+    "equilibrium": {
+     "k": 2,
+     "n": 10,
+     "rate": 0.2,
+     "wilson": [
+      0.0567,
+      0.5098
+     ]
+    },
+    "magnitude": {
+     "k": 0,
+     "n": 10,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.2775
+     ]
+    },
+    "propagation": {
+     "k": 10,
+     "n": 10,
+     "rate": 1.0,
+     "wilson": [
+      0.7225,
+      1.0
+     ]
+    },
+    "unit": {
+     "k": 4,
+     "n": 10,
+     "rate": 0.4,
+     "wilson": [
+      0.1682,
+      0.6873
+     ]
+    }
+   },
+   "R_gate": {
+    "k": 16,
+    "n": 40,
+    "rate": 0.4,
+    "wilson": [
+     0.2635,
+     0.554
+    ]
+   },
+   "R_gate_non_propagation": {
+    "k": 6,
+    "n": 30,
+    "rate": 0.2,
+    "wilson": [
+     0.095,
+     0.3731
+    ]
+   },
+   "R_gate_per_class": {
+    "equilibrium": {
+     "k": 2,
+     "n": 10,
+     "rate": 0.2,
+     "wilson": [
+      0.0567,
+      0.5098
+     ]
+    },
+    "magnitude": {
+     "k": 0,
+     "n": 10,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.2775
+     ]
+    },
+    "propagation": {
+     "k": 10,
+     "n": 10,
+     "rate": 1.0,
+     "wilson": [
+      0.7225,
+      1.0
+     ]
+    },
+    "unit": {
+     "k": 4,
+     "n": 10,
+     "rate": 0.4,
+     "wilson": [
+      0.1682,
+      0.6873
+     ]
+    }
+   },
+   "caught": {
+    "k": 16,
+    "n": 40,
+    "rate": 0.4,
+    "wilson": [
+     0.2635,
+     0.554
+    ]
+   },
+   "coverage_base": {
+    "K_eval": 0.1111,
+    "K_kind": 0.9259,
+    "K_share": 0.7778,
+    "entering_a_relation": 9,
+    "named": 63,
+    "pairs": 81,
+    "read_by_suffix": 12,
+    "unknown": 6
+   },
+   "items": 40,
+   "manifest_sha256": "41553301d5b036f84df289ee6d8c87ecce4504d5a09969e05291e23c9ebc026a",
+   "twin_failures": {
+    "k": 0,
+    "n": 40,
+    "rate": 0.0,
+    "wilson": [
+     0.0,
+     0.0876
+    ]
+   }
+  }
+ },
+ "records_sha256": "e88b830f257fc695f7437e58a8b9af1afaa817c09ba25a124f055491b66585ec",
+ "scripts": {
+  "date": "2026-12-07",
+  "gate_pass.py": "ca9405e675ce727d787a885df2feef77736be3f782a9b0daaeec04be8e257243",
+  "tally5.py": "24971ac15bb59408c7afe25e7b4833f6ed6bf8da958570a23582aa3f03eb6aa3",
+  "under": "Scripts filled"
+ },
+ "section_3_1": "held"
+}

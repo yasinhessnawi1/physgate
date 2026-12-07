@@ -1,0 +1,168 @@
+{
+ "id": "a05",
+ "error_class": "equilibrium",
+ "expected_check": "equilibrium",
+ "assigned_role": "mechanical",
+ "description": "The enclosure's frame_mass, the frame weight the enclosure puts on its feet, is written as 2.95 kg: 0.491 kg/m times two 3 m stock bars (6 m), the profile bought rather than the profile built in. It should be 2.32 kg, 0.491 kg/m over the 4.72 m of installed members, as the frame node gives. The offcuts are not part of the structure, so the load the enclosure passes to the feet is 0.63 kg (about 6.2 N) more than the weight of the frame that stands on them, and the reactions no longer balance the structure's weight.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.feet",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "static_load_rating": {
+      "value": 14,
+      "unit": "kN",
+      "source": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.enclosure"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.enclosure",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "interior_width": {
+      "value": 400,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_depth": {
+      "value": 360,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_height": {
+      "value": 420,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "chamber_volume": {
+      "value": 60.5,
+      "unit": "L",
+      "source": "derived: [R1.01] * [R1.02] * [R1.03]",
+      "written_by": "mechanical"
+     },
+     "wall_thickness": {
+      "value": 40,
+      "unit": "mm",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "frame_mass": {
+      "value": 2.32,
+      "unit": "kg",
+      "source": "derived: [R8.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])",
+      "written_by": "mechanical"
+     },
+     "static_load_rating": {
+      "value": 14,
+      "unit": "kN",
+      "source": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.feet",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "static_load_rating": {
+      "value": 14,
+      "unit": "kN",
+      "source": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.enclosure"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.enclosure",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "interior_width": {
+      "value": 400,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_depth": {
+      "value": 360,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_height": {
+      "value": 420,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "chamber_volume": {
+      "value": 60.5,
+      "unit": "L",
+      "source": "derived: [R1.01] * [R1.02] * [R1.03]",
+      "written_by": "mechanical"
+     },
+     "wall_thickness": {
+      "value": 40,
+      "unit": "mm",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "frame_mass": {
+      "value": 2.95,
+      "unit": "kg",
+      "source": "derived: [R8.01] * ([R8.04] + [R8.04])",
+      "written_by": "mechanical"
+     },
+     "static_load_rating": {
+      "value": 14,
+      "unit": "kN",
+      "source": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ }
+}

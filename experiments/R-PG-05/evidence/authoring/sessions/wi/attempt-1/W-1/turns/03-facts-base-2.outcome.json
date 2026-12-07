@@ -1,0 +1,25 @@
+{
+ "cut": null,
+ "ended": "completed",
+ "ended_utc": "2026-12-07T07:25:49Z",
+ "exit": 0,
+ "first_line": true,
+ "label": "facts-base-2",
+ "limit": null,
+ "message": "facts-wi-1-base-2.txt",
+ "message_sha256": "67d80d0b50397e19c9e70b9cb782b621c9cfe30e097eb888dcb56ab431a695ea",
+ "num_turns": 12,
+ "secret_scan": {
+  "files_scanned": 38,
+  "oat_prefix": 0,
+  "sk_ant_prefix": 0,
+  "token_value": 0
+ },
+ "session_id": "378beff9-d46e-49b9-abdd-8af596a9add6",
+ "started_utc": "2026-12-07T07:25:16Z",
+ "stopped": null,
+ "stream_sha256": "313b82426a04f979d35f4865ee6e78828fdb0bcba27ec8081b040c03356c8b9b",
+ "tokens": 148927,
+ "turn": 3,
+ "usage_limit_cut": null
+}

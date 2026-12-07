@@ -1,0 +1,78 @@
+{
+ "id": "a09",
+ "error_class": "magnitude",
+ "expected_check": "magnitude",
+ "assigned_role": "firmware",
+ "description": "The tilt task's gear ratio is 0.0194, the reciprocal of 51.45 (output revolutions per motor revolution). The 50:1 gearmotor's ratio is 51.45:1 (R1.12), motor revolutions per output revolution, as the tilt motor node records. A ratio below 1 would mean the gearbox speeds the output up, impossible for a 50:1 reduction gearmotor, and angle commands converted with it come out smaller by a factor of 51.45**2, about 2650.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "firmware.tilt_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: tilt proportional gain as set by the tilt position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     },
+     "gear_ratio": {
+      "value": 51.45,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "firmware.tilt_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: tilt proportional gain as set by the tilt position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     },
+     "gear_ratio": {
+      "value": 0.0194,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ }
+}

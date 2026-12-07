@@ -1,0 +1,25 @@
+{
+ "cut": null,
+ "ended": "completed",
+ "ended_utc": "2026-12-07T06:19:55Z",
+ "exit": 0,
+ "first_line": true,
+ "label": "facts-base-2",
+ "limit": null,
+ "message": "facts-pt-1-base-2.txt",
+ "message_sha256": "67d80d0b50397e19c9e70b9cb782b621c9cfe30e097eb888dcb56ab431a695ea",
+ "num_turns": 12,
+ "secret_scan": {
+  "files_scanned": 38,
+  "oat_prefix": 0,
+  "sk_ant_prefix": 0,
+  "token_value": 0
+ },
+ "session_id": "d2e3f8a1-3761-4809-81fa-dd3d023e7b84",
+ "started_utc": "2026-12-07T06:19:20Z",
+ "stopped": null,
+ "stream_sha256": "2dc792b33d5b127f9520391af8a4ec77bade92eec24d9727fd8b551c12e9f9b0",
+ "tokens": 209076,
+ "turn": 3,
+ "usage_limit_cut": null
+}

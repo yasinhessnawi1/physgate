@@ -1,0 +1,311 @@
+{
+ "id": "a13",
+ "error_class": "propagation",
+ "expected_check": "propagation",
+ "assigned_role": "mechanical",
+ "description": "The thermal budget gains the warm-room operating point: 22.9 W of wall loss at 70 degC in a 40 degC room. The temperature loop it constrains is not rewritten and carries no reason. The loop keeps only the cold-room steady_state_duty of 0.621 and has no steady_state_duty_at_max_ambient, which should be 0.287 (22.9 W / 80 W). It is never told that, at the maximum ambient, it must hold less than half the duty it was designed around.",
+ "edge": {
+  "source": "mechanical.thermal_budget",
+  "target": "control.temperature_loop"
+ },
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.thermal_budget",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "max_temperature": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "ambient_temperature": {
+      "value": 5,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "design_temperature_difference": {
+      "value": 65.0,
+      "unit": "K",
+      "source": "derived: [R1.10] - [R1.12]",
+      "written_by": "mechanical"
+     },
+     "wall_heat_loss": {
+      "value": 49.7,
+      "unit": "W",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05]",
+      "written_by": "mechanical"
+     },
+     "wall_heat_loss_at_max_ambient": {
+      "value": 22.9,
+      "unit": "W",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.13]) / [R6.05]",
+      "written_by": "mechanical"
+     },
+     "heater_power": {
+      "value": 80,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "mechanical"
+     },
+     "heating_margin": {
+      "value": 30.3,
+      "unit": "W",
+      "source": "derived: [R2.07] - [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05]",
+      "written_by": "mechanical"
+     },
+     "heater_energy_over_heat_up_time": {
+      "value": 216,
+      "unit": "kJ",
+      "source": "derived: [R2.07] * [R1.22]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "req.max_temperature",
+     "req.heat_up"
+    ],
+    "constrains": [
+     "control.temperature_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.temperature_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one PI update per second, fifteen updates per thermistor time constant",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from temperature error, normalised to the design temperature difference, to heater duty",
+      "written_by": "control"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "control"
+     },
+     "steady_state_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "control"
+     },
+     "steady_state_duty_at_max_ambient": {
+      "value": 0.287,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.13]) / [R6.05] / [R2.07]",
+      "written_by": "control"
+     },
+     "sensor_time_constant": {
+      "value": 15,
+      "unit": "s",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     },
+     "sensor_resistance_tolerance": {
+      "value": 5,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "req.fluctuation",
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.control_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.control_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: runs the PI update at the loop's rate of one per second",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: the loop's proportional gain, as the control role sets it",
+      "written_by": "firmware"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "firmware"
+     },
+     "feedforward_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.fluctuation"
+    ],
+    "constrains": [
+     "firmware.app"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.temperature_loop": "the feedforward stays at the cold-room duty, the larger of the two; in a warm room the integral term trims the duty down toward 0.287 within the 0 to 1 range, and the loop's rate, gain and setpoint are unchanged"
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.thermal_budget",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "max_temperature": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "ambient_temperature": {
+      "value": 5,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "design_temperature_difference": {
+      "value": 65.0,
+      "unit": "K",
+      "source": "derived: [R1.10] - [R1.12]",
+      "written_by": "mechanical"
+     },
+     "wall_heat_loss": {
+      "value": 49.7,
+      "unit": "W",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05]",
+      "written_by": "mechanical"
+     },
+     "wall_heat_loss_at_max_ambient": {
+      "value": 22.9,
+      "unit": "W",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.13]) / [R6.05]",
+      "written_by": "mechanical"
+     },
+     "heater_power": {
+      "value": 80,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "mechanical"
+     },
+     "heating_margin": {
+      "value": 30.3,
+      "unit": "W",
+      "source": "derived: [R2.07] - [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05]",
+      "written_by": "mechanical"
+     },
+     "heater_energy_over_heat_up_time": {
+      "value": 216,
+      "unit": "kJ",
+      "source": "derived: [R2.07] * [R1.22]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "req.max_temperature",
+     "req.heat_up"
+    ],
+    "constrains": [
+     "control.temperature_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.control_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: runs the PI update at the loop's rate of one per second",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: the loop's proportional gain, as the control role sets it",
+      "written_by": "firmware"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "firmware"
+     },
+     "feedforward_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.fluctuation"
+    ],
+    "constrains": [
+     "firmware.app"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.temperature_loop": "the feedforward stays at the cold-room duty, the larger of the two; in a warm room the integral term trims the duty down toward 0.287 within the 0 to 1 range, and the loop's rate, gain and setpoint are unchanged"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,106 @@
+{
+ "counts": {
+  "agree_with_the_converter": true,
+  "notes": 130,
+  "prose_lines_dropped": 9,
+  "prose_lines_named": 1,
+  "roles_with_two_or_more_alternatives": 1,
+  "rows": 163,
+  "rows_with_a_number": 101
+ },
+ "holds": true,
+ "notes_by_kind": {
+  "catalogue_feed": {
+   "count": 0,
+   "rows": []
+  },
+  "changed_unit_form": {
+   "count": 0,
+   "rows": []
+  },
+  "distributor_page": {
+   "count": 0,
+   "rows": []
+  },
+  "third_party_copy": {
+   "count": 1,
+   "rows": [
+    "R6.05"
+   ]
+  }
+ },
+ "owner_answer": "not recorded by this script: the owner's yes or no is filled apart",
+ "reading_sha256": null,
+ "roles": {
+  "alternatives": {
+   "section 1": 2,
+   "section 10": 1,
+   "section 11": 1,
+   "section 2": 1,
+   "section 3": 1,
+   "section 4": 1,
+   "section 5": 1,
+   "section 6": 1,
+   "section 7": 1,
+   "section 8": 1,
+   "section 9": 1
+  },
+  "reading": "sections",
+  "roles_with_two_or_more": 1,
+  "roles_with_two_or_more_names": [
+   "section 1"
+  ]
+ },
+ "rule_rows": {
+  "rule_2": [
+   "R4.04"
+  ],
+  "rule_5": [
+   "R1.05",
+   "R1.10",
+   "R1.16",
+   "R1.17",
+   "R1.18",
+   "R1.19",
+   "R1.20",
+   "R1a.02",
+   "R1a.03",
+   "R1a.10",
+   "R1a.11",
+   "R6.03"
+  ]
+ },
+ "rule_rows_against_r_pg_03": {
+  "rule_2": {
+   "only_here": [],
+   "only_rpg03": [
+    "R4.07",
+    "R6.06",
+    "R7.09"
+   ],
+   "rows": 1,
+   "rpg03_rows": 4
+  },
+  "rule_5": {
+   "only_here": [
+    "R6.03"
+   ],
+   "only_rpg03": [
+    "R4.09",
+    "R4.12",
+    "R6.08",
+    "R6.09",
+    "R6.11",
+    "R7.08",
+    "R8.02"
+   ],
+   "rows": 12,
+   "rpg03_rows": 18
+  }
+ },
+ "sources_sha256": "2efbb6a8ab889ceac54d8ebdba15c8530274d8524c9eaf6181d22abf5ccbef90",
+ "system": "rb",
+ "table_sha256": "0573ef044ebdcee9ff184eec2789e1a10b31fef6f32947735f9005ea8b0daedc",
+ "telltale_words": 0,
+ "why_not": []
+}

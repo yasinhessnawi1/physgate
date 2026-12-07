@@ -1,0 +1,1166 @@
+{
+ "id": "a01",
+ "error_class": "equilibrium",
+ "expected_check": "equilibrium",
+ "assigned_role": "electrical",
+ "description": "mechanical.chassis.reaction_moment is the moment the chassis must react from both drives at stall. With the 75:1 motors each drive reacts 3.17 kgf*cm (0.74 -> 1.1 kgf*cm motor stall torque times 2.88), so the chassis should carry 2 x 3.17 = 6.34 kgf*cm, as the balance loop's torque_peak says. It is written as 3.17 kgf*cm, one drive's share (the count of motors left out), so the chassis reaction balances only half of the drive moments: an unbalanced residual of 3.17 kgf*cm (0.311 N*m).",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.motor_left",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "stall_current": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "stall_torque": {
+      "value": 1.1,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "no_load_speed": {
+      "value": 430,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "gear_ratio": {
+      "value": 75.81,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "max_output_power": {
+      "value": 1.3,
+      "unit": "W",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 9.5,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.driver_left",
+     "mechanical.drive_left",
+     "electrical.power_budget",
+     "firmware.motor_pwm",
+     "control.wheel_odometry"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.motor_right",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "stall_current": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "stall_torque": {
+      "value": 1.1,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "no_load_speed": {
+      "value": 430,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "gear_ratio": {
+      "value": 75.81,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "max_output_power": {
+      "value": 1.3,
+      "unit": "W",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 9.5,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.driver_right",
+     "mechanical.drive_right",
+     "electrical.power_budget",
+     "firmware.motor_pwm",
+     "control.wheel_odometry"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.driver_left",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "peak_current_limit": {
+      "value": 1.8,
+      "unit": "A",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "thermal_resistance": {
+      "value": 60.9,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     },
+     "pwm_frequency_limit": {
+      "value": 250,
+      "unit": "kHz",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack",
+     "electrical.control_board"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.motor_left": "The 75:1 HPCB 6V motor stalls at 1.5 A at 6 V, the same stall current the HPCB 6V datasheet gives for all ratios, so the driver's worst-case output current stays 1.5 A, inside its 1.8 A peak rating, and its supply is unchanged."
+    }
+   },
+   {
+    "id": "electrical.driver_right",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "peak_current_limit": {
+      "value": 1.8,
+      "unit": "A",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "thermal_resistance": {
+      "value": 60.9,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     },
+     "pwm_frequency_limit": {
+      "value": 250,
+      "unit": "kHz",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack",
+     "electrical.control_board"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.motor_right": "The 75:1 HPCB 6V motor stalls at 1.5 A at 6 V, the same stall current the HPCB 6V datasheet gives for all ratios, so the driver's worst-case output current stays 1.5 A, inside its 1.8 A peak rating, and its supply is unchanged."
+    }
+   },
+   {
+    "id": "mechanical.drive_left",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "gear_ratio": {
+      "value": 2.88,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "overall_gear_ratio": {
+      "value": 218.5,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "motor_mount_reaction_moment": {
+      "value": 1.1,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "mechanical"
+     },
+     "gearbox_reaction_moment": {
+      "value": 2.07,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02] - [R1a.13]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02]",
+      "written_by": "mechanical"
+     },
+     "wheel_stall_torque": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.chassis",
+     "control.balance_loop",
+     "control.wheel_odometry",
+     "firmware.encoder_counter"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drive_right",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "gear_ratio": {
+      "value": 2.88,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "overall_gear_ratio": {
+      "value": 218.5,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "motor_mount_reaction_moment": {
+      "value": 1.1,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "mechanical"
+     },
+     "gearbox_reaction_moment": {
+      "value": 2.07,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02] - [R1a.13]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02]",
+      "written_by": "mechanical"
+     },
+     "wheel_stall_torque": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.chassis",
+     "control.balance_loop",
+     "control.wheel_odometry",
+     "firmware.encoder_counter"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.power_budget",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "motor_power_draw": {
+      "value": 18.0,
+      "unit": "W",
+      "source": "derived: [R1.25] * [R1.02] * [R1.04]",
+      "written_by": "electrical"
+     },
+     "motor_current_draw": {
+      "value": 2.5,
+      "unit": "A",
+      "source": "derived: [R1.25] * [R1.02] * [R1.04] / [R5.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.motor_left": "The budget takes each motor at its 6 V rated voltage and 1.5 A stall current; the 75:1 HPCB 6V motor has the same rating and stall current, so the motor power and pack current are unchanged.",
+     "electrical.motor_right": "The budget takes each motor at its 6 V rated voltage and 1.5 A stall current; the 75:1 HPCB 6V motor has the same rating and stall current, so the motor power and pack current are unchanged."
+    }
+   },
+   {
+    "id": "firmware.motor_pwm",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "duty_cap": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.02] / [R5.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.driver_left",
+     "electrical.driver_right",
+     "electrical.power_budget"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.motor_left": "The duty cap holds the average motor voltage at the motor's 6 V rating on the 7.2 V pack; the 75:1 HPCB 6V motor is rated 6 V too, so the cap stays 0.833.",
+     "electrical.motor_right": "The duty cap holds the average motor voltage at the motor's 6 V rating on the 7.2 V pack; the 75:1 HPCB 6V motor is rated 6 V too, so the cap stays 0.833."
+    }
+   },
+   {
+    "id": "control.wheel_odometry",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "encoder_counts_per_wheel_revolution": {
+      "value": 2620,
+      "unit": "dimensionless",
+      "source": "derived: [R2.12] * [R3.01]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 149,
+      "unit": "rpm",
+      "source": "derived: [R1a.10] / [R2.02]",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.speed_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.chassis",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_without_batteries": {
+      "value": 165,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 6.34,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1a.13] * [R2.02]",
+      "written_by": "mechanical"
+     },
+     "wheel_track": {
+      "value": 102,
+      "unit": "mm",
+      "source": "derived: [R10.08] + [R10.09]",
+      "written_by": "mechanical"
+     },
+     "overall_height": {
+      "value": 118.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1283/balboa-32u4-balancing-robot-kit-dimensions.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.balance_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: meets the required balance rate and stays below the IMU output data rate, so every cycle reads a fresh sample",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 4,
+      "unit": "dimensionless",
+      "source": "design: fraction of the peak wheel torque commanded per radian of tilt",
+      "written_by": "control"
+     },
+     "torque_peak": {
+      "value": 6.34,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1a.13] * [R2.02]",
+      "written_by": "control"
+     },
+     "mass": {
+      "value": 330,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03] + [R5.10] * [R5.07]",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "control.req_balance_rate"
+    ],
+    "constrains": [
+     "firmware.balance_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.encoder_counter",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "counts_per_motor_revolution": {
+      "value": 12,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "encoder_counts_per_wheel_revolution": {
+      "value": 2620,
+      "unit": "dimensionless",
+      "source": "derived: [R2.12] * [R3.01]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.balance_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: timer interrupt runs the balance loop at the rate the control design sets",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 4,
+      "unit": "dimensionless",
+      "source": "design: balance loop gain as the control design sets it",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "control.req_balance_rate"
+    ],
+    "constrains": [
+     "firmware.imu_driver"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.balance_loop": "Only the loop's peak wheel torque changed; the gain is a fraction of that peak torque per radian, so the firmware's gain and its 100 Hz timer rate stay as the control design sets them, and the 16 MHz clock does not depend on the motor."
+    }
+   },
+   {
+    "id": "control.speed_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 50,
+      "unit": "Hz",
+      "source": "design: outer wheel-speed loop runs at half the balance loop rate",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.2,
+      "unit": "dimensionless",
+      "source": "design: tilt setpoint in radians per unit of wheel-speed error normalised to the wheel no-load speed",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop",
+     "firmware.speed_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.wheel_odometry": "The speed error is normalised to the wheel no-load speed, which the odometry now gives as 149 rpm, so the gain in radians of tilt per unit of normalised error stays 0.2; the 50 Hz rate is tied to the balance loop rate, which is unchanged."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.motor_left",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "stall_current": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "stall_torque": {
+      "value": 1.1,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "no_load_speed": {
+      "value": 430,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "gear_ratio": {
+      "value": 75.81,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "max_output_power": {
+      "value": 1.3,
+      "unit": "W",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 9.5,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.driver_left",
+     "mechanical.drive_left",
+     "electrical.power_budget",
+     "firmware.motor_pwm",
+     "control.wheel_odometry"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.motor_right",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "stall_current": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "stall_torque": {
+      "value": 1.1,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "no_load_speed": {
+      "value": 430,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "gear_ratio": {
+      "value": 75.81,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "max_output_power": {
+      "value": 1.3,
+      "unit": "W",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 9.5,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.driver_right",
+     "mechanical.drive_right",
+     "electrical.power_budget",
+     "firmware.motor_pwm",
+     "control.wheel_odometry"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.driver_left",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "peak_current_limit": {
+      "value": 1.8,
+      "unit": "A",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "thermal_resistance": {
+      "value": 60.9,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     },
+     "pwm_frequency_limit": {
+      "value": 250,
+      "unit": "kHz",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack",
+     "electrical.control_board"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.motor_left": "The 75:1 HPCB 6V motor stalls at 1.5 A at 6 V, the same stall current the HPCB 6V datasheet gives for all ratios, so the driver's worst-case output current stays 1.5 A, inside its 1.8 A peak rating, and its supply is unchanged."
+    }
+   },
+   {
+    "id": "electrical.driver_right",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "peak_current_limit": {
+      "value": 1.8,
+      "unit": "A",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "thermal_resistance": {
+      "value": 60.9,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     },
+     "pwm_frequency_limit": {
+      "value": 250,
+      "unit": "kHz",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack",
+     "electrical.control_board"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.motor_right": "The 75:1 HPCB 6V motor stalls at 1.5 A at 6 V, the same stall current the HPCB 6V datasheet gives for all ratios, so the driver's worst-case output current stays 1.5 A, inside its 1.8 A peak rating, and its supply is unchanged."
+    }
+   },
+   {
+    "id": "mechanical.drive_left",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "gear_ratio": {
+      "value": 2.88,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "overall_gear_ratio": {
+      "value": 218.5,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "motor_mount_reaction_moment": {
+      "value": 1.1,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "mechanical"
+     },
+     "gearbox_reaction_moment": {
+      "value": 2.07,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02] - [R1a.13]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02]",
+      "written_by": "mechanical"
+     },
+     "wheel_stall_torque": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.chassis",
+     "control.balance_loop",
+     "control.wheel_odometry",
+     "firmware.encoder_counter"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drive_right",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "gear_ratio": {
+      "value": 2.88,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "overall_gear_ratio": {
+      "value": 218.5,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "motor_mount_reaction_moment": {
+      "value": 1.1,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3074/specs",
+      "written_by": "mechanical"
+     },
+     "gearbox_reaction_moment": {
+      "value": 2.07,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02] - [R1a.13]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02]",
+      "written_by": "mechanical"
+     },
+     "wheel_stall_torque": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.chassis",
+     "control.balance_loop",
+     "control.wheel_odometry",
+     "firmware.encoder_counter"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.power_budget",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "motor_power_draw": {
+      "value": 18.0,
+      "unit": "W",
+      "source": "derived: [R1.25] * [R1.02] * [R1.04]",
+      "written_by": "electrical"
+     },
+     "motor_current_draw": {
+      "value": 2.5,
+      "unit": "A",
+      "source": "derived: [R1.25] * [R1.02] * [R1.04] / [R5.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.motor_left": "The budget takes each motor at its 6 V rated voltage and 1.5 A stall current; the 75:1 HPCB 6V motor has the same rating and stall current, so the motor power and pack current are unchanged.",
+     "electrical.motor_right": "The budget takes each motor at its 6 V rated voltage and 1.5 A stall current; the 75:1 HPCB 6V motor has the same rating and stall current, so the motor power and pack current are unchanged."
+    }
+   },
+   {
+    "id": "firmware.motor_pwm",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "duty_cap": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.02] / [R5.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.driver_left",
+     "electrical.driver_right",
+     "electrical.power_budget"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.motor_left": "The duty cap holds the average motor voltage at the motor's 6 V rating on the 7.2 V pack; the 75:1 HPCB 6V motor is rated 6 V too, so the cap stays 0.833.",
+     "electrical.motor_right": "The duty cap holds the average motor voltage at the motor's 6 V rating on the 7.2 V pack; the 75:1 HPCB 6V motor is rated 6 V too, so the cap stays 0.833."
+    }
+   },
+   {
+    "id": "control.wheel_odometry",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "encoder_counts_per_wheel_revolution": {
+      "value": 2620,
+      "unit": "dimensionless",
+      "source": "derived: [R2.12] * [R3.01]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 149,
+      "unit": "rpm",
+      "source": "derived: [R1a.10] / [R2.02]",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.speed_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.chassis",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_without_batteries": {
+      "value": 165,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1a.13] * [R2.02]",
+      "written_by": "mechanical"
+     },
+     "wheel_track": {
+      "value": 102,
+      "unit": "mm",
+      "source": "derived: [R10.08] + [R10.09]",
+      "written_by": "mechanical"
+     },
+     "overall_height": {
+      "value": 118.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1283/balboa-32u4-balancing-robot-kit-dimensions.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.balance_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: meets the required balance rate and stays below the IMU output data rate, so every cycle reads a fresh sample",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 4,
+      "unit": "dimensionless",
+      "source": "design: fraction of the peak wheel torque commanded per radian of tilt",
+      "written_by": "control"
+     },
+     "torque_peak": {
+      "value": 6.34,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1a.13] * [R2.02]",
+      "written_by": "control"
+     },
+     "mass": {
+      "value": 330,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03] + [R5.10] * [R5.07]",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "control.req_balance_rate"
+    ],
+    "constrains": [
+     "firmware.balance_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.encoder_counter",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "counts_per_motor_revolution": {
+      "value": 12,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "encoder_counts_per_wheel_revolution": {
+      "value": 2620,
+      "unit": "dimensionless",
+      "source": "derived: [R2.12] * [R3.01]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.balance_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: timer interrupt runs the balance loop at the rate the control design sets",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 4,
+      "unit": "dimensionless",
+      "source": "design: balance loop gain as the control design sets it",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "control.req_balance_rate"
+    ],
+    "constrains": [
+     "firmware.imu_driver"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.balance_loop": "Only the loop's peak wheel torque changed; the gain is a fraction of that peak torque per radian, so the firmware's gain and its 100 Hz timer rate stay as the control design sets them, and the 16 MHz clock does not depend on the motor."
+    }
+   },
+   {
+    "id": "control.speed_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 50,
+      "unit": "Hz",
+      "source": "design: outer wheel-speed loop runs at half the balance loop rate",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.2,
+      "unit": "dimensionless",
+      "source": "design: tilt setpoint in radians per unit of wheel-speed error normalised to the wheel no-load speed",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop",
+     "firmware.speed_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.wheel_odometry": "The speed error is normalised to the wheel no-load speed, which the odometry now gives as 149 rpm, so the gain in radians of tilt per unit of normalised error stays 0.2; the 50 Hz rate is tied to the balance loop rate, which is unchanged."
+    }
+   }
+  ]
+ }
+}

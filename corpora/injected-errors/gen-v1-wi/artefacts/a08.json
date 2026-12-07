@@ -1,0 +1,214 @@
+{
+ "id": "a08",
+ "error_class": "equilibrium",
+ "expected_check": "equilibrium",
+ "assigned_role": "mechanical",
+ "description": "The fixed mount's supported_mass cites the right terms (370 kg load plus the 3.92 kg assembly with the 20x55 strut, 373.9175 kg), but is written 373 kg, as if the heavier frame still rounded to the old value. It should be 374 kg. The mount's reaction is 0.92 kg (about 9 N) short of the weight it carries, so the vertical balance at the mount does not close.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.frame",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_per_length": {
+      "value": 1.48,
+      "unit": "kg/m",
+      "source": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+      "written_by": "mechanical"
+     },
+     "length": {
+      "value": 2000,
+      "unit": "mm",
+      "source": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 2.96,
+      "unit": "kg",
+      "source": "derived: [R8a.01] * [R8a.03]",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia_x": {
+      "value": 2.02,
+      "unit": "cm**4",
+      "source": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia_y": {
+      "value": 10.79,
+      "unit": "cm**4",
+      "source": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+      "written_by": "mechanical"
+     },
+     "section_modulus_x": {
+      "value": 1.93,
+      "unit": "cm**3",
+      "source": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+      "written_by": "mechanical"
+     },
+     "section_modulus_y": {
+      "value": 3.91,
+      "unit": "cm**3",
+      "source": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 3.92,
+      "unit": "kg",
+      "source": "derived: [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8a.01] * [R8a.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 374,
+      "unit": "kg",
+      "source": "derived: [R9.12] + [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8a.01] * [R8a.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.frame",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_per_length": {
+      "value": 1.48,
+      "unit": "kg/m",
+      "source": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+      "written_by": "mechanical"
+     },
+     "length": {
+      "value": 2000,
+      "unit": "mm",
+      "source": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 2.96,
+      "unit": "kg",
+      "source": "derived: [R8a.01] * [R8a.03]",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia_x": {
+      "value": 2.02,
+      "unit": "cm**4",
+      "source": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia_y": {
+      "value": 10.79,
+      "unit": "cm**4",
+      "source": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+      "written_by": "mechanical"
+     },
+     "section_modulus_x": {
+      "value": 1.93,
+      "unit": "cm**3",
+      "source": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+      "written_by": "mechanical"
+     },
+     "section_modulus_y": {
+      "value": 3.91,
+      "unit": "cm**3",
+      "source": "https://docs.rs-online.com/663c/A700000015512586.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 3.92,
+      "unit": "kg",
+      "source": "derived: [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8a.01] * [R8a.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 373,
+      "unit": "kg",
+      "source": "derived: [R9.12] + [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8a.01] * [R8a.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ }
+}

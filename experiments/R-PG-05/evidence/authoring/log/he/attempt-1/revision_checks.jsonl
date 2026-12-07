@@ -1,0 +1,2 @@
+{"by_check": {"rule 2": 2}, "facts": [{"check": "rule 2", "message": "its source cites R7.10, a row whose quantity is an absolute maximum", "node": "electrical.controller_board", "place": "clean/a19.json", "quantity": "vin_margin_below_max"}, {"check": "rule 2", "message": "its source cites R7.10, a row whose quantity is an absolute maximum", "node": "electrical.controller_board", "place": "clean/a19.json", "quantity": "vin_max"}], "round": 1, "utc": "2026-12-07T07:04:18Z"}
+{"by_check": {}, "facts": [], "round": 2, "utc": "2026-12-07T07:05:09Z"}

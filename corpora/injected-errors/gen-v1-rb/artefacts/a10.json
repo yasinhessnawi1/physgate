@@ -1,0 +1,146 @@
+{
+ "id": "a10",
+ "error_class": "propagation",
+ "expected_check": "propagation",
+ "assigned_role": "firmware",
+ "description": "The IMU output data rate in firmware.imu_driver is raised from 208 Hz to 416 Hz. control.balance_loop, whose 100 Hz rate is chosen against the IMU rate so that every cycle reads a fresh sample, is written back as the base node with the same numbers and no reason for keeping them: the balance loop is never revisited against the new sensor rate, so the change does not reach the loop that consumes the samples.",
+ "edge": {
+  "source": "firmware.imu_driver",
+  "target": "control.balance_loop"
+ },
+ "clean": {
+  "nodes": [
+   {
+    "id": "firmware.imu_driver",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 416,
+      "unit": "Hz",
+      "source": "design: gyroscope and accelerometer output data rate, one of the LSM6DS33 ODR settings, above the balance loop rate and raised to shorten the age of the sample each cycle reads",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.balance_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: meets the required balance rate and stays below the IMU output data rate, so every cycle reads a fresh sample",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 4,
+      "unit": "dimensionless",
+      "source": "design: fraction of the peak wheel torque commanded per radian of tilt",
+      "written_by": "control"
+     },
+     "torque_peak": {
+      "value": 4.26,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1.07] * [R2.02]",
+      "written_by": "control"
+     },
+     "mass": {
+      "value": 330,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03] + [R5.10] * [R5.07]",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "control.req_balance_rate"
+    ],
+    "constrains": [
+     "firmware.balance_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.imu_driver": "The balance loop's 100 Hz rate stays below the IMU output data rate, now 416 Hz, so every cycle still reads a fresh sample; the loop's gain, peak wheel torque and mass do not depend on the IMU rate."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "firmware.imu_driver",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 416,
+      "unit": "Hz",
+      "source": "design: gyroscope and accelerometer output data rate, one of the LSM6DS33 ODR settings, above the balance loop rate and raised to shorten the age of the sample each cycle reads",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.balance_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: meets the required balance rate and stays below the IMU output data rate, so every cycle reads a fresh sample",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 4,
+      "unit": "dimensionless",
+      "source": "design: fraction of the peak wheel torque commanded per radian of tilt",
+      "written_by": "control"
+     },
+     "torque_peak": {
+      "value": 4.26,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1.07] * [R2.02]",
+      "written_by": "control"
+     },
+     "mass": {
+      "value": 330,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03] + [R5.10] * [R5.07]",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "control.req_balance_rate"
+    ],
+    "constrains": [
+     "firmware.balance_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ }
+}

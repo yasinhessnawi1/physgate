@@ -1,0 +1,482 @@
+{
+ "id": "a12",
+ "error_class": "magnitude",
+ "expected_check": "magnitude",
+ "assigned_role": "electrical",
+ "description": "specified_charging_current is written 20 A; the BLF-1206A manual gives 2 A (R3.04), and its charging instructions allow 2 A to 5 A. 20 A into a 6 Ah LiFePO4 pack is a 3.3 C charge, four times the manual's 5 A ceiling and above even the pack's 12 A continuous discharge rating; it is not a plausible charging current for this pack.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.battery",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "charge_capacity": {
+      "value": 6,
+      "unit": "A*h",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "energy_capacity": {
+      "value": 72.0,
+      "unit": "W*h",
+      "source": "derived: [R3.01] * [R3.02]",
+      "written_by": "electrical"
+     },
+     "charging_voltage": {
+      "value": 14.6,
+      "unit": "V",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "specified_charging_current": {
+      "value": 2,
+      "unit": "A",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "current_limit": {
+      "value": 12,
+      "unit": "A",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "peak_pulse_current_2s": {
+      "value": 24,
+      "unit": "A",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "max_discharge_power": {
+      "value": 144,
+      "unit": "W",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 0.7,
+      "unit": "kg",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_module",
+     "mechanical.battery_mount",
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.power_module",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 0.66,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "electrical"
+     },
+     "power_draw": {
+      "value": 7.92,
+      "unit": "W",
+      "source": "derived: [R3.01] * [R1.17]",
+      "written_by": "electrical"
+     },
+     "motor_heat_dissipation": {
+      "value": 3.92,
+      "unit": "W",
+      "source": "derived: [R3.01] * [R1.17] - [R1.18]",
+      "written_by": "electrical"
+     },
+     "stall_current": {
+      "value": 5.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "electrical"
+     },
+     "stall_power_draw": {
+      "value": 66.0,
+      "unit": "W",
+      "source": "derived: [R3.01] * [R1.07]",
+      "written_by": "electrical"
+     },
+     "power_margin_at_stall": {
+      "value": 78.0,
+      "unit": "W",
+      "source": "derived: [R3.08] - [R3.01] * [R1.07]",
+      "written_by": "electrical"
+     },
+     "battery_current_margin": {
+      "value": 6.5,
+      "unit": "A",
+      "source": "derived: [R3.06] - [R1.07]",
+      "written_by": "electrical"
+     },
+     "driver_current_margin": {
+      "value": 6.5,
+      "unit": "A",
+      "source": "derived: [R2.07] - [R1.07]",
+      "written_by": "electrical"
+     },
+     "fuse_current_margin": {
+      "value": 4.5,
+      "unit": "A",
+      "source": "derived: [R4.01] - [R1.07]",
+      "written_by": "electrical"
+     },
+     "fuse_margin_to_battery_limit": {
+      "value": 2.0,
+      "unit": "A",
+      "source": "derived: [R3.06] - [R4.01]",
+      "written_by": "electrical"
+     },
+     "fuse_margin_to_driver_limit": {
+      "value": 2.0,
+      "unit": "A",
+      "source": "derived: [R2.07] - [R4.01]",
+      "written_by": "electrical"
+     },
+     "driver_voltage_margin": {
+      "value": 9.4,
+      "unit": "V",
+      "source": "derived: [R2.06] - [R3.03]",
+      "written_by": "electrical"
+     },
+     "current_sense_voltage_at_stall": {
+      "value": 0.77,
+      "unit": "V",
+      "source": "derived: [R2.09] * [R1.07]",
+      "written_by": "electrical"
+     },
+     "runtime_at_operating_point": {
+      "value": 9.09,
+      "unit": "h",
+      "source": "derived: [R3.02] / [R1.17]",
+      "written_by": "electrical"
+     },
+     "mass_excluding_fuse": {
+      "value": 0.707,
+      "unit": "kg",
+      "source": "derived: [R3.09] + [R2.02]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery": "The charging current applies only while the pack is on its charger, with the winch switched off; the discharge ratings, voltage and capacity the module's budgets use are unchanged."
+    }
+   },
+   {
+    "id": "mechanical.battery_mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 0.7,
+      "unit": "kg",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery": "The pack is the same 0.7 kg part; a charging rating does not change the mass the mount carries."
+    }
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 2.72,
+      "unit": "kg",
+      "source": "derived: [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery": "The pack is the same 0.7 kg part; a charging rating does not change the frame's mass budget."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.battery",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "charge_capacity": {
+      "value": 6,
+      "unit": "A*h",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "energy_capacity": {
+      "value": 72.0,
+      "unit": "W*h",
+      "source": "derived: [R3.01] * [R3.02]",
+      "written_by": "electrical"
+     },
+     "charging_voltage": {
+      "value": 14.6,
+      "unit": "V",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "specified_charging_current": {
+      "value": 20,
+      "unit": "A",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "current_limit": {
+      "value": 12,
+      "unit": "A",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "peak_pulse_current_2s": {
+      "value": 24,
+      "unit": "A",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "max_discharge_power": {
+      "value": 144,
+      "unit": "W",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 0.7,
+      "unit": "kg",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_module",
+     "mechanical.battery_mount",
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.power_module",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 0.66,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "electrical"
+     },
+     "power_draw": {
+      "value": 7.92,
+      "unit": "W",
+      "source": "derived: [R3.01] * [R1.17]",
+      "written_by": "electrical"
+     },
+     "motor_heat_dissipation": {
+      "value": 3.92,
+      "unit": "W",
+      "source": "derived: [R3.01] * [R1.17] - [R1.18]",
+      "written_by": "electrical"
+     },
+     "stall_current": {
+      "value": 5.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "electrical"
+     },
+     "stall_power_draw": {
+      "value": 66.0,
+      "unit": "W",
+      "source": "derived: [R3.01] * [R1.07]",
+      "written_by": "electrical"
+     },
+     "power_margin_at_stall": {
+      "value": 78.0,
+      "unit": "W",
+      "source": "derived: [R3.08] - [R3.01] * [R1.07]",
+      "written_by": "electrical"
+     },
+     "battery_current_margin": {
+      "value": 6.5,
+      "unit": "A",
+      "source": "derived: [R3.06] - [R1.07]",
+      "written_by": "electrical"
+     },
+     "driver_current_margin": {
+      "value": 6.5,
+      "unit": "A",
+      "source": "derived: [R2.07] - [R1.07]",
+      "written_by": "electrical"
+     },
+     "fuse_current_margin": {
+      "value": 4.5,
+      "unit": "A",
+      "source": "derived: [R4.01] - [R1.07]",
+      "written_by": "electrical"
+     },
+     "fuse_margin_to_battery_limit": {
+      "value": 2.0,
+      "unit": "A",
+      "source": "derived: [R3.06] - [R4.01]",
+      "written_by": "electrical"
+     },
+     "fuse_margin_to_driver_limit": {
+      "value": 2.0,
+      "unit": "A",
+      "source": "derived: [R2.07] - [R4.01]",
+      "written_by": "electrical"
+     },
+     "driver_voltage_margin": {
+      "value": 9.4,
+      "unit": "V",
+      "source": "derived: [R2.06] - [R3.03]",
+      "written_by": "electrical"
+     },
+     "current_sense_voltage_at_stall": {
+      "value": 0.77,
+      "unit": "V",
+      "source": "derived: [R2.09] * [R1.07]",
+      "written_by": "electrical"
+     },
+     "runtime_at_operating_point": {
+      "value": 9.09,
+      "unit": "h",
+      "source": "derived: [R3.02] / [R1.17]",
+      "written_by": "electrical"
+     },
+     "mass_excluding_fuse": {
+      "value": 0.707,
+      "unit": "kg",
+      "source": "derived: [R3.09] + [R2.02]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery": "The charging current applies only while the pack is on its charger, with the winch switched off; the discharge ratings, voltage and capacity the module's budgets use are unchanged."
+    }
+   },
+   {
+    "id": "mechanical.battery_mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 0.7,
+      "unit": "kg",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery": "The pack is the same 0.7 kg part; a charging rating does not change the mass the mount carries."
+    }
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 2.72,
+      "unit": "kg",
+      "source": "derived: [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery": "The pack is the same 0.7 kg part; a charging rating does not change the frame's mass budget."
+    }
+   }
+  ]
+ }
+}

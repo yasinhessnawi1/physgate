@@ -1,0 +1,78 @@
+{
+ "id": "a18",
+ "error_class": "magnitude",
+ "expected_check": "magnitude",
+ "assigned_role": "firmware",
+ "description": "The pan task's gear ratio is 617.4, the 51.45:1 gearbox multiplied by the encoder's 12 counts per motor revolution (counts per output revolution). The pan gearmotor's gear ratio is 51.45 (R1.12), as the pan motor node records. A 617:1 ratio is twelve times the reduction of the 50:1 gearmotor fitted and matches no gearbox on the sheet (29.86, 51.45, 75.81), and converting angle commands with it turns the pan axis twelve times too far.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "firmware.pan_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: pan proportional gain as set by the pan position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     },
+     "gear_ratio": {
+      "value": 51.45,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "firmware.pan_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: pan proportional gain as set by the pan position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     },
+     "gear_ratio": {
+      "value": 617.4,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ }
+}

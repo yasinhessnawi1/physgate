@@ -1,0 +1,23 @@
+{
+ "failed": [],
+ "gate_or_answer_mentions": {},
+ "guard_refusals": 0,
+ "models": [
+  "claude-opus-5-5"
+ ],
+ "other_tool_errors": 0,
+ "passed_copies": {
+  "changed": [],
+  "gone": [],
+  "holds": true,
+  "passed_copies": 21
+ },
+ "paths_outside_succeeded": 0,
+ "paths_outside_tried": 0,
+ "tool_calls": {
+  "Read": 28,
+  "Write": 21
+ },
+ "tools_not_allowed_tried": [],
+ "tools_not_allowed_used": []
+}

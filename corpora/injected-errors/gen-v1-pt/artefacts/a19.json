@@ -1,0 +1,224 @@
+{
+ "id": "a19",
+ "error_class": "unit",
+ "expected_check": "magnitude",
+ "assigned_role": "electrical",
+ "description": "The control board's thickness keeps the drawing's millimetre number, 1.57, but is labelled in (inches). The board is 1.57 mm thick (R6.13). As written it says 1.57 in, about 39.9 mm, a printed circuit board five times thicker than its own 8.0 mm tallest part, which is not physically plausible for a 109.2 x 69.1 mm board.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.control_board",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "max_input_voltage": {
+      "value": 10.8,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "motor_driver_count": {
+      "value": 2,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "board_length": {
+      "value": 109.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "board_width": {
+      "value": 69.1,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "board_thickness": {
+      "value": 1.57,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "tallest_part_height": {
+      "value": 8.0,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.battery_pack",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "cell_count": {
+      "value": 6,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3575",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "voltage_margin": {
+      "value": 3.6,
+      "unit": "V",
+      "source": "derived: [R6.04] - [R4.03]",
+      "written_by": "electrical"
+     },
+     "motor_stall_power_draw": {
+      "value": 18.0,
+      "unit": "W",
+      "source": "derived: [R1.01] * [R1.03] * [R3.19]",
+      "written_by": "electrical"
+     },
+     "motor_stall_current_draw": {
+      "value": 2.5,
+      "unit": "A",
+      "source": "derived: [R1.01] * [R1.03] * [R3.19] / [R4.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.tilt_driver",
+     "electrical.pan_driver",
+     "control.tilt_loop",
+     "control.pan_loop",
+     "firmware.tilt_task",
+     "firmware.pan_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.control_board": "Board thickness and part height are mechanical outline figures; the board's 10.8 V input limit and the load it puts on the pack are unchanged, so the pack's voltage margin and stall budget stay as they are."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.control_board",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "max_input_voltage": {
+      "value": 10.8,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "motor_driver_count": {
+      "value": 2,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "board_length": {
+      "value": 109.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "board_width": {
+      "value": 69.1,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "board_thickness": {
+      "value": 1.57,
+      "unit": "in",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "tallest_part_height": {
+      "value": 8.0,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.battery_pack",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "cell_count": {
+      "value": 6,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3575",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "voltage_margin": {
+      "value": 3.6,
+      "unit": "V",
+      "source": "derived: [R6.04] - [R4.03]",
+      "written_by": "electrical"
+     },
+     "motor_stall_power_draw": {
+      "value": 18.0,
+      "unit": "W",
+      "source": "derived: [R1.01] * [R1.03] * [R3.19]",
+      "written_by": "electrical"
+     },
+     "motor_stall_current_draw": {
+      "value": 2.5,
+      "unit": "A",
+      "source": "derived: [R1.01] * [R1.03] * [R3.19] / [R4.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.tilt_driver",
+     "electrical.pan_driver",
+     "control.tilt_loop",
+     "control.pan_loop",
+     "firmware.tilt_task",
+     "firmware.pan_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.control_board": "Board thickness and part height are mechanical outline figures; the board's 10.8 V input limit and the load it puts on the pack are unchanged, so the pack's voltage margin and stall budget stay as they are."
+    }
+   }
+  ]
+ }
+}

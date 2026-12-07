@@ -1,0 +1,370 @@
+{
+ "id": "a11",
+ "error_class": "unit",
+ "expected_check": "units",
+ "assigned_role": "electrical",
+ "description": "The tilt driver's junction-to-board thermal resistance is written 32.2 W/K. R\u03b8JB is 32.2 K/W (degC/W, R3.16): a temperature rise per watt. W/K is a thermal conductance, the inverse dimension, so the junction rise computed from it (power times resistance) comes out in W**2/K, not in K; the pan driver's same figure is labelled K/W.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.tilt_driver",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "thermal_resistance": {
+      "value": 60.9,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     },
+     "junction_to_board_thermal_resistance": {
+      "value": 32.2,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_board",
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.pan_driver",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "thermal_resistance": {
+      "value": 60.9,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     },
+     "junction_to_board_thermal_resistance": {
+      "value": 32.2,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_board",
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.control_board",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "max_input_voltage": {
+      "value": 10.8,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "motor_driver_count": {
+      "value": 2,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "board_length": {
+      "value": 109.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "board_width": {
+      "value": 69.1,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.tilt_driver": "The tilt driver gains a published thermal figure only; its voltage and current are unchanged, so the board's input limit, driver count and outline are unaffected.",
+     "electrical.pan_driver": "The pan driver gains a published thermal figure only; its voltage and current are unchanged, so the board's input limit, driver count and outline are unaffected."
+    }
+   },
+   {
+    "id": "electrical.battery_pack",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "cell_count": {
+      "value": 6,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3575",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "voltage_margin": {
+      "value": 3.6,
+      "unit": "V",
+      "source": "derived: [R6.04] - [R4.03]",
+      "written_by": "electrical"
+     },
+     "motor_stall_power_draw": {
+      "value": 18.0,
+      "unit": "W",
+      "source": "derived: [R1.01] * [R1.03] * [R3.19]",
+      "written_by": "electrical"
+     },
+     "motor_stall_current_draw": {
+      "value": 2.5,
+      "unit": "A",
+      "source": "derived: [R1.01] * [R1.03] * [R3.19] / [R4.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.tilt_driver",
+     "electrical.pan_driver",
+     "control.tilt_loop",
+     "control.pan_loop",
+     "firmware.tilt_task",
+     "firmware.pan_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.tilt_driver": "A thermal resistance of the driver package does not change the current the tilt motor draws from the pack, so the stall budget is unchanged.",
+     "electrical.pan_driver": "A thermal resistance of the driver package does not change the current the pan motor draws from the pack, so the stall budget is unchanged."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.tilt_driver",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "thermal_resistance": {
+      "value": 60.9,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     },
+     "junction_to_board_thermal_resistance": {
+      "value": 32.2,
+      "unit": "W/K",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_board",
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.pan_driver",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "thermal_resistance": {
+      "value": 60.9,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     },
+     "junction_to_board_thermal_resistance": {
+      "value": 32.2,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_board",
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.control_board",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "max_input_voltage": {
+      "value": 10.8,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "motor_driver_count": {
+      "value": 2,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "board_length": {
+      "value": 109.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "board_width": {
+      "value": 69.1,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.tilt_driver": "The tilt driver gains a published thermal figure only; its voltage and current are unchanged, so the board's input limit, driver count and outline are unaffected.",
+     "electrical.pan_driver": "The pan driver gains a published thermal figure only; its voltage and current are unchanged, so the board's input limit, driver count and outline are unaffected."
+    }
+   },
+   {
+    "id": "electrical.battery_pack",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "cell_count": {
+      "value": 6,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3575",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "voltage_margin": {
+      "value": 3.6,
+      "unit": "V",
+      "source": "derived: [R6.04] - [R4.03]",
+      "written_by": "electrical"
+     },
+     "motor_stall_power_draw": {
+      "value": 18.0,
+      "unit": "W",
+      "source": "derived: [R1.01] * [R1.03] * [R3.19]",
+      "written_by": "electrical"
+     },
+     "motor_stall_current_draw": {
+      "value": 2.5,
+      "unit": "A",
+      "source": "derived: [R1.01] * [R1.03] * [R3.19] / [R4.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.tilt_driver",
+     "electrical.pan_driver",
+     "control.tilt_loop",
+     "control.pan_loop",
+     "firmware.tilt_task",
+     "firmware.pan_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.tilt_driver": "A thermal resistance of the driver package does not change the current the tilt motor draws from the pack, so the stall budget is unchanged.",
+     "electrical.pan_driver": "A thermal resistance of the driver package does not change the current the pan motor draws from the pack, so the stall budget is unchanged."
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,192 @@
+{
+ "id": "a12",
+ "error_class": "unit",
+ "expected_check": "power",
+ "assigned_role": "electrical",
+ "description": "electrical.power_budget.logic_current_draw is the ATmega32U4's maximum active supply current, 27 mA at 16 MHz and 5 V. The number is the datasheet's in mA but it is labelled A, so the budget carries 27 A. On the 5 V rail that is 135 W of logic load, against a regulator rated for 2 A (10 W) and an 18.0 W motor budget: the power balance shows a deficit that does not exist, from a logic load a thousand times its real size.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.power_budget",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "motor_power_draw": {
+      "value": 18.0,
+      "unit": "W",
+      "source": "derived: [R1.25] * [R1.02] * [R1.04]",
+      "written_by": "electrical"
+     },
+     "motor_current_draw": {
+      "value": 2.5,
+      "unit": "A",
+      "source": "derived: [R1.25] * [R1.02] * [R1.04] / [R5.03]",
+      "written_by": "electrical"
+     },
+     "logic_current_draw": {
+      "value": 27,
+      "unit": "mA",
+      "source": "https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7766-8-bit-AVR-ATmega16U4-32U4_Datasheet.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.battery_pack",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "charge_capacity": {
+      "value": 2200,
+      "unit": "mA*h",
+      "source": "https://www.pololu.com/product/1003/specs",
+      "written_by": "electrical"
+     },
+     "energy_capacity": {
+      "value": 15.8,
+      "unit": "W*h",
+      "source": "derived: [R5.03] * [R5.06]",
+      "written_by": "electrical"
+     },
+     "cell_count": {
+      "value": 6,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3575",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 165,
+      "unit": "g",
+      "source": "derived: [R5.10] * [R5.07]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_budget",
+     "mechanical.chassis",
+     "firmware.motor_pwm",
+     "electrical.driver_left",
+     "electrical.driver_right",
+     "electrical.regulator_5v",
+     "electrical.control_board",
+     "firmware.battery_monitor"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.power_budget": "The pack's nominal voltage, capacity, energy and mass are properties of its six NiMH cells and do not depend on the load; the added 27 mA logic load on the 5 V rail only adds to what the pack delivers."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.power_budget",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "motor_power_draw": {
+      "value": 18.0,
+      "unit": "W",
+      "source": "derived: [R1.25] * [R1.02] * [R1.04]",
+      "written_by": "electrical"
+     },
+     "motor_current_draw": {
+      "value": 2.5,
+      "unit": "A",
+      "source": "derived: [R1.25] * [R1.02] * [R1.04] / [R5.03]",
+      "written_by": "electrical"
+     },
+     "logic_current_draw": {
+      "value": 27,
+      "unit": "A",
+      "source": "https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7766-8-bit-AVR-ATmega16U4-32U4_Datasheet.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.battery_pack",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "charge_capacity": {
+      "value": 2200,
+      "unit": "mA*h",
+      "source": "https://www.pololu.com/product/1003/specs",
+      "written_by": "electrical"
+     },
+     "energy_capacity": {
+      "value": 15.8,
+      "unit": "W*h",
+      "source": "derived: [R5.03] * [R5.06]",
+      "written_by": "electrical"
+     },
+     "cell_count": {
+      "value": 6,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3575",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 165,
+      "unit": "g",
+      "source": "derived: [R5.10] * [R5.07]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_budget",
+     "mechanical.chassis",
+     "firmware.motor_pwm",
+     "electrical.driver_left",
+     "electrical.driver_right",
+     "electrical.regulator_5v",
+     "electrical.control_board",
+     "firmware.battery_monitor"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.power_budget": "The pack's nominal voltage, capacity, energy and mass are properties of its six NiMH cells and do not depend on the load; the added 27 mA logic load on the 5 V rail only adds to what the pack delivers."
+    }
+   }
+  ]
+ }
+}

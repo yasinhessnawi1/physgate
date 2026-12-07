@@ -1,0 +1,1238 @@
+{
+ "label": "gen-v1-he",
+ "rows": {
+  "R1.01": {
+   "quantity": "interior dimension, W",
+   "value": 400,
+   "unit": "mm",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"Interior (W x D x H, mm / inch) 400 × 360 × 420 / 15.7 × 14.2 × 16.5\"; first figure; Jeio Tech specification reproduced on a distributor page"
+  },
+  "R1.02": {
+   "quantity": "interior dimension, D",
+   "value": 360,
+   "unit": "mm",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; same string, second figure; distributor page"
+  },
+  "R1.03": {
+   "quantity": "interior dimension, H",
+   "value": 420,
+   "unit": "mm",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; same string, third figure; distributor page"
+  },
+  "R1.04": {
+   "quantity": "exterior dimension, W",
+   "value": 595,
+   "unit": "mm",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"Exterior (W x D x H, mm / inch) 595 × 555 × 745 / 23 × 22 × 29\"; first figure; distributor page"
+  },
+  "R1.05": {
+   "quantity": "exterior dimension, D",
+   "value": 555,
+   "unit": "mm",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; same string, second figure; distributor page"
+  },
+  "R1.06": {
+   "quantity": "exterior dimension, H",
+   "value": 745,
+   "unit": "mm",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; same string, third figure; distributor page"
+  },
+  "R1.07": {
+   "quantity": "insulation thickness, first figure",
+   "value": 20,
+   "unit": "mm",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"Insulation: Nonflammable polystyrene (20mm/10mm)\"; the page does not say which faces carry which figure; distributor page"
+  },
+  "R1.08": {
+   "quantity": "insulation thickness, second figure",
+   "value": 10,
+   "unit": "mm",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; same string; distributor page"
+  },
+  "R1.09": {
+   "quantity": "internal wall sheet thickness",
+   "value": null,
+   "unit": null,
+   "given": "0.8t text",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"Internal: Stainless steel, 0.8t\"; \"External: Steel, 0.8t powder coating\"; no unit printed; distributor page"
+  },
+  "R1.10": {
+   "quantity": "temperature range, maximum",
+   "value": 70,
+   "unit": "degC",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"Range (℃ / ℉) Amb. +5 to 70 / Amb. +9 to 158\"; \"Temperature Range Ambient +5°C - 70°C\"; printed \"℃\"; distributor page"
+  },
+  "R1.11": {
+   "quantity": "temperature range, minimum above ambient",
+   "value": null,
+   "unit": null,
+   "given": "Amb. +5 degC",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; printed \"℃\"; relative to ambient, kept as text; distributor page"
+  },
+  "R1.12": {
+   "quantity": "permissible environmental condition, temperature, minimum",
+   "value": 5,
+   "unit": "degC",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"Permissible Environmental Condition: Temperature 5¹C to 40¹C Maximum relative humidity 80% Altitude up to 2,000m\"; printed \"¹C\", the degree sign printed as ¹; distributor page"
+  },
+  "R1.13": {
+   "quantity": "permissible environmental condition, temperature, maximum",
+   "value": 40,
+   "unit": "degC",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; same string; printed \"¹C\"; distributor page"
+  },
+  "R1.14": {
+   "quantity": "permissible environmental condition, maximum relative humidity",
+   "value": 80,
+   "unit": "percent",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; printed \"80%\"; distributor page"
+  },
+  "R1.15": {
+   "quantity": "heater power",
+   "value": 300,
+   "unit": "W",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"Heater (60Hz/50Hz): Incoloy pin 300W\"; distributor page"
+  },
+  "R1.16": {
+   "quantity": "electrical requirement, current at 120V, 60Hz",
+   "value": 2.8,
+   "unit": "A",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"Electrical requirements (120V, 60Hz) 2.8A\"; distributor page"
+  },
+  "R1.17": {
+   "quantity": "supply voltage",
+   "value": 120,
+   "unit": "V",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; from the same heading \"(120V, 60Hz)\"; distributor page"
+  },
+  "R1.18": {
+   "quantity": "chamber volume",
+   "value": 60,
+   "unit": "L",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"Chamber volume (L / cu ft) 60 / 2.1\"; distributor page"
+  },
+  "R1.19": {
+   "quantity": "temperature fluctuation at 37 ℃",
+   "value": 0.1,
+   "unit": "degC",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"Fluctuation at 37℃ (±℃ / ℉) 0.1 / 0.18\"; printed \"±℃\"; distributor page"
+  },
+  "R1.20": {
+   "quantity": "temperature variation at 37 ℃",
+   "value": 0.6,
+   "unit": "degC",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"Variation at 37℃ (±℃ / ℉) 0.6 / 1.08\"; printed \"±℃\"; distributor page"
+  },
+  "R1.21": {
+   "quantity": "heat up time",
+   "value": null,
+   "unit": null,
+   "given": "Within 45 min to 40¹C text",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; the page reads \"Heat up time 40¹C Within 45 min\"; distributor page"
+  },
+  "R1.22": {
+   "quantity": "heat up time, minutes",
+   "value": 45,
+   "unit": "min",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"40¹C Within 45 min\" (to 40 °C, the degree sign printed as ¹); distributor page"
+  },
+  "R1.23": {
+   "quantity": "net weight",
+   "value": 45,
+   "unit": "kg",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"Net weight (Kg / lbs) 45 / 99\"; \"Net Weight 45kg\"; printed \"Kg\" in the first; distributor page"
+  },
+  "R1.24": {
+   "quantity": "number of wire shelves, standard",
+   "value": 2,
+   "unit": "count",
+   "url": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+   "note": "reference product's own document; \"No. of wire shelf (standard / max.) 2 / 7\"; distributor page"
+  },
+  "R1.25": {
+   "quantity": "maximum temperature, maker's catalogue",
+   "value": 70,
+   "unit": "degC",
+   "url": "https://hpi.com.vn/wp-content/uploads/2022/12/catalog-jeiotech-ib-g.pdf",
+   "note": "reference product's own document; Jeio Tech IB-G catalogue: \"Temperature range from ambient +5°C to 70°C.\"; printed \"°C\"; third-party copy of the maker's catalogue, hosted by a Vietnamese reseller"
+  },
+  "R1.26": {
+   "quantity": "box wall thickness, Hammond 1591XXG box",
+   "value": 2.0,
+   "unit": "mm",
+   "given": "2.00 mm",
+   "url": "https://www.hammfg.com/pdf/1591XXG.pdf",
+   "note": "part maker's own document; Hammond 1591XXG drawing, section B-B: the label WALL THICKNESS (two lines) at 2.00 [.08]; the unit is stated in the title block, Dimensions: mm [inches] (three lines); box maker's drawing; a part-level given, not stated by the reference product"
+  },
+  "R1.27": {
+   "quantity": "insulating board, Styrodur 2800 C, 20 mm, declared thermal conductivity λD",
+   "value": 0.033,
+   "unit": "W/(m*K)",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "part maker's own document; table \"Thermal conductivity W/(m·K) and thermal resistance (m²·K)/W of Styrodur®\", April 2016, row 20 mm; \"λD = declared thermal conductivity according to DIN EN 13164\"; printed \"W/(m·K)\"; the board maker's (BASF) datasheet, a third-party copy hosted by the retailer Back to Earth; a part-level given"
+  },
+  "R1.28": {
+   "quantity": "heater width, STEGO RC 016 flat enclosure heater",
+   "value": 25,
+   "unit": "mm",
+   "url": "https://www.stego-group.com/en-se/products/rc-016-1",
+   "note": "part maker's own document; \"Width 25 mm\", overview technical data; heater maker's product page; a part-level given"
+  },
+  "R1.29": {
+   "quantity": "heater depth, STEGO RC 016, article 01602.0-00",
+   "value": 30,
+   "unit": "mm",
+   "url": "https://www.stego-group.com/en-se/products/rc-016-1",
+   "note": "part maker's own document; product variants table, column \"Depth\", row 01602.0-00; heater maker's product page; a part-level given"
+  },
+  "R2.01": {
+   "quantity": "RS 9209990, width",
+   "value": 2,
+   "unit": "in",
+   "url": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+   "note": "range table on the datasheet of stock no. 921-0001, column \"Width (in)\""
+  },
+  "R2.02": {
+   "quantity": "RS 9209990, length",
+   "value": 6,
+   "unit": "in",
+   "url": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+   "note": "column \"Length (in)\""
+  },
+  "R2.03": {
+   "quantity": "RS 9209990, wattage",
+   "value": 60,
+   "unit": "W",
+   "url": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+   "note": "column \"Wattage (W)\""
+  },
+  "R2.04": {
+   "quantity": "RS 9209990, voltage",
+   "value": 12,
+   "unit": "V",
+   "url": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+   "note": "printed \"V ac\" in the column header \"Voltage (V ac)\""
+  },
+  "R2.05": {
+   "quantity": "RS 9209994, width",
+   "value": 2,
+   "unit": "in",
+   "url": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+   "note": "same table"
+  },
+  "R2.06": {
+   "quantity": "RS 9209994, length",
+   "value": 8,
+   "unit": "in",
+   "url": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+   "note": "same table"
+  },
+  "R2.07": {
+   "quantity": "RS 9209994, wattage",
+   "value": 80,
+   "unit": "W",
+   "url": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+   "note": "same table"
+  },
+  "R2.08": {
+   "quantity": "RS 9209994, voltage",
+   "value": 12,
+   "unit": "V",
+   "url": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+   "note": "printed \"V ac\" in the column header \"Voltage (V ac)\""
+  },
+  "R2.09": {
+   "quantity": "silicone rubber heater mats, application temperature",
+   "value": 250,
+   "unit": "degC",
+   "url": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+   "note": "\"outstanding performance in applications up to 250°C\"; printed \"°C\""
+  },
+  "R2.11": {
+   "quantity": "RS PRO 245-506, power rating",
+   "value": 2.5,
+   "unit": "W",
+   "url": "https://nonprod.docs.rs-online.com/7967/0900766b8157efbe.pdf",
+   "note": "\"Power Rating 2.5 W\"; RS datasheet on RS's nonprod document host"
+  },
+  "R2.12": {
+   "quantity": "RS PRO 245-506, supply voltage",
+   "value": 12,
+   "unit": "V",
+   "url": "https://nonprod.docs.rs-online.com/7967/0900766b8157efbe.pdf",
+   "note": "\"Supply Voltage 12 V dc\"; printed \"V dc\"; RS datasheet on RS's nonprod document host"
+  },
+  "R2.13": {
+   "quantity": "RS PRO 245-506, mat size",
+   "value": null,
+   "unit": null,
+   "given": "50 x 50 mm",
+   "url": "https://nonprod.docs.rs-online.com/7967/0900766b8157efbe.pdf",
+   "note": "\"Rectangular Mat Size 50 x 50 mm\"; RS datasheet on RS's nonprod document host"
+  },
+  "R2.14": {
+   "quantity": "RS PRO 245-506, thickness",
+   "value": 1.4,
+   "unit": "mm",
+   "url": "https://nonprod.docs.rs-online.com/7967/0900766b8157efbe.pdf",
+   "note": "\"Thickness 1.4 mm\"; RS datasheet on RS's nonprod document host"
+  },
+  "R2.15": {
+   "quantity": "RS PRO 245-506, peak temperature",
+   "value": 300,
+   "unit": "degC",
+   "url": "https://nonprod.docs.rs-online.com/7967/0900766b8157efbe.pdf",
+   "note": "printed \"+300°C\"; RS datasheet on RS's nonprod document host"
+  },
+  "R2.16": {
+   "quantity": "RS PRO 245-506, operating temperature (maximum)",
+   "value": 200,
+   "unit": "degC",
+   "url": "https://nonprod.docs.rs-online.com/7967/0900766b8157efbe.pdf",
+   "note": "\"Operating temperature +200°C (maximum)\"; \"Not suitable for stand-alone operation\"; printed \"°C\"; RS datasheet on RS's nonprod document host"
+  },
+  "R2.17": {
+   "quantity": "RS PRO 245-506, lead length",
+   "value": 500,
+   "unit": "mm",
+   "url": "https://nonprod.docs.rs-online.com/7967/0900766b8157efbe.pdf",
+   "note": "PTFE insulated lead; RS datasheet on RS's nonprod document host"
+  },
+  "R2a.01": {
+   "quantity": "01602.0-03, heating capacity",
+   "value": 8,
+   "unit": "W",
+   "url": "https://www.farnell.com/datasheets/1795581.pdf",
+   "note": "RC 016 table; footnote: \"at 68 °F (20 °C) ambient temperature\"; third-party copy of the STEGO catalogue, hosted by Farnell"
+  },
+  "R2a.02": {
+   "quantity": "01602.0-03, operating voltage",
+   "value": null,
+   "unit": null,
+   "given": "AC/DC 12-30 V V",
+   "url": "https://www.farnell.com/datasheets/1795581.pdf",
+   "note": "a range; third-party copy of the STEGO catalogue, hosted by Farnell"
+  },
+  "R2a.03": {
+   "quantity": "01602.0-03, max. current (inrush)",
+   "value": 3.7,
+   "unit": "A",
+   "url": "https://www.farnell.com/datasheets/1795581.pdf",
+   "note": "third-party copy of the STEGO catalogue, hosted by Farnell"
+  },
+  "R2a.05": {
+   "quantity": "01602.0-03, weight (approx.)",
+   "value": 20,
+   "unit": "g",
+   "url": "https://www.farnell.com/datasheets/1795581.pdf",
+   "note": "printed 0.7 oz. (20 g); third-party copy of the STEGO catalogue, hosted by Farnell"
+  },
+  "R2a.06": {
+   "quantity": "01609.0-01, heating capacity",
+   "value": 10,
+   "unit": "W",
+   "url": "https://www.farnell.com/datasheets/1795581.pdf",
+   "note": "at 20 °C ambient; third-party copy of the STEGO catalogue, hosted by Farnell"
+  },
+  "R2a.07": {
+   "quantity": "01609.0-01, max. current (inrush)",
+   "value": 5.7,
+   "unit": "A",
+   "url": "https://www.farnell.com/datasheets/1795581.pdf",
+   "note": "third-party copy of the STEGO catalogue, hosted by Farnell"
+  },
+  "R2a.09": {
+   "quantity": "01609.0-01, weight (approx.)",
+   "value": 28,
+   "unit": "g",
+   "url": "https://www.farnell.com/datasheets/1795581.pdf",
+   "note": "printed 1.0 oz. (28 g); third-party copy of the STEGO catalogue, hosted by Farnell"
+  },
+  "R2a.10": {
+   "quantity": "01610.0-01, heating capacity",
+   "value": 13,
+   "unit": "W",
+   "url": "https://www.farnell.com/datasheets/1795581.pdf",
+   "note": "at 20 °C ambient; third-party copy of the STEGO catalogue, hosted by Farnell"
+  },
+  "R2a.11": {
+   "quantity": "01610.0-01, max. current (inrush)",
+   "value": 10.0,
+   "unit": "A",
+   "url": "https://www.farnell.com/datasheets/1795581.pdf",
+   "note": "third-party copy of the STEGO catalogue, hosted by Farnell"
+  },
+  "R2a.13": {
+   "quantity": "01610.0-01, weight (approx.)",
+   "value": 34,
+   "unit": "g",
+   "url": "https://www.farnell.com/datasheets/1795581.pdf",
+   "note": "printed 1.2 oz. (34 g); third-party copy of the STEGO catalogue, hosted by Farnell"
+  },
+  "R2a.14": {
+   "quantity": "RC 016 operating / storage temperature",
+   "value": null,
+   "unit": null,
+   "given": "-45 to +70 degC",
+   "url": "https://www.farnell.com/datasheets/1795581.pdf",
+   "note": "printed \"-49 to +158 °F (-45 to +70 °C)\"; heating element \"PTC resistor - temperature limiting\"; third-party copy of the STEGO catalogue, hosted by Farnell"
+  },
+  "R3.01": {
+   "quantity": "VDSS",
+   "value": 55,
+   "unit": "V",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+   "note": "datasheet PD - 94831, 11/11/03"
+  },
+  "R3.02": {
+   "quantity": "RDS(on) max, VGS = 10V, ID = 25A",
+   "value": 0.022,
+   "unit": "Ω",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+   "note": "Electrical Characteristics, TJ = 25°C"
+  },
+  "R3.03": {
+   "quantity": "RDS(on) max, VGS = 5.0V, ID = 25A",
+   "value": 0.025,
+   "unit": "Ω",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725"
+  },
+  "R3.04": {
+   "quantity": "RDS(on) max, VGS = 4.0V, ID = 21A",
+   "value": 0.035,
+   "unit": "Ω",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725"
+  },
+  "R3.05": {
+   "quantity": "VGS(th) min",
+   "value": 1.0,
+   "unit": "V",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+   "note": "VDS = VGS, ID = 250µA"
+  },
+  "R3.06": {
+   "quantity": "VGS(th) max",
+   "value": 2.0,
+   "unit": "V",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725"
+  },
+  "R3.07": {
+   "quantity": "ID continuous, TC = 25°C, VGS @ 10V",
+   "value": 47,
+   "unit": "A",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+   "note": "Absolute Maximum Ratings"
+  },
+  "R3.08": {
+   "quantity": "PD, TC = 25°C",
+   "value": 110,
+   "unit": "W",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725"
+  },
+  "R3.09": {
+   "quantity": "RθJC junction-to-case",
+   "value": 1.4,
+   "unit": "degC/W",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+   "note": "printed \"°C/W\", Max."
+  },
+  "R3.10": {
+   "quantity": "RθJA junction-to-ambient",
+   "value": 62,
+   "unit": "degC/W",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+   "note": "printed \"°C/W\", Max."
+  },
+  "R3.11": {
+   "quantity": "VGS gate-to-source voltage",
+   "value": null,
+   "unit": null,
+   "given": "±16 V",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725"
+  },
+  "R3.12": {
+   "quantity": "Qg total gate charge",
+   "value": 48,
+   "unit": "nC",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+   "note": "ID = 25A, VDS = 44V, VGS = 5.0V"
+  },
+  "R3.13": {
+   "quantity": "TJ operating junction temperature",
+   "value": null,
+   "unit": null,
+   "given": "-55 to + 175 degC",
+   "url": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+   "note": "printed \"°C\""
+  },
+  "R3a.01": {
+   "quantity": "VDS",
+   "value": 30,
+   "unit": "V",
+   "url": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+   "note": "datasheet PD - 97390, 4/22/09"
+  },
+  "R3a.02": {
+   "quantity": "RDS(on) max, VGS = 10V, ID = 31A",
+   "value": 8.7,
+   "unit": "mΩ",
+   "url": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+   "note": "typ. 6.5"
+  },
+  "R3a.03": {
+   "quantity": "RDS(on) max, VGS = 4.5V, ID = 25A",
+   "value": 16,
+   "unit": "mΩ",
+   "url": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+   "note": "typ. 13.1"
+  },
+  "R3a.04": {
+   "quantity": "VGS(th) min",
+   "value": 1.35,
+   "unit": "V",
+   "url": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+   "note": "VDS = VGS, ID = 25μA"
+  },
+  "R3a.05": {
+   "quantity": "VGS(th) max",
+   "value": 2.35,
+   "unit": "V",
+   "url": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591"
+  },
+  "R3a.06": {
+   "quantity": "ID continuous, TC = 25°C, VGS @ 10V",
+   "value": 62,
+   "unit": "A",
+   "url": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591"
+  },
+  "R3a.07": {
+   "quantity": "PD, TC = 25°C",
+   "value": 65,
+   "unit": "W",
+   "url": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591"
+  },
+  "R3a.08": {
+   "quantity": "RθJC junction-to-case",
+   "value": 2.3,
+   "unit": "degC/W",
+   "url": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+   "note": "printed \"°C/W\", Max."
+  },
+  "R3a.09": {
+   "quantity": "RθJA junction-to-ambient",
+   "value": 62,
+   "unit": "degC/W",
+   "url": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+   "note": "printed \"°C/W\", Max."
+  },
+  "R3a.10": {
+   "quantity": "Qg total gate charge (typ.)",
+   "value": 7.6,
+   "unit": "nC",
+   "url": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+   "note": "VDS = 15V, VGS = 4.5V, ID = 25A"
+  },
+  "R4.01": {
+   "quantity": "DC voltage",
+   "value": 12,
+   "unit": "V",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF",
+   "note": "file name LRS-50-SPEC 2025-04-07"
+  },
+  "R4.02": {
+   "quantity": "rated current",
+   "value": 4.2,
+   "unit": "A",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF"
+  },
+  "R4.03": {
+   "quantity": "rated power",
+   "value": 50.4,
+   "unit": "W",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF"
+  },
+  "R4.04": {
+   "quantity": "ripple & noise (max.)",
+   "value": 120,
+   "unit": "mV",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF",
+   "note": "printed \"120mVp-p\""
+  },
+  "R4.05": {
+   "quantity": "voltage adj. range",
+   "value": null,
+   "unit": null,
+   "given": "10.2 ~ 13.8V V",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF"
+  },
+  "R4.06": {
+   "quantity": "efficiency (typ.)",
+   "value": 86,
+   "unit": "percent",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF",
+   "note": "printed \"86%\""
+  },
+  "R4.07": {
+   "quantity": "working temperature",
+   "value": null,
+   "unit": null,
+   "given": "-30 ~ +70℃ degC",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF",
+   "note": "printed \"℃\"; \"(Refer to \"Derating Curve\")\""
+  },
+  "R4.08": {
+   "quantity": "dimension",
+   "value": null,
+   "unit": null,
+   "given": "99*82*30mm (L*W*H) mm",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF"
+  },
+  "R4.09": {
+   "quantity": "packing weight",
+   "value": 0.21,
+   "unit": "kg",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF",
+   "note": "printed \"0.21Kg; 60pcs/14Kg/0.93CUFT\""
+  },
+  "R4a.01": {
+   "quantity": "LRS-50-24, DC voltage",
+   "value": 24,
+   "unit": "V",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF"
+  },
+  "R4a.02": {
+   "quantity": "LRS-50-24, rated current",
+   "value": 2.2,
+   "unit": "A",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF"
+  },
+  "R4a.03": {
+   "quantity": "LRS-50-24, rated power",
+   "value": 52.8,
+   "unit": "W",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF"
+  },
+  "R4a.04": {
+   "quantity": "LRS-50-24, efficiency (typ.)",
+   "value": 88,
+   "unit": "percent",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF",
+   "note": "printed \"88%\""
+  },
+  "R4a.05": {
+   "quantity": "LRS-100-12, DC voltage",
+   "value": 12,
+   "unit": "V",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF"
+  },
+  "R4a.06": {
+   "quantity": "LRS-100-12, rated current",
+   "value": 8.5,
+   "unit": "A",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF"
+  },
+  "R4a.07": {
+   "quantity": "LRS-100-12, rated power",
+   "value": 102,
+   "unit": "W",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF"
+  },
+  "R4a.08": {
+   "quantity": "LRS-100-24, DC voltage",
+   "value": 24,
+   "unit": "V",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF"
+  },
+  "R4a.09": {
+   "quantity": "LRS-100-24, rated current",
+   "value": 4.5,
+   "unit": "A",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF"
+  },
+  "R4a.10": {
+   "quantity": "LRS-100-24, rated power",
+   "value": 108,
+   "unit": "W",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF"
+  },
+  "R4a.11": {
+   "quantity": "LRS-100-24, efficiency (typ.)",
+   "value": 90,
+   "unit": "percent",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+   "note": "printed \"90%\""
+  },
+  "R4a.12": {
+   "quantity": "LRS-100 dimension",
+   "value": null,
+   "unit": null,
+   "given": "129*97*30mm (L*W*H) mm",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF"
+  },
+  "R4a.13": {
+   "quantity": "LRS-100 packing weight",
+   "value": 0.33,
+   "unit": "kg",
+   "url": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+   "note": "printed \"0.33Kg ; 40pcs/14.2Kg/0.87CUFT\""
+  },
+  "R5.01": {
+   "quantity": "resistance at 25 °C (R25)",
+   "value": 10000,
+   "unit": "Ω",
+   "url": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+   "note": "ordering table, \"10 000\" in column R25 (Ω); SAP number 103*B0; revision 07-May-2025"
+  },
+  "R5.02": {
+   "quantity": "B25/85-value",
+   "value": 3977,
+   "unit": "K",
+   "url": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+   "note": "same row"
+  },
+  "R5.03": {
+   "quantity": "B25/85 tolerance",
+   "value": 0.75,
+   "unit": "percent",
+   "url": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+   "note": "printed \"(± %)\"; printed ± 0.75 in column B25/85-TOL. (± %)"
+  },
+  "R5.04": {
+   "quantity": "R25 tolerance options",
+   "value": null,
+   "unit": null,
+   "given": "2, 3, 5 percent",
+   "url": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+   "note": "printed \"(± %)\"; column R25-TOL. (± %)"
+  },
+  "R5.05": {
+   "quantity": "R25 tolerance, SAP letter J",
+   "value": 5,
+   "unit": "percent",
+   "url": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+   "note": "printed \"%\"; \"Replace * in SAP by J for 5 %, H for 3 %, G for 2 %\""
+  },
+  "R5.06": {
+   "quantity": "R25 tolerance, SAP letter G",
+   "value": 2,
+   "unit": "percent",
+   "url": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+   "note": "same note; printed \"%\""
+  },
+  "R5.07": {
+   "quantity": "thermal time constant τ",
+   "value": 15,
+   "unit": "s",
+   "url": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+   "note": "quick reference data, \"(for information only)\""
+  },
+  "R5.08": {
+   "quantity": "response time (in oil)",
+   "value": 1.2,
+   "unit": "s",
+   "url": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+   "note": "printed ≈ 1.2"
+  },
+  "R5.09": {
+   "quantity": "maximum power dissipation at 55 °C",
+   "value": 500,
+   "unit": "mW",
+   "url": "https://www.vishay.com/docs/29049/ntcle100.pdf"
+  },
+  "R5.10": {
+   "quantity": "operating temperature range, zero power, continuously",
+   "value": null,
+   "unit": null,
+   "given": "-40 to +125 degC",
+   "url": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+   "note": "printed \"°C\""
+  },
+  "R5.11": {
+   "quantity": "weight",
+   "value": 0.3,
+   "unit": "g",
+   "url": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+   "note": "printed ≈ 0.3"
+  },
+  "R5a.01": {
+   "quantity": "R25",
+   "value": 10,
+   "unit": "kΩ",
+   "url": "https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf",
+   "note": "printed \"10 k\" in column \"R25 Ω\"; data sheet dated January 2018"
+  },
+  "R5a.02": {
+   "quantity": "B25/100",
+   "value": 3988,
+   "unit": "K",
+   "url": "https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf",
+   "note": "printed 3988 ±0.3%"
+  },
+  "R5a.03": {
+   "quantity": "B value tolerance",
+   "value": 0.3,
+   "unit": "percent",
+   "url": "https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf",
+   "note": "printed \"%\"; \"B value tolerance = 0.3%, resistance tolerance = ±1%\""
+  },
+  "R5a.04": {
+   "quantity": "resistance tolerance",
+   "value": null,
+   "unit": null,
+   "given": "±1 percent",
+   "url": "https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf",
+   "note": "same heading; printed \"%\""
+  },
+  "R5a.05": {
+   "quantity": "rated temperature TR",
+   "value": 25,
+   "unit": "degC",
+   "url": "https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf",
+   "note": "printed \"°C\""
+  },
+  "R5a.06": {
+   "quantity": "max. power at 25 °C, P25",
+   "value": 60,
+   "unit": "mW",
+   "url": "https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf"
+  },
+  "R5a.07": {
+   "quantity": "dissipation factor δth (in air)",
+   "value": 1.5,
+   "unit": "mW/K",
+   "url": "https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf",
+   "note": "the cell reads \"approx. 1.5 / 3.2\"; the second figure is for the 350 mm lead version"
+  },
+  "R5a.08": {
+   "quantity": "thermal cooling time constant τc (in air)",
+   "value": 15,
+   "unit": "s",
+   "url": "https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf",
+   "note": "the cell reads \"approx. 15 / 12\""
+  },
+  "R5a.09": {
+   "quantity": "heat capacity Cth",
+   "value": 22.5,
+   "unit": "mJ/K",
+   "url": "https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf",
+   "note": "the cell reads \"approx. 22.5 / 38.4\""
+  },
+  "R5a.10": {
+   "quantity": "component length",
+   "value": 50,
+   "unit": "mm",
+   "url": "https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf",
+   "note": "ordering table, B57861S0103F045 row"
+  },
+  "R6.01": {
+   "quantity": "board thickness, option 1",
+   "value": 20,
+   "unit": "mm",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "section 3.1, table \"Thermal conductivity W/(m·K) and thermal resistance (m²·K)/W of Styrodur®\", April 2016; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6.02": {
+   "quantity": "2800 C, 20 mm, declared thermal conductivity λD",
+   "value": 0.033,
+   "unit": "W/(m*K)",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "\"λD = declared thermal conductivity according to DIN EN 13164\"; printed \"W/(m·K)\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6.03": {
+   "quantity": "2800 C, 20 mm, declared thermal resistance RD",
+   "value": 0.6,
+   "unit": "m^2*K/W",
+   "given": "0.60 m^2*K/W",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "printed \"(m²·K)/W\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6.04": {
+   "quantity": "2800 C, 20 mm, rated value λB (DIN 4108)",
+   "value": 0.034,
+   "unit": "W/(m*K)",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "printed \"W/(m·K)\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6.05": {
+   "quantity": "board thickness, option 2",
+   "value": 40,
+   "unit": "mm",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "same table; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6.06": {
+   "quantity": "2800 C, 40 mm, declared thermal conductivity λD",
+   "value": 0.033,
+   "unit": "W/(m*K)",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "printed \"W/(m·K)\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6.07": {
+   "quantity": "2800 C, 40 mm, declared thermal resistance RD",
+   "value": 1.2,
+   "unit": "m^2*K/W",
+   "given": "1.20 m^2*K/W",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "printed \"(m²·K)/W\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6.08": {
+   "quantity": "2800 C, 30 mm, declared thermal resistance RD",
+   "value": 0.9,
+   "unit": "m^2*K/W",
+   "given": "0.90 m^2*K/W",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "the 30 mm row gives λD 0.033; printed \"(m²·K)/W\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6.09": {
+   "quantity": "application temperature limit",
+   "value": 75,
+   "unit": "degC",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "section 2, DIN EN 14706; the same 75 for all five types; printed \"°C\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6.10": {
+   "quantity": "2800 C board length x breadth",
+   "value": null,
+   "unit": null,
+   "given": "1,250 x 600 mm",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "surface \"textured\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6.11": {
+   "quantity": "linear coefficient of thermal expansion, longitudinal",
+   "value": 0.08,
+   "unit": "mm/(m*K)",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "printed \"mm/(m·K)\"; transverse 0.06; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6.12": {
+   "quantity": "thermal conductivity at 20 °C (example 3035 CS, 60 mm)",
+   "value": 0.036,
+   "unit": "W/(m*K)",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "section 3.3, temperature dependency, standard values; printed \"W/(m·K)\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6.13": {
+   "quantity": "thermal conductivity at 50 °C (example 3035 CS, 60 mm)",
+   "value": 0.039,
+   "unit": "W/(m*K)",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "same table; printed \"W/(m·K)\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6a.01": {
+   "quantity": "3000 CS, 30 mm, declared thermal conductivity λD",
+   "value": 0.033,
+   "unit": "W/(m*K)",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "3000 CS has no 20 mm row; printed \"W/(m·K)\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6a.02": {
+   "quantity": "3000 CS, 30 mm, declared thermal resistance RD",
+   "value": 0.9,
+   "unit": "m^2*K/W",
+   "given": "0.90 m^2*K/W",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "printed \"(m²·K)/W\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6a.03": {
+   "quantity": "3000 CS, 50 mm, declared thermal conductivity λD",
+   "value": 0.033,
+   "unit": "W/(m*K)",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "printed \"W/(m·K)\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6a.04": {
+   "quantity": "3000 CS, 50 mm, declared thermal resistance RD",
+   "value": 1.5,
+   "unit": "m^2*K/W",
+   "given": "1.50 m^2*K/W",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "printed \"(m²·K)/W\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6a.05": {
+   "quantity": "3000 CS, 50 mm, rated value λB (DIN 4108)",
+   "value": 0.034,
+   "unit": "W/(m*K)",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "printed \"W/(m·K)\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6a.06": {
+   "quantity": "board thickness, option 3",
+   "value": 50,
+   "unit": "mm",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "same table; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6a.07": {
+   "quantity": "3000 CS compressive stress at 10% deformation",
+   "value": 300,
+   "unit": "kPa",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "CS(10\\Y); third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R6a.08": {
+   "quantity": "3000 CS board length x breadth",
+   "value": null,
+   "unit": null,
+   "given": "1,265 x 615 mm",
+   "url": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+   "note": "surface \"smooth\"; third-party copy of a BASF document, hosted by the retailer Back to Earth"
+  },
+  "R7.01": {
+   "quantity": "main processor clock speed",
+   "value": 16,
+   "unit": "MHz",
+   "url": "https://docs.arduino.cc/hardware/uno-rev3/",
+   "note": "Tech Specs: \"Main Processor: ATmega328P 16 MHz\""
+  },
+  "R7.02": {
+   "quantity": "I/O voltage",
+   "value": 5,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/hardware/uno-rev3/",
+   "note": "Tech Specs"
+  },
+  "R7.03": {
+   "quantity": "input voltage (nominal)",
+   "value": null,
+   "unit": null,
+   "given": "7-12V V",
+   "url": "https://docs.arduino.cc/hardware/uno-rev3/",
+   "note": "Tech Specs"
+  },
+  "R7.04": {
+   "quantity": "DC current per I/O pin",
+   "value": 20,
+   "unit": "mA",
+   "url": "https://docs.arduino.cc/hardware/uno-rev3/",
+   "note": "Tech Specs"
+  },
+  "R7.05": {
+   "quantity": "analog input pins",
+   "value": 6,
+   "unit": "count",
+   "url": "https://docs.arduino.cc/hardware/uno-rev3/",
+   "note": "Tech Specs"
+  },
+  "R7.06": {
+   "quantity": "weight",
+   "value": 25,
+   "unit": "g",
+   "url": "https://docs.arduino.cc/hardware/uno-rev3/",
+   "note": "Tech Specs, Dimensions"
+  },
+  "R7.07": {
+   "quantity": "width",
+   "value": 53.4,
+   "unit": "mm",
+   "url": "https://docs.arduino.cc/hardware/uno-rev3/",
+   "note": "Tech Specs, Dimensions"
+  },
+  "R7.08": {
+   "quantity": "length",
+   "value": 68.6,
+   "unit": "mm",
+   "url": "https://docs.arduino.cc/hardware/uno-rev3/",
+   "note": "Tech Specs, Dimensions"
+  },
+  "R7.09": {
+   "quantity": "VIN, DC barrel jack voltage range, min",
+   "value": 7,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "section 2.2 Power Consumption"
+  },
+  "R7.10": {
+   "quantity": "VIN, DC barrel jack voltage range, max",
+   "value": 12,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "\"The VIN input voltage can get up to 20V, but this is its absolute maximum rating\""
+  },
+  "R7.11": {
+   "quantity": "conservative thermal limit for the whole board, max",
+   "value": 85,
+   "unit": "degC",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "printed \"°C\"; section 2.1; min -40 °C"
+  },
+  "R7a.01": {
+   "quantity": "processor clock speed",
+   "value": 16,
+   "unit": "MHz",
+   "url": "https://docs.arduino.cc/hardware/nano/",
+   "note": "Tech Specs: \"Processor: ATmega328 16 MHz\""
+  },
+  "R7a.02": {
+   "quantity": "I/O voltage",
+   "value": 5,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/hardware/nano/",
+   "note": "Tech Specs"
+  },
+  "R7a.03": {
+   "quantity": "DC current per I/O pin",
+   "value": 20,
+   "unit": "mA",
+   "url": "https://docs.arduino.cc/hardware/nano/",
+   "note": "Tech Specs"
+  },
+  "R7a.04": {
+   "quantity": "analog input pins",
+   "value": 8,
+   "unit": "count",
+   "url": "https://docs.arduino.cc/hardware/nano/",
+   "note": "Tech Specs"
+  },
+  "R7a.05": {
+   "quantity": "weight",
+   "value": 7,
+   "unit": "g",
+   "url": "https://docs.arduino.cc/hardware/nano/",
+   "note": "Tech Specs, Dimensions"
+  },
+  "R7a.06": {
+   "quantity": "width",
+   "value": 18,
+   "unit": "mm",
+   "url": "https://docs.arduino.cc/hardware/nano/",
+   "note": "Tech Specs, Dimensions"
+  },
+  "R7a.07": {
+   "quantity": "length",
+   "value": 45,
+   "unit": "mm",
+   "url": "https://docs.arduino.cc/hardware/nano/",
+   "note": "Tech Specs, Dimensions"
+  },
+  "R7a.08": {
+   "quantity": "conservative thermal limit for the whole board, max",
+   "value": 85,
+   "unit": "degC",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf",
+   "note": "printed \"°C\"; section 2.1; min -40 °C"
+  },
+  "R8.01": {
+   "quantity": "weight (mass per length)",
+   "value": 0.491,
+   "unit": "kg/m",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+   "note": "the page states \"0.491 kg/m (0.330 lbs/ft)\"; material 6063-T6 Aluminum, clear anodized"
+  },
+  "R8.02": {
+   "quantity": "surface area (cross-section)",
+   "value": 1.82,
+   "unit": "cm^2",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+   "note": "printed \"1.82 cm²\""
+  },
+  "R8.03": {
+   "quantity": "moment of inertia I(x)",
+   "value": 0.74,
+   "unit": "cm^4",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+   "note": "printed \"I(x) = 0.74 cm⁴, I(y) = 0.74 cm⁴\""
+  },
+  "R8.04": {
+   "quantity": "stock length",
+   "value": 3,
+   "unit": "m",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+   "note": "printed \"3 meters (118 in) (9.8 ft)\""
+  },
+  "R8.05": {
+   "quantity": "profile",
+   "value": null,
+   "unit": null,
+   "given": "20mm x 20mm T-Slot Profile, light duty, center-bore for an M5 text",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05"
+  },
+  "R8a.01": {
+   "quantity": "weight (mass per length)",
+   "value": 0.54,
+   "unit": "kg/m",
+   "url": "https://www.framingtech.com/20-x-20-05-2sa",
+   "note": "the page states \"0.54 kg/m (0.362 lbs/ft)\""
+  },
+  "R8a.02": {
+   "quantity": "surface area (cross-section)",
+   "value": 2.01,
+   "unit": "cm^2",
+   "url": "https://www.framingtech.com/20-x-20-05-2sa",
+   "note": "printed \"2.01 cm²\""
+  },
+  "R8a.03": {
+   "quantity": "moment of inertia I(x)",
+   "value": 0.82,
+   "unit": "cm^4",
+   "url": "https://www.framingtech.com/20-x-20-05-2sa",
+   "note": "printed \"I(x)= 0.82 cm⁴, I(y) = 0.82 cm⁴\""
+  },
+  "R8a.04": {
+   "quantity": "stock length",
+   "value": 3,
+   "unit": "m",
+   "url": "https://www.framingtech.com/20-x-20-05-2sa",
+   "note": "printed \"3 meters (118 in) (9.8 ft)\""
+  },
+  "R9.01": {
+   "quantity": "GN 6311.4-50-M10-37-N, static load",
+   "value": 13,
+   "unit": "kN",
+   "url": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+   "note": "printed \"[KN]\" in column \"Static load [KN]\"; base without coating; datasheet 7/2023; third-party copy of a Ganter datasheet, hosted by RS"
+  },
+  "R9.02": {
+   "quantity": "GN 6311.4-50-M10-37-N, thread d2",
+   "value": null,
+   "unit": null,
+   "given": "M 10 text",
+   "url": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+   "note": "the dimension columns carry no unit in the extracted text; third-party copy of a Ganter datasheet, hosted by RS"
+  },
+  "R9.03": {
+   "quantity": "GN 6311.4-50-M10-37-R, static load",
+   "value": 14,
+   "unit": "kN",
+   "url": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+   "note": "printed \"[KN]\"; base with thermoplastic elastomer (TPE) no-slip coating; third-party copy of a Ganter datasheet, hosted by RS"
+  },
+  "R9.04": {
+   "quantity": "GN 6311.4-50-M10-37-G, static load",
+   "value": 13,
+   "unit": "kN",
+   "url": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+   "note": "printed \"[KN]\"; base with acetal (POM) technopolymer coating; third-party copy of a Ganter datasheet, hosted by RS"
+  },
+  "R9.05": {
+   "quantity": "GN 6311.4-50-M12-41-N, static load",
+   "value": 13,
+   "unit": "kN",
+   "url": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+   "note": "printed \"[KN]\"; M 12 alternative; third-party copy of a Ganter datasheet, hosted by RS"
+  }
+ }
+}

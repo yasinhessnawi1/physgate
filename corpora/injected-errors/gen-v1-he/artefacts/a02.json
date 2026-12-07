@@ -1,0 +1,287 @@
+{
+ "id": "a02",
+ "error_class": "propagation",
+ "expected_check": "propagation",
+ "assigned_role": "electrical",
+ "description": "The switch changes from the IRLZ44N to the IRLB8721, whose maximum gate threshold is 2.35 V, but the firmware heater output it constrains is not rewritten and carries no reason. The output keeps gate_threshold_voltage_max 2.0 V and gate_overdrive 3.00 V (5 V - 2.0 V). With the new part these should be 2.35 V and 2.65 V (5 V - 2.35 V). The firmware's gate-drive figure overstates the overdrive the 5 V pin gives the new switch by 0.35 V.",
+ "edge": {
+  "source": "electrical.mosfet",
+  "target": "firmware.heater_output"
+ },
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.mosfet",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "drain_source_voltage_rating": {
+      "value": 30,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+      "written_by": "electrical"
+     },
+     "on_resistance": {
+      "value": 0.016,
+      "unit": "ohm",
+      "source": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+      "written_by": "electrical"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.35,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+      "written_by": "electrical"
+     },
+     "thermal_resistance_junction_ambient": {
+      "value": 62,
+      "unit": "K/W",
+      "source": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 6.67,
+      "unit": "A",
+      "source": "derived: [R2.07] / [R2.08]",
+      "written_by": "electrical"
+     },
+     "conduction_loss_at_datasheet_rds_on": {
+      "value": 0.711,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3a.03]",
+      "written_by": "electrical"
+     },
+     "junction_temperature_rise_at_datasheet_rds_on": {
+      "value": 44.1,
+      "unit": "K",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3a.03] * [R3a.09]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.power_stage",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "power_draw": {
+      "value": 80,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "rated_output_power": {
+      "value": 102,
+      "unit": "W",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "switch_conduction_loss": {
+      "value": 0.711,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3a.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.heater_output",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one time-proportioning window per second, matching the loop update",
+      "written_by": "firmware"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.35,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+      "written_by": "firmware"
+     },
+     "gate_overdrive": {
+      "value": 2.65,
+      "unit": "V",
+      "source": "derived: [R7.02] - [R3a.05]",
+      "written_by": "firmware"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.app",
+     "electrical.mosfet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.app",
+    "kind": "module",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.heater_output": "only the gate threshold and overdrive recorded in the heater output changed; the application's one number, the 16 MHz board clock, does not depend on the switch"
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.mosfet",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "drain_source_voltage_rating": {
+      "value": 30,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+      "written_by": "electrical"
+     },
+     "on_resistance": {
+      "value": 0.016,
+      "unit": "ohm",
+      "source": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+      "written_by": "electrical"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.35,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+      "written_by": "electrical"
+     },
+     "thermal_resistance_junction_ambient": {
+      "value": 62,
+      "unit": "K/W",
+      "source": "https://www.infineon.com/dgdl/irlb8721pbf.pdf?fileId=5546d462533600a40153566056732591",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 6.67,
+      "unit": "A",
+      "source": "derived: [R2.07] / [R2.08]",
+      "written_by": "electrical"
+     },
+     "conduction_loss_at_datasheet_rds_on": {
+      "value": 0.711,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3a.03]",
+      "written_by": "electrical"
+     },
+     "junction_temperature_rise_at_datasheet_rds_on": {
+      "value": 44.1,
+      "unit": "K",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3a.03] * [R3a.09]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.power_stage",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "power_draw": {
+      "value": 80,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "rated_output_power": {
+      "value": 102,
+      "unit": "W",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "switch_conduction_loss": {
+      "value": 0.711,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3a.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.app",
+    "kind": "module",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.heater_output": "only the gate threshold and overdrive recorded in the heater output changed; the application's one number, the 16 MHz board clock, does not depend on the switch"
+    }
+   }
+  ]
+ }
+}

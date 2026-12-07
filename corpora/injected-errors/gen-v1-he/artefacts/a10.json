@@ -1,0 +1,230 @@
+{
+ "id": "a10",
+ "error_class": "unit",
+ "expected_check": "units",
+ "assigned_role": "firmware",
+ "description": "The over-temperature cut-off's cutoff_temperature is written as 348 degC. 348 is the board's 75 degC application limit expressed in kelvin (348.15 K), labelled in degC. It should be 75 degC, as the cited Styrodur row gives. Read as written, the cut-off would not trip until 348 degC, far above the 75 degC at which the walls' insulation begins to fail, and it no longer agrees with the node's own 5.00 K margin above the 70 degC setpoint.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "firmware.overtemp_cutoff",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 10,
+      "unit": "Hz",
+      "source": "design: the cut-off check runs on every ADC reading, ten per second, so the heater is forced off within one reading of the limit",
+      "written_by": "firmware"
+     },
+     "cutoff_temperature": {
+      "value": 75,
+      "unit": "degC",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "firmware"
+     },
+     "cutoff_margin_above_setpoint": {
+      "value": 5.0,
+      "unit": "K",
+      "source": "derived: [R6.09] - [R1.10]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.app",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.app",
+    "kind": "module",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.overtemp_cutoff": "a comparison ten times per second is a small load on a 16 MHz processor; the application's one number, the board clock, does not change"
+    }
+   },
+   {
+    "id": "firmware.heater_output",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one time-proportioning window per second, matching the loop update",
+      "written_by": "firmware"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "firmware"
+     },
+     "gate_overdrive": {
+      "value": 3.0,
+      "unit": "V",
+      "source": "derived: [R7.02] - [R3.06]",
+      "written_by": "firmware"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.app",
+     "electrical.mosfet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.overtemp_cutoff": "the cut-off overrides the output by pulling the gate low, which it can do at any point in a window; the window rate, gate threshold, gate drive and pin current are unchanged"
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "firmware.overtemp_cutoff",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 10,
+      "unit": "Hz",
+      "source": "design: the cut-off check runs on every ADC reading, ten per second, so the heater is forced off within one reading of the limit",
+      "written_by": "firmware"
+     },
+     "cutoff_temperature": {
+      "value": 348,
+      "unit": "degC",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "firmware"
+     },
+     "cutoff_margin_above_setpoint": {
+      "value": 5.0,
+      "unit": "K",
+      "source": "derived: [R6.09] - [R1.10]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.app",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.app",
+    "kind": "module",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.overtemp_cutoff": "a comparison ten times per second is a small load on a 16 MHz processor; the application's one number, the board clock, does not change"
+    }
+   },
+   {
+    "id": "firmware.heater_output",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one time-proportioning window per second, matching the loop update",
+      "written_by": "firmware"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "firmware"
+     },
+     "gate_overdrive": {
+      "value": 3.0,
+      "unit": "V",
+      "source": "derived: [R7.02] - [R3.06]",
+      "written_by": "firmware"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.app",
+     "electrical.mosfet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.overtemp_cutoff": "the cut-off overrides the output by pulling the gate low, which it can do at any point in a window; the window rate, gate threshold, gate drive and pin current are unchanged"
+    }
+   }
+  ]
+ }
+}

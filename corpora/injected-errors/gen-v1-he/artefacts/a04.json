@@ -1,0 +1,266 @@
+{
+ "id": "a04",
+ "error_class": "equilibrium",
+ "expected_check": "equilibrium",
+ "assigned_role": "mechanical",
+ "description": "The enclosure's frame_mass, the frame weight the enclosure puts on its feet, is written as 1.64 kg. That is 0.54 kg/m times the eight horizontal members only (4 x 400 mm + 4 x 360 mm = 3.04 m), with the four 420 mm corner posts left out. It should be 2.55 kg, the 2SA frame's mass over its full 4.72 m, as the frame node itself gives. The load the enclosure passes to the feet is 0.907 kg short of the weight of the frame that stands on them (about 8.9 N), so the support reactions no longer balance the structure's own weight.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.frame",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_per_length": {
+      "value": 0.54,
+      "unit": "kg/m",
+      "source": "https://www.framingtech.com/20-x-20-05-2sa",
+      "written_by": "mechanical"
+     },
+     "cross_section_area": {
+      "value": 2.01,
+      "unit": "cm**2",
+      "source": "https://www.framingtech.com/20-x-20-05-2sa",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia": {
+      "value": 0.82,
+      "unit": "cm**4",
+      "source": "https://www.framingtech.com/20-x-20-05-2sa",
+      "written_by": "mechanical"
+     },
+     "frame_length": {
+      "value": 4.72,
+      "unit": "m",
+      "source": "derived: [R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03]",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 2.55,
+      "unit": "kg",
+      "source": "derived: [R8a.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.enclosure",
+     "mechanical.feet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.enclosure",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "interior_width": {
+      "value": 400,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_depth": {
+      "value": 360,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_height": {
+      "value": 420,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "chamber_volume": {
+      "value": 60.5,
+      "unit": "L",
+      "source": "derived: [R1.01] * [R1.02] * [R1.03]",
+      "written_by": "mechanical"
+     },
+     "wall_thickness": {
+      "value": 40,
+      "unit": "mm",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "frame_mass": {
+      "value": 2.55,
+      "unit": "kg",
+      "source": "derived: [R8a.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])",
+      "written_by": "mechanical"
+     },
+     "static_load_rating": {
+      "value": 13,
+      "unit": "kN",
+      "source": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.feet",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "static_load_rating": {
+      "value": 13,
+      "unit": "kN",
+      "source": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.enclosure"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.frame": "the feet are the same GN 6311.4 part; the frame's added 0.23 kg is a weight of a few newtons against each foot's 13 kN static rating, so the feet's rating and selection stand"
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.frame",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_per_length": {
+      "value": 0.54,
+      "unit": "kg/m",
+      "source": "https://www.framingtech.com/20-x-20-05-2sa",
+      "written_by": "mechanical"
+     },
+     "cross_section_area": {
+      "value": 2.01,
+      "unit": "cm**2",
+      "source": "https://www.framingtech.com/20-x-20-05-2sa",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia": {
+      "value": 0.82,
+      "unit": "cm**4",
+      "source": "https://www.framingtech.com/20-x-20-05-2sa",
+      "written_by": "mechanical"
+     },
+     "frame_length": {
+      "value": 4.72,
+      "unit": "m",
+      "source": "derived: [R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03]",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 2.55,
+      "unit": "kg",
+      "source": "derived: [R8a.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.enclosure",
+     "mechanical.feet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.enclosure",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "interior_width": {
+      "value": 400,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_depth": {
+      "value": 360,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_height": {
+      "value": 420,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "chamber_volume": {
+      "value": 60.5,
+      "unit": "L",
+      "source": "derived: [R1.01] * [R1.02] * [R1.03]",
+      "written_by": "mechanical"
+     },
+     "wall_thickness": {
+      "value": 40,
+      "unit": "mm",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "frame_mass": {
+      "value": 1.64,
+      "unit": "kg",
+      "source": "derived: [R8a.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02])",
+      "written_by": "mechanical"
+     },
+     "static_load_rating": {
+      "value": 13,
+      "unit": "kN",
+      "source": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.feet",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "static_load_rating": {
+      "value": 13,
+      "unit": "kN",
+      "source": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.enclosure"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.frame": "the feet are the same GN 6311.4 part; the frame's added 0.23 kg is a weight of a few newtons against each foot's 13 kN static rating, so the feet's rating and selection stand"
+    }
+   }
+  ]
+ }
+}

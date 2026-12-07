@@ -1,0 +1,406 @@
+{
+ "id": "a05",
+ "error_class": "propagation",
+ "expected_check": "propagation",
+ "assigned_role": "control",
+ "description": "The firmware timer tick is raised from 100 Hz to 200 Hz, which doubles the interrupt load on the ATmega32U4, but the MCU node it constrains is not revisited: it keeps its 16 MHz clock and 27 mA supply current with no annotation saying why the doubled tick needs no change. The MCU node should be in the revision with its numbers confirmed against the new 200 Hz tick (the clean revision gives that reason); it is left as the base's node.",
+ "edge": {
+  "source": "firmware.timebase",
+  "target": "electrical.mcu"
+ },
+ "clean": {
+  "nodes": [
+   {
+    "id": "control.tilt_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 200,
+      "unit": "Hz",
+      "source": "design: position loop rate for the tilt axis, raised from 100 Hz to halve the sampling delay, shared with the pan axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from tilt position error in encoder counts to PWM duty fraction",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 55.0,
+      "unit": "g",
+      "source": "derived: [R8.01] + [R12.09]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.tilt_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.pan_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 200,
+      "unit": "Hz",
+      "source": "design: position loop rate for the pan axis, raised from 100 Hz to halve the sampling delay, shared with the tilt axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from pan position error in encoder counts to PWM duty fraction, lower than tilt for the larger carried mass",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 84.0,
+      "unit": "g",
+      "source": "derived: [R9.01] + [R1.21] + [R10.01] + [R11.03] + [R8.01] + [R12.09]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.pan_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.timebase",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "sample_rate": {
+      "value": 200,
+      "unit": "Hz",
+      "source": "design: timer interrupt rate that runs both axis position loops, raised to 200 Hz with them",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.mcu"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.mcu",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "max_current_draw": {
+      "value": 27,
+      "unit": "mA",
+      "source": "https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7766-8-bit-AVR-ATmega16U4-32U4_Datasheet.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.regulator",
+     "electrical.control_board"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.timebase": "The timer tick is divided down from the same 16 MHz crystal clock, and the 27 mA maximum active supply current is the figure for continuous operation at 16 MHz and 5 V, which already covers any interrupt rate."
+    }
+   },
+   {
+    "id": "firmware.tilt_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: tilt proportional gain as set by the tilt position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.tilt_loop": "The task applies a proportional gain from counts of position error to duty fraction, which does not depend on how often it runs, and the duty cap depends only on the motor's rated voltage and the pack voltage."
+    }
+   },
+   {
+    "id": "firmware.pan_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: pan proportional gain as set by the pan position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.pan_loop": "The task applies a proportional gain from counts of position error to duty fraction, which does not depend on how often it runs, and the duty cap depends only on the motor's rated voltage and the pack voltage."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "control.tilt_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 200,
+      "unit": "Hz",
+      "source": "design: position loop rate for the tilt axis, raised from 100 Hz to halve the sampling delay, shared with the pan axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from tilt position error in encoder counts to PWM duty fraction",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 55.0,
+      "unit": "g",
+      "source": "derived: [R8.01] + [R12.09]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.tilt_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.pan_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 200,
+      "unit": "Hz",
+      "source": "design: position loop rate for the pan axis, raised from 100 Hz to halve the sampling delay, shared with the tilt axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from pan position error in encoder counts to PWM duty fraction, lower than tilt for the larger carried mass",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 84.0,
+      "unit": "g",
+      "source": "derived: [R9.01] + [R1.21] + [R10.01] + [R11.03] + [R8.01] + [R12.09]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.pan_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.timebase",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "sample_rate": {
+      "value": 200,
+      "unit": "Hz",
+      "source": "design: timer interrupt rate that runs both axis position loops, raised to 200 Hz with them",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.mcu"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.tilt_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: tilt proportional gain as set by the tilt position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.tilt_loop": "The task applies a proportional gain from counts of position error to duty fraction, which does not depend on how often it runs, and the duty cap depends only on the motor's rated voltage and the pack voltage."
+    }
+   },
+   {
+    "id": "firmware.pan_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: pan proportional gain as set by the pan position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.pan_loop": "The task applies a proportional gain from counts of position error to duty fraction, which does not depend on how often it runs, and the duty cap depends only on the motor's rated voltage and the pack voltage."
+    }
+   }
+  ]
+ }
+}

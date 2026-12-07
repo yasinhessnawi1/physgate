@@ -1,0 +1,182 @@
+{
+ "id": "a04",
+ "error_class": "magnitude",
+ "expected_check": "magnitude",
+ "assigned_role": "mechanical",
+ "description": "strength_to_reference_rope_breaking_load_ratio is 650 kg / 1162 kg = 0.559, but is written 5.59, a decimal-place slip. A ratio of 5.59 would make the 2.5 mm Dyneema rope about 6500 kg strong, ten times its own 650 kg minimum strength on the same node and far beyond any 2.5 mm rope; the stand-in rope is in fact weaker than the reference winch's 4 mm wire rope.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.rope",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "diameter": {
+      "value": 2.5,
+      "unit": "mm",
+      "source": "https://www.samsonrope.com/amsteel--blue",
+      "written_by": "mechanical"
+     },
+     "mass_per_length": {
+      "value": 4.5,
+      "unit": "g/m",
+      "source": "https://www.samsonrope.com/amsteel--blue",
+      "written_by": "mechanical"
+     },
+     "minimum_strength_spliced": {
+      "value": 650,
+      "unit": "kg",
+      "source": "https://www.samsonrope.com/amsteel--blue",
+      "written_by": "mechanical"
+     },
+     "strength_to_load_ratio": {
+      "value": 1.76,
+      "unit": "dimensionless",
+      "source": "derived: [R5.06] / [R9.12]",
+      "written_by": "mechanical"
+     },
+     "strength_to_reference_rope_breaking_load_ratio": {
+      "value": 0.559,
+      "unit": "dimensionless",
+      "source": "derived: [R5.06] / [R9.16]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [
+     "mechanical.drum_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drum_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope": {
+      "value": 46.0,
+      "unit": "g",
+      "source": "derived: [R7.04] + [R6.04]",
+      "written_by": "mechanical"
+     },
+     "nominal_fit_clearance": {
+      "value": 0,
+      "unit": "mm",
+      "source": "derived: [R6.01] - [R7.01]",
+      "written_by": "mechanical"
+     },
+     "drum_to_rope_diameter_ratio": {
+      "value": 12.8,
+      "unit": "dimensionless",
+      "source": "derived: [R7.01] / [R5.01]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.rope": "The rope is the same 2.5 mm part; only a strength comparison with the reference winch's rope was added, so the drum assembly's mass, fit and drum-to-rope diameter ratio are unchanged."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.rope",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "diameter": {
+      "value": 2.5,
+      "unit": "mm",
+      "source": "https://www.samsonrope.com/amsteel--blue",
+      "written_by": "mechanical"
+     },
+     "mass_per_length": {
+      "value": 4.5,
+      "unit": "g/m",
+      "source": "https://www.samsonrope.com/amsteel--blue",
+      "written_by": "mechanical"
+     },
+     "minimum_strength_spliced": {
+      "value": 650,
+      "unit": "kg",
+      "source": "https://www.samsonrope.com/amsteel--blue",
+      "written_by": "mechanical"
+     },
+     "strength_to_load_ratio": {
+      "value": 1.76,
+      "unit": "dimensionless",
+      "source": "derived: [R5.06] / [R9.12]",
+      "written_by": "mechanical"
+     },
+     "strength_to_reference_rope_breaking_load_ratio": {
+      "value": 5.59,
+      "unit": "dimensionless",
+      "source": "derived: [R5.06] / [R9.16]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [
+     "mechanical.drum_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drum_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope": {
+      "value": 46.0,
+      "unit": "g",
+      "source": "derived: [R7.04] + [R6.04]",
+      "written_by": "mechanical"
+     },
+     "nominal_fit_clearance": {
+      "value": 0,
+      "unit": "mm",
+      "source": "derived: [R6.01] - [R7.01]",
+      "written_by": "mechanical"
+     },
+     "drum_to_rope_diameter_ratio": {
+      "value": 12.8,
+      "unit": "dimensionless",
+      "source": "derived: [R7.01] / [R5.01]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.rope": "The rope is the same 2.5 mm part; only a strength comparison with the reference winch's rope was added, so the drum assembly's mass, fit and drum-to-rope diameter ratio are unchanged."
+    }
+   }
+  ]
+ }
+}

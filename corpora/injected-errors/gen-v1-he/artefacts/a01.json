@@ -1,0 +1,1105 @@
+{
+ "id": "a01",
+ "error_class": "propagation",
+ "expected_check": "propagation",
+ "assigned_role": "electrical",
+ "description": "The heater changes from the 80 W RS 9209994 mat to the 60 W RS 9209990 mat, but the mechanical thermal budget it constrains is not rewritten and carries no reason. The budget keeps heater_power 80 W, heating_margin 30.3 W and heater_energy_over_heat_up_time 216 kJ. With the 60 W mat these should be 60 W, 10.3 W and 162 kJ. The budget therefore overstates the heating margin over the 49.7 W wall loss by 20 W, threefold, and the heat-up energy by 54 kJ, while the electrical and control nodes already work from 60 W.",
+ "edge": {
+  "source": "electrical.heater",
+  "target": "mechanical.thermal_budget"
+ },
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.heater",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "power_draw": {
+      "value": 60,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "rated_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 5.0,
+      "unit": "A",
+      "source": "derived: [R2.03] / [R2.04]",
+      "written_by": "electrical"
+     },
+     "resistance": {
+      "value": 2.4,
+      "unit": "ohm",
+      "source": "derived: [R2.04] ** 2 / [R2.03]",
+      "written_by": "electrical"
+     },
+     "mat_width": {
+      "value": 2,
+      "unit": "inch",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "mat_length": {
+      "value": 6,
+      "unit": "inch",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "heat_flux": {
+      "value": 7750,
+      "unit": "W/m**2",
+      "source": "derived: [R2.03] / ([R2.01] * [R2.02])",
+      "written_by": "electrical"
+     },
+     "max_temperature": {
+      "value": 250,
+      "unit": "degC",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "electrical.mosfet",
+     "electrical.supply",
+     "mechanical.thermal_budget",
+     "control.temperature_loop",
+     "mechanical.frame"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.power_stage",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "power_draw": {
+      "value": 60,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "rated_output_power": {
+      "value": 102,
+      "unit": "W",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "switch_conduction_loss": {
+      "value": 0.625,
+      "unit": "W",
+      "source": "derived: ([R2.03] / [R2.04]) ** 2 * [R3.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.mosfet",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "drain_source_voltage_rating": {
+      "value": 55,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "on_resistance": {
+      "value": 0.025,
+      "unit": "ohm",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "thermal_resistance_junction_ambient": {
+      "value": 62,
+      "unit": "K/W",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 5.0,
+      "unit": "A",
+      "source": "derived: [R2.03] / [R2.04]",
+      "written_by": "electrical"
+     },
+     "conduction_loss_at_datasheet_rds_on": {
+      "value": 0.625,
+      "unit": "W",
+      "source": "derived: ([R2.03] / [R2.04]) ** 2 * [R3.03]",
+      "written_by": "electrical"
+     },
+     "junction_temperature_rise_at_datasheet_rds_on": {
+      "value": 38.8,
+      "unit": "K",
+      "source": "derived: ([R2.03] / [R2.04]) ** 2 * [R3.03] * [R3.10]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.supply",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "rated_current": {
+      "value": 8.5,
+      "unit": "A",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "rated_output_power": {
+      "value": 102,
+      "unit": "W",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "packing_mass": {
+      "value": 0.33,
+      "unit": "kg",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 5.0,
+      "unit": "A",
+      "source": "derived: [R2.03] / [R2.04]",
+      "written_by": "electrical"
+     },
+     "heater_current_margin": {
+      "value": 3.5,
+      "unit": "A",
+      "source": "derived: [R4a.06] - [R2.03] / [R2.04]",
+      "written_by": "electrical"
+     },
+     "heater_power_margin": {
+      "value": 42.0,
+      "unit": "W",
+      "source": "derived: [R4a.07] - [R2.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "electrical.controller_board",
+     "mechanical.frame"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.thermal_budget",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "max_temperature": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "ambient_temperature": {
+      "value": 5,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "design_temperature_difference": {
+      "value": 65.0,
+      "unit": "K",
+      "source": "derived: [R1.10] - [R1.12]",
+      "written_by": "mechanical"
+     },
+     "wall_heat_loss": {
+      "value": 49.7,
+      "unit": "W",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05]",
+      "written_by": "mechanical"
+     },
+     "heater_power": {
+      "value": 60,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "mechanical"
+     },
+     "heating_margin": {
+      "value": 10.3,
+      "unit": "W",
+      "source": "derived: [R2.03] - [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05]",
+      "written_by": "mechanical"
+     },
+     "heater_energy_over_heat_up_time": {
+      "value": 162,
+      "unit": "kJ",
+      "source": "derived: [R2.03] * [R1.22]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "req.max_temperature",
+     "req.heat_up"
+    ],
+    "constrains": [
+     "control.temperature_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.temperature_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one PI update per second, fifteen updates per thermistor time constant",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from temperature error, normalised to the design temperature difference, to heater duty",
+      "written_by": "control"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "control"
+     },
+     "steady_state_duty": {
+      "value": 0.828,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.03]",
+      "written_by": "control"
+     },
+     "sensor_time_constant": {
+      "value": 15,
+      "unit": "s",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     },
+     "sensor_resistance_tolerance": {
+      "value": 5,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "req.fluctuation",
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.control_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.control_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: runs the PI update at the loop's rate of one per second",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: the loop's proportional gain, as the control role sets it",
+      "written_by": "firmware"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "firmware"
+     },
+     "feedforward_duty": {
+      "value": 0.828,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.03]",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.fluctuation"
+    ],
+    "constrains": [
+     "firmware.app"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.app",
+    "kind": "module",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.control_task": "only the feedforward duty inside the control task changed; the application's one number, the 16 MHz board clock, is a property of the board and does not depend on it"
+    }
+   },
+   {
+    "id": "firmware.heater_output",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one time-proportioning window per second, matching the loop update",
+      "written_by": "firmware"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "firmware"
+     },
+     "gate_overdrive": {
+      "value": 3.0,
+      "unit": "V",
+      "source": "derived: [R7.02] - [R3.06]",
+      "written_by": "firmware"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.app",
+     "electrical.mosfet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.mosfet": "the MOSFET part is unchanged; only its drain current and conduction loss fell with the smaller heater, while its gate threshold and the board's 5 V drive, which set the output's numbers, stay the same"
+    }
+   },
+   {
+    "id": "electrical.controller_board",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "analog_input_count": {
+      "value": 6,
+      "unit": "dimensionless",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "vin_min": {
+      "value": 7,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 25,
+      "unit": "g",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "max_temperature": {
+      "value": 85,
+      "unit": "degC",
+      "source": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+      "written_by": "electrical"
+     },
+     "thermal_margin_at_max_ambient": {
+      "value": 45.0,
+      "unit": "K",
+      "source": "derived: [R7.11] - [R1.13]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_electronics",
+     "electrical.supply",
+     "firmware.control_task",
+     "mechanical.frame"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.supply": "the supply part and its 12 V output are unchanged; only the heater's share of its current changed, and the board's numbers depend on the supply voltage, not on the heater current"
+    }
+   },
+   {
+    "id": "mechanical.frame",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_per_length": {
+      "value": 0.491,
+      "unit": "kg/m",
+      "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+      "written_by": "mechanical"
+     },
+     "cross_section_area": {
+      "value": 1.82,
+      "unit": "cm**2",
+      "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia": {
+      "value": 0.74,
+      "unit": "cm**4",
+      "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+      "written_by": "mechanical"
+     },
+     "frame_length": {
+      "value": 4.72,
+      "unit": "m",
+      "source": "derived: [R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03]",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 2.32,
+      "unit": "kg",
+      "source": "derived: [R8.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.enclosure",
+     "mechanical.feet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.heater": "the 2 x 6 in mat is shorter than the 2 x 8 in mat it replaces and still fits on one frame member; the frame's numbers are set by the interior dimensions and the profile, and no heater mass is on the sheet",
+     "electrical.supply": "the supply part, and so its 0.33 kg packing mass carried by the frame, is unchanged; only its output current fell"
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.heater",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "power_draw": {
+      "value": 60,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "rated_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 5.0,
+      "unit": "A",
+      "source": "derived: [R2.03] / [R2.04]",
+      "written_by": "electrical"
+     },
+     "resistance": {
+      "value": 2.4,
+      "unit": "ohm",
+      "source": "derived: [R2.04] ** 2 / [R2.03]",
+      "written_by": "electrical"
+     },
+     "mat_width": {
+      "value": 2,
+      "unit": "inch",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "mat_length": {
+      "value": 6,
+      "unit": "inch",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "heat_flux": {
+      "value": 7750,
+      "unit": "W/m**2",
+      "source": "derived: [R2.03] / ([R2.01] * [R2.02])",
+      "written_by": "electrical"
+     },
+     "max_temperature": {
+      "value": 250,
+      "unit": "degC",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "electrical.mosfet",
+     "electrical.supply",
+     "mechanical.thermal_budget",
+     "control.temperature_loop",
+     "mechanical.frame"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.power_stage",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "power_draw": {
+      "value": 60,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "rated_output_power": {
+      "value": 102,
+      "unit": "W",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "switch_conduction_loss": {
+      "value": 0.625,
+      "unit": "W",
+      "source": "derived: ([R2.03] / [R2.04]) ** 2 * [R3.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.mosfet",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "drain_source_voltage_rating": {
+      "value": 55,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "on_resistance": {
+      "value": 0.025,
+      "unit": "ohm",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "thermal_resistance_junction_ambient": {
+      "value": 62,
+      "unit": "K/W",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 5.0,
+      "unit": "A",
+      "source": "derived: [R2.03] / [R2.04]",
+      "written_by": "electrical"
+     },
+     "conduction_loss_at_datasheet_rds_on": {
+      "value": 0.625,
+      "unit": "W",
+      "source": "derived: ([R2.03] / [R2.04]) ** 2 * [R3.03]",
+      "written_by": "electrical"
+     },
+     "junction_temperature_rise_at_datasheet_rds_on": {
+      "value": 38.8,
+      "unit": "K",
+      "source": "derived: ([R2.03] / [R2.04]) ** 2 * [R3.03] * [R3.10]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.supply",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "rated_current": {
+      "value": 8.5,
+      "unit": "A",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "rated_output_power": {
+      "value": 102,
+      "unit": "W",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "packing_mass": {
+      "value": 0.33,
+      "unit": "kg",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 5.0,
+      "unit": "A",
+      "source": "derived: [R2.03] / [R2.04]",
+      "written_by": "electrical"
+     },
+     "heater_current_margin": {
+      "value": 3.5,
+      "unit": "A",
+      "source": "derived: [R4a.06] - [R2.03] / [R2.04]",
+      "written_by": "electrical"
+     },
+     "heater_power_margin": {
+      "value": 42.0,
+      "unit": "W",
+      "source": "derived: [R4a.07] - [R2.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "electrical.controller_board",
+     "mechanical.frame"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.temperature_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one PI update per second, fifteen updates per thermistor time constant",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from temperature error, normalised to the design temperature difference, to heater duty",
+      "written_by": "control"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "control"
+     },
+     "steady_state_duty": {
+      "value": 0.828,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.03]",
+      "written_by": "control"
+     },
+     "sensor_time_constant": {
+      "value": 15,
+      "unit": "s",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     },
+     "sensor_resistance_tolerance": {
+      "value": 5,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "req.fluctuation",
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.control_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.control_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: runs the PI update at the loop's rate of one per second",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: the loop's proportional gain, as the control role sets it",
+      "written_by": "firmware"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "firmware"
+     },
+     "feedforward_duty": {
+      "value": 0.828,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.03]",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.fluctuation"
+    ],
+    "constrains": [
+     "firmware.app"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.app",
+    "kind": "module",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.control_task": "only the feedforward duty inside the control task changed; the application's one number, the 16 MHz board clock, is a property of the board and does not depend on it"
+    }
+   },
+   {
+    "id": "firmware.heater_output",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one time-proportioning window per second, matching the loop update",
+      "written_by": "firmware"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "firmware"
+     },
+     "gate_overdrive": {
+      "value": 3.0,
+      "unit": "V",
+      "source": "derived: [R7.02] - [R3.06]",
+      "written_by": "firmware"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.app",
+     "electrical.mosfet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.mosfet": "the MOSFET part is unchanged; only its drain current and conduction loss fell with the smaller heater, while its gate threshold and the board's 5 V drive, which set the output's numbers, stay the same"
+    }
+   },
+   {
+    "id": "electrical.controller_board",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "analog_input_count": {
+      "value": 6,
+      "unit": "dimensionless",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "vin_min": {
+      "value": 7,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 25,
+      "unit": "g",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "max_temperature": {
+      "value": 85,
+      "unit": "degC",
+      "source": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+      "written_by": "electrical"
+     },
+     "thermal_margin_at_max_ambient": {
+      "value": 45.0,
+      "unit": "K",
+      "source": "derived: [R7.11] - [R1.13]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_electronics",
+     "electrical.supply",
+     "firmware.control_task",
+     "mechanical.frame"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.supply": "the supply part and its 12 V output are unchanged; only the heater's share of its current changed, and the board's numbers depend on the supply voltage, not on the heater current"
+    }
+   },
+   {
+    "id": "mechanical.frame",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_per_length": {
+      "value": 0.491,
+      "unit": "kg/m",
+      "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+      "written_by": "mechanical"
+     },
+     "cross_section_area": {
+      "value": 1.82,
+      "unit": "cm**2",
+      "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia": {
+      "value": 0.74,
+      "unit": "cm**4",
+      "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+      "written_by": "mechanical"
+     },
+     "frame_length": {
+      "value": 4.72,
+      "unit": "m",
+      "source": "derived: [R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03]",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 2.32,
+      "unit": "kg",
+      "source": "derived: [R8.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.enclosure",
+     "mechanical.feet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.heater": "the 2 x 6 in mat is shorter than the 2 x 8 in mat it replaces and still fits on one frame member; the frame's numbers are set by the interior dimensions and the profile, and no heater mass is on the sheet",
+     "electrical.supply": "the supply part, and so its 0.33 kg packing mass carried by the frame, is unchanged; only its output current fell"
+    }
+   }
+  ]
+ }
+}

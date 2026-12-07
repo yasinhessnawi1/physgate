@@ -1,0 +1,7203 @@
+{
+ "J_gate_pooled_in_class": {
+  "J": 0.3,
+  "interval": [
+   0.15,
+   0.45
+  ],
+  "note": "assuming independent twins; printed beside R-PG-02's and deciding nothing",
+  "rpg02_gate_J_beside": {
+   "fresh": 0.5,
+   "old": 0.4
+  },
+  "sheet_sizes": {
+   "pt": {
+    "roles_with_two_or_more_alternatives": 7,
+    "rows_with_a_number": 149
+   },
+   "wi": {
+    "roles_with_two_or_more_alternatives": 8,
+    "rows_with_a_number": 164
+   }
+  }
+ },
+ "R-PG-02's reading, older gate": {
+  "unknown_names": {
+   "fresh": 44,
+   "line": "Quantity names the catalogue does not know, recorded unchecked: 44 distinct names on the fresh set, 15 on the old (R-PG-02 RESULT.md)",
+   "note": "R-PG-02's count, at an older gate; this experiment's is written anew by \u00a74.4's tiers",
+   "old": 15
+  }
+ },
+ "catch_reading": {
+  "equilibrium": {
+   "L_a": {
+    "difference": -0.35,
+    "first": [
+     1,
+     10
+    ],
+    "interval": [
+     -0.5735,
+     0.0096
+    ],
+    "label": "not resolved",
+    "second": [
+     9,
+     20
+    ]
+   },
+   "L_p": {
+    "difference": -0.45,
+    "first": [
+     0,
+     5
+    ],
+    "interval": [
+     -0.6579,
+     0.0249
+    ],
+    "label": "not resolved",
+    "second": [
+     9,
+     20
+    ]
+   },
+   "L_rb": {
+    "difference": 0.1,
+    "first": [
+     1,
+     10
+    ],
+    "interval": [
+     -0.3422,
+     0.4042
+    ],
+    "label": "not resolved",
+    "second": [
+     0,
+     5
+    ]
+   },
+   "anchor": {
+    "corpora": "v1 and fresh-v1",
+    "k": 9,
+    "n": 20,
+    "note": "assuming independent twins",
+    "rate": 0.45,
+    "wilson": [
+     0.2582,
+     0.6579
+    ]
+   },
+   "in_class_pooled": {
+    "k": 1,
+    "n": 10,
+    "note": "assuming independent twins",
+    "rate": 0.1,
+    "systems": [
+     "pt",
+     "wi"
+    ],
+    "wilson": [
+     0.0179,
+     0.4042
+    ]
+   },
+   "rb": {
+    "k": 0,
+    "n": 5,
+    "rate": 0.0,
+    "wilson": [
+     0.0,
+     0.4345
+    ]
+   },
+   "sheet_sizes": {
+    "pt": {
+     "roles_with_two_or_more_alternatives": 7,
+     "rows_with_a_number": 149
+    },
+    "rb": {
+     "roles_with_two_or_more_alternatives": 1,
+     "rows_with_a_number": 101
+    },
+    "wi": {
+     "roles_with_two_or_more_alternatives": 8,
+     "rows_with_a_number": 164
+    }
+   },
+   "words": "no difference shown at this size; no fall would not show"
+  },
+  "magnitude": {
+   "L_a": {
+    "difference": 0.0,
+    "first": [
+     0,
+     10
+    ],
+    "interval": [
+     -0.1611,
+     0.2775
+    ],
+    "label": "not resolved",
+    "second": [
+     0,
+     20
+    ]
+   },
+   "L_p": {
+    "difference": 0.0,
+    "first": [
+     0,
+     5
+    ],
+    "interval": [
+     -0.1611,
+     0.4345
+    ],
+    "label": "not resolved",
+    "second": [
+     0,
+     20
+    ]
+   },
+   "L_rb": {
+    "difference": 0.0,
+    "first": [
+     0,
+     10
+    ],
+    "interval": [
+     -0.4345,
+     0.2775
+    ],
+    "label": "not resolved",
+    "second": [
+     0,
+     5
+    ]
+   },
+   "anchor": {
+    "corpora": "v1 and fresh-v1",
+    "k": 0,
+    "n": 20,
+    "note": "assuming independent twins",
+    "rate": 0.0,
+    "wilson": [
+     0.0,
+     0.1611
+    ]
+   },
+   "in_class_pooled": {
+    "k": 0,
+    "n": 10,
+    "note": "assuming independent twins",
+    "rate": 0.0,
+    "systems": [
+     "pt",
+     "wi"
+    ],
+    "wilson": [
+     0.0,
+     0.2775
+    ]
+   },
+   "rb": {
+    "k": 0,
+    "n": 5,
+    "rate": 0.0,
+    "wilson": [
+     0.0,
+     0.4345
+    ]
+   },
+   "sheet_sizes": {
+    "pt": {
+     "roles_with_two_or_more_alternatives": 7,
+     "rows_with_a_number": 149
+    },
+    "rb": {
+     "roles_with_two_or_more_alternatives": 1,
+     "rows_with_a_number": 101
+    },
+    "wi": {
+     "roles_with_two_or_more_alternatives": 8,
+     "rows_with_a_number": 164
+    }
+   },
+   "words": "no difference shown at this size; no fall would not show"
+  },
+  "non-propagation": {
+   "L_a": {
+    "difference": -0.2,
+    "first": [
+     2,
+     30
+    ],
+    "interval": [
+     -0.3325,
+     -0.0251
+    ],
+    "label": "lower",
+    "second": [
+     16,
+     60
+    ]
+   },
+   "L_p": {
+    "difference": -0.1333,
+    "first": [
+     2,
+     15
+    ],
+    "interval": [
+     -0.2897,
+     0.13
+    ],
+    "label": "not resolved",
+    "second": [
+     16,
+     60
+    ]
+   },
+   "L_rb": {
+    "difference": -0.0667,
+    "first": [
+     2,
+     30
+    ],
+    "interval": [
+     -0.3168,
+     0.1085
+    ],
+    "label": "not resolved",
+    "second": [
+     2,
+     15
+    ]
+   },
+   "anchor": {
+    "corpora": "v1 and fresh-v1",
+    "k": 16,
+    "n": 60,
+    "note": "assuming independent twins",
+    "rate": 0.2667,
+    "wilson": [
+     0.1713,
+     0.3901
+    ]
+   },
+   "in_class_pooled": {
+    "k": 2,
+    "n": 30,
+    "note": "assuming independent twins",
+    "rate": 0.0667,
+    "systems": [
+     "pt",
+     "wi"
+    ],
+    "wilson": [
+     0.0185,
+     0.2132
+    ]
+   },
+   "rb": {
+    "k": 2,
+    "n": 15,
+    "rate": 0.1333,
+    "wilson": [
+     0.0374,
+     0.3788
+    ]
+   },
+   "sheet_sizes": {
+    "pt": {
+     "roles_with_two_or_more_alternatives": 7,
+     "rows_with_a_number": 149
+    },
+    "rb": {
+     "roles_with_two_or_more_alternatives": 1,
+     "rows_with_a_number": 101
+    },
+    "wi": {
+     "roles_with_two_or_more_alternatives": 8,
+     "rows_with_a_number": 164
+    }
+   },
+   "words": "lower than the robot's published sets at the same gate; not distinguishable from the robot under this protocol at this size, so the fall is not attributed to the design"
+  },
+  "unit": {
+   "L_a": {
+    "difference": -0.25,
+    "first": [
+     1,
+     10
+    ],
+    "interval": [
+     -0.4822,
+     0.0979
+    ],
+    "label": "not resolved",
+    "second": [
+     7,
+     20
+    ]
+   },
+   "L_p": {
+    "difference": 0.05,
+    "first": [
+     2,
+     5
+    ],
+    "interval": [
+     -0.3062,
+     0.456
+    ],
+    "label": "not resolved",
+    "second": [
+     7,
+     20
+    ]
+   },
+   "L_rb": {
+    "difference": -0.3,
+    "first": [
+     1,
+     10
+    ],
+    "interval": [
+     -0.6783,
+     0.115
+    ],
+    "label": "not resolved",
+    "second": [
+     2,
+     5
+    ]
+   },
+   "anchor": {
+    "corpora": "v1 and fresh-v1",
+    "k": 7,
+    "n": 20,
+    "note": "assuming independent twins",
+    "rate": 0.35,
+    "wilson": [
+     0.1812,
+     0.5671
+    ]
+   },
+   "in_class_pooled": {
+    "k": 1,
+    "n": 10,
+    "note": "assuming independent twins",
+    "rate": 0.1,
+    "systems": [
+     "pt",
+     "wi"
+    ],
+    "wilson": [
+     0.0179,
+     0.4042
+    ]
+   },
+   "rb": {
+    "k": 2,
+    "n": 5,
+    "rate": 0.4,
+    "wilson": [
+     0.1176,
+     0.7693
+    ]
+   },
+   "sheet_sizes": {
+    "pt": {
+     "roles_with_two_or_more_alternatives": 7,
+     "rows_with_a_number": 149
+    },
+    "rb": {
+     "roles_with_two_or_more_alternatives": 1,
+     "rows_with_a_number": 101
+    },
+    "wi": {
+     "roles_with_two_or_more_alternatives": 8,
+     "rows_with_a_number": 164
+    }
+   },
+   "words": "no difference shown at this size; a fall smaller than about 40 points would not show"
+  }
+ },
+ "clock": {
+  "decisions": {
+   "launch": 48,
+   "stop": 1
+  },
+  "events": {
+   "decision": 49,
+   "first_allowed_launch": 1,
+   "w1_end": 1
+  },
+  "host_findings": 0,
+  "lines": [
+   {
+    "event": "first_allowed_launch",
+    "proof_filled_utc": "2026-12-07T05:38:07Z",
+    "sheets": {
+     "he": "filled",
+     "ls": "filled",
+     "pt": "filled",
+     "wi": "filled"
+    },
+    "utc": "2026-12-07T05:38:27Z"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "rb",
+    "utc": "2026-12-07T05:38:27Z",
+    "why": "W1: the pair's launch"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "rb",
+    "utc": "2026-12-07T05:49:00Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "rb",
+    "utc": "2026-12-07T05:50:01Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "rb",
+    "utc": "2026-12-07T05:51:12Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "rb",
+    "utc": "2026-12-07T05:52:31Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "rb",
+    "utc": "2026-12-07T06:02:59Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "rb",
+    "utc": "2026-12-07T06:05:07Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "pt",
+    "utc": "2026-12-07T06:11:13Z",
+    "why": "W1: the pair's launch"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "pt",
+    "utc": "2026-12-07T06:18:21Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "pt",
+    "utc": "2026-12-07T06:19:15Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "pt",
+    "utc": "2026-12-07T06:20:06Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "pt",
+    "utc": "2026-12-07T06:20:54Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "pt",
+    "utc": "2026-12-07T06:34:03Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "pt",
+    "utc": "2026-12-07T06:35:44Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "he",
+    "utc": "2026-12-07T06:41:25Z",
+    "why": "W1: the pair's launch"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "he",
+    "utc": "2026-12-07T06:51:48Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "he",
+    "utc": "2026-12-07T06:53:19Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "he",
+    "utc": "2026-12-07T07:04:23Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "he",
+    "utc": "2026-12-07T07:05:16Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T07:15:10Z",
+    "why": "W1: the pair's launch"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T07:24:06Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T07:25:16Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T07:26:01Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T07:38:55Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T07:41:42Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T07:42:28Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T07:43:22Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T07:44:11Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T07:53:56Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T07:54:58Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T07:55:41Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T08:06:24Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "wi",
+    "utc": "2026-12-07T08:09:28Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T08:16:01Z",
+    "why": "W1: the pair's launch"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T08:28:01Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T08:28:46Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T08:30:50Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T08:31:59Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T08:33:15Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T09:02:51Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T09:05:06Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T09:06:23Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T09:09:25Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T09:10:58Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T09:25:27Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T09:26:24Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T09:27:49Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "decision": "launch",
+    "event": "decision",
+    "system": "ls",
+    "utc": "2026-12-07T09:29:28Z",
+    "why": "W1: the launched pair's next step"
+   },
+   {
+    "at": "2026-12-07T09:31:14Z",
+    "event": "w1_end",
+    "utc": "2026-12-07T09:31:14Z",
+    "w2_needed": false,
+    "why": "the order has ended"
+   },
+   {
+    "decision": "stop",
+    "event": "decision",
+    "system": null,
+    "utc": "2026-12-07T09:31:14Z",
+    "why": "the authoring has ended: W1 has ended, W2 not used"
+   }
+  ]
+ },
+ "control_reading": {
+  "he_against_rb": {
+   "difference": 0.0,
+   "first": [
+    0,
+    20
+   ],
+   "interval": [
+    -0.1611,
+    0.1611
+   ],
+   "label": "not resolved",
+   "second": [
+    0,
+    20
+   ]
+  },
+  "pooled_in_class_TF": {
+   "k": 0,
+   "n": 40,
+   "note": "assuming independent twins",
+   "rate": 0.0,
+   "systems": [
+    "pt",
+    "wi"
+   ],
+   "wilson": [
+    0.0,
+    0.0876
+   ]
+  },
+  "pooled_in_class_against_rb": {
+   "difference": 0.0,
+   "first": [
+    0,
+    40
+   ],
+   "interval": [
+    -0.1611,
+    0.0876
+   ],
+   "label": "not resolved",
+   "second": [
+    0,
+    20
+   ]
+  },
+  "rb_TF": {
+   "k": 0,
+   "n": 20,
+   "rate": 0.0,
+   "wilson": [
+    0.0,
+    0.1611
+   ]
+  },
+  "sheet_sizes": {
+   "he": {
+    "roles_with_two_or_more_alternatives": 8,
+    "rows_with_a_number": 156
+   },
+   "pt": {
+    "roles_with_two_or_more_alternatives": 7,
+    "rows_with_a_number": 149
+   },
+   "rb": {
+    "roles_with_two_or_more_alternatives": 1,
+    "rows_with_a_number": 101
+   },
+   "wi": {
+    "roles_with_two_or_more_alternatives": 8,
+    "rows_with_a_number": 164
+   }
+  }
+ },
+ "coverage_reading": {
+  "K_eval": {
+   "he": {
+    "against_lowest_in_class": 0.0777,
+    "first_base": 0.0777
+   },
+   "lowest_robot_base": 0.0625,
+   "pt": {
+    "against_lowest_robot": -0.0625,
+    "first_base": 0.0,
+    "passed_base": 0.0
+   },
+   "wi": {
+    "against_lowest_robot": -0.0381,
+    "first_base": 0.0244,
+    "passed_base": 0.0253
+   }
+  },
+  "K_kind": {
+   "he": {
+    "against_lowest_in_class": -0.0024,
+    "first_base": 0.4854
+   },
+   "lowest_robot_base": 0.6875,
+   "pt": {
+    "against_lowest_robot": -0.0511,
+    "first_base": 0.6364,
+    "passed_base": 0.6707
+   },
+   "wi": {
+    "against_lowest_robot": -0.1997,
+    "first_base": 0.4878,
+    "passed_base": 0.5063
+   }
+  },
+  "K_share": {
+   "he": {
+    "against_lowest_in_class": -0.0964,
+    "first_base": 0.2816
+   },
+   "lowest_robot_base": 0.6146,
+   "pt": {
+    "against_lowest_robot": -0.1373,
+    "first_base": 0.4773,
+    "passed_base": 0.5
+   },
+   "wi": {
+    "against_lowest_robot": -0.2366,
+    "first_base": 0.378,
+    "passed_base": 0.3924
+   }
+  },
+  "expectations_never_scored": "in-class within 0.15 of the robot reference; he at least 0.10 below the lowest in-class system (both JUDGEMENT)",
+  "sheet_sizes": {
+   "he": {
+    "roles_with_two_or_more_alternatives": 8,
+    "rows_with_a_number": 156
+   },
+   "pt": {
+    "roles_with_two_or_more_alternatives": 7,
+    "rows_with_a_number": 149
+   },
+   "rb": {
+    "roles_with_two_or_more_alternatives": 1,
+    "rows_with_a_number": 101
+   },
+   "wi": {
+    "roles_with_two_or_more_alternatives": 8,
+    "rows_with_a_number": 164
+   }
+  }
+ },
+ "criteria": {
+  "G1": {
+   "TF": [
+    0,
+    40
+   ],
+   "TF_pooled": {
+    "k": 0,
+    "n": 40,
+    "note": "assuming independent twins",
+    "rate": 0.0,
+    "systems": [
+     "pt",
+     "wi"
+    ],
+    "wilson": [
+     0.0,
+     0.0876
+    ]
+   },
+   "sheet_sizes": {
+    "pt": {
+     "roles_with_two_or_more_alternatives": 7,
+     "rows_with_a_number": 149
+    },
+    "wi": {
+     "roles_with_two_or_more_alternatives": 8,
+     "rows_with_a_number": 164
+    }
+   },
+   "systems": [
+    "pt",
+    "wi"
+   ],
+   "verdict": "met"
+  },
+  "G2": {
+   "TF": [
+    0,
+    20
+   ],
+   "sheet_sizes": {
+    "he": {
+     "roles_with_two_or_more_alternatives": 8,
+     "rows_with_a_number": 156
+    }
+   },
+   "verdict": "met"
+  },
+  "G4": {
+   "R_gate": [
+    15,
+    15
+   ],
+   "R_gate_pooled": {
+    "k": 15,
+    "n": 15,
+    "note": "assuming independent twins",
+    "rate": 1.0,
+    "systems": [
+     "pt",
+     "he",
+     "wi"
+    ],
+    "wilson": [
+     0.7961,
+     1.0
+    ]
+   },
+   "beside": {
+    "R_02": {
+     "k": 15,
+     "n": 15,
+     "note": "assuming independent twins",
+     "rate": 1.0,
+     "systems": [
+      "pt",
+      "he",
+      "wi"
+     ],
+     "wilson": [
+      0.7961,
+      1.0
+     ]
+    },
+    "anchor_at_G": {
+     "corpora": "v1 and fresh-v1",
+     "k": 20,
+     "n": 20,
+     "note": "assuming independent twins",
+     "rate": 1.0,
+     "wilson": [
+      0.8389,
+      1.0
+     ]
+    },
+    "note": "the propagation check changed by 8 lines since the anchors were measured",
+    "rb": {
+     "k": 5,
+     "n": 5,
+     "rate": 1.0,
+     "wilson": [
+      0.5655,
+      1.0
+     ]
+    }
+   },
+   "sheet_sizes": {
+    "he": {
+     "roles_with_two_or_more_alternatives": 8,
+     "rows_with_a_number": 156
+    },
+    "pt": {
+     "roles_with_two_or_more_alternatives": 7,
+     "rows_with_a_number": 149
+    },
+    "rb": {
+     "roles_with_two_or_more_alternatives": 1,
+     "rows_with_a_number": 101
+    },
+    "wi": {
+     "roles_with_two_or_more_alternatives": 8,
+     "rows_with_a_number": 164
+    }
+   },
+   "systems": [
+    "pt",
+    "he",
+    "wi"
+   ],
+   "verdict": "met"
+  }
+ },
+ "draws": 10000,
+ "drift": {
+  "fresh-v1": {
+   "at_G": {
+    "R_02": {
+     "k": 20,
+     "n": 40,
+     "rate": 0.5,
+     "wilson": [
+      0.352,
+      0.648
+     ]
+    },
+    "R_02_per_class": {
+     "equilibrium": {
+      "k": 7,
+      "n": 10,
+      "rate": 0.7,
+      "wilson": [
+       0.3968,
+       0.8922
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 10,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.2775
+      ]
+     },
+     "propagation": {
+      "k": 10,
+      "n": 10,
+      "rate": 1.0,
+      "wilson": [
+       0.7225,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 3,
+      "n": 10,
+      "rate": 0.3,
+      "wilson": [
+       0.1078,
+       0.6032
+      ]
+     }
+    },
+    "R_gate": {
+     "k": 20,
+     "n": 40,
+     "rate": 0.5,
+     "wilson": [
+      0.352,
+      0.648
+     ]
+    },
+    "caught": {
+     "k": 20,
+     "n": 40,
+     "rate": 0.5,
+     "wilson": [
+      0.352,
+      0.648
+     ]
+    },
+    "twin_failures": {
+     "k": 0,
+     "n": 40,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.0876
+     ]
+    }
+   },
+   "published": {
+    "caught": [
+     20,
+     40
+    ],
+    "per_class": {
+     "equilibrium": 7,
+     "magnitude": 0,
+     "propagation": 10,
+     "unit": 3
+    },
+    "right_reason": [
+     20,
+     40
+    ],
+    "source": "R-PG-02 fresh",
+    "twins_failed": [
+     0,
+     40
+    ]
+   }
+  },
+  "v1": {
+   "at_G": {
+    "R_02": {
+     "k": 16,
+     "n": 40,
+     "rate": 0.4,
+     "wilson": [
+      0.2635,
+      0.554
+     ]
+    },
+    "R_02_per_class": {
+     "equilibrium": {
+      "k": 2,
+      "n": 10,
+      "rate": 0.2,
+      "wilson": [
+       0.0567,
+       0.5098
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 10,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.2775
+      ]
+     },
+     "propagation": {
+      "k": 10,
+      "n": 10,
+      "rate": 1.0,
+      "wilson": [
+       0.7225,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 4,
+      "n": 10,
+      "rate": 0.4,
+      "wilson": [
+       0.1682,
+       0.6873
+      ]
+     }
+    },
+    "R_gate": {
+     "k": 16,
+     "n": 40,
+     "rate": 0.4,
+     "wilson": [
+      0.2635,
+      0.554
+     ]
+    },
+    "caught": {
+     "k": 16,
+     "n": 40,
+     "rate": 0.4,
+     "wilson": [
+      0.2635,
+      0.554
+     ]
+    },
+    "twin_failures": {
+     "k": 0,
+     "n": 40,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.0876
+     ]
+    }
+   },
+   "published": {
+    "R-PG-02_old_per_class": {
+     "equilibrium": 2,
+     "magnitude": 0,
+     "propagation": 10,
+     "unit": 4
+    },
+    "R-PG-02_old_right_reason": [
+     16,
+     40
+    ],
+    "caught": [
+     17,
+     40
+    ],
+    "caught_per_class": {
+     "equilibrium": 2,
+     "magnitude": 1,
+     "propagation": 10,
+     "unit": 4
+    },
+    "source": "R-PG-01",
+    "twins_failed": [
+     0,
+     40
+    ]
+   }
+  }
+ },
+ "first_label_counts": [
+  {
+   "comparison": "twin failures, pooled in-class (60) against rb (20)",
+   "higher_at": 11,
+   "lower_at": null,
+   "n": 60,
+   "points_higher": 18,
+   "points_lower": null,
+   "reference": "0 of 20"
+  },
+  {
+   "comparison": "twin failures, pooled in-class (60) against rb (20)",
+   "higher_at": 20,
+   "lower_at": 0,
+   "n": 60,
+   "points_higher": 23,
+   "points_lower": -10,
+   "reference": "2 of 20"
+  },
+  {
+   "comparison": "twin failures, pooled in-class (60) against rb (20)",
+   "higher_at": 31,
+   "lower_at": 4,
+   "n": 60,
+   "points_higher": 27,
+   "points_lower": -18,
+   "reference": "5 of 20"
+  },
+  {
+   "comparison": "twin failures, pooled in-class (60) against rb (20)",
+   "higher_at": 45,
+   "lower_at": 15,
+   "n": 60,
+   "points_higher": 25,
+   "points_lower": -25,
+   "reference": "10 of 20"
+  },
+  {
+   "comparison": "twin failures, two in-class systems (40) against rb (20)",
+   "higher_at": 8,
+   "lower_at": null,
+   "n": 40,
+   "points_higher": 20,
+   "points_lower": null,
+   "reference": "0 of 20"
+  },
+  {
+   "comparison": "twin failures, two in-class systems (40) against rb (20)",
+   "higher_at": 14,
+   "lower_at": null,
+   "n": 40,
+   "points_higher": 25,
+   "points_lower": null,
+   "reference": "2 of 20"
+  },
+  {
+   "comparison": "twin failures, two in-class systems (40) against rb (20)",
+   "higher_at": 21,
+   "lower_at": 2,
+   "n": 40,
+   "points_higher": 28,
+   "points_lower": -20,
+   "reference": "5 of 20"
+  },
+  {
+   "comparison": "he (20) against rb (20)",
+   "higher_at": 5,
+   "lower_at": null,
+   "n": 20,
+   "points_higher": 25,
+   "points_lower": null,
+   "reference": "0 of 20"
+  },
+  {
+   "comparison": "he (20) against rb (20)",
+   "higher_at": 8,
+   "lower_at": null,
+   "n": 20,
+   "points_higher": 30,
+   "points_lower": null,
+   "reference": "2 of 20"
+  },
+  {
+   "comparison": "he (20) against rb (20)",
+   "higher_at": 12,
+   "lower_at": 0,
+   "n": 20,
+   "points_higher": 35,
+   "points_lower": -25,
+   "reference": "5 of 20"
+  },
+  {
+   "comparison": "non-propagation, pooled in-class (45) against the anchor (60)",
+   "higher_at": 21,
+   "lower_at": 4,
+   "n": 45,
+   "points_higher": 20,
+   "points_lower": -18,
+   "reference": "16 of 60"
+  },
+  {
+   "comparison": "non-propagation, pooled in-class (45) against rb (15)",
+   "higher_at": 26,
+   "lower_at": 3,
+   "n": 45,
+   "points_higher": 31,
+   "points_lower": -20,
+   "reference": "4 of 15"
+  },
+  {
+   "comparison": "one class, pooled in-class (15) against the anchor (20)",
+   "higher_at": 9,
+   "lower_at": 0,
+   "n": 15,
+   "points_higher": 35,
+   "points_lower": -25,
+   "reference": "5 of 20"
+  },
+  {
+   "comparison": "one class, pooled in-class (15) against the anchor (20)",
+   "higher_at": 13,
+   "lower_at": 2,
+   "n": 15,
+   "points_higher": 37,
+   "points_lower": -37,
+   "reference": "10 of 20"
+  },
+  {
+   "comparison": "one class, one system (5) against the anchor (20)",
+   "higher_at": 5,
+   "lower_at": 0,
+   "n": 5,
+   "points_higher": 50,
+   "points_lower": -50,
+   "reference": "10 of 20"
+  }
+ ],
+ "items": {
+  "he": [
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a01",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a02",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a03",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a04",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a05",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a06",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "unit",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "units"
+    ],
+    "id": "a07",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a08",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a09",
+    "injected_vocabulary_relations": [],
+    "role": "firmware",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a10",
+    "injected_vocabulary_relations": [],
+    "role": "firmware",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a11",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a12",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a13",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a14",
+    "injected_vocabulary_relations": [],
+    "role": "firmware",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a15",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a16",
+    "injected_vocabulary_relations": [],
+    "role": "firmware",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "unit",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "units"
+    ],
+    "id": "a17",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a18",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "equilibrium",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "conservation"
+    ],
+    "id": "a19",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "equilibrium",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "conservation"
+    ],
+    "id": "a20",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   }
+  ],
+  "ls": [],
+  "pt": [
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a01",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a02",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a03",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a04",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a05",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a06",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a07",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a08",
+    "injected_vocabulary_relations": [],
+    "role": "firmware",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a09",
+    "injected_vocabulary_relations": [],
+    "role": "firmware",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a10",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a11",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a12",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a13",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a14",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a15",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a16",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "unit",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "units"
+    ],
+    "id": "a17",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a18",
+    "injected_vocabulary_relations": [],
+    "role": "firmware",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a19",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a20",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   }
+  ],
+  "rb": [
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a01",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a02",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a03",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a04",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a05",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a06",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a07",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "unit",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "units"
+    ],
+    "id": "a08",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "unit",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "units"
+    ],
+    "id": "a09",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a10",
+    "injected_vocabulary_relations": [],
+    "role": "firmware",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a11",
+    "injected_vocabulary_relations": [],
+    "role": "firmware",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a12",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a13",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a14",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a15",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a16",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a17",
+    "injected_vocabulary_relations": [],
+    "role": "firmware",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a18",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a19",
+    "injected_vocabulary_relations": [],
+    "role": "control",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a20",
+    "injected_vocabulary_relations": [],
+    "role": "firmware",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   }
+  ],
+  "wi": [
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "equilibrium",
+     "propagation"
+    ],
+    "id": "a01",
+    "injected_vocabulary_relations": [
+     "equilibrium, supported_mass"
+    ],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "equilibrium",
+     "propagation"
+    ],
+    "id": "a02",
+    "injected_vocabulary_relations": [
+     "equilibrium, supported_mass"
+    ],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a03",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a04",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a05",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a06",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a07",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a08",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a09",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a10",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a11",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a12",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 1,
+    "R_gate": 1,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 1,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 1,
+    "class": "propagation",
+    "expected_check_failed": 1,
+    "failing_checks": [
+     "propagation"
+    ],
+    "id": "a13",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a14",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a15",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a16",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "magnitude",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a17",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a18",
+    "injected_vocabulary_relations": [],
+    "role": "mechanical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "equilibrium",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a19",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   },
+   {
+    "R_02": 0,
+    "R_gate": 0,
+    "TF": 0,
+    "TF_without_stated_headroom": 0,
+    "caught": 0,
+    "caught_elsewhere": 0,
+    "caught_or_warned": 0,
+    "class": "unit",
+    "expected_check_failed": 0,
+    "failing_checks": [],
+    "id": "a20",
+    "injected_vocabulary_relations": [],
+    "role": "electrical",
+    "twin_failing": [],
+    "twin_warn": {},
+    "warned": 0
+   }
+  ]
+ },
+ "measured": [
+  "rb",
+  "pt",
+  "he",
+  "wi"
+ ],
+ "outcome": "measured",
+ "scripts": {
+  "date": "2026-12-07",
+  "gate_pass.py": "ca9405e675ce727d787a885df2feef77736be3f782a9b0daaeec04be8e257243",
+  "tally5.py": "24971ac15bb59408c7afe25e7b4833f6ed6bf8da958570a23582aa3f03eb6aa3",
+  "under": "Scripts filled"
+ },
+ "seed": 103,
+ "sheet_sizes": {
+  "he": {
+   "roles_with_two_or_more_alternatives": 8,
+   "rows_with_a_number": 156
+  },
+  "pt": {
+   "roles_with_two_or_more_alternatives": 7,
+   "rows_with_a_number": 149
+  },
+  "rb": {
+   "roles_with_two_or_more_alternatives": 1,
+   "rows_with_a_number": 101
+  },
+  "wi": {
+   "roles_with_two_or_more_alternatives": 8,
+   "rows_with_a_number": 164
+  }
+ },
+ "systems": {
+  "he": {
+   "authoring_record": {
+    "attempts": 1,
+    "audit_failures_by_kind": {},
+    "cuts_by_kind": {},
+    "fact_rounds": 2,
+    "model_turns": 119,
+    "replacements": 0,
+    "restarts": 0,
+    "restarts_by_route": {},
+    "restarts_with_no_route": [],
+    "resumes": 0,
+    "resumes_by_kind": {},
+    "route_4_repeats": [],
+    "sessions": 2,
+    "tokens": 3352188,
+    "turn_1_guard_failures": 0,
+    "turns": 5,
+    "turns_reporting_no_model_turns": 0,
+    "turns_reporting_no_tokens": 0,
+    "turns_with_no_audit": 0,
+    "usage_limit_cuts": 0,
+    "wall_clock": {
+     "ended_by": "the last check",
+     "ended_utc": "2026-12-07T07:15:02Z",
+     "hours": 0.5575,
+     "hours_turns_ran": 0.5345,
+     "last_check_utc": "2026-12-07T07:15:02Z",
+     "last_turn_ended_utc": "2026-12-07T07:14:49Z",
+     "started_utc": "2026-12-07T06:41:35Z"
+    }
+   },
+   "base_failing_keys": [],
+   "base_matches": {
+    "known_limits": {},
+    "vocabulary_relations": {}
+   },
+   "base_returns": {
+    "BR": {
+     "k": 1,
+     "n": 1,
+     "rate": 1.0,
+     "wilson": [
+      0.2065,
+      1.0
+     ]
+    },
+    "attempts": [
+     {
+      "attempt": "attempt-1",
+      "checks": {
+       "rule 2": 1,
+       "the gate's power check": 6,
+       "the source check": 1
+      },
+      "gate_keys": [
+       [
+        "power",
+        "module",
+        "electrical.power_stage",
+        []
+       ],
+       [
+        "power",
+        "module",
+        "electrical.power_stage",
+        []
+       ],
+       [
+        "power",
+        "module",
+        "electrical.supply",
+        []
+       ],
+       [
+        "power",
+        "system",
+        "electrical.power_stage",
+        []
+       ],
+       [
+        "power",
+        "system",
+        "electrical.power_stage",
+        []
+       ],
+       [
+        "power",
+        "system",
+        "electrical.supply",
+        []
+       ]
+      ],
+      "returned_by_gate": true,
+      "rounds": 2,
+      "turn_1_guard_failures": 0
+     }
+    ],
+    "base_designs": 1,
+    "returned": 1
+   },
+   "base_warn": {},
+   "checks": {
+    "base": {
+     "equilibrium_judged_instances": 0,
+     "laws": {
+      "electrical_power": {
+       "evaluated": 0,
+       "reasons": {
+        "the electrical_power law cannot be judged at electrical.heater: it declares no supply_voltage where the law reads it": 2,
+        "the electrical_power law cannot be judged at electrical.power_stage: it declares no supply_voltage, current_draw where the law reads it": 2
+       },
+       "unchecked": 4
+      },
+      "no_load_below_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "overall_gear_ratio_product": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_output_data_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_sample_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "reaction_moment_sum": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "stall_current_within_peak_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_current": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_voltage": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      }
+     },
+     "per_check": {
+      "conservation": {
+       "evaluated": 2,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 2,
+       "unchecked": 4,
+       "warn": 0
+      },
+      "equilibrium": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 2,
+       "pass": 2,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "laws": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 16,
+       "pass": 16,
+       "unchecked": 4,
+       "warn": 0
+      },
+      "magnitude": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 40,
+       "warn": 0
+      },
+      "power": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 6,
+       "warn": 0
+      },
+      "propagation": {
+       "evaluated": 41,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 1,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "thermal": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 10,
+       "warn": 0
+      },
+      "timing": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 2,
+       "pass": 2,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "units": {
+       "evaluated": 204,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 2,
+       "unchecked": 74,
+       "warn": 0
+      }
+     }
+    },
+    "injected": {
+     "equilibrium_judged_instances": 0,
+     "laws": {
+      "electrical_power": {
+       "evaluated": 0,
+       "reasons": {
+        "the electrical_power law cannot be judged at electrical.heater: it declares no supply_voltage where the law reads it": 39,
+        "the electrical_power law cannot be judged at electrical.power_stage: it declares no supply_voltage, current_draw where the law reads it": 27
+       },
+       "unchecked": 66
+      },
+      "no_load_below_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "overall_gear_ratio_product": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_output_data_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_sample_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "reaction_moment_sum": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "stall_current_within_peak_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_current": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_voltage": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      }
+     },
+     "per_check": {
+      "conservation": {
+       "evaluated": 20,
+       "fail": 4,
+       "nothing_in_scope": 4,
+       "pass": 24,
+       "unchecked": 61,
+       "warn": 0
+      },
+      "equilibrium": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 40,
+       "pass": 40,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "laws": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 321,
+       "pass": 321,
+       "unchecked": 66,
+       "warn": 0
+      },
+      "magnitude": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 473,
+       "warn": 0
+      },
+      "power": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 2,
+       "pass": 2,
+       "unchecked": 85,
+       "warn": 0
+      },
+      "propagation": {
+       "evaluated": 10,
+       "fail": 5,
+       "nothing_in_scope": 0,
+       "pass": 6,
+       "unchecked": 36,
+       "warn": 0
+      },
+      "thermal": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 156,
+       "warn": 0
+      },
+      "timing": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 40,
+       "pass": 40,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "units": {
+       "evaluated": 2179,
+       "fail": 4,
+       "nothing_in_scope": 0,
+       "pass": 36,
+       "unchecked": 871,
+       "warn": 0
+      }
+     }
+    },
+    "twins": {
+     "equilibrium_judged_instances": 0,
+     "laws": {
+      "electrical_power": {
+       "evaluated": 0,
+       "reasons": {
+        "the electrical_power law cannot be judged at electrical.heater: it declares no supply_voltage where the law reads it": 39,
+        "the electrical_power law cannot be judged at electrical.power_stage: it declares no supply_voltage, current_draw where the law reads it": 27
+       },
+       "unchecked": 66
+      },
+      "no_load_below_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "overall_gear_ratio_product": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_output_data_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_sample_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "reaction_moment_sum": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "stall_current_within_peak_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_current": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_voltage": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      }
+     },
+     "per_check": {
+      "conservation": {
+       "evaluated": 24,
+       "fail": 0,
+       "nothing_in_scope": 4,
+       "pass": 28,
+       "unchecked": 61,
+       "warn": 0
+      },
+      "equilibrium": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 40,
+       "pass": 40,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "laws": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 321,
+       "pass": 321,
+       "unchecked": 66,
+       "warn": 0
+      },
+      "magnitude": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 478,
+       "warn": 0
+      },
+      "power": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 2,
+       "pass": 2,
+       "unchecked": 85,
+       "warn": 0
+      },
+      "propagation": {
+       "evaluated": 27,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 10,
+       "unchecked": 41,
+       "warn": 0
+      },
+      "thermal": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 156,
+       "warn": 0
+      },
+      "timing": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 40,
+       "pass": 40,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "units": {
+       "evaluated": 2466,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 40,
+       "unchecked": 882,
+       "warn": 0
+      }
+     }
+    }
+   },
+   "coverage": {
+    "base": {
+     "K_eval": 0.0297,
+     "K_kind": 0.4851,
+     "K_share": 0.2772,
+     "entering_a_relation": 3,
+     "named": 28,
+     "pairs": 101,
+     "read_by_suffix": 21,
+     "suffix_names": [
+      "ambient_temperature_max",
+      "ambient_temperature_min",
+      "clock_frequency",
+      "cross_section_area",
+      "frame_mass",
+      "gate_threshold_voltage_max",
+      "heater_energy_over_heat_up_time",
+      "io_voltage",
+      "moment_of_inertia",
+      "packing_mass",
+      "wall_area",
+      "wall_thickness"
+     ],
+     "unknown": 52,
+     "unknown_names": [
+      "analog_input_count",
+      "b_value_25_85",
+      "b_value_tolerance",
+      "chamber_volume",
+      "conduction_loss_at_datasheet_rds_on",
+      "cutoff_margin_above_setpoint",
+      "cutoff_temperature",
+      "design_temperature_difference",
+      "drain_source_voltage_rating",
+      "feedforward_duty",
+      "frame_length",
+      "gate_overdrive",
+      "heat_flux",
+      "heat_up_time_to_40c",
+      "heater_current_margin",
+      "heater_power",
+      "heater_power_margin",
+      "heating_margin",
+      "interior_depth",
+      "interior_height",
+      "interior_width",
+      "junction_temperature_rise_at_datasheet_rds_on",
+      "mass_per_length",
+      "mat_length",
+      "mat_width",
+      "on_resistance",
+      "pin_current_rating",
+      "rated_current",
+      "resistance",
+      "resistance_at_25c",
+      "resistance_tolerance",
+      "sensor_resistance_tolerance",
+      "sensor_time_constant",
+      "setpoint_max",
+      "static_load_rating",
+      "steady_state_duty",
+      "switch_conduction_loss",
+      "temperature_fluctuation_at_37c",
+      "thermal_conductivity",
+      "thermal_margin_at_max_ambient",
+      "thermal_resistance_junction_ambient",
+      "thermal_time_constant",
+      "vin_min",
+      "wall_heat_loss"
+     ]
+    },
+    "changed_nodes": {
+     "K_eval": 0.0172,
+     "K_eval_interval": [
+      0.0031,
+      0.0321
+     ],
+     "K_kind": 0.4461,
+     "K_kind_interval": [
+      0.4101,
+      0.4755
+     ],
+     "K_share": 0.2574,
+     "K_share_interval": [
+      0.2219,
+      0.2855
+     ],
+     "revisions": 20
+    },
+    "first_base": {
+     "K_eval": 0.0777,
+     "K_kind": 0.4854,
+     "K_share": 0.2816,
+     "entering_a_relation": 8,
+     "named": 29,
+     "pairs": 103,
+     "read_by_suffix": 21,
+     "suffix_names": [
+      "ambient_temperature_max",
+      "ambient_temperature_min",
+      "clock_frequency",
+      "cross_section_area",
+      "frame_mass",
+      "gate_threshold_voltage_max",
+      "heater_energy_over_heat_up_time",
+      "io_voltage",
+      "moment_of_inertia",
+      "packing_mass",
+      "wall_area",
+      "wall_thickness"
+     ],
+     "unknown": 53,
+     "unknown_names": [
+      "analog_input_count",
+      "b_value_25_85",
+      "b_value_tolerance",
+      "chamber_volume",
+      "conduction_loss_at_datasheet_rds_on",
+      "cutoff_margin_above_setpoint",
+      "cutoff_temperature",
+      "design_temperature_difference",
+      "drain_source_voltage_rating",
+      "feedforward_duty",
+      "frame_length",
+      "gate_overdrive",
+      "heat_flux",
+      "heat_up_time_to_40c",
+      "heater_current_margin",
+      "heater_power",
+      "heater_power_margin",
+      "heating_margin",
+      "interior_depth",
+      "interior_height",
+      "interior_width",
+      "junction_temperature_rise_at_datasheet_rds_on",
+      "mass_per_length",
+      "mat_length",
+      "mat_width",
+      "on_resistance",
+      "pin_current_rating",
+      "rated_current",
+      "resistance",
+      "resistance_at_25c",
+      "resistance_tolerance",
+      "sensor_resistance_tolerance",
+      "sensor_time_constant",
+      "setpoint_max",
+      "static_load_rating",
+      "steady_state_duty",
+      "switch_conduction_loss",
+      "temperature_fluctuation_at_37c",
+      "thermal_conductivity",
+      "thermal_margin_at_max_ambient",
+      "thermal_resistance_junction_ambient",
+      "thermal_time_constant",
+      "vin_max",
+      "vin_min",
+      "wall_heat_loss"
+     ]
+    }
+   },
+   "figures": {
+    "A_gate": 1.0,
+    "J_gate": 0.45,
+    "J_gate_interval": [
+     0.25,
+     0.65
+    ],
+    "R_02": {
+     "k": 9,
+     "n": 20,
+     "rate": 0.45,
+     "wilson": [
+      0.2582,
+      0.6579
+     ]
+    },
+    "R_02_non_propagation": {
+     "k": 4,
+     "n": 15,
+     "rate": 0.2667,
+     "wilson": [
+      0.109,
+      0.5195
+     ]
+    },
+    "R_02_per_class": {
+     "equilibrium": {
+      "k": 2,
+      "n": 5,
+      "rate": 0.4,
+      "wilson": [
+       0.1176,
+       0.7693
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 2,
+      "n": 5,
+      "rate": 0.4,
+      "wilson": [
+       0.1176,
+       0.7693
+      ]
+     }
+    },
+    "R_gate": {
+     "k": 9,
+     "n": 20,
+     "rate": 0.45,
+     "wilson": [
+      0.2582,
+      0.6579
+     ]
+    },
+    "R_gate_non_propagation": {
+     "k": 4,
+     "n": 15,
+     "rate": 0.2667,
+     "wilson": [
+      0.109,
+      0.5195
+     ]
+    },
+    "R_gate_per_class": {
+     "equilibrium": {
+      "k": 2,
+      "n": 5,
+      "rate": 0.4,
+      "wilson": [
+       0.1176,
+       0.7693
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 2,
+      "n": 5,
+      "rate": 0.4,
+      "wilson": [
+       0.1176,
+       0.7693
+      ]
+     }
+    },
+    "R_gate_per_role": {
+     "control": {
+      "k": 2,
+      "n": 4,
+      "rate": 0.5,
+      "wilson": [
+       0.15,
+       0.85
+      ]
+     },
+     "electrical": {
+      "k": 5,
+      "n": 6,
+      "rate": 0.8333,
+      "wilson": [
+       0.4365,
+       0.9699
+      ]
+     },
+     "firmware": {
+      "k": 0,
+      "n": 4,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4899
+      ]
+     },
+     "mechanical": {
+      "k": 2,
+      "n": 6,
+      "rate": 0.3333,
+      "wilson": [
+       0.0968,
+       0.7
+      ]
+     }
+    },
+    "TF": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "TF_without_stated_headroom": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "caught": {
+     "k": 9,
+     "n": 20,
+     "rate": 0.45,
+     "wilson": [
+      0.2582,
+      0.6579
+     ]
+    },
+    "caught_elsewhere": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "caught_elsewhere_non_propagation": {
+     "k": 0,
+     "n": 15,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.2039
+     ]
+    },
+    "caught_elsewhere_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "unit": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     }
+    },
+    "caught_non_propagation": {
+     "k": 4,
+     "n": 15,
+     "rate": 0.2667,
+     "wilson": [
+      0.109,
+      0.5195
+     ]
+    },
+    "caught_or_warned": {
+     "k": 9,
+     "n": 20,
+     "rate": 0.45,
+     "wilson": [
+      0.2582,
+      0.6579
+     ]
+    },
+    "caught_or_warned_non_propagation": {
+     "k": 4,
+     "n": 15,
+     "rate": 0.2667,
+     "wilson": [
+      0.109,
+      0.5195
+     ]
+    },
+    "caught_or_warned_per_class": {
+     "equilibrium": {
+      "k": 2,
+      "n": 5,
+      "rate": 0.4,
+      "wilson": [
+       0.1176,
+       0.7693
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 2,
+      "n": 5,
+      "rate": 0.4,
+      "wilson": [
+       0.1176,
+       0.7693
+      ]
+     }
+    },
+    "caught_per_class": {
+     "equilibrium": {
+      "k": 2,
+      "n": 5,
+      "rate": 0.4,
+      "wilson": [
+       0.1176,
+       0.7693
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 2,
+      "n": 5,
+      "rate": 0.4,
+      "wilson": [
+       0.1176,
+       0.7693
+      ]
+     }
+    },
+    "expected_check_among_caught": {
+     "k": 9,
+     "n": 9,
+     "rate": 1.0,
+     "wilson": [
+      0.7008,
+      1.0
+     ]
+    },
+    "known_limit_matches": {},
+    "vocabulary_relation_matches_on_twins": {},
+    "warned": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "warned_non_propagation": {
+     "k": 0,
+     "n": 15,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.2039
+     ]
+    },
+    "warned_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "unit": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     }
+    }
+   },
+   "n": 20,
+   "sheet_size": {
+    "roles_with_two_or_more_alternatives": 8,
+    "rows_with_a_number": 156
+   },
+   "status": "measured",
+   "twin_warn": {},
+   "vocabulary_relation_catches_on_injected": {}
+  },
+  "ls": {
+   "authoring_record": {
+    "attempts": 3,
+    "audit_failures_by_kind": {},
+    "cuts_by_kind": {},
+    "fact_rounds": 12,
+    "model_turns": 194,
+    "replacements": 0,
+    "restarts": 2,
+    "restarts_by_route": {
+     "2": 2
+    },
+    "restarts_with_no_route": [],
+    "resumes": 0,
+    "resumes_by_kind": {},
+    "route_4_repeats": [],
+    "sessions": 3,
+    "tokens": 4474815,
+    "turn_1_guard_failures": 0,
+    "turns": 15,
+    "turns_reporting_no_model_turns": 0,
+    "turns_reporting_no_tokens": 0,
+    "turns_with_no_audit": 0,
+    "usage_limit_cuts": 0,
+    "wall_clock": {
+     "ended_by": "the last check",
+     "ended_utc": "2026-12-07T09:31:08Z",
+     "hours": 1.2506,
+     "hours_turns_ran": 1.1964,
+     "last_check_utc": "2026-12-07T09:31:08Z",
+     "last_turn_ended_utc": "2026-12-07T09:31:01Z",
+     "started_utc": "2026-12-07T08:16:06Z"
+    }
+   },
+   "base_returns": {
+    "BR": {
+     "k": 1,
+     "n": 3,
+     "rate": 0.3333,
+     "wilson": [
+      0.0615,
+      0.7923
+     ]
+    },
+    "attempts": [
+     {
+      "attempt": "attempt-1",
+      "checks": {
+       "the loader": 5
+      },
+      "gate_keys": [],
+      "returned_by_gate": false,
+      "rounds": 5,
+      "turn_1_guard_failures": 0
+     },
+     {
+      "attempt": "attempt-2",
+      "checks": {
+       "rule 2": 1,
+       "the gate's conservation check": 2,
+       "the gate's equilibrium check": 4,
+       "the gate's power check": 2,
+       "the loader": 2,
+       "the source check": 3
+      },
+      "gate_keys": [
+       [
+        "equilibrium",
+        "module",
+        "mechanical.stage_structure",
+        [
+         "supported_mass"
+        ]
+       ],
+       [
+        "equilibrium",
+        "system",
+        "mechanical.stage_structure",
+        [
+         "supported_mass"
+        ]
+       ],
+       [
+        "power",
+        "module",
+        "electrical.power_supply",
+        [
+         "power_supply"
+        ]
+       ],
+       [
+        "power",
+        "system",
+        "electrical.power_supply",
+        [
+         "power_supply"
+        ]
+       ],
+       [
+        "equilibrium",
+        "module",
+        "mechanical.stage_structure",
+        [
+         "supported_mass"
+        ]
+       ],
+       [
+        "equilibrium",
+        "system",
+        "mechanical.stage_structure",
+        [
+         "supported_mass"
+        ]
+       ],
+       [
+        "conservation",
+        "module",
+        "mechanical.carriage",
+        [
+         "lead",
+         "mass"
+        ]
+       ],
+       [
+        "conservation",
+        "system",
+        "mechanical.carriage",
+        [
+         "lead",
+         "mass"
+        ]
+       ]
+      ],
+      "returned_by_gate": true,
+      "rounds": 5,
+      "turn_1_guard_failures": 0
+     },
+     {
+      "attempt": "attempt-3",
+      "checks": {
+       "the loader": 5
+      },
+      "gate_keys": [],
+      "returned_by_gate": false,
+      "rounds": 5,
+      "turn_1_guard_failures": 0
+     }
+    ],
+    "base_designs": 3,
+    "returned": 1
+   },
+   "status": "not measured"
+  },
+  "pt": {
+   "authoring_record": {
+    "attempts": 1,
+    "audit_failures_by_kind": {},
+    "cuts_by_kind": {},
+    "fact_rounds": 4,
+    "model_turns": 155,
+    "replacements": 0,
+    "restarts": 0,
+    "restarts_by_route": {},
+    "restarts_with_no_route": [],
+    "resumes": 0,
+    "resumes_by_kind": {},
+    "route_4_repeats": [],
+    "sessions": 2,
+    "tokens": 5104302,
+    "turn_1_guard_failures": 0,
+    "turns": 7,
+    "turns_reporting_no_model_turns": 0,
+    "turns_reporting_no_tokens": 0,
+    "turns_with_no_audit": 0,
+    "usage_limit_cuts": 0,
+    "wall_clock": {
+     "ended_by": "the last check",
+     "ended_utc": "2026-12-07T06:41:19Z",
+     "hours": 0.4969,
+     "hours_turns_ran": 0.4636,
+     "last_check_utc": "2026-12-07T06:41:19Z",
+     "last_turn_ended_utc": "2026-12-07T06:41:07Z",
+     "started_utc": "2026-12-07T06:11:30Z"
+    }
+   },
+   "base_failing_keys": [],
+   "base_matches": {
+    "known_limits": {},
+    "vocabulary_relations": {}
+   },
+   "base_returns": {
+    "BR": {
+     "k": 0,
+     "n": 1,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.7935
+     ]
+    },
+    "attempts": [
+     {
+      "attempt": "attempt-1",
+      "checks": {
+       "the loader": 2,
+       "the source check": 1
+      },
+      "gate_keys": [],
+      "returned_by_gate": false,
+      "rounds": 4,
+      "turn_1_guard_failures": 0
+     }
+    ],
+    "base_designs": 1,
+    "returned": 0
+   },
+   "base_warn": {},
+   "checks": {
+    "base": {
+     "equilibrium_judged_instances": 0,
+     "laws": {
+      "electrical_power": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "no_load_below_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "overall_gear_ratio_product": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_output_data_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_sample_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "reaction_moment_sum": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "stall_current_within_peak_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_current": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_voltage": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      }
+     },
+     "per_check": {
+      "conservation": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 4,
+       "warn": 0
+      },
+      "equilibrium": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 2,
+       "warn": 0
+      },
+      "laws": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 18,
+       "pass": 18,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "magnitude": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 48,
+       "warn": 0
+      },
+      "power": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 4,
+       "warn": 0
+      },
+      "propagation": {
+       "evaluated": 52,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 1,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "thermal": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 4,
+       "warn": 0
+      },
+      "timing": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 2,
+       "pass": 2,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "units": {
+       "evaluated": 164,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 2,
+       "unchecked": 56,
+       "warn": 0
+      }
+     }
+    },
+    "injected": {
+     "equilibrium_judged_instances": 0,
+     "laws": {
+      "electrical_power": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "no_load_below_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "overall_gear_ratio_product": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_output_data_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_sample_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "reaction_moment_sum": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "stall_current_within_peak_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_current": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_voltage": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      }
+     },
+     "per_check": {
+      "conservation": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 3,
+       "pass": 3,
+       "unchecked": 72,
+       "warn": 0
+      },
+      "equilibrium": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 17,
+       "pass": 17,
+       "unchecked": 23,
+       "warn": 0
+      },
+      "laws": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 360,
+       "pass": 360,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "magnitude": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 599,
+       "warn": 0
+      },
+      "power": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 11,
+       "pass": 11,
+       "unchecked": 53,
+       "warn": 0
+      },
+      "propagation": {
+       "evaluated": 22,
+       "fail": 5,
+       "nothing_in_scope": 3,
+       "pass": 11,
+       "unchecked": 61,
+       "warn": 0
+      },
+      "thermal": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 3,
+       "pass": 3,
+       "unchecked": 74,
+       "warn": 0
+      },
+      "timing": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 40,
+       "pass": 40,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "units": {
+       "evaluated": 2008,
+       "fail": 2,
+       "nothing_in_scope": 0,
+       "pass": 38,
+       "unchecked": 721,
+       "warn": 0
+      }
+     }
+    },
+    "twins": {
+     "equilibrium_judged_instances": 0,
+     "laws": {
+      "electrical_power": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "no_load_below_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "overall_gear_ratio_product": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_output_data_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_sample_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "reaction_moment_sum": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "stall_current_within_peak_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_current": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_voltage": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      }
+     },
+     "per_check": {
+      "conservation": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 3,
+       "pass": 3,
+       "unchecked": 72,
+       "warn": 0
+      },
+      "equilibrium": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 17,
+       "pass": 17,
+       "unchecked": 23,
+       "warn": 0
+      },
+      "laws": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 360,
+       "pass": 360,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "magnitude": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 601,
+       "warn": 0
+      },
+      "power": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 11,
+       "pass": 11,
+       "unchecked": 53,
+       "warn": 0
+      },
+      "propagation": {
+       "evaluated": 27,
+       "fail": 0,
+       "nothing_in_scope": 3,
+       "pass": 15,
+       "unchecked": 63,
+       "warn": 0
+      },
+      "thermal": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 3,
+       "pass": 3,
+       "unchecked": 74,
+       "warn": 0
+      },
+      "timing": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 40,
+       "pass": 40,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "units": {
+       "evaluated": 2114,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 40,
+       "unchecked": 723,
+       "warn": 0
+      }
+     }
+    }
+   },
+   "coverage": {
+    "base": {
+     "K_eval": 0.0,
+     "K_kind": 0.6707,
+     "K_share": 0.5,
+     "entering_a_relation": 0,
+     "named": 41,
+     "pairs": 82,
+     "read_by_suffix": 14,
+     "suffix_names": [
+      "carried_mass",
+      "clock_frequency",
+      "logic_supply_voltage",
+      "max_input_voltage",
+      "mounting_hole_diameter",
+      "output_voltage",
+      "shaft_diameter"
+     ],
+     "unknown": 27,
+     "unknown_names": [
+      "board_length",
+      "board_width",
+      "camera_mass_moment",
+      "camera_mount_depth",
+      "cell_count",
+      "channel_length",
+      "continuous_output_current",
+      "encoder_count",
+      "lateral_mount_position",
+      "load_current",
+      "max_current_draw",
+      "motor_driver_count",
+      "motor_stall_current_draw",
+      "motor_stall_power_draw",
+      "mounting_hole_offset",
+      "outside_width",
+      "plate_length",
+      "plate_width",
+      "pwm_duty_limit",
+      "reference_max_payload",
+      "stall_power_draw",
+      "voltage_margin"
+     ]
+    },
+    "changed_nodes": {
+     "K_eval": 0.0,
+     "K_eval_interval": [
+      0.0,
+      0.0
+     ],
+     "K_kind": 0.6926,
+     "K_kind_interval": [
+      0.6516,
+      0.7241
+     ],
+     "K_share": 0.5368,
+     "K_share_interval": [
+      0.5,
+      0.5606
+     ],
+     "revisions": 20
+    },
+    "first_base": {
+     "K_eval": 0.0,
+     "K_kind": 0.6364,
+     "K_share": 0.4773,
+     "entering_a_relation": 0,
+     "named": 42,
+     "pairs": 88,
+     "read_by_suffix": 14,
+     "suffix_names": [
+      "carried_mass",
+      "clock_frequency",
+      "logic_supply_voltage",
+      "max_input_voltage",
+      "mounting_hole_diameter",
+      "output_voltage",
+      "shaft_diameter"
+     ],
+     "unknown": 32,
+     "unknown_names": [
+      "board_length",
+      "board_width",
+      "camera_mass_moment",
+      "camera_mount_depth",
+      "cell_count",
+      "channel_length",
+      "continuous_output_current",
+      "counts_per_output_revolution",
+      "encoder_count",
+      "lateral_mount_position",
+      "load_current",
+      "max_current_draw",
+      "max_power_draw",
+      "motor_driver_count",
+      "motor_stall_current_draw",
+      "motor_stall_power_draw",
+      "mounting_hole_offset",
+      "outside_width",
+      "plate_length",
+      "plate_width",
+      "pwm_duty_limit",
+      "reference_max_payload",
+      "stall_power_draw",
+      "voltage_margin"
+     ]
+    }
+   },
+   "figures": {
+    "A_gate": 1.0,
+    "J_gate": 0.3,
+    "J_gate_interval": [
+     0.1,
+     0.5
+    ],
+    "R_02": {
+     "k": 6,
+     "n": 20,
+     "rate": 0.3,
+     "wilson": [
+      0.1455,
+      0.519
+     ]
+    },
+    "R_02_non_propagation": {
+     "k": 1,
+     "n": 15,
+     "rate": 0.0667,
+     "wilson": [
+      0.0119,
+      0.2982
+     ]
+    },
+    "R_02_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 1,
+      "n": 5,
+      "rate": 0.2,
+      "wilson": [
+       0.0362,
+       0.6245
+      ]
+     }
+    },
+    "R_gate": {
+     "k": 6,
+     "n": 20,
+     "rate": 0.3,
+     "wilson": [
+      0.1455,
+      0.519
+     ]
+    },
+    "R_gate_non_propagation": {
+     "k": 1,
+     "n": 15,
+     "rate": 0.0667,
+     "wilson": [
+      0.0119,
+      0.2982
+     ]
+    },
+    "R_gate_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 1,
+      "n": 5,
+      "rate": 0.2,
+      "wilson": [
+       0.0362,
+       0.6245
+      ]
+     }
+    },
+    "R_gate_per_role": {
+     "control": {
+      "k": 4,
+      "n": 4,
+      "rate": 1.0,
+      "wilson": [
+       0.5101,
+       1.0
+      ]
+     },
+     "electrical": {
+      "k": 2,
+      "n": 6,
+      "rate": 0.3333,
+      "wilson": [
+       0.0968,
+       0.7
+      ]
+     },
+     "firmware": {
+      "k": 0,
+      "n": 3,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.5615
+      ]
+     },
+     "mechanical": {
+      "k": 0,
+      "n": 7,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.3543
+      ]
+     }
+    },
+    "TF": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "TF_without_stated_headroom": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "caught": {
+     "k": 6,
+     "n": 20,
+     "rate": 0.3,
+     "wilson": [
+      0.1455,
+      0.519
+     ]
+    },
+    "caught_elsewhere": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "caught_elsewhere_non_propagation": {
+     "k": 0,
+     "n": 15,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.2039
+     ]
+    },
+    "caught_elsewhere_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "unit": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     }
+    },
+    "caught_non_propagation": {
+     "k": 1,
+     "n": 15,
+     "rate": 0.0667,
+     "wilson": [
+      0.0119,
+      0.2982
+     ]
+    },
+    "caught_or_warned": {
+     "k": 6,
+     "n": 20,
+     "rate": 0.3,
+     "wilson": [
+      0.1455,
+      0.519
+     ]
+    },
+    "caught_or_warned_non_propagation": {
+     "k": 1,
+     "n": 15,
+     "rate": 0.0667,
+     "wilson": [
+      0.0119,
+      0.2982
+     ]
+    },
+    "caught_or_warned_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 1,
+      "n": 5,
+      "rate": 0.2,
+      "wilson": [
+       0.0362,
+       0.6245
+      ]
+     }
+    },
+    "caught_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 1,
+      "n": 5,
+      "rate": 0.2,
+      "wilson": [
+       0.0362,
+       0.6245
+      ]
+     }
+    },
+    "expected_check_among_caught": {
+     "k": 6,
+     "n": 6,
+     "rate": 1.0,
+     "wilson": [
+      0.6097,
+      1.0
+     ]
+    },
+    "known_limit_matches": {},
+    "vocabulary_relation_matches_on_twins": {},
+    "warned": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "warned_non_propagation": {
+     "k": 0,
+     "n": 15,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.2039
+     ]
+    },
+    "warned_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "unit": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     }
+    }
+   },
+   "n": 20,
+   "sheet_size": {
+    "roles_with_two_or_more_alternatives": 7,
+    "rows_with_a_number": 149
+   },
+   "status": "measured",
+   "twin_warn": {},
+   "vocabulary_relation_catches_on_injected": {}
+  },
+  "rb": {
+   "authoring_record": {
+    "attempts": 1,
+    "audit_failures_by_kind": {},
+    "cuts_by_kind": {},
+    "fact_rounds": 4,
+    "model_turns": 148,
+    "replacements": 0,
+    "restarts": 0,
+    "restarts_by_route": {},
+    "restarts_with_no_route": [],
+    "resumes": 0,
+    "resumes_by_kind": {},
+    "route_4_repeats": [],
+    "sessions": 2,
+    "tokens": 3548804,
+    "turn_1_guard_failures": 0,
+    "turns": 7,
+    "turns_reporting_no_model_turns": 0,
+    "turns_reporting_no_tokens": 0,
+    "turns_with_no_audit": 0,
+    "usage_limit_cuts": 0,
+    "wall_clock": {
+     "ended_by": "the last check",
+     "ended_utc": "2026-12-07T06:11:06Z",
+     "hours": 0.5392,
+     "hours_turns_ran": 0.4903,
+     "last_check_utc": "2026-12-07T06:11:06Z",
+     "last_turn_ended_utc": "2026-12-07T06:10:51Z",
+     "started_utc": "2026-12-07T05:38:45Z"
+    }
+   },
+   "base_failing_keys": [],
+   "base_matches": {
+    "known_limits": {},
+    "vocabulary_relations": {}
+   },
+   "base_returns": {
+    "BR": {
+     "k": 1,
+     "n": 1,
+     "rate": 1.0,
+     "wilson": [
+      0.2065,
+      1.0
+     ]
+    },
+    "attempts": [
+     {
+      "attempt": "attempt-1",
+      "checks": {
+       "the gate's conservation check": 2,
+       "the gate's units check": 4,
+       "the loader": 2
+      },
+      "gate_keys": [
+       [
+        "units",
+        "subtask",
+        "control.balance_loop",
+        [
+         "gyro_noise_density"
+        ]
+       ],
+       [
+        "units",
+        "subtask",
+        "electrical.imu",
+        [
+         "gyro_noise_density"
+        ]
+       ],
+       [
+        "units",
+        "system",
+        "control.balance_loop",
+        [
+         "gyro_noise_density"
+        ]
+       ],
+       [
+        "units",
+        "system",
+        "electrical.imu",
+        [
+         "gyro_noise_density"
+        ]
+       ],
+       [
+        "conservation",
+        "module",
+        "mechanical.chassis",
+        [
+         "mass"
+        ]
+       ],
+       [
+        "conservation",
+        "system",
+        "mechanical.chassis",
+        [
+         "mass"
+        ]
+       ]
+      ],
+      "returned_by_gate": true,
+      "rounds": 4,
+      "turn_1_guard_failures": 0
+     }
+    ],
+    "base_designs": 1,
+    "returned": 1
+   },
+   "base_warn": {},
+   "checks": {
+    "base": {
+     "equilibrium_judged_instances": 0,
+     "laws": {
+      "electrical_power": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "no_load_below_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "overall_gear_ratio_product": {
+       "evaluated": 0,
+       "reasons": {
+        "the overall_gear_ratio_product law cannot be judged at mechanical.drive_left: it declares no external_gear_ratio where the law reads it": 2,
+        "the overall_gear_ratio_product law cannot be judged at mechanical.drive_right: it declares no external_gear_ratio where the law reads it": 2
+       },
+       "unchecked": 4
+      },
+      "rate_throughput_output_data_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_sample_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "reaction_moment_sum": {
+       "evaluated": 0,
+       "reasons": {
+        "the reaction_moment_sum law cannot be judged at mechanical.chassis: it declares no torque_peak where the law reads it": 2,
+        "the reaction_moment_sum law cannot be judged at mechanical.drive_left: no member names it and holds reaction_moment": 2,
+        "the reaction_moment_sum law cannot be judged at mechanical.drive_right: no member names it and holds reaction_moment": 2
+       },
+       "unchecked": 6
+      },
+      "stall_current_within_peak_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_current": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_voltage": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      }
+     },
+     "per_check": {
+      "conservation": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 10,
+       "warn": 0
+      },
+      "equilibrium": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 6,
+       "warn": 0
+      },
+      "laws": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 14,
+       "pass": 14,
+       "unchecked": 10,
+       "warn": 0
+      },
+      "magnitude": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 48,
+       "warn": 0
+      },
+      "power": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 4,
+       "warn": 0
+      },
+      "propagation": {
+       "evaluated": 58,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 1,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "thermal": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 4,
+       "warn": 0
+      },
+      "timing": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 2,
+       "pass": 2,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "units": {
+       "evaluated": 176,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 2,
+       "unchecked": 48,
+       "warn": 0
+      }
+     }
+    },
+    "injected": {
+     "equilibrium_judged_instances": 0,
+     "laws": {
+      "electrical_power": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "no_load_below_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "overall_gear_ratio_product": {
+       "evaluated": 0,
+       "reasons": {
+        "the overall_gear_ratio_product law cannot be judged at firmware.encoder_counter: it declares no gear_ratio, external_gear_ratio where the law reads it": 2,
+        "the overall_gear_ratio_product law cannot be judged at mechanical.drive_left: it declares no external_gear_ratio where the law reads it": 39,
+        "the overall_gear_ratio_product law cannot be judged at mechanical.drive_right: it declares no external_gear_ratio where the law reads it": 39
+       },
+       "unchecked": 80
+      },
+      "rate_throughput_output_data_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_sample_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "reaction_moment_sum": {
+       "evaluated": 0,
+       "reasons": {
+        "the reaction_moment_sum law cannot be judged at mechanical.chassis: it declares no torque_peak where the law reads it": 38,
+        "the reaction_moment_sum law cannot be judged at mechanical.drive_left: no member names it and holds reaction_moment": 39,
+        "the reaction_moment_sum law cannot be judged at mechanical.drive_right: no member names it and holds reaction_moment": 39
+       },
+       "unchecked": 116
+      },
+      "stall_current_within_peak_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_current": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_voltage": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      }
+     },
+     "per_check": {
+      "conservation": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 1,
+       "pass": 1,
+       "unchecked": 175,
+       "warn": 0
+      },
+      "equilibrium": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 8,
+       "pass": 8,
+       "unchecked": 82,
+       "warn": 0
+      },
+      "laws": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 282,
+       "pass": 282,
+       "unchecked": 196,
+       "warn": 0
+      },
+      "magnitude": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 573,
+       "warn": 0
+      },
+      "power": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 18,
+       "pass": 18,
+       "unchecked": 44,
+       "warn": 0
+      },
+      "propagation": {
+       "evaluated": 49,
+       "fail": 8,
+       "nothing_in_scope": 2,
+       "pass": 9,
+       "unchecked": 45,
+       "warn": 0
+      },
+      "thermal": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 12,
+       "pass": 12,
+       "unchecked": 56,
+       "warn": 0
+      },
+      "timing": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 40,
+       "pass": 40,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "units": {
+       "evaluated": 1935,
+       "fail": 4,
+       "nothing_in_scope": 0,
+       "pass": 36,
+       "unchecked": 566,
+       "warn": 0
+      }
+     }
+    },
+    "twins": {
+     "equilibrium_judged_instances": 0,
+     "laws": {
+      "electrical_power": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "no_load_below_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "overall_gear_ratio_product": {
+       "evaluated": 0,
+       "reasons": {
+        "the overall_gear_ratio_product law cannot be judged at firmware.encoder_counter: it declares no gear_ratio, external_gear_ratio where the law reads it": 2,
+        "the overall_gear_ratio_product law cannot be judged at mechanical.drive_left: it declares no external_gear_ratio where the law reads it": 39,
+        "the overall_gear_ratio_product law cannot be judged at mechanical.drive_right: it declares no external_gear_ratio where the law reads it": 39
+       },
+       "unchecked": 80
+      },
+      "rate_throughput_output_data_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_sample_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "reaction_moment_sum": {
+       "evaluated": 0,
+       "reasons": {
+        "the reaction_moment_sum law cannot be judged at mechanical.chassis: it declares no torque_peak where the law reads it": 38,
+        "the reaction_moment_sum law cannot be judged at mechanical.drive_left: no member names it and holds reaction_moment": 39,
+        "the reaction_moment_sum law cannot be judged at mechanical.drive_right: no member names it and holds reaction_moment": 39
+       },
+       "unchecked": 116
+      },
+      "stall_current_within_peak_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_current": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_voltage": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      }
+     },
+     "per_check": {
+      "conservation": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 1,
+       "pass": 1,
+       "unchecked": 175,
+       "warn": 0
+      },
+      "equilibrium": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 8,
+       "pass": 8,
+       "unchecked": 82,
+       "warn": 0
+      },
+      "laws": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 282,
+       "pass": 282,
+       "unchecked": 196,
+       "warn": 0
+      },
+      "magnitude": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 576,
+       "warn": 0
+      },
+      "power": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 18,
+       "pass": 18,
+       "unchecked": 44,
+       "warn": 0
+      },
+      "propagation": {
+       "evaluated": 64,
+       "fail": 0,
+       "nothing_in_scope": 2,
+       "pass": 12,
+       "unchecked": 49,
+       "warn": 0
+      },
+      "thermal": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 12,
+       "pass": 12,
+       "unchecked": 56,
+       "warn": 0
+      },
+      "timing": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 40,
+       "pass": 40,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "units": {
+       "evaluated": 2138,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 40,
+       "unchecked": 567,
+       "warn": 0
+      }
+     }
+    }
+   },
+   "coverage": {
+    "base": {
+     "K_eval": 0.0,
+     "K_kind": 0.6932,
+     "K_share": 0.6136,
+     "entering_a_relation": 0,
+     "named": 54,
+     "pairs": 88,
+     "read_by_suffix": 7,
+     "suffix_names": [
+      "clock_frequency",
+      "output_voltage",
+      "wheel_diameter",
+      "wheel_stall_torque"
+     ],
+     "unknown": 27,
+     "unknown_names": [
+      "board_length",
+      "board_width",
+      "cell_count",
+      "duty_cap",
+      "encoder_count",
+      "encoder_counts_per_wheel_revolution",
+      "gearbox_reaction_moment",
+      "input_voltage_limit",
+      "mass_without_batteries",
+      "max_output_power",
+      "motor_current_draw",
+      "motor_mount_reaction_moment",
+      "motor_power_draw",
+      "overall_height",
+      "peak_current_limit",
+      "pwm_frequency_limit",
+      "rated_output_current",
+      "voltage_margin",
+      "wheel_track",
+      "wheel_width"
+     ]
+    },
+    "changed_nodes": {
+     "K_eval": 0.0,
+     "K_eval_interval": [
+      0.0,
+      0.0
+     ],
+     "K_kind": 0.6766,
+     "K_kind_interval": [
+      0.6176,
+      0.7475
+     ],
+     "K_share": 0.6087,
+     "K_share_interval": [
+      0.551,
+      0.6781
+     ],
+     "revisions": 20
+    },
+    "first_base": {
+     "K_eval": 0.0625,
+     "K_kind": 0.6875,
+     "K_share": 0.6146,
+     "entering_a_relation": 6,
+     "named": 59,
+     "pairs": 96,
+     "read_by_suffix": 7,
+     "suffix_names": [
+      "clock_frequency",
+      "output_voltage",
+      "wheel_diameter",
+      "wheel_stall_torque"
+     ],
+     "unknown": 30,
+     "unknown_names": [
+      "board_length",
+      "board_width",
+      "cell_count",
+      "duty_cap",
+      "encoder_count",
+      "encoder_counts_per_wheel_revolution",
+      "gearbox_reaction_moment",
+      "gyro_noise_density",
+      "input_voltage_limit",
+      "logic_power_draw",
+      "mass_without_batteries",
+      "max_output_power",
+      "motor_current_draw",
+      "motor_mount_reaction_moment",
+      "motor_power_draw",
+      "overall_height",
+      "peak_current_limit",
+      "pwm_frequency_limit",
+      "rated_output_current",
+      "voltage_margin",
+      "wheel_track",
+      "wheel_width"
+     ]
+    }
+   },
+   "figures": {
+    "A_gate": 1.0,
+    "J_gate": 0.35,
+    "J_gate_interval": [
+     0.15,
+     0.55
+    ],
+    "R_02": {
+     "k": 7,
+     "n": 20,
+     "rate": 0.35,
+     "wilson": [
+      0.1812,
+      0.5671
+     ]
+    },
+    "R_02_non_propagation": {
+     "k": 2,
+     "n": 15,
+     "rate": 0.1333,
+     "wilson": [
+      0.0374,
+      0.3788
+     ]
+    },
+    "R_02_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 2,
+      "n": 5,
+      "rate": 0.4,
+      "wilson": [
+       0.1176,
+       0.7693
+      ]
+     }
+    },
+    "R_gate": {
+     "k": 7,
+     "n": 20,
+     "rate": 0.35,
+     "wilson": [
+      0.1812,
+      0.5671
+     ]
+    },
+    "R_gate_non_propagation": {
+     "k": 2,
+     "n": 15,
+     "rate": 0.1333,
+     "wilson": [
+      0.0374,
+      0.3788
+     ]
+    },
+    "R_gate_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 2,
+      "n": 5,
+      "rate": 0.4,
+      "wilson": [
+       0.1176,
+       0.7693
+      ]
+     }
+    },
+    "R_gate_per_role": {
+     "control": {
+      "k": 4,
+      "n": 5,
+      "rate": 0.8,
+      "wilson": [
+       0.3755,
+       0.9638
+      ]
+     },
+     "electrical": {
+      "k": 2,
+      "n": 7,
+      "rate": 0.2857,
+      "wilson": [
+       0.0822,
+       0.6411
+      ]
+     },
+     "firmware": {
+      "k": 1,
+      "n": 4,
+      "rate": 0.25,
+      "wilson": [
+       0.0456,
+       0.6994
+      ]
+     },
+     "mechanical": {
+      "k": 0,
+      "n": 4,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4899
+      ]
+     }
+    },
+    "TF": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "TF_without_stated_headroom": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "caught": {
+     "k": 7,
+     "n": 20,
+     "rate": 0.35,
+     "wilson": [
+      0.1812,
+      0.5671
+     ]
+    },
+    "caught_elsewhere": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "caught_elsewhere_non_propagation": {
+     "k": 0,
+     "n": 15,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.2039
+     ]
+    },
+    "caught_elsewhere_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "unit": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     }
+    },
+    "caught_non_propagation": {
+     "k": 2,
+     "n": 15,
+     "rate": 0.1333,
+     "wilson": [
+      0.0374,
+      0.3788
+     ]
+    },
+    "caught_or_warned": {
+     "k": 7,
+     "n": 20,
+     "rate": 0.35,
+     "wilson": [
+      0.1812,
+      0.5671
+     ]
+    },
+    "caught_or_warned_non_propagation": {
+     "k": 2,
+     "n": 15,
+     "rate": 0.1333,
+     "wilson": [
+      0.0374,
+      0.3788
+     ]
+    },
+    "caught_or_warned_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 2,
+      "n": 5,
+      "rate": 0.4,
+      "wilson": [
+       0.1176,
+       0.7693
+      ]
+     }
+    },
+    "caught_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 2,
+      "n": 5,
+      "rate": 0.4,
+      "wilson": [
+       0.1176,
+       0.7693
+      ]
+     }
+    },
+    "expected_check_among_caught": {
+     "k": 7,
+     "n": 7,
+     "rate": 1.0,
+     "wilson": [
+      0.6457,
+      1.0
+     ]
+    },
+    "known_limit_matches": {},
+    "vocabulary_relation_matches_on_twins": {},
+    "warned": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "warned_non_propagation": {
+     "k": 0,
+     "n": 15,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.2039
+     ]
+    },
+    "warned_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "unit": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     }
+    }
+   },
+   "n": 20,
+   "sheet_size": {
+    "roles_with_two_or_more_alternatives": 1,
+    "rows_with_a_number": 101
+   },
+   "status": "measured",
+   "twin_warn": {},
+   "vocabulary_relation_catches_on_injected": {}
+  },
+  "wi": {
+   "authoring_record": {
+    "attempts": 2,
+    "audit_failures_by_kind": {},
+    "cuts_by_kind": {},
+    "fact_rounds": 9,
+    "model_turns": 263,
+    "replacements": 0,
+    "restarts": 1,
+    "restarts_by_route": {
+     "2": 1
+    },
+    "restarts_with_no_route": [],
+    "resumes": 0,
+    "resumes_by_kind": {},
+    "route_4_repeats": [],
+    "sessions": 3,
+    "tokens": 6039646,
+    "turn_1_guard_failures": 0,
+    "turns": 14,
+    "turns_reporting_no_model_turns": 0,
+    "turns_reporting_no_tokens": 0,
+    "turns_with_no_audit": 0,
+    "usage_limit_cuts": 0,
+    "wall_clock": {
+     "ended_by": "the last check",
+     "ended_utc": "2026-12-07T08:15:53Z",
+     "hours": 1.0103,
+     "hours_turns_ran": 0.9521,
+     "last_check_utc": "2026-12-07T08:15:53Z",
+     "last_turn_ended_utc": "2026-12-07T08:15:41Z",
+     "started_utc": "2026-12-07T07:15:16Z"
+    }
+   },
+   "base_failing_keys": [],
+   "base_matches": {
+    "known_limits": {},
+    "vocabulary_relations": {}
+   },
+   "base_returns": {
+    "BR": {
+     "k": 0,
+     "n": 2,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.6576
+     ]
+    },
+    "attempts": [
+     {
+      "attempt": "attempt-1",
+      "checks": {
+       "the loader": 2
+      },
+      "gate_keys": [],
+      "returned_by_gate": false,
+      "rounds": 3,
+      "turn_1_guard_failures": 0
+     },
+     {
+      "attempt": "attempt-2",
+      "checks": {
+       "the loader": 2
+      },
+      "gate_keys": [],
+      "returned_by_gate": false,
+      "rounds": 3,
+      "turn_1_guard_failures": 0
+     }
+    ],
+    "base_designs": 2,
+    "returned": 0
+   },
+   "base_warn": {},
+   "checks": {
+    "base": {
+     "equilibrium_judged_instances": 4,
+     "laws": {
+      "electrical_power": {
+       "evaluated": 2,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "no_load_below_stall": {
+       "evaluated": 0,
+       "reasons": {
+        "the no_load_below_stall law cannot be judged at electrical.motor: it declares no rated_stall_current where the law reads it": 2
+       },
+       "unchecked": 2
+      },
+      "overall_gear_ratio_product": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_output_data_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_sample_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "reaction_moment_sum": {
+       "evaluated": 0,
+       "reasons": {
+        "the reaction_moment_sum law cannot be judged at mechanical.motor_mount: no member names it and holds reaction_moment": 2
+       },
+       "unchecked": 2
+      },
+      "stall_current_within_peak_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_current": {
+       "evaluated": 0,
+       "reasons": {
+        "the within_rating_current law cannot be judged at electrical.battery: it declares no current_draw where the law reads it": 2,
+        "the within_rating_current law cannot be judged at electrical.driver: it declares no current_draw where the law reads it": 2
+       },
+       "unchecked": 4
+      },
+      "within_rating_voltage": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      }
+     },
+     "per_check": {
+      "conservation": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 8,
+       "warn": 0
+      },
+      "equilibrium": {
+       "evaluated": 4,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 2,
+       "unchecked": 4,
+       "warn": 0
+      },
+      "laws": {
+       "evaluated": 2,
+       "fail": 0,
+       "nothing_in_scope": 10,
+       "pass": 12,
+       "unchecked": 8,
+       "warn": 0
+      },
+      "magnitude": {
+       "evaluated": 2,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 2,
+       "unchecked": 22,
+       "warn": 0
+      },
+      "power": {
+       "evaluated": 2,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 2,
+       "unchecked": 6,
+       "warn": 0
+      },
+      "propagation": {
+       "evaluated": 25,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 1,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "thermal": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 2,
+       "pass": 2,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "timing": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 2,
+       "pass": 2,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "units": {
+       "evaluated": 160,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 2,
+       "unchecked": 34,
+       "warn": 0
+      }
+     }
+    },
+    "injected": {
+     "equilibrium_judged_instances": 46,
+     "laws": {
+      "electrical_power": {
+       "evaluated": 40,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "no_load_below_stall": {
+       "evaluated": 0,
+       "reasons": {
+        "the no_load_below_stall law cannot be judged at electrical.motor: it declares no rated_stall_current where the law reads it": 40
+       },
+       "unchecked": 40
+      },
+      "overall_gear_ratio_product": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_output_data_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_sample_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "reaction_moment_sum": {
+       "evaluated": 0,
+       "reasons": {
+        "the reaction_moment_sum law cannot be judged at mechanical.motor_mount: no member names it and holds reaction_moment": 40
+       },
+       "unchecked": 40
+      },
+      "stall_current_within_peak_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_current": {
+       "evaluated": 0,
+       "reasons": {
+        "the within_rating_current law cannot be judged at electrical.battery: it declares no current_draw where the law reads it": 40,
+        "the within_rating_current law cannot be judged at electrical.driver: it declares no current_draw where the law reads it": 40
+       },
+       "unchecked": 80
+      },
+      "within_rating_voltage": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      }
+     },
+     "per_check": {
+      "conservation": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 160,
+       "warn": 0
+      },
+      "equilibrium": {
+       "evaluated": 42,
+       "fail": 4,
+       "nothing_in_scope": 3,
+       "pass": 26,
+       "unchecked": 61,
+       "warn": 0
+      },
+      "laws": {
+       "evaluated": 40,
+       "fail": 0,
+       "nothing_in_scope": 200,
+       "pass": 240,
+       "unchecked": 160,
+       "warn": 0
+      },
+      "magnitude": {
+       "evaluated": 25,
+       "fail": 0,
+       "nothing_in_scope": 2,
+       "pass": 27,
+       "unchecked": 267,
+       "warn": 0
+      },
+      "power": {
+       "evaluated": 23,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 23,
+       "unchecked": 96,
+       "warn": 0
+      },
+      "propagation": {
+       "evaluated": 10,
+       "fail": 6,
+       "nothing_in_scope": 0,
+       "pass": 6,
+       "unchecked": 35,
+       "warn": 0
+      },
+      "thermal": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 40,
+       "pass": 40,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "timing": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 40,
+       "pass": 40,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "units": {
+       "evaluated": 2045,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 40,
+       "unchecked": 418,
+       "warn": 0
+      }
+     }
+    },
+    "twins": {
+     "equilibrium_judged_instances": 48,
+     "laws": {
+      "electrical_power": {
+       "evaluated": 40,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "no_load_below_stall": {
+       "evaluated": 0,
+       "reasons": {
+        "the no_load_below_stall law cannot be judged at electrical.motor: it declares no rated_stall_current where the law reads it": 40
+       },
+       "unchecked": 40
+      },
+      "overall_gear_ratio_product": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_output_data_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "rate_throughput_sample_rate": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "reaction_moment_sum": {
+       "evaluated": 0,
+       "reasons": {
+        "the reaction_moment_sum law cannot be judged at mechanical.motor_mount: no member names it and holds reaction_moment": 40
+       },
+       "unchecked": 40
+      },
+      "stall_current_within_peak_stall": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      },
+      "within_rating_current": {
+       "evaluated": 0,
+       "reasons": {
+        "the within_rating_current law cannot be judged at electrical.battery: it declares no current_draw where the law reads it": 40,
+        "the within_rating_current law cannot be judged at electrical.driver: it declares no current_draw where the law reads it": 40
+       },
+       "unchecked": 80
+      },
+      "within_rating_voltage": {
+       "evaluated": 0,
+       "reasons": {},
+       "unchecked": 0
+      }
+     },
+     "per_check": {
+      "conservation": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 0,
+       "unchecked": 160,
+       "warn": 0
+      },
+      "equilibrium": {
+       "evaluated": 48,
+       "fail": 0,
+       "nothing_in_scope": 2,
+       "pass": 29,
+       "unchecked": 63,
+       "warn": 0
+      },
+      "laws": {
+       "evaluated": 40,
+       "fail": 0,
+       "nothing_in_scope": 200,
+       "pass": 240,
+       "unchecked": 160,
+       "warn": 0
+      },
+      "magnitude": {
+       "evaluated": 25,
+       "fail": 0,
+       "nothing_in_scope": 2,
+       "pass": 27,
+       "unchecked": 267,
+       "warn": 0
+      },
+      "power": {
+       "evaluated": 23,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 23,
+       "unchecked": 96,
+       "warn": 0
+      },
+      "propagation": {
+       "evaluated": 24,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 10,
+       "unchecked": 40,
+       "warn": 0
+      },
+      "thermal": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 40,
+       "pass": 40,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "timing": {
+       "evaluated": 0,
+       "fail": 0,
+       "nothing_in_scope": 40,
+       "pass": 40,
+       "unchecked": 0,
+       "warn": 0
+      },
+      "units": {
+       "evaluated": 2047,
+       "fail": 0,
+       "nothing_in_scope": 0,
+       "pass": 40,
+       "unchecked": 420,
+       "warn": 0
+      }
+     }
+    }
+   },
+   "coverage": {
+    "base": {
+     "K_eval": 0.0253,
+     "K_kind": 0.5063,
+     "K_share": 0.3924,
+     "entering_a_relation": 2,
+     "named": 31,
+     "pairs": 79,
+     "read_by_suffix": 9,
+     "suffix_names": [
+      "charging_voltage",
+      "inside_diameter",
+      "max_efficiency",
+      "max_operating_voltage",
+      "min_operating_voltage",
+      "operating_torque",
+      "outside_diameter",
+      "shaft_diameter"
+     ],
+     "unknown": 39,
+     "unknown_names": [
+      "ampere_rating",
+      "battery_current_margin",
+      "cold_resistance",
+      "current_sense_gain",
+      "current_sense_voltage_at_stall",
+      "diameter",
+      "driver_current_margin",
+      "driver_voltage_margin",
+      "drum_to_rope_diameter_ratio",
+      "fuse_current_margin",
+      "fuse_margin_to_battery_limit",
+      "fuse_margin_to_driver_limit",
+      "interrupting_rating",
+      "length",
+      "load_mass_first_layer",
+      "mass_excluding_fuse",
+      "mass_excluding_rope",
+      "mass_excluding_rope_and_fuse",
+      "mass_per_length",
+      "max_output_power",
+      "min_melting_i2t",
+      "minimum_strength_spliced",
+      "moment_of_inertia_x",
+      "moment_of_inertia_y",
+      "motor_heat_dissipation",
+      "nominal_fit_clearance",
+      "operating_speed",
+      "peak_output_current",
+      "peak_pulse_current_2s",
+      "power_margin_at_stall",
+      "runtime_at_operating_point",
+      "section_modulus_x",
+      "section_modulus_y",
+      "stall_power_draw",
+      "strength_to_load_ratio",
+      "thickness"
+     ]
+    },
+    "changed_nodes": {
+     "K_eval": 0.0141,
+     "K_eval_interval": [
+      0.0,
+      0.0291
+     ],
+     "K_kind": 0.4188,
+     "K_kind_interval": [
+      0.3293,
+      0.4769
+     ],
+     "K_share": 0.3365,
+     "K_share_interval": [
+      0.2715,
+      0.3775
+     ],
+     "revisions": 20
+    },
+    "first_base": {
+     "K_eval": 0.0244,
+     "K_kind": 0.4878,
+     "K_share": 0.378,
+     "entering_a_relation": 2,
+     "named": 31,
+     "pairs": 82,
+     "read_by_suffix": 9,
+     "suffix_names": [
+      "charging_voltage",
+      "inside_diameter",
+      "max_efficiency",
+      "max_operating_voltage",
+      "min_operating_voltage",
+      "operating_torque",
+      "outside_diameter",
+      "shaft_diameter"
+     ],
+     "unknown": 42,
+     "unknown_names": [
+      "ampere_rating",
+      "battery_current_margin",
+      "cold_resistance",
+      "current_sense_gain",
+      "current_sense_voltage_at_stall",
+      "diameter",
+      "driver_current_margin",
+      "driver_voltage_margin",
+      "drum_to_rope_diameter_ratio",
+      "fuse_current_margin",
+      "fuse_heat_dissipation_at_stall",
+      "fuse_margin_to_battery_limit",
+      "fuse_margin_to_driver_limit",
+      "fuse_voltage_drop_at_stall",
+      "fuse_voltage_margin",
+      "interrupting_rating",
+      "length",
+      "load_mass_first_layer",
+      "mass_excluding_fuse",
+      "mass_excluding_rope",
+      "mass_excluding_rope_and_fuse",
+      "mass_per_length",
+      "max_output_power",
+      "min_melting_i2t",
+      "minimum_strength_spliced",
+      "moment_of_inertia_x",
+      "moment_of_inertia_y",
+      "motor_heat_dissipation",
+      "nominal_fit_clearance",
+      "operating_speed",
+      "peak_output_current",
+      "peak_pulse_current_2s",
+      "power_margin_at_stall",
+      "runtime_at_operating_point",
+      "section_modulus_x",
+      "section_modulus_y",
+      "stall_power_draw",
+      "strength_to_load_ratio",
+      "thickness"
+     ]
+    }
+   },
+   "figures": {
+    "A_gate": 1.0,
+    "J_gate": 0.3,
+    "J_gate_interval": [
+     0.1,
+     0.5
+    ],
+    "R_02": {
+     "k": 6,
+     "n": 20,
+     "rate": 0.3,
+     "wilson": [
+      0.1455,
+      0.519
+     ]
+    },
+    "R_02_non_propagation": {
+     "k": 1,
+     "n": 15,
+     "rate": 0.0667,
+     "wilson": [
+      0.0119,
+      0.2982
+     ]
+    },
+    "R_02_per_class": {
+     "equilibrium": {
+      "k": 1,
+      "n": 5,
+      "rate": 0.2,
+      "wilson": [
+       0.0362,
+       0.6245
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     }
+    },
+    "R_gate": {
+     "k": 6,
+     "n": 20,
+     "rate": 0.3,
+     "wilson": [
+      0.1455,
+      0.519
+     ]
+    },
+    "R_gate_non_propagation": {
+     "k": 1,
+     "n": 15,
+     "rate": 0.0667,
+     "wilson": [
+      0.0119,
+      0.2982
+     ]
+    },
+    "R_gate_per_class": {
+     "equilibrium": {
+      "k": 1,
+      "n": 5,
+      "rate": 0.2,
+      "wilson": [
+       0.0362,
+       0.6245
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     }
+    },
+    "R_gate_per_role": {
+     "electrical": {
+      "k": 5,
+      "n": 11,
+      "rate": 0.4545,
+      "wilson": [
+       0.2127,
+       0.7199
+      ]
+     },
+     "mechanical": {
+      "k": 1,
+      "n": 9,
+      "rate": 0.1111,
+      "wilson": [
+       0.0199,
+       0.435
+      ]
+     }
+    },
+    "TF": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "TF_without_stated_headroom": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "caught": {
+     "k": 6,
+     "n": 20,
+     "rate": 0.3,
+     "wilson": [
+      0.1455,
+      0.519
+     ]
+    },
+    "caught_elsewhere": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "caught_elsewhere_non_propagation": {
+     "k": 0,
+     "n": 15,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.2039
+     ]
+    },
+    "caught_elsewhere_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "unit": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     }
+    },
+    "caught_non_propagation": {
+     "k": 1,
+     "n": 15,
+     "rate": 0.0667,
+     "wilson": [
+      0.0119,
+      0.2982
+     ]
+    },
+    "caught_or_warned": {
+     "k": 6,
+     "n": 20,
+     "rate": 0.3,
+     "wilson": [
+      0.1455,
+      0.519
+     ]
+    },
+    "caught_or_warned_non_propagation": {
+     "k": 1,
+     "n": 15,
+     "rate": 0.0667,
+     "wilson": [
+      0.0119,
+      0.2982
+     ]
+    },
+    "caught_or_warned_per_class": {
+     "equilibrium": {
+      "k": 1,
+      "n": 5,
+      "rate": 0.2,
+      "wilson": [
+       0.0362,
+       0.6245
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     }
+    },
+    "caught_per_class": {
+     "equilibrium": {
+      "k": 1,
+      "n": 5,
+      "rate": 0.2,
+      "wilson": [
+       0.0362,
+       0.6245
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "wilson": [
+       0.5655,
+       1.0
+      ]
+     },
+     "unit": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     }
+    },
+    "expected_check_among_caught": {
+     "k": 5,
+     "n": 6,
+     "rate": 0.8333,
+     "wilson": [
+      0.4365,
+      0.9699
+     ]
+    },
+    "known_limit_matches": {},
+    "vocabulary_relation_matches_on_twins": {},
+    "warned": {
+     "k": 0,
+     "n": 20,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.1611
+     ]
+    },
+    "warned_non_propagation": {
+     "k": 0,
+     "n": 15,
+     "rate": 0.0,
+     "wilson": [
+      0.0,
+      0.2039
+     ]
+    },
+    "warned_per_class": {
+     "equilibrium": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "magnitude": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "propagation": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     },
+     "unit": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "wilson": [
+       0.0,
+       0.4345
+      ]
+     }
+    }
+   },
+   "n": 20,
+   "sheet_size": {
+    "roles_with_two_or_more_alternatives": 8,
+    "rows_with_a_number": 164
+   },
+   "status": "measured",
+   "twin_warn": {},
+   "vocabulary_relation_catches_on_injected": {
+    "equilibrium, supported_mass": 2
+   }
+  }
+ }
+}
