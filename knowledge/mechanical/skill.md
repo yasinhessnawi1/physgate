@@ -89,7 +89,7 @@ All are a service's guidelines (*rules of thumb*, std §14); web pages read 16.1
    material's sourced endurance or S-N data, or record the check unverified (std §9).
 5. Bearings: P_r from the reactions, then L10h against the specified hours, and P_0r ≤ C_0r for the
    fall case (std §9), with C_r and C_0r from the bearing's own datasheet.
-6. Keep the robot's weight off a gearmotor shaft; any radial load on it is recorded unverified.
+6. Keep a carried weight off a gearmotor shaft; any radial load on it is recorded unverified.
 
 ## Procedure: mass properties and centre-of-mass height
 
@@ -144,7 +144,7 @@ All are a service's guidelines (*rules of thumb*, std §14); web pages read 16.1
 3. FDM: orientation puts the main tension along layers (std §3); overhangs ≤ 45° or supported;
    vertical holes drilled; 45° chamfer or radius on edges on the build plate [Protolabs Network,
    FDM page].
-4. Every moving or connecting pair has a stated clearance, also in the balancing pose and to the
+4. Every moving or connecting pair has a stated clearance, also in the operating pose and to the
    ground (std §15); screw clearance and tap drill stated.
 5. Thread forms compatible ("fine threads mated to coarse threads", inch with metric, are not)
    [5020B §4.7.2, p. 40]; no screw bottoming in a blind hole (TFSR 25, p. 42).
@@ -164,7 +164,7 @@ All are a service's guidelines (*rules of thumb*, std §14); web pages read 16.1
 - **A split lock washer as the lock.** Flat once torqued, it locks nothing (std §8).
 - **An even split over three or four supports.** Stiffness decides; one support can carry most
   (std §13).
-- **The robot's weight on the gearmotor shaft.** No overhung-load limit is published; the
+- **A weight carried on the gearmotor shaft.** No overhung-load limit is published; the
   reference robot uses ball bearings (std §9).
 - **A spaceflight factor used as physics, or dropped unexamined.** State factor, class and reason
   (std §2).
