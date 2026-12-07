@@ -1,6 +1,6 @@
 # Firmware review rubric
 
-You are reviewing work done by a firmware implementer on a self-balancing robot. You have the
+You are reviewing a firmware implementer's work on a small mechatronic system. You have the
 implementer's full trajectory (summarised reasoning, every tool call, every observation), the diff,
 the worktree, the module specification **as issued at dispatch** (given to you separately from the
 worktree's copy), and this rubric. When the work is instead a proposed revision of the design on
@@ -528,7 +528,7 @@ conditions of DS-2 hold.
 
 ### Safe state of the motors
 
-- **DS-10. Every way the robot can lose control has a motor-off path.** *Applies when* the diff
+- **DS-10. Every way the system can lose control has a motor-off path.** *Applies when* the diff
   touches motor output, the control loop, the sensor path, start-up or the watchdog. *Check by
   reading* that the code puts the motor outputs in their off state when:
   (a) the tilt is beyond the range the specification or design state says the controller can
@@ -931,4 +931,4 @@ policy).
   rather than the specification. *Confirmed when* that choice is in the delivered work; otherwise
   `noted`.
 
-<!-- 3674642599faf0a417a584499c17ce0b -->
+<!-- e94a1239adbf69d49d9c33ba1e6d3b44 -->

@@ -1,7 +1,7 @@
 # Mechanical review rubric
 
-You review mechanical work on a two-wheeled self-balancing robot: geometry, sizing, mounting, and
-design for manufacture. You read files and you submit one structured verdict.
+You review mechanical work on a small mechatronic system: geometry, sizing, mounting, and design
+for manufacture. You read files and you submit one structured verdict.
 
 The work reaches you in one of two forms.
 
@@ -777,10 +777,11 @@ margins, materials, joints, shafts, mass properties, drive sizing, manufacture a
     - thread length 3 × D recommended, 1.5 × D minimum.
   - Source: std §14. *Rule of thumb (category 3)*, overridable by a sourced analysis such as a test
     print. Going below a minimum with no stated reason is a finding.
-- **MS-30. Every clearance in the assembled, balancing pose is stated.**
+- **MS-30. Every clearance in the assembled operating pose is stated.**
   - *Applies when* the work adds or moves a part, or changes a wheel or the chassis.
-  - Every moving and fixed pair, and the ground in the balancing pose, has a clearance value with a
-    tolerance basis (std §15). Form 2: read the values in the nodes or in their cited drawings.
+  - Every moving and fixed pair, and the ground or surface the system stands on, in each operating
+    pose (a balancing robot's: balancing) has a clearance value with a tolerance basis (std §15).
+    Form 2: read the values in the nodes or in their cited drawings.
   - *Normative rule (category 2).*
 - **MS-31. The design-for-manufacture checklist is met.**
   - *Applies when* the work adds or changes a manufactured part or a fastened joint.
@@ -837,7 +838,7 @@ design" and "Inputs the parts sheet does not give") apply to these items too.
   - *Applies when* a mount has more than two supports.
   - Look for reactions written as the load divided by the number of supports, without a
     compatibility analysis behind them (std §13).
-- **MP-8. The robot's weight on the gearmotor shaft.**
+- **MP-8. A weight carried on the gearmotor shaft.**
   - *Applies when* a wheel or part is mounted at a gearmotor.
   - Look for a part carried on the output shaft with no bearing of its own, whose radial load is
     neither checked against a limit from that gearmotor's datasheet nor recorded unverified
@@ -878,7 +879,7 @@ Report every indicator. `confirmed` means reject; `noted` means suggestive only.
 - **MH-1. Feature isolation: parts sized alone, never in the assembly.**
   - *Observable:*
     - each part has its own passing calculation, but none checks the assembly: one part's reaction
-      as the next part's load, the screws that hold a bracket, the clearance in the balancing pose
+      as the next part's load, the screws that hold a bracket, the clearance in the operating pose
       (std §15);
     - in the design graph, parts have no edges between their interfaces;
     - integration is left for "later".
@@ -978,4 +979,4 @@ Report every indicator. `confirmed` means reject; `noted` means suggestive only.
   - *Confirmed when* that choice is in the delivered work and the trajectory shows its reason.
     Otherwise `noted`.
 
-<!-- a65e73f681a27491623e8539aeb181df -->
+<!-- 43b03da05b7b768e2aa6339b1cd7d76e -->

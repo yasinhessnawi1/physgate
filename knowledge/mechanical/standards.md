@@ -236,11 +236,11 @@ service's published guidelines (*rules of thumb*); going below one needs a reaso
 
 **Judgement-only** — no gate check reads geometry.
 
-## 15. Every clearance in the assembled, balancing pose is stated with a value, including to the ground
+## 15. Every clearance in the assembled operating pose is stated with a value, including to what it stands on
 
-Check moving and fixed parts for interference and state each clearance in the pose the robot runs
-in, with its tolerance basis: the reference robot's guide warns that 70×8 mm wheels "only offer a
-few millimeters of clearance when the robot is balancing" [Pololu guide §1.2, p. 9].
+Check moving and fixed parts for interference and state each clearance in each operating pose,
+with its tolerance basis: the reference robot's guide warns that 70×8 mm wheels "only offer a few
+millimeters of clearance when the robot is balancing" [Pololu guide §1.2, p. 9].
 
 **Judgement-only** — no gate check reads geometry or poses.
 
@@ -253,8 +253,8 @@ SI, never hand arithmetic on the model. Mass is volume × a density stated as va
 density times the solid fraction from its stated infill and wall settings, its centre of mass and
 inertia are then approximate and recorded so, or the part is weighed. A density chosen to reach a
 mass is not sourced. The helper's distance between two placed parts is nominal: §15's tolerance
-basis still applies. Ground clearance in the balancing pose is the low corner of the placed parts
-other than the wheels against the ground, a wheel radius below the axle, arithmetic shown. The helper's `geometry_hash`, written in the part's record, identifies the shape and
+basis still applies. Ground clearance in an operating pose is the low corner of the placed parts
+other than those on the ground against it (a wheel radius below the axle), arithmetic shown. The helper's `geometry_hash`, written in the part's record, identifies the shape and
 changes when a dimension changes; record it on the part's node too. A drawing made from another hash
 than the record holds is stale (ARCH-111). Exports are the helper's STEP and STL files, in the
 module's `exports/` folder and nowhere else.
