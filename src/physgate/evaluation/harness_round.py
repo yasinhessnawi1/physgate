@@ -246,6 +246,7 @@ from physgate.orchestrator.run_config import (
     BUILT,
     RunConfig,
     load_run_config,
+    plan_review_bounds_named,
 )
 from physgate.orchestrator.session_ends import open_sessions
 from physgate.orchestrator.stop_signals import RunDrivenError, driving_alone
@@ -1142,6 +1143,11 @@ def _require_arm(inputs: Inputs) -> None:
     if given.get("ablation") is not True or given.get("reportable") is not False:
         msg = "the arm's parameters are not an ablation run's (ablation: true, reportable: false)"
         raise _refuse("ablation_params_not_an_ablation", msg)
+    # A plan-review bound a file leaves out is the run's own, as one it names null: the two are
+    # the same configuration, so neither differs from the other. Every other field is compared
+    # as it is written.
+    reportable = plan_review_bounds_named(reportable)
+    given = plan_review_bounds_named(given)
     for name in sorted(set(reportable) | set(given)):
         if name in ABLATION_ONLY or name in ARM_KINDS:
             continue

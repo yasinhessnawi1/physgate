@@ -108,6 +108,7 @@ from physgate.orchestrator.run_config import (  # noqa: E402
     RunConfig,
     account_in_effect,
     load_run_config,
+    plan_review_bounds_named,
     require_same_account,
 )
 from physgate.orchestrator.trajectory import seal  # noqa: E402
@@ -391,7 +392,8 @@ class StandInDriver:
 
     def config_of(self, call: Decompose) -> RunConfig:
         """The run's configuration: the round's parameters with what a run is given."""
-        fields = json.loads(call.params.read_bytes())
+        # As the command reads a parameters file: a plan-review bound left out is the run's own.
+        fields = plan_review_bounds_named(json.loads(call.params.read_bytes()))
         fields.update(
             run_id=call.run_id,
             seed=call.seed,
