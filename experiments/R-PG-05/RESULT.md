@@ -142,7 +142,7 @@ ended at 09:31:14 UTC, "the order has ended", `w2_needed: false`, 3 h 52 min 47 
 launch. The clock printed 49 decisions: 48 `launch` and 1 `stop`, the last at the window's end.
 It printed no `wait`, `skip` or `not run` (`clock.events`, `clock.decisions`). Rule 9's void
 did not apply: the first launch left more than 15 hours before `E1`. Rule 5 held for every pair:
-the last launch, `ls`'s at 08:16:01 UTC, left 56 h 44 min before `E1`.
+the last launch, `ls`'s at 08:16:01 UTC, left 56 h 43 min before `E1`.
 
 **Per pair** (`systems.<sys>.authoring_record`; times are the first turn's start and the last
 check, UTC, 7.12.2026):
@@ -403,10 +403,12 @@ agrees with the table.
 ## §9: the limits that apply
 
 - **Precision.** At 20 per system a zero bounds the rate at 16 %. A per-system rate is known to
-  at most ±20 points. A difference against `rb` labels only from about 18 points (pooled) or 25
-  points (`he`) up, and per class from about 25 points (pooled) or 50 points (one system).
-  Pooled bounds assume independent twins, which the design does not have. Two in-class systems
-  were measured, not three, so the pooled in-class n is 40 twins and 10 items per class.
+  at most ±20 points. §9's frozen figures, written for three in-class systems: a difference
+  against `rb` labels only from about 18 points (pooled) or 25 points (`he`) up, and per class
+  from about 25 points (pooled) or 50 points (one system). Two in-class systems were measured,
+  not three, so the pooled in-class n is 40 twins and 10 items per class, and the pooled figure
+  as measured is 20 points (`first_label_counts`, the control reading above). Pooled bounds
+  assume independent twins, which the design does not have.
 - **What this can never show:** other boards or simulators; domains outside DC electromechanics
   in general (one heated enclosure is one probe of one domain, mostly inside the vocabulary);
   designs written by the harness's own roles; the reviewers; whether a failing twin is wrong.
@@ -434,8 +436,8 @@ something found impossible as specified, so no criterion is scored down for it.
    child process, so no agent loaded a credential. Until the last pair ended it read only exit
    codes, counts, audit summaries, clock lines and the facts it forwarded (§2.3's runner).
    - The orchestrator session also sequences the other registered experiments. R2's fourth bullet
-     and R7 item 12 say that this person "sees only each pair's state … and its times" until the
-     last pair has ended. Here the counts of returns, rounds and restarts were with that session
+     says that this person "sees only each pair's state … and its times" until the last pair has
+     ended, and R7 item 12 that they see "only pair states and times". Here the counts of returns, rounds and restarts were with that session
      during `W1`.
    - The record shows no wait and no host-check finding: 48 `launch` decisions, 1 `stop` at the
      order's end and `host_findings` 0. The host check sees the authoring host only.
