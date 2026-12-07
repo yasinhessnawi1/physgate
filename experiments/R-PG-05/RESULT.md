@@ -423,8 +423,9 @@ agrees with the table.
 - nothing was found impossible as specified.
 
 `ls`'s cap and `wi`'s restart are failed preconditions before the pass. §11 says these are not
-deviations, so they are handled by their routes and recorded above. Disclosure 1 below is not
-one of §11's named kinds, and how it is classed is left open here.
+deviations, so they are handled by their routes and recorded above. Disclosure 1 below is a
+breach of R2's fourth bullet, recorded as such; it is none of §11's named kinds, and it is not
+something found impossible as specified, so no criterion is scored down for it.
 
 **Disclosures** (each with the clause it touches):
 
@@ -440,7 +441,13 @@ one of §11's named kinds, and how it is classed is left open here.
      order's end and `host_findings` 0. The host check sees the authoring host only.
    - There was no cut. The three restarts each followed a 4th fact round, and each `route.txt`
      reads `2`.
-   - §11 names no class for this. It is disclosed here.
+   - **Why.** Every writer and error turn loads the run account's credential, and no agent loads a
+     credential, so the runner could not be an agent apart from the session that schedules.
+   - **What it could reach.** That bullet keeps progress counts from whoever times the other jobs.
+     Inside `W1` nothing else ran (R2's fifth bullet), the clock decided every launch, no pair was
+     cut or skipped by the clock, and `W2` was not used. Nobody looked at an item before the pass
+     (R2's third bullet held), and G1, G2 and G4 come from a gate pass repeated byte for byte. So
+     the counts reached no scheduling decision and no figure. The breach stands as written.
 2. **The command sheet was amended before "Proof filled"** (`79f3d2a1`). Its sha256 at "Proof
    filled", `fbf71c73f05b251923b64afa691fe7a4ec30207d6b186e11695b88a94758e884`
    (`proof_filled.json` `commands_sha256`), is the amended file's. The file is unchanged at
