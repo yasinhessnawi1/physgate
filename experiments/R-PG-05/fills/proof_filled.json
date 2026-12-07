@@ -1,0 +1,21 @@
+{
+ "binary_sha256": "1f04c69e1c24e4d0a716a863af0aad8fc64d49a499334c29701f073700276b99",
+ "binary_version": "2.1.301",
+ "commands_sha256": "fbf71c73f05b251923b64afa691fe7a4ec30207d6b186e11695b88a94758e884",
+ "credential": {
+  "checked_utc": "2026-12-07T04:43:05Z",
+  "cut": null,
+  "ended": "completed",
+  "exit": 0,
+  "num_turns": 1,
+  "os_uid": 501,
+  "reached_first_line": true,
+  "token_sha256_prefix": "e1bfaa10",
+  "tokens": 3445
+ },
+ "fill": "Proof filled",
+ "patterns_sha256": "14192ec62f0cd854900374fbe49e10cdf3f7377ab3e7ba519ac973d86e70ebba",
+ "proof_utc": "2026-12-07T04:43:05Z",
+ "sandbox_holds": true,
+ "sandbox_proved_utc": "2026-12-07T04:42:49Z"
+}
