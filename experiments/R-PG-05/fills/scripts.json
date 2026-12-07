@@ -1,4 +1,12 @@
 {
+ "Anchor filled": {
+  "anchor_sha256": "4614f0a911cafbae8ad4aa872dbbc545100a9b2708c91e11074461d1b56dde2b",
+  "date": "2026-12-07",
+  "gate_pass.py": "ca9405e675ce727d787a885df2feef77736be3f782a9b0daaeec04be8e257243",
+  "ran_under": "Scripts filled",
+  "records_sha256": "e88b830f257fc695f7437e58a8b9af1afaa817c09ba25a124f055491b66585ec",
+  "tally5.py": "24971ac15bb59408c7afe25e7b4833f6ed6bf8da958570a23582aa3f03eb6aa3"
+ },
  "Scripts filled": {
   "date": "2026-12-07",
   "gate_pass.py": "ca9405e675ce727d787a885df2feef77736be3f782a9b0daaeec04be8e257243",
