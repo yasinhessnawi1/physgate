@@ -114,6 +114,9 @@ RUN_FIELDS: dict[str, RunFieldClass] = {
     "reviewers": "harness",
     "skills": "harness",
     "hooks": "harness",
+    # The plan review's own effort and output limit: the raw arm has no plan to review.
+    "plan_review_effort": "harness",
+    "plan_review_max_output_tokens": "harness",
     # The binary's retries must be equal: retries in the binary hide requests from the raw
     # arm's cap. The turn and wall-clock bounds are compared at the harness's times its
     # repair budget, the raw arm's intended difference (its own module says why, and that

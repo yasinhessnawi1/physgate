@@ -50,6 +50,8 @@ def test_a_run_recorded_before_the_field_reads_as_omitted_with_its_digest_unchan
         "tool_servers",
         "parts_on_hand",
         "review_compaction",
+        "plan_review_effort",
+        "plan_review_max_output_tokens",
         "reviewers",
         "skills",
         "hooks",

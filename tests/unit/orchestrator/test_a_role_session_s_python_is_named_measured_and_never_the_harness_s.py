@@ -127,6 +127,8 @@ def test_a_configuration_that_names_none_records_what_it_did_before() -> None:
         "python_bytecode": "not_written",
         "parts_on_hand": "off",
         "review_compaction": "off",
+        "plan_review_effort": None,
+        "plan_review_max_output_tokens": None,
     }
     assert RunConfig.model_validate_json(json.dumps(recorded)).role_python == named.role_python
     assert isinstance(named.role_python, RolePython)

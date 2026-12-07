@@ -65,6 +65,8 @@ REPORTED = {
     "reviewers",
     "skills",
     "hooks",
+    "plan_review_effort",
+    "plan_review_max_output_tokens",
 }
 NEVER_COMPARED = {
     "run_id",

@@ -136,6 +136,8 @@ def config(run_id: str, repo: Path, role: str = "electrical", **overrides: Any) 
         "design_review": "off",
         "parts_on_hand": "off",
         "review_compaction": "off",
+        "plan_review_effort": None,
+        "plan_review_max_output_tokens": None,
         "held_out": (),
         "held_out_canaries": (),
         "held_out_sha256": (),
