@@ -1496,7 +1496,8 @@ def design_reviewer(setup: ReviewerSetup, config: RunConfig) -> ClaudeReviewer |
         msg = f"the design reviewer's rubric does not load: {exc}"
         raise ReviewerNotRegisteredError(msg, **{**exc.context, "role": DESIGN_REVIEWER}) from None
     # The plan review's own bounds, where the run names them; the role reviewers keep the run's.
-    # The cap it ran under is on its result, the effort in its process record's argv.
+    # A verdict's result carries the cap it ran under; the effort is in the process record's
+    # argv. Both are recorded in the run's configuration whatever the review came to.
     only = replace(
         setup,
         models={DESIGN_REVIEWER: pinned},

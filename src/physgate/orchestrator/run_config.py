@@ -14,7 +14,7 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
 
@@ -340,7 +340,7 @@ BEFORE_THE_SWITCH: dict[str, str | bool] = {
 PLAN_REVIEW_RUN_WIDE: tuple[str, ...] = ("plan_review_effort", "plan_review_max_output_tokens")
 
 
-def plan_review_bounds_named(params: dict[str, object]) -> dict[str, object]:
+def plan_review_bounds_named(params: Mapping[str, object]) -> dict[str, object]:
     """``params`` with each plan-review bound it does not name set to the run's own (``None``).
 
     The one place a new run's parameters are read as leaving the plan review's bounds the run's;
