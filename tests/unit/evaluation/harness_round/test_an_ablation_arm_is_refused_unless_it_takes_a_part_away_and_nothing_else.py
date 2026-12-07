@@ -145,6 +145,58 @@ def test_a_field_only_one_of_the_two_names_is_a_difference(tmp_path: Path) -> No
     )
 
 
+PLAN_REVIEW_BOUNDS = ("plan_review_effort", "plan_review_max_output_tokens")
+
+
+def _without(path: Path, *names: str) -> Path:
+    fields = json.loads(path.read_bytes())
+    for name in names:
+        del fields[name]
+    path.write_text(json.dumps(fields))
+    return path
+
+
+@pytest.mark.parametrize("left_out_of", ["arm", "reportable"])
+def test_a_plan_review_bound_left_out_is_the_same_as_one_named_null(
+    tmp_path: Path, left_out_of: str
+) -> None:
+    """Null and absent are one configuration for the plan review's bounds, in either file."""
+    rig = make_rig(tmp_path)
+    assert all(json.loads(rig.params.read_bytes())[n] is None for n in PLAN_REVIEW_BOUNDS)
+    arm = rig.arm_params()
+    _without(arm if left_out_of == "arm" else rig.params, *PLAN_REVIEW_BOUNDS)
+    status, summary = _run(rig, Ablation(ARM, arm))
+    assert status == "trial_assembled"
+    assert ARM in summary["arms"]
+
+
+@pytest.mark.parametrize(
+    ("name", "value"), [("plan_review_effort", "high"), ("plan_review_max_output_tokens", 4096)]
+)
+def test_a_plan_review_bound_one_file_names_and_the_other_leaves_out_is_a_difference(
+    tmp_path: Path, name: str, value: Any
+) -> None:
+    rig = make_rig(tmp_path)
+    _without(rig.params, *PLAN_REVIEW_BOUNDS)
+    refused = _refused(rig, Ablation(ARM, rig.arm_params(**{name: value})))
+    assert (refused.context["refused_because"], refused.context["field"]) == (
+        "ablation_params_differ",
+        name,
+    )
+
+
+def test_an_other_field_still_differs_where_the_plan_review_bounds_are_left_out(
+    tmp_path: Path,
+) -> None:
+    rig = make_rig(tmp_path)
+    arm = _without(rig.arm_params(effort="low"), *PLAN_REVIEW_BOUNDS)
+    refused = _refused(rig, Ablation(ARM, arm))
+    assert (refused.context["refused_because"], refused.context["field"]) == (
+        "ablation_params_differ",
+        "effort",
+    )
+
+
 def test_an_arm_that_takes_skills_or_hooks_away_is_an_arm_too(tmp_path: Path) -> None:
     # Not only the reviewers: any part a run takes only as an ablation run.
     rig = make_rig(tmp_path)

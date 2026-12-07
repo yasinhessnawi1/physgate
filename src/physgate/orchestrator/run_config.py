@@ -14,7 +14,7 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
 
@@ -334,6 +334,21 @@ BEFORE_THE_SWITCH: dict[str, str | bool] = {
     "ablation": False,
 }
 
+#: The plan review's own bounds: each ``None`` for the run's own value, which is what a parameters
+#: file that names none and a run recorded before the fields existed read as, and what a run at
+#: that value leaves out of its recorded form, so every earlier digest still names it.
+PLAN_REVIEW_RUN_WIDE: tuple[str, ...] = ("plan_review_effort", "plan_review_max_output_tokens")
+
+
+def plan_review_bounds_named(params: Mapping[str, object]) -> dict[str, object]:
+    """``params`` with each plan-review bound it does not name set to the run's own (``None``).
+
+    The one place a new run's parameters are read as leaving the plan review's bounds the run's;
+    any value a file does name is left for the configuration's validation to judge.
+    """
+    return {**dict.fromkeys(PLAN_REVIEW_RUN_WIDE), **params}
+
+
 #: The values of each switch that something implements, by the flag's name: the rest of what
 #: the register names is refused at a run's configuration. Each reads as the first for a run
 #: recorded before the switch existed.
@@ -375,6 +390,15 @@ class RunConfig(_Frozen):
     #: Passed to every invocation as ``CLAUDE_CODE_MAX_OUTPUT_TOKENS``: the request's
     #: ``max_tokens``, otherwise a catalog default like the effort level.
     max_output_tokens: Annotated[int, Field(gt=0)]
+    #: The effort level the plan's review alone runs at, in place of ``effort``; every other
+    #: session keeps the run's. ``None`` for the run's own, which a parameters file that names
+    #: none reads as, and which a run recorded before the field existed ran with.
+    plan_review_effort: Effort | None
+    #: The output-token limit the plan's review alone runs under, in place of
+    #: ``max_output_tokens``; every other session keeps the run's. ``None`` for the run's own,
+    #: which a parameters file that names none reads as, and which a run recorded before the
+    #: field existed ran with. Only held positive: no model's own maximum is known here.
+    plan_review_max_output_tokens: Annotated[int, Field(gt=0)] | None
     #: Passed to every role session as ``--thinking-display``. ``summarized`` puts a
     #: summary of the session's reasoning into its trajectory, which its reviewer reads;
     #: the binary's own default leaves the reasoning out. A run recorded before this
@@ -603,6 +627,22 @@ class RunConfig(_Frozen):
         return self
 
     @model_validator(mode="after")
+    def _plan_review_bounds_need_a_plan_review(self) -> RunConfig:
+        # A bound on a review that never runs would be recorded as a choice that changed nothing.
+        named = [
+            name
+            for name in ("plan_review_effort", "plan_review_max_output_tokens")
+            if getattr(self, name) is not None
+        ]
+        if named and self.design_review == "off":
+            msg = (
+                f"{' and '.join(named)} bound the plan's review, and design_review: off reviews "
+                "no plan; leave them out, or review the plan"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
     def _repair_is_an_experiment_arm(self) -> RunConfig:
         # A re-plan is a second decomposition call, which the one-call rule allows in no run but
         # an experiment's arm, and an experiment's runs are reportable.
@@ -664,9 +704,10 @@ class RunConfig(_Frozen):
         when ``refuse``, ``design_review`` when ``off``, ``parts_on_hand`` and ``review_compaction``
         when ``off``, ``reviewers`` when ``paired``, ``skills`` and ``hooks`` when ``on``,
         ``ablation`` when ``False``, ``tool_environment`` and ``tool_servers`` when ``None``,
-        ``tool_search`` when ``offered``, ``python_bytecode`` when ``written``, and ``binary`` and
-        ``account`` when ``None``, so their recorded digests still name them. A run that names a
-        binding always records it, so the binding is part of its manifest id.
+        ``tool_search`` when ``offered``, ``python_bytecode`` when ``written``, ``binary`` and
+        ``account`` when ``None``, and ``plan_review_effort`` and ``plan_review_max_output_tokens``
+        when ``None`` (the run's own values), so their recorded digests still name them. A run that
+        names a binding always records it, so the binding is part of its manifest id.
         """
         exclude = set()
         if self.thinking_display == "omitted":
@@ -716,6 +757,7 @@ class RunConfig(_Frozen):
         exclude |= {
             name for name, before in BEFORE_THE_SWITCH.items() if getattr(self, name) == before
         }
+        exclude |= {name for name in PLAN_REVIEW_RUN_WIDE if getattr(self, name) is None}
         return self.model_dump_json(indent=None, exclude=exclude or None).encode() + b"\n"
 
     def sha256(self) -> str:
@@ -878,6 +920,8 @@ def load_run_config(path: Path) -> RunConfig:
         ("parts_on_hand", "off"),
         # Recorded before the field existed: every reviewer ran with compaction switched off.
         ("review_compaction", "off"),
+        # Recorded before the fields existed: the plan's review ran at the run's own bounds.
+        *((name, None) for name in PLAN_REVIEW_RUN_WIDE),
         # Recorded before the switches existed: paired reviewers, the skill file and the design
         # discipline were all there, and no run was an ablation.
         *BEFORE_THE_SWITCH.items(),

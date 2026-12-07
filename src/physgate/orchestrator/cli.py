@@ -133,6 +133,7 @@ from physgate.orchestrator.run_config import (
     load_run_config,
     network_enforced,
     os_layer_refusal,
+    plan_review_bounds_named,
     require_endpoint,
     require_harness,
     require_reportable,
@@ -638,7 +639,8 @@ def _fail(message: str, **context: str) -> int:
 
 
 def _config(args: argparse.Namespace, credential: Credential | None) -> RunConfig:
-    params = json.loads(args.params.read_text())
+    # A plan-review bound the file does not name is the run's own.
+    params = plan_review_bounds_named(json.loads(args.params.read_text()))
     # The git every harness git command will run, first: below 2.42 git ignores the attribute
     # source the harness sets, and the run is refused here. Measured, never chosen.
     found_git = harness_git()

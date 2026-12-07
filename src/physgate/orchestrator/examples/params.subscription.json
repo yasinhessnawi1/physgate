@@ -31,6 +31,8 @@
  "reportable": false,
  "effort": "high",
  "max_output_tokens": 64000,
+ "plan_review_effort": null,
+ "plan_review_max_output_tokens": null,
  "thinking_display": "summarized",
  "role_python": null,
  "tool_environment": null,

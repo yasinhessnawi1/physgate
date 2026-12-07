@@ -122,6 +122,9 @@ REPORTED: tuple[str, ...] = (
     "reviewers",
     "skills",
     "hooks",
+    # The plan review's own effort and output limit, where a run names them in place of its own.
+    "plan_review_effort",
+    "plan_review_max_output_tokens",
 )
 
 #: Never compared: what names one run (its id and seed), where its held-out tier was and the

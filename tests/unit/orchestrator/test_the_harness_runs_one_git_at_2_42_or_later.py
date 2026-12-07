@@ -181,6 +181,8 @@ def test_a_run_recorded_before_the_field_loads_and_keeps_its_bytes(tmp_path: Pat
         "tool_servers",
         "parts_on_hand",
         "review_compaction",
+        "plan_review_effort",
+        "plan_review_max_output_tokens",
         "reviewers",
         "skills",
         "hooks",

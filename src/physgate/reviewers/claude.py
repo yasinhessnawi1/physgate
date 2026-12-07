@@ -1479,7 +1479,9 @@ def design_reviewer(setup: ReviewerSetup, config: RunConfig) -> ClaudeReviewer |
     """The run's design reviewer, on the model its configuration pins, or ``None`` if it pins none.
 
     Built apart from the role reviewers (:func:`claude_reviewers`), which it leaves as they are:
-    it reviews the plan, not a role's attempts, with the design rubric, loaded here.
+    it reviews the plan, not a role's attempts, with the design rubric, loaded here. It runs at
+    the run's ``plan_review_effort`` and under its ``plan_review_max_output_tokens`` where the run
+    names them, and at the run's own effort and output limit where it does not.
 
     Raises:
         ReviewerNotRegisteredError: the design rubric does not load.
@@ -1493,5 +1495,17 @@ def design_reviewer(setup: ReviewerSetup, config: RunConfig) -> ClaudeReviewer |
     except ReviewError as exc:
         msg = f"the design reviewer's rubric does not load: {exc}"
         raise ReviewerNotRegisteredError(msg, **{**exc.context, "role": DESIGN_REVIEWER}) from None
-    only = replace(setup, models={DESIGN_REVIEWER: pinned})
+    # The plan review's own bounds, where the run names them; the role reviewers keep the run's.
+    # A verdict's result carries the cap it ran under; the effort is in the process record's
+    # argv. Both are recorded in the run's configuration whatever the review came to.
+    only = replace(
+        setup,
+        models={DESIGN_REVIEWER: pinned},
+        effort=setup.effort if config.plan_review_effort is None else config.plan_review_effort,
+        max_output_tokens=(
+            setup.max_output_tokens
+            if config.plan_review_max_output_tokens is None
+            else config.plan_review_max_output_tokens
+        ),
+    )
     return ClaudeReviewer(role=DESIGN_REVIEWER, setup=only, rubric=rubric)

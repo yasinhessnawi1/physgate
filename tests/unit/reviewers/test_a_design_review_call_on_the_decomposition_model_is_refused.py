@@ -202,7 +202,10 @@ def _config(reviewers: dict[str, str]) -> Any:  # noqa: ANN401 - what design_rev
     models = ModelStrings(
         decomposition=DECOMPOSITION, roles={"control": DECOMPOSITION}, reviewers=reviewers
     )
-    return SimpleNamespace(models=models)
+    # The plan review's own bounds left to the run's, as a run that names neither reads.
+    return SimpleNamespace(
+        models=models, plan_review_effort=None, plan_review_max_output_tokens=None
+    )
 
 
 def _design_reviewer() -> Any:  # noqa: ANN401
