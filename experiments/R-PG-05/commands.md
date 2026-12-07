@@ -3,7 +3,8 @@
 The fixed command sheet of CRITERIA.md §2.3 and §13. The runner follows it step by step, on the
 authoring host, and reads only what it says to read: counts, exit codes, audit summaries, the
 clock's lines and the facts it forwards. Its sha256 is recorded at "Proof filled", with the
-host-check patterns below. Every script runs from the checkout with `python -I`.
+host-check patterns below. Every script runs from the checkout with `python -I`. The runner's working directory is
+`$CHECKOUT`; every session, work and passed folder below is given as an absolute path under `$RUNS`.
 
 ## 0. Names used below
 
@@ -12,7 +13,7 @@ Each is set once in the runner's shell, before step 1, and never changes.
 | Name | What it is |
 |---|---|
 | `CHECKOUT` | the checkout at the commit "Proof filled" names |
-| `PY` | the checkout's interpreter: `uv run --frozen python -I` |
+| `PY` | the checkout's interpreter: `uv run --frozen --project "$CHECKOUT" python -I`, run under bash (zsh does not split `$PY`) |
 | `X` | `$CHECKOUT/experiments/R-PG-05` |
 | `IN` | `$X/authoring`, the fixed inputs (`inputs.py verify` holds them to `INPUTS.sha256`) |
 | `BIN` | the pinned binary, Claude Code 2.1.301 for macOS (sha256 `1f04c69e1c24e4d0a716a863af0aad8fc64d49a499334c29701f073700276b99`) |
@@ -53,6 +54,9 @@ their sha256 that `checks.py record-passed` writes). Without `--fixed` every tur
 **Exit codes.** `session.py` and `checks.py`: 0 holds; 1 a cut (`session.py`) or facts
 (`checks.py`); 2 refused; 3 an audit failure (the turn-1 guard included). `clock.py next`: 0 on
 `launch` only. A 2 from any script stops the runner, which reports the line to the orchestrator.
+An exit 1 is read as a cut (`session.py`) or as facts (`checks.py`) only if the script printed its
+result line and, for facts, the check's `message.txt` exists. Any other exit 1 (a script fault, a
+missing file) is treated as a 2: the runner stops and reports the line.
 
 ## 1. The host-check patterns
 
@@ -111,8 +115,9 @@ the check.
 
 ## 3. Each window
 
-At the window's start: `caffeinate -dimsu -w <the runner's shell's pid> &` (the laptop stays
-awake for as long as the runner's shell lives). A stall of the machine is an infrastructure cut.
+At the window's start: `nohup caffeinate -dimsu -w <the runner's process's pid> >/dev/null 2>&1 &`,
+its pid written to `$RUNS/caffeinate.pid` (the laptop stays awake for as long as the runner lives;
+the runner's tool calls do not keep one shell). At the window's end, `kill` that pid. A stall of the machine is an infrastructure cut.
 
 Then the order, one session at a time. **Before every launch and every resume:**
 `$PY $X/clock.py next --config $CLOCK`, and act on its decision only:
@@ -148,6 +153,9 @@ each new. Checks' work directories: `$RUNS/<sys>/attempt-<n>/work-<step>`, each 
 attempt's folder is `attempt-1`; a later one is made only by `session.py restart` (§5).
 `session.py` appends every usage-limit cut of the pair to `$RUNS/<sys>/usage_limit_cuts.jsonl`
 (its time, attempt, session, turn, and its number in the session and in the pair).
+The runner makes `$RUNS/<sys>/attempt-1` (`mkdir -p`) before the pair's first command. `passed` is
+`$RUNS/<sys>/attempt-<n>/passed`. Every short name below (`W-<k>`, `E-<k>`, `work-*`, `passed`,
+`passed/passed.json`) stands for that absolute path; a relative name is never passed.
 
 **4.1 The writer, turn 1.**
 1. `$PY $X/session.py new --root W-1 --file brief.md=$IN/briefs/<sys>/brief_A.md --file
