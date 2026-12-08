@@ -1,4 +1,6 @@
-"""R-OR-03's runner changes (experiments/R-OR-03/CRITERIA.md §8c), each held to what it must do.
+"""R-OR-04's runner (experiments/R-OR-04/CRITERIA.md §8c), each piece held to what it must do.
+
+R-OR-03's runner tests, carried over and extended for R-OR-04's changes.
 
 None of these starts a run or the binary: the cycles themselves are the experiment, run by
 its owner. What is checked here is every piece a cycle's verdict rests on, so that a
@@ -8,14 +10,17 @@ cycle's number is the orchestrator's, not the harness's.
 from __future__ import annotations
 
 import contextlib
+import inspect
 import json
 import os
 import random
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
+from typing import Any, cast
 
 import kill_cycles
 import pytest
@@ -26,7 +31,6 @@ from kill_cycles import (
     D_INFRA_RETRY_S,
     DRAW_BASE,
     LANDED,
-    SRC_COMMIT,
     TOOL_ARMS,
     harness_files,
     heartbeat,
@@ -39,6 +43,12 @@ from kill_cycles import (
     stamp_and_refusals,
     torn_kept,
 )
+from pydantic import BaseModel
+
+from physgate.knowledge import loader
+from physgate.orchestrator.dispatch import ClaudeDispatcher
+from physgate.orchestrator.loop import LEFTOVER_HALTS
+from physgate.oslayer.session_temp import session_temps_root
 
 PERL = Path("/usr/bin/perl")
 needs_perl = pytest.mark.skipif(not PERL.exists(), reason="no /usr/bin/perl")
@@ -48,30 +58,115 @@ darwin = pytest.mark.skipif(sys.platform != "darwin", reason="macOS facts")
 # -- 1. pins -----------------------------------------------------------------------------
 
 
-def test_the_pins_are_the_criteria_s() -> None:
-    assert SRC_COMMIT == "1c5e988"
+def test_the_binary_pin_is_the_criteria_s_and_the_commit_pin_is_a_parameter() -> None:
     assert BINARY_SHA256 == "1f04c69e1c24e4d0a716a863af0aad8fc64d49a499334c29701f073700276b99"
+    # The pinned commit is filled at the criteria's freeze and passed to every run; the driver
+    # holds no commit of its own.
+    assert not hasattr(kill_cycles, "SRC_COMMIT")
+    assert kill_cycles.ALLOWED_PREFIXES == ("tests/", "experiments/R-OR-04/")
 
 
-def test_src_at_this_commit_is_src_at_the_pinned_commit() -> None:
-    repo = kill_cycles.REPO_ROOT
-    pinned = subprocess.run(
-        ["git", "rev-parse", f"{SRC_COMMIT}:src"], cwd=repo, capture_output=True, text=True
-    )
-    if pinned.returncode != 0:
-        pytest.skip("the pinned commit is not in this checkout's history")
-    here = subprocess.run(
-        ["git", "rev-parse", "HEAD:src"], cwd=repo, capture_output=True, text=True, check=True
-    )
-    assert here.stdout == pinned.stdout
+def _git(repo: Path, *args: str) -> str:
+    env = {
+        "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.invalid",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.invalid",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "HOME": str(repo),
+    }
+    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, env=env)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def _repo(tmp_path: Path) -> tuple[Path, str]:
+    repo = tmp_path / "repo"
+    for path in ("src/pkg/a.py", "tests/t.py", "uv.lock", "experiments/R-OR-04/CRITERIA.md"):
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(f"# {path}\n")
+    (repo / "scripts").mkdir()
+    (repo / "scripts" / "s.py").write_text("x = 1\n")
+    _git(repo, "init", "-q", "-b", "master")
+    _record(repo, "pin")
+    return repo, _git(repo, "rev-parse", "HEAD")
+
+
+def _record(repo: Path, message: str) -> None:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", message)
+
+
+def test_the_pin_rule_lets_a_run_commit_change_only_the_harness_and_the_experiment(
+    tmp_path: Path,
+) -> None:
+    repo, pin = _repo(tmp_path)
+    (repo / "tests" / "t.py").write_text("# changed\n")
+    (repo / "experiments" / "R-OR-04" / "RUN.md").write_text("run\n")
+    _record(repo, "runner")
+    facts, refused = kill_cycles.pin_facts(pin, repo)
+    assert refused == []
+    assert facts["src_is_src_of_pin"] is True
+    assert facts["src_tree"] == _git(repo, "rev-parse", f"{pin}:src")
+    assert sorted(facts["changed_against_pin"]) == [
+        "experiments/R-OR-04/RUN.md",
+        "tests/t.py",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ("src/pkg/a.py", "src/ is not src/ at the pinned commit"),
+        ("uv.lock", "outside tests/ and experiments/R-OR-04/"),
+        ("experiments/R-OR-03/RUN.md", "outside tests/ and experiments/R-OR-04/"),
+    ],
+)
+def test_the_pin_rule_refuses_any_other_change(tmp_path: Path, change: str, why: str) -> None:
+    repo, pin = _repo(tmp_path)
+    (repo / change).parent.mkdir(parents=True, exist_ok=True)
+    (repo / change).write_text("# changed\n")
+    _record(repo, "outside")
+    _, refused = kill_cycles.pin_facts(pin, repo)
+    assert any(why in r for r in refused), refused
+
+
+def test_a_file_moved_into_tests_still_names_the_place_it_left(tmp_path: Path) -> None:
+    repo, pin = _repo(tmp_path)
+    _git(repo, "mv", "scripts/s.py", "tests/s.py")
+    _record(repo, "move")
+    facts, refused = kill_cycles.pin_facts(pin, repo)
+    assert "scripts/s.py" in facts["changed_outside_allowed"]
+    assert refused
+
+
+def test_the_pin_must_be_a_full_hash_of_a_commit_here(tmp_path: Path) -> None:
+    repo, pin = _repo(tmp_path)
+    for wrong in (pin[:7], "f" * 40, "master"):
+        facts, refused = kill_cycles.pin_facts(wrong, repo)
+        assert any("not the full hash of a commit" in r for r in refused), wrong
+        assert facts["src_is_src_of_pin"] is False
+
+
+def test_this_branch_changes_only_the_harness_and_the_experiment_against_its_base() -> None:
+    base = kill_cycles._git("merge-base", "HEAD", "origin/master")
+    if not base:
+        pytest.skip("no origin/master in this checkout")
+    facts, _ = kill_cycles.pin_facts(base)
+    assert facts["changed_outside_allowed"] == []
+    assert facts["src_is_src_of_pin"] is True
 
 
 # -- 3. the Bash step's position ---------------------------------------------------------
 
 
 def test_r_and_b_are_read_from_the_script() -> None:
-    # Three always-loaded knowledge reads at 1c5e988, the spec, the Bash step, the proposal,
-    # the closing text (§5).
+    # Three always-loaded knowledge reads, the spec, the interface contract, the Bash step,
+    # the proposal, the closing text (§5).
+    assert len(list(loader.always_loaded("electrical"))) == 3
+    assert session_script().main[4]["input"]["file_path"].endswith("interfaces/iface.bus.json")
     assert script_shape(session_script()) == (8, 6)
     assert session_script().main[5]["tool"] == "Bash"
 
@@ -135,7 +230,7 @@ def test_points_12_and_13_judge_a_heartbeat_that_parses() -> None:
 def test_the_heartbeat_command_stamps_sub_second_time_into_the_temporary_directory(
     tmp_path: Path,
 ) -> None:
-    name = "r-or-03-heartbeat-test.log"
+    name = "r-or-04-heartbeat-test.log"
     command = heartbeat_command(name)
     assert name in command and "$TMPDIR" in command and "%N" not in command
     shell = subprocess.Popen(
@@ -207,13 +302,101 @@ def test_the_kernel_s_ignored_signals_are_read_for_another_process() -> None:
     assert procs.ignored_signals(ignoring.pid) is None
 
 
+def _run_dir_with_session(tmp_path: Path, subtask: str, *, home: bool = True) -> Path:
+    run_dir = tmp_path / "run"
+    sdir = run_dir / "sessions" / "sess-1"
+    sdir.mkdir(parents=True)
+    if home:
+        (sdir / "home").mkdir()
+    record = {
+        "pid": os.getpid(),
+        "started": "never",
+        "session_id": "sess-1",
+        "argv": ["claude", "-p", f"You work on subtask {subtask} now"],
+    }
+    (sdir / "process.json").write_text(json.dumps(record))
+    return run_dir
+
+
+def test_arm_f_s_fixture_is_written_into_the_session_s_home_and_run_through_home(
+    tmp_path: Path,
+) -> None:
+    run_dir = _run_dir_with_session(tmp_path, "sub-a")
+    name = kill_cycles.fixture_name("abcd1234", 43)
+    where, command = kill_cycles.place_fixture(run_dir, "sub-a", name)
+    assert where == run_dir / "sessions" / "sess-1" / "home"
+    assert name == "r-or-04-fixture-abcd1234-43.pl"
+    assert (where / name).read_bytes() == (
+        kill_cycles.HERE / "r_or_04_detached_fixture.pl"
+    ).read_bytes()
+    assert os.access(where / name, os.X_OK)
+    # Not the last command, so the shell waits for the fixture rather than becoming it.
+    assert command == f'/usr/bin/perl "$HOME/{name}"; true'
+    assert kill_cycles.FIXTURE_PLACE == "home"
+
+
+def test_arm_f_s_placement_refuses_without_a_live_session_or_its_home(tmp_path: Path) -> None:
+    run_dir = _run_dir_with_session(tmp_path / "a", "sub-a")
+    with pytest.raises(LookupError, match="no live session"):
+        kill_cycles.place_fixture(run_dir, "sub-b", "f.pl")
+    (run_dir / "sessions" / "sess-1" / "ended.json").write_text("{}")
+    with pytest.raises(LookupError, match="no live session"):
+        kill_cycles.place_fixture(run_dir, "sub-a", "f.pl")
+    bare = _run_dir_with_session(tmp_path / "b", "sub-a", home=False)
+    with pytest.raises(LookupError, match="home is not there"):
+        kill_cycles.place_fixture(bare, "sub-a", "f.pl")
+    with pytest.raises(LookupError, match="no such place"):
+        kill_cycles.place_fixture(bare, "sub-a", "f.pl", place="tmp")
+
+
+@darwin
+def test_the_own_temp_fallback_finds_the_session_s_temporary_directory(tmp_path: Path) -> None:
+    named = tmp_path / "named"
+    child = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"],
+        env={"PATH": "/usr/bin:/bin", "CLAUDE_CODE_TMPDIR": str(named)},
+    )
+    try:
+        time.sleep(0.3)
+        # Read from the environment where ``ps`` shows it, or else from the parent's newest
+        # child made no later than the spawn.
+        root = tmp_path / "pgs"
+        root.mkdir()
+        (root / "older").mkdir()
+        time.sleep(0.05)
+        (root / "newest").mkdir()
+        spawned = time.time()
+        time.sleep(0.05)
+        (root / "later").mkdir()
+        found = kill_cycles.own_temp_of(child.pid, spawned, root=str(root))
+        assert found in (named, root / "newest")
+        plain = subprocess.Popen(["sleep", "30"], env={"PATH": "/usr/bin:/bin"})
+        try:
+            assert kill_cycles.own_temp_of(plain.pid, spawned, root=str(root)) == root / "newest"
+            assert kill_cycles.own_temp_of(plain.pid, None, root=str(root)) is None
+        finally:
+            plain.kill()
+            plain.wait()
+    finally:
+        child.kill()
+        child.wait()
+
+
 @darwin
 @needs_perl
 def test_the_fixture_detaches_ignores_term_and_stamps_until_killed(tmp_path: Path) -> None:
-    fixture = tmp_path / "fixture.pl"
-    fixture.write_bytes((kill_cycles.HERE / "r_or_04_detached_fixture.pl").read_bytes())
-    shell = subprocess.Popen(["/bin/sh", "-c", f"{PERL} {fixture}; true"], start_new_session=True)
-    side = tmp_path / "side.jsonl"
+    run_dir = _run_dir_with_session(tmp_path, "sub-a")
+    name = kill_cycles.fixture_name("abcd1234", 43)
+    home, command = kill_cycles.place_fixture(run_dir, "sub-a", name)
+    fixture = home / name
+    # As the session's shell runs it: with HOME the session's home.
+    shell = subprocess.Popen(
+        ["/bin/sh", "-c", command],
+        env={"PATH": "/usr/bin:/bin", "HOME": str(home)},
+        start_new_session=True,
+    )
+    side = home / "side.jsonl"
+    tmp_path = home
     try:
         deadline = time.monotonic() + 10
         records: dict[str, dict[str, object]] = {}
@@ -229,6 +412,9 @@ def test_the_fixture_detaches_ignores_term_and_stamps_until_killed(tmp_path: Pat
         assert procs.session_of(pid) == pid != procs.session_of(shell.pid)
         assert procs.group_of(pid) == pid != procs.group_of(shell.pid)
         assert "SIGTERM" in (procs.ignored_signals(pid) or [])
+        # The wait starts at the process whose own argv is the fixture, $HOME expanded.
+        named = kill_cycles.commands([shell.pid, pid])
+        assert kill_cycles.fixture_processes(named, fixture) == [pid]
         time.sleep(0.5)
         os.kill(pid, signal.SIGTERM)
         time.sleep(0.5)
@@ -348,14 +534,19 @@ def test_the_driver_refuses_an_existing_output_a_wrong_binary_and_another_src(
     impostor.write_text("#!/bin/sh\necho 2.1.301 '(Claude Code)'\n")
     impostor.chmod(0o755)
     monkeypatch.setenv("PHYSGATE_CLAUDE_BIN", str(impostor))
-    monkeypatch.setattr(kill_cycles, "SRC_COMMIT", "0000000")
     out = tmp_path / "exists"
     out.mkdir()
-    stamp, refused = stamp_and_refusals("detached", "903-904", out)
+    stamp, refused = stamp_and_refusals("detached", "991-992", out, "0" * 40)
     assert "the Claude Code binary is not the pinned one" in refused
-    assert "src/ is not src/ at 0000000" in refused
+    assert "src/ is not src/ at the pinned commit" in refused
     assert f"the output directory {out} already exists" in refused
+    assert stamp["experiment"] == "R-OR-04"
     assert stamp["R"] == 8 and stamp["b"] == 6
+    assert stamp["leftover_halts"] == list(LEFTOVER_HALTS)
+    assert stamp["pin"] == "0" * 40
+    assert stamp["src_tree"] == kill_cycles._git("rev-parse", "HEAD:src")
+    assert stamp["fixture_place"] == "home"
+    assert stamp["limits_s"] == {"anchor": 600.0, "recovery": 900.0}
     assert stamp["point7_positive_control"]["passed"]
     assert stamp["arm_letter"] == "F"
 
@@ -365,9 +556,11 @@ def test_the_driver_refuses_to_run_without_a_binary_named(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("PHYSGATE_CLAUDE_BIN", raising=False)
-    _, refused = stamp_and_refusals("fake", "31-40", tmp_path / "new")
+    stamp, refused = stamp_and_refusals("fake", "43-52", tmp_path / "new", "0" * 40)
     assert "PHYSGATE_CLAUDE_BIN is not set" in refused
     assert not any("pinned one" in r for r in refused)
+    assert stamp["limits_s"] == {"anchor": 900.0, "recovery": 900.0}
+    assert stamp["fixture_place"] is None
 
 
 _PINNED = Path(os.environ.get("PHYSGATE_CLAUDE_BIN", "/nonexistent"))
@@ -407,14 +600,25 @@ def test_arm_e_s_reference_counts_every_line_the_real_writers_append(tmp_path: P
 # -- review fixes, 4.12.2026 ---------------------------------------------------------------
 
 
-def test_arm_f_s_clock_starts_at_the_process_whose_own_argv_is_the_fixture() -> None:
-    fixture = "/private/tmp/r-or-03-abc-seed-31/r-or-03-fixture-abc-31.pl"
+def test_arm_f_s_clock_starts_at_the_process_whose_own_argv_is_the_fixture(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    fixture = home / "r-or-04-fixture-abc-43.pl"
+    fixture.write_text("1;\n")
+    other = tmp_path / "r-or-04-fixture-abc-43.pl"
+    other.write_text("1;\n")
+    linked = tmp_path / "linked-home"
+    linked.symlink_to(home)
     named = {
-        10: f"/bin/zsh -c source /tmp/snap && eval '/usr/bin/perl {fixture}; true'",
+        10: f"/bin/zsh -c source /tmp/snap && eval '/usr/bin/perl \"$HOME/{fixture.name}\"; true'",
         11: f"/usr/bin/perl {fixture}",
         12: "sleep 0.1",
+        13: f"/usr/bin/perl {other}",
+        14: f"/usr/bin/perl {linked / fixture.name}",
     }
-    assert kill_cycles.fixture_processes(named, fixture) == [11]
+    assert kill_cycles.fixture_processes(named, fixture) == [11, 14]
     assert kill_cycles.fixture_processes({10: named[10]}, fixture) == []
 
 
@@ -424,12 +628,390 @@ def test_point_12_reads_the_largest_stamp_not_the_last_line() -> None:
     assert not no_beat_after(beat, stop_epoch=100.30)
 
 
-def test_the_src_check_refuses_when_a_tree_hash_cannot_be_read(
+def test_the_pin_check_refuses_when_git_cannot_answer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(kill_cycles, "_git", lambda *args: "")
-    assert not kill_cycles.src_matches(SRC_COMMIT)
+    monkeypatch.setattr(kill_cycles, "_git", lambda *args, **kwargs: None)
+    facts, refused = kill_cycles.pin_facts("a" * 40)
+    assert facts["src_is_src_of_pin"] is False
+    assert "src/ is not src/ at the pinned commit" in refused
+    assert "the paths the run's commit changes against the pin could not be read" in refused
     monkeypatch.setenv("PHYSGATE_CLAUDE_BIN", "/nonexistent/claude")
-    stamp, refused = stamp_and_refusals("fake", "31-40", tmp_path / "new")
-    assert stamp["src_is_src_of"] is None
-    assert f"src/ is not src/ at {SRC_COMMIT}" in refused
+    stamp, refused = stamp_and_refusals("fake", "43-52", tmp_path / "new", "a" * 40)
+    assert stamp["dirty"] is True
+    assert "the tree is not clean" in refused
+
+
+# -- R-OR-04: the stand-in port, the importers, the heartbeat's place -----------------------
+
+
+def test_the_names_the_suite_s_other_tests_import_keep_their_meaning() -> None:
+    for name in (
+        "SUBTASKS",
+        "Anchor",
+        "build",
+        "child",
+        "printed_step",
+        "session_of",
+        "session_script",
+        "left_running",
+        "node",
+    ):
+        assert hasattr(kill_cycles, name), name
+    assert list(inspect.signature(kill_cycles.child).parameters) == [
+        "root",
+        "arm",
+        "mode",
+        "install",
+    ]
+    built = inspect.signature(kill_cycles.build).parameters
+    assert list(built)[:2] == ["root", "url"]
+    assert built["infra_retry_delays_s"].default == ()
+    assert inspect.signature(kill_cycles.left_running).parameters["mode"].default == procs.GETSID
+    assert len(kill_cycles.SUBTASKS) == 2
+
+
+def test_the_stand_in_port_answers_the_command_s_three_questions_through_a_real_dispatcher(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built: list[dict[str, Any]] = []
+
+    class Real:
+        def __init__(self, **kwargs: Any) -> None:  # noqa: ANN401
+            built.append(kwargs)
+
+        def os_layer(self) -> str:
+            return "layer"
+
+        def held_tool_environment(self) -> None:
+            return None
+
+        def regeneration_withheld(self) -> tuple[str, ...]:
+            return ("/withheld",)
+
+    monkeypatch.setattr(kill_cycles, "REAL_DISPATCHER", Real)
+    run = cast(Any, object())
+    port = kill_cycles._fake_dispatcher(run=run, config="cfg", binary="/b", review_root="/r")
+    assert built == [{"run": run, "config": "cfg", "binary": "/b", "review_root": "/r"}]
+    assert cast(object, port.os_layer()) == "layer"
+    assert port.held_tool_environment() is None
+    assert port.regeneration_withheld() == ("/withheld",)
+    # The real dispatcher has all three, as the command calls them.
+    for method in ("os_layer", "held_tool_environment", "regeneration_withheld"):
+        assert callable(getattr(ClaudeDispatcher, method))
+
+
+def test_the_heartbeat_is_found_beneath_the_sessions_own_temporary_parent(tmp_path: Path) -> None:
+    name = "r-or-04-heartbeat-x-tool-seed-43.log"
+    nested = tmp_path / "a1b2c3d" / "claude-501"
+    nested.mkdir(parents=True)
+    (nested / name).write_text("1.0\n")
+    assert kill_cycles.find_heartbeat(name, [], root=str(tmp_path)) == str(nested / name)
+    (tmp_path / "a1b2c3d" / name).write_text("1.0\n")
+    assert kill_cycles.find_heartbeat(name, [], root=str(tmp_path)) == str(
+        tmp_path / "a1b2c3d" / name
+    )
+    assert kill_cycles.find_heartbeat("absent.log", [], root=str(tmp_path)) is None
+    assert session_temps_root().endswith(f"pgs-{os.getuid()}")
+
+
+# -- R-OR-04: the tool anchor makes its step when the request arrives ------------------------
+
+
+def test_the_tool_anchor_makes_its_step_when_the_anchored_request_arrives() -> None:
+    anchor = kill_cycles.ToolAnchor()
+    made: list[str] = []
+
+    def make() -> dict[str, Any]:
+        made.append("now")
+        return {"tool": "Bash", "input": {"command": "x"}}
+
+    anchor.arm("sub-a", 6, make)
+    assert anchor("main", "/w/sub-a", 4) is None and made == []
+    assert anchor("side", "/w/sub-a", 5) is None
+    assert anchor("main", "/w/sub-a", 5) == {"tool": "Bash", "input": {"command": "x"}}
+    assert made == ["now"] and anchor.fired.is_set() and anchor.error is None
+    assert anchor("main", "/w/sub-a", 5) is None  # once only
+
+
+def test_a_placement_that_fails_is_kept_and_the_script_s_own_step_is_served() -> None:
+    anchor = kill_cycles.ToolAnchor()
+
+    def fail() -> dict[str, Any]:
+        raise LookupError("no live session")
+
+    anchor.arm("sub-a", 6, fail)
+    assert anchor("main", "/w/sub-a", 5) is None
+    assert anchor.fired.is_set()
+    assert anchor.error is not None and "no live session" in anchor.error
+
+
+# -- R-OR-04: 16-F, the poller and its classes ----------------------------------------------
+
+
+@darwin
+def test_the_kernel_record_gives_a_start_time_and_reads_a_zombie_as_gone() -> None:
+    child = subprocess.Popen(["sleep", "30"])
+    try:
+        first = procs.kernel_start(child.pid)
+        assert first is not None
+        assert abs(first[0] + first[1] / 1e6 - time.time()) < 10
+        assert procs.kernel_start(child.pid) == first
+        started = time.monotonic()
+        for _ in range(500):
+            procs.kernel_start(child.pid)
+        # Fast enough for a poll every few milliseconds, which ``ps`` of the machine is not.
+        assert (time.monotonic() - started) / 500 < 0.002
+        child.kill()
+        deadline = time.monotonic() + 5
+        while procs.kernel_start(child.pid) is not None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        # Not yet waited for: a zombie, which is gone.
+        assert procs.kernel_start(child.pid) is None
+    finally:
+        child.kill()
+        child.wait()
+    assert procs.kernel_start(child.pid) is None
+
+
+@darwin
+def test_the_poller_orders_two_ends_and_shows_its_interval() -> None:
+    first = subprocess.Popen(["sleep", "30"])
+    second = subprocess.Popen(["sleep", "30"])
+    try:
+        poller = kill_cycles.GonePoller(
+            {
+                "fixture": (first.pid, procs.kernel_start(first.pid)),
+                "session": (second.pid, procs.kernel_start(second.pid)),
+            }
+        )
+        poller.start()
+        time.sleep(0.2)
+        first.kill()
+        time.sleep(0.2)
+        second.kill()
+        deadline = time.monotonic() + 5
+        while len(poller.gone) < 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        record = poller.stop()
+    finally:
+        for child in (first, second):
+            child.kill()
+            child.wait()
+    gone = record["first_seen_gone"]
+    assert 0 < gone["fixture"]["poll"] < gone["session"]["poll"]
+    assert record["interval_s"] <= 0.01
+    assert record["polls"] >= gone["session"]["poll"]
+    assert 0 < record["largest_gap_s"] < 0.1
+    assert (
+        kill_cycles.class_16f(gone["fixture"]["poll"], gone["session"]["poll"], fixture_alive=False)
+        == kill_cycles.GONE_BEFORE
+    )
+
+
+def test_a_pid_with_another_start_or_none_read_is_gone_at_the_first_poll() -> None:
+    poller = kill_cycles.GonePoller({"fixture": (os.getpid(), (1, 2)), "session": (None, None)})
+    poller.start()
+    record = poller.stop()
+    assert record["first_seen_gone"]["fixture"]["poll"] == 0
+    assert record["first_seen_gone"]["session"]["poll"] == 0
+
+
+@pytest.mark.parametrize(
+    ("fixture", "session", "alive", "expected"),
+    [
+        (3, 7, False, "fixture gone before the session"),
+        (7, 7, False, "fixture gone with or after the session"),
+        (9, 7, False, "fixture gone with or after the session"),
+        (0, 7, False, "order unseen"),
+        (3, 0, False, "order unseen"),
+        (3, None, False, "order unseen"),
+        (None, 7, False, "order unseen"),
+        (None, None, True, "not stopped"),
+        (3, 7, True, "not stopped"),
+    ],
+)
+def test_16f_classes(fixture: int | None, session: int | None, alive: bool, expected: str) -> None:
+    assert kill_cycles.class_16f(fixture, session, fixture_alive=alive) == expected
+
+
+def _cycle_f(seed: int, point16: bool, cls: str) -> dict[str, Any]:
+    return {
+        "seed": seed,
+        "point_16": {"16 the SIGKILL fallback ran": point16},
+        "16F": {"class": cls},
+    }
+
+
+def test_c1_16_is_counted_apart_from_c1() -> None:
+    results = [
+        _cycle_f(43, True, kill_cycles.GONE_WITH_OR_AFTER),
+        _cycle_f(44, False, kill_cycles.GONE_BEFORE),
+        _cycle_f(45, False, kill_cycles.ORDER_UNSEEN),
+    ]
+    assert kill_cycles.sixteen_summary(results) == {
+        "c1_16": 1,
+        "16F_classes": {
+            kill_cycles.GONE_WITH_OR_AFTER: 1,
+            kill_cycles.GONE_BEFORE: 1,
+            kill_cycles.ORDER_UNSEEN: 1,
+        },
+    }
+
+
+def test_point_16_is_not_a_check_of_c1_nor_a_harness_miss() -> None:
+    source = inspect.getsource(kill_cycles.cycle_real)
+    assert 'checks["16' not in source
+    assert '"harness_miss": not landed,' in source
+
+
+def test_the_survivor_reaper_s_lines_are_read_from_the_session_s_stream(tmp_path: Path) -> None:
+    sdir = tmp_path / "sess"
+    sdir.mkdir()
+    (sdir / "stdout.jsonl").write_bytes(
+        b'{"type":"user","text":"physgate-reaper: stopped 2"}\n{"type":"assistant"}\n'
+    )
+    (sdir / "stdout-repair-1.jsonl").write_bytes(b'{"text":"physgate-reaper: done"}\n')
+    found = kill_cycles.reaper_lines(sdir)
+    assert len(found) == 2 and all("physgate-reaper:" in line for line in found)
+    assert kill_cycles.reaper_lines(tmp_path / "none") == []
+
+
+# -- R-OR-04: halts (R7, C4), refusals, the reference's stop (§2, R8) ----------------------
+
+
+def _line[M: BaseModel](model: type[M], **fields: object) -> M:
+    """An event line of ``model``, with what every line carries."""
+    env = {"ts": "2026-12-08T00:00:00.000000Z", "run_id": "run-1", "gate_mode": "on"}
+    return model.model_validate({**env, **fields})
+
+
+def test_a_halt_is_recorded_with_its_reason_cause_findings_and_by_design_on_a_leftover() -> None:
+    from physgate.orchestrator.events import (
+        Event,
+        FindingsRecorded,
+        Halted,
+        Incident,
+        SessionFinding,
+    )
+
+    events: list[Event] = [
+        _line(
+            FindingsRecorded,
+            seq=1,
+            subtask_id=None,
+            findings=(
+                SessionFinding(cause="run_records_changed", detail="ledger grew"),
+                SessionFinding(cause="reaper_unverified", detail="no done line"),
+            ),
+            halt="reaper_unverified",
+        ),
+        _line(Incident, seq=2, subtask_id=None, cause="run_records_changed", detail="ledger"),
+        _line(Incident, seq=3, subtask_id=None, cause="reaper_unverified", detail="no line"),
+        _line(Halted, seq=4, reason="incident", detail="reaper_unverified"),
+        _line(Incident, seq=5, subtask_id="s", cause="no_progress", detail="stuck"),
+        _line(Halted, seq=6, reason="incident", detail="no_progress in s"),
+        _line(Halted, seq=7, reason="infrastructure_exhausted", detail="schedule spent"),
+    ]
+    halts = kill_cycles.recovery_halts(events)
+    assert [(h["reason"], h["cause"], h["by_design"]) for h in halts] == [
+        ("incident", "reaper_unverified", True),
+        ("incident", "no_progress", False),
+        ("infrastructure_exhausted", None, False),
+    ]
+    assert [f["cause"] for f in halts[0]["findings"]] == [
+        "run_records_changed",
+        "reaper_unverified",
+    ]
+    assert [i["cause"] for i in halts[1]["incidents"]] == ["no_progress"]
+    results = [
+        {"seed": 43, "halted": True, "halts": halts[:1]},
+        {"seed": 44, "halted": True, "halts": halts[1:2]},
+        {"seed": 45, "halted": False, "halts": []},
+        {"seed": 46, "halted": True, "halts": halts[2:]},
+    ]
+    summary = kill_cycles.halted_summary(results)
+    assert summary["count"] == 3
+    assert summary["by_reason"] == {"incident": 2, "infrastructure_exhausted": 1}
+    assert summary["by_incident_cause"] == {"reaper_unverified": 1, "no_progress": 1}
+    assert summary["by_design"] == 1
+    assert set(summary["seeds"]) == {"43", "44", "46"}
+
+
+def test_the_repair_budget_is_read_from_the_run_s_opening_line() -> None:
+    from physgate.orchestrator.events import Halted, RunStarted
+
+    started = _line(RunStarted, seq=0, config_sha256="0" * 64, repair_budget=5)
+    assert kill_cycles.repair_budget([started]) == 5
+    assert kill_cycles.repair_budget([]) is None
+    halted = _line(Halted, seq=0, reason="disk_full", detail="full")
+    assert kill_cycles.repair_budget([halted]) is None
+
+
+def test_a_recovery_with_no_halt_and_no_done_keeps_what_it_printed(tmp_path: Path) -> None:
+    out = tmp_path / "resume.out"
+    out.write_text('noise\n{\n  "error": "the run may not continue"\n}\n')
+    refusal = kill_cycles.printed_refusal(out)
+    assert refusal["last_printed"] is not None and "may not continue" in refusal["last_printed"]
+    assert "noise" in refusal["output_tail"]
+    out.write_text('{\n  "step": "halted"\n}\n{\n  "step": "done"\n}\n')
+    assert kill_cycles.printed_step(out) == "done"
+    assert kill_cycles.printed_refusal(tmp_path / "none")["last_printed"] is None
+
+
+def _reference(**update: Any) -> dict[str, Any]:  # noqa: ANN401
+    ref: dict[str, Any] = {
+        "exit": 0,
+        "step": "done",
+        "os_layer": [{"state": "present", "mechanism": "seatbelt", "claude_version": "2.1.301"}],
+        "W": {name: 3 for name in torn_writer.FILES},
+    }
+    return {**ref, **update}
+
+
+def test_the_os_layer_stop_applies_to_the_real_binary_arms_only() -> None:
+    absent = [{"state": "absent", "reason": "no sandbox-exec"}]
+    for arm in kill_cycles.REAL:
+        assert kill_cycles.reference_stop(arm, _reference()) is None
+        why = kill_cycles.reference_stop(arm, _reference(os_layer=absent))
+        assert why is not None and "OS layer present" in why
+        assert kill_cycles.reference_stop(arm, _reference(os_layer=[])) is not None
+    for arm in kill_cycles.STAND_IN:
+        assert kill_cycles.reference_stop(arm, _reference(os_layer=absent)) is None
+        assert kill_cycles.reference_stop(arm, _reference(os_layer=[])) is None
+    assert set(kill_cycles.REAL) == {"real", "tool", "session-request", "session-tool", "detached"}
+
+
+def test_every_arm_stops_on_a_reference_not_done() -> None:
+    for arm in kill_cycles.ARMS:
+        assert kill_cycles.reference_stop(arm, _reference(step="halted")) is not None
+        assert kill_cycles.reference_stop(arm, _reference(exit=None)) is not None
+    empty = _reference(W={**{name: 3 for name in torn_writer.FILES}, "ledger.jsonl": 0})
+    assert kill_cycles.reference_stop("torn", empty) is not None
+
+
+def test_the_driver_s_limits_are_r8_s() -> None:
+    assert kill_cycles.REACH_S == 600.0
+    assert kill_cycles.ANCHOR_S == 900.0
+    assert kill_cycles.RECOVERY_S == 900.0
+    assert kill_cycles.POLL_S <= 0.01
+
+
+# -- R-OR-04: the run script's seeds and pin --------------------------------------------------
+
+
+def test_the_run_script_fixes_the_criteria_s_seeds_and_passes_the_pin() -> None:
+    script = (kill_cycles.REPO_ROOT / "experiments" / "R-OR-04" / "run_arm.sh").read_text()
+    assert 'shakedown) seeds="991-992"' in script
+    assert 'registered) seeds="43-52"' in script
+    assert '--pin "$pin"' in script
+    assert "R-OR-03" not in script.replace("R-OR-03's", "")
+    assert os.access(kill_cycles.REPO_ROOT / "experiments" / "R-OR-04" / "run_arm.sh", os.X_OK)
+
+
+def test_threading_is_not_left_running_by_a_stopped_poller() -> None:
+    before = threading.active_count()
+    poller = kill_cycles.GonePoller({"fixture": (os.getpid(), procs.kernel_start(os.getpid()))})
+    poller.start()
+    poller.stop()
+    assert threading.active_count() == before

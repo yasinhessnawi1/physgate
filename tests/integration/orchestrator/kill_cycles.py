@@ -330,7 +330,7 @@ class StandInPort(DispatchPort):
 REAL_DISPATCHER = ClaudeDispatcher
 
 
-def _fake_dispatcher(*, run: RunGit, **kwargs: Any) -> DispatchPort:  # noqa: ANN401
+def _fake_dispatcher(*, run: RunGit, **kwargs: Any) -> StandInPort:  # noqa: ANN401
     return StandInPort(SlowFakeSession(run), REAL_DISPATCHER(run=run, **kwargs))
 
 
@@ -1086,10 +1086,14 @@ def fixture_name(tag: str, seed: int) -> str:
     return f"r-or-04-fixture-{tag}-{seed}.pl"
 
 
-def own_temp_of(pid: int) -> Path | None:
-    """A session's own temporary directory, as its binary was given it (``CLAUDE_CODE_TMPDIR``).
+def own_temp_of(pid: int, spawned_at: float | None, root: str | None = None) -> Path | None:
+    """A session's own temporary directory (its binary's ``CLAUDE_CODE_TMPDIR``).
 
-    Read from the binary's environment with ``ps -E``; only that one name is kept.
+    Read from the binary's environment with ``ps -E``, keeping only that one name. Where
+    ``ps`` shows no environment (macOS hides a protected program's), the run's sessions
+    being one at a time, it is the newest child of this user's parent of them made no later
+    than the session's spawn (``spawned_at``, from its spawn record): the dispatcher makes
+    it just before it spawns the binary.
     """
     out = subprocess.run(
         ["ps", "-E", "-ww", "-o", "command=", "-p", str(pid)],
@@ -1101,7 +1105,15 @@ def own_temp_of(pid: int) -> Path | None:
     for token in out.split():
         if token.startswith("CLAUDE_CODE_TMPDIR="):
             return Path(token.partition("=")[2])
-    return None
+    if spawned_at is None:
+        return None
+    parent = Path(root if root is not None else session_temps_root())
+    made = []
+    for child in parent.iterdir() if parent.is_dir() else ():
+        born = child.stat().st_birthtime if hasattr(child.stat(), "st_birthtime") else None
+        if child.is_dir() and born is not None and born <= spawned_at:
+            made.append((born, child))
+    return max(made)[1] if made else None
 
 
 def place_fixture(
@@ -1128,7 +1140,10 @@ def place_fixture(
         where = run_dir / "sessions" / str(session["session_id"]) / "home"
         named = f'"$HOME/{name}"'
     else:
-        found = own_temp_of(int(session["pid"]))
+        spawned = session.get("spawned_at")
+        found = own_temp_of(
+            int(session["pid"]), float(spawned) if isinstance(spawned, int | float) else None
+        )
         if found is None:
             msg = "the session's own temporary directory could not be read"
             raise LookupError(msg)
