@@ -176,6 +176,10 @@ class Stand:
     after: dict[int, Rewrite] = field(default_factory=dict)
     interrupt_at: int | None = None
     stop_at: int | None = None
+    #: What each ``tiers status`` call answers instead, in turn (``None``: the real reading).
+    statuses: list[tuple[bytes, int] | None] = field(default_factory=list)
+    #: An error raised in place of the probe at a seed, or of the status call at ``0``.
+    errors: dict[int, BaseException] = field(default_factory=dict)
     calls: list[list[str]] = field(default_factory=list)
     interrupted: bool = False
 
@@ -183,7 +187,10 @@ class Stand:
         args = list(args)
         self.calls.append(args)
         if args[:2] == ["tiers", "status"]:
-            return _status_line(Path(args[3]))
+            if 0 in self.errors:
+                raise self.errors[0]
+            answer = self.statuses.pop(0) if self.statuses else None
+            return answer if answer is not None else _status_line(Path(args[3]))
         if args[:2] == ["tiers", "practice"]:
             built = stand_in_store(Path(args[3]).parent, practice=True)
             line = {"version": built.version, "practice": True}
@@ -197,6 +204,8 @@ class Stand:
             self.before[seed]()
         if self.stop_at == seed:
             raise KeyboardInterrupt
+        if seed in self.errors:
+            raise self.errors[seed]
         out, code = _probe(self.made, self.method, seed)
         if seed in self.after:
             out, code = self.after[seed](out, code)
@@ -680,12 +689,79 @@ def test_a_launch_stopped_mid_call_leaves_a_record_the_next_launch_reads_as_void
     with pytest.raises(KeyboardInterrupt):
         run.launch()
     run.stand.stop_at = None
+    first = run.attempts()[0]
+    assert [e["event"] for e in first.events][-2:] == ["seed_start", "after"]
     assert run.launch() == 0
     first, second = run.attempts()
     assert second.events[0]["attempt"] == 2
     judged = pl.judge_all([first], run.registered, run.registered.expected)[0]
-    assert {2, 14} <= judged.items
+    assert [2, 3] in [list(c[:2]) for c in judged.causes]
     assert run.last_reading()["verdict"] == "composes (no counterexample found)"
+
+
+def test_a_launch_killed_outright_leaves_a_record_void_by_items_2_and_14(run: Run) -> None:
+    run.stand.after[3] = _refusal("probe_failed")
+    assert run.launch() == 0
+    (attempt,) = run.attempts()
+    record = attempt.folder / pl.RECORD
+    kept = record.read_bytes().splitlines(keepends=True)
+    starts = [i for i, raw in enumerate(kept) if json.loads(raw)["event"] == "seed_start"]
+    record.write_bytes(b"".join(kept[: starts[-1] + 1]))  # as a kill after seed 3's start
+    judged = pl.judge_all(run.attempts(), run.registered, run.registered.expected)[0]
+    assert {2, 14} <= judged.items
+
+
+def test_an_interrupt_during_the_last_seed_never_reads_composes(run: Run) -> None:
+    run.stand.interrupt_at = 10
+    assert run.launch() == 0
+    assert run.stand.seeds() == list(range(1, 11))
+    assert _items(run) == {14}
+    assert run.last_reading()["verdict"] == "void"
+
+
+def test_an_unreadable_status_after_the_last_seed_never_reads_composes(run: Run) -> None:
+    run.stand.statuses = [None, (b"not a status line\n", 1)]
+    assert run.launch() == 0
+    assert run.stand.seeds() == list(range(1, 11))
+    assert _items(run) == {14}
+    assert run.last_reading()["verdict"] == "void"
+
+
+def test_an_error_mid_attempt_is_recorded_by_its_type_and_the_after_checks_still_run(
+    run: Run,
+) -> None:
+    run.stand.errors[3] = OSError(5, "a path of the store")
+    assert run.launch() == 1
+    (attempt,) = run.attempts()
+    kinds = [e["event"] for e in attempt.events]
+    assert kinds[-3:] == ["seed_start", "crash", "after"]
+    assert attempt.events[-2]["type"] == "OSError"
+    printed = "\n".join(run.said)
+    assert "OSError" in printed and "a path of the store" not in printed
+    assert run.said[-2] == json.dumps({"refused_because": "launch_error"})
+    judged = pl.judge_all([attempt], run.registered, run.registered.expected)[0]
+    assert [2, 3] in [list(c[:2]) for c in judged.causes]
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [(OSError(5, "words"), "launch_error"), (KeyboardInterrupt(), "interrupted_before_seed_1")],
+)
+def test_an_error_or_interrupt_before_seed_1_is_a_refused_launch(
+    run: Run, error: BaseException, reason: str
+) -> None:
+    run.stand.errors[0] = error
+    assert run.launch() == 1
+    assert run.attempts() == [] and run.stand.seeds() == []
+    assert run.refusals()[-1]["refused_because"] == reason
+    assert "words" not in "\n".join(run.said)
+
+
+def test_seed_1_s_start_is_the_moment_the_limit_was_held_to(run: Run) -> None:
+    assert run.launch() == 0
+    (attempt,) = run.attempts()
+    start = next(e for e in attempt.events if e["event"] == "seed_start")
+    assert start["at"] == attempt.events[0]["at"]
 
 
 # ------------------------------------------------------------------------------ the second attempt
@@ -829,7 +905,8 @@ def test_a_practice_launch_runs_on_its_own_store_and_writes_nothing_beneath_anot
     (attempt,) = pl.read_attempts(record)
     assert attempt.events[0]["mode"] == "practice"
     assert not (withheld_root(real.store, "control") / pl.FOLDER).exists()
-    assert any("practice store built" in line for line in run.said)
+    assert any("store built" in line for line in run.said)
+    assert all(line.startswith("practice: ") for line in run.said)
 
 
 def test_a_practice_line_that_is_no_practice_store_s_is_refused(run: Run) -> None:
@@ -879,3 +956,66 @@ def test_a_launch_after_the_ending_says_no_further_launch_is_allowed(run: Run) -
     assert run.launch() == 1
     assert "no further launch is allowed" in "\n".join(run.said)
     assert "launch again" not in "\n".join(run.said)
+
+
+def test_a_pinned_file_absent_where_the_script_is_added_ends_the_experiment(
+    tmp_path: Path,
+) -> None:
+    made = stand_in_store(tmp_path / "si")
+    checkout = _checkout(tmp_path)
+    _git(checkout.repo, "rm", "-q", "uv.lock")
+    _git(checkout.repo, "commit", "-q", "--amend", "--no-edit", date=FREEZE_AT)
+    checkout.commit(PINNED, "lock put back")
+    run = Run(checkout, Stand(made), _registered(checkout, _expected(made)), Clock(FREEZE_AT))
+    assert run.launch() == 1
+    (refused,) = run.refusals()
+    assert refused["refused_because"] == "instrument_moved" and refused["ends_experiment"] is True
+
+
+def test_git_failing_where_the_script_is_added_is_a_refusal_to_retry(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = pl.Launch.git
+
+    def failing(self: Any, *args: str) -> tuple[str, int]:  # noqa: ANN401
+        if args[:2] == ("cat-file", "-e"):
+            return "", 128
+        return real(self, *args)  # type: ignore[no-any-return]
+
+    monkeypatch.setattr(pl.Launch, "git", failing)
+    assert run.launch() == 1
+    (refused,) = run.refusals()
+    assert refused["refused_because"] == "git_unreadable" and refused["ends_experiment"] is False
+
+
+def test_the_lines_copied_are_only_result_lines(run: Run, tmp_path: Path) -> None:
+    run.stand.after[2] = lambda out, code: (out + out, code)
+    assert run.launch() == 0
+    run.stand.after.clear()
+    assert run.launch() == 0
+    out = tmp_path / "lines.jsonl"
+    assert run.launch("lines", "--store", str(run.stand.made.store), "--out", str(out)) == 0
+    copied = out.read_bytes().splitlines()
+    assert len(copied) == 11 and all(pl.result_line(line) is not None for line in copied)
+
+
+def test_launch_sh_logs_its_own_refusal_where_the_environment_is_missing(
+    run: Run, tmp_path: Path
+) -> None:
+    place = tmp_path / "bare" / "experiments" / "R-EV-01"
+    place.mkdir(parents=True)
+    script = place / "launch.sh"
+    script.write_bytes((EXPERIMENT / "launch.sh").read_bytes())
+    done = subprocess.run(
+        ["bash", str(script), "run", "--store", str(run.stand.made.store)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 1
+    assert done.stdout.splitlines()[0] == json.dumps(
+        {"refused_because": "evaluation_environment_missing"}
+    )
+    (refused,) = run.refusals()
+    assert refused["refused_because"] == "evaluation_environment_missing"
+    assert refused["ends_experiment"] is False and refused["at"].endswith("Z")
