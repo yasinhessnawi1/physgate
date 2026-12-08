@@ -1,4 +1,4 @@
-"""Arm E of R-OR-03: a torn line on disk at the kill, made in the orchestrator's child only.
+"""Arm E of R-OR-04, R-OR-03's carried over: a torn line on disk at the kill, in the child only.
 
 The three append-only files (the event log, the task ledger, the graph journal) are
 each written through a handle their class opens with ``Path.open("ab")`` and writes
@@ -9,6 +9,13 @@ wrapper writes the line's first ``c`` bytes and no newline, flushes and syncs th
 writes a marker file outside the run directory, and blocks until the harness sends
 the process SIGKILL. ``src/`` is not changed: the wrapper is to the writer's handle
 what arm A's stand-in is to the session dispatcher.
+
+The event log's and the task ledger's writers also name every append in the run's write
+account before they make it (``intend``), and record it once written (``wrote``); the graph
+store holds its journal to its own record of the writes it intended. The wrapper sits under
+those records, on the handle's ``write``: it changes only the bytes that reach the file, so
+what the records say of the torn append is the orchestrator's own. Every other attribute of
+the handle (``fileno`` among them, which the held-file record reads) is the real file's.
 
 ``c`` is drawn in the child, from the cycle's seeded generator, once the line being
 written is known: ``rng = random.Random(90_000 + k)`` draws the file, then ``n``, and

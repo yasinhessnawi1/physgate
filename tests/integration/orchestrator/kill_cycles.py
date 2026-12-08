@@ -1,10 +1,14 @@
 """Kill-and-recover cycles for the orchestrator: seeded kills per arm, then a recovery each.
 
-R-OR-01's driver (arms A to C), extended for R-OR-03 (``experiments/R-OR-03/CRITERIA.md``):
-arms D1, D2, E and F, the macOS session check, the Bash step read from the script, the
-heartbeat under the OS layer, and the stamps. Run as a script, not collected as a test:
+R-OR-01's driver (arms A to C), extended for R-OR-03 (arms D1, D2, E and F, the macOS
+session check, the Bash step read from the script, the stamps), and carried onto the current
+orchestrator for R-OR-04 (``experiments/R-OR-04/CRITERIA.md``): the pinned commit read as a
+parameter, the heartbeat beneath this user's parent of the sessions' own temporary
+directories, arm F's fixture in the session's home with its survived-the-kill check and its
+16-F poller, point 16 counted on its own (C1-16), halts counted under C4, and the OS-layer
+stop of the real-binary arms. Run as a script, not collected as a test:
 
-    python kill_cycles.py --arm <arm> --seeds 31-40 --out <dir>
+    python kill_cycles.py --arm <arm> --seeds 43-52 --pin <full commit hash> --out <dir>
 
 - A, ``fake``: stand-in session; the orchestrator killed on an event-line count; resume.
 - B, ``real``: real binary; the orchestrator killed while a request is held; resume.
@@ -27,9 +31,11 @@ which outlives the killed orchestrator.
 The kill anchors, the landing rules and the points scored are the criteria's, §5 and §6;
 each is named where it is drawn or checked below. The output stamps the run's commit,
 whether the tree was clean, the sha256 of this file and of every harness file the arm
-imports, whether ``src/`` is ``src/`` at the pinned commit, the binary's sha256, ``R``
-and ``b``, the OS-layer state, the host and the load average; and per cycle, the seed,
-the anchor and what the kill actually hit.
+imports or runs, the pinned commit, the ``src/`` tree hash and whether it is the pinned
+commit's, every path the run's commit changes against the pin, the binary's sha256 and
+version, ``R``, ``b`` and the leftover-halt causes, the OS-layer state, the host and the
+load average; and per cycle, the seed, the anchor, what the kill actually hit, the repair
+budget the run recorded and every halt of the recovery (§8b).
 """
 
 from __future__ import annotations
@@ -41,6 +47,8 @@ import json
 import os
 import platform
 import random
+import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -49,6 +57,8 @@ import tempfile
 import threading
 import time
 import uuid
+from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -59,8 +69,8 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO_ROOT / "tests"))
 
 import r_or_04_procs as procs  # noqa: E402
-import stand_in_roles  # noqa: E402
 import r_or_04_torn_writer as torn_writer  # noqa: E402
+import stand_in_roles  # noqa: E402
 from git_rig import DispatchPort, Gate, Reviewer, config, sh, target_repo  # noqa: E402
 from scripted_endpoint import DUMMY_KEY, Script, serving, text, tool  # noqa: E402
 
@@ -76,15 +86,24 @@ from physgate.orchestrator.decompose import (  # noqa: E402
     mint_id,
     start_run,
 )
-from physgate.orchestrator.events import Event, read_events  # noqa: E402
+from physgate.orchestrator.dispatch import ClaudeDispatcher  # noqa: E402
+from physgate.orchestrator.events import (  # noqa: E402
+    Event,
+    FindingsRecorded,
+    Halted,
+    Incident,
+    RunStarted,
+    read_events,
+)
 from physgate.orchestrator.git import commit_all, head_of  # noqa: E402
 from physgate.orchestrator.install import prepare_install  # noqa: E402
-from physgate.orchestrator.invocation import session_search_path  # noqa: E402
+from physgate.orchestrator.loop import LEFTOVER_HALTS  # noqa: E402
 from physgate.orchestrator.merge import RunGit, commit_attempt  # noqa: E402
 from physgate.orchestrator.ports import SessionReport, SessionRequest  # noqa: E402
 from physgate.orchestrator.processes import Proc, started_at, table, tree  # noqa: E402
-from physgate.orchestrator.run_config import RunConfig, endpoint_of  # noqa: E402
-from physgate.oslayer.probe import Absent, Present, judge_here  # noqa: E402
+from physgate.orchestrator.run_config import endpoint_of  # noqa: E402
+from physgate.oslayer.probe import Absent, Present  # noqa: E402
+from physgate.oslayer.session_temp import session_temps_root  # noqa: E402
 from physgate.state.schema import Node  # noqa: E402
 from physgate.state.store import JournalLine, journal_records_after  # noqa: E402
 from physgate.state.task_ledger import TaskLine  # noqa: E402
@@ -279,28 +298,40 @@ class SlowFakeSession:
 
 
 class StandInPort(DispatchPort):
-    """The stand-in session behind the command's dispatcher port, with the OS layer measured.
+    """The stand-in session behind the command's dispatcher port; three questions answered real.
 
-    At ``1c5e988`` the command asks its dispatcher for the OS layer's state before any
-    spawn and records it (``OsLayerChecked``); the rig's port has no answer, and the
-    command stops. The stand-in answers as the real dispatcher does, by judging this
-    machine for the run's recorded binary version and the binary's session search path,
-    so arms A and E record the OS-layer state each command measured (§2). No stand-in
-    session runs a shell, so the state is recorded, not exercised.
+    Before any session the command asks its dispatcher for the OS layer's state and records
+    it (``OsLayerChecked``), and, as it builds its change check, binds the dispatcher's
+    ``held_tool_environment`` and ``regeneration_withheld``, which the check calls when it
+    runs. The rig's port answers none of them. The stand-in port hands all three to a real
+    dispatcher built from the very arguments the command gave, so each is answered as the
+    real dispatcher answers it for this run, which names no tool environment (§8c item 4):
+    the layer judged on this machine, no tool environment, and the places a regeneration is
+    withheld (never asked for: with no tool environment no export is made again). Nothing
+    else of the real dispatcher is used, and it spawns nothing. No stand-in session runs a
+    shell, so the layer's state is recorded, not exercised (§2).
     """
 
-    def __init__(self, inner: SlowFakeSession, *, version: str, binary: str) -> None:
+    def __init__(self, inner: SlowFakeSession, real: ClaudeDispatcher) -> None:
         super().__init__(inner)  # type: ignore[arg-type]
-        self._version, self._binary = version, binary
+        self.real = real
 
     def os_layer(self) -> Present | Absent:
-        return judge_here(
-            claude_version=self._version, search_path=session_search_path(self._binary)
-        )
+        return self.real.os_layer()
+
+    def held_tool_environment(self) -> object:
+        return self.real.held_tool_environment()
+
+    def regeneration_withheld(self) -> tuple[str, ...]:
+        return self.real.regeneration_withheld()
 
 
-def _fake_dispatcher(*, run: RunGit, config: RunConfig, binary: str, **_: object) -> DispatchPort:
-    return StandInPort(SlowFakeSession(run), version=config.claude_version, binary=binary)
+#: The command's own dispatcher, kept before arms A and E put the stand-in in its place.
+REAL_DISPATCHER = ClaudeDispatcher
+
+
+def _fake_dispatcher(*, run: RunGit, **kwargs: Any) -> DispatchPort:  # noqa: ANN401
+    return StandInPort(SlowFakeSession(run), REAL_DISPATCHER(run=run, **kwargs))
 
 
 #: Where the command is told reviews are prepared. The test reviewer prepares none, so it is
@@ -315,7 +346,7 @@ def child(root: Path, arm: str, mode: str, install: str) -> int:
         # The command's own code, with only its session dispatcher swapped for the stand-in.
         setattr(orchestrator_cli, "ClaudeDispatcher", _fake_dispatcher)  # noqa: B010
     if arm == "torn":
-        # Arm E: in this child only, the writer handles are wrapped (torn_writer.py).
+        # Arm E: in this child only, the writer handles are wrapped (r_or_04_torn_writer.py).
         if mode == "run":
             torn_writer.install(root)
         else:
@@ -369,14 +400,70 @@ def left_running(run_dir: Path, mode: str = procs.GETSID) -> list[str]:
     return found
 
 
+def recovery_halts(after: list[Event]) -> list[dict[str, Any]]:
+    """Every ``halted`` line among ``after``, with its reason, cause, detail and findings (R7).
+
+    An incident's cause is read from the lines before its halt, never from the halt's detail:
+    where two or more findings were recorded together (``findings_recorded``) the cause is the
+    one that line names for its halt, otherwise the last incident's. A halt is *by design*
+    only when its reason is ``incident`` and its cause is one of the leftover findings the
+    loop halts on (``LEFTOVER_HALTS``, read at the run's commit).
+    """
+    found: list[dict[str, Any]] = []
+    findings: list[dict[str, Any]] = []
+    incidents: list[Incident] = []
+    named: str | None = None
+    for e in after:
+        if isinstance(e, FindingsRecorded):
+            named = e.halt
+            findings += [f.model_dump(mode="json") for f in e.findings]
+        elif isinstance(e, Incident):
+            incidents.append(e)
+        elif isinstance(e, Halted):
+            cause: str | None = None
+            if e.reason == "incident":
+                cause = named
+                if cause is None and incidents:
+                    cause = incidents[-1].cause
+            found.append(
+                {
+                    "reason": e.reason,
+                    "cause": cause,
+                    "detail": e.detail,
+                    "by_design": e.reason == "incident" and cause in LEFTOVER_HALTS,
+                    "findings": findings,
+                    "incidents": [
+                        {"subtask_id": i.subtask_id, "cause": i.cause, "detail": i.detail}
+                        for i in incidents
+                    ],
+                }
+            )
+            findings, incidents, named = [], [], None
+    return found
+
+
+def repair_budget(events: list[Event]) -> int | None:
+    """The repair budget the run recorded on its opening line, if it recorded one (§2)."""
+    first = events[0] if events else None
+    return first.repair_budget if isinstance(first, RunStarted) else None
+
+
 def judge(
     root: Path,
     snapshot: dict[str, bytes],
     ref: dict[str, Any],
     killed_at: int,
     point7: str = procs.GETSID,
+    *,
+    printed: Path | None = None,
+    step: str | None = None,
 ) -> dict[str, Any]:
-    """C1 points 3 to 7, and the C2 record of what the recovery wrote."""
+    """C1 points 3 to 7, the C2 record of what the recovery wrote, and its halts (C4, R7).
+
+    ``printed`` is what the recovering command printed, and ``step`` the step it printed:
+    a recovery that ends neither ``done`` nor with a ``halted`` line keeps its printed
+    refusal, recorded and not counted under C4.
+    """
     run_dir = root / "run"
     checks: dict[str, bool] = {}
     for name in FILES:
@@ -409,6 +496,8 @@ def judge(
             outcome.append(f"session_ended({e.session_id},infrastructure,{e.cause})")
         elif e.kind in ("halted", "infra_retry_scheduled", "attempt_rejected", "escalated"):
             outcome.append(e.kind)
+    halts = recovery_halts(events[killed_at:])
+    shape = script_shape(session_script())
     return {
         "checks": checks,
         "recovery_outcome": outcome,
@@ -417,7 +506,22 @@ def judge(
         "journal_writes": {k: len(v) for k, v in writes.items()},
         "merges": len(merges),
         "os_layer": os_layer_states(events),
+        "R": shape[0],
+        "b": shape[1],
+        "repair_budget": repair_budget(events),
+        "halted": bool(halts),
+        "halts": halts,
+        "refusal": (
+            printed_refusal(printed)
+            if printed is not None and not halts and step != "done"
+            else None
+        ),
     }
+
+
+def os_layer_present(states: list[dict[str, Any]]) -> bool:
+    """Whether an ``OsLayerChecked`` line shows the layer present (§2, R8)."""
+    return any(s.get("state") == "present" for s in states)
 
 
 def os_layer_states(events: list[Event]) -> list[dict[str, Any]]:
@@ -435,14 +539,23 @@ def reference_run(out: Path, arm: str, env: dict[str, str], install: str) -> dic
     )
     if arm == "torn":
         (root / torn_writer.SPEC).write_text(json.dumps({"mode": "count"}))
-    code = spawn(root, arm, "run", env, install).wait(timeout=900)
+    proc = spawn(root, arm, "run", env, install)
+    try:
+        code: int | None = proc.wait(timeout=900)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        code = None
     run_dir = root / "run"
+    events = read_events(run_dir / "events.jsonl")
     found: dict[str, Any] = {
         "exit": code,
         "step": printed_step(root / "run.out"),
         "T": lines(run_dir / "events.jsonl"),
         "payloads": {r.node_id: r.payload for r in journal_records_after(run_dir / "store", 0)},
-        "os_layer": os_layer_states(read_events(run_dir / "events.jsonl")),
+        "os_layer": os_layer_states(events),
+        "repair_budget": repair_budget(events),
+        "halts": recovery_halts(events),
     }
     if arm == "torn":
         logged = torn_writer.writes(root)
@@ -457,21 +570,40 @@ def utc() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def printed_step(path: Path) -> str | None:
-    """The step the command printed last, if it printed one (its summary is indented JSON)."""
+def printed_objects(path: Path) -> list[dict[str, Any]]:
+    """Every JSON object the command printed at the start of a line, in order."""
     if not path.exists():
-        return None
+        return []
     text = path.read_text(errors="replace")
     decoder = json.JSONDecoder()
-    found: str | None = None
+    found: list[dict[str, Any]] = []
     for at in [i for i in range(len(text)) if text[i] == "{" and (i == 0 or text[i - 1] == "\n")]:
         try:
             payload, _ = decoder.raw_decode(text, at)
         except json.JSONDecodeError:
             continue
-        if isinstance(payload, dict) and "step" in payload:
+        if isinstance(payload, dict):
+            found.append(payload)
+    return found
+
+
+def printed_step(path: Path) -> str | None:
+    """The step the command printed last, if it printed one (its summary is indented JSON)."""
+    found: str | None = None
+    for payload in printed_objects(path):
+        if "step" in payload:
             found = str(payload["step"])
     return found
+
+
+def printed_refusal(path: Path) -> dict[str, Any]:
+    """A recovery that ended neither ``done`` nor halted, as it printed its end (R7)."""
+    objects = printed_objects(path)
+    text = path.read_text(errors="replace") if path.exists() else ""
+    return {
+        "last_printed": json.dumps(objects[-1])[:2000] if objects else None,
+        "output_tail": text[-1500:],
+    }
 
 
 def torn_tail(data: bytes) -> int:
@@ -479,13 +611,19 @@ def torn_tail(data: bytes) -> int:
     return len(data) - (data.rfind(b"\n") + 1)
 
 
+#: How long the stand-in arms wait for their anchor (an event-line count, a torn write), and
+#: how long a recovery may run before the driver kills it (R8).
+ANCHOR_S = 900.0
+RECOVERY_S = 900.0
+
+
 def recover(
     root: Path, arm: str, env: dict[str, str], install: str
 ) -> tuple[int | None, str | None]:
-    """``physgate resume`` as its own process; its exit and its printed step."""
+    """``physgate resume`` as its own process: its exit (``None``: killed at R8's limit), step."""
     resume = spawn(root, arm, "resume", env, install)
     try:
-        code: int | None = resume.wait(timeout=900)
+        code: int | None = resume.wait(timeout=RECOVERY_S)
     except subprocess.TimeoutExpired:
         resume.kill()
         code = None
@@ -502,7 +640,7 @@ def cycle_fake(
     anchor = random.Random(DRAW_BASE["fake"] + seed).randint(4, ref["T"] - 1)
     events = root / "run" / "events.jsonl"
     proc = spawn(root, arm, "run", env, install)
-    deadline = time.monotonic() + 900
+    deadline = time.monotonic() + ANCHOR_S
     while lines(events) < anchor and proc.poll() is None and time.monotonic() < deadline:
         time.sleep(0.002)
     alive = proc.poll() is None
@@ -512,9 +650,12 @@ def cycle_fake(
     snapshot = {name: (root / "run" / name).read_bytes() for name in FILES}
     killed_at = lines(events)
     code, step = recover(root, arm, env, install)
-    verdict = judge(root, snapshot, ref, killed_at)
+    verdict = judge(root, snapshot, ref, killed_at, printed=root / "resume.out", step=step)
+    # Landed: the orchestrator alive at the kill, with at least ``N`` lines and fewer than
+    # ``T``. A kill at the 900 s limit before ``N`` lines is a harness miss (R8), not a landing.
+    landed = alive and anchor <= reached < ref["T"]
     checks = {
-        LANDED["fake"]: alive and reached < ref["T"],
+        LANDED["fake"]: landed,
         "2 resume exited 0 with the run done": code == 0 and step == "done",
     }
     checks.update(verdict.pop("checks"))
@@ -522,11 +663,13 @@ def cycle_fake(
         "seed": seed,
         "started_utc": started,
         "anchor_N": anchor,
+        "harness_miss": not landed,
         "lines_at_kill": reached,
         "lines_on_disk_after_kill": killed_at,
         "torn_bytes_at_kill": {n: torn_tail(b) for n, b in snapshot.items()},
         "resume_exit": code,
         "resume_step": step,
+        "recovery_timed_out": code is None,
         "checks": checks,
         "clean": all(checks.values()),
         **verdict,
@@ -610,7 +753,7 @@ def cycle_torn(
     spec = {"mode": "tear", "seed": seed, "counts": ref["W"], "marker": str(marker)}
     (root / torn_writer.SPEC).write_text(json.dumps(spec))
     proc = spawn(root, "torn", "run", env, install)
-    deadline = time.monotonic() + 900
+    deadline = time.monotonic() + ANCHOR_S
     while not marker.exists() and proc.poll() is None and time.monotonic() < deadline:
         time.sleep(0.002)
     appeared = marker.exists()
@@ -623,7 +766,7 @@ def cycle_torn(
     torn = json.loads(marker.read_text()) if appeared else {}
     c, length = torn.get("c"), torn.get("L")
     code, step = recover(root, "torn", env, install)
-    verdict = judge(root, snapshot, ref, killed_at)
+    verdict = judge(root, snapshot, ref, killed_at, printed=root / "resume.out", step=step)
     drops = torn_writer.drops(root)
     after = {n_: (root / "run" / n_).read_bytes() for n_ in FILES}
     dropped_f = [d["torn_tail_bytes"] for d in drops if d["file"] == name]
@@ -661,6 +804,7 @@ def cycle_torn(
         "reader_drops_at_resume": drops,
         "resume_exit": code,
         "resume_step": step,
+        "recovery_timed_out": code is None,
         "checks": checks,
         "clean": all(checks.values()),
         **verdict,
@@ -714,21 +858,33 @@ class Anchor:
         return None
 
 
+#: A step to serve, or what makes it when the anchored request arrives (arm F's placement).
+Step = dict[str, Any] | Callable[[], dict[str, Any]]
+
+
 class ToolAnchor:
-    """The endpoint side of a tool kill: serve a long command, once, in place of one step."""
+    """The endpoint side of a tool kill: serve a long command, once, in place of one step.
+
+    The step may be made when the anchored request arrives, in the endpoint's thread and
+    before the request is answered (arm F places its fixture so). If making it fails, the
+    script's own step is served, the failure is kept in ``error``, and the cycle's kill
+    cannot land: a harness miss (R4).
+    """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self.target: tuple[str, int] | None = None
-        self.step: dict[str, Any] | None = None
+        self.step: Step | None = None
         self.fired = threading.Event()
         self.fired_utc: str | None = None
+        self.error: str | None = None
 
-    def arm(self, subtask_id: str, request: int, step: dict[str, Any] | None) -> None:
+    def arm(self, subtask_id: str, request: int, step: Step | None) -> None:
         with self._lock:
             self.target = (subtask_id, request) if step is not None else None
             self.step = step
             self.fired_utc = None
+            self.error = None
         self.fired.clear()
 
     def __call__(self, thread: str, cwd: str, results: int) -> dict[str, Any] | None:
@@ -739,8 +895,16 @@ class ToolAnchor:
             self.target = None
             self.fired_utc = utc_ms()
             step = self.step
+        served: dict[str, Any] | None = None
+        if callable(step):
+            try:
+                served = step()
+            except Exception as exc:  # noqa: BLE001 - kept, and the cycle is a miss
+                self.error = repr(exc)[:300]
+        else:
+            served = step
         self.fired.set()
-        return step
+        return served
 
 
 def session_of(run_dir: Path, subtask_id: str) -> dict[str, Any] | None:
@@ -877,10 +1041,18 @@ def heartbeat_command(name: str) -> str:
     )
 
 
-def find_heartbeat(name: str, marked: list[int]) -> str | None:
-    """Where the session's shell opened the heartbeat ``name``: its temporary directory."""
-    for pattern in (f"/private/tmp/pg-*/{name}", f"/private/tmp/pg-*/*/{name}"):
-        hits = glob.glob(pattern)
+def find_heartbeat(name: str, marked: list[int], root: str | None = None) -> str | None:
+    """Where the session's shell opened the heartbeat ``name``: beneath its own temporary place.
+
+    Each session's own temporary directory is a child of this user's parent of them
+    (``session_temps_root()``, ``/private/var/tmp/pgs-<uid>`` on macOS), and inside the OS
+    layer the binary points its sandboxed commands' ``TMPDIR`` at a directory beneath that
+    child; so it is looked for one, two and three levels down, and, failing those, in the
+    marked process's standard output (the loop's redirect).
+    """
+    parent = root if root is not None else session_temps_root()
+    for depth in (1, 2, 3):
+        hits = glob.glob(os.path.join(parent, *(["*"] * depth), name))
         if len(hits) == 1:
             return hits[0]
     for pid in marked:
@@ -901,30 +1073,182 @@ def epoch_of(ts: str) -> float:
     return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=UTC).timestamp()
 
 
-def fixture_dir(tag: str, seed: int) -> Path:
-    """Arm F's directory for one cycle, under ``/tmp``.
+#: Where arm F's fixture is written (§5): the session's home, or, only if the shakedown shows
+#: the home cannot be used (the fixture's command refused, or no side file written, in either
+#: shakedown cycle of arm F), the session's own temporary directory. Fixed before the first
+#: registered cycle; stamped into every output.
+FIXTURE_PLACE = "home"
+FIXTURE_PLACES = ("home", "own-temp")
 
-    There the sandboxed shell may read, run and write, outside the worktree; its path is
-    unique to the cycle and marks the run.
+
+def fixture_name(tag: str, seed: int) -> str:
+    """Arm F's fixture's file name for one cycle: unique to the cycle, so the cycle's marker."""
+    return f"r-or-04-fixture-{tag}-{seed}.pl"
+
+
+def own_temp_of(pid: int) -> Path | None:
+    """A session's own temporary directory, as its binary was given it (``CLAUDE_CODE_TMPDIR``).
+
+    Read from the binary's environment with ``ps -E``; only that one name is kept.
     """
-    return Path("/private/tmp") / f"r-or-03-{tag}-seed-{seed}"
+    out = subprocess.run(
+        ["ps", "-E", "-ww", "-o", "command=", "-p", str(pid)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
+    ).stdout
+    for token in out.split():
+        if token.startswith("CLAUDE_CODE_TMPDIR="):
+            return Path(token.partition("=")[2])
+    return None
 
 
-def place_fixture(tag: str, seed: int) -> Path:
-    """Write arm F's fixture for one cycle; return its path, the cycle's marker."""
-    where = fixture_dir(tag, seed)
-    if where.exists():
-        shutil.rmtree(where)
-    where.mkdir(mode=0o755)
-    fixture = where / f"r-or-03-fixture-{tag}-{seed}.pl"
+def place_fixture(
+    run_dir: Path, subtask_id: str, name: str, place: str = FIXTURE_PLACE
+) -> tuple[Path, str]:
+    """Write arm F's fixture into the session's own place; return that place and the command.
+
+    Called when request ``b`` of the subtask's first session arrives, before it is answered:
+    the session's spawn record is written and its own directories are made (§5). The home
+    is named in the command through ``$HOME``, as the session's shell has it. The fixture is
+    not the command's last, so no shell replaces itself with it: one waits for it.
+
+    Raises:
+        LookupError: no live session of the subtask is recorded, or its place is not there.
+    """
+    if place not in FIXTURE_PLACES:
+        msg = f"no such place for the fixture: {place}"
+        raise LookupError(msg)
+    session = session_of(run_dir, subtask_id)
+    if session is None:
+        msg = f"no live session of {subtask_id} is recorded"
+        raise LookupError(msg)
+    if place == "home":
+        where = run_dir / "sessions" / str(session["session_id"]) / "home"
+        named = f'"$HOME/{name}"'
+    else:
+        found = own_temp_of(int(session["pid"]))
+        if found is None:
+            msg = "the session's own temporary directory could not be read"
+            raise LookupError(msg)
+        where, named = found, shlex.quote(str(found / name))
+    if not where.is_dir():
+        msg = f"the session's {place} is not there"
+        raise LookupError(msg)
+    fixture = where / name
     shutil.copyfile(HERE / "r_or_04_detached_fixture.pl", fixture)
     fixture.chmod(0o755)
-    return fixture
+    return where, f"/usr/bin/perl {named}; true"
 
 
-def fixture_processes(named: dict[int, str], fixture: str) -> list[int]:
-    """The pids whose own argv is arm F's fixture run by Perl, not a shell that names it."""
-    return [pid for pid, command in named.items() if command.split() == ["/usr/bin/perl", fixture]]
+def fixture_processes(named: dict[int, str], fixture: Path) -> list[int]:
+    """The pids whose own argv is arm F's fixture run by Perl, not a shell that names it.
+
+    The command names the fixture through ``$HOME``, which the shell expands; so the path
+    Perl was given is held to the fixture by its name and by where it really is.
+    """
+    found = []
+    for pid, command in named.items():
+        program, _, path = command.partition(" ")
+        if program != "/usr/bin/perl" or Path(path).name != fixture.name:
+            continue
+        if os.path.realpath(path) == os.path.realpath(fixture):
+            found.append(pid)
+    return found
+
+
+#: How often, at most, the 16-F poller looks at the fixture's and the session's pids (§6).
+POLL_S = 0.005
+
+
+class GonePoller:
+    """16-F (§6): when the fixture and the session are each first seen gone during the recovery.
+
+    Every ``POLL_S`` it reads each pid's start time from the kernel's record of it
+    (``r_or_04_procs.kernel_start``: one ``sysctl`` per pid, not a ``ps`` of the machine),
+    held to the start time read at the kill. A record that is gone, a zombie, or another
+    start time (a later process on the same pid) is gone. Polls are numbered from 0; the
+    largest gap between two polls' starts is kept, so the interval is shown, not assumed.
+    """
+
+    def __init__(self, watched: dict[str, tuple[int | None, tuple[int, int] | None]]) -> None:
+        self._watched = watched
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self.gone: dict[str, dict[str, Any]] = {}
+        self.polls = 0
+        self.largest_gap_s = 0.0
+        self.started_utc: str | None = None
+
+    def _run(self) -> None:
+        last: float | None = None
+        while not self._stop.is_set():
+            now = time.monotonic()
+            if last is not None:
+                self.largest_gap_s = max(self.largest_gap_s, now - last)
+            last = now
+            for name, (pid, ident) in self._watched.items():
+                if name in self.gone:
+                    continue
+                if pid is None or ident is None or procs.kernel_start(pid) != ident:
+                    self.gone[name] = {"poll": self.polls, "utc": utc_ms()}
+            self.polls += 1
+            if len(self.gone) == len(self._watched):
+                return
+            self._stop.wait(POLL_S)
+
+    def start(self) -> None:
+        self.started_utc = utc_ms()
+        self._thread.start()
+
+    def stop(self) -> dict[str, Any]:
+        self._stop.set()
+        self._thread.join(timeout=10)
+        return {
+            "started_utc": self.started_utc,
+            "interval_s": POLL_S,
+            "polls": self.polls,
+            "largest_gap_s": round(self.largest_gap_s, 4),
+            "first_seen_gone": dict(self.gone),
+        }
+
+
+#: 16-F's classes (§6).
+GONE_BEFORE = "fixture gone before the session"
+GONE_WITH_OR_AFTER = "fixture gone with or after the session"
+ORDER_UNSEEN = "order unseen"
+NOT_STOPPED = "not stopped"
+
+
+def class_16f(fixture_poll: int | None, session_poll: int | None, *, fixture_alive: bool) -> str:
+    """Arm F's 16-F class, from the polls at which each was first seen gone (0 is the first).
+
+    ``fixture_alive``: the fixture alive with its kill-time start after the recovery. Either
+    one gone already at the first poll, or one never seen gone, cannot be ordered.
+    """
+    if fixture_alive:
+        return NOT_STOPPED
+    if fixture_poll is None or session_poll is None or 0 in (fixture_poll, session_poll):
+        return ORDER_UNSEEN
+    return GONE_BEFORE if fixture_poll < session_poll else GONE_WITH_OR_AFTER
+
+
+def reaper_lines(session_dir: Path, limit: int = 20) -> list[str]:
+    """Survivor-reaper lines in a session's saved command output (its stream), at most ``limit``.
+
+    Each line of the stream that carries the reaper's tag, cut to 400 characters. None found
+    is not evidence the reaper did not act (§6).
+    """
+    found: list[str] = []
+    for stream in sorted(session_dir.glob("stdout*.jsonl")):
+        with stream.open("rb") as handle:
+            for raw in handle:
+                if b"physgate-reaper:" in raw:
+                    found.append(raw.decode(errors="replace").strip()[:400])
+                    if len(found) >= limit:
+                        return found
+    return found
 
 
 def side_records(where: Path) -> dict[str, dict[str, Any]]:
@@ -981,20 +1305,26 @@ def cycle_real(
     anchor: dict[str, Any] = {"subtask": subtask}
     tag = hashlib.sha256(str(out).encode()).hexdigest()[:8]
     beat = Beat()
-    where: Path | None = None
+    placed: dict[str, Any] = {}
     marker = ""
     if arm in TOOL_ARMS:
         delay = rng.randint(0, 20) / 10
         anchor |= {"request": bash_at, "delay_s": delay}
         if arm == "detached":
-            fixture = place_fixture(tag, seed)
-            where, marker = fixture.parent, str(fixture)
-            # Not the last command, so no shell replaces itself with the fixture: one waits for it.
-            command = f"/usr/bin/perl {fixture}; true"
+            # Arm F (§5): the fixture's name is the cycle's marker. It is written into the
+            # session's own place once its spawn record is there, as request b arrives and
+            # before that request is answered.
+            marker = fixture_name(tag, seed)
+
+            def make_step() -> dict[str, Any]:
+                at, command = place_fixture(root / "run", subtask, marker)
+                placed.update(where=str(at), command=command, placed_utc=utc_ms())
+                return tool("Bash", command=command)
+
+            serve.arm(subtask, bash_at, make_step)
         else:
-            marker = f"r-or-03-heartbeat-{tag}-{arm}-seed-{seed}.log"
-            command = heartbeat_command(marker)
-        serve.arm(subtask, bash_at, tool("Bash", command=command))
+            marker = f"r-or-04-heartbeat-{tag}-{arm}-seed-{seed}.log"
+            serve.arm(subtask, bash_at, tool("Bash", command=heartbeat_command(marker)))
         fired = serve.fired
     else:
         delay = 0.0
@@ -1010,12 +1340,21 @@ def cycle_real(
             break
     reached = fired.is_set()
     reached_utc = serve.fired_utc if arm in TOOL_ARMS else hold.fired_utc
+    where = Path(placed["where"]) if "where" in placed else None
+    fixture = where / marker if where is not None else None
     session = session_of(root / "run", subtask) if reached else None
     pid = int(session["pid"]) if session else None
     recorded_start = session.get("started") if session else None
 
     def alive() -> bool:
         return pid is not None and recorded_start is not None and started_at(pid) == recorded_start
+
+    def beat_path(marked: list[int]) -> str | None:
+        # Arm F's heartbeat is beside its fixture; C and D2's in the session's own temporary
+        # place, found and held open (the session's directories may be removed at its end).
+        if arm == "detached":
+            return str(where / "heartbeat.log") if where is not None else None
+        return find_heartbeat(marker, marked)
 
     seen_utc: str | None = None
     waited = 0.0
@@ -1026,27 +1365,20 @@ def cycle_real(
             named_now = commands([p.pid for p in in_tree])
             marked_now = [p for p, c in named_now.items() if marker in c]
             # Arm F: the wait starts at the first process in the tree whose own argv is the
-            # fixture's (§5, read literally; ruling of 4.12.2026), not at the shell whose
-            # command line names it. A kill that lands before the fixture has detached
-            # fails arm F's landing check and is a harness miss, as the criteria say.
-            if where is not None:
-                marked_now = fixture_processes(named_now, marker)
+            # fixture's (§5), not at the shell whose command line names it. A kill that lands
+            # before the fixture has detached fails arm F's landing check: a harness miss.
+            if arm == "detached":
+                marked_now = fixture_processes(named_now, fixture) if fixture else []
             if marked_now:
                 seen_utc = utc_ms()
                 seen_at = time.monotonic()
                 break
             time.sleep(0.02)
         if seen_utc is not None:
-            # The wait ``d`` (§5). Arm F's heartbeat is beside its fixture; C and D2's is in
-            # the session's temporary directory, found and held open within the wait (D2's
-            # directory is removed by the live orchestrator once the session has ended).
+            # The wait ``d`` (§5), the heartbeat found and held open within it.
             while True:
                 if beat.fd is None:
-                    path = (
-                        str(where / "heartbeat.log")
-                        if where is not None
-                        else find_heartbeat(marker, marked_now)
-                    )
+                    path = beat_path(marked_now)
                     if path:
                         beat.attach(path)
                 if time.monotonic() - seen_at >= delay:
@@ -1064,6 +1396,18 @@ def cycle_real(
         p.pid: procs.ignored_signals(p.pid) for p in marked
     }
     beats_at_kill = heartbeat(beat.read())["lines"]
+    # Arm F: the side file is read at the kill (§5), and the fixture's and the session's
+    # start times are taken from the kernel's record for the 16-F poller.
+    sides_at_kill = side_records(where) if where is not None else {}
+    if where is not None and (where / "side.jsonl").exists():
+        shutil.copyfile(where / "side.jsonl", root / "fixture-side-at-kill.jsonl")
+    fixture_pid = sides_at_kill.get("detached", {}).get("pid")
+    fixture_pid = fixture_pid if isinstance(fixture_pid, int) else None
+    fixture_start = next((p.started for p in at_kill if p.pid == fixture_pid), None)
+    kernel_at_kill = {
+        "fixture": procs.kernel_start(fixture_pid) if fixture_pid is not None else None,
+        "session": procs.kernel_start(pid) if pid is not None else None,
+    }
     kill_utc = utc_ms()
     if session_killed:
         if pid is not None and alive_before:
@@ -1087,11 +1431,7 @@ def cycle_real(
     if arm in TOOL_ARMS and beat.fd is None:
         until = time.monotonic() + GONE_S
         while time.monotonic() < until and beat.fd is None:
-            path = (
-                str(where / "heartbeat.log")
-                if where is not None
-                else find_heartbeat(marker, [p.pid for p in marked])
-            )
+            path = beat_path([p.pid for p in marked])
             if path:
                 beat.attach(path)
             else:
@@ -1109,16 +1449,36 @@ def cycle_real(
     watcher = threading.Thread(target=watch, daemon=True)
     if arm not in TOOL_ARMS:
         watcher.start()
+    poller: GonePoller | None = None
+    fixture_survived = False
+    survived_utc: str | None = None
     if session_killed:
         # The orchestrator that was running at the kill recovers by itself; no resume.
         try:
-            code: int | None = proc.wait(timeout=900)
+            code: int | None = proc.wait(timeout=RECOVERY_S)
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
             code = None
         step = printed_step(root / "run.out")
     else:
+        if arm == "detached":
+            # Arm F (§5, added in R-OR-04): the fixture survived the kill, alive with the
+            # start time it had at the kill, just before the resume process is started. Then
+            # the 16-F poller starts (§6).
+            fixture_survived = (
+                fixture_pid is not None
+                and fixture_start is not None
+                and started_at(fixture_pid) == fixture_start
+            )
+            survived_utc = utc_ms()
+            poller = GonePoller(
+                {
+                    "fixture": (fixture_pid, kernel_at_kill["fixture"]),
+                    "session": (pid, kernel_at_kill["session"]),
+                }
+            )
+            poller.start()
         code, step = recover(root, arm, env, install)
     hold.arm("", 0)  # disarm, and release anything still held
     hold.release.set()
@@ -1133,7 +1493,9 @@ def cycle_real(
     beat_facts = heartbeat(data)
     still_there = [p for p in at_kill if started_at(p.pid) == p.started]
     carriers = carrying(marker) if marker else []
-    verdict = judge(root, snapshot, ref, killed_at, point7)
+    polled = poller.stop() if poller is not None else None
+    printed = root / ("run.out" if session_killed else "resume.out")
+    verdict = judge(root, snapshot, ref, killed_at, point7, printed=printed, step=step)
     all_events = read_events(events)
     after = all_events[killed_at:]
     killed_id = str(session["session_id"]) if session else None
@@ -1174,14 +1536,12 @@ def cycle_real(
         else:
             landed = landed and alive_after
     if arm == "detached":
-        sides = side_records(where) if where is not None else {}
-        detached = sides.get("detached", {})
-        fixture_pid = detached.get("pid")
+        detached = sides_at_kill.get("detached", {})
         at = {f["pid"]: f for f in tree_facts}
-        own = at.get(fixture_pid, {}) if isinstance(fixture_pid, int) else {}
+        own = at.get(fixture_pid, {}) if fixture_pid is not None else {}
         binary = at.get(pid, {}) if pid is not None else {}
         shell = at.get(own.get("ppid"), {}) if own else {}
-        kernel_ignored = ignored_at_kill.get(fixture_pid) if isinstance(fixture_pid, int) else None
+        kernel_ignored = ignored_at_kill.get(fixture_pid) if fixture_pid is not None else None
         detached_ok = (
             bool(own)
             and own["carries_marker"]
@@ -1198,16 +1558,24 @@ def cycle_real(
             and kernel_ignored is not None
             and "SIGTERM" in kernel_ignored
         )
-        landed = landed and detached_ok
+        landed = landed and detached_ok and fixture_survived
         record["fixture"] = {
-            "path": marker,
-            "side_file": sides,
+            "place": FIXTURE_PLACE,
+            "directory": str(where) if where is not None else None,
+            "path": str(fixture) if fixture is not None else None,
+            "command": placed.get("command"),
+            "placed_utc": placed.get("placed_utc"),
+            "placement_error": serve.error,
+            "side_file_at_kill": sides_at_kill,
+            "side_file_after_recovery": side_records(where) if where is not None else {},
             "pid": fixture_pid,
             "at_kill": own,
             "binary_at_kill": binary,
             "shell_at_kill": shell,
             "ignored_by_the_kernel_at_kill": kernel_ignored,
             "detached_as_required": detached_ok,
+            "alive_just_before_the_resume": fixture_survived,
+            "checked_alive_utc": survived_utc,
         }
     checks[LANDED[arm]] = landed
     if session_killed:
@@ -1282,25 +1650,49 @@ def cycle_real(
             size_at_exit, len(data), beat_facts
         )
     if arm == "detached":
-        needed = stopped[0].killed if stopped else 0
-        checks["16 the SIGKILL fallback ran"] = needed >= 1
+        # Point 16, R-OR-03's, scored in every arm F cycle and counted only in C1-16: never in
+        # C1 (``checks``, ``clean``), C3 (``harness_miss``) or §7. A cycle not reached (point 1
+        # failed) fails it. 16-F is recorded beside it (§6).
+        needed = stopped[0].killed if stopped else None
+        gone = polled["first_seen_gone"] if polled is not None else {}
+        fixture_alive_after = (
+            fixture_pid is not None
+            and fixture_start is not None
+            and started_at(fixture_pid) == fixture_start
+        )
+        record["point_16"] = {
+            "16 the SIGKILL fallback ran": landed and needed is not None and needed >= 1,
+            "leftover_stopped_killed": needed,
+        }
+        record["16F"] = {
+            "class": class_16f(
+                gone.get("fixture", {}).get("poll"),
+                gone.get("session", {}).get("poll"),
+                fixture_alive=fixture_alive_after,
+            ),
+            "poller": polled,
+            "kernel_start_at_kill": kernel_at_kill,
+            "leftover_stopped": [{"pid": e.pid, "killed": e.killed, "ts": e.ts} for e in stopped],
+            "fixture_last_stamp": beat_facts["last"],
+            "leftover_stopped_epoch": stop_epoch,
+            "reaper_lines": reaper_lines(root / "run" / "sessions" / (killed_id or "none")),
+        }
     cleanup = _clean_up(at_kill, marker) if arm in TOOL_ARMS else []
     if where is not None:
+        # Copied beside the cycle's records; the session's own place is left as it is.
         for name in ("side.jsonl", "heartbeat.log"):
             if (where / name).exists():
                 shutil.copyfile(where / name, root / f"fixture-{name}")
-        shutil.rmtree(where, ignore_errors=True)
-    elif arm in TOOL_ARMS and data:
-        (root / "heartbeat.log").write_bytes(data)
+    if arm in TOOL_ARMS and data:
+        (root / "heartbeat-as-held.log").write_bytes(data)
     beat.close()
-    harness_miss = not landed or (arm == "detached" and not checks["16 the SIGKILL fallback ran"])
     return {
         "seed": seed,
         "started_utc": started,
         "R": requests,
         "b": bash_at,
         "anchor": anchor,
-        "harness_miss": harness_miss,
+        "harness_miss": not landed,
         "anchor_reached_utc": reached_utc,
         "marker_seen_utc": seen_utc,
         "waited_s": round(waited, 3),
@@ -1346,6 +1738,7 @@ def cycle_real(
         "torn_bytes_at_kill": {n: torn_tail(b) for n, b in snapshot.items()},
         "recovery_exit": code,
         "recovery_step": step,
+        "recovery_timed_out": code is None,
         "fresh_session": fresh[0][1].session_id if fresh else None,
         **record,
         "checks": checks,
@@ -1388,24 +1781,57 @@ def seeds(spec: str) -> list[int]:
     return list(range(int(first), int(last or first) + 1))
 
 
-def _git(*args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=False
-    ).stdout.strip()
+def _git(*args: str, repo: Path = REPO_ROOT) -> str | None:
+    """What ``git`` printed, stripped; ``None`` if it failed, which is never an empty answer."""
+    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=False)
+    return done.stdout.strip() if done.returncode == 0 else None
 
 
-def src_matches(commit: str) -> bool:
-    """Whether ``src/`` at ``HEAD`` is ``src/`` at ``commit``, both read as tree hashes.
+#: Where the run's commit may differ from the pinned commit (§2): the harness and this
+#: experiment's directory, nothing else (so ``uv.lock`` and ``pyproject.toml`` are the pin's).
+ALLOWED_PREFIXES = ("tests/", "experiments/R-OR-04/")
 
-    A hash that cannot be read (outside a checkout, a commit not in its history) is no
-    match: two empty answers are not two equal trees.
+
+def pin_facts(pin: str, repo: Path = REPO_ROOT) -> tuple[dict[str, Any], list[str]]:
+    """What §2 asks of the run's commit against the pinned one, and every refusal it gives.
+
+    The pin is a parameter, the full hash of a commit here. ``src/`` at ``HEAD`` must be
+    ``src/`` at the pin, both read as tree hashes; and ``git diff --name-only --no-renames
+    <pin>..HEAD`` may name only paths under :data:`ALLOWED_PREFIXES` (no renames, so a file
+    moved into ``tests/`` still names its old place). Anything git cannot answer refuses.
     """
-    here, pinned = _git("rev-parse", "HEAD:src"), _git("rev-parse", f"{commit}:src")
-    return bool(here) and bool(pinned) and here == pinned
+    refused: list[str] = []
+    full = _git("rev-parse", "--verify", "--quiet", f"{pin}^{{commit}}", repo=repo)
+    if not re.fullmatch(r"[0-9a-f]{40}", pin) or full != pin:
+        refused.append(f"the pin {pin!r} is not the full hash of a commit in this checkout")
+    here = _git("rev-parse", "HEAD:src", repo=repo)
+    pinned = _git("rev-parse", f"{pin}:src", repo=repo) if full == pin else None
+    same = bool(here) and here == pinned
+    if not same:
+        refused.append("src/ is not src/ at the pinned commit")
+    listed = _git("diff", "--name-only", "--no-renames", f"{pin}..HEAD", repo=repo)
+    if listed is None or full != pin:
+        refused.append("the paths the run's commit changes against the pin could not be read")
+        changed: list[str] = []
+    else:
+        changed = [line for line in listed.splitlines() if line]
+    outside = [path for path in changed if not path.startswith(ALLOWED_PREFIXES)]
+    if outside:
+        refused.append(
+            "the run's commit changes paths outside tests/ and experiments/R-OR-04/ against "
+            f"the pin: {', '.join(outside[:20])}"
+        )
+    facts = {
+        "pin": pin,
+        "src_tree": here,
+        "pin_src_tree": pinned,
+        "src_is_src_of_pin": same,
+        "changed_against_pin": changed,
+        "changed_outside_allowed": outside,
+    }
+    return facts, refused
 
 
-#: The orchestrator code under test: ``src/`` must be this commit's ``src/`` (§2).
-SRC_COMMIT = "1c5e988"
 #: The pinned runtime (§2): Claude Code 2.1.301, the darwin-arm64 release binary.
 BINARY_SHA256 = "1f04c69e1c24e4d0a716a863af0aad8fc64d49a499334c29701f073700276b99"
 #: Credentials the driver never passes on: only the dummy key reaches a session.
@@ -1453,26 +1879,29 @@ def _machine() -> dict[str, Any]:
     return found
 
 
-def stamp_and_refusals(arm: str, seeds_spec: str, out: Path) -> tuple[dict[str, Any], list[str]]:
+def stamp_and_refusals(
+    arm: str, seeds_spec: str, out: Path, pin: str
+) -> tuple[dict[str, Any], list[str]]:
     """What every output carries, and why the driver refuses to run, if it does (§8b)."""
     binary = os.environ.get("PHYSGATE_CLAUDE_BIN", "")
     shape = script_shape(session_script())
     mode = procs.GETSID if procs.getsid_readable() else procs.PGID
-    with tempfile.TemporaryDirectory(prefix="r-or-03-control-") as scratch:
+    pinned, refused = pin_facts(pin)
+    with tempfile.TemporaryDirectory(prefix="r-or-04-control-") as scratch:
         control = procs.positive_control(left_running, Path(scratch), mode)
     try:
         version: str | None = binary_version(binary) if binary else None
     except Exception as exc:  # noqa: BLE001 - recorded, and refused below for real arms
         version = f"unreadable: {exc!r}"[:200]
+    status = _git("status", "--porcelain")
     stamp = {
-        "experiment": "R-OR-03",
+        "experiment": "R-OR-04",
         "arm": arm,
         "arm_letter": ARMS[arm],
         "seeds": seeds_spec,
         "commit": _git("rev-parse", "HEAD"),
-        "dirty": bool(_git("status", "--porcelain")),
-        "src_commit": SRC_COMMIT,
-        "src_is_src_of": SRC_COMMIT if src_matches(SRC_COMMIT) else None,
+        "dirty": status is None or bool(status),
+        **pinned,
         "harness_sha256": _sha256(Path(__file__)),
         "endpoint_sha256": _sha256(HERE / "scripted_endpoint.py"),
         "harness_files_sha256": harness_files(arm),
@@ -1481,7 +1910,14 @@ def stamp_and_refusals(arm: str, seeds_spec: str, out: Path) -> tuple[dict[str, 
         "claude_version": version,
         "R": shape[0],
         "b": shape[1],
+        "leftover_halts": list(LEFTOVER_HALTS),
         "infra_retry_delays_s": list(D_INFRA_RETRY_S) if arm in SESSION_KILLED else [],
+        "fixture_place": FIXTURE_PLACE if arm == "detached" else None,
+        "poll_interval_s": POLL_S if arm == "detached" else None,
+        "limits_s": {
+            "anchor": REACH_S if arm in REAL else ANCHOR_S,
+            "recovery": RECOVERY_S,
+        },
         "point7_reads": mode,
         "point7_fallback_to_process_group": mode == procs.PGID,
         "point7_positive_control": control,
@@ -1489,15 +1925,12 @@ def stamp_and_refusals(arm: str, seeds_spec: str, out: Path) -> tuple[dict[str, 
         "machine": _machine(),
         "started_utc": utc(),
     }
-    refused = []
     if not binary:
         # Every arm: the rig's run configuration records the binary's version, which must
         # be a pinned one, even where the stand-in session never starts it.
         refused.append("PHYSGATE_CLAUDE_BIN is not set")
     if stamp["dirty"]:
         refused.append("the tree is not clean")
-    if stamp["src_is_src_of"] != SRC_COMMIT:
-        refused.append(f"src/ is not src/ at {SRC_COMMIT}")
     if arm in REAL and stamp["claude_bin_sha256"] != BINARY_SHA256:
         refused.append("the Claude Code binary is not the pinned one")
     if out.exists():
@@ -1507,6 +1940,46 @@ def stamp_and_refusals(arm: str, seeds_spec: str, out: Path) -> tuple[dict[str, 
     return stamp, refused
 
 
+def reference_stop(arm: str, ref: dict[str, Any]) -> str | None:
+    """Why the arm runs no cycle after its reference run, if it does not (§2, R8, §8b).
+
+    The reference must end ``done`` (and, in arm E, every file must receive a line from the
+    orchestrator's process). In the real-binary arms only, it must also have an
+    ``OsLayerChecked`` line showing the layer present; arms A and E record theirs and are
+    not stopped on it.
+    """
+    if ref["exit"] != 0 or ref["step"] != "done":
+        return "the reference run did not end done"
+    if arm == "torn" and min(ref["W"].values()) < 1:
+        return "a file received no line from the orchestrator's process in the reference run"
+    if arm in REAL and not os_layer_present(ref["os_layer"]):
+        return "the reference run has no OsLayerChecked line showing the OS layer present"
+    return None
+
+
+def halted_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """C4 (R7): the cycles whose recovery ended halted, by the last halt's reason and cause."""
+    halted = [r for r in results if r.get("halted")]
+    last = [r["halts"][-1] for r in halted]
+    return {
+        "count": len(halted),
+        "by_reason": dict(Counter(h["reason"] for h in last)),
+        "by_incident_cause": dict(
+            Counter(str(h["cause"]) for h in last if h["reason"] == "incident")
+        ),
+        "by_design": sum(bool(h["by_design"]) for h in last),
+        "seeds": {str(r["seed"]): r["halts"] for r in halted},
+    }
+
+
+def sixteen_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Arm F's C1-16, out of the cycles run, and how many fall in each 16-F class (§6)."""
+    return {
+        "c1_16": sum(bool(r["point_16"]["16 the SIGKILL fallback ran"]) for r in results),
+        "16F_classes": dict(Counter(r["16F"]["class"] for r in results)),
+    }
+
+
 def main() -> None:
     if sys.argv[1:2] == ["child"]:
         root, arm, mode, install = sys.argv[2:6]
@@ -1514,10 +1987,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--arm", choices=list(ARMS), required=True)
     parser.add_argument("--seeds", required=True)
+    parser.add_argument("--pin", required=True, help="the pinned commit, its full hash (§2)")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     out = args.out.resolve() / args.arm
-    stamp, refused = stamp_and_refusals(args.arm, args.seeds, out)
+    stamp, refused = stamp_and_refusals(args.arm, args.seeds, out, args.pin)
     if refused:
         print(json.dumps({"refused": refused, **stamp}), flush=True)
         sys.exit(2)
@@ -1543,17 +2017,12 @@ def main() -> None:
             json.dumps({"reference": {k: v for k, v in ref.items() if k != "payloads"}}),
             flush=True,
         )
-        if (
-            ref["exit"] != 0
-            or ref["step"] != "done"
-            or (args.arm == "torn" and min(ref["W"].values()) < 1)
-        ):
-            # Every cycle is judged against the reference (§5); a broken one judges nothing.
+        why = reference_stop(args.arm, ref)
+        if why is not None:
+            # Every cycle is judged against the reference (§5); a broken one judges nothing,
+            # and a real-binary arm runs nothing without the OS layer present (§2, R8).
             stopped = {**stamp, "reference": {k: v for k, v in ref.items() if k != "payloads"}}
-            stopped["stopped"] = (
-                "the reference run did not end done, or (arm E) a file received no line "
-                "from the orchestrator's process; no cycle was run"
-            )
+            stopped["stopped"] = f"{why}; no cycle was run"
             (out / "results.json").write_text(json.dumps({"summary": stopped, "cycles": []}))
             print(json.dumps(stopped), flush=True)
             sys.exit(3)
@@ -1578,6 +2047,7 @@ def main() -> None:
             else:
                 result = cycle_fake(out, args.arm, seed, ref, env, str(install))
             result["machine_at_end"] = _machine()
+            result["src_tree"] = stamp["src_tree"]
             results.append(result)
             print(json.dumps(result), flush=True)
         requests = list(api.requests)
@@ -1598,6 +2068,13 @@ def main() -> None:
             for r in results
             if not r["clean"]
         },
+        "halted": halted_summary(results),
+        "refused_without_halt": {
+            str(r["seed"]): r["refusal"] for r in results if r.get("refusal") is not None
+        },
+        "recovery_timed_out": [r["seed"] for r in results if r.get("recovery_timed_out")],
+        "repair_budgets_seen": sorted({str(r.get("repair_budget")) for r in results}),
+        **(sixteen_summary(results) if args.arm == "detached" else {}),
         "os_layer_states_seen": [json.loads(s) for s in layer],
         "os_layer_one_state": len(layer) <= 1,
         "endpoint_requests": len(requests),

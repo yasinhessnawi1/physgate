@@ -1,4 +1,6 @@
-"""Process facts R-OR-03's harness reads that ``ps`` on macOS does not give.
+"""Process facts the R-OR-04 harness reads that ``ps`` on macOS does not give.
+
+Carried from R-OR-03's runner; ``kernel_start`` is new for R-OR-04's 16-F poller.
 
 - **Session id.** ``ps -o sess`` prints 0 for every process on macOS, so a check
   built on it can never fail there. The session id is read with ``getsid``; where
@@ -9,6 +11,9 @@
   ``kinfo_proc`` from ``sysctl``, holds the mask (``p_sigignore``); it is read from
   there, so arm F's landing check holds the fixture's own report to the process
   table rather than to itself.
+- **Start time, fast.** ``ps`` lists the whole machine, far slower than the 10 ms the 16-F
+  poller must keep (``CRITERIA.md`` §6). The same kernel record gives one process's start
+  time and state with one ``sysctl``.
 
 Nothing here signals anything except the positive control's own child.
 """
@@ -18,6 +23,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import ctypes.util
+import functools
 import json
 import os
 import signal
@@ -103,13 +109,24 @@ def members(mode: str, pids: list[int]) -> dict[int, list[int]]:
 _KINFO_PROC_SIZE = 648
 _P_SIGMASK = 228
 _P_SIGIGNORE = 232
+#: ``extern_proc.p_un.__p_starttime`` (a ``timeval``: seconds, then microseconds), ``p_stat``
+#: and ``p_pid``, and the state a zombie is in (``SZOMB``).
+_P_STARTTIME = 0
+_P_STAT = 36
+_P_PID = 40
+_SZOMB = 5
 _CTL_KERN, _KERN_PROC, _KERN_PROC_PID = 1, 14, 1
+
+
+@functools.cache
+def _libc() -> ctypes.CDLL:
+    return ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
 
 
 def _kinfo(pid: int) -> bytes | None:
     if sys.platform != "darwin":
         return None
-    libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    libc = _libc()
     mib = (ctypes.c_int * 4)(_CTL_KERN, _KERN_PROC, _KERN_PROC_PID, pid)
     buf = ctypes.create_string_buffer(_KINFO_PROC_SIZE)
     size = ctypes.c_size_t(_KINFO_PROC_SIZE)
@@ -126,7 +143,24 @@ def _mask_at(pid: int, offset: int) -> int | None:
         return None
     mask = int.from_bytes(raw[offset : offset + 4], "little")
     # A process that is gone reads as all zeros; its pid field says so.
-    return mask if int.from_bytes(raw[40:44], "little") == pid else None
+    return mask if int.from_bytes(raw[_P_PID : _P_PID + 4], "little") == pid else None
+
+
+def kernel_start(pid: int) -> tuple[int, int] | None:
+    """``pid``'s start time from the kernel's record, as (seconds, microseconds); ``None`` if gone.
+
+    A zombie is gone: it runs nothing, and ``ps``'s table leaves it out too. A pid whose
+    record reads as another's, or as nothing, is gone. Held to the value read at the kill,
+    a later process on the same pid reads as a different start, so as gone.
+    """
+    raw = _kinfo(pid)
+    if raw is None or int.from_bytes(raw[_P_PID : _P_PID + 4], "little") != pid:
+        return None
+    if raw[_P_STAT] == _SZOMB:
+        return None
+    seconds = int.from_bytes(raw[_P_STARTTIME : _P_STARTTIME + 8], "little")
+    micros = int.from_bytes(raw[_P_STARTTIME + 8 : _P_STARTTIME + 12], "little")
+    return seconds, micros
 
 
 def ignored_signals(pid: int) -> list[str] | None:

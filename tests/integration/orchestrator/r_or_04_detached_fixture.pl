@@ -1,8 +1,10 @@
 #!/usr/bin/perl
-# R-OR-03 arm F's fixture (experiments/R-OR-03/CRITERIA.md section 5, "Kill anchor, arm F").
+# R-OR-04 arm F's fixture (experiments/R-OR-04/CRITERIA.md section 5, "Kill anchor, arm F"),
+# R-OR-03's carried over unchanged in what it does.
 #
-# Run in the foreground by a role session's Bash command, from a path unique to the
-# cycle (its marker). Once started it:
+# Written by the harness into the session's own home (or, if the shakedown shows the home
+# cannot be used, its own temporary directory) under a name unique to the cycle (its
+# marker), and run in the foreground by the session's Bash command. Once started it:
 #   1. records its pid, parent, process group, session id and ignored signals to a
 #      side file beside it ("started");
 #   2. starts a new session, leaving its shell's process group and session;
