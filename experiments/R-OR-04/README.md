@@ -13,10 +13,12 @@ touched, and R-OR-01 stays reproducible from its own commit.
 - **Pin.** The orchestrator under test is `src/` at the master commit CRITERIA §2
   names at its freeze (the *pin*). The run's commit changes only `tests/` and
   `experiments/R-OR-04/` against it. The driver takes the pin as a parameter
-  (`--pin`, the full hash) and refuses unless `src/` at the run's commit is
-  `src/` at the pin, both read as tree hashes, and `git diff --name-only
-  --no-renames <pin>..HEAD` names only paths under `tests/` and
-  `experiments/R-OR-04/`. It stamps the `src/` tree hash and every changed path.
+  (`--pin`, the full hash) and refuses unless it is the commit CRITERIA §2 names
+  (a §2 still to be filled refuses), it is an ancestor of the run's commit,
+  `src/` at the run's commit is `src/` at the pin, both read as tree hashes, and
+  `git diff --name-only --no-renames <pin>..HEAD` names only paths under
+  `tests/` and `experiments/R-OR-04/`. It stamps the `src/` tree hash and every
+  changed path.
 - **Machine.** The development laptop (macOS, arm64), one arm at a time, from a
   clean checkout of the run's commit (CRITERIA §3). Nothing else heavy runs
   beside it: no model run, no test suite, no other `physgate run`.
@@ -84,7 +86,9 @@ All in `tests/` and this directory; `src/` is unchanged.
    `held_tool_environment` and `regeneration_withheld` for the change check. The
    stand-in port hands all three to a real dispatcher built from the arguments
    the command gave, so each is the real dispatcher's answer for a run that
-   names no tool environment. That dispatcher spawns nothing.
+   names no tool environment. That dispatcher starts no session; the only
+   programs it runs are the OS-layer probe's own trial commands, as the real
+   command's dispatcher does when asked for the layer.
 5. **Heartbeat (arms C and D2).** Found beneath this user's parent of the
    sessions' own temporary directories (`/private/var/tmp/pgs-<uid>/` on macOS),
    one to three levels down, or failing that from the marked process's open
@@ -98,7 +102,8 @@ All in `tests/` and this directory; `src/` is unchanged.
    start (added to the landing check). A 16-F poller then reads, every 5 ms, the
    fixture's and the session's start times from the kernel's record of each pid
    (one `sysctl` each; `ps` of the machine is too slow), records when each is
-   first seen gone and the largest gap between polls, and the cycle is classed
+   first seen gone, the largest gap between polls and whether it kept within
+   10 ms (`interval_kept`), and the cycle is classed
    *fixture gone before the session*, *with or after the session*, *order
    unseen* or *not stopped*. Point 16 (`LeftoverStopped.killed ≥ 1`, with the
    kill landed) is scored in every arm F cycle and counted only as C1-16: it is

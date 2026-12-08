@@ -11,9 +11,13 @@ driver works and what it records: `README.md`. What is measured: `CRITERIA.md`
 git -C ~/dev/physgate fetch origin
 RUN_SHA=<full sha>            # the reviewed run commit, named with the go-ahead; never a branch
 PIN=<full sha>                # the pinned master commit, as CRITERIA.md section 2 names it
+# RUN_SHA sits on the pin: the pin is its ancestor, and every commit between them changes
+# only tests/ and experiments/R-OR-04/ (the driver refuses otherwise).
 git -C ~/dev/physgate worktree add --detach ../physgate-r-or-04-cycles "$RUN_SHA"
 cd ~/dev/physgate-r-or-04-cycles
 test "$(git rev-parse HEAD)" = "$RUN_SHA" && echo "run commit $RUN_SHA"   # RESULT.md cites it
+git merge-base --is-ancestor "$PIN" HEAD && echo "the pin is an ancestor"
+git diff --name-only "$PIN"..HEAD   # must name only tests/… and experiments/R-OR-04/…
 grep -n "$PIN" experiments/R-OR-04/CRITERIA.md                            # must print the pin's line
 uv sync --frozen
 shasum -a 256 ~/pinned/claude-2.1.301-macos
@@ -62,16 +66,22 @@ then the summary. Records: `$OUT/<phase>/<arm>/results.json`; log:
    `RESULT.md` says point 7 was checked on the process group only.
 2. **The OS layer.** Every real-binary arm's reference shows an `os_layer` state
    `present` (otherwise that arm stopped with exit 3; see stop condition 2).
-3. **Arm F's fixture place.** In each of the two arm F shakedown cycles, look at
-   `fixture`: `placement_error` is `null`, `side_file_at_kill` holds a
-   `detached` record, and the session's stream
-   (`seed-<k>/run/sessions/<id>/stdout.jsonl`) shows no refusal of the
-   `/usr/bin/perl "$HOME/…"` command. If either cycle fails one of these, the
-   home *cannot be used* (CRITERIA §5): the harness is changed to the session's
-   own temporary directory (`FIXTURE_PLACE = "own-temp"` in `kill_cycles.py`), a
-   new run commit is made and reviewed, and the whole shakedown is rerun from
-   it. Which place is used is in every arm F stamp (`fixture_place`).
-4. **Harness defects.** Any halt or failed check the shakedown shows to come from
+3. **Arm F's fixture place.** CRITERIA §5: the home *cannot be used* if, in
+   either arm F shakedown cycle, the fixture's command is refused or the fixture
+   writes no side file. So, in each of the two cycles, look at `fixture`: either
+   `side_file_at_kill` or `side_file_after_recovery` holds a record (any stage),
+   and the session's stream (`seed-<k>/run/sessions/<id>/stdout.jsonl`) shows
+   no refusal of the `/usr/bin/perl "$HOME/…"` command. If either cycle fails
+   one of these, the harness is changed to the session's own temporary directory
+   (`FIXTURE_PLACE = "own-temp"` in `kill_cycles.py`), a new run commit is made
+   and reviewed, and the whole shakedown is rerun from it. Which place is used is
+   in every arm F stamp (`fixture_place`). A `placement_error` that is not
+   `null` is not a reason to move the fixture: the harness failed to write it,
+   which is a harness defect (item 5).
+4. **The 16-F poller's interval.** In every arm F cycle, `16F.poller.interval_kept`
+   is `true` (the largest gap between polls at most 10 ms; the summary's
+   `16F_interval_kept` counts them). If not, it is a harness defect (item 5).
+5. **Harness defects.** Any halt or failed check the shakedown shows to come from
    the harness's own instrument (a write or a file a real run never makes) is
    fixed now, under R7's one exception, and recorded for `RESULT.md`. Arm E's
    torn bytes and arm F's fixture, side file and heartbeat are never such a
@@ -108,9 +118,14 @@ Stop and report (do not rerun, do not change anything) if:
    binary, a new `$OUT`), never by editing the harness.
 2. **The arm stops after its reference run** (`"stopped": …`, exit 3): the
    reference did not end `done`; or, in arm E, a file received no line; or, in a
-   real-binary arm, the reference shows no OS layer present. The arm ran no
-   cycle and is reported unmeasured on that ground (R8); it is not rerun inside
-   this experiment. Report it, with `$OUT/<phase>/<arm>/reference/run.out`.
+   real-binary arm, the reference shows no OS layer present. Report it, with
+   `$OUT/<phase>/<arm>/reference/run.out`.
+   - **In the shakedown** this is a harness defect until shown otherwise: it may
+     be fixed before the first registered cycle (R3, R7), and the whole
+     shakedown is then rerun from the new run commit.
+   - **In the registered phase** it is final (R8): the arm ran no cycle, is
+     reported unmeasured on that ground, and is not rerun inside this
+     experiment.
 3. **The shakedown shows a harness defect** (a check that fails for a reason in
    the harness, not the orchestrator; a heartbeat with `lines_parsed: 0`; a
    harness miss on both seeds of an arm; arm F's home unusable, as above). The
