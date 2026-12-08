@@ -21,9 +21,10 @@ as a deviation, with its reason. The measure is not rewritten.
 ## 1. What is run
 
 One whole-design run of a system other than the reference robot. It is a two-axis pan-tilt camera
-head on the same Balboa 32U4 control board. Six roles are dispatched: sizing, mechanical,
-electrical, control, firmware and integration, each with its paired reviewer. The run goes from the
-brief, through the plan and its review, to an integration declaration, with no harness code
+head on the same Balboa 32U4 control board. The roles the plan gives a module are dispatched, each
+with its paired reviewer. The brief's design names six: sizing, mechanical, electrical, control,
+firmware and integration. A role the plan gives no module is a result (C1), not a reason to launch
+again. The run goes from the brief, through the plan and its review, to an integration declaration, with no harness code
 change. It is one run, n = 1: it shows a case and measures no rate.
 
 The question: does the harness, as it stands, carry a second small mechatronic system from its
