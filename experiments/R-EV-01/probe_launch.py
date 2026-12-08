@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -307,24 +308,56 @@ class RecordError(Exception):
     """A launch record or the refused log cannot be read whole."""
 
 
+def _sync(fd: int) -> None:
+    """Sync ``fd`` to the disk itself: on macOS ``fsync`` alone stops at the drive's cache."""
+    full = getattr(fcntl, "F_FULLFSYNC", None)
+    if full is not None:
+        try:
+            fcntl.fcntl(fd, full)
+        except OSError:
+            os.fsync(fd)
+        return
+    os.fsync(fd)
+
+
+def _sync_dir(path: Path) -> None:
+    """Sync the directory ``path``, so an entry made in it lasts a power loss."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        _sync(fd)
+    finally:
+        os.close(fd)
+
+
+def _mkdir(path: Path) -> None:
+    """Make the directory ``path`` (mode 700) where it is not there, and sync its parent."""
+    if not path.is_dir():
+        path.mkdir(mode=0o700)
+        _sync_dir(path.parent)
+
+
 def _append(path: Path, event: Mapping[str, Any]) -> None:
     """Append one event as one line, synced before anything follows."""
     data = (json.dumps(event, sort_keys=True) + "\n").encode()
+    new = not path.exists()
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     try:
         os.write(fd, data)
-        os.fsync(fd)
+        _sync(fd)
     finally:
         os.close(fd)
+    if new:
+        _sync_dir(path.parent)
 
 
 def _write_new(path: Path, data: bytes) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         os.write(fd, data)
-        os.fsync(fd)
+        _sync(fd)
     finally:
         os.close(fd)
+    _sync_dir(path.parent)
 
 
 def _events(path: Path) -> list[dict[str, Any]]:
@@ -710,9 +743,17 @@ def judge(
                 causes.append((9, None, "the version was exposed"))
         if after is not None and _count(after.get("probe_entries")) and after["probe_entries"]:
             causes.append((10, None, "a .probe-* entry was left beneath the withheld root"))
-        missing = after is None or "status" not in after or "probe_entries" not in after
-        if missing:
-            causes.append((14, None, "no status line or no .probe-* count after the last seed"))
+        status_after = (after or {}).get("status")
+        readable = isinstance(status_after, dict) and (
+            version_entry(str(status_after.get("stdout", "")).encode(), expected.version)[1]
+            is not None
+        )
+        if after is None or not readable or not _count(after.get("probe_entries")):
+            causes.append(
+                (14, None, "no readable status entry or no .probe-* count after the last seed")
+            )
+        elif after.get("interrupted") and not causes:
+            causes.append((14, None, f"cut short by an interrupt after seed {len(runs)}"))
         elif len(runs) < len(SEEDS) and not causes:
             causes.append((14, None, f"cut short after seed {len(runs)}"))
     whole = not ({12, 13} & {item for item, _, _ in causes})
@@ -852,8 +893,8 @@ class Launch:
         return _git(self.world.repo, *args)
 
     def say(self, text: str) -> None:
-        """Print one line."""
-        self.world.say(text)
+        """Print one line; every line of a practice launch says it is one."""
+        self.world.say(f"practice: {text}" if self.mode == "practice" else text)
 
 
 def _probe_entries(withheld: Path) -> int:
@@ -985,14 +1026,21 @@ def _run_commit(launch: Launch, first: Judged | None) -> dict[str, Any]:
     ]
     if not on:
         raise RefusedLaunchError("not_a_run_commit", "the run commit is on no master ref")
+    if launch.git("cat-file", "-e", f"{adding}^{{commit}}")[1] != 0:
+        raise RefusedLaunchError("git_unreadable", "git cannot read the adding commit")
     at_adding: dict[str, str | None] = {}
     for path in reg.pins:
+        if launch.git("cat-file", "-e", f"{adding}:{path}")[1] != 0:
+            at_adding[path] = None  # the file is absent at the adding commit
+            continue
         shown = subprocess.run(  # noqa: S603 - git, fixed arguments
             ["git", "-C", str(launch.world.repo), "show", f"{adding}:{path}"],  # noqa: S607
             capture_output=True,
             check=False,
         )
-        at_adding[path] = _sha256(shown.stdout) if shown.returncode == 0 else None
+        if shown.returncode != 0:
+            raise RefusedLaunchError("git_unreadable", "git cannot show a pinned file")
+        at_adding[path] = _sha256(shown.stdout)
     if at_adding != dict(reg.pins):
         raise RefusedLaunchError(
             "instrument_moved",
@@ -1045,7 +1093,7 @@ def _refuse(launch: Launch, refused: RefusedLaunchError, number: int | None) -> 
         **refused.extra,
     }
     if launch.withheld.is_dir() and not launch.withheld.is_symlink():
-        launch.folder.mkdir(mode=0o700, exist_ok=True)
+        _mkdir(launch.folder)
         _append(launch.folder / REFUSED_LOG, event)
     launch.say(json.dumps({"refused_because": refused.reason}))
     launch.say(f"refused before seed 1: {refused.words}")
@@ -1060,10 +1108,11 @@ def _refuse(launch: Launch, refused: RefusedLaunchError, number: int | None) -> 
     return 1
 
 
-def _after(launch: Launch) -> dict[str, Any]:
+def _after(launch: Launch, interrupted: bool) -> dict[str, Any]:
     world = launch.world
     return {
         "event": "after",
+        "interrupted": interrupted,
         **_commit_facts(launch),
         "python": world.python,
         "host": world.host,
@@ -1136,6 +1185,57 @@ def _dump(line: Mapping[str, Any]) -> bytes:
     return (json.dumps(line, sort_keys=True) + "\n").encode()
 
 
+def _seeds(
+    launch: Launch,
+    place: Path,
+    number: int,
+    first: Judged | None,
+    started: datetime,
+    interrupted: Callable[[], bool],
+) -> None:
+    """The seeds in order, each start written before its call and its end after; stops at void."""
+    world = launch.world
+    record = place / RECORD
+    for seed in SEEDS:
+        at = started if seed == SEEDS[0] else world.now()
+        _append(record, {"event": "seed_start", "seed": seed, "at": _utc(at)})
+        out, code = world.physgate(
+            [
+                "tiers", "probe",
+                "--withheld", str(launch.withheld),
+                "--version", launch.expected.version,
+                "--seed", str(seed),
+            ]
+        )  # fmt: skip
+        _write_new(place / _stdout_name(seed), out)
+        _write_new(place / _exit_name(seed), f"{code}\n".encode())
+        line = result_line(out) if code == 0 else None
+        _append(
+            record,
+            {
+                "event": "seed_end",
+                "seed": seed,
+                "exit": code,
+                "stdout_sha256": _sha256(out),
+                "probe": None
+                if line is None
+                else {k: line[k] for k in ("version", "tier_sha256", "seed", "method")}
+                | {"measurement": line["measurement"]},
+                "at": _utc(world.now()),
+            },
+        )
+        launch.say(_seed_line(seed, code, out))
+        attempt = Attempt(place, _events(record))
+        now_judged = judge(attempt, number, launch.registered, launch.expected, first, final=False)
+        moved = _pins_on_disk(world.repo, launch.registered.pins) != dict(launch.registered.pins)
+        if now_judged.void or moved or interrupted():
+            if moved:
+                launch.say("a pinned file changed while the attempt ran: stopping")
+            if interrupted():
+                launch.say("an interrupt came: stopping after this seed's call")
+            break
+
+
 def run_launch(launch: Launch) -> int:
     """One launch, as §4.6 says: the refusals, then an attempt, then its reading."""
     world = launch.world
@@ -1162,7 +1262,9 @@ def run_launch(launch: Launch) -> int:
         except RefusedLaunchError as refused:
             refused.extra = {**refused.extra, "status": status}
             raise
-        if world.now() > by:
+        # One reading of the clock: the limit is held to it, and it is seed 1's recorded start.
+        started = world.now()
+        if started > by:
             raise RefusedLaunchError(
                 "first_limit_passed" if number == 1 else "second_limit_passed",
                 f"seed 1 had to start by {_utc(by)}: no verdict",
@@ -1170,13 +1272,20 @@ def run_launch(launch: Launch) -> int:
             )
     except RefusedLaunchError as refused:
         return _refuse(launch, refused, number)
+    except KeyboardInterrupt:
+        stopped = RefusedLaunchError("interrupted_before_seed_1", "an interrupt before seed 1")
+        return _refuse(launch, stopped, number)
+    except Exception as exc:  # noqa: BLE001 - only the error's type is said, never its words
+        failed = RefusedLaunchError(
+            "launch_error", f"the launch stopped before seed 1 on {type(exc).__name__}"
+        )
+        return _refuse(launch, failed, number)
 
-    started = world.now()
     place = launch.folder / f"{ATTEMPT_PREFIX}{started.strftime('%Y%m%dT%H%M%SZ')}"
     while place.exists():
         place = place.with_name(place.name + "x")
-    launch.folder.mkdir(mode=0o700, exist_ok=True)
-    place.mkdir(mode=0o700)
+    _mkdir(launch.folder)
+    _mkdir(place)
     record = place / RECORD
     _append(
         record,
@@ -1200,48 +1309,14 @@ def run_launch(launch: Launch) -> int:
     )
     launch.say(f"R-EV-01 attempt {number} ({launch.mode}): seed 1 must start by {_utc(by)}")
     with world.holding() as interrupted:
-        for seed in SEEDS:
-            _append(record, {"event": "seed_start", "seed": seed, "at": _utc(world.now())})
-            out, code = world.physgate(
-                [
-                    "tiers", "probe",
-                    "--withheld", str(launch.withheld),
-                    "--version", launch.expected.version,
-                    "--seed", str(seed),
-                ]
-            )  # fmt: skip
-            _write_new(place / _stdout_name(seed), out)
-            _write_new(place / _exit_name(seed), f"{code}\n".encode())
-            line = result_line(out) if code == 0 else None
-            _append(
-                record,
-                {
-                    "event": "seed_end",
-                    "seed": seed,
-                    "exit": code,
-                    "stdout_sha256": _sha256(out),
-                    "probe": None
-                    if line is None
-                    else {k: line[k] for k in ("version", "tier_sha256", "seed", "method")}
-                    | {"measurement": line["measurement"]},
-                    "at": _utc(world.now()),
-                },
-            )
-            launch.say(_seed_line(seed, code, out))
-            attempt = Attempt(place, _events(record))
-            now_judged = judge(
-                attempt, number, launch.registered, launch.expected, first, final=False
-            )
-            moved = _pins_on_disk(world.repo, launch.registered.pins) != dict(
-                launch.registered.pins
-            )
-            if now_judged.void or moved or interrupted():
-                if moved:
-                    launch.say("a pinned file changed while the attempt ran: stopping")
-                if interrupted():
-                    launch.say("an interrupt came: stopping after this seed's call")
-                break
-        _append(record, _after(launch))
+        try:
+            _seeds(launch, place, number, first, started, interrupted)
+        except Exception as exc:
+            # Recorded by type only, never its words; the record as it stands then decides.
+            _append(record, {"event": "crash", "type": type(exc).__name__, "at": _utc(world.now())})
+            raise
+        finally:
+            _append(record, _after(launch, interrupted()))
         attempt = Attempt(place, _events(record))
         ended = world.now()
         this = judge(attempt, number, launch.registered, launch.expected, first, final=True)
@@ -1298,8 +1373,8 @@ def write_lines(launch: Launch, out: Path) -> int:
     kept: list[bytes] = []
     for attempt in read_attempts(launch.folder):
         for run in attempt.seeds():
-            if run.exit == 0 and run.stdout is not None:
-                kept.append(run.stdout.rstrip(b"\n") + b"\n")
+            if run.exit == 0 and result_line(run.stdout or b"") is not None:
+                kept.append((run.stdout or b"").rstrip(b"\n") + b"\n")
     data = b"".join(kept)
     _write_new(out, data)
     if judged:
@@ -1346,6 +1421,20 @@ def main(
     args = parser.parse_args(argv)
     repo = Path(__file__).resolve().parents[2]
     world = world or World(repo=repo, physgate=_run_physgate(repo))
+    try:
+        return _command(args, world, registered)
+    except Exception as exc:  # noqa: BLE001 - only the error's type is said, never its words
+        prefix = "practice: " if args.command == "practice" else ""
+        world.say(prefix + json.dumps({"refused_because": "launch_error"}))
+        world.say(
+            f"{prefix}the launch stopped on an error ({type(exc).__name__}); its words are not "
+            "shown. Where an attempt had begun, its record as it stands decides (§7.1 items 2 "
+            "and 14)."
+        )
+        return 1
+
+
+def _command(args: argparse.Namespace, world: World, registered: Registered) -> int:
     if args.command == "practice":
         store = world.tempdir() / "store"
         out, code = world.physgate(
@@ -1354,9 +1443,10 @@ def main(
         )  # fmt: skip
         expected = practice_expected(out, registered) if code == 0 else None
         if expected is None:
-            world.say(json.dumps({"refused_because": refusal_word(out) or "practice_not_built"}))
+            word = refusal_word(out) or "practice_not_built"
+            world.say("practice: " + json.dumps({"refused_because": word}))
             return 1
-        world.say(f"practice store built (its version {expected.version[:12]}): {store}")
+        world.say(f"practice: store built (its version {expected.version[:12]}): {store}")
         practice = replace(registered, expected=expected)
         return run_launch(Launch(world, practice, expected, store, "practice"))
     store = args.store.expanduser().absolute()
