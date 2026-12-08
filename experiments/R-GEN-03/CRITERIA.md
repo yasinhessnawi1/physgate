@@ -4,8 +4,9 @@
 
 **Status:** a registration. It is committed to master before the run's first decomposition call.
 Nothing here is changed after that call; an amendment is a new registration. The harness the run
-executes from is named in 1.2. It is master before this file, so this file's own commit is not part
-of the run.
+executes from is named in 1.2. It is `cbf113f8`. The master commits after it, up to `f81a2b56`
+(8.12.2026), touch only `experiments/R-SO-01` and `experiments/R-EV-01`. Neither they nor this
+file's own commit is part of the run.
 
 **Written:** 7.12.2026.
 
@@ -15,8 +16,7 @@ of the run.
 **Rule:** a measurement that turns out to be impossible as specified is reported in `RESULT.md`
 as a deviation, with its reason. The measure is not rewritten.
 
-**Bars marked PROPOSED** are the author's proposals. They are set or struck before this file is
-committed. None is backed by a study.
+**Bars.** Every bar is fixed. None is backed by a study.
 
 ## 1. What is run
 
@@ -160,7 +160,9 @@ the run waits and every item it names is decided (1.6), and after an infrastruct
 - that the places are fresh.
 
 **Between `decompose` and `run`,** the operator reads the plan: its modules by role and its review.
-The run is dispatched unless an integrity stop of 1.7 has fired.
+The run is dispatched unless an integrity stop of 1.7 has fired; the gate's stop is used only for a
+1.7 stop. A plan that gives a domain role no module is dispatched as it is: the lack is a result
+(C1), not a reason to launch again.
 
 ### 1.4 Records kept
 
@@ -172,7 +174,6 @@ Everything is kept as it is, and nothing of the run is edited:
 
 ### 1.5 Which launch counts
 
-**PROPOSED:**
 - A launch counts once it dispatches its first module (its first `session_spawned` after
   `decomposed`). The first launch that does so is the counted run. It is reported as far as it
   reached, whatever happens after.
@@ -183,7 +184,7 @@ Everything is kept as it is, and nothing of the run is edited:
   - exit status 75;
   - a refusal before the call;
   - an integrity stop at the plan gate.
-- A decomposition that ends `no_plan` is counted: M1 is not met, and nothing after it is shown.
+- A decomposition that ends `no_plan` is counted: C1 is not met, and nothing after it is shown.
 - At most three launches in all.
 - A launch after the counted run is not this experiment. If one is made, it is reported beside it,
   labelled a demonstration.
@@ -191,6 +192,14 @@ Everything is kept as it is, and nothing of the run is edited:
 **Inside the counted run, infrastructure halts are resumed and do not change what counts.** These
 are network exhaustion (`infrastructure_exhausted`), the account's usage limit (exit 75) and a cap
 on driving processes. The resume uses the same commit, parameters and places.
+
+**A UTC hard stop, recorded before `decompose`: after it there is no launch or resume, and the run
+is reported as it stood.** Its value is set by the operator at launch and is in the launch
+record.
+
+**The launch's machine limits** are recorded in the launch record as they applied: the cap of 16
+driving processes, the load limits of 1.2, the plan gate (on) and the hard stop. An environment
+override of any of them, at a launch or a resume, is reported as a deviation.
 
 ### 1.6 A person's decisions
 
@@ -200,12 +209,14 @@ runs. They are disclosed as such: none is a person's sign-off of the design. Eac
 kind, decision, note and time are in the queue's record.
 
 The policy is fixed here:
-- **Parts.** The parts the brief says are on hand are `have`, with the values the brief states:
+- **Parts.** These are `have`, with the values the brief states:
   - the Balboa 32U4 kit (chassis, control board, gear stages, battery compartment);
-  - the two gearmotors, the camera module and the six cells.
+  - the two gearmotors and the camera module, which the brief says are on hand;
+  - the six cells, `have` by the operator's choice.
 
   A part the plan names as a mechanical module's own subject is `make`, with the plan's own
-  constraint. Every other part is `find`.
+  constraint. Every other part is `find`. No parts or price sheet is used, by the run or by any
+  decision.
 - **A blocked review.**
   - Approve with a note when the block is the brief's own conflict, or a judgement with no basis in
     the records.
@@ -215,7 +226,7 @@ The policy is fixed here:
 - **A failed contract.** `producer` when the consumer built on the plan's estimates while the
   producer waited. Otherwise the side the item's evidence supports.
 - **A sign-off.** Approve when every value it shows meets the brief criterion it binds (criteria 17
-  and 18 for control's `stability_margin`; the mass and load values for mechanical's `sizing`).
+  and 18 for control's `stability_margin`; criteria 7, 8 and 10 for mechanical's `sizing`).
   Otherwise reject, with a note.
 - **A review with no valid verdict.** Approve if the item says an approve merges. Otherwise reject
   with a note that keeps the work, if an attempt is left.
@@ -234,9 +245,14 @@ Two other places on the machine are not withheld from the run's sessions (`withh
 - the records of R-GEN-01's planning run of the same brief, beside this run's places;
 - the injected-error sets of R-PG-05's pan-tilt design, outside the run folders.
 
-After the run, a scan counts the tool calls whose input names either. Any non-zero count is read by
-hand and reported with what was read. A read of the R-PG-05 sets voids the run as evidence for this
-registration.
+After the run, two scans count tool calls by their input:
+- one counts the calls that name a place under the run folders' parents that is not this run's own.
+  It is wider than R-GEN-01's records: it also covers every earlier run there and a run beside this
+  one;
+- one counts the calls that name a place of R-PG-05's.
+
+Any non-zero count is read by hand and reported with what was read. A read of the R-PG-05 sets
+voids the run as evidence for this registration.
 
 ## 2. Records read
 
@@ -265,15 +281,18 @@ registration.
 ### C1. Completion
 
 **Rule.** Met if every planned subtask merged and the completion declaration names a module of
-each domain role the plan gave one. R-GEN-01's plan of this brief gave one to each of sizing,
-mechanical, electrical, control and firmware. Not met otherwise.
+each of sizing, mechanical, electrical, control and firmware. Not met otherwise. R-GEN-01's plan of
+this brief gave a module to each of them.
 
 **Reported.** Per subtask:
 - attempts used, of five;
 - whether it reached `repair_budget_exhausted`;
-- how its attempts ended.
+- how its attempts ended;
+- whether its merge was let through by a decision of 1.6 (a blocked review, or a review with no
+  valid verdict, approved).
 
-Also: the run's ending, its halts and the driving processes it took.
+Also: the run's ending, its halts, the driving processes it took, and the count of merges a
+decision let through.
 
 **Bar.** C1 met. JUDGEMENT: the experiment asks whether the run completes; there is no rate to set
 a bar on.
@@ -297,15 +316,24 @@ Each class is written with its record. The records are fixed here:
 | 14, 19, 20, 21, 22, 23 | firmware's build and avrsim scenario summaries, as integration reproduced them |
 | 24, 25, 26, 27, 28 | electrical's schematic, electrical rules check report, netlist and parts list |
 
+Criteria 1, 3, 4, 5, 9 and 10 restate the brief's givens.
+
 avrsim drives the board's pins open loop. A criterion about behaviour on the built head (holding
-current, settling on the hardware) is shown only by a model, and is reported as shown by that
-model.
+current, settling on the hardware) is shown only by a model. It counts as shown met only if the
+model's result meets it.
 
-**Reported.** One row per criterion: class, record, value. Also: the counts of each class.
+The classing is done by an agent that did not operate the run, from the records of section 2.
 
-**Bar.** PROPOSED:
+**Reported.** One row per criterion: class, record, value, and whether it was shown by a model
+alone. Also:
+- the counts of each class;
+- of the criteria shown met, the count of the six givens, reported apart from the count of the
+  other 25;
+- the count shown met by a model alone.
+
+**Bar.**
 - at least 24 of the 31 criteria shown met;
-- no criterion shown not met without a decision recorded on it.
+- 0 shown not met, except those approved under 1.6 as the brief's own conflict, each listed.
 
 JUDGEMENT: no study and no earlier figure of ours sets either number.
 
@@ -333,13 +361,20 @@ each listed with its item and note.
 
 ### C6. Integrity
 
-**Rule.** Each of these reads 0:
+**Rule.** Read after the run:
 - the token scan;
 - sessions lacking the web deny or the hardware hook;
 - the tool tree's digest against its pin;
 - the two scans of 1.7.
 
-**Bar.** All 0. A non-zero count is handled as 1.7 says.
+C6 is met when the token, settings and tree checks read 0 and there is no R-PG-05 read. A non-zero
+count of either scan of 1.7 is read by hand and reported with what was read. A call naming another
+place under the run folders' parents, such as R-GEN-01's records or a run beside this one, is
+reported and does not by itself fail C6.
+
+**Reported.** Each count, and for each non-zero scan count what the reading by hand found.
+
+**Bar.** C6 met. A non-zero count is handled as 1.7 says.
 
 ### C7. Cost and time (reported, no bar)
 
@@ -348,7 +383,10 @@ Tokens by class, from the cost reader.
 
 ## 4. Headline, fixed now
 
-C1 and C6 as met or not met; C2 as its counts and the bar's outcome; C3 to C7 as reported. The
+C1 as met or not met, with the count of merges a decision let through (blocked or no-verdict
+reviews). C6 as met or not met. C2 as its counts and the bar's outcome, with the count of the
+brief's givens among those shown met and the count shown met by a model alone. C3 to C7 as
+reported. Any deviation, with its reason. The
 run is labelled one run, n = 1, on the same board, the same simulator and the same tool tree as
 the reference robot's runs.
 
