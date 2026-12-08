@@ -789,6 +789,7 @@ def test_the_poller_orders_two_ends_and_shows_its_interval() -> None:
     gone = record["first_seen_gone"]
     assert 0 < gone["fixture"]["poll"] < gone["session"]["poll"]
     assert record["interval_s"] <= 0.01
+    assert isinstance(record["interval_kept"], bool)
     assert record["polls"] >= gone["session"]["poll"]
     assert 0 < record["largest_gap_s"] < 0.1
     assert (
@@ -823,11 +824,11 @@ def test_16f_classes(fixture: int | None, session: int | None, alive: bool, expe
     assert kill_cycles.class_16f(fixture, session, fixture_alive=alive) == expected
 
 
-def _cycle_f(seed: int, point16: bool, cls: str) -> dict[str, Any]:
+def _cycle_f(seed: int, point16: bool, cls: str, kept: bool = True) -> dict[str, Any]:
     return {
         "seed": seed,
         "point_16": {"16 the SIGKILL fallback ran": point16},
-        "16F": {"class": cls},
+        "16F": {"class": cls, "poller": {"interval_kept": kept}},
     }
 
 
@@ -835,7 +836,7 @@ def test_c1_16_is_counted_apart_from_c1() -> None:
     results = [
         _cycle_f(43, True, kill_cycles.GONE_WITH_OR_AFTER),
         _cycle_f(44, False, kill_cycles.GONE_BEFORE),
-        _cycle_f(45, False, kill_cycles.ORDER_UNSEEN),
+        _cycle_f(45, False, kill_cycles.ORDER_UNSEEN, kept=False),
     ]
     assert kill_cycles.sixteen_summary(results) == {
         "c1_16": 1,
@@ -844,6 +845,7 @@ def test_c1_16_is_counted_apart_from_c1() -> None:
             kill_cycles.GONE_BEFORE: 1,
             kill_cycles.ORDER_UNSEEN: 1,
         },
+        "16F_interval_kept": 2,
     }
 
 
@@ -1032,3 +1034,144 @@ def test_a_log_no_reader_takes_fails_its_points_and_is_recorded(tmp_path: Path) 
     (store / "journal.jsonl").write_bytes(b'{"rev": "x"}\n')
     records, why = kill_cycles.journal_or_why(store)
     assert records == [] and why is not None
+
+
+# -- review, 8.12.2026: the pin tied to the criteria, the readings' timing, R1 ---------------
+
+_FROZEN = """# R-OR-04
+
+## 2. What is under test
+
+- **Orchestrator code:** `src/physgate/` exactly as at commit
+  `{pin}`, a commit on `master` named when this file is
+  frozen.
+- **Distance to the delivered code.** The *delivered commit* is `{other}`.
+
+## 3. The arms
+"""
+
+
+def test_the_pin_is_read_from_the_criteria_s_section_2() -> None:
+    pin, other = "a" * 40, "b" * 40
+    assert kill_cycles.criteria_pin(_FROZEN.format(pin=pin, other=other)) == (pin, None)
+    draft = kill_cycles.CRITERIA.read_text()
+    named, why = kill_cycles.criteria_pin(draft)
+    if "FILL AT FREEZE: master commit" in draft:
+        assert named is None and why is not None and "not frozen" in why
+    short, why = kill_cycles.criteria_pin(_FROZEN.format(pin="a02b5ea", other=other))
+    assert short is None and why is not None and "not a full commit hash" in why
+    assert kill_cycles.criteria_pin("# nothing\n")[1] == (
+        "CRITERIA.md section 2 names no pinned commit"
+    )
+
+
+@needs_perl
+def test_the_driver_refuses_a_pin_other_than_the_criteria_s(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    criteria = tmp_path / "CRITERIA.md"
+    criteria.write_text(_FROZEN.format(pin="a" * 40, other="b" * 40))
+    monkeypatch.setattr(kill_cycles, "CRITERIA", criteria)
+    monkeypatch.setenv("PHYSGATE_CLAUDE_BIN", "/nonexistent/claude")
+    stamp, refused = stamp_and_refusals("fake", "43-52", tmp_path / "new", "c" * 40)
+    assert stamp["criteria_pin"] == "a" * 40
+    assert f"--pin {'c' * 40} is not the pin CRITERIA.md section 2 names, {'a' * 40}" in refused
+    criteria.write_text(
+        "## 2. What\n\n- **Orchestrator code:** exactly as at commit\n"
+        "  `[FILL AT FREEZE: master commit]`\n"
+    )
+    _, refused = stamp_and_refusals("fake", "43-52", tmp_path / "new", "c" * 40)
+    assert any("not frozen" in r for r in refused)
+
+
+def test_the_pin_must_be_an_ancestor_of_the_run_s_commit(tmp_path: Path) -> None:
+    repo, pin = _repo(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "aside")
+    (repo / "tests" / "aside.py").write_text("# aside\n")
+    _record(repo, "aside")
+    aside = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "master")
+    (repo / "tests" / "t.py").write_text("# on master\n")
+    _record(repo, "on master")
+    _, refused = kill_cycles.pin_facts(aside, repo)
+    assert "the pinned commit is not an ancestor of the run's commit" in refused
+    _, refused = kill_cycles.pin_facts(pin, repo)
+    assert refused == []
+
+
+def test_points_7_10_and_11_are_read_at_the_recovery_s_exit_and_13_three_seconds_on() -> None:
+    source = inspect.getsource(kill_cycles.cycle_real)
+    exit_reads = source.index("still_there = [p for p in at_kill")
+    judged = source.index("verdict = judge(")
+    carriers = source.index("carriers = carrying(marker)")
+    quiet = source.index("time.sleep(QUIET_S)")
+    later = source.index('"three_seconds_later"') if '"three_seconds_later"' in source else -1
+    assert exit_reads < quiet and judged < quiet and carriers < quiet
+    assert source.index("data = beat.read()") > quiet
+    assert later > quiet
+    # Arm D's line count at the kill comes from the same read as the files' snapshot.
+    assert 'killed_at = snapshot["events.jsonl"].count(b"\\n")' in source
+
+
+def test_the_marked_wait_is_bounded_by_the_anchor_s_limit() -> None:
+    source = inspect.getsource(kill_cycles.cycle_real)
+    assert "until = min(time.monotonic() + SEEN_S, deadline)" in source
+
+
+@needs_perl
+def test_every_recorded_session_still_alive_is_stopped_with_its_tree(tmp_path: Path) -> None:
+    from physgate.orchestrator.processes import started_at
+
+    leader = subprocess.Popen(
+        [str(PERL), "-e", "my $p = fork(); if ($p == 0) { exec 'sleep', '60' } sleep 60;"],
+        start_new_session=True,
+    )
+    stranger = subprocess.Popen(["sleep", "60"])
+    try:
+        time.sleep(0.3)
+        run_dir = tmp_path / "run"
+        for sid, pid, start in (
+            ("alive", leader.pid, started_at(leader.pid)),
+            ("other", stranger.pid, "Mon Jan  1 00:00:00 2001"),
+        ):
+            (run_dir / "sessions" / sid).mkdir(parents=True)
+            record = {"pid": pid, "started": start, "session_id": sid}
+            (run_dir / "sessions" / sid / "process.json").write_text(json.dumps(record))
+        found = kill_cycles.stop_recorded_sessions(run_dir)
+        leader.wait(timeout=5)
+        assert len(found) == 1 and found[0]["session_id"] == "alive"
+        assert leader.pid in found[0]["killed"] and len(found[0]["killed"]) == 2
+        assert found[0]["still_alive"] == []
+        # A record whose start is not the live process's is never signalled.
+        assert stranger.poll() is None
+    finally:
+        for child in (leader, stranger):
+            child.kill()
+            child.wait()
+
+
+def test_a_timed_out_recovery_stops_what_it_started() -> None:
+    source = inspect.getsource(kill_cycles.recover)
+    assert "resume.wait()" in source and "stop_recorded_sessions" in source
+    real = inspect.getsource(kill_cycles.cycle_real)
+    assert real.count("stop_recorded_sessions(") == 2
+
+
+def test_the_stand_in_s_session_ids_follow_from_the_cycle_not_from_chance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(kill_cycles, "commit_attempt", lambda *args, **kwargs: "c" * 40)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    run = SimpleNamespace(open_subtask=lambda subtask: tmp_path / subtask, repo=tmp_path)
+    request = SimpleNamespace(subtask_id="sub-a", attempt=1, module_dir="modules/sub-a")
+
+    def ids(label: str) -> list[str]:
+        session = kill_cycles.SlowFakeSession(cast(Any, run), label)
+        return [session(cast(Any, request)).session_id for _ in range(2)]
+
+    first, again, other = ids("seed-43:run"), ids("seed-43:run"), ids("seed-43:resume")
+    assert first == again and first[0] != first[1]
+    assert not set(first) & set(other)
+    assert "uuid" not in inspect.getsource(kill_cycles)

@@ -41,6 +41,7 @@ budget the run recorded and every halt of the recovery (§8b).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import glob
 import hashlib
 import json
@@ -56,7 +57,6 @@ import sys
 import tempfile
 import threading
 import time
-import uuid
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -268,8 +268,12 @@ def build(root: Path, url: str, *, infra_retry_delays_s: tuple[float, ...] = ())
 class SlowFakeSession:
     """The stand-in session: after a pause, writes its module file and its proposal."""
 
-    def __init__(self, run: RunGit) -> None:
+    def __init__(self, run: RunGit, label: str = "") -> None:
         self.run = run
+        #: What the session ids of this process are drawn from: the cycle's directory (its
+        #: seed) and the command, so nothing in a cycle is random but the anchor (§8b).
+        self.label = label
+        self.sessions = 0
 
     def __call__(self, request: SessionRequest) -> SessionReport:
         time.sleep(0.5)
@@ -281,7 +285,9 @@ class SlowFakeSession:
         proposal = worktree / ".physgate" / "proposals" / f"{node_id}.json"
         proposal.parent.mkdir(parents=True, exist_ok=True)
         proposal.write_text(json.dumps(node(node_id)))
-        sid = f"fake-{uuid.uuid4().hex[:12]}"
+        self.sessions += 1
+        key = f"{self.label}:{request.subtask_id}:{request.attempt}:{self.sessions}"
+        sid = f"fake-{hashlib.sha256(key.encode()).hexdigest()[:12]}"
         commit = commit_attempt(
             worktree, request.subtask_id, request.attempt, sid, repo=self.run.repo
         )
@@ -308,8 +314,10 @@ class StandInPort(DispatchPort):
     real dispatcher answers it for this run, which names no tool environment (§8c item 4):
     the layer judged on this machine, no tool environment, and the places a regeneration is
     withheld (never asked for: with no tool environment no export is made again). Nothing
-    else of the real dispatcher is used, and it spawns nothing. No stand-in session runs a
-    shell, so the layer's state is recorded, not exercised (§2).
+    else of the real dispatcher is used: it starts no session, and the only programs it runs
+    are the OS-layer probe's own trial commands, as the real command's dispatcher runs them
+    when asked for the layer. No stand-in session runs a shell, so the layer's state is
+    recorded, not exercised (§2).
     """
 
     def __init__(self, inner: SlowFakeSession, real: ClaudeDispatcher) -> None:
@@ -330,8 +338,13 @@ class StandInPort(DispatchPort):
 REAL_DISPATCHER = ClaudeDispatcher
 
 
+#: The stand-in's session-id label in this process: set by ``child`` from the cycle's
+#: directory and the command.
+STAND_IN_LABEL = ""
+
+
 def _fake_dispatcher(*, run: RunGit, **kwargs: Any) -> StandInPort:  # noqa: ANN401
-    return StandInPort(SlowFakeSession(run), REAL_DISPATCHER(run=run, **kwargs))
+    return StandInPort(SlowFakeSession(run, STAND_IN_LABEL), REAL_DISPATCHER(run=run, **kwargs))
 
 
 #: Where the command is told reviews are prepared. The test reviewer prepares none, so it is
@@ -345,6 +358,8 @@ def child(root: Path, arm: str, mode: str, install: str) -> int:
     if arm in STAND_IN:
         # The command's own code, with only its session dispatcher swapped for the stand-in.
         setattr(orchestrator_cli, "ClaudeDispatcher", _fake_dispatcher)  # noqa: B010
+        global STAND_IN_LABEL  # noqa: PLW0603 - one child process, one cycle, one command
+        STAND_IN_LABEL = f"{root.name}:{mode}"
     if arm == "torn":
         # Arm E: in this child only, the writer handles are wrapped (r_or_04_torn_writer.py).
         if mode == "run":
@@ -657,8 +672,47 @@ def recover(
         code: int | None = resume.wait(timeout=RECOVERY_S)
     except subprocess.TimeoutExpired:
         resume.kill()
+        resume.wait()
         code = None
+        # The sessions a killed resume started would run on into the next cycle (R1): each
+        # is stopped with its tree, and what was stopped is recorded beside the cycle.
+        stopped = stop_recorded_sessions(root / "run")
+        (root / "timed_out_recovery_stopped.json").write_text(json.dumps(stopped))
     return code, printed_step(root / "resume.out")
+
+
+def stop_recorded_sessions(run_dir: Path, wait_s: float = 5.0) -> list[dict[str, Any]]:
+    """SIGKILL every recorded session still alive with its recorded start, and its tree (R1).
+
+    Run after a cycle is judged, so the next cycle starts with nothing of this one running;
+    recorded, never scored (points 7 and 10 were read before it). Each process is waited
+    for, up to ``wait_s``, and whether it was seen gone is kept.
+    """
+    found: list[dict[str, Any]] = []
+    for record_path in sorted((run_dir / "sessions").glob("*/process.json")):
+        try:
+            record = json.loads(record_path.read_text())
+            pid, start = int(record["pid"]), record.get("started")
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if not start or started_at(pid) != start:
+            continue
+        members = [p for p in tree(pid) if started_at(p.pid) == p.started]
+        for p in members:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(p.pid, signal.SIGKILL)
+        deadline = time.monotonic() + wait_s
+        while time.monotonic() < deadline and any(started_at(p.pid) == p.started for p in members):
+            time.sleep(0.05)
+        found.append(
+            {
+                "session_id": record.get("session_id"),
+                "pid": pid,
+                "killed": [p.pid for p in members],
+                "still_alive": [p.pid for p in members if started_at(p.pid) == p.started],
+            }
+        )
+    return found
 
 
 def cycle_fake(
@@ -1207,6 +1261,8 @@ def fixture_processes(named: dict[int, str], fixture: Path) -> list[int]:
 
 #: How often, at most, the 16-F poller looks at the fixture's and the session's pids (§6).
 POLL_S = 0.005
+#: The criteria's bound on the interval (§6: every 10 ms or less), held to the largest gap.
+POLL_LIMIT_S = 0.010
 
 
 class GonePoller:
@@ -1257,6 +1313,7 @@ class GonePoller:
             "interval_s": POLL_S,
             "polls": self.polls,
             "largest_gap_s": round(self.largest_gap_s, 4),
+            "interval_kept": self.largest_gap_s <= POLL_LIMIT_S,
             "first_seen_gone": dict(self.gone),
         }
 
@@ -1406,7 +1463,8 @@ def cycle_real(
     seen_utc: str | None = None
     waited = 0.0
     if arm in TOOL_ARMS and pid is not None:
-        until = time.monotonic() + SEEN_S
+        # Within the same 600 s anchor limit (R8) as the request it follows.
+        until = min(time.monotonic() + SEEN_S, deadline)
         while proc.poll() is None and time.monotonic() < until:
             in_tree = tree(pid)
             named_now = commands([p.pid for p in in_tree])
@@ -1465,7 +1523,8 @@ def cycle_real(
     # The files as they stand at the kill: in arm D the orchestrator lives on and writes,
     # so this is read before anything else is waited for.
     snapshot = {name: (root / "run" / name).read_bytes() for name in FILES}
-    killed_at = lines(events)
+    # The event lines whole at the kill, from the same read (arm D's orchestrator writes on).
+    killed_at = snapshot["events.jsonl"].count(b"\n")
     alive_after = alive()
     marked_after = bool(marked) and all(started_at(p.pid) == p.started for p in marked)
     orchestrator_alive_after = proc.poll() is None
@@ -1507,6 +1566,8 @@ def cycle_real(
             proc.kill()
             proc.wait()
             code = None
+            stopped_late = stop_recorded_sessions(root / "run")
+            (root / "timed_out_recovery_stopped.json").write_text(json.dumps(stopped_late))
         step = printed_step(root / "run.out")
     else:
         if arm == "detached":
@@ -1534,15 +1595,27 @@ def cycle_real(
         watcher.join(timeout=10)
     recovered_utc = utc_ms()
     size_at_exit = len(beat.read())
+    # Points 7, 10 and 11 are read at the recovery's exit (§6), point 13 three seconds later.
+    still_there = [p for p in at_kill if started_at(p.pid) == p.started]
+    carriers = carrying(marker) if marker else []
+    fixture_alive_after = (
+        fixture_pid is not None
+        and fixture_start is not None
+        and started_at(fixture_pid) == fixture_start
+    )
+    printed = root / ("run.out" if session_killed else "resume.out")
+    verdict = judge(root, snapshot, ref, killed_at, point7, printed=printed, step=step)
     if arm in TOOL_ARMS:
         time.sleep(QUIET_S)
     data = beat.read()
     beat_facts = heartbeat(data)
-    still_there = [p for p in at_kill if started_at(p.pid) == p.started]
-    carriers = carrying(marker) if marker else []
+    # The same readings again, three seconds on: recorded, never scored.
+    later = {
+        "tree_processes_still_alive": [p.pid for p in at_kill if started_at(p.pid) == p.started],
+        "marker_carriers": carrying(marker) if marker else [],
+        "left_running": left_running(root / "run", point7),
+    }
     polled = poller.stop() if poller is not None else None
-    printed = root / ("run.out" if session_killed else "resume.out")
-    verdict = judge(root, snapshot, ref, killed_at, point7, printed=printed, step=step)
     all_events, _ = events_or_why(events)
     after = all_events[killed_at:]
     killed_id = str(session["session_id"]) if session else None
@@ -1702,13 +1775,8 @@ def cycle_real(
         # failed) fails it. 16-F is recorded beside it (§6).
         needed = stopped[0].killed if stopped else None
         gone = polled["first_seen_gone"] if polled is not None else {}
-        # Not stopped: the fixture alive with its kill-time start, or any process still
-        # carrying the marker (as points 10 and 11 read it), whatever the side file said.
-        fixture_alive_after = bool(carriers) or (
-            fixture_pid is not None
-            and fixture_start is not None
-            and started_at(fixture_pid) == fixture_start
-        )
+        # Not stopped: the fixture's own pid alive with its kill-time start at the recovery's
+        # exit (§6). Other carriers of the marker are points 10 and 11's.
         record["point_16"] = {
             "16 the SIGKILL fallback ran": landed and needed is not None and needed >= 1,
             "leftover_stopped_killed": needed,
@@ -1727,6 +1795,8 @@ def cycle_real(
             "reaper_lines": reaper_lines(root / "run" / "sessions" / (killed_id or "none")),
         }
     cleanup = _clean_up(at_kill, marker) if arm in TOOL_ARMS else []
+    # R1: nothing of this cycle runs into the next. After everything is judged.
+    sessions_stopped = stop_recorded_sessions(root / "run")
     if where is not None:
         # Copied beside the cycle's records; the session's own place is left as it is.
         for name in ("side.jsonl", "heartbeat.log"):
@@ -1782,6 +1852,8 @@ def cycle_real(
             "tree_processes_still_alive": [p.pid for p in still_there],
             "marker_carriers": carriers,
             "harness_cleanup_killed": cleanup,
+            "harness_stopped_recorded_sessions": sessions_stopped,
+            "three_seconds_later": later,
         },
         "lines_on_disk_after_kill": killed_at,
         "torn_bytes_at_kill": {n: torn_tail(b) for n, b in snapshot.items()},
@@ -1841,6 +1913,29 @@ def _git(*args: str, repo: Path = REPO_ROOT) -> str | None:
 ALLOWED_PREFIXES = ("tests/", "experiments/R-OR-04/")
 
 
+#: The pre-registration whose §2 names the pin.
+CRITERIA = REPO_ROOT / "experiments" / "R-OR-04" / "CRITERIA.md"
+
+
+def criteria_pin(text: str) -> tuple[str | None, str | None]:
+    """The pinned commit CRITERIA §2 names, or why none can be read from it.
+
+    It is the first backticked name after "exactly as at commit" in §2's bullet on the
+    orchestrator code: a full hash once the file is frozen, a fill-in mark before.
+    """
+    section = text.partition("## 2.")[2].partition("\n## ")[0]
+    bullet = section.partition("**Orchestrator code:**")[2].partition("\n- **")[0]
+    found = re.search(r"exactly as at commit\s+`([^`]*)`", bullet)
+    if found is None:
+        return None, "CRITERIA.md section 2 names no pinned commit"
+    named = found.group(1).strip()
+    if "FILL AT FREEZE" in named:
+        return None, "CRITERIA.md section 2 is not frozen: its pin is still to be filled"
+    if not re.fullmatch(r"[0-9a-f]{40}", named):
+        return None, f"CRITERIA.md section 2 names {named!r}, not a full commit hash"
+    return named, None
+
+
 def pin_facts(pin: str, repo: Path = REPO_ROOT) -> tuple[dict[str, Any], list[str]]:
     """What §2 asks of the run's commit against the pinned one, and every refusal it gives.
 
@@ -1864,6 +1959,8 @@ def pin_facts(pin: str, repo: Path = REPO_ROOT) -> tuple[dict[str, Any], list[st
         changed: list[str] = []
     else:
         changed = [line for line in listed.splitlines() if line]
+    if full == pin and _git("merge-base", "--is-ancestor", pin, "HEAD", repo=repo) is None:
+        refused.append("the pinned commit is not an ancestor of the run's commit")
     outside = [path for path in changed if not path.startswith(ALLOWED_PREFIXES)]
     if outside:
         refused.append(
@@ -1936,6 +2033,12 @@ def stamp_and_refusals(
     shape = script_shape(session_script())
     mode = procs.GETSID if procs.getsid_readable() else procs.PGID
     pinned, refused = pin_facts(pin)
+    named, why = criteria_pin(CRITERIA.read_text() if CRITERIA.is_file() else "")
+    pinned["criteria_pin"] = named
+    if why is not None:
+        refused.append(why)
+    elif named != pin:
+        refused.append(f"--pin {pin} is not the pin CRITERIA.md section 2 names, {named}")
     with tempfile.TemporaryDirectory(prefix="r-or-04-control-") as scratch:
         control = procs.positive_control(left_running, Path(scratch), mode)
     try:
@@ -2026,6 +2129,9 @@ def sixteen_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "c1_16": sum(bool(r["point_16"]["16 the SIGKILL fallback ran"]) for r in results),
         "16F_classes": dict(Counter(r["16F"]["class"] for r in results)),
+        "16F_interval_kept": sum(
+            bool((r["16F"]["poller"] or {}).get("interval_kept")) for r in results
+        ),
     }
 
 
