@@ -116,10 +116,16 @@ which an infrastructure end must not charge).
   the laptop with the binary above it is expected to be present, so role
   sessions' shell commands run inside Seatbelt and under the survivor reaper, as
   real dispatch runs them there. The rig's run configuration allows the layer to
-  be absent, so presence is checked, not assumed: the driver stops an arm, and
-  runs none of its cycles, if its reference run has no `OsLayerChecked` line
-  showing the layer present. The state found is recorded per cycle. An arm whose
-  cycles find the layer in different states is reported as such, not pooled.
+  be absent, so presence is checked, not assumed: in the **real-binary arms (B,
+  C, D1, D2 and F)** the driver stops an arm, and runs none of its cycles, if its
+  reference run has no `OsLayerChecked` line showing the layer present. **Arms A
+  and E are not stopped on it.** Their stand-in session runs no shell command, but
+  the command writes its `OsLayerChecked` line for every run from its
+  dispatcher's answer, and the stand-in's port answers by judging the machine as
+  the real dispatcher does (§8c, item 4); that record of their reference run is
+  kept, and `RESULT.md` reports it. The state found is recorded per cycle. An arm
+  whose cycles find the layer in different states is reported as such, not
+  pooled.
 - **Repair budget.** A run started on the pinned commit records its budget on
   its opening line (five at this draft's commit; R-OR-03's text names three). No
   arm exercises it: no rejection is scripted, and point 4 holds every subtask to
@@ -278,8 +284,9 @@ and R7 is added:
   number there is no such exception.
 - **R8 Stops of the driver, fixed in advance.** An arm whose reference run does
   not end `done` runs no cycle and fails: it is reported unmeasured on that
-  ground, not rerun inside this experiment (as is an arm whose reference run
-  shows the OS layer absent, §2). A cycle whose anchor is not reached within the
+  ground, not rerun inside this experiment (as is a real-binary arm whose
+  reference run does not show the OS layer present, §2; arms A and E are not
+  stopped on the OS layer). A cycle whose anchor is not reached within the
   driver's limit (600 s in the real-binary arms; 900 s in arms A and E, whose
   anchor is an event-line count or a torn write) is a harness miss under R4. A
   recovery that has not exited within 900 s is killed by the driver and fails
@@ -566,9 +573,9 @@ for the check to find. Points 8 to 13 do not apply to them.
 
 *How R-OR-04 counts point 16 (difference from R-OR-03).* Point 16 is scored in
 every arm F cycle and reported as a count of its own out of ten, **C1-16**,
-beside arm F's C1 count. Its last two sentences are not applied: a cycle that
-fails point 16 is not, for that reason, a harness miss (C3) or not clean (C1),
-and C1-16 does not feed the risk row (§7). The reason is §3's: with the OS layer,
+beside arm F's C1 count. Point 16's own consequence (a harness miss, not clean)
+is replaced here: a failure of point 16 is counted only in C1-16, out of ten,
+and does not enter C1, C3 or §7. The reason is §3's: with the OS layer,
 the survivor reaper may stop the fixture before the resume's SIGKILL is needed,
 which says nothing about whether the run recovered. A cycle not reached
 (point 1 failed) is counted as failing point 16.
@@ -583,7 +590,12 @@ seen gone. The cycle is classed as:
 - *fixture gone before the session* (consistent with a stop inside the session's
   own shutdown, the survivor reaper's for one);
 - *fixture gone with or after the session* (consistent with the resume's
-  SIGKILL of collected survivors); or
+  SIGKILL of collected survivors), including a cycle where both are first seen
+  gone in the same poll;
+- *order unseen*: the fixture is gone after the recovery, but the poller never
+  saw the session gone, or cannot order the two (for example, either was already
+  gone at the first poll). Recorded as such; C1-16 for that cycle is still scored
+  by point 16's own test, on `LeftoverStopped`'s count; or
 - *not stopped* (the fixture alive after the recovery, which points 10 and 11
   already fail).
 
@@ -696,7 +708,9 @@ reported beside its count and does not change it.
   (real-binary arms), if the output directory already exists, or if the point-7
   positive control fails without the recorded fallback.
 - It stops an arm, running none of its cycles, if the reference run does not
-  end `done` or has no `OsLayerChecked` line showing the layer present (§2, R8).
+  end `done`, or, in arms B, C, D1, D2 and F only, has no `OsLayerChecked` line
+  showing the layer present (§2, R8). In arms A and E it records the reference
+  run's OS-layer state and does not stop on it.
 - It bounds each cycle as R8 says: the anchor's limit, and 900 s for a recovery.
 - It seeds every kill anchor from the seed, per arm as §5 says. Nothing else in
   a cycle is random.
