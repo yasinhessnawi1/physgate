@@ -470,14 +470,16 @@ def judge(
         before = snapshot[name]
         whole = before[: before.rfind(b"\n") + 1]
         checks[f"3 prefix kept: {name}"] = (run_dir / name).read_bytes().startswith(whole)
-    events = read_events(run_dir / "events.jsonl")
+    events, events_unread = events_or_why(run_dir / "events.jsonl")
     attempts = sorted({a for e in events if isinstance(a := getattr(e, "attempt", None), int)})
-    checks["4 no attempt beyond 1"] = attempts in ([], [1])
+    checks["4 no attempt beyond 1"] = events_unread is None and attempts in ([], [1])
     writes: dict[str, list[dict[str, Any]]] = {}
-    for record in journal_records_after(run_dir / "store", 0):
+    records, journal_unread = journal_or_why(run_dir / "store")
+    for record in records:
         writes.setdefault(record.node_id, []).append(record.payload)
     checks["5 each node written once, as in the reference"] = (
-        all(len(v) == 1 for v in writes.values())
+        journal_unread is None
+        and all(len(v) == 1 for v in writes.values())
         and {k: v[0] for k, v in writes.items()} == ref["payloads"]
     )
     merges = sh(root / "target", "log", "--merges", "--format=%H", "physgate/run-1/run").split()
@@ -516,7 +518,36 @@ def judge(
             if printed is not None and not halts and step != "done"
             else None
         ),
+        "unreadable_after_recovery": {
+            name: why
+            for name, why in (
+                ("events.jsonl", events_unread),
+                ("store/journal.jsonl", journal_unread),
+            )
+            if why is not None
+        },
     }
+
+
+def events_or_why(path: Path) -> tuple[list[Event], str | None]:
+    """The run's events after the recovery, or none and why its reader refused the log.
+
+    A recovery that stopped early may leave a log no reader takes (arm E: torn bytes joined
+    to a later line). That is a result, not a crash of the arm: every point that reads the
+    log fails, and the refusal is recorded.
+    """
+    try:
+        return read_events(path), None
+    except Exception as exc:  # noqa: BLE001 - any refusal is the answer
+        return [], repr(exc)[:500]
+
+
+def journal_or_why(store: Path) -> tuple[list[JournalLine], str | None]:
+    """The graph journal's records after the recovery, or none and why it was refused."""
+    try:
+        return journal_records_after(store, 0), None
+    except Exception as exc:  # noqa: BLE001 - any refusal is the answer
+        return [], repr(exc)[:500]
 
 
 def os_layer_present(states: list[dict[str, Any]]) -> bool:
@@ -1110,8 +1141,9 @@ def own_temp_of(pid: int, spawned_at: float | None, root: str | None = None) -> 
     parent = Path(root if root is not None else session_temps_root())
     made = []
     for child in parent.iterdir() if parent.is_dir() else ():
-        born = child.stat().st_birthtime if hasattr(child.stat(), "st_birthtime") else None
-        if child.is_dir() and born is not None and born <= spawned_at:
+        info = child.stat()
+        born = getattr(info, "st_birthtime", None)
+        if child.is_dir() and isinstance(born, float) and born <= spawned_at:
             made.append((born, child))
     return max(made)[1] if made else None
 
@@ -1511,7 +1543,7 @@ def cycle_real(
     polled = poller.stop() if poller is not None else None
     printed = root / ("run.out" if session_killed else "resume.out")
     verdict = judge(root, snapshot, ref, killed_at, point7, printed=printed, step=step)
-    all_events = read_events(events)
+    all_events, _ = events_or_why(events)
     after = all_events[killed_at:]
     killed_id = str(session["session_id"]) if session else None
     stopped = [e for e in after if e.kind == "leftover_stopped" and e.session_id == killed_id]
@@ -1670,7 +1702,9 @@ def cycle_real(
         # failed) fails it. 16-F is recorded beside it (§6).
         needed = stopped[0].killed if stopped else None
         gone = polled["first_seen_gone"] if polled is not None else {}
-        fixture_alive_after = (
+        # Not stopped: the fixture alive with its kill-time start, or any process still
+        # carrying the marker (as points 10 and 11 read it), whatever the side file said.
+        fixture_alive_after = bool(carriers) or (
             fixture_pid is not None
             and fixture_start is not None
             and started_at(fixture_pid) == fixture_start

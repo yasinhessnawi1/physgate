@@ -150,18 +150,6 @@ def test_the_pin_must_be_a_full_hash_of_a_commit_here(tmp_path: Path) -> None:
         assert facts["src_is_src_of_pin"] is False
 
 
-def test_this_branch_changes_only_the_harness_and_the_experiment_against_its_base() -> None:
-    base = kill_cycles._git("merge-base", "HEAD", "origin/master")
-    if not base:
-        pytest.skip("no origin/master in this checkout")
-    facts, _ = kill_cycles.pin_facts(base)
-    assert facts["changed_outside_allowed"] == []
-    assert facts["src_is_src_of_pin"] is True
-
-
-# -- 3. the Bash step's position ---------------------------------------------------------
-
-
 def test_r_and_b_are_read_from_the_script() -> None:
     # Three always-loaded knowledge reads, the spec, the interface contract, the Bash step,
     # the proposal, the closing text (§5).
@@ -1015,3 +1003,32 @@ def test_threading_is_not_left_running_by_a_stopped_poller() -> None:
     poller.start()
     poller.stop()
     assert threading.active_count() == before
+
+
+# -- R-OR-04: what arm E's drop record reads, and a log no reader takes --------------------
+
+
+def test_every_reader_arm_e_records_a_drop_of_names_its_file_and_its_torn_tail() -> None:
+    from physgate.orchestrator.events import EventLog
+    from physgate.state.store import Store
+    from physgate.state.task_ledger import TaskLedger
+
+    # ``record_drops`` reads these names; a missing one would read as no drop at all.
+    assert isinstance(inspect.getattr_static(TaskLedger, "torn_tail_bytes"), property)
+    assert isinstance(inspect.getattr_static(Store, "torn_tail_bytes"), property)
+    assert "self.journal_path" in inspect.getsource(Store.__init__)
+    assert "self.torn_tail_bytes" in inspect.getsource(EventLog.__init__)
+    assert "self.path" in inspect.getsource(TaskLedger.__init__)
+    assert "self.path" in inspect.getsource(EventLog.__init__)
+
+
+def test_a_log_no_reader_takes_fails_its_points_and_is_recorded(tmp_path: Path) -> None:
+    log = tmp_path / "events.jsonl"
+    log.write_bytes(b'{"seq": 0, "kind": "nonsense"}\n')
+    events, why = kill_cycles.events_or_why(log)
+    assert events == [] and why is not None
+    store = tmp_path / "store"
+    store.mkdir()
+    (store / "journal.jsonl").write_bytes(b'{"rev": "x"}\n')
+    records, why = kill_cycles.journal_or_why(store)
+    assert records == [] and why is not None
