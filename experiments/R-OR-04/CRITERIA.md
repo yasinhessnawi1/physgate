@@ -18,13 +18,14 @@ one; this file stays as it is. Nothing under `experiments/R-OR-01/` or
 
 R-OR-03 (criteria frozen at `37504966`, runner at `e920e3be`, both on the
 `exp/r-or-03-base` branch) pinned the orchestrator of `1c5e988` (17.10.2026).
-**No cycle of R-OR-03 ran, not a shakedown cycle and not a registered one, and no
-number of it was seen.** One dry-run cycle of arm D2, on seed 990, outside both
-of its seed sets, was run to time the driver; it is not a cycle of R-OR-03, and
-nothing of it is used here. Between that pin and the master of this draft,
-`src/` changed in 397 files, 128 of them in the orchestrator, OS-layer, state and
-hook packages that a recovery runs through. Among the changes: every shell command
-of a role session on macOS now runs under a survivor reaper; a session may no
+**No shakedown cycle and no registered cycle of R-OR-03 ran.** The only earlier
+execution of its runner was a dry run of arm D2 on seed 990, which is not one of
+its registered or shakedown seeds, on 4.12.2026, named in R-OR-03's run sheet
+(`RUN.md`) to time the driver; nothing of it is used here. Between that pin and
+the master of this draft, `src/` changed in 397 files, 128 of them in the
+orchestrator, OS-layer, state and hook packages that a recovery runs through.
+Among the changes: with the OS layer, every shell command of a role session on
+macOS now runs under a survivor reaper; a session may no
 longer use the machine's shared temporary directories; the resume halts on nine
 kinds of leftover finding; the repair budget is five; and the session script reads
 the run's interface contract. A recovery measured at `1c5e988` would describe code
@@ -65,13 +66,18 @@ which an infrastructure end must not charge).
   frozen. The registered cycles run from a later commit that changes only the
   harness and `experiments/R-OR-04/`. The driver checks that `src/` at the run's
   commit is `src/` at the pinned commit, both read as tree hashes, and refuses to
-  run otherwise.
-- **Distance to the delivered code.** The thesis is delivered from a later commit
-  on `master` (18.12.2026). `RESULT.md` names that commit and states the `src/`
-  difference between the pinned commit and it: `git diff --stat` over `src/`, and
-  each changed file under `src/physgate/orchestrator/`, `src/physgate/oslayer/`,
-  `src/physgate/state/` and `src/physgate/hooks/` by name, so the reader knows how
-  far the measured code is from the delivered one. If `RESULT.md` is written
+  run otherwise. It also refuses unless `git diff --name-only <pin>..<run
+  commit>` names only paths under `tests/` and `experiments/R-OR-04/` (so
+  `uv.lock` and `pyproject.toml` are unchanged), and it stamps the `src/` tree
+  hash into every output.
+- **Distance to the delivered code.** The *delivered commit* is the commit hash
+  the thesis names as the code it delivers (18.12.2026). `RESULT.md` names it and
+  states the `src/` difference between the pinned commit and it: `git diff
+  --stat` over `src/`, and each changed file under `src/physgate/orchestrator/`,
+  `src/physgate/oslayer/`, `src/physgate/state/` and `src/physgate/hooks/` by
+  name, so the reader knows how far the measured code is from the delivered one.
+  It also answers, yes or no, whether any file named under "Recovery paths on
+  trial" below changed between the two. If `RESULT.md` is written
   before that commit exists, it states the difference to `master` on the day it is
   written, and a dated preface adds the difference to the delivered commit,
   changing no number. No cycle is rerun on the delivered commit inside this
@@ -103,17 +109,17 @@ which an infrastructure end must not charge).
   project's evaluation runs on this machine execute, and the one most of the
   OS-layer measurements the code cites were made on. Auto-update off
   (`DISABLE_AUTOUPDATER=1`). The driver records the binary's sha256 and refuses a
-  mismatch. *The pinned commit also lists `2.1.322` (darwin-arm64 sha256
-  `a9d237949db816a0b7afd88a9a8e1df36b3a597a30f5a41d1c0539eb180a3450`), on which
-  the code names some session ends differently. A run on it is a new experiment.*
-  `[FILL AT FREEZE: confirm 2.1.301, or name 2.1.322 and its digest here]`
+  mismatch. The pinned commit also lists `2.1.322`; a run on it is a new
+  experiment.
 - **OS layer:** every run goes through `physgate run` and `physgate resume`,
   which measure the OS layer on the machine and record it (`OsLayerChecked`). On
   the laptop with the binary above it is expected to be present, so role
   sessions' shell commands run inside Seatbelt and under the survivor reaper, as
-  real dispatch runs them there. The state found is recorded per cycle. An arm
-  whose cycles find the layer in different states is reported as such, not
-  pooled.
+  real dispatch runs them there. The rig's run configuration allows the layer to
+  be absent, so presence is checked, not assumed: the driver stops an arm, and
+  runs none of its cycles, if its reference run has no `OsLayerChecked` line
+  showing the layer present. The state found is recorded per cycle. An arm whose
+  cycles find the layer in different states is reported as such, not pooled.
 - **Repair budget.** A run started on the pinned commit records its budget on
   its opening line (five at this draft's commit; R-OR-03's text names three). No
   arm exercises it: no rejection is scripted, and point 4 holds every subtask to
@@ -163,20 +169,24 @@ the resume, and records which part of the delivered stop stopped it.
 *Arm F's difference from R-OR-03.* R-OR-03's arm F measured one mechanism, the
 resume's SIGKILL of surviving collected processes (`stop_tree`), and counted a
 cycle in which that SIGKILL was not needed as a harness miss (its point 16).
-Since R-OR-03 was written, every shell command of a role session on macOS runs
-under the survivor reaper, inside the command's own sandbox. When the command is
-asked to stop, the reaper stops and then SIGKILLs every process of that sandbox
-that started after it, whatever process group or session it has moved to, within
-a budget of 0.6 s; `stop_tree` waits up to 5 s for the session before its own
-SIGKILL. So, with the OS layer on, the fixture is expected to be stopped by the
-reaper, and the resume's SIGKILL is expected not to be needed: R-OR-03's point
-16, kept, would make every cycle a harness miss by construction, and the arm
-would measure nothing. Arm F therefore keeps R-OR-03's fixture, its landing rule
-and its question (is a detached process that ignores TERM, alive after the kill,
-found and stopped at the resume?), adds to its landing rule that the fixture
-survived the kill (§5), and records point 16 instead of scoring it (§6). The
-resume's SIGKILL on its own, for such a process, is out of scope (§8). Neither
-expectation has been measured.
+Since R-OR-03 was written, with the OS layer, every shell command of a role
+session on macOS runs under the survivor reaper, inside the command's own
+sandbox. If the reaper itself receives a stop signal, it stops and then SIGKILLs
+every process of that sandbox that started after it, whatever process group or
+session it has moved to, within a budget of 0.6 s. Whether it receives one
+depends on whether the binary, sent SIGTERM by the resume, passes a stop signal
+on to its running command, which is the runtime's behaviour, outside `src/`, and
+has not been measured on this commit. `stop_tree` sends SIGTERM to the session
+alone, waits for the session to die (at most 5 s), and then at once SIGKILLs every
+process it collected that is still alive. So it is **expected, not measured,**
+that the reaper often stops the fixture before `stop_tree`'s SIGKILL, and that
+R-OR-03's point 16 then fails in some or many cycles. Arm F therefore keeps
+R-OR-03's fixture, its landing rule and its question (is a detached process that
+ignores TERM, alive after the kill, found and stopped at the resume?), adds to
+its landing rule that the fixture survived the kill (§5), and keeps point 16,
+word for word, scored as a count of its own beside C1 rather than as part of a
+cycle's cleanness or as a harness miss (§6). Beside it, the harness records when
+the fixture died against when the session died (16-F).
 
 Common to all arms, as R-OR-01: a test gate that passes and a test reviewer, gate
 mode `on`. Pinned model strings, recorded in each run's configuration: role
@@ -220,26 +230,38 @@ and R7 is added:
   same seeds and commit. A second interruption leaves that arm unmeasured.
 - **R6 Same workload.** All arms run the same plan (§5). Each arm has its own
   kill anchor rule, fixed below.
-- **R7 A designed halt is a result, not a miss.** The orchestrator is built to
-  halt, for a person, on some things a recovery finds. At this draft's commit the
-  resume's `_stop_leftovers` halts on the first of nine leftover findings it
-  names (`LEFTOVER_HALTS`: `trajectory_tampered`, `held_out_read`,
+- **R7 A halt is a result, not a miss.** The orchestrator halts, for a person, on
+  some things a recovery finds, and on some it cannot get past. At this draft's
+  commit the resume's `_stop_leftovers` halts on the first of nine leftover
+  findings it names (`LEFTOVER_HALTS`: `trajectory_tampered`, `held_out_read`,
   `review_material_read`, `stream_quarantined`, `placeholder_refused`,
   `managed_settings_changed`, `os_layer_aborted`, `reaper_unverified`,
   `run_records_changed`), and its check of the run's held records against the
   write account runs at every resume, whatever was left running; the live
   orchestrator of arm D can halt as well. The list is read at the run's commit
   and recorded. In **every arm**, a cycle whose recovery ends with a `halted`
-  line, for any cause:
+  line, for any reason:
   - is **not clean**: point 2 (or 2-D) fails, since the run's step is not
     `done`;
   - is **not a harness miss**: it is never re-drawn and never taken out of the
     ten;
   - has every other point that applies to its arm still scored and reported, so
-    a halt with the state kept (points 3, 5 and 7, and 10 to 13 where they apply,
+    a halt with the state kept (points 3, 4 and 7, and 10 to 15 where they apply,
     hold) reads differently from one that lost state;
-  - is counted in the arm's summary as **halted by design**, by cause, with the
-    halt's detail and every finding recorded beside it.
+  - is counted in the arm's summary as **halted** (C4), grouped by the `halted`
+    line's reason, and, for a halt whose reason is `incident`, by the incident's
+    cause, with the halt's detail and every finding recorded beside it.
+
+  Only a halt on one of the leftover findings named above is described as
+  *halted by design*. Others, such as `infrastructure_exhausted`, `disk_full` or
+  an incident of cause `no_progress`, are reported under C4 by their reason or
+  cause and not called designed.
+
+  A recovery that ends without any `halted` line and without `done` (a refusal
+  the command raises and prints, for example one that will not signal a process
+  whose record is not its session's, or a run-state refusal at the resume) is
+  plainly not clean under point 2 or 2-D. It is neither counted in C4 nor a
+  harness miss; its printed refusal is recorded.
 
   *Why.* The risk row asks whether a run killed mid-task goes on with no state
   lost. A halt waits for a person: the run did not go on by itself. Counting a
@@ -249,8 +271,19 @@ and R7 is added:
   count, never traded against it. One exception, before the first registered
   cycle only: a halt that the shakedown shows is caused by the harness's own
   instrument (a write or a file the harness makes that a real run never makes)
-  is a harness defect under R3 and is fixed before the registered cycles. After
-  the first registered number there is no such exception.
+  is a harness defect under R3 and is fixed before the registered cycles. The
+  exception never covers what an arm makes on purpose: arm E's torn bytes and
+  arm F's fixture, its side file and its heartbeat. Each use of the exception is
+  recorded in `RESULT.md` with the halt it explained. After the first registered
+  number there is no such exception.
+- **R8 Stops of the driver, fixed in advance.** An arm whose reference run does
+  not end `done` runs no cycle and fails: it is reported unmeasured on that
+  ground, not rerun inside this experiment (as is an arm whose reference run
+  shows the OS layer absent, §2). A cycle whose anchor is not reached within the
+  driver's limit (600 s in the real-binary arms; 900 s in arms A and E, whose
+  anchor is an event-line count or a torn write) is a harness miss under R4. A
+  recovery that has not exited within 900 s is killed by the driver and fails
+  point 2 (or 2-D).
 
 ## 5. Workload, generated by a seeded script
 
@@ -271,8 +304,9 @@ four requests and its Bash step at 2.*
 
 **Seeds.** Registered: **43 to 52**, for each arm. Shakedown: **991 and 992**,
 run before the registered cycles and kept as shakedown evidence; never counted.
-Seeds 1 to 10, 21 to 30, 41, 42 and 101 to 103 were used by earlier runs of this
-harness; 31 to 40, 903, 904 and 990 were registered or used by R-OR-03. None is
+Seeds 1 to 10, 21 to 30, 41, 42, 101 to 103, 901 and 902 (R-OR-01's shakedown)
+were used by earlier runs of this harness; 31 to 40, 903, 904 and 990 were
+registered or used by R-OR-03. None is
 reused. *The rule that chose them, fixed before any draw was looked at: the ten
 integers after the highest seed below 100 that this harness has used or
 reserved (42), and the two after the highest shakedown or dry-run seed (990).*
@@ -369,13 +403,16 @@ records, so what they say of the torn append is the orchestrator's own.*
 
 **Kill anchor, arm F.** For seed `k`,
 `rng = random.Random(100_000 + k)` picks the subtask and a delay
-`d = rng.randint(0, 20) / 10` s. Once the session of that subtask has written its
-spawn record, and before request `b` of that session is answered, the harness
+`d = rng.randint(0, 20) / 10` s. Once that subtask's first session has written
+its spawn record, and before request `b` of that session is answered, the harness
 writes a fixture program, under a name unique to the cycle (the marker), into a
 directory of the session's own that its sandboxed shell may read and write and
 that lies outside the worktree: **the session's home directory** (the `HOME` its
-binary is given, beneath the session's own directory in the run directory). When the
-endpoint receives request `b` of that session, it answers with a Bash command that
+binary is given, beneath the session's own directory in the run directory). The
+hooks deny every read beneath the run's sessions directory, the session's home
+included; only the OS layer opens the home to the session's shell commands, so
+the arm relies on the layer being present (§2). When the endpoint receives
+request `b` of that subtask's first session, it answers with a Bash command that
 runs the fixture in the foreground. The fixture, once started:
 
 1. records its pid, process group, session id and ignored signals to a side
@@ -387,10 +424,11 @@ runs the fixture in the foreground. The fixture, once started:
 
 *Difference from R-OR-03,* whose fixture was written before the cycle under
 `/tmp`: a role session may no longer read or write the machine's shared temporary
-directories, and a session's own directories are made when it is spawned. If the
-shakedown shows that the home cannot be used, the session's own temporary
-directory is used instead; which one is used is recorded, and fixed before the
-first registered cycle. The harness reads the side file at the kill and holds the
+directories, and a session's own directories are made when it is spawned. The
+home *cannot be used* if, in either shakedown cycle of arm F, the fixture's
+command is refused or the fixture writes no side file. Then the session's own
+temporary directory is used instead; which one is used is recorded, and fixed
+before the first registered cycle. The harness reads the side file at the kill and holds the
 heartbeat open once found, because a session's own directories may be removed at
 its end.
 
@@ -430,8 +468,9 @@ E; B for D1; C for D2 and F), plus:
 - F: the fixture's directory and side file, the process groups and sessions of
   every process in the tree at the kill, whether the fixture was alive just
   before the resume started, how many processes the resume's stop needed SIGKILL
-  for, any survivor-reaper line found in the session's saved command output, and
-  the fixture's last heartbeat stamp against the resume's `LeftoverStopped` line.
+  for, when the fixture and the session were each first seen gone (16-F), any
+  survivor-reaper line found in the session's saved command output, and the
+  fixture's last heartbeat stamp against the resume's `LeftoverStopped` line.
 
 ## 6. Measurements
 
@@ -517,22 +556,44 @@ Point 7 cannot fail in arms A and E. The stand-in session writes no session
 record and runs inside the orchestrator process, so there is no recorded session
 for the check to find. Points 8 to 13 do not apply to them.
 
-**Arm F: point 16 recorded, not scored.** *Difference from R-OR-03,* whose point
-16 required the resume's stop to have needed SIGKILL for at least one process and
-counted a cycle without it as a harness miss. For the reason in §3, R-OR-04
-records, per cycle and without scoring it, what stopped the fixture:
+**Arm F, additionally: point 16, R-OR-03's, word for word.**
 
-- **16-F.** The count of processes that needed SIGKILL in the resume's
-  `LeftoverStopped` for the killed session; any survivor-reaper line in the
-  session's saved command output; and whether the fixture's last heartbeat stamp
-  lies before the `LeftoverStopped` line. The cycle is classed as *stopped by the
-  resume's SIGKILL* (a count of at least one), *stopped before it* (a count of
-  none, the fixture gone), or *not stopped* (the fixture alive after the
-  recovery, which points 10 and 11 already fail).
+16. the SIGKILL fallback ran: the resume's `LeftoverStopped` for the killed
+    session records at least one process that needed SIGKILL. A cycle in which
+    it records none, with the fixture gone anyway, did not exercise what arm F
+    exists for. It is counted as a harness miss under R4, not clean, and never
+    re-drawn.
 
-The arm's summary reports how many cycles fall in each class. Whether the
-fixture was stopped at all is scored by points 10 to 13; that it survived the
-kill is scored by point 1.
+*How R-OR-04 counts point 16 (difference from R-OR-03).* Point 16 is scored in
+every arm F cycle and reported as a count of its own out of ten, **C1-16**,
+beside arm F's C1 count. Its last two sentences are not applied: a cycle that
+fails point 16 is not, for that reason, a harness miss (C3) or not clean (C1),
+and C1-16 does not feed the risk row (§7). The reason is §3's: with the OS layer,
+the survivor reaper may stop the fixture before the resume's SIGKILL is needed,
+which says nothing about whether the run recovered. A cycle not reached
+(point 1 failed) is counted as failing point 16.
+
+**Arm F, recorded beside point 16: 16-F.** `LeftoverStopped`'s count is of every
+collected process that was still alive when the session had died, not of the
+fixture, so it does not say what stopped the fixture. During the recovery the
+harness polls, every 10 ms or less, whether the fixture's pid and the session's
+pid are alive with their recorded start times, and records when each was first
+seen gone. The cycle is classed as:
+
+- *fixture gone before the session* (consistent with a stop inside the session's
+  own shutdown, the survivor reaper's for one);
+- *fixture gone with or after the session* (consistent with the resume's
+  SIGKILL of collected survivors); or
+- *not stopped* (the fixture alive after the recovery, which points 10 and 11
+  already fail).
+
+Recorded with it: `LeftoverStopped`'s count, any survivor-reaper line in the
+session's saved command output, and the fixture's last heartbeat stamp against
+the `LeftoverStopped` line. A missing reaper line is not evidence that the
+reaper did not act: a session stopped mid-command may never write its command's
+output. The arm's summary reports how many cycles fall in each class. Whether
+the fixture was stopped at all is scored by points 10 to 13; that it survived
+the kill is scored by point 1.
 
 **How point 7 is read on macOS.** `ps -o sess` prints 0 for every process on
 macOS, so a check on it could never fail. The harness reads each process's
@@ -559,10 +620,16 @@ resume. Arm F adds 16-F.
 
 Each is also a not-clean cycle under C1 point 1.
 
-### C4 Halted by design: counted per arm and by cause, not scored separately
+### C4 Halted: counted per arm, by the halt's reason and an incident's cause, not scored separately
 
 Each is also a not-clean cycle under C1 point 2 or 2-D (R7). Reported with the
-points that held and the points that failed.
+points that held and the points that failed, and with whether its cause is one
+of the leftover findings R7 names (*halted by design*).
+
+### C1-16 Arm F's SIGKILL fallback: arm F's count out of ten, beside C1
+
+Point 16 (§6), scored per arm F cycle. Reported beside arm F's C1 count, with
+16-F's classes; it does not enter §7.
 
 ## 7. Acceptance
 
@@ -571,8 +638,9 @@ registered cycles are clean (C1). Fewer than nine clean in an arm means the risk
 row's kill criterion has fired for that arm, and a session wrapper, or the
 change that arm points to, becomes a new task. That is reported as the result.
 It is not fixed, retried or re-drawn inside this experiment. Where an arm's
-cycles that were not clean were halted by design (C4), the result says so and
-gives the causes, beside the count, without changing it.
+cycles that were not clean were halted (C4), the result says so and gives the
+reasons and causes, beside the count, without changing it. Arm F's C1-16 is
+reported beside its count and does not change it.
 
 ## 8. Out of scope, declared here so it cannot be claimed later
 
@@ -582,13 +650,13 @@ gives the causes, beside the count, without changing it.
 - Machine crashes and power loss. A SIGKILL shows process-crash durability only.
   A torn line in arm E is one the writer synced; a write the disk lost is not
   tested.
-- **The resume's SIGKILL of surviving collected processes, on its own.** With the
-  OS layer on, the survivor reaper stands in front of it for every process a
-  shell command starts (§3). Measuring the SIGKILL alone needs the reaper out of
-  the way, which needs the OS layer off or a fixture that defeats its own reaper,
-  and neither is how real runs on this machine work. Arm F records whether the
-  SIGKILL was needed (16-F); it does not show that the SIGKILL alone would have
-  sufficed.
+- **The resume's SIGKILL of surviving collected processes, with the survivor
+  reaper out of the way.** With the OS layer, the reaper may stop a shell
+  command's processes before that SIGKILL is needed (§3). Taking the reaper out
+  of the way needs the OS layer off or a fixture that defeats its own reaper,
+  and neither is how real runs on this machine work. Point 16 (C1-16) counts the
+  cycles where the SIGKILL was needed; a cycle where it was not does not show
+  that the SIGKILL alone would have sufficed.
 - **A tool that detaches *and* outlives its parent before the stop collects the
   tree.** Arm F keeps its fixture a descendant until the kill, so the stop can
   collect it. A process that leaves the group and is reparented before the
@@ -615,15 +683,21 @@ gives the causes, beside the count, without changing it.
   - the run's commit and whether the tree was clean;
   - the sha256 of the harness, of the scripted endpoint and of every harness
     file the arm imports or runs (the arm E wrapper, the arm F fixture);
-  - the pinned commit, and whether `src/` equals `src/` at it;
+  - the pinned commit, the `src/` tree hash, and whether `src/` equals `src/`
+    at the pinned commit;
+  - every path `git diff --name-only <pin>..<run commit>` names;
   - the binary's sha256 and version (real-binary arms);
   - `R`, `b` and the leftover-halt causes, as read at the run's commit;
   - the OS-layer state;
   - the host, the macOS version and the load average.
-- It refuses to run if `src/` differs from the pinned commit, if the tree is not
-  clean, if the binary's sha256 is not the pinned one (real-binary arms), if the
-  output directory already exists, or if the point-7 positive control fails
-  without the recorded fallback.
+- It refuses to run if `src/` differs from the pinned commit, if the run commit
+  changes any path outside `tests/` and `experiments/R-OR-04/` against the pin,
+  if the tree is not clean, if the binary's sha256 is not the pinned one
+  (real-binary arms), if the output directory already exists, or if the point-7
+  positive control fails without the recorded fallback.
+- It stops an arm, running none of its cycles, if the reference run does not
+  end `done` or has no `OsLayerChecked` line showing the layer present (§2, R8).
+- It bounds each cycle as R8 says: the anchor's limit, and 900 s for a recovery.
 - It seeds every kill anchor from the seed, per arm as §5 says. Nothing else in
   a cycle is random.
 - Its records are written on the laptop and copied into this directory's
@@ -645,17 +719,21 @@ untouched.
 3. **The script.** The read of the interface contract that the pinned commit's
    script holds; `R` and `b` read from it and recorded.
 4. **The stand-in's port.** The command at the pinned commit asks its dispatcher
-   for the OS layer's state, the run's held tool environment and the places a
-   regeneration is withheld from before any session; the stand-in port of arms A
-   and E answers each as the real dispatcher does for a run that names no tool
-   environment.
+   for the OS layer's state before any session (`os_layer`), and, when it builds
+   its change check, binds the dispatcher's `held_tool_environment` and
+   `regeneration_withheld` methods, which the change check calls when it runs.
+   The stand-in port of arms A and E provides all three, answering each as the
+   real dispatcher does for a run that names no tool environment.
 5. **Heartbeat.** Found beneath this user's parent of the sessions' own
    temporary directories, not under `/tmp`.
 6. **Arm F.** The fixture placed in the session's home after its spawn record and
    before request `b` is answered, and run from there; the survived-the-kill
-   check of §5; point 16 recorded as 16-F, and no longer a harness miss.
-7. **R7.** A recovery that ends halted recorded with its cause, findings and
-   detail, counted as halted by design in the summary, never as a harness miss.
+   check of §5; point 16 scored as C1-16, no longer a harness miss or part of
+   C1; the 10 ms poller of the fixture's and the session's pids for 16-F.
+7. **R7 and R8.** A recovery that ends halted recorded with its reason, cause,
+   findings and detail and counted under C4, never as a harness miss; a refusal
+   with no `halted` line recorded as not clean only; the reference run's
+   OS-layer check; the pin's changed-paths check and the `src/` tree-hash stamp.
 8. **Seeds.** The run script fixes 991 and 992 (shakedown) and 43 to 52
    (registered).
 9. **A README and a run sheet for R-OR-04** (`experiments/R-OR-04/README.md`,
@@ -668,15 +746,18 @@ reading R-OR-01's result and preface, R-OR-03's criteria and runner, and the
 pinned commit's recovery, reaper and process code. What the author knew before
 writing it:
 
-- **R-OR-03.** No cycle ran, so there is no number of it to have seen. Of the
-  one dry-run cycle (§0) the author knows only its timing, from R-OR-03's run
-  sheet.
-- **Arm F's expected outcome.** From the reaper's code: when its command is asked
-  to stop, it SIGKILLs every process of the command's sandbox that started after
-  it. So the author expects the fixture to be stopped before the resume's SIGKILL
-  is needed, and 16-F to class most cycles as *stopped before it*. Whether the
-  binary, sent SIGTERM by the resume, asks its command to stop before it exits
-  has not been measured on this commit.
+- **R-OR-03.** No shakedown or registered cycle of it ran. Of the one dry run
+  (§0) the author knows only its timing, from R-OR-03's run sheet.
+- **Arm F's expected outcome.** From the reaper's code: if the reaper receives a
+  stop signal, it SIGKILLs every process of the command's sandbox that started
+  after it. So the author expects the fixture often to be gone before the
+  session, and point 16 to fail in some or many cycles. Whether the binary, sent
+  SIGTERM by the resume, passes a stop signal to its command before it exits has
+  not been measured on this commit.
+- **Why arm F's fixture detaches (R-OR-03's reason, kept).** The reviewer's extra
+  cycles in R-OR-01 (seeds 41 and 42) showed a tool that ignores TERM but does
+  not detach is removed by the binary's own shutdown, so arm F's fixture also
+  detaches.
 - **Arm D2's expected outcome.** The stop's own documentation records a
   measurement on 2.1.272: the Bash tool runs each command in a process group of
   its own, and a SIGKILL of the session alone left its tool shell running,
@@ -713,10 +794,6 @@ changes then.
 1. §2: the pinned `master` commit, full hash. At this draft, `a02b5eaa` has the
    same `src/` as `master`'s tip `7e396588`; an open pull request that changes
    `src/` may merge first, and the pin is then read again.
-2. §2: the binary, `2.1.301` (as drafted) or `2.1.322`, with its digest. If
-   `2.1.322` is chosen, the version named in §8 (out of scope) and §9 (arm D2's
-   expectation) is swapped for the other, and §2's reason for the choice is
-   replaced.
-3. §5 and R7: `R`, `b` and the nine leftover-halt causes, confirmed at the
+2. §5 and R7: `R`, `b` and the nine leftover-halt causes, confirmed at the
    pinned commit; where they differ, the pinned commit's values replace this
    draft's before the freeze.
