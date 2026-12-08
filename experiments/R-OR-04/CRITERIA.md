@@ -373,6 +373,13 @@ The kill *landed mid-tool* if the served Bash response was reached; the session
 was alive with its recorded start time just before the kill and not alive within
 5 s after it; a marked process was alive with the same start time just before
 and just after the kill; and the orchestrator was alive throughout, as in D1.
+
+*A hang in arm D (D1 and D2), fixed now.* If the orchestrator that was running
+at the kill has not exited by itself within 900 s, the driver kills it. Such a
+cycle did not land, since the orchestrator never "exited by itself", so it is a
+harness miss (C3, R4); **and** it fails point 2-D, since that process did not
+exit 0 with the run `done`. Both are recorded; the seed is never re-drawn.
+
 *Fixed before any cycle (R-OR-03's run sheet, 4.12.2026, carried over):* at a
 delay `d` of 0 or 0.1 s a kill may land before the heartbeat's first stamp. Such
 a cycle fails points 12-D and 13 as worded (§6), and the result states that this
@@ -716,7 +723,13 @@ reported beside its count and does not change it.
   a cycle is random.
 - Its records are written on the laptop and copied into this directory's
   evidence unchanged, with `SHA256SUMS`, and committed before `RESULT.md` is
-  written.
+  written, with one exception, fixed now because this repository is public: the
+  stamps hold the absolute path of the user's home directory and the machine's
+  host name. Before the commit, a script committed with the evidence replaces,
+  in every evidence file, the home directory's path by `~` and the host name by
+  `<host>`. Nothing else in any record is changed. `SHA256SUMS` is written over
+  the redacted files. A second `SHA256SUMS` over the raw files is kept privately,
+  outside the repository, and its own sha256 is cited in `RESULT.md`.
 
 ## 8c. Runner changes this needs (listed here, made in their own pull request after this file)
 
