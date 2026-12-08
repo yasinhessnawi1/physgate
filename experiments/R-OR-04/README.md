@@ -1,20 +1,25 @@
-# R-OR-03 — how to run it
+# R-OR-04 — how to run it
 
-The pre-registration is `CRITERIA.md`, frozen at `37504966`. This file says how
-the cycles are driven, what the records hold, and where they go. The owner's
-short run sheet, with the exact commands, the times and the stop conditions, is
-`RUN.md`.
+The pre-registration is `CRITERIA.md`. This file says how the cycles are driven,
+what the records hold, and where they go. The owner's short run sheet, with the
+exact commands, the times and the stop conditions, is `RUN.md`.
+
+R-OR-04 supersedes R-OR-03, which never ran (CRITERIA §0). Its runner is
+R-OR-03's, carried onto the current orchestrator; R-OR-03's own files are not
+touched, and R-OR-01 stays reproducible from its own commit.
 
 ## What runs from where
 
-- **Base.** The runner is built on the freeze commit `37504966`, whose `src/` is
-  `src/` at `1c5e988` (CRITERIA §2). The run's commit changes only
-  `tests/integration/orchestrator/`, `tests/` helpers it imports, and this
-  directory. It is not a commit on `master`: `master`'s `src/` has moved on, and
-  the driver refuses any `src/` but the pinned one.
+- **Pin.** The orchestrator under test is `src/` at the master commit CRITERIA §2
+  names at its freeze (the *pin*). The run's commit changes only `tests/` and
+  `experiments/R-OR-04/` against it. The driver takes the pin as a parameter
+  (`--pin`, the full hash) and refuses unless `src/` at the run's commit is
+  `src/` at the pin, both read as tree hashes, and `git diff --name-only
+  --no-renames <pin>..HEAD` names only paths under `tests/` and
+  `experiments/R-OR-04/`. It stamps the `src/` tree hash and every changed path.
 - **Machine.** The development laptop (macOS, arm64), one arm at a time, from a
   clean checkout of the run's commit (CRITERIA §3). Nothing else heavy runs
-  beside it: no model run, no test suite.
+  beside it: no model run, no test suite, no other `physgate run`.
 - **Binary.** Claude Code `2.1.301`, darwin-arm64, sha256
   `1f04c69e…0276b99`, named by `PHYSGATE_CLAUDE_BIN` (every arm: the run's
   configuration records the binary's version even where the stand-in session
@@ -27,8 +32,8 @@ short run sheet, with the exact commands, the times and the stop conditions, is
 ## The driver
 
 `tests/integration/orchestrator/kill_cycles.py`, one invocation per arm, or
-`experiments/R-OR-03/run_arm.sh <arm> <phase> <out-root>`, which fixes the seeds
-to the phase's (shakedown `903-904`, registered `31-40`) and keeps the log.
+`experiments/R-OR-04/run_arm.sh <arm> <phase> <out-root> <pin>`, which fixes the
+seeds to the phase's (shakedown `991-992`, registered `43-52`) and keeps the log.
 
 | Arm | `--arm` | Session | Killed | Recovery | Anchor (§5) |
 |---|---|---|---|---|---|
@@ -40,74 +45,83 @@ to the phase's (shakedown `903-904`, registered `31-40`) and keeps the log.
 | E | `torn` | stand-in | orchestrator | `physgate resume` | `Random(90_000+k)`: file, write, cut |
 | F | `detached` | real binary | orchestrator | `physgate resume` | `Random(100_000+k)`: the Bash step, delay `d` |
 
-The driver refuses to start, printing why, if `PHYSGATE_CLAUDE_BIN` is not set,
-the tree is not clean, `src/` is not `src/` at `1c5e988`, the binary's sha256 is
-not the pinned one (real-binary arms), `<out>/<arm>` already exists, or the
-point-7 positive control fails.
+It refuses to start, printing why (`{"refused": [...]}`, exit 2), if
+`PHYSGATE_CLAUDE_BIN` is not set, the tree is not clean, the pin is not the full
+hash of a commit here, `src/` is not `src/` at the pin, the run's commit changes
+a path outside `tests/` and `experiments/R-OR-04/` against the pin, the binary's
+sha256 is not the pinned one (real-binary arms), `<out>/<arm>` already exists,
+or the point-7 positive control fails.
+
+It runs no cycle (exit 3) if the reference run does not end `done`, if in arm E
+a file received no line from the orchestrator's process, or, in the real-binary
+arms B, C, D1, D2 and F only, if the reference run has no `OsLayerChecked` line
+showing the OS layer present. Arms A and E record their reference run's state
+and are not stopped on it (CRITERIA §2, R8).
+
+Limits (R8): 600 s to reach the anchor in the real-binary arms, 900 s for the
+event-line count or the torn write in A and E; a recovery not exited within
+900 s is killed and recorded (`recovery_timed_out`).
 
 ## The runner changes (CRITERIA §8c)
 
-All in `tests/`; `src/` is unchanged.
+All in `tests/` and this directory; `src/` is unchanged.
 
-1. **Pins.** `SRC_COMMIT = "1c5e988"`, `BINARY_SHA256` the darwin-arm64 2.1.301
-   hash; the 2.1.272 / linux-x64 comments are gone.
-2. **Session check on macOS (point 7).** `left_running` reads each process's
-   session with `getsid` (`r_or_03_procs.py`), not `ps -o sess`. Before any
-   cycle the driver runs the positive control: a leader started in a session of
-   its own forks a child and exits; the child must be reported as left running
-   in that session, and nothing once it is killed. If `getsid` cannot be read
-   for other processes, the process group stands in and the output says so
-   (`point7_reads`, `point7_fallback_to_process_group`).
-3. **The Bash step's position.** `R` and `b` are read from the session script
-   (`script_shape`): at this commit `R = 7`, `b = 5`. Both are in every output.
-4. **Heartbeat.** Arms C and D2 serve a foreground loop that appends a Perl
-   `Time::HiRes` stamp (sub-second) every 0.1 s to a file named for the cycle in
-   the session's own temporary directory (`$TMPDIR`), for about five minutes at
-   most. The loop's output is redirected once, so the shell holds the file open;
-   the harness opens it as soon as the marked process is seen, so arm D2's
-   reading survives the live orchestrator removing that directory. Points 12
-   and 13 fail when the heartbeat has no line that parses.
-5. **Arm D.** The harness sends SIGKILL to the session's recorded pid (checked
-   against its recorded start time), lets the orchestrator recover by itself,
-   runs no resume, and gives D's run configuration the one-retry schedule
-   (`infra_retry_delays_s = (1.0,)`); every other arm keeps the rig's empty
-   schedule. Points 2-D, 3-D, 8-D, 9-D and 12-D are scored.
-6. **Arm E.** `torn_writer.py`, in the `physgate run` child only: `Path.open`
-   is wrapped so the three files' writer handles count their writes; at the
-   drawn write the line's first `c` bytes are written, flushed and synced, a
-   marker file is written beside the run directory, and the process blocks
-   until the SIGKILL. The reference run counts each file's lines from the
-   orchestrator's process (`W_f`) and their lengths. In the resume child each
-   reader's torn-tail drop is recorded (C2). Points 14 and 15 are scored.
-7. **Arm F.** `detached_fixture.pl`, copied per cycle to
-   `/private/tmp/r-or-03-<tag>-seed-<k>/` (where the sandboxed shell may read,
-   run and write, outside the worktree): it records itself, calls `setsid`,
-   ignores TERM, HUP and INT, records itself again, and stamps its heartbeat
-   beside it. The wait `d` starts at the first process in the tree whose own
-   argv is the fixture's (not at the shell whose command line names it); a kill
-   before the fixture has detached is a harness miss. The landing check holds its side file to the
-   process table: the
-   group and session from `getpgid` and `getsid`, and the ignored signals from
-   the kernel's own record of the process (`sysctl` `kinfo_proc`, because macOS
-   `ps` has no column for them). Point 16 reads `LeftoverStopped.killed`.
-8. **Stamps.** Per arm: commit, clean tree, `src/` equality, the sha256 of every
-   harness file the arm imports or runs, the binary's sha256 and version, `R`
-   and `b`, the point-7 reading and its control, host, macOS version and load
-   average. Per cycle: the OS-layer state from every `OsLayerChecked` line.
-9. **This README**, and `RUN.md`.
+1. **Port.** R-OR-03's driver (`kill_cycles.py`), its process helpers
+   (`r_or_04_procs.py`), its arm E wrapper (`r_or_04_torn_writer.py`), its arm F
+   fixture (`r_or_04_detached_fixture.pl`) and its tests
+   (`test_the_r_or_04_runner.py`), on the current scripted endpoint, rig and
+   stand-in roles. The names the suite's other tests import from the driver
+   (`SUBTASKS`, `Anchor`, `build`, `child`, `printed_step`, `session_of`,
+   `session_script`, `left_running`, `node`) keep their meaning; a test holds
+   their signatures.
+2. **Pins.** The commit pin is the `--pin` parameter (above); the binary's
+   sha256 is 2.1.301's.
+3. **The script.** It reads the run's interface contract before its Bash step.
+   `R` and `b` are read from it (`script_shape`) and recorded in every output:
+   `R = 8`, `b = 6` at this commit.
+4. **The stand-in's port (arms A and E).** The command asks its dispatcher for
+   the OS layer's state before any session, and binds its
+   `held_tool_environment` and `regeneration_withheld` for the change check. The
+   stand-in port hands all three to a real dispatcher built from the arguments
+   the command gave, so each is the real dispatcher's answer for a run that
+   names no tool environment. That dispatcher spawns nothing.
+5. **Heartbeat (arms C and D2).** Found beneath this user's parent of the
+   sessions' own temporary directories (`/private/var/tmp/pgs-<uid>/` on macOS),
+   one to three levels down, or failing that from the marked process's open
+   output; held open once found.
+6. **Arm F.** When request `b` of the subtask's first session arrives, and before
+   it is answered, the endpoint's anchor reads the session's spawn record, writes
+   the fixture into the session's home (`run/sessions/<id>/home/`) under a name
+   unique to the cycle (the marker), and serves `/usr/bin/perl
+   "$HOME/<name>"; true`. The side file is read and copied at the kill. Just
+   before the resume starts, the fixture must still be alive with its kill-time
+   start (added to the landing check). A 16-F poller then reads, every 5 ms, the
+   fixture's and the session's start times from the kernel's record of each pid
+   (one `sysctl` each; `ps` of the machine is too slow), records when each is
+   first seen gone and the largest gap between polls, and the cycle is classed
+   *fixture gone before the session*, *with or after the session*, *order
+   unseen* or *not stopped*. Point 16 (`LeftoverStopped.killed ≥ 1`, with the
+   kill landed) is scored in every arm F cycle and counted only as C1-16: it is
+   not in `checks`, `clean` or `harness_miss`. Any survivor-reaper line in the
+   session's saved stream is recorded beside it. The fixture's place is the
+   constant `FIXTURE_PLACE` (`home`), stamped; the session's own temporary
+   directory is the shakedown's fallback (RUN.md).
+7. **R7 and R8.** Every `halted` line a recovery writes is recorded with its
+   reason, its cause (an incident's, from the `incident` or `findings_recorded`
+   line before it), its detail and the findings, and whether it is *by design*
+   (cause among the loop's `LEFTOVER_HALTS`, stamped as read at the run's
+   commit). The summary counts them under C4 by reason and by incident cause. A
+   halt is never a harness miss. A recovery with neither `done` nor a `halted`
+   line keeps its printed end (`refusal`). The pin check and the OS-layer stop
+   are above.
+8. **Seeds.** `run_arm.sh` fixes 991 and 992 (shakedown) and 43 to 52
+   (registered).
+9. **This README** and `RUN.md`.
 
-Three further harness fixes were needed for the driver to run at this commit:
-the role register at `1c5e988` lacks the suite's `electrical` stand-in, so the
-driver registers it (`tests/stand_in_roles.py`); the command refuses a review
-root whose path holds a word naming what is measured, so the (never used)
-review root is a fixed path outside the output; and the command asks its
-dispatcher for the OS layer's state before any spawn, which the rig's stand-in
-port could not answer, so arms A and E stopped at once. The stand-in port
-(`StandInPort`) now judges the machine as the real dispatcher does, so A and E
-record the OS-layer state the command measured.
-
-The driver also runs no cycle when the reference run does not end `done`, or,
-in arm E, when a file received no line from the orchestrator's process.
+Also carried from R-OR-03: the point-7 positive control and the `getsid` read
+(with the process-group fallback, recorded), the heartbeat's Perl stamp, arm D's
+one-retry schedule, arm E's torn writer and points 14 and 15, and arm F's
+landing check against the kernel's record of ignored signals.
 
 ## The records
 
@@ -117,14 +131,21 @@ run directory and target repository stay under `<out>/<arm>/seed-<k>/`.
 
 Each cycle record has `checks`, one boolean per C1 point that applies to the arm,
 named by its number (`"7 nothing left running"`, `"8-D …"`), and `clean`, all of
-them. `harness_miss` is C3 (and, in arm F, a cycle where point 16 failed). The
-summary holds `kills_landed`, `harness_misses`, `clean`, `not_clean` (the failed
-points per seed), `os_layer_states_seen` and whether there was one state only,
-and the endpoint's credential count. `recovery_outcome` per cycle is C2.
+them. `harness_miss` is C3. `halted` and `halts` are C4's record; `refusal` a
+recovery's printed end when it neither finished nor halted. `R`, `b`,
+`repair_budget`, `os_layer` and `src_tree` are recorded per cycle. Arm F adds
+`fixture`, `point_16` and `16F`. `recovery_outcome` is C2.
+
+The summary holds `kills_landed`, `harness_misses`, `clean`, `not_clean` (the
+failed points per seed), `halted` (C4: count, by reason, by incident cause, by
+design, and each seed's halts), `refused_without_halt`, `recovery_timed_out`,
+`repair_budgets_seen`, `os_layer_states_seen` and whether there was one state
+only, the endpoint's credential count, and, in arm F, `c1_16` and
+`16F_classes`.
 
 ## Evidence
 
-- `evidence/shakedown/`: seeds 903 and 904, every arm, before the registered
+- `evidence/shakedown/`: seeds 991 and 992, every arm, before the registered
   cycles, with the positive control each arm's stamp carries. Never counted.
 - `evidence/registered/`: each arm's `results.json` and log, copied from the
   laptop unchanged, with `SHA256SUMS` over every file there, committed before
