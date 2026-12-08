@@ -8,9 +8,9 @@
 #                                            `physgate tiers practice` in a new temporary folder
 #   launch.sh lines --store STORE --out FILE the exit-0 lines, once the experiment has its ending
 #
-# It runs probe_launch.py beside this file with the evaluation environment's interpreter, which
-# step 24 of the owner's sheet syncs at the run commit; what it refuses, records and prints is
-# in that file's module text.
+# It runs probe_launch.py beside this file with the evaluation environment's interpreter, synced
+# at the run commit beforehand (UV_PROJECT_ENVIRONMENT=.venv-evaluation uv sync --frozen --group
+# evaluation); what it refuses, records and prints is in that file's module text.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"

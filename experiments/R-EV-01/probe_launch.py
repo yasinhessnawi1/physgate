@@ -95,6 +95,8 @@ STATEMENTS = {
 PRACTICE_MODEL = "practice"
 PRACTICE_CHECK_SOURCE = "imported"
 PRACTICE_IMPLEMENTER = "practice"
+#: Refusals that say the experiment already has its ending: no launch after them is allowed.
+FINAL = frozenset({"experiment_ended", "experiment_has_its_ending"})
 #: The launch script whose adding commit §4.6 and §7.2 name.
 SCRIPT = "experiments/R-EV-01/probe_launch.py"
 
@@ -227,6 +229,12 @@ def _holding_signals() -> Iterator[Callable[[], bool]]:
             signal.signal(sig, handler)
 
 
+def _print(text: str) -> None:
+    """Print one line; a terminal gone (a hang-up) never stops the launch before it records."""
+    with contextlib.suppress(OSError):
+        print(text, flush=True)
+
+
 @dataclass
 class World:
     """What the launch touches outside itself, so a test can stand in for each part."""
@@ -238,7 +246,7 @@ class World:
     env: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
     isatty: Callable[[], bool] = lambda: sys.stdin.isatty()
     ask: Callable[[str], str] = input
-    say: Callable[[str], None] = print
+    say: Callable[[str], None] = field(default_factory=lambda: _print)
     python: str = platform.python_version()
     host: str = field(default_factory=socket.gethostname)
     system: str = field(default_factory=platform.platform)
@@ -1045,6 +1053,8 @@ def _refuse(launch: Launch, refused: RefusedLaunchError, number: int | None) -> 
         launch.say("pinned files that differ: " + ", ".join(refused.extra["differ"]))
     if refused.ends:
         launch.say("R-EV-01 ends here with no verdict (§7.2).")
+    elif refused.reason in FINAL:
+        launch.say("The experiment has its ending: no further launch is allowed (§7.2).")
     else:
         launch.say("No attempt began. Remove the cause and launch again, within §7.2's limit.")
     return 1

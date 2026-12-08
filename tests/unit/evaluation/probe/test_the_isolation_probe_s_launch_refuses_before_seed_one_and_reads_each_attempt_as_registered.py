@@ -862,3 +862,20 @@ def test_a_command_that_cannot_start_is_an_exit_of_its_own(
 ) -> None:
     monkeypatch.setattr(pl, "PHYSGATE", (str(tmp_path / "no-such-command"),))
     assert pl._run_physgate(tmp_path)(["tiers", "status"]) == (b"", pl.ENVIRONMENT_FAILED)
+
+
+def test_the_command_with_its_own_world_refuses_a_place_that_is_no_store(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert pl.main(["run", "--store", str(tmp_path)]) == 1
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[0] == json.dumps({"refused_because": "not_a_store"})
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_launch_after_the_ending_says_no_further_launch_is_allowed(run: Run) -> None:
+    assert run.launch() == 0
+    run.said.clear()
+    assert run.launch() == 1
+    assert "no further launch is allowed" in "\n".join(run.said)
+    assert "launch again" not in "\n".join(run.said)
