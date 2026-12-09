@@ -31,7 +31,15 @@ pinned file from it, in four steps, each a fixed rule:
 4. **The store's own facts,** read from the store and the version as the round reads them: the
    protected places every session withholds (the role's withheld root, its work root, and the
    version's validation and held-out tiers), each place's digest, every canary of the store, and
-   every registered run root of the store, withheld whole.
+   every registered run root of the store, withheld whole. The two tiers are digested as the
+   run digests them again before it starts (``tier_digest``, whose files are each a task's, so
+   none is over 1 MiB). The withheld and work roots are digested in the same form, with the
+   same refusals of a link or a second name, but read in pieces with no size limit
+   (:func:`place_digest`): they hold what sessions and rounds wrote, session records among it,
+   which may be larger than any task file. On a root ``tier_digest`` can read, the two give the
+   same digest. No run computes those two digests again, and a comparison of runs sets them
+   aside, since every register line and round written beneath the withheld root changes them;
+   the run keeps one digest per protected place, as its configuration requires.
 
 ``role_python`` stays null, as run 16's: the role sessions' Python is the tool environment's
 interpreter (the authoring command's ``--role-python`` interpreter is no run parameter). A
@@ -51,13 +59,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
+import stat
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, get_args
 
+from physgate.evaluation.tiers.authoring import CANARIES_NAME, SUMS_NAME, _open_chain
 from physgate.evaluation.tiers.canaries import store_canaries
 from physgate.evaluation.tiers.exposure import run_roots
 from physgate.evaluation.tiers.heldout import tier_digest
@@ -152,15 +163,81 @@ def one_role(models: Mapping[str, Any]) -> dict[str, Any]:
     return {**models, "roles": {ROLE: roles[ROLE]}, "reviewers": kept}
 
 
-def store_facts(store: Path, version: str) -> dict[str, Any]:
-    """The protected places, their digests, the store's canaries and its run roots."""
-    tiers = role_root(store, ROLE) / version
-    places = [
-        withheld_root(store, ROLE),
-        work_root(store, ROLE),
-        tiers / "validation",
-        tiers / "held_out",
+_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+_FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW
+#: How much of a file is read at once.
+_PIECE = 1024 * 1024
+
+
+def _file_sha256(fd: int) -> str:
+    digest = hashlib.sha256()
+    while piece := os.read(fd, _PIECE):
+        digest.update(piece)
+    return digest.hexdigest()
+
+
+def _sums_of(dir_fd: int, prefix: str, out: dict[str, str]) -> None:
+    """Each plain file's sha256 beneath ``dir_fd``, by its path, as ``tier_digest`` walks."""
+    for name in sorted(os.listdir(dir_fd)):
+        where = f"{prefix}{name}"
+        st = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+        if stat.S_ISDIR(st.st_mode):
+            child = os.open(name, _DIR_FLAGS, dir_fd=dir_fd)
+            try:
+                _sums_of(child, f"{where}/", out)
+            finally:
+                os.close(child)
+        elif stat.S_ISREG(st.st_mode):
+            fd = os.open(name, _FILE_FLAGS, dir_fd=dir_fd)
+            try:
+                opened = os.fstat(fd)
+                if not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1:
+                    # Fixed words: a path beneath the withheld root may name a task.
+                    raise MakeError("a protected place holds a file with a second name")
+                out[where] = _file_sha256(fd)
+            finally:
+                os.close(fd)
+        else:
+            raise MakeError("a protected place holds a link or something not a plain file")
+
+
+def place_digest(root: Path) -> str:
+    """The digest of a protected place that is no tier: ``tier_digest``'s, with no size limit.
+
+    The same walk, through descriptors from ``/`` without following a link, the same refusals
+    (a link, a second name, anything but a plain file or directory) and the same lines, each
+    file's sha256 and its path, sorted, the tier's own digest and canary files left out at the
+    top; but each file is read in pieces and never held whole, so a file of any size is read.
+
+    Raises:
+        MakeError: the place holds a link, a second name, or what is not a plain file.
+        AuthoringError: the place is reached through a link, or is not a directory.
+        OSError: the place cannot be read whole.
+    """
+    fd = _open_chain(root, make=False)
+    sums: dict[str, str] = {}
+    try:
+        _sums_of(fd, "", sums)
+    finally:
+        os.close(fd)
+    lines = [
+        f"{digest}  {path}"
+        for path, digest in sorted(sums.items())
+        if path not in (SUMS_NAME, CANARIES_NAME)
     ]
+    return hashlib.sha256(("\n".join(lines) + "\n").encode()).hexdigest()
+
+
+def store_facts(store: Path, version: str) -> dict[str, Any]:
+    """The protected places, their digests, the store's canaries and its run roots.
+
+    The version's two tiers by ``tier_digest``, as the run holds them before it starts; the
+    withheld and work roots by :func:`place_digest`, which reads a file of any size.
+    """
+    tiers = role_root(store, ROLE) / version
+    roots = [withheld_root(store, ROLE), work_root(store, ROLE)]
+    protected = [tiers / "validation", tiers / "held_out"]
+    places = [*roots, *protected]
     if not all(p.is_dir() for p in places):
         raise MakeError("the store does not hold the version's protected places")
     whole = sorted(
@@ -171,7 +248,7 @@ def store_facts(store: Path, version: str) -> dict[str, Any]:
     )
     return {
         "held_out": [str(p) for p in places],
-        "held_out_sha256": [tier_digest(p) for p in places],
+        "held_out_sha256": [*map(place_digest, roots), *map(tier_digest, protected)],
         "held_out_canaries": sorted(store_canaries(store)),
         "withheld_whole": whole,
     }
