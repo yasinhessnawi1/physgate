@@ -4,8 +4,8 @@
 
 ---
 
-**Status:** DRAFT, for ruling. Frozen at the commit that fills every `[FILL AT FREEZE]`
-below, before any runner change and before any number. Until then nothing here binds.
+**Status:** frozen on 2026-12-09, on the owner's word, at the commit that adds this
+file. Every fill-at-freeze fact below is written, before any runner change and before any number.
 **Written:** 2026-12-08
 **Rule:** nothing in this file may change after the first metric is produced. If
 a measurement turns out to be impossible as specified, that fact is recorded in
@@ -62,7 +62,7 @@ which an infrastructure end must not charge).
 ## 2. What is under test
 
 - **Orchestrator code:** `src/physgate/` exactly as at commit
-  `[FILL AT FREEZE: master commit]`, a commit on `master` named when this file is
+  `c81e1500ea4b4673eeb0a0a35681586faf19ea1f`, a commit on `master` named when this file is
   frozen. The registered cycles run from a later commit that changes only the
   harness and `experiments/R-OR-04/`. The driver checks that `src/` at the run's
   commit is `src/` at the pinned commit, both read as tree hashes, and refuses to
