@@ -10,6 +10,11 @@ does not; the file is written once, never inside the checkout, and only its dige
 The committed base itself (``params_base.json``, beside the script) holds no path, home, address
 or id, only placeholders and plain words; it marks exactly the fields the derivation changes; the
 command reads no other base; and filled on the rig it makes a file the round's own check accepts.
+
+The withheld and work roots hold what sessions and rounds wrote, session records among it, so a
+file there may be larger than any task file: the two are digested as a tier is, to the same
+digest wherever a tier's digest can be made, but with no size limit, and with the same refusals
+of a link. A tier still refuses a file larger than any task file.
 """
 
 from __future__ import annotations
@@ -36,6 +41,9 @@ from physgate.evaluation.harness_round import (  # noqa: E402
     _require_params,
     version_tasks,
 )
+from physgate.evaluation.per_role.exceptions import PerRoleError  # noqa: E402
+from physgate.evaluation.tiers.heldout import MAX_TIER_FILE_BYTES, tier_digest  # noqa: E402
+from physgate.evaluation.tiers.store import role_root, withheld_root, work_root  # noqa: E402
 
 #: The committed base, as the round account's terminal reads it.
 COMMITTED = SCRIPTS / "params_base.json"
@@ -308,3 +316,97 @@ def test_the_file_is_written_once_even_where_it_appears_after_the_check(
     assert out.read_text() == "someone else's\n"
     printed = capsys.readouterr().out
     assert json.loads(printed)["refused_because"] == "params" and str(tmp_path) not in printed
+
+
+def _argv(rig: Rig, out: Path) -> list[str]:
+    return [
+        *("--store", str(rig.made.store), "--version", rig.made.version),
+        *(f"--set={k}={v}" for k, v in _values(rig).items()),
+        *("--out", str(out)),
+    ]
+
+
+def test_a_place_that_is_no_tier_is_digested_as_a_tier_is_where_a_tier_s_digest_can_be_made(
+    tmp_path: Path,
+) -> None:
+    rig = make_rig(tmp_path / "rig")
+    store = rig.made.store
+    nested = withheld_root(store, "control") / "author" / "a-session"
+    nested.mkdir(parents=True)
+    (nested / "record.jsonl").write_bytes(b"{}\n" * 10)
+    (work_root(store, "control") / "note.txt").write_bytes(b"small\n")
+    tiers = role_root(store, "control") / rig.made.version
+    for place in (
+        withheld_root(store, "control"),
+        work_root(store, "control"),
+        tiers / "validation",
+        tiers / "held_out",
+    ):
+        assert make_params.place_digest(place) == tier_digest(place), place.name
+
+
+def test_a_withheld_root_holding_a_file_larger_than_any_task_file_still_derives(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A real authoring round leaves session records of several MiB beneath the withheld root.
+    rig = make_rig(tmp_path / "rig")
+    store = rig.made.store
+    big = withheld_root(store, "control") / "author" / "session.jsonl"
+    big.parent.mkdir(parents=True)
+    big.write_bytes(b"x" * (MAX_TIER_FILE_BYTES * 3 + 1))
+    with pytest.raises(PerRoleError):
+        tier_digest(withheld_root(store, "control"))
+    out = tmp_path / "made" / "params.json"
+    out.parent.mkdir()
+    assert make_params.main(_argv(rig, out)) == 0
+    assert set(json.loads(capsys.readouterr().out)) == {"params_sha256"}
+    _check(rig, out)
+    made = json.loads(out.read_bytes())
+    tiers = role_root(store, "control") / rig.made.version
+    assert made["held_out"] == [
+        str(withheld_root(store, "control")),
+        str(work_root(store, "control")),
+        str(tiers / "validation"),
+        str(tiers / "held_out"),
+    ]
+    assert made["held_out_sha256"] == [
+        make_params.place_digest(withheld_root(store, "control")),
+        make_params.place_digest(work_root(store, "control")),
+        tier_digest(tiers / "validation"),
+        tier_digest(tiers / "held_out"),
+    ]
+
+
+def test_a_tier_holding_a_file_larger_than_any_task_file_is_still_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rig = make_rig(tmp_path / "rig")
+    tier = role_root(rig.made.store, "control") / rig.made.version / "held_out"
+    (tier / "big.bin").write_bytes(b"x" * (MAX_TIER_FILE_BYTES + 1))
+    out = tmp_path / "p.json"
+    assert make_params.main(_argv(rig, out)) == 1
+    printed = capsys.readouterr().out
+    assert json.loads(printed)["refused_because"] == "params" and str(tmp_path) not in printed
+    assert not out.exists()
+
+
+def test_a_link_or_a_second_name_in_the_withheld_root_is_refused_in_fixed_words(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for kind in ("link", "second name"):
+        rig = make_rig(tmp_path / kind / "rig")
+        withheld = withheld_root(rig.made.store, "control")
+        target = tmp_path / kind / "elsewhere.txt"
+        target.write_text("outside\n")
+        if kind == "link":
+            (withheld / "planted").symlink_to(target)
+        else:
+            (withheld / "planted").hardlink_to(target)
+        with pytest.raises(make_params.MakeError):
+            make_params.place_digest(withheld)
+        out = tmp_path / kind / "p.json"
+        assert make_params.main(_argv(rig, out)) == 1
+        printed = capsys.readouterr().out
+        assert json.loads(printed)["refused_because"] == "params", kind
+        assert str(tmp_path) not in printed and "planted" not in printed
+        assert not out.exists()
