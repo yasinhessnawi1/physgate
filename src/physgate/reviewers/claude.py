@@ -57,7 +57,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from physgate.flags import ReviewCompaction, Reviewers
+from physgate.flags import Assumptions, ReviewCompaction, Reviewers
 from physgate.knowledge.promote import KNOWLEDGE_ROOT
 from physgate.lines import split_lines
 from physgate.orchestrator.accounting import compaction_line, settle
@@ -157,6 +157,7 @@ from physgate.reviewers.rubric import (
     generalist_of,
     load_rubric,
     not_evaluable_needs,
+    with_assumptions,
 )
 from physgate.reviewers.scan import ScanHit
 from physgate.reviewers.transcript import SYNTHETIC_MODEL as SYNTHETIC_MODEL
@@ -824,12 +825,15 @@ class ClaudeReviewer:
         installed = self._install(packet, sdir, temp)
         needs = not_evaluable_needs(self._role)
         items = self._rubric.items
+        stated = self._stated(packet)
         schema = verdict_schema(
             items,
             criteria=criteria,
             scan_hits=to_answer(packet),
             not_evaluable=needs,
             issued=was_issued,
+            assumptions=stated is not None,
+            stated=stated or (),
         )
         stdout, exit_code, timed_out = self._spawn(
             packet,
@@ -837,7 +841,13 @@ class ClaudeReviewer:
             installed,
             session_id,
             prompt=prompt(
-                contract_text(items, criteria=criteria, not_evaluable=needs, issued=was_issued)
+                contract_text(
+                    items,
+                    criteria=criteria,
+                    not_evaluable=needs,
+                    issued=was_issued,
+                    stated=stated,
+                )
             ),
             schema=schema,
         )
@@ -908,6 +918,16 @@ class ClaudeReviewer:
             write_login(sdir / "config", self._setup.credential.secret, place="review_session")
         else:
             write_key_helper(sdir / "state", self._setup.credential.secret, place="review_session")
+
+    def _stated(self, packet: Packet | PlanPacket) -> tuple[str, ...] | None:
+        """The ids of the assumptions the reviewed attempt stated, where the run admits them.
+
+        ``None`` in a run that admits none, and for a plan's review, which judges no attempt.
+        """
+        if self._setup.assumptions != "on" or not isinstance(packet, Packet):
+            return None
+        artefact = packet.artefact
+        return tuple(one.id for one in artefact.assumptions) if artefact is not None else ()
 
     def _conclude(  # noqa: PLR0913 - one session's end, read with everything it was given
         self,
@@ -1065,6 +1085,7 @@ class ClaudeReviewer:
         if told is not None:
             # Only here, past every check a structured verdict passes: the same object, read.
             structured = told.answer
+        stated = self._stated(packet)
         judged = judge(
             structured,
             to_answer(packet),
@@ -1072,6 +1093,8 @@ class ClaudeReviewer:
             criteria=criteria,
             not_evaluable=needs,
             issued=was_issued,
+            assumptions=stated is not None,
+            stated=stated or (),
         )
         if isinstance(judged, Unavailable):
             return ended(judged.cause, judged.detail, judged.spec_defects)
@@ -1390,6 +1413,10 @@ class ReviewerSetup:
     #: in an ablation run, the generalist rubric of it on the same pin. ``paired``, as every
     #: review before the switch, unless the run says otherwise.
     reviewers: Reviewers = "paired"
+    #: Whether the run admits assumptions (the run's ``assumptions``): its reviewers then judge
+    #: with the rubric's assumptions section and judge each stated assumption. ``off``, as every
+    #: review before the switch, unless the run says otherwise.
+    assumptions: Assumptions = "off"
 
     @classmethod
     def of_run(
@@ -1429,6 +1456,7 @@ class ReviewerSetup:
             held_out_canaries=config.held_out_canaries,
             review_compaction=config.review_compaction,
             reviewers=config.reviewers,
+            assumptions=config.assumptions,
         )
 
 
@@ -1454,8 +1482,10 @@ def claude_reviewers(setup: ReviewerSetup) -> dict[str, Reviewer]:
     rubric that is missing, malformed, or not its last promoted version stops the
     run before it starts. Under ``reviewers: generalist`` each judges with the generalist rubric
     made from that paired one by code (:func:`generalist_of`), on the same pin; the packet of a
-    generalist rubric holds none of the role's own library files. A role with no pinned reviewer
-    model gets none, and the run's own check of its registrations refuses it.
+    generalist rubric holds none of the role's own library files. Under ``assumptions: on`` each
+    judges with the paired rubric's assumptions section set by code (:func:`with_assumptions`).
+    A role with no pinned reviewer model gets none, and the run's own check of its registrations
+    refuses it.
 
     Raises:
         ReviewerNotRegisteredError: a role's rubric does not load, or ``review_compaction: on``
@@ -1466,6 +1496,8 @@ def claude_reviewers(setup: ReviewerSetup) -> dict[str, Reviewer]:
     for role in sorted(setup.models):
         try:
             rubric = load_rubric(setup.library / KNOWLEDGE_ROOT, role)
+            if setup.assumptions == "on":
+                rubric = with_assumptions(rubric)
             if setup.reviewers == "generalist":
                 rubric = generalist_of(rubric)
         except ReviewError as exc:

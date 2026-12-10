@@ -41,6 +41,7 @@ from physgate.gate.exceptions import GateError
 from physgate.hooks.settings import session_tool_search
 from physgate.knowledge.library import LibraryError, read_library, skill_files
 from physgate.knowledge.promote import KNOWLEDGE_ROOT, PROMOTIONS_NAME, canaries
+from physgate.orchestrator import assumptions as assumed
 from physgate.orchestrator import binaries
 from physgate.orchestrator.accounting import TokenAccount
 from physgate.orchestrator.apply import GitChangeChecker, StoreKeeper
@@ -424,6 +425,19 @@ def add_parsers(
     ledger.add_argument("--run-dir", required=True, type=Path)
     ledger.set_defaults(func=_ledger)
 
+    kept = subparsers.add_parser(
+        "assumptions",
+        help="print each assumption a merged attempt stated and its review accepted",
+        description=(
+            "Print, one JSON line each and sorted by node and quantity, every assumption a merged "
+            "attempt stated and its review accepted, the latest attempt's where a quantity was "
+            "assumed twice: the values a person owns and integration is to confirm. Read from the "
+            "run-event log, without writing. A run that admits no assumption prints nothing."
+        ),
+    )
+    kept.add_argument("--run-dir", required=True, type=Path)
+    kept.set_defaults(func=_assumptions)
+
     c = subparsers.add_parser(
         "catches",
         help="count the blocking gate failures on work a reviewer had passed, per check",
@@ -467,6 +481,27 @@ def _ledger(args: argparse.Namespace) -> int:
     except (OrchestratorError, DesignStateError) as exc:
         return _fail(str(exc), **exc.context)
     sys.stdout.write(render_jsonl(lines))
+    return 0
+
+
+def _assumptions(args: argparse.Namespace) -> int:
+    """Print each assumption the run kept, one JSON line each, read from its event log."""
+    path = args.run_dir.resolve() / "events.jsonl"
+    if not path.is_file():
+        return _fail("no run-event log in the run directory", run_dir=str(args.run_dir))
+    try:
+        listed = assumed.accepted_of(read_events(path))
+    except OrchestratorError as exc:
+        return _fail(str(exc), **exc.context)
+    for one, line in listed:
+        row = {
+            "assumption": one.id,
+            "value": one.value,
+            "unit": one.unit,
+            **one.assumed.model_dump(mode="json"),
+            "accepted_because": line.reason,
+        }
+        print(json.dumps(row, sort_keys=True))
     return 0
 
 
@@ -1139,7 +1174,7 @@ def _drive_run(
         run = RunGit(repo=args.target.resolve(), run_dir=run_dir, run_id=config.run_id)
         store_root = run_dir / "store"
         plan = [e for e in read_events(run_dir / "events.jsonl") if isinstance(e, SubtaskPlanned)]
-        keeper = StoreKeeper(run, store_root)
+        keeper = StoreKeeper(run, store_root, assumptions=config.assumptions == "on")
         quarantine = _quarantine_request(args)
         dispatcher = ClaudeDispatcher(
             config=config,
@@ -1167,6 +1202,7 @@ def _drive_run(
                 {e.subtask_id: e.module_dir for e in plan},
                 environment=dispatcher.held_tool_environment,
                 withheld=dispatcher.regeneration_withheld,
+                assumptions=config.assumptions == "on",
             ),
             merger=GitMerger(run, removal_timeout_s=REMOVAL_TIMEOUT_S),
             graph=keeper,
