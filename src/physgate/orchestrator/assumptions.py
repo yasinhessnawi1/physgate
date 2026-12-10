@@ -27,7 +27,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 
 from pydantic import ValidationError
 
@@ -65,6 +66,10 @@ _UNDER_AN_INTERFACE = (
 )
 _ON_A_CROSS_NODE = "is assumed on a cross node, whose quantities only {owner} assumes"
 _DECLARED = "is assumed over a value a person declared"
+_REPEATED = (
+    "is stated again as a review rejected it, with the same value, unit and basis: change what "
+    "the rejection names, or decide the value"
+)
 _A_RESULT = (
     "is assumed, and its name is a result: a value read off the work's own analysis or "
     "simulation is computed, never assumed"
@@ -124,7 +129,7 @@ def refusals(
         node_id = str(payload.get("id"))
         before = (nodes or {}).get(node_id, {})
         for name, quantity in assumed_in(payload):
-            where = f"{node_id}: quantity {_shown(name)} "
+            where = f"{_shown_node(node_id)}: quantity {_shown(name)} "
             why = _refusal(payload, before, node_id, name, quantity, role, cross_owners, interfaces)
             if why is None and is_result(name):
                 why = _A_RESULT
@@ -166,6 +171,31 @@ def is_result(name: str) -> bool:
     if reading is not None and reading.base.lstrip("_") in RESULTS:
         return True
     return any(name.endswith(f"_{result}") for result in RESULTS)
+
+
+def _shown_node(node_id: str) -> str:
+    """A node id as a finding may quote it: only a node id is quoted."""
+    from physgate.state.schema import NODE_ID_PATTERN
+
+    return node_id if NODE_ID_PATTERN.fullmatch(node_id) else "(an id that is not a node id)"
+
+
+def repeats(
+    stated_now: Sequence[StatedAssumption], rejected: Iterable[StatedAssumption]
+) -> list[tuple[str, str]]:
+    """Each assumption stated again unchanged after an earlier attempt's review rejected it.
+
+    Unchanged is the same quantity of the same node, with the same value, unit and basis: a
+    repeat spends the attempt without asking the reviewer again. ``rejected`` holds earlier
+    attempts' alone, so an attempt taken over at a resume, which states its own again, is no
+    repeat. ``(node id, reason)`` each, in the order stated.
+    """
+    seen = {(one.id, one.value, one.unit, one.assumed.basis) for one in rejected}
+    return [
+        (one.node_id, f"{one.id}: {_REPEATED}")
+        for one in stated_now
+        if (one.id, one.value, one.unit, one.assumed.basis) in seen
+    ]
 
 
 def _shown(name: str) -> str:
@@ -311,40 +341,36 @@ def text_of(one: StatedAssumption) -> str:
     )
 
 
-def accepted(
-    merged: Iterable[tuple[tuple[StatedAssumption, ...], tuple[AssumptionVerdict, ...]]],
-) -> list[tuple[StatedAssumption, AssumptionVerdict]]:
-    """Every assumption a merged attempt stated and its review accepted: what a person owns.
-
-    ``merged`` is each merged attempt, in the run's order: what it stated, and its review's
-    lines. A quantity assumed again by a later merged attempt is listed as that attempt left it.
-    Sorted by node and quantity.
-    """
-    kept: dict[str, tuple[StatedAssumption, AssumptionVerdict]] = {}
-    for stated_here, lines in merged:
-        verdicts = {line.assumption: line for line in lines}
-        for one in stated_here:
-            line = verdicts.get(one.id)
-            if line is not None and line.result == "accepted":
-                kept[one.id] = (one, line)
-            else:
-                kept.pop(one.id, None)
-    return [kept[key] for key in sorted(kept)]
+#: How an assumed value came to be in the merged graph: its review accepted it, a person's
+#: approve merged it over its review's rejection, or it merged with no line of its review on it.
+How = Literal["accepted", "merged_over_rejection", "merged_unjudged"]
 
 
-def accepted_of(events: Iterable[object]) -> list[tuple[StatedAssumption, AssumptionVerdict]]:
-    """:func:`accepted` read from a run's events: each merged attempt's stated lines and review.
+@dataclass(frozen=True)
+class Kept:
+    """One assumed value the merged graph holds, and how it got there."""
 
-    An attempt's assumptions are the ``assumption_stated`` lines after its last change check, and
-    its review's lines are those of its last review; an attempt merged with no review (a run
-    whose reviewers are off, which admits none) keeps nothing.
+    assumption: StatedAssumption
+    how: How
+    #: The review's reason for its line on the assumption, where it judged it.
+    reason: str | None
+
+
+def kept(graph: Mapping[str, Mapping[str, Any]], events: Iterable[object]) -> list[Kept]:
+    """Every assumed value ``graph`` holds, with how it got there: what a person owns.
+
+    ``graph`` is the run's merged graph, each node's head payload by id: a value a later merge
+    wrote without its record, or over it with a given one, is no longer assumed and is not
+    listed. How each got there is read from ``events``: the review line of the last merged
+    attempt that stated that value, after its last change check. A value no merged attempt's
+    line judged is listed as merged unjudged. Sorted by node and quantity.
     """
     # Read here: the event module reads the run's whole vocabulary, and this one is read by it.
     from physgate.orchestrator.events import AssumptionStated, Merged, ProposalsChecked, ReviewRan
 
     stated: dict[tuple[str, int], list[StatedAssumption]] = {}
     judged: dict[tuple[str, int], tuple[AssumptionVerdict, ...]] = {}
-    merged: list[tuple[tuple[StatedAssumption, ...], tuple[AssumptionVerdict, ...]]] = []
+    last: dict[str, tuple[StatedAssumption, AssumptionVerdict | None]] = {}
     for event in events:
         if isinstance(event, ProposalsChecked):
             # A check made again after a resume states its assumptions again: those count.
@@ -355,5 +381,33 @@ def accepted_of(events: Iterable[object]) -> list[tuple[StatedAssumption, Assump
             judged[(event.subtask_id, event.attempt)] = event.result.assumptions
         elif isinstance(event, Merged):
             key = (event.subtask_id, event.attempt)
-            merged.append((tuple(stated.get(key, ())), judged.get(key, ())))
-    return accepted(merged)
+            lines = {line.assumption: line for line in judged.get(key, ())}
+            for one in stated.get(key, ()):
+                last[one.id] = (one, lines.get(one.id))
+    found: list[Kept] = []
+    for node_id in sorted(graph):
+        for name, raw in assumed_in(graph[node_id]):
+            try:
+                whole = Quantity.model_validate(dict(raw))
+                if whole.assumed is None:  # pragma: no cover - assumed_in reads the record
+                    continue
+                held = StatedAssumption(
+                    node_id=node_id,
+                    quantity=name,
+                    value=whole.value,
+                    unit=whole.unit,
+                    assumed=whole.assumed,
+                )
+            except ValidationError:
+                continue  # the store holds only what it validated; nothing else is listed
+            merged = last.get(held.id)
+            line = merged[1] if merged is not None and merged[0] == held else None
+            how: How = (
+                "merged_unjudged"
+                if line is None
+                else "accepted"
+                if line.result == "accepted"
+                else "merged_over_rejection"
+            )
+            found.append(Kept(held, how, None if line is None else line.reason))
+    return found

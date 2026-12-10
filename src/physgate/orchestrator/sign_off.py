@@ -32,6 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from physgate.orchestrator.common import NonEmptyStr
 from physgate.orchestrator.plan import QuantityName
 from physgate.orchestrator.protocols import QuantityRef
+from physgate.state.schema import ASSUMED_MARK
 
 if TYPE_CHECKING:
     from physgate.orchestrator.replay import RunState
@@ -273,6 +274,9 @@ def quantities_of(payload: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     held = payload.get("quantities") or {}
     return {
         name: {"value": quantity["value"], "unit": quantity["unit"]}
+        # An assumed value is signed as one: marked, and its mark bound by the digest. A run
+        # that admits no assumption holds none, so its values and digest are as they were.
+        | ({"assumed": True} if "assumed" in quantity else {})
         for name, quantity in sorted(held.items())
     }
 
@@ -317,7 +321,7 @@ def values_text(bound: Sequence[Bound], digest: str) -> str:
     for b in bound:
         held = "; ".join(
             f"{render.q(name) if _quantity_name(name) else 'a quantity with a refused name'} = "
-            f"{render.measure(q['value'], q['unit'])}"
+            f"{render.measure(q['value'], q['unit'])}{ASSUMED_MARK if q.get('assumed') else ''}"
             for name, q in b.quantities.items()
         )
         lines.append(

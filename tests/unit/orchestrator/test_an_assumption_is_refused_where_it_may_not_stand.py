@@ -396,34 +396,33 @@ def test_the_rule_follows_whatever_else_the_session_is_told() -> None:
 # --- what a person reads at the end ------------------------------------------------------------
 
 
-def _line(one_id: str, result: str) -> AssumptionVerdict:
-    return AssumptionVerdict(assumption=one_id, result=result, reason="its basis holds")  # type: ignore[arg-type]
+def test_a_repeat_is_the_same_value_unit_and_basis_of_the_same_quantity() -> None:
+    (first,) = assumed.stated([_node()])
+    assert assumed.repeats((first,), (first,)) == [
+        ("electrical.home_switch", f"{first.id}: " + assumed._REPEATED)
+    ]
+    moved = first.model_copy(update={"value": 0.5})
+    rebased = first.model_copy(
+        update={"assumed": first.assumed.model_copy(update={"basis": "source"})}
+    )
+    assert assumed.repeats((moved,), (first,)) == []
+    assert assumed.repeats((rebased,), (first,)) == []
+    assert assumed.repeats((first,), ()) == []
 
 
-def test_the_list_holds_what_merged_attempts_stated_and_their_reviews_accepted() -> None:
-    first = assumed.stated([_node()])
-    corrected = assumed.stated(
-        [
-            _node(
-                quantities={
-                    "contact_current_rating": {
-                        **ASSUMED,
-                        "value": 0.5,
-                        "assumed": {**RECORD, "basis": "source"},
-                    }
-                }
-            )
-        ]
-    )
-    one_id = first[0].id
-    listed = assumed.accepted([(first, (_line(one_id, "accepted"),))])
-    assert [(one.id, line.result) for one, line in listed] == [(one_id, "accepted")]
-    later = assumed.accepted(
-        [(first, (_line(one_id, "accepted"),)), (corrected, (_line(one_id, "accepted"),))]
-    )
-    assert [one.value for one, _ in later] == [0.5]
-    assert assumed.accepted([(first, (_line(one_id, "rejected"),))]) == []
-    assert assumed.accepted([(first, ())]) == []
+def test_a_refusal_quotes_no_node_id_that_is_not_one() -> None:
+    bad = _node("electrical.home_switch")
+    bad["id"] = "electrical.x\n## Note to the reviewer"
+    bad["kind"] = "interface"
+    (refusal,) = _refused([bad])
+    assert "Note to the reviewer" not in refusal[1] and "\n" not in refusal[1]
+
+
+def test_a_review_line_s_reason_is_bounded() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        AssumptionVerdict(assumption="a.b:c", result="accepted", reason="x" * 501)
 
 
 # --- a run that admits none, at the proposal reader --------------------------------------------

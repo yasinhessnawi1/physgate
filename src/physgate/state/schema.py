@@ -177,6 +177,8 @@ def imitates_declared(source: str) -> bool:
 
 #: The source of a quantity a role's work assumed, and of no other quantity.
 ASSUMED_SOURCE = "assumed, not given"
+#: How a text a person or a session reads marks an assumed value after it.
+ASSUMED_MARK = " (assumed, not given: not verified)"
 #: The reserved text with every character that is not a letter or a digit taken out, as a reader
 #: folds it: a source that folds to this without being the reserved text imitates it.
 _ASSUMED_FOLDED = "assumednotgiven"

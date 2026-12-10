@@ -98,6 +98,9 @@ class AssumingGraph(FakeGraph):
     script: list[list[dict[str, Any]]] = field(default_factory=list)
     commits: list[str] = field(default_factory=list)
     written: list[dict[str, Any]] = field(default_factory=list)
+    #: Where a test names one, a real graph store: merges are written to it, and the loop's
+    #: rules read its journal.
+    store: Path | None = None
 
     def proposals(self, subtask_id: str, attempt_commit: str, role: str) -> list[dict[str, Any]]:
         if attempt_commit not in self.commits:
@@ -107,10 +110,34 @@ class AssumingGraph(FakeGraph):
 
     def write(self, payload: dict[str, Any], role: str) -> int:
         self.written.append(payload)
+        if self.store is not None:
+            from physgate.state.store import Store
+
+            real = Store(self.store)
+            try:
+                result = real.write_node(payload, role, admitted=True)
+            finally:
+                real.close()
+            assert result.accepted and result.revision is not None, result.reason
+            return int(result.revision)
         return len(super().records_after(0)) + len(self.written)
 
     def records_after(self, revision: int) -> list[Any]:
         base = super().records_after(0)
+        if self.store is not None:
+            from physgate.state.store import Store
+
+            real = Store(self.store)
+            try:
+                head = int(real.head_revision())
+                lines = [
+                    SimpleNamespace(rev=rev, op="write", node_id=p["id"], payload=p)
+                    for rev in range(1, head + 1)
+                    for p in [real.payload_at(rev)]
+                ]
+            finally:
+                real.close()
+            return [line for line in base + lines if line.rev > revision]
         mine = [
             SimpleNamespace(rev=len(base) + n, op="write", node_id=p["id"], payload=p)
             for n, p in enumerate(self.written, start=1)
@@ -228,9 +255,16 @@ def _run(rig: Rig, run_dir: Path, *, decomposed: int | None = None, **config: ob
     return read_events(run_dir / "events.jsonl")
 
 
-def _accepted(events: list[Any]) -> list[tuple[str, float | int]]:
+def _graph(graph: AssumingGraph) -> dict[str, dict[str, Any]]:
+    """The merged graph: each node's last written payload, by id."""
+    return {str(line.node_id): dict(line.payload) for line in graph.records_after(0)}
+
+
+def _accepted(graph: AssumingGraph, events: list[Any]) -> list[tuple[str, float | int, str]]:
     """What a person reads: the run's own list, as the command builds it."""
-    return [(one.id, one.value) for one, _ in assumed.accepted_of(events)]
+    return [
+        (k.assumption.id, k.assumption.value, k.how) for k in assumed.kept(_graph(graph), events)
+    ]
 
 
 def test_a_gap_rejects_and_the_next_attempt_states_an_assumption_that_merges(
@@ -257,7 +291,7 @@ def test_a_gap_rejects_and_the_next_attempt_states_an_assumption_that_merges(
 
     state = replay(events)
     assert state.assumptions == "on"
-    assert _accepted(events) == [(ID, 0.1)]
+    assert _accepted(graph, events) == [(ID, 0.1, "accepted")]
 
 
 def test_a_rejected_assumption_rejects_and_a_corrected_one_is_the_one_kept(
@@ -273,8 +307,8 @@ def test_a_rejected_assumption_rejects_and_a_corrected_one_is_the_one_kept(
     assert f"rejected a stated assumption: {ID}: no datasheet is named" in rejected.finding.text
     reviews = [e for e in events if isinstance(e, ReviewRan)]
     assert [r.result.verdict for r in reviews] == ["fail", "pass"]
-    (kept,) = assumed.accepted_of(events)
-    assert kept[0].assumed.basis == "source"
+    (kept,) = assumed.kept(_graph(graph), events)
+    assert (kept.assumption.assumed.basis, kept.how) == ("source", "accepted")
 
 
 def test_an_assumption_over_a_value_the_decomposition_gave_is_refused_before_the_gate(
@@ -348,7 +382,7 @@ def test_the_command_lists_what_the_run_kept(
 ) -> None:
     from physgate.cli import main
 
-    graph = AssumingGraph(script=[[], [_payload()]])
+    graph = AssumingGraph(script=[[], [_payload()]], store=tmp_path / "store")
     reviewer = JudgingReviewer(judge={1: _gap, 2: _judging("accepted", 2)})
     _run(Rig(tmp_path, reviewer=reviewer, diff=graph), tmp_path)
     capsys.readouterr()
@@ -359,7 +393,8 @@ def test_the_command_lists_what_the_run_kept(
         "value": 0.1,
         "unit": "A",
         **RECORD,
-        "accepted_because": "its basis holds for every check it feeds",
+        "how": "accepted",
+        "review_reason": "its basis holds for every check it feeds",
     }
 
 
@@ -458,7 +493,7 @@ def _die(mode: object) -> Any:  # noqa: ANN401 - never returns
     raise KilledError
 
 
-@pytest.mark.parametrize("where", ["before_the_lines", "after_the_lines"])
+@pytest.mark.parametrize("where", ["before_the_lines", "between_the_lines", "after_the_lines"])
 def test_a_resume_after_a_kill_states_every_assumption_again_and_the_review_judges_all(
     tmp_path: Path, where: str
 ) -> None:
@@ -482,17 +517,30 @@ def test_a_resume_after_a_kill_states_every_assumption_again_and_the_review_judg
     rig = Rig(tmp_path, reviewer=reviewer, diff=graph)
     if where == "before_the_lines":
         rig.material = DyingMaterial()  # type: ignore[assignment]
-    else:
+    elif where == "after_the_lines":
         rig.gate = FakeGate(results={1: _die})
     rig.config_overrides = {"harness": CLEAN_HARNESS, "assumptions": "on"}
     loop = rig.open()
+    if where == "between_the_lines":
+        emit = loop._emit
+
+        def dying(event: Any) -> Any:  # noqa: ANN401 - the loop's own line
+            if isinstance(event, AssumptionStated) and any(
+                isinstance(e, AssumptionStated) for e in loop.log.events
+            ):
+                raise KilledError
+            return emit(event)
+
+        loop._emit = dying  # type: ignore[method-assign]
     loop.start(plan("s1"))
     with pytest.raises(KilledError):
         loop.run()
     loop.close()
     killed = read_events(tmp_path / "events.jsonl")
     lines = [e for e in killed if isinstance(e, AssumptionStated)]
-    assert len(lines) == (0 if where == "before_the_lines" else 2)
+    assert (
+        len(lines) == {"before_the_lines": 0, "between_the_lines": 1, "after_the_lines": 2}[where]
+    )
     again = rig.open()
     again.resume()
     again.close()
@@ -504,4 +552,106 @@ def test_a_resume_after_a_kill_states_every_assumption_again_and_the_review_judg
     assert stated == [f"{NODE}:bounce_time", ID]
     assert [a.id for a in reviewer.seen[-1].assumptions] == stated
     replay(events)
-    assert [one.id for one, _ in assumed.accepted_of(events)] == stated
+    assert [k.assumption.id for k in assumed.kept(_graph(graph), events)] == stated
+
+
+# --- a rejected assumption stated again, and a person's decision over one ----------------------
+
+
+def test_a_rejected_assumption_stated_again_unchanged_is_refused_by_code(tmp_path: Path) -> None:
+    graph = AssumingGraph(script=[[_payload()], [_payload()], [_payload(SOURCED, 0.1)]])
+    reviewer = JudgingReviewer(judge={1: _judging("rejected", 1), 2: _judging("accepted", 2)})
+    rig = Rig(tmp_path, reviewer=reviewer, diff=graph)
+    events = _run(rig, tmp_path)
+    checks = [e for e in events if isinstance(e, ProposalsChecked)]
+    assert [c.refused_by for c in checks] == [None, "assumption", None]
+    assert "stated again as a review rejected it" in (checks[1].reason or "")
+    assert len(reviewer.seen) == 2, "the repeat was never sent to the reviewer"
+    replay(events)
+
+
+def test_a_person_deciding_on_an_attempt_is_shown_what_it_assumed(tmp_path: Path) -> None:
+    def blocked(artefact: Artefact) -> ReviewResult:
+        lines = tuple(
+            AssumptionVerdict(assumption=one.id, result="accepted", reason="its basis holds")
+            for one in artefact.assumptions
+        )
+        return _result(
+            "blocked",
+            1,
+            finding="the allowed fault current is the person's to set",
+            items=(NOT_EVALUABLE,),
+            defects=(NO_VALUE,),
+            lines=lines,
+        )
+
+    reviewer = JudgingReviewer(judge={1: blocked})
+    rig = Rig(tmp_path, reviewer=reviewer, diff=AssumingGraph(script=[[_payload()]]))
+    events = _run(rig, tmp_path)
+    (item,) = [json.loads(line) for line in (tmp_path / "queue.jsonl").read_text().splitlines()]
+    (shown,) = item["assumptions"]
+    assert (shown["node_id"], shown["quantity"], shown["value"]) == (NODE, NAME, 0.1)
+    assert shown["assumed"]["reason"] == RECORD["reason"]
+    replay(events)
+
+
+def test_the_list_says_how_each_assumed_value_reached_the_merged_graph(tmp_path: Path) -> None:
+    graph = AssumingGraph(script=[[_payload()]])
+    reviewer = JudgingReviewer(judge={1: _judging("accepted", 1)})
+    events = _run(Rig(tmp_path, reviewer=reviewer, diff=graph), tmp_path)
+    merged = _graph(graph)
+    assert [k.how for k in assumed.kept(merged, events)] == ["accepted"]
+    # A person's approve merges an attempt whose review rejected it: the value is still listed.
+    over = [
+        e.model_copy(
+            update={
+                "result": e.result.model_copy(
+                    update={
+                        "assumptions": tuple(
+                            line.model_copy(update={"result": "rejected"})
+                            for line in e.result.assumptions
+                        )
+                    }
+                )
+            }
+        )
+        if isinstance(e, ReviewRan)
+        else e
+        for e in events
+    ]
+    (kept,) = assumed.kept(merged, over)
+    assert (kept.how, kept.reason) == (
+        "merged_over_rejection",
+        "its basis holds for every check it feeds",
+    )
+    unjudged = [e for e in events if not isinstance(e, ReviewRan)]
+    assert [k.how for k in assumed.kept(merged, unjudged)] == ["merged_unjudged"]
+    # A later merge that rewrote the value without its record leaves nothing assumed to list.
+    given = {**merged[NODE], "quantities": {NAME: {**merged[NODE]["quantities"][NAME]}}}
+    given["quantities"][NAME].pop("assumed")
+    given["quantities"][NAME]["source"] = "datasheet"
+    assert assumed.kept({NODE: given}, events) == []
+    # A value the graph holds that no attempt stated is listed as merged unjudged.
+    other = {**merged[NODE]}
+    other["quantities"] = {NAME: {**merged[NODE]["quantities"][NAME], "value": 0.2}}
+    assert [k.how for k in assumed.kept({NODE: other}, events)] == ["merged_unjudged"]
+
+
+# --- what a person signs and a follow-up reads -------------------------------------------------
+
+
+def test_a_sign_off_and_a_follow_up_mark_an_assumed_value_and_leave_the_others_as_they_were() -> (
+    None
+):
+    from physgate.orchestrator.sign_off import Bound, quantities_of, values_sha256, values_text
+    from physgate.state.schema import ASSUMED_MARK
+
+    plain = {NAME: {"value": 0.1, "unit": "A", "source": "brief", "written_by": "electrical"}}
+    before = quantities_of({"quantities": plain})
+    assert before == {NAME: {"value": 0.1, "unit": "A"}}
+    marked = quantities_of(_payload())
+    assert marked == {NAME: {"value": 0.1, "unit": "A", "assumed": True}}
+    off = [Bound(node_id=NODE, revision=1, quantities=before)]
+    on = [Bound(node_id=NODE, revision=1, quantities=marked)]
+    assert values_sha256(off) != values_sha256(on)
+    assert ASSUMED_MARK not in values_text(off, "d") and ASSUMED_MARK in values_text(on, "d")

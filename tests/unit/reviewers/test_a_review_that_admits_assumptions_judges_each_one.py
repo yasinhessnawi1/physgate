@@ -152,17 +152,70 @@ def _gap_on_item(answer: dict[str, Any], item: str) -> dict[str, Any]:
 # --- the run that admits none is as it was ---------------------------------------------------
 
 
+#: Each role's verdict schema and contract text, and the plan and node schemas, as sha256 of
+#: their bytes: captured by running the code of the commit this switch was built on over the
+#: rubrics as committed, and held here as literals, so no path of today's code is compared with
+#: itself.
+BEFORE = {
+    "control": (
+        "8b8e340e79b1cf5d1b8388d25f189356461aad6ab3cc65c2b026c4b920d87d71",
+        "e9cc511b271f04039b790e65b16d2166804fcc448bcb221a3389b4dbae464d70",
+    ),
+    "electrical": (
+        "d7785a464924d5d239cda026968a4c8fcdcfe45d808bb28d6f8b7175ddc9f63b",
+        "685602e4289bddde0dd6cebfe3098fbbc8dcfcc77311bdd62c939b032e96519b",
+    ),
+    "firmware": (
+        "c17e0b897546fc66660e35e8e5af6b20a40fa377f5f438846ba3c126f3bbb6a5",
+        "119ac1e88e99d7ab6bafb9d314276acdb9068bdb5dfcb5b2d9ea38a05815e9ac",
+    ),
+    "integration": (
+        "6ce96776679ac218d1693096394e9fd6db6eccf1adb517b838d187d817bfe6aa",
+        "78e288960193e8938b854ac70cb2697d98c3ac3af5dad8873ea85d65dbeba188",
+    ),
+    "mechanical": (
+        "45e3d18b84f8e3f432d18e26780b1c3a72f85d2868858afc4d0a7b71619d8209",
+        "c7c209d2800c25274f68622a5eab80eb73b8c6993b7ee1381dd0d7eb6fe9332f",
+    ),
+    "sizing": (
+        "5e145b90ca0cbdbb523dd982633af035a17b3cee0ade5f091f361724f998457c",
+        "f33f0547523c4a0cdd6948c3085b46fe68a49fb3869e63dab2deed6549308517",
+    ),
+}
+BEFORE_MODELS = {
+    "Plan": "37d5b4a32c9fe9d1d7af479ecedd7f468dda3fd5f34c1d349f78d0e8562f35cf",
+    "IntegratedPlan": "97c52476da6150e2ddb7b244aeeefd983a3691149e81b62b56883e177caa91ab",
+    "Node": "8d98502d40202705e63f60b97a4099abef5272ffb7bd265832341ce507a2a26a",
+    "Quantity": "17b88dbf3fcda4d006b8f8052ec3e06bc19aa7101469e00b97d39eb6c814bd44",
+}
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 @pytest.mark.parametrize("role", ROLES)
 def test_the_schema_and_the_text_of_a_run_that_admits_none_keep_their_bytes(role: str) -> None:
     items, needs = _items(role), not_evaluable_needs(role)
-    before = verdict_schema(items, criteria=CRITERIA, scan_hits=(HIT,), not_evaluable=needs)
     off = verdict_schema(
         items, criteria=CRITERIA, scan_hits=(HIT,), not_evaluable=needs, assumptions=False
     )
-    assert json.dumps(off, sort_keys=True) == json.dumps(before, sort_keys=True)
-    assert "resolve" not in json.dumps(off) and '"assumptions"' not in json.dumps(off)
     text = contract_text(items, criteria=CRITERIA, not_evaluable=needs)
-    assert "assum" not in text
+    assert (_sha(json.dumps(off, sort_keys=True)), _sha(text)) == BEFORE[role]
+
+
+def test_the_plan_and_node_schemas_keep_their_bytes() -> None:
+    from physgate.orchestrator.plan import IntegratedPlan, Plan
+    from physgate.state.schema import Node, Quantity
+
+    models: dict[str, Any] = {
+        "Plan": Plan,
+        "IntegratedPlan": IntegratedPlan,
+        "Node": Node,
+        "Quantity": Quantity,
+    }
+    for name, model in models.items():
+        assert _sha(json.dumps(model.model_json_schema(), sort_keys=True)) == BEFORE_MODELS[name]
 
 
 def test_a_run_that_admits_none_has_none_to_judge() -> None:

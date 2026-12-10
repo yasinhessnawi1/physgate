@@ -35,7 +35,7 @@ from physgate.orchestrator.managed import SessionManaged
 from physgate.orchestrator.plan import IntegratedPlan, Plan
 from physgate.orchestrator.trajectory import Seal
 from physgate.series.seal import AttemptSeries
-from physgate.state.schema import Assumed, NodeIdKey
+from physgate.state.schema import ASSUMPTION_TEXT_MAX, Assumed, NodeIdKey
 
 Count = Annotated[int, Field(ge=0)]
 
@@ -1034,7 +1034,9 @@ class AssumptionVerdict(_Frozen):
     #: The stated assumption, as :attr:`StatedAssumption.id` names it.
     assumption: NonEmptyStr
     result: AssumptionResult
-    reason: NonEmptyStr
+    #: Bounded as the stated assumption's own words are: a repair order and a person's list
+    #: quote it.
+    reason: Annotated[str, StringConstraints(min_length=1, max_length=ASSUMPTION_TEXT_MAX)]
 
 
 #: Why a review that ran is not a verdict. A blocked review is a verdict, so it has none.

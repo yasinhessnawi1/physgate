@@ -231,6 +231,7 @@ from physgate.orchestrator.protocols import (
 )
 from physgate.orchestrator.queue import (
     INTEGRATION,
+    MAX_ITEM_ASSUMPTIONS,
     ItemConsequence,
     PartsBody,
     QueueItem,
@@ -3955,6 +3956,8 @@ class Loop:
             signed=self._signed_names(role),
         )
         if not refused:
+            refused = assumed.repeats(assumed.stated(proposals), self._rejected_before(subtask_id))
+        if not refused:
             return check, assumed.stated(proposals)
         nodes = ",".join(sorted({node_id for node_id, _ in refused}))
         refusal = check.model_copy(
@@ -3969,6 +3972,21 @@ class Loop:
             }
         )
         return refusal, ()
+
+    def _rejected_before(self, subtask_id: str) -> list[StatedAssumption]:
+        """Each assumption an earlier attempt of the subtask stated and its review rejected."""
+        found: list[StatedAssumption] = []
+        for earlier in self.state.subtasks[subtask_id].attempts[:-1]:
+            review = earlier.review
+            if review is None:
+                continue
+            rejected = {
+                line.assumption for line in review.result.assumptions if line.result == "rejected"
+            }
+            found += [
+                line.assumption for line in earlier.assumptions if line.assumption.id in rejected
+            ]
+        return found
 
     def _signed_names(self, role: str) -> tuple[str, ...]:
         """The quantity names a person's sign-off of ``role`` shows, under the run's own table."""
@@ -4889,6 +4907,22 @@ class Loop:
         self._emit(Escalated(**self._env(), subtask_id=subtask_id, item_id=item_id))
 
     def _item_for(
+        self, subtask_id: str, *, item_id: str, ts: str, scan: tuple[ScanHit, ...]
+    ) -> QueueItem:
+        """:meth:`_item_built`, with the assumptions the last attempt stated, where it stated any.
+
+        A person who approves the attempt merges every value it assumed, judged or not, so the
+        item shows them: the first :data:`~physgate.orchestrator.queue.MAX_ITEM_ASSUMPTIONS`,
+        each held to the stated assumption's own bounds. Every other item is as it was.
+        """
+        item = self._item_built(subtask_id, item_id=item_id, ts=ts, scan=scan)
+        attempts = self.state.subtasks[subtask_id].attempts
+        stated = tuple(line.assumption for line in attempts[-1].assumptions) if attempts else ()
+        if not stated:
+            return item
+        return item.model_copy(update={"assumptions": stated[:MAX_ITEM_ASSUMPTIONS]})
+
+    def _item_built(
         self, subtask_id: str, *, item_id: str, ts: str, scan: tuple[ScanHit, ...]
     ) -> QueueItem:
         """The item the loop lists for a subtask it sends to a person, from the record alone.

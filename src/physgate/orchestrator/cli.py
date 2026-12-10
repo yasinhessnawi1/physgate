@@ -38,6 +38,7 @@ from physgate.evaluation.inject.runner import CONFIG_NAME as INSTRUMENT_CONFIG_N
 from physgate.evaluation.inject.runner import CONTROLS_DIRNAME as INSTRUMENT_CONTROLS_DIRNAME
 from physgate.evaluation.inject.runner import InstrumentConfig
 from physgate.gate.exceptions import GateError
+from physgate.hooks.journal_view import heads
 from physgate.hooks.settings import session_tool_search
 from physgate.knowledge.library import LibraryError, read_library, skill_files
 from physgate.knowledge.promote import KNOWLEDGE_ROOT, PROMOTIONS_NAME, canaries
@@ -485,21 +486,31 @@ def _ledger(args: argparse.Namespace) -> int:
 
 
 def _assumptions(args: argparse.Namespace) -> int:
-    """Print each assumption the run kept, one JSON line each, read from its event log."""
-    path = args.run_dir.resolve() / "events.jsonl"
+    """Print each assumed value the run's merged graph holds and how it got there, as JSON lines.
+
+    The values from the run's graph store, read without writing to it; how each got there from
+    its event log (:func:`~physgate.orchestrator.assumptions.kept`).
+    """
+    run_dir = args.run_dir.resolve()
+    path = run_dir / "events.jsonl"
     if not path.is_file():
         return _fail("no run-event log in the run directory", run_dir=str(args.run_dir))
+    store = run_dir / "store"
+    graph = (
+        {node_id: head[2] for node_id, head in heads(str(store)).items()} if store.is_dir() else {}
+    )
     try:
-        listed = assumed.accepted_of(read_events(path))
+        listed = assumed.kept(graph, read_events(path))
     except OrchestratorError as exc:
         return _fail(str(exc), **exc.context)
-    for one, line in listed:
+    for one in listed:
         row = {
-            "assumption": one.id,
-            "value": one.value,
-            "unit": one.unit,
-            **one.assumed.model_dump(mode="json"),
-            "accepted_because": line.reason,
+            "assumption": one.assumption.id,
+            "value": one.assumption.value,
+            "unit": one.assumption.unit,
+            **one.assumption.assumed.model_dump(mode="json"),
+            "how": one.how,
+            "review_reason": one.reason,
         }
         print(json.dumps(row, sort_keys=True))
     return 0
