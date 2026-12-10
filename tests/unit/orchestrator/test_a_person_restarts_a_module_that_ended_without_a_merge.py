@@ -28,7 +28,7 @@ from typing import Any
 
 import pytest
 from accounted import forged_account_before_each_open  # noqa: F401 - the rig's forger
-from loop_fakes import FakeDispatcher, FakeMaterial, FakeReviewer, Rig, plan
+from loop_fakes import FakeDispatcher, FakeMaterial, FakeReviewer, KilledError, Rig, plan
 from test_a_queue_decision_acts_at_a_boundary import NO_VERDICT, _confirmed
 
 from physgate.orchestrator.events import (
@@ -206,10 +206,10 @@ def test_an_acting_run_ending_with_a_rejected_role_ends_incomplete(tmp_path: Pat
 def test_a_dry_run_writes_nothing_and_the_real_call_repeats_its_digest(tmp_path: Path) -> None:
     rig = _rejected_run(tmp_path / "run")
     store = _store(rig)
-    before = (rig.run_dir / "events.jsonl").read_bytes()
+    before = _files(rig.run_dir)
     shown = _restart(rig, store)
     assert shown.line is None
-    assert (rig.run_dir / "events.jsonl").read_bytes() == before
+    assert _files(rig.run_dir) == before
     assert store.moves == []
     proposal = shown.proposal
     assert proposal.successor.startswith("s2-") and proposal.successor != "s2"
@@ -224,7 +224,12 @@ def test_a_dry_run_writes_nothing_and_the_real_call_repeats_its_digest(tmp_path:
         _restart(rig, store, dry_run=False, sha256=None)
     # Another text is another proposal.
     assert _restart(rig, store, note=NOTE + " ").proposal.sha256 != proposal.sha256
-    assert (rig.run_dir / "events.jsonl").read_bytes() == before
+    assert _files(rig.run_dir) == before
+
+
+def _files(root: Path) -> dict[str, bytes]:
+    """Every file under ``root``, by its path, with its bytes."""
+    return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
 
 def test_a_restart_issues_the_successor_and_the_resumed_run_ends_done(tmp_path: Path) -> None:
@@ -291,6 +296,13 @@ def test_a_note_with_material_no_session_may_read_writes_nothing(tmp_path: Path)
     before = (rig.run_dir / "events.jsonl").read_bytes()
     with pytest.raises(RunStateError, match="held_out"):
         _restart(rig, _store(rig), material=FakeMaterial(held_out=("pull-up",)))
+    with pytest.raises(RunStateError, match="review_material"):
+        _restart(
+            rig,
+            _store(rig),
+            by="rubric-canary",
+            material=FakeMaterial(review_material=("rubric-canary",)),
+        )
     assert (rig.run_dir / "events.jsonl").read_bytes() == before
 
 
@@ -345,6 +357,45 @@ def test_a_killed_restart_s_branch_move_is_finished_by_the_next_command(tmp_path
     with pytest.raises(RunStateError, match="restart that one"):
         _restart(rig, store)
     assert store.head_at == state.run_head
+
+
+def test_a_restart_mid_run_stands_beside_another_module_s_interrupted_attempt(
+    tmp_path: Path,
+) -> None:
+    # s2 fails every attempt and goes to a person; the process is killed in s3's first session.
+    rig = _rig(tmp_path / "run", reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 5]))
+    rig.dispatcher.kill_on = 7
+    loop = rig.open()
+    loop.start(plan("s1", "s2", "s3"))
+    _layer(loop)
+    with pytest.raises(KilledError):
+        loop.run()
+    loop.close()
+    _reject(rig.run_dir)
+    # The next process takes the reject at its first boundary, and is killed in s3 again.
+    rig.dispatcher.kill_on = 8
+    loop = rig.open()
+    _layer(loop)
+    with pytest.raises(KilledError):
+        loop.resume()
+    loop.close()
+    state = _state(rig)
+    assert state.subtasks["s2"].status == "rejected"
+    assert state.integration is None
+    held = state.interrupted()
+    assert held is not None and held.plan.subtask_id == "s3"
+    store = _store(rig)
+    proposal = _restart(rig, store).proposal
+    assert proposal.integration_reset is False
+    line = _restart(rig, store, dry_run=False, sha256=proposal.sha256).line
+    assert line is not None
+    rig.dispatcher.kill_on = None
+    loop = rig.open()
+    _layer(loop)
+    assert loop.resume().kind == "done"
+    assert [loop.state.subtasks[s].status for s in loop.state.order] == ["done"] * 3
+    assert isinstance(loop.state.integration, IntegrationGateRan)
+    loop.close()
 
 
 # -- a predecessor's history stays binding -------------------------------------------------------
@@ -462,3 +513,36 @@ def test_a_note_cannot_add_or_remove_an_acceptance_criterion() -> None:
     # The whole note is one quoted line under the fixed heading.
     tail = issued.split(HEADING, 1)[1]
     assert json.loads(tail.strip().splitlines()[-1]) == hostile
+
+
+# -- the command line --------------------------------------------------------------------------
+
+
+def test_restart_role_is_a_command_that_takes_one_module_and_one_change() -> None:
+    import argparse
+
+    from physgate.orchestrator.cli import add_parsers
+
+    top = argparse.ArgumentParser()
+    add_parsers(top.add_subparsers(dest="cmd"))
+    args = top.parse_args(
+        ["restart-role", "--run-dir", "r", "--target", "t", "--subtask", "s2", "--note", "n"]
+        + ["--by", "a person", "--dry-run"]
+    )
+    assert (args.subtask, args.role, args.note, args.dry_run, args.sha256) == (
+        "s2",
+        None,
+        "n",
+        True,
+        None,
+    )
+    for refused in (
+        ["--subtask", "s2", "--role", "control", "--note", "n"],
+        ["--subtask", "s2", "--note", "n", "--note-file", "f"],
+        ["--note", "n"],
+        ["--subtask", "s2"],
+    ):
+        with pytest.raises(SystemExit):
+            top.parse_args(
+                ["restart-role", "--run-dir", "r", "--target", "t", "--by", "p", *refused]
+            )

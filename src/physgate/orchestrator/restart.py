@@ -366,7 +366,8 @@ def restart_role(
         try:
             state = record.state
             subtask_id = subtask if subtask is not None else subtask_of_role(state, role or "")
-            seen = material.seen(note)
+            # Both reach the successor's specification, so both are held to the canaries.
+            seen = material.seen(note) or material.seen(by)
             if seen is not None:
                 msg = f"the change shows material no session may read ({seen}): nothing is written"
                 raise RunStateError(msg, subtask=subtask_id)
