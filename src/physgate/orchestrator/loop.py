@@ -3952,6 +3952,7 @@ class Loop:
                 if payload.get("kind") == "interface"
             },
             nodes=head,
+            signed=self._signed_names(role),
         )
         if not refused:
             return check, assumed.stated(proposals)
@@ -3968,6 +3969,12 @@ class Loop:
             }
         )
         return refusal, ()
+
+    def _signed_names(self, role: str) -> tuple[str, ...]:
+        """The quantity names a person's sign-off of ``role`` shows, under the run's own table."""
+        rules = self.state.sign_off_rules
+        rule = rules.rule_of(role) if rules is not None else None
+        return rule.shown if rule is not None else ()
 
     def _assumption_clean(self, subtask_id: str, one: StatedAssumption) -> bool:
         """A stated assumption's words show no material a role session may not read; else halt."""

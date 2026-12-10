@@ -171,6 +171,49 @@ def test_a_record_that_is_not_one_is_refused(broken: dict[str, Any]) -> None:
     assert "not one" in refusal[1]
 
 
+# --- a value a result or a sign-off stands on ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "phase_margin",
+        "gain_margin_upper",
+        "sensitivity_peak",
+        "loop_phase_margin",
+        "phase_margin_min",
+    ],
+)
+def test_an_assumed_result_is_refused_whatever_its_basis(name: str) -> None:
+    q = {**ASSUMED, "unit": "rad", "assumed": {**RECORD, "basis": "conservative_bound"}}
+    (refusal,) = _refused([_node(quantities={name: q})], role="control")
+    assert "a result" in refusal[1]
+
+
+def test_the_results_are_the_catalogue_s_own_and_no_input_is_one() -> None:
+    from physgate.gate.catalogue import EXTRACTORS, QUANTITIES
+
+    read = {name for name, entry in QUANTITIES.items() if entry.source == EXTRACTORS}
+    assert read and read <= assumed.RESULTS
+    for name in ("contact_current_rating", "supply_voltage", "power_draw", "sensor_latency"):
+        assert not assumed.is_result(name), name
+
+
+def test_an_assumed_value_a_sign_off_shows_is_refused() -> None:
+    q = {**ASSUMED, "unit": "kg"}
+    proposals = [_node(quantities={"payload_mass": q})]
+    (refusal,) = assumed.refusals(
+        proposals,
+        role="electrical",
+        cross_owners=(),
+        given=(),
+        declared=(),
+        interfaces={},
+        signed=("payload_mass",),
+    )
+    assert "sign-off" in refusal[1]
+
+
 # --- a proposal that rewrites the node it stands on --------------------------------------------
 
 

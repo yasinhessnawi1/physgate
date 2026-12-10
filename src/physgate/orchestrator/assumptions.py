@@ -65,6 +65,14 @@ _UNDER_AN_INTERFACE = (
 )
 _ON_A_CROSS_NODE = "is assumed on a cross node, whose quantities only {owner} assumes"
 _DECLARED = "is assumed over a value a person declared"
+_A_RESULT = (
+    "is assumed, and its name is a result: a value read off the work's own analysis or "
+    "simulation is computed, never assumed"
+)
+_SIGNED = (
+    "is assumed, and a person's sign-off of this role shows it: a value a person signs is "
+    "decided, never assumed"
+)
 _GIVEN = (
     "is assumed over a value the decomposition's graph already holds: the specification gives "
     "it, so the work uses it"
@@ -98,6 +106,7 @@ def refusals(
     declared: Iterable[tuple[str, str]],
     interfaces: Mapping[str, Mapping[str, Any]],
     nodes: Mapping[str, Mapping[str, Any]] | None = None,
+    signed: Iterable[str] = (),
 ) -> list[tuple[str, str]]:
     """Each assumed quantity of ``proposals`` refused before the gate: ``(node id, reason)``.
 
@@ -109,7 +118,7 @@ def refusals(
     so a proposal that drops an edge or changes its kind does not slip an assumption past them. In
     order of the proposals, then of the quantities' names; empty when nothing is refused.
     """
-    held, owned = set(given), set(declared)
+    held, owned, shown = set(given), set(declared), set(signed)
     found: list[tuple[str, str]] = []
     for payload in proposals:
         node_id = str(payload.get("id"))
@@ -117,6 +126,10 @@ def refusals(
         for name, quantity in assumed_in(payload):
             where = f"{node_id}: quantity {_shown(name)} "
             why = _refusal(payload, before, node_id, name, quantity, role, cross_owners, interfaces)
+            if why is None and is_result(name):
+                why = _A_RESULT
+            if why is None and name in shown:
+                why = _SIGNED
             if why is None and (node_id, name) in owned:
                 why = _DECLARED
             if why is None and (node_id, name) in held:
@@ -124,6 +137,35 @@ def refusals(
             if why is not None:
                 found.append((node_id, where + why))
     return found
+
+
+def _results() -> frozenset[str]:
+    """The names the gate's catalogue reads off an analysis record: each a computed result."""
+    from physgate.gate.catalogue import EXTRACTORS, QUANTITIES
+    from physgate.state.schema import FREQUENCY_EXTRACTORS
+
+    read = {name for name, entry in QUANTITIES.items() if entry.source == EXTRACTORS}
+    return frozenset(read | set(FREQUENCY_EXTRACTORS))
+
+
+#: Every name that is a computed result, from the catalogue's own entries, never listed here.
+RESULTS = _results()
+
+
+def is_result(name: str) -> bool:
+    """Whether ``name`` is a result, as the catalogue reads it.
+
+    The name itself, or a name the catalogue reads as one: a result with qualifier words after
+    it (``phase_margin_min``), or a name a result's word ends (``loop_phase_margin``).
+    """
+    from physgate.gate.catalogue import inferred_by
+
+    if name in RESULTS:
+        return True
+    reading = inferred_by(name)
+    if reading is not None and reading.base.lstrip("_") in RESULTS:
+        return True
+    return any(name.endswith(f"_{result}") for result in RESULTS)
 
 
 def _shown(name: str) -> str:
