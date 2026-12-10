@@ -21,6 +21,7 @@ from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, REPAIR_BUDGET
 from physgate.orchestrator.common import NonEmptyStr, Timestamp, utc_now, utc_stamp
 from physgate.orchestrator.design_pairs import DesignPair
 from physgate.orchestrator.events import (
+    RESTARTS_PER_MODULE,
     RETRIED_CAUSE,
     ContractPairsPlanned,
     Decomposed,
@@ -619,6 +620,7 @@ class RunRecord:
             # Never a parameter of the run either: the budget is this code's (ARCH-030), and the
             # run names it so replay and every rule read the budget it ran under.
             repair_budget=None if RUN_BUDGET == BUDGET_BEFORE_RECORDED else RUN_BUDGET,
+            restarts=self._restarts(),
         )
         calls = [*(one.call for one in earlier), *((call,) if call is not None else ())]
         if calls:
@@ -681,6 +683,21 @@ class RunRecord:
             yield PlanProposed(
                 **envelope(), **one.model_dump(exclude={"review_started", "review_ended"})
             )
+
+    def _restarts(self) -> int | None:
+        """The restarts per module the first line allows: code's, never a parameter of the run.
+
+        Only a run that acts on decisions, since a restart is a person's act, and never a
+        measured one: not reportable, not an ablation, with no held-out tier and with reviewers,
+        since a restarted run is no measured result and nothing else would judge the changed work.
+        Left out of every other run, so its first line keeps its bytes.
+        """
+        config = self.config
+        measured = config.reportable or config.ablation or config.held_out
+        unjudged = config.held_out_canaries or config.reviewers == "off"
+        if config.queue_decisions != "act" or measured or unjudged:
+            return None
+        return RESTARTS_PER_MODULE
 
     def _said(self) -> tuple[Literal["act"] | None, DesignReviewSaid, Literal["on"] | None]:
         """What the first line says: whether the run acts, reviews its plan, asks about parts."""

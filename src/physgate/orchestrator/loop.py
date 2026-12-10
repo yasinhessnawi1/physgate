@@ -141,6 +141,7 @@ from physgate.orchestrator.events import (
     StatedPart,
     SubtaskRejected,
     SubtaskReopened,
+    SubtaskRestarted,
     TokensUsed,
     WorktreeRemoved,
     WriteDone,
@@ -271,6 +272,7 @@ from physgate.orchestrator.replay import (
     require_mergeable,
     why_not_merged,
 )
+from physgate.orchestrator.restart_rules import chain
 from physgate.orchestrator.run_config import RunConfig, os_layer_refusal
 from physgate.orchestrator.sign_off import (
     Bound,
@@ -321,13 +323,15 @@ UNREAD = (
 
 
 def run_head_of(events: Sequence[Event]) -> str | None:
-    """The run branch's head as the log records it: its last merge, or its start."""
+    """The run branch's head as the log records it: its last merge or restart, or its start."""
     head: str | None = None
     for event in events:
         if isinstance(event, Decomposed):
             head = event.spec_commit
         elif isinstance(event, Merged):
             head = event.merge_commit
+        elif isinstance(event, SubtaskRestarted):
+            head = event.commit  # the restart's specifications, on top of the head before
     return head
 
 
@@ -1658,16 +1662,18 @@ class Loop:
         # Every attempt no review judged, not only the last: an earlier attempt's work is in the
         # commit an approve would merge, and no reviewer weighed what its streams show. One a
         # later review was given and answered whole is judged (``SubtaskState.judged``).
-        sub = self.state.subtasks[subtask_id]
-        judged = sub.judged()
+        # A restart's predecessors first: their unjudged hits stay binding on a person's approve
+        # of the successor, as its own do (each hit names the predecessor's attempt).
         hits: list[ScanHit] = []
-        for attempt in sub.attempts:
-            if attempt.number in judged:
-                continue
-            found = self._hits_in(subtask_id, attempt.ended, where=where)
-            if found is None:
-                return None
-            hits.extend(hit.of_attempt(attempt.number) for hit in found)
+        for sub in chain(self.state, subtask_id):
+            judged = sub.judged()
+            for attempt in sub.attempts:
+                if attempt.number in judged:
+                    continue
+                found = self._hits_in(sub.plan.subtask_id, attempt.ended, where=where)
+                if found is None:
+                    return None
+                hits.extend(hit.of_attempt(attempt.number) for hit in found)
         return tuple(hits)
 
     def _hits_in(
@@ -2061,7 +2067,7 @@ class Loop:
             model=self.config.models.roles[sub.plan.assigned_role],
             repair_instruction=merged_values.ordered(instruction, reads.lines),
             bounds=self.config.bounds,
-            spec_commit=self._spec_commit(),
+            spec_commit=self._spec_commit(subtask_id),
             kind="fix"
             if inner is not None
             and (
@@ -2348,8 +2354,14 @@ class Loop:
             return None
         return IssuedState(text=data.decode("utf-8"), sha256=line.sha256, length=line.length)
 
-    def _spec_commit(self) -> str | None:
-        """The commit that issued every subtask's specification: the decomposition's."""
+    def _spec_commit(self, subtask_id: str | None = None) -> str | None:
+        """The commit that issued ``subtask_id``'s specification: the decomposition's.
+
+        A restart's successor's is the restart's own commit, which holds its specification.
+        """
+        restarted = self.state.issued_commit(subtask_id) if subtask_id is not None else None
+        if restarted is not None:
+            return restarted
         return next((e.spec_commit for e in self.log.events if isinstance(e, Decomposed)), None)
 
     def _shared_interfaces(self, role: str) -> tuple[str, ...]:
@@ -3285,7 +3297,7 @@ class Loop:
 
     def _issued_spec(self, spec_path: str, session: SessionEnded) -> IssuedSpec | None:
         """The attempt's specification as issued, with the digest its dispatch recorded."""
-        commit = self._spec_commit()
+        commit = self._spec_commit(session.subtask_id)
         if commit is None or session.issued_spec_sha256 is None:
             return None
         return IssuedSpec(commit=commit, path=spec_path, sha256=session.issued_spec_sha256)
@@ -4302,7 +4314,13 @@ class Loop:
         was reached, so the item keeps its words.
         """
         events = self.log.events
-        taken = [e for e in events if isinstance(e, SubtaskReopened) and e.cause is not None]
+        taken = [
+            e
+            for e in events
+            if isinstance(e, SubtaskReopened)
+            and e.cause is not None
+            and e.seq > self.state.follow_up_scope
+        ]
         reached = self._owed(events[: taken[0].seq] if taken else events, every=True)
         if not reached:
             return None
@@ -4365,7 +4383,13 @@ class Loop:
                 self._incident(None, "foreign_journal_line", detail)
                 return False
             return True
-        taken = [e for e in events if isinstance(e, SubtaskReopened) and e.cause is not None]
+        taken = [
+            e
+            for e in events
+            if isinstance(e, SubtaskReopened)
+            and e.cause is not None
+            and e.seq > self.state.follow_up_scope
+        ]
         if not taken and not write:
             return True
         found = self._owed(events[: taken[0].seq] if taken else events)

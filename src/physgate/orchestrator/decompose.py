@@ -2691,6 +2691,51 @@ def _integration_spec(plan: IntegratedPlan, checked: Sequence[_Issued], gate_mod
     )
 
 
+def respecified(spec: str, renamed: Mapping[str, tuple[PlanEntry, PlanEntry]]) -> str:
+    """A harness-written specification with each subtask it lists replaced by its successor.
+
+    For a person's restart of a module (``physgate restart-role``): sizing's closing pass and
+    integration name every domain module by id, so their successors are issued the text this
+    module wrote, with each listing line rendered again by the same writer (:func:`_line_of`, with
+    the specification where integration's list names it) for the successor's entry and the
+    module's own name read from the line. Nothing else in the text changes.
+
+    ``renamed`` maps each old id to its old and its new entry.
+
+    Raises:
+        DecompositionError: a listing line is not the one this writer renders for its entry, an
+            old id is not listed, or it is named anywhere but its listing line.
+    """
+    lines = spec.split("\n")
+    for old_id, (old, new) in renamed.items():
+        prefix = f"- `{old_id}`: module "
+        listed = 0
+        for index, line in enumerate(lines):
+            if not line.startswith(prefix):
+                continue
+            try:
+                module, _ = json.JSONDecoder().raw_decode(line[len(prefix) :])
+            except ValueError:
+                module = None
+            if not isinstance(module, str):
+                msg = "a listing line whose module name this writer did not quote"
+                raise DecompositionError(msg, subtask=old_id)
+            was = _line_of(_Issued(entry=old, module=module, spec=""))
+            now = _line_of(_Issued(entry=new, module=module, spec=""))
+            if line == was:
+                lines[index] = now
+            elif line == f"{was}, specification `{old.spec_path}`":
+                lines[index] = f"{now}, specification `{new.spec_path}`"
+            else:
+                msg = "a listing line that is not the one this writer renders for its entry"
+                raise DecompositionError(msg, subtask=old_id)
+            listed += 1
+        if not listed or any(old_id in line for line in lines):
+            msg = "a specification that lists the subtask other than on its listing line"
+            raise DecompositionError(msg, subtask=old_id)
+    return "\n".join(lines)
+
+
 def _planned_subtasks(plan: Plan, config: RunConfig) -> list[_Issued]:
     """The run's subtasks in the order the harness runs them, each with its specification.
 

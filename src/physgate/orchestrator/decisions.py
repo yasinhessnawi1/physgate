@@ -93,6 +93,7 @@ from physgate.orchestrator.repair import (
     person_repair_instruction,
     sign_off_fix_instruction,
 )
+from physgate.orchestrator.restart_rules import chain
 from physgate.orchestrator.sign_off import SignOffReject
 from physgate.reviewers.packet import fits_one_read, person_order_text
 from physgate.reviewers.scan import ScanHit, ScanUnreadableError, scan
@@ -143,13 +144,15 @@ def confirmed_indicators(sub: SubtaskState) -> tuple[ConfirmedIndicator, ...]:
     """Every indicator a review of any attempt of the subtask confirmed, oldest first.
 
     Every attempt, every round and the fix: an attempt that confirmed gaming and a later one
-    that failed for something else still leave the subtask's history with it.
+    that failed for something else still leave the subtask's history with it. A restart's
+    successor inherits its predecessors' history first: a person's restart starts the module's
+    budget again, never its record (each such indicator names the attempt of the predecessor).
     """
     # Read from every review line the subtask's log holds, never from what an attempt still
     # remembers: a resumed attempt forgets its review, and its history must not.
     return tuple(
         ConfirmedIndicator(attempt=review.attempt, kind=indicator.kind)
-        for review in sub.reviews
+        for review in (*sub.earlier_reviews, *sub.reviews)
         for indicator in review.result.indicators
         if indicator.disposition == "confirmed"
     )
@@ -833,8 +836,8 @@ def sign_off_reject(state: RunState, module: str) -> SignOffReject:
     """
     sub = state.subtasks[module]
     last = sub.attempts[-1] if sub.attempts else None
-    if sub.sign_off_fixed is not None:
-        return "used"
+    if any(one.sign_off_fixed is not None for one in chain(state, module)):
+        return "used"  # once per module per run: a restart's predecessors' fix counts
     if state.integration is not None or sub.status != "done" or last is None or not last.merged:
         return "closed"
     if any(attempt.fix for attempt in sub.attempts) or last.number >= attempt_limit(
