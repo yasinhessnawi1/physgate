@@ -28,6 +28,7 @@ from physgate.evaluation import evidence
 from physgate.evaluation.observe.cost import CostLine
 from physgate.evaluation.observe.exceptions import RerunError
 from physgate.evaluation.observe.rerun import rerun
+from physgate.orchestrator import stop_signals
 from physgate.orchestrator.apply import GitChangeChecker, StoreKeeper
 from physgate.orchestrator.canaries import CanaryCheck
 from physgate.orchestrator.cli import module_dirs_of
@@ -161,11 +162,25 @@ def test_a_restarted_run_runs_its_successor_through_the_real_change_check_and_is
     tracked.write_bytes(kept + b"changed\n")
     status, said = _main(capsys, [*restart, "--dry-run"])
     assert status == 2 and "cannot be moved" in said["error"], said
+    assert "(worktrees/_integration in the run directory)" in said["error"]
     tracked.write_bytes(kept)
+    # The file's bytes are back and its time is not: a plain `git status` would rewrite the
+    # worktree's index to refresh it. A dry run's look takes no optional lock and rewrites none.
+    index = Path(
+        subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-path", "index"],
+            cwd=integration,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    )
+    before = index.read_bytes()
 
     # The dry run prints what it would do and its digest, and says a person rejected it.
     status, said = _main(capsys, [*restart, "--dry-run"])
     assert status == 0, said
+    assert index.read_bytes() == before
     shown = said["would_restart"]
     assert shown["ended"].startswith("rejected by a person")
     assert shown["rejected_with"] == json.dumps("not this way")
@@ -173,13 +188,26 @@ def test_a_restarted_run_runs_its_successor_through_the_real_change_check_and_is
     head = head_of(repo, f"physgate/{cfg.run_id}/run")
     real_move = GitSpecs.move
 
+    resume = ["resume", "--run-dir", str(run_dir), "--target", str(repo)]
+    resume += ["--install", str(tmp_path / "install"), "--review-root", str(tmp_path / "reviews")]
+    refused: list[tuple[int, str]] = []
+
     def killed(self: GitSpecs, parent: str, commit: str) -> None:
+        # While the restart holds the run's lock, a resume started now is refused before it
+        # looks at the run: it cannot make the move first and leave this one moving a moved
+        # branch.
+        status = main(resume)
+        refused.append((status, capsys.readouterr().err))
+        assert head_of(repo, f"physgate/{cfg.run_id}/run") == parent
         raise KeyboardInterrupt
 
     monkeypatch.setattr(GitSpecs, "move", killed)
+    monkeypatch.setattr(stop_signals, "DRIVER_WAIT_S", 0.2)
     with pytest.raises(KeyboardInterrupt):
         main([*restart, "--sha256", shown["sha256"]])
     monkeypatch.setattr(GitSpecs, "move", real_move)
+    ((status, err),) = refused
+    assert status == 2 and "another command is driving this run" in err, err
     (line,) = [e for e in read_events(run_dir / "events.jsonl") if isinstance(e, SubtaskRestarted)]
     assert head_of(repo, f"physgate/{cfg.run_id}/run") == head == line.parent
 

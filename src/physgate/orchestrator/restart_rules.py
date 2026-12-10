@@ -187,6 +187,15 @@ def shown(text: str) -> str:
     return json.dumps(cut)
 
 
+#: The most of a person's name an item shows; the rest is cut, and said to be.
+NAME_SHOWN = 100
+
+
+def shown_name(name: str) -> str:
+    """A person's name as an item shows it: bounded, as a note is."""
+    return name if len(name) <= NAME_SHOWN else name[:NAME_SHOWN] + " [cut]"
+
+
 def why_unmerged(state: RunState, subtask_id: str) -> str:
     """Why ``subtask_id`` did not merge, in a few words."""
     return _why_unmerged(state, state.subtasks[subtask_id])

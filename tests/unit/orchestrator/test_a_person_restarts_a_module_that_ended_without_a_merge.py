@@ -31,6 +31,7 @@ from accounted import forged_account_before_each_open  # noqa: F401 - the rig's 
 from loop_fakes import FakeDispatcher, FakeMaterial, FakeReviewer, KilledError, Rig, plan
 from test_a_queue_decision_acts_at_a_boundary import NO_VERDICT, MarkingDispatcher, _confirmed
 
+from physgate.orchestrator import restart_rules
 from physgate.orchestrator.events import (
     DecisionTaken,
     IntegrationGateRan,
@@ -591,6 +592,12 @@ def test_a_superseded_predecessor_s_worktree_is_removed_by_what_it_ended_as(
     # The predecessor left the order, and its worktree is still removed, once: by its rejection.
     assert {"s2", proposal.successor} <= state.worktrees_handled
     assert rig.merger.removed.count("s2") == 1
+
+
+def test_a_name_an_item_shows_is_bounded_as_a_note_is() -> None:
+    assert restart_rules.shown_name("a person") == "a person"
+    long = "x" * (restart_rules.NAME_SHOWN + 50)
+    assert restart_rules.shown_name(long) == "x" * restart_rules.NAME_SHOWN + " [cut]"
 
 
 def test_an_earlier_round_s_unjudged_scan_hit_says_its_round(tmp_path: Path) -> None:

@@ -276,6 +276,7 @@ from physgate.orchestrator.replay import (
 )
 from physgate.orchestrator.restart_rules import chain
 from physgate.orchestrator.restart_rules import shown as quoted_note
+from physgate.orchestrator.restart_rules import shown_name as shown_person
 from physgate.orchestrator.run_config import RunConfig, os_layer_refusal
 from physgate.orchestrator.sign_off import (
     Bound,
@@ -4861,7 +4862,7 @@ class Loop:
                             item_id=t.item_id,
                             verb=t.verb,
                             note=None if t.note is None else quoted_note(t.note),
-                            resolved_by=t.resolved_by,
+                            resolved_by=shown_person(t.resolved_by),
                         )
                         for t in self.state.taken.values()
                         if t.subtask_id == sub.plan.subtask_id
@@ -4871,7 +4872,7 @@ class Loop:
                         for a in sub.attempts
                         if a.session is not None and a.session.trajectory is not None
                     ),
-                    restarted_by=restart.by,
+                    restarted_by=shown_person(restart.by),
                     change=quoted_note(restart.note),
                 )
             )

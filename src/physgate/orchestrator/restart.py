@@ -569,20 +569,32 @@ class GitSpecs:
         branch it has checked out), with no tracked file changed: what :meth:`move` needs.
         """
         run = self._run
+        # Named by its place in the run directory, so a person knows which checkout to put right.
+        try:
+            where = run.integration.relative_to(run.run_dir).as_posix()
+        except ValueError:
+            where = run.integration.name
+        place = f"the run's integration worktree ({where} in the run directory)"
         try:
             admin = verified_git_dir(run.integration, linked=True, common=common_dir(run.repo))
             on = git(run.integration, "symbolic-ref", "--quiet", "HEAD", git_dir=admin).strip()
             # Tracked changes only, as a fast-forward needs: an untracked file a gate left there
-            # does not stop it.
+            # does not stop it. Without optional locks (as GIT_OPTIONAL_LOCKS=0), so a dry run's
+            # look never rewrites the worktree's index.
             dirty = git(
-                run.integration, "status", "--porcelain", "--untracked-files=no", git_dir=admin
+                run.integration,
+                "--no-optional-locks",
+                "status",
+                "--porcelain",
+                "--untracked-files=no",
+                git_dir=admin,
             ).strip()
         except (GitError, OSError) as exc:
-            return f"the run's integration worktree cannot be read ({exc})"
+            return f"{place} cannot be read ({exc})"
         if on != f"refs/heads/{run.run_branch}":
-            return "the run's integration worktree is not on the run branch"
+            return f"{place} is not on the run branch"
         if dirty:
-            return "the run's integration worktree has changes no commit holds"
+            return f"{place} has changes no commit holds"
         return None
 
     def move(self, parent: str, commit: str) -> None:
