@@ -575,14 +575,18 @@ def declared_message(reason: str, names: tuple[str, ...]) -> str:
     )
 
 
-def quantities_are_valid(payload: dict[str, Any]) -> bool:
+def quantities_are_valid(payload: dict[str, Any], *, admitted: bool = True) -> bool:
     """True if every quantity in ``payload`` is a well-formed quantity.
 
     Separate from :class:`Node` because the store reports a quantity fault as a
-    rejection with the frozen reason string, not as a raise.
+    rejection with the frozen reason string, not as a raise. ``admitted`` is whether the
+    write is a run's that admits assumptions: where it is not, a quantity carrying an
+    assumption record is not well formed, as it was not before the record existed.
     """
     quantities = payload.get("quantities") or {}
     if not isinstance(quantities, dict):
+        return False
+    if not admitted and any(isinstance(q, dict) and "assumed" in q for q in quantities.values()):
         return False
     for entry in quantities.values():
         try:
@@ -592,7 +596,7 @@ def quantities_are_valid(payload: dict[str, Any]) -> bool:
     return True
 
 
-def validate_node(payload: dict[str, Any]) -> Node:
+def validate_node(payload: dict[str, Any], *, admitted: bool = True) -> Node:
     """Validate a whole node payload.
 
     Raises:
@@ -600,7 +604,7 @@ def validate_node(payload: dict[str, Any]) -> Node:
         MissingUnitError: a quantity is not a well-formed quantity.
     """
     validate_node_id(payload.get("id"))
-    if not quantities_are_valid(payload):
+    if not quantities_are_valid(payload, admitted=admitted):
         msg = "a quantity is missing its unit, its number, or carries an unknown field"
         raise MissingUnitError(msg, node_id=str(payload.get("id")))
     return Node.model_validate(payload)

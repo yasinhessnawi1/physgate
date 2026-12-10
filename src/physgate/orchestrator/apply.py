@@ -72,7 +72,6 @@ from physgate.hooks.graph import (
 )
 from physgate.hooks.journal_view import heads
 from physgate.orchestrator import dispute as rules
-from physgate.orchestrator.assumptions import assumed_in
 from physgate.orchestrator.declaration import (
     DECLARATION_PATH,
     LINE_ENDS,
@@ -329,27 +328,9 @@ def _ownership_refusal(payload: Payload, fixed: _Fixed, role: str) -> _Refusal:
     return None
 
 
-def _unadmitted_assumption(payload: Payload, path: str) -> None:
-    """Refuse an assumed quantity in a run that admits none, as a proposal the store refuses.
-
-    Before the switch existed the schema had no assumption record, and every proposal carrying
-    one was refused here as an invalid node; a run that admits none refuses it the same way, so
-    its change check reads as it did.
-
-    Raises:
-        ProposalRefusedError: a quantity of ``payload`` carries an assumption record.
-    """
-    names = sorted(name for name, _ in assumed_in(payload))
-    if names:
-        raise ProposalRefusedError(
-            f"{path} is not a valid node: a quantity carries an assumption record, and this run "
-            "admits no assumption",
-            path,
-            INVALID,
-        )
-
-
-def _content_refusal(payload: Payload, path: str, held: Payload | None) -> None:
+def _content_refusal(
+    payload: Payload, path: str, held: Payload | None, *, admitted: bool = False
+) -> None:
     """Refuse a malformed quantity, a declared one touched, a shadowing name, or any fault.
 
     The hook's order after ownership: a quantity that is not a value with a unit, a source
@@ -362,11 +343,11 @@ def _content_refusal(payload: Payload, path: str, held: Payload | None) -> None:
         ProposalRefusedError: the first of these ``payload`` breaks.
     """
     try:
-        validate_node(payload)
+        validate_node(payload, admitted=admitted)
         problem = None
     except (DesignStateError, ValueError) as exc:
         problem = f"{path} is not a valid node: {exc}"
-    if problem is not None and not quantities_are_valid(payload):
+    if problem is not None and not quantities_are_valid(payload, admitted=admitted):
         forged = forged_sources(payload)
         if forged:
             raise ProposalRefusedError(
@@ -414,7 +395,8 @@ def read_proposals(
     ``role`` is the role the plan gave the subtask whose attempt made ``commit``, never
     one a proposal names. ``git_dir`` is the repository's verified git directory, if the
     caller has one. ``assumptions`` says whether the run admits assumptions: where it does not,
-    a quantity carrying an assumption record is refused as an invalid node.
+    a quantity carrying an assumption record is refused as a malformed quantity, in the words
+    and under the reason it was refused in before the record existed.
 
     Each proposal is held to the hook's rules, in the hook's order, so a proposal the
     hook refused, and that reached the commit by a route the hook does not see, is
@@ -458,9 +440,8 @@ def read_proposals(
             reason, said = refused
             raise ProposalRefusedError(f"{change.path} {said}", named["id"], reason)
         head = journal_heads.get(named["id"])
-        if not assumptions:
-            _unadmitted_assumption(payload, change.path)
-        _content_refusal(payload, change.path, None if head is None else head[2])
+        held = None if head is None else head[2]
+        _content_refusal(payload, change.path, held, admitted=assumptions)
         found.append(payload)
     return sorted(found, key=lambda p: str(p["id"]))
 
@@ -1074,7 +1055,7 @@ class GitChangeChecker:
         store = Store(scratch)
         try:
             for payload in proposals:
-                result = store.write_node(payload, role)
+                result = store.write_node(payload, role, admitted=self._assumptions)
                 if not result.accepted:
                     msg = f"the store refused the proposal for {payload['id']}: {result.reason}"
                     raise ProposalRefusedError(msg, str(payload["id"]), str(result.reason))
@@ -1142,7 +1123,7 @@ class StoreKeeper:
 
     def write(self, payload: Payload, role: str) -> int:
         """Write one node; a refusal after a clean pre-check raises."""
-        result = self._handle().write_node(payload, role)
+        result = self._handle().write_node(payload, role, admitted=self._assumptions)
         if not result.accepted or result.revision is None:
             msg = "the store refused a write the pre-check had accepted"
             raise StoreRefusalError(msg, node=str(payload.get("id")), reason=str(result.reason))

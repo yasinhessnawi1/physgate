@@ -361,7 +361,20 @@ def _commit(repo: Path, files: dict[str, str]) -> str:
     return _git(repo, "rev-parse", "HEAD")
 
 
-def test_a_run_that_admits_none_refuses_a_record_as_an_invalid_node(tmp_path: Path) -> None:
+#: What a change check, a store write and a proposal reader answered a quantity carrying an
+#: assumption record before the record existed: captured by running the code of the commit this
+#: switch was built on, and held here as literals, so no path of today's code is compared with
+#: itself.
+BEFORE_READ = (
+    "{path} is not a valid node: a quantity is missing its unit, its number, or carries an "
+    "unknown field"
+)
+BEFORE_REASON = "quantity_missing_unit"
+
+
+def test_a_run_that_admits_none_refuses_a_record_as_it_was_refused_before(
+    tmp_path: Path,
+) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
@@ -370,8 +383,26 @@ def test_a_run_that_admits_none_refuses_a_record_as_an_invalid_node(tmp_path: Pa
     path = ".physgate/proposals/electrical.home_switch.json"
     commit = _commit(repo, {path: json.dumps(_node())})
     graph = tmp_path / "graph"
-    with pytest.raises(ProposalRefusedError, match="admits no assumption") as caught:
+    with pytest.raises(ProposalRefusedError) as caught:
         read_proposals(repo, base, commit, graph, role="electrical")
-    assert caught.value.subject == path
+    assert str(caught.value) == BEFORE_READ.format(path=path)
+    assert (caught.value.subject, caught.value.reason) == (path, BEFORE_REASON)
     (found,) = read_proposals(repo, base, commit, graph, role="electrical", assumptions=True)
     assert found["quantities"]["contact_current_rating"]["assumed"] == RECORD
+
+
+def test_a_store_write_of_a_run_that_admits_none_is_refused_as_before(tmp_path: Path) -> None:
+    from physgate.state.store import Store
+
+    store = Store(tmp_path / "graph")
+    try:
+        refused = store.write_node(_node(), "electrical")
+        assert (refused.accepted, refused.reason) == (False, BEFORE_REASON)
+        for empty in (None, {}):
+            q = {**ASSUMED, "assumed": empty}
+            again = store.write_node(_node(quantities={"contact_current_rating": q}), "electrical")
+            assert (again.accepted, again.reason) == (False, BEFORE_REASON)
+        written = store.write_node(_node(), "electrical", admitted=True)
+        assert written.accepted
+    finally:
+        store.close()
