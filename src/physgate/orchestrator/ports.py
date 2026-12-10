@@ -255,6 +255,7 @@ class ChangeCheck(_Frozen):
             "interface",
             "long_line",
             "exports",
+            "assumption",
         ]
         | None
     )

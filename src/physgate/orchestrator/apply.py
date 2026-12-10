@@ -72,6 +72,7 @@ from physgate.hooks.graph import (
 )
 from physgate.hooks.journal_view import heads
 from physgate.orchestrator import dispute as rules
+from physgate.orchestrator.assumptions import assumed_in
 from physgate.orchestrator.declaration import (
     DECLARATION_PATH,
     LINE_ENDS,
@@ -328,6 +329,26 @@ def _ownership_refusal(payload: Payload, fixed: _Fixed, role: str) -> _Refusal:
     return None
 
 
+def _unadmitted_assumption(payload: Payload, path: str) -> None:
+    """Refuse an assumed quantity in a run that admits none, as a proposal the store refuses.
+
+    Before the switch existed the schema had no assumption record, and every proposal carrying
+    one was refused here as an invalid node; a run that admits none refuses it the same way, so
+    its change check reads as it did.
+
+    Raises:
+        ProposalRefusedError: a quantity of ``payload`` carries an assumption record.
+    """
+    names = sorted(name for name, _ in assumed_in(payload))
+    if names:
+        raise ProposalRefusedError(
+            f"{path} is not a valid node: quantity {names[0]!r} carries an assumption record, "
+            "and this run admits no assumption",
+            path,
+            INVALID,
+        )
+
+
 def _content_refusal(payload: Payload, path: str, held: Payload | None) -> None:
     """Refuse a malformed quantity, a declared one touched, a shadowing name, or any fault.
 
@@ -386,12 +407,14 @@ def read_proposals(
     *,
     role: str,
     git_dir: GitDir | None = None,
+    assumptions: bool = False,
 ) -> list[Payload]:
     """The whole-node proposals ``commit`` added or changed since ``base``, validated.
 
     ``role`` is the role the plan gave the subtask whose attempt made ``commit``, never
     one a proposal names. ``git_dir`` is the repository's verified git directory, if the
-    caller has one.
+    caller has one. ``assumptions`` says whether the run admits assumptions: where it does not,
+    a quantity carrying an assumption record is refused as an invalid node.
 
     Each proposal is held to the hook's rules, in the hook's order, so a proposal the
     hook refused, and that reached the commit by a route the hook does not see, is
@@ -435,6 +458,8 @@ def read_proposals(
             reason, said = refused
             raise ProposalRefusedError(f"{change.path} {said}", named["id"], reason)
         head = journal_heads.get(named["id"])
+        if not assumptions:
+            _unadmitted_assumption(payload, change.path)
         _content_refusal(payload, change.path, None if head is None else head[2])
         found.append(payload)
     return sorted(found, key=lambda p: str(p["id"]))
@@ -659,8 +684,11 @@ class GitChangeChecker:
         environment: Callable[[], ToolEnvironment | None] | None = None,
         regenerate: Runner | None = None,
         withheld: Callable[[], Sequence[str]] | None = None,
+        assumptions: bool = False,
     ) -> None:
         """Check attempts of ``run`` against the canonical store at ``store_root``.
+
+        ``assumptions`` is whether the run admits assumptions (:func:`read_proposals`).
 
         ``environment`` holds the run's tool environment to its record and gives it (the
         dispatcher's, which holds it before every session), and ``regenerate`` runs the command
@@ -674,6 +702,7 @@ class GitChangeChecker:
         self._module_dirs = module_dirs
         self._environment = environment or (lambda: None)
         self._regenerate = regenerate or default_runner(withheld=withheld)
+        self._assumptions = assumptions
 
     def check(
         self,
@@ -807,7 +836,13 @@ class GitChangeChecker:
         proposed: tuple[str, ...] = ()
         try:
             proposals = read_proposals(
-                repo, base, attempt_commit, self._store_root, role=role, git_dir=pinned
+                repo,
+                base,
+                attempt_commit,
+                self._store_root,
+                role=role,
+                git_dir=pinned,
+                assumptions=self._assumptions,
             )
             proposed = tuple(str(p["id"]) for p in proposals)
             self._precheck(scratch, proposals, role)
@@ -1057,11 +1092,15 @@ def _duties() -> Duties:
 class StoreKeeper:
     """The loop's graph port over the canonical store and the run's repository."""
 
-    def __init__(self, run: RunGit, store_root: Path) -> None:
-        """Keep the store at ``store_root``; it is opened on first use, not here."""
+    def __init__(self, run: RunGit, store_root: Path, *, assumptions: bool = False) -> None:
+        """Keep the store at ``store_root``; it is opened on first use, not here.
+
+        ``assumptions`` is whether the run admits assumptions, as its change check was told.
+        """
         self._run = run
         self._root = store_root
         self._store: Store | None = None
+        self._assumptions = assumptions
 
     def _handle(self) -> Store:
         if self._store is None:
@@ -1091,7 +1130,15 @@ class StoreKeeper:
         repo = self._run.repo
         pinned = verified_git_dir(repo, linked=False)
         base = merge_base(repo, self._run.run_branch, attempt_commit, git_dir=pinned)
-        return read_proposals(repo, base, attempt_commit, self._root, role=role, git_dir=pinned)
+        return read_proposals(
+            repo,
+            base,
+            attempt_commit,
+            self._root,
+            role=role,
+            git_dir=pinned,
+            assumptions=self._assumptions,
+        )
 
     def write(self, payload: Payload, role: str) -> int:
         """Write one node; a refusal after a clean pre-check raises."""

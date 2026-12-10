@@ -33,6 +33,7 @@ from physgate.orchestrator.protocols import (
     QuantityRef,
     ReviewResult,
 )
+from physgate.state.schema import ASSUMED_SOURCE
 
 #: What rejected an attempt.
 FindingSource = Literal[
@@ -49,6 +50,7 @@ FindingSource = Literal[
     "interface",
     "long_line",
     "exports",
+    "assumption",
 ]
 
 _WHO = {
@@ -69,6 +71,8 @@ _WHO = {
     "to read whole stops the attempt before its review)",
     "exports": "the export check (a committed export must be what its committed source makes; it "
     "is made again at commit and compared byte for byte)",
+    "assumption": "the assumption check (an assumption stands only on the work's own node, for a "
+    "value nothing gives, with a whole record)",
 }
 
 #: The fixed line every instruction that quotes a person's words ends with: what a person
@@ -107,10 +111,32 @@ class Finding(BaseModel):
         """The finding a rejecting reviewer carries: the rubric item as its failing check.
 
         A blocking defect of the issued specification found beside the rejection is
-        named too, so the next attempt knows what it cannot settle on its own.
+        named too, so the next attempt knows what it cannot settle on its own. Only in a run that
+        admits assumptions does a review carry the other two: each gap the next attempt is to
+        close by stating an assumption, and each stated assumption the review rejected, with its
+        reason. Every other review's finding reads as it always did.
         """
         blocking = [d.finding for d in result.spec_defects if d.blocking]
+        to_assume = list(dict.fromkeys(d.finding for d in result.spec_defects if d.resolve))
+        rejected = [
+            f"{a.assumption}: {a.reason}" for a in result.assumptions if a.result == "rejected"
+        ]
         text = result.finding
+        if to_assume:
+            text += (
+                " The issued specification lacks an input a check needs, which a defensible "
+                "value can supply: "
+                + "; ".join(to_assume)
+                + ". State an assumption for each: the quantity on a node of your own under the "
+                f'source "{ASSUMED_SOURCE}", with its record (its basis, a one-line reason, the '
+                "acceptance test for a measurement deferred, and what it affects)."
+            )
+        if rejected:
+            text += (
+                " The reviewer rejected a stated assumption: "
+                + "; ".join(rejected)
+                + ". Correct it, or replace it with one its basis supports."
+            )
         if blocking:
             text += (
                 " The issued specification also lacks what a check needs: "

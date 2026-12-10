@@ -94,6 +94,7 @@ from physgate.orchestrator.protocols import (
     RecordedUnavailableCause,
     ReviewResult,
     SpecDefect,
+    StatedAssumption,
     UnavailableCause,
     Usage,
 )
@@ -816,6 +817,9 @@ class ProposalsChecked(_Event):
             "interface",
             "long_line",
             "exports",
+            # Only in a run that admits assumptions; in any other an assumed quantity is a
+            # refused proposal, as it was before the switch existed.
+            "assumption",
         ]
         | None
     )
@@ -1809,6 +1813,21 @@ class CompletionDeclared(_Event):
     declaration_sha256: Sha256
 
 
+class AssumptionStated(_Event):
+    """An assumption an attempt states, read from its checked commit, for its reviewer to judge.
+
+    Only in a run that admits assumptions. One line per assumed quantity, after the attempt's
+    accepted change check and its disputes and before its gate, sorted by node and quantity: the
+    quantity's node, name, value and unit, and the record the work wrote. A person reads what the
+    run kept from these lines and its reviews' (``physgate assumptions``).
+    """
+
+    kind: Literal["assumption_stated"] = "assumption_stated"
+    subtask_id: NonEmptyStr
+    attempt: Attempt
+    assumption: StatedAssumption
+
+
 class DisputeRecorded(_Event):
     """A dispute an attempt holds, read from its checked commit: a position, and its reason.
 
@@ -2421,6 +2440,7 @@ Event = Annotated[
     | IntegrationStateIssued
     | CompletionDeclared
     | DisputeRecorded
+    | AssumptionStated
     | ArbitrationDecided
     | ContractRuled
     | ContractItemRaised

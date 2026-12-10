@@ -65,6 +65,7 @@ from physgate.orchestrator.events import (
     RESUMABLE_HALTS,
     RETRIED_CAUSE,
     ArbitrationDecided,
+    AssumptionStated,
     AttemptRejected,
     AttemptReturned,
     BoundValue,
@@ -212,6 +213,9 @@ class AttemptState:
     declaration: CompletionDeclared | None = None
     #: The disputes the attempt holds, in the order recorded: read after its change check.
     disputes: list[DisputeRecorded] = field(default_factory=list)
+    #: The assumptions the attempt states, in the order recorded: read after its change check,
+    #: in a run that admits them.
+    assumptions: list[AssumptionStated] = field(default_factory=list)
     gate: GateRan | GateSkipped | None = None
     #: Each dispute's ruling, in the disputes' order: written after the gate line.
     arbitrations: list[ArbitrationDecided] = field(default_factory=list)
@@ -972,6 +976,8 @@ class RunState:
             sub.next_resolve = now.number
         elif isinstance(event, ProposalsChecked):
             self._expect(now.cursor == "implement" and now.changes is None, "a change check")
+            if event.refused_by == "assumption" and self.assumptions != "on":
+                _refuse("an assumption check's refusal in a run that admits no assumption")
             if event.followed:
                 self._followed(sub, event)
             now.changes = event
@@ -979,6 +985,8 @@ class RunState:
             self._declared(sub, now, event)
         elif isinstance(event, DisputeRecorded):
             self._disputed(sub, now, event)
+        elif isinstance(event, AssumptionStated):
+            self._assumed(now, event)
         elif isinstance(event, ArbitrationDecided):
             self._arbitrated(sub, now, event)
         elif isinstance(event, GateRan | GateSkipped):
@@ -991,6 +999,7 @@ class RunState:
             self._expect(done and now.unavailable_final is None, "a review line")
             self._expect(self.reviewers != "off", "a review under reviewers: off")
             self._require_arm_s_rubric(event)
+            self._judged_assumptions(now, event)
             self._judged_earlier(sub, now, event)
             now.review = event
             sub.reviews.append(event)
@@ -1776,6 +1785,34 @@ class RunState:
         if last is not None and (here.node_id, here.name) <= (last.node_id, last.name):
             _refuse("an attempt disputes each quantity once, in order")
         now.disputes.append(event)
+
+    def _assumed(self, now: AttemptState, event: AssumptionStated) -> None:
+        """Take a stated assumption: in a run that admits them, after the accepted check, sorted.
+
+        Each quantity once, before the gate.
+        """
+        if self.assumptions != "on":
+            _refuse("a stated assumption in a run that admits no assumption")
+        accepted = now.changes is not None and now.changes.refused_by is None
+        self._expect(now.cursor == "implement" and accepted, "a stated assumption")
+        here = event.assumption
+        last = now.assumptions[-1].assumption if now.assumptions else None
+        if last is not None and (here.node_id, here.quantity) <= (last.node_id, last.quantity):
+            _refuse("an attempt states each assumption once, in order")
+        now.assumptions.append(event)
+
+    def _judged_assumptions(self, now: AttemptState, event: ReviewRan) -> None:
+        """A review judges exactly the assumptions its attempt stated, and only where they are."""
+        result = event.result
+        owes = result.owes_assumptions
+        if self.assumptions != "on":
+            if result.assumptions or owes:
+                _refuse("a review judges an assumption in a run that admits none")
+            return
+        stated = sorted(line.assumption.id for line in now.assumptions)
+        judged = sorted(line.assumption for line in result.assumptions)
+        if judged != stated:
+            _refuse("a review judges other assumptions than its attempt stated")
 
     def _arbitrated(self, sub: SubtaskState, now: AttemptState, event: ArbitrationDecided) -> None:
         """Take a ruling: after the gate line, the next dispute's, ruled again from the record.

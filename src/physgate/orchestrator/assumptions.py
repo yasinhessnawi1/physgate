@@ -1,0 +1,217 @@
+"""What a run that admits assumptions tells its sessions, refuses before the gate, and lists after.
+
+A role whose issued specification lacks an input a check needs may, in such a run, state an
+assumption for it: a quantity on a node of its own under the reserved source, with the record of
+why the value is defensible (:class:`~physgate.state.schema.Assumed`). Its reviewer accepts or
+rejects each one; a person owns every one the run kept, and nothing marks one verified.
+
+This module holds the parts that are code's alone, each a pure function the loop calls:
+
+- :data:`RULE`, joined to every role session's instruction in such a run, the first attempt's
+  too (:func:`with_rule`);
+- the refusals made before the gate (:func:`refusals`), each spending an attempt as any refused
+  change does: an assumed quantity on an interface node, or under the name of a quantity an
+  interface the node constrains holds; on a cross node, unless the role owns the cross nodes;
+  over a quantity a person declared; or over one the decomposition's graph already holds, which
+  the specification gave. A run that admits none refuses every assumed quantity where it always
+  did, as an invalid node (``apply.read_proposals``), so its change check reads as before;
+- the stated list an attempt's reviewer judges (:func:`stated`);
+- the list a person reads at the end (:func:`accepted`): every assumption stated in an attempt
+  that merged and accepted by its review, the latest attempt's where a quantity was assumed
+  more than once.
+
+Nothing here changes what the gate or a contract reads: an assumed value is a value.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
+
+from pydantic import ValidationError
+
+from physgate.hooks.graph import CROSS_DOMAIN, INTERFACE_KIND
+from physgate.orchestrator.protocols import AssumptionVerdict, StatedAssumption
+from physgate.state.schema import ASSUMED_SOURCE, Quantity
+
+#: What every role session of a run that admits assumptions is told, after anything else it is.
+RULE = (
+    "This run admits assumptions. Where the issued specification lacks an input a check of your "
+    "work needs and a defensible value for it exists, you may state an assumption in place of "
+    "stopping: write the quantity on a node of your own, under the source "
+    f'"{ASSUMED_SOURCE}", with an "assumed" record of "basis", "reason", "affects" and, for a '
+    'deferred measurement, "acceptance_test". The basis is one of "source" (a cited document '
+    'other than the specification, named in the reason), "conservative_bound" (a value on the '
+    'safe side of every check it feeds, with why) or "deferred_measurement" (a value to be '
+    "measured at integration, with the test that will measure it). The reason is one line; "
+    '"affects" names the criteria, rubric items or node ids the value feeds, at least one. Your '
+    "reviewer accepts or rejects each assumption, and a person owns every one the run keeps. "
+    "Never assume a value the specification or the design state gives, a quantity of an "
+    "interface node or one an interface your node constrains holds, a quantity of a cross node "
+    "unless your role owns the cross nodes, a value a person declared, or a value read off a "
+    "simulation record. Where no defensible value exists, where the specification contradicts "
+    "itself, or where the value is a threshold or a margin only the person sets, assume nothing: "
+    "say so in your limits statement, and it goes to a person."
+)
+
+#: The refusal's words, for a finding's text: each names its rule.
+_ON_AN_INTERFACE = "is assumed on an interface node: an interface holds only what the plan gave"
+_UNDER_AN_INTERFACE = (
+    "is assumed under the name of a quantity interface {interface} holds, which the node "
+    "constrains: an assumption never stands in for what an interface gives"
+)
+_ON_A_CROSS_NODE = "is assumed on a cross node, whose quantities only {owner} assumes"
+_DECLARED = "is assumed over a value a person declared"
+_GIVEN = (
+    "is assumed over a value the decomposition's graph already holds: the specification gives "
+    "it, so the work uses it"
+)
+_MALFORMED = "carries an assumption record that is not one: {why}"
+
+
+def with_rule(instruction: str | None) -> str:
+    """``instruction`` with :data:`RULE` after it, or the rule alone where there is none."""
+    return RULE if instruction is None else f"{instruction}\n\n{RULE}"
+
+
+def assumed_in(payload: Mapping[str, Any]) -> list[tuple[str, Mapping[str, Any]]]:
+    """Every quantity of ``payload`` that carries an assumption record, by name, sorted."""
+    quantities = payload.get("quantities")
+    if not isinstance(quantities, Mapping):
+        return []
+    return sorted(
+        (str(name), q)
+        for name, q in quantities.items()
+        if isinstance(q, Mapping) and ("assumed" in q or q.get("source") == ASSUMED_SOURCE)
+    )
+
+
+def refusals(
+    proposals: Sequence[Mapping[str, Any]],
+    *,
+    role: str,
+    cross_owners: tuple[str, ...],
+    given: Iterable[tuple[str, str]],
+    declared: Iterable[tuple[str, str]],
+    interfaces: Mapping[str, Iterable[str]],
+) -> list[tuple[str, str]]:
+    """Each assumed quantity of ``proposals`` refused before the gate: ``(node id, reason)``.
+
+    Each record is held whole first. ``given`` names each ``(node, quantity)`` the decomposition's
+    graph holds, ``declared`` each a person declared, and ``interfaces`` each interface's
+    quantity names, by its id; ``cross_owners`` is who owns the cross nodes. In order of the
+    proposals, then of the quantities' names; empty when nothing is refused.
+    """
+    held, owned = set(given), set(declared)
+    found: list[tuple[str, str]] = []
+    for payload in proposals:
+        node_id = str(payload.get("id"))
+        for name, quantity in assumed_in(payload):
+            where = f"{node_id}: quantity {name!r} "
+            why = _refusal(payload, name, quantity, role, cross_owners, interfaces)
+            if why is None and (node_id, name) in owned:
+                why = _DECLARED
+            if why is None and (node_id, name) in held:
+                why = _GIVEN
+            if why is not None:
+                found.append((node_id, where + why))
+    return found
+
+
+def _refusal(
+    payload: Mapping[str, Any],
+    name: str,
+    quantity: Mapping[str, Any],
+    role: str,
+    cross_owners: tuple[str, ...],
+    interfaces: Mapping[str, Iterable[str]],
+) -> str | None:
+    try:
+        Quantity.model_validate(dict(quantity))
+    except ValidationError as exc:
+        return _MALFORMED.format(why=exc.errors()[0]["msg"])
+    if payload.get("kind") == INTERFACE_KIND:
+        return _ON_AN_INTERFACE
+    for interface in payload.get("constrains") or ():
+        if name in set(interfaces.get(str(interface), ())):
+            return _UNDER_AN_INTERFACE.format(interface=interface)
+    if payload.get("domain") == CROSS_DOMAIN and role not in cross_owners:
+        return _ON_A_CROSS_NODE.format(owner=", ".join(cross_owners) or "no role")
+    return None
+
+
+def stated(proposals: Sequence[Mapping[str, Any]]) -> tuple[StatedAssumption, ...]:
+    """Each assumption ``proposals`` state, sorted by node and quantity, for the reviewer to judge.
+
+    Read only after the change check accepted them, so every record is whole.
+    """
+    found: list[StatedAssumption] = []
+    for payload in proposals:
+        node_id = str(payload.get("id"))
+        for name, raw in assumed_in(payload):
+            quantity = Quantity.model_validate(dict(raw))
+            if quantity.assumed is None:  # pragma: no cover - the check refused it before
+                continue
+            found.append(
+                StatedAssumption(
+                    node_id=node_id,
+                    quantity=name,
+                    value=quantity.value,
+                    unit=quantity.unit,
+                    assumed=quantity.assumed,
+                )
+            )
+    return tuple(sorted(found, key=lambda one: (one.node_id, one.quantity)))
+
+
+def text_of(one: StatedAssumption) -> str:
+    """The words a session wrote into ``one``, for the canaries to be held to."""
+    record = one.assumed
+    return "\n".join(
+        [record.reason, record.acceptance_test or "", *record.affects, one.node_id, one.quantity]
+    )
+
+
+def accepted(
+    merged: Iterable[tuple[tuple[StatedAssumption, ...], tuple[AssumptionVerdict, ...]]],
+) -> list[tuple[StatedAssumption, AssumptionVerdict]]:
+    """Every assumption a merged attempt stated and its review accepted: what a person owns.
+
+    ``merged`` is each merged attempt, in the run's order: what it stated, and its review's
+    lines. A quantity assumed again by a later merged attempt is listed as that attempt left it.
+    Sorted by node and quantity.
+    """
+    kept: dict[str, tuple[StatedAssumption, AssumptionVerdict]] = {}
+    for stated_here, lines in merged:
+        verdicts = {line.assumption: line for line in lines}
+        for one in stated_here:
+            line = verdicts.get(one.id)
+            if line is not None and line.result == "accepted":
+                kept[one.id] = (one, line)
+            else:
+                kept.pop(one.id, None)
+    return [kept[key] for key in sorted(kept)]
+
+
+def accepted_of(events: Iterable[object]) -> list[tuple[StatedAssumption, AssumptionVerdict]]:
+    """:func:`accepted` read from a run's events: each merged attempt's stated lines and review.
+
+    An attempt's assumptions are its ``assumption_stated`` lines, and its review's lines are those
+    of its last review; an attempt merged with no review (a run whose reviewers are off, which
+    admits none) keeps nothing.
+    """
+    # Read here: the event module reads the run's whole vocabulary, and this one is read by it.
+    from physgate.orchestrator.events import AssumptionStated, Merged, ReviewRan
+
+    stated: dict[tuple[str, int], list[StatedAssumption]] = {}
+    judged: dict[tuple[str, int], tuple[AssumptionVerdict, ...]] = {}
+    merged: list[tuple[tuple[StatedAssumption, ...], tuple[AssumptionVerdict, ...]]] = []
+    for event in events:
+        if isinstance(event, AssumptionStated):
+            stated.setdefault((event.subtask_id, event.attempt), []).append(event.assumption)
+        elif isinstance(event, ReviewRan):
+            judged[(event.subtask_id, event.attempt)] = event.result.assumptions
+        elif isinstance(event, Merged):
+            key = (event.subtask_id, event.attempt)
+            merged.append((tuple(stated.get(key, ())), judged.get(key, ())))
+    return accepted(merged)
