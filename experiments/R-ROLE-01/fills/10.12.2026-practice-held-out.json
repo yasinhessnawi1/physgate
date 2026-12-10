@@ -1,0 +1,23 @@
+{
+ "experiment": "R-ROLE-01",
+ "fill": "the shakedown's practice version, fixed by digest before the shakedown (CRITERIA R6)",
+ "dated": "10.12.2026",
+ "launch_commit": "e53d1bc6128c1ca5f821a5689bae3e75c171f64e",
+ "made_by": "physgate tiers practice --kind shaped --implementer-model claude-opus-5-5, in a store of its own",
+ "practice": true,
+ "kind": "shaped",
+ "version": "ec8a38686d627f0a67174c65abb9bae42d21680cfd1bcab8df866aa4c4ccdc75",
+ "state": "fresh",
+ "tiers": {
+  "held_out": {"count": 2, "sha256": "3e37a5ecbbc6c54494062e72a8dc6efe64b83d62e1a6be6d1e19864775ed2559"},
+  "validation": {"count": 2, "sha256": "4f26b24fbf21d2c870994192840798ce9c7d700a09a9d7823fdebf47d8dc3e25"},
+  "visible": {"count": 2, "sha256": "701f808b5abb82abacdd7349a000f2010eeeb0d62817903a0fa6bd747f633101"}
+ },
+ "parameters": {
+  "role_params_sha256": "1d9e791407a3c9b20d1ca5215501f7685704d71ecabbbf2902c6cff666892eb4",
+  "ablation_params_sha256": "036da5a419c139e48e36cf7a83f283cffb6ef857a9d4fbcb04b1efff5c1d9373",
+  "ablation_base_sha256": "1d9e791407a3c9b20d1ca5215501f7685704d71ecabbbf2902c6cff666892eb4"
+ },
+ "run_root_registered": true,
+ "note": "Never reported. The practice version lies in its own store with its own run root; the counted version's store is not written by the shakedown."
+}
