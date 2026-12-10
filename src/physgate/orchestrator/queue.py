@@ -87,6 +87,7 @@ from physgate.orchestrator.events import (
 from physgate.orchestrator.exceptions import CorruptEventLogError, QueueError, StaleViewError
 from physgate.orchestrator.plan import Component, PartNumber, PieceCount, QuantityName
 from physgate.orchestrator.protocols import (
+    MAX_STATED,
     REJECTING_RESULTS,
     GateResult,
     IndicatorKind,
@@ -351,8 +352,8 @@ class BomLineBound(BaseModel):
         return self
 
 
-#: The most stated assumptions an item shows.
-MAX_ITEM_ASSUMPTIONS = 16
+#: The most stated assumptions an item shows: as many as one attempt may state.
+MAX_ITEM_ASSUMPTIONS = MAX_STATED
 
 
 class QueueItem(_Record):

@@ -513,7 +513,15 @@ def _assumptions(args: argparse.Namespace) -> int:
             "review_reason": one.reason,
         }
         print(json.dumps(row, sort_keys=True))
+    if listed:
+        # A gate line records a law's inputs only where the law failed, and a pass as a count:
+        # which checks read an assumed value cannot be told from the record, so it is not shown.
+        print(json.dumps({"limit": GATE_READS_UNKNOWN}, sort_keys=True))
     return 0
+
+
+#: What the list of a run's assumptions cannot say, as its last line says it.
+GATE_READS_UNKNOWN = "the gate's records do not say which checks read an assumed value"
 
 
 def _catches(args: argparse.Namespace) -> int:

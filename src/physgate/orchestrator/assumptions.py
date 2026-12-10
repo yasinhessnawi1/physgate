@@ -33,7 +33,7 @@ from typing import Any, Literal
 from pydantic import ValidationError
 
 from physgate.hooks.graph import CROSS_DOMAIN, INTERFACE_KIND
-from physgate.orchestrator.protocols import AssumptionVerdict, StatedAssumption
+from physgate.orchestrator.protocols import MAX_STATED, AssumptionVerdict, StatedAssumption
 from physgate.state.schema import ASSUMED_SOURCE, Quantity
 
 #: What every role session of a run that admits assumptions is told, after anything else it is.
@@ -178,6 +178,22 @@ def _shown_node(node_id: str) -> str:
     from physgate.state.schema import NODE_ID_PATTERN
 
     return node_id if NODE_ID_PATTERN.fullmatch(node_id) else "(an id that is not a node id)"
+
+
+def too_many(stated_now: Sequence[StatedAssumption]) -> list[tuple[str, str]]:
+    """The refusal of an attempt that states more assumptions than one may, or none.
+
+    Every place that shows an attempt's assumptions shows them all, so an attempt over the
+    limit is refused whole, before the gate and before any reviewer, and spends the attempt.
+    """
+    if len(stated_now) <= MAX_STATED:
+        return []
+    nodes = sorted({one.node_id for one in stated_now})
+    why = (
+        f"states {len(stated_now)} assumptions, and an attempt states at most {MAX_STATED}: "
+        "decide the values the work rests on, or state fewer"
+    )
+    return [(node_id, f"{node_id}: {why}") for node_id in nodes]
 
 
 def repeats(

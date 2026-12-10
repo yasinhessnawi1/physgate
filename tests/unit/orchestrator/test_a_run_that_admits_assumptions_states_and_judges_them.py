@@ -387,7 +387,8 @@ def test_the_command_lists_what_the_run_kept(
     _run(Rig(tmp_path, reviewer=reviewer, diff=graph), tmp_path)
     capsys.readouterr()
     assert main(["assumptions", "--run-dir", str(tmp_path)]) == 0
-    (row,) = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    row, limit = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert limit == {"limit": "the gate's records do not say which checks read an assumed value"}
     assert row == {
         "assumption": ID,
         "value": 0.1,
@@ -655,3 +656,90 @@ def test_a_sign_off_and_a_follow_up_mark_an_assumed_value_and_leave_the_others_a
     on = [Bound(node_id=NODE, revision=1, quantities=marked)]
     assert values_sha256(off) != values_sha256(on)
     assert ASSUMED_MARK not in values_text(off, "d") and ASSUMED_MARK in values_text(on, "d")
+
+
+def test_a_follow_up_order_marks_an_assumed_value_and_leaves_a_given_one_as_it_was() -> None:
+    from physgate.orchestrator.events import OwedEdge
+    from physgate.orchestrator.follow_up import follow_up_order
+    from physgate.orchestrator.protocols import ChangeSet
+    from physgate.state.schema import ASSUMED_MARK
+    from physgate.state.store import JournalLine
+
+    def order(payload: dict[str, Any]) -> str:
+        source = {**payload, "id": "cross.budget", "domain": "cross", "owner_role": "sizing"}
+        source["quantities"] = {
+            name: {**q, "written_by": "sizing"} for name, q in payload["quantities"].items()
+        }
+        line = JournalLine(rev=1, op="create", node_id="cross.budget", version=1, payload=source)
+        sets = (ChangeSet(subtask_id="closing", attempt=1, revisions=(1,)),)
+        edge = OwedEdge(source="cross.budget", target=NODE)
+        return follow_up_order([line], sets, "closing", [edge], 1).instruction
+
+    given = _payload()
+    given["quantities"][NAME] = {
+        "value": 0.1,
+        "unit": "A",
+        "source": "brief",
+        "written_by": "electrical",
+    }
+    assert ASSUMED_MARK.strip() in order(_payload())
+    assert ASSUMED_MARK.strip() not in order(given)
+
+
+# --- an attempt states at most as many as every place shows ---------------------------------------
+
+
+def _many(n: int) -> dict[str, Any]:
+    payload = _payload()
+    one = payload["quantities"][NAME]
+    payload["quantities"] = {f"rating_{k:02d}": dict(one) for k in range(n)}
+    return payload
+
+
+def _blocked_accepting(artefact: Artefact) -> ReviewResult:
+    lines = tuple(
+        AssumptionVerdict(assumption=one.id, result="accepted", reason="its basis holds")
+        for one in artefact.assumptions
+    )
+    return _result(
+        "blocked",
+        1,
+        finding="the allowed fault current is the person's to set",
+        items=(NOT_EVALUABLE,),
+        defects=(NO_VALUE,),
+        lines=lines,
+    )
+
+
+def test_an_attempt_at_the_limit_is_shown_whole_to_its_reviewer_and_a_person(
+    tmp_path: Path,
+) -> None:
+    from physgate.orchestrator.protocols import MAX_STATED
+
+    reviewer = JudgingReviewer(judge={1: _blocked_accepting})
+    rig = Rig(tmp_path, reviewer=reviewer, diff=AssumingGraph(script=[[_many(MAX_STATED)]]))
+    events = _run(rig, tmp_path)
+    assert len(reviewer.seen[0].assumptions) == MAX_STATED
+    (item,) = [json.loads(line) for line in (tmp_path / "queue.jsonl").read_text().splitlines()]
+    assert len(item["assumptions"]) == MAX_STATED
+    replay(events)
+
+
+def test_an_attempt_over_the_limit_is_refused_before_its_reviewer_and_any_item(
+    tmp_path: Path,
+) -> None:
+    from physgate.orchestrator.protocols import MAX_STATED
+
+    # The first review is the second attempt's: the first never reached a reviewer.
+    reviewer = JudgingReviewer(judge={1: _judging("accepted", 1)})
+    graph = AssumingGraph(script=[[_many(MAX_STATED + 1)], [_payload()]])
+    rig = Rig(tmp_path, reviewer=reviewer, diff=graph)
+    events = _run(rig, tmp_path)
+    checks = [e for e in events if isinstance(e, ProposalsChecked)]
+    assert checks[0].refused_by == "assumption"
+    assert f"at most {MAX_STATED}" in (checks[0].reason or "")
+    assert [e.attempt for e in events if isinstance(e, AssumptionStated)] == [2]
+    assert len(reviewer.seen) == 1 and len(reviewer.seen[0].assumptions) == 1
+    queue = tmp_path / "queue.jsonl"
+    assert not queue.exists() or "rating_" not in queue.read_text()
+    replay(events)

@@ -297,6 +297,11 @@ class InterfacesIssued(_Frozen):
 UNIT_PATTERN = r"^[A-Za-z0-9%/*^.()+\-_\u00b0\u00b5\u03bc\u03a9\u00b7]{1,32}$"
 
 
+#: The most assumptions one attempt may state. More is refused before the gate, so every place
+#: that shows an attempt's assumptions (its reviewer's packet, a person's item) shows them all.
+MAX_STATED = 16
+
+
 class StatedAssumption(_Frozen):
     """One quantity the attempt assumed, as its reviewer is shown it and judges it.
 
@@ -384,7 +389,7 @@ class Artefact(_Frozen):
     #: Each quantity the attempt assumed, in a run that admits assumptions, for its reviewer to
     #: accept or reject one by one. Left out of a dump when empty, so every other attempt is
     #: recorded as before.
-    assumptions: tuple[StatedAssumption, ...] = ()
+    assumptions: Annotated[tuple[StatedAssumption, ...], Field(max_length=MAX_STATED)] = ()
 
     @model_serializer(mode="wrap")
     def _omit_absent_series(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:

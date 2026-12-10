@@ -3956,6 +3956,8 @@ class Loop:
             signed=self._signed_names(role),
         )
         if not refused:
+            refused = assumed.too_many(assumed.stated(proposals))
+        if not refused:
             refused = assumed.repeats(assumed.stated(proposals), self._rejected_before(subtask_id))
         if not refused:
             return check, assumed.stated(proposals)
@@ -4912,15 +4914,19 @@ class Loop:
         """:meth:`_item_built`, with the assumptions the last attempt stated, where it stated any.
 
         A person who approves the attempt merges every value it assumed, judged or not, so the
-        item shows them: the first :data:`~physgate.orchestrator.queue.MAX_ITEM_ASSUMPTIONS`,
-        each held to the stated assumption's own bounds. Every other item is as it was.
+        item shows them, every one: an attempt that stated more than an item holds was refused
+        at its change check. Every other item is as it was.
         """
         item = self._item_built(subtask_id, item_id=item_id, ts=ts, scan=scan)
         attempts = self.state.subtasks[subtask_id].attempts
         stated = tuple(line.assumption for line in attempts[-1].assumptions) if attempts else ()
         if not stated:
             return item
-        return item.model_copy(update={"assumptions": stated[:MAX_ITEM_ASSUMPTIONS]})
+        if len(stated) > MAX_ITEM_ASSUMPTIONS:
+            # Refused at the change check: an item never shows fewer than the attempt stated.
+            msg = "an attempt stated more assumptions than one may, and was not refused"
+            raise RunStateError(msg, subtask=subtask_id)
+        return item.model_copy(update={"assumptions": stated})
 
     def _item_built(
         self, subtask_id: str, *, item_id: str, ts: str, scan: tuple[ScanHit, ...]
