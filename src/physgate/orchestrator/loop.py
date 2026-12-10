@@ -3952,6 +3952,13 @@ class Loop:
             },
             nodes=head,
             signed=self._signed_names(role),
+            # Every quantity the run's journal ever held with a record: from the store, so it
+            # holds across a kill, a resume and a replay.
+            ever={
+                (str(line.node_id), name)
+                for line in lines
+                for name, _ in assumed.assumed_in(dict(line.payload or {}))
+            },
         )
         if not refused:
             refused = assumed.too_many(assumed.stated(proposals))

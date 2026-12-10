@@ -310,11 +310,21 @@ handbook), named in the reason;
 is on that side;
   - `deferred_measurement`: a value to be measured at integration, with the test that will \
 measure it.
+- **Classify each stated assumption first.** The harness refuses by code only what its records \
+identify: a value on or under an interface, a value the specification or a person gave, another \
+role's node, a catalogued result, and a value a sign-off binds. Whether any other stated quantity \
+is an input or a result is yours to judge. For each, classify it first, in `classed_as`: \
+`input` (an input the issued specification lacks), `result` (a figure the work computes or \
+measures of itself), `limit`, `threshold`, or `evidence` (a quantity an acceptance criterion's \
+evidence rests on). Anything but `input` is rejected whatever its basis. A \
+`deferred_measurement` basis holds only for a property of a bought part or of the environment, \
+never for a figure of the work's own (its execution time, utilisation, clearance, or the mass of \
+its own parts).
 - **Judge each stated assumption.** The packet lists every assumption the work stated. Give each \
-exactly one line in `assumptions`: `accepted` where its basis holds and the value is defensible \
-for every check it feeds, `rejected` otherwise, with the reason. A rejected assumption rejects \
-and may be the failing item. An accepted one is judged as a given value is: it is not verified, \
-and the checks that use it are judged with it.
+exactly one line in `assumptions`: `accepted` where it is an input, its basis holds and the value \
+is defensible for every check it feeds, `rejected` otherwise, with the reason. A rejected \
+assumption rejects and may be the failing item. An accepted one is judged as a given value is: \
+it is not verified, and the checks that use it are judged with it.
 - An accept and a blocked carry no gap to assume and no rejected assumption.
 
 """

@@ -9,16 +9,19 @@ This module holds the parts that are code's alone, each a pure function the loop
 
 - :data:`RULE`, joined to every role session's instruction in such a run, the first attempt's
   too (:func:`with_rule`);
-- the refusals made before the gate (:func:`refusals`), each spending an attempt as any refused
-  change does: an assumed quantity on an interface node, or under the name of a quantity an
-  interface the node constrains holds; on a cross node, unless the role owns the cross nodes;
-  over a quantity a person declared; or over one the decomposition's graph already holds, which
-  the specification gave. A run that admits none refuses every assumed quantity where it always
-  did, as an invalid node (``apply.read_proposals``), so its change check reads as before;
+- the refusals made before the gate (:func:`refusals`, :func:`too_many`, :func:`repeats`), each
+  spending an attempt as any refused change does, of what the run's records identify: an
+  assumed quantity on an interface node, or under a name an interface the node is joined to
+  holds; on a cross node, unless the role owns the cross nodes; over a quantity a person
+  declared or the decomposition's graph holds; under a catalogued result's name or one the
+  role's sign-off binds; a value once assumed in the run written back without its record; one
+  stated again as its review rejected it; more than one attempt may state. Whether any other
+  assumed quantity is an input or a result is the paired reviewer's judgement, and a person
+  sees every one the run kept. A run that admits none refuses every assumed quantity where it
+  always did (``apply.read_proposals``, the store's write), so its records read as before;
 - the stated list an attempt's reviewer judges (:func:`stated`);
-- the list a person reads at the end (:func:`accepted`): every assumption stated in an attempt
-  that merged and accepted by its review, the latest attempt's where a quantity was assumed
-  more than once.
+- the list a person reads at the end (:func:`kept`): every assumed value the merged graph holds,
+  with how it got there.
 
 Nothing here changes what the gate or a contract reads: an assumed value is a value.
 """
@@ -48,10 +51,13 @@ RULE = (
     "measured at integration, with the test that will measure it). The reason is one line; "
     '"affects" names the criteria, rubric items or node ids the value feeds, at least one. Your '
     "reviewer accepts or rejects each assumption, and a person owns every one the run keeps. "
-    "Never assume a value the specification or the design state gives, a quantity of an "
-    "interface node or one an interface your node constrains holds, a quantity of a cross node "
-    "unless your role owns the cross nodes, a value a person declared, or a value read off a "
-    "simulation record. Where no defensible value exists, where the specification contradicts "
+    "Assume only an input: never a value the specification or the design state gives, a "
+    "quantity of an interface node or one an interface your node joins holds, a quantity of a "
+    "cross node unless your role owns the cross nodes, a value a person declared or a sign-off "
+    "of your role binds, a result your work computes or measures, a limit, or a quantity an "
+    "acceptance criterion's evidence rests on. Code refuses those its records identify; your "
+    "reviewer rejects the rest, and a deferred measurement is never one of your work's own "
+    "figures. Where no defensible value exists, where the specification contradicts "
     "itself, or where the value is a threshold or a margin only the person sets, assume nothing: "
     "say so in your limits statement, and it goes to a person."
 )
@@ -67,9 +73,9 @@ _UNDER_AN_INTERFACE = (
 _ON_A_CROSS_NODE = "is assumed on a cross node, whose quantities only {owner} assumes"
 _DECLARED = "is assumed over a value a person declared"
 _DROPPED = (
-    "is held as assumed, and the proposal keeps it without its assumption record: within a run "
-    "an assumed value stays assumed, stated again with its record or deleted, until a person "
-    "declares it"
+    "is held as assumed, or was in this run, and the proposal writes it without a real "
+    "assumption record: within a run an assumed value stays assumed, stated again with its "
+    "record or deleted, until a person declares it"
 )
 _REPEATED = (
     "is stated again as a review rejected it, with the same value, unit and basis: change what "
@@ -117,6 +123,7 @@ def refusals(
     interfaces: Mapping[str, Mapping[str, Any]],
     nodes: Mapping[str, Mapping[str, Any]] | None = None,
     signed: Iterable[str] = (),
+    ever: Iterable[tuple[str, str]] = (),
 ) -> list[tuple[str, str]]:
     """Each assumed quantity of ``proposals`` refused before the gate: ``(node id, reason)``.
 
@@ -129,11 +136,12 @@ def refusals(
     order of the proposals, then of the quantities' names; empty when nothing is refused.
     """
     held, owned, shown = set(given), set(declared), set(signed)
+    assumed_ever = set(ever)
     found: list[tuple[str, str]] = []
     for payload in proposals:
         node_id = str(payload.get("id"))
         before = (nodes or {}).get(node_id, {})
-        found += _dropped(payload, before, node_id)
+        found += _dropped(payload, before, node_id, assumed_ever, owned)
         for name, quantity in assumed_in(payload):
             where = f"{_shown_node(node_id)}: quantity {_shown(name)} "
             why = _refusal(payload, before, node_id, name, quantity, role, cross_owners, interfaces)
@@ -164,39 +172,65 @@ RESULTS = _results()
 
 
 def is_result(name: str) -> bool:
-    """Whether ``name`` is a result, as the catalogue reads it.
+    """Whether ``name`` is a result the catalogue's records identify, as the gate reads names.
 
-    The name itself, or a name the catalogue reads as one: a result with qualifier words after
-    it (``phase_margin_min``), or a name a result's word ends (``loop_phase_margin``).
+    The name itself, or the name with the catalogue's qualifier words taken off its end one at a
+    time (``phase_margin_min``, ``gain_margin_upper_max``, ``stability_margin_measured``), or a
+    longer name one of those ends (``loop_phase_margin``). Only what the records identify: the
+    catalogue marks no entry a result, a margin or a limit but by the extractors' source, and a
+    relation names its bound side only in its statement's words, so any other name is the
+    reviewer's to judge.
     """
-    from physgate.gate.catalogue import inferred_by
+    from physgate.gate.catalogue import QUALIFIERS
 
-    if name in RESULTS:
-        return True
-    reading = inferred_by(name)
-    if reading is not None and reading.base.lstrip("_") in RESULTS:
-        return True
-    return any(name.endswith(f"_{result}") for result in RESULTS)
+    rest = name
+    while True:
+        if rest in RESULTS or any(rest.endswith(f"_{result}") for result in RESULTS):
+            return True
+        stripped = next(
+            (rest[: -len(q)] for q in QUALIFIERS if rest.endswith(q) and len(rest) > len(q)), None
+        )
+        if stripped is None:
+            return False
+        rest = stripped
 
 
 def _dropped(
-    payload: Mapping[str, Any], before: Mapping[str, Any], node_id: str
+    payload: Mapping[str, Any],
+    before: Mapping[str, Any],
+    node_id: str,
+    ever: set[tuple[str, str]],
+    declared: set[tuple[str, str]],
 ) -> list[tuple[str, str]]:
-    """Each quantity the graph holds as assumed that ``payload`` keeps without its record.
+    """Each quantity once assumed in the run that ``payload`` writes without a real record.
 
-    Within a run a value held as assumed stays assumed: a session keeps it assumed (its value,
-    basis and reason may change, and its reviewer judges it again) or deletes it. Only a
-    person's declaration, which no proposal makes, writes it as decided. A proposal that keeps
-    the name and drops the record is refused, whatever value or source it writes.
+    Within a run a value once held as assumed stays assumed: a session states it again with its
+    record (its value, basis and reason may change, and its reviewer judges it again) or deletes
+    it, and a deleted one does not come back plain. Only a person's declaration writes it as
+    decided. ``ever`` is each ``(node, quantity)`` the run's journal has held with a record, and
+    ``before`` the node as held now. A record is real only where the quantity validates as one
+    with the reserved source: a key that is null, empty or of another type is no record.
     """
     kept = payload.get("quantities")
     if not isinstance(kept, Mapping):
         return []
+    names = {name for name, _ in assumed_in(before)} | {q for n, q in ever if n == node_id}
     return [
         (node_id, f"{_shown_node(node_id)}: quantity {_shown(name)} {_DROPPED}")
-        for name, _ in assumed_in(before)
-        if isinstance(kept.get(name), Mapping) and "assumed" not in kept[name]
+        for name in sorted(names)
+        if name in kept and (node_id, name) not in declared and not _a_record(kept[name])
     ]
+
+
+def _a_record(quantity: object) -> bool:
+    """Whether ``quantity`` is a whole quantity with a real assumption record."""
+    if not isinstance(quantity, Mapping):
+        return False
+    try:
+        whole = Quantity.model_validate(dict(quantity))
+    except ValidationError:
+        return False
+    return whole.assumed is not None and whole.source == ASSUMED_SOURCE
 
 
 def _shown_node(node_id: str) -> str:

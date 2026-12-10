@@ -263,6 +263,16 @@ def _assumptions_problem(
             + "; not stated: "
             + (", ".join(unknown) or "none")
         )
+    not_inputs = sorted(
+        a.assumption
+        for a in answer.assumptions
+        if a.result == "accepted" and a.classed_as != "input"
+    )
+    if not_inputs:
+        return (
+            "only an input the specification lacks is accepted as an assumption; accepted though "
+            "classed otherwise: " + ", ".join(not_inputs)
+        )
     answered = {i.id for i in rubric_items} | {c.criterion for c in answer.acceptance_criteria}
     unnamed = sorted(d.finding[:60] for d in resolving if d.item not in answered)
     if unnamed:

@@ -53,6 +53,7 @@ DISMISSED = {
 }
 ACCEPTED = {
     "assumption": STATED[0],
+    "classed_as": "input",
     "result": "accepted",
     "reason": "2 mA at 5 V sits far below any snap-action switch's contact rating",
 }
@@ -402,3 +403,48 @@ def test_each_rule_the_section_names_is_one_the_rubric_has(role: str) -> None:
     for rule in ("missing input", "blocking specification defect", "not evaluable", "reject wins"):
         assert rule in ASSUMPTIONS_SECTION.casefold(), rule
         assert rule in text, (role, rule)
+
+
+# --- the reviewer classes each assumption before judging it --------------------------------------
+
+
+def test_the_schema_asks_each_line_for_its_class() -> None:
+    items = _items("electrical")
+    schema = verdict_schema(
+        items,
+        criteria=CRITERIA,
+        scan_hits=(),
+        not_evaluable="blocking",
+        assumptions=True,
+        stated=STATED,
+    )
+    line = schema["properties"][WRAPPER]["properties"]["assumptions"]["items"]
+    assert "classed_as" in line["required"]
+    assert line["properties"]["classed_as"]["enum"] == [
+        "input",
+        "result",
+        "limit",
+        "threshold",
+        "evidence",
+    ]
+    assert _both(_valid(items, lines=[ACCEPTED]), "electrical")[0] == []
+    unclassed = {k: v for k, v in ACCEPTED.items() if k != "classed_as"}
+    assert _both(_valid(items, lines=[unclassed]), "electrical")[0] != []
+
+
+@pytest.mark.parametrize("classed", ["result", "limit", "threshold", "evidence"])
+def test_an_accepted_line_classed_other_than_an_input_is_refused_by_code(classed: str) -> None:
+    items = _items("electrical")
+    answer = _valid(items, lines=[{**ACCEPTED, "classed_as": classed}])
+    outcome = _both(answer, "electrical")[1]
+    assert isinstance(outcome, Unavailable)
+    assert "only an input" in outcome.detail
+
+
+def test_the_reviewer_s_section_asks_the_class_first_and_bounds_a_deferred_measurement() -> None:
+    from physgate.reviewers.rubric import ASSUMPTIONS_SECTION
+
+    text = " ".join(ASSUMPTIONS_SECTION.split())
+    assert "classify it first" in text
+    assert "never for a figure of the work's own" in text
+    assert "every assumption standing in for a result" not in text

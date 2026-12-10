@@ -496,9 +496,10 @@ def _assumptions(args: argparse.Namespace) -> int:
     if not path.is_file():
         return _fail("no run-event log in the run directory", run_dir=str(args.run_dir))
     store = run_dir / "store"
-    graph = (
-        {node_id: head[2] for node_id, head in heads(str(store)).items()} if store.is_dir() else {}
-    )
+    if not store.is_dir():
+        print(json.dumps({"limit": NO_STORE}, sort_keys=True))
+        return 0
+    graph = {node_id: head[2] for node_id, head in heads(str(store)).items()}
     try:
         listed = assumed.kept(graph, read_events(path))
     except OrchestratorError as exc:
@@ -520,6 +521,8 @@ def _assumptions(args: argparse.Namespace) -> int:
     return 0
 
 
+#: Why a run directory with no graph store lists nothing.
+NO_STORE = "the run directory holds no graph store, so no merged value can be listed"
 #: What the list of a run's assumptions cannot say, as its last line says it.
 GATE_READS_UNKNOWN = "the gate's records do not say which checks read an assumed value"
 

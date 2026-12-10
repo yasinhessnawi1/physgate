@@ -1033,11 +1033,20 @@ class SpecDefect(_Frozen):
 AssumptionResult = Literal["accepted", "rejected"]
 
 
+#: What a reviewer classifies a stated assumption as, before judging it: only an ``input`` the
+#: specification lacks may be accepted; a result, a limit, a threshold, or a quantity an
+#: acceptance criterion's evidence rests on is rejected whatever its basis.
+AssumptionClass = Literal["input", "result", "limit", "threshold", "evidence"]
+ASSUMPTION_CLASSES: tuple[str, ...] = ("input", "result", "limit", "threshold", "evidence")
+
+
 class AssumptionVerdict(_Frozen):
     """The review's line on one stated assumption: accepted or rejected, and why."""
 
     #: The stated assumption, as :attr:`StatedAssumption.id` names it.
     assumption: NonEmptyStr
+    #: The reviewer's class of the stated quantity, given before its result.
+    classed_as: AssumptionClass
     result: AssumptionResult
     #: Bounded as the stated assumption's own words are: a repair order and a person's list
     #: quote it.

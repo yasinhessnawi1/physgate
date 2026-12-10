@@ -51,7 +51,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from physgate.orchestrator.protocols import REJECTING_RESULTS, SECTION_RESULTS
+from physgate.orchestrator.protocols import ASSUMPTION_CLASSES, REJECTING_RESULTS, SECTION_RESULTS
 from physgate.reviewers.rubric import NotEvaluableNeeds, RubricItem
 from physgate.reviewers.scan import ScanHit
 
@@ -207,9 +207,10 @@ def _assumption_lines(stated: tuple[str, ...]) -> dict[str, Any]:
         "items": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["assumption", "result", "reason"],
+            "required": ["assumption", "classed_as", "result", "reason"],
             "properties": {
                 "assumption": _string(enum=list(stated)) if stated else _string(minLength=1),
+                "classed_as": _string(enum=list(ASSUMPTION_CLASSES)),
                 "result": _string(enum=["accepted", "rejected"]),
                 "reason": _string(minLength=1),
             },

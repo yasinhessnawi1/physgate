@@ -198,6 +198,56 @@ def test_a_proposal_that_drops_a_held_assumption_s_record_is_refused(
     assert "held as assumed" in refusal[1]
 
 
+@pytest.mark.parametrize(
+    "record", [None, {}, "x", 1, []], ids=["null", "empty", "text", "number", "list"]
+)
+def test_a_key_that_is_no_record_does_not_keep_a_held_assumption(record: object) -> None:
+    refused = _laundered({**ASSUMED, "source": "datasheet", "assumed": record})
+    assert any("held as assumed" in why for _, why in refused), refused
+
+
+def test_a_quantity_once_assumed_in_the_run_does_not_come_back_plain() -> None:
+    # Deleted at a merge, so the node as held no longer has it; the run's journal did.
+    ever = (("electrical.home_switch", "contact_current_rating"),)
+    plain = {**PLAIN, "value": 0.1, "unit": "A", "source": "datasheet"}
+    proposal = _node(quantities={"contact_current_rating": plain})
+    held = {"electrical.home_switch": _node(quantities={"supply_voltage": PLAIN})}
+    (refusal,) = assumed.refusals(
+        [proposal],
+        role="electrical",
+        cross_owners=(),
+        given=(),
+        declared=(),
+        interfaces={},
+        nodes=held,
+        ever=ever,
+    )
+    assert "held as assumed, or was in this run" in refusal[1]
+    restated = _node(quantities={"contact_current_rating": ASSUMED})
+    again = assumed.refusals(
+        [restated],
+        role="electrical",
+        cross_owners=(),
+        given=(),
+        declared=(),
+        interfaces={},
+        nodes=held,
+        ever=ever,
+    )
+    assert again == []
+    declared = assumed.refusals(
+        [proposal],
+        role="electrical",
+        cross_owners=(),
+        given=(),
+        interfaces={},
+        nodes=held,
+        ever=ever,
+        declared=ever,
+    )
+    assert declared == []
+
+
 def test_a_held_assumption_may_be_deleted_or_stated_again() -> None:
     assert _laundered(None) == []
     restated = {**ASSUMED, "value": 0.2, "assumed": {**RECORD, "basis": "source"}}
@@ -212,8 +262,12 @@ def test_a_held_assumption_may_be_deleted_or_stated_again() -> None:
     [
         "phase_margin",
         "gain_margin_upper",
+        "gain_margin_lower",
+        "stability_margin",
         "sensitivity_peak",
         "loop_phase_margin",
+        "stability_margin_measured",
+        "gain_margin_upper_max",
         "phase_margin_min",
     ],
 )
@@ -455,7 +509,9 @@ def test_a_review_line_s_reason_is_bounded() -> None:
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError):
-        AssumptionVerdict(assumption="a.b:c", result="accepted", reason="x" * 501)
+        AssumptionVerdict(
+            assumption="a.b:c", classed_as="input", result="accepted", reason="x" * 501
+        )
 
 
 # --- a run that admits none, at the proposal reader --------------------------------------------

@@ -217,6 +217,7 @@ def _judging(result: str, n: int) -> Callable[[Artefact], ReviewResult]:
         lines = tuple(
             AssumptionVerdict(
                 assumption=one.id,
+                classed_as="input",
                 result=result,  # type: ignore[arg-type]
                 reason="no datasheet is named"
                 if result == "rejected"
@@ -411,6 +412,15 @@ def test_the_command_prints_nothing_for_a_run_that_admits_none(
     loop.run()
     loop.close()
     capsys.readouterr()
+    # This rig keeps its graph in memory: the command says why it lists nothing.
+    assert not (tmp_path / "store").exists()
+    assert main(["assumptions", "--run-dir", str(tmp_path)]) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "limit": "the run directory holds no graph store, so no merged value can be listed"
+    }
+    from physgate.state.store import Store
+
+    Store(tmp_path / "store").close()
     assert main(["assumptions", "--run-dir", str(tmp_path)]) == 0
     assert capsys.readouterr().out == ""
 
@@ -574,7 +584,9 @@ def test_a_rejected_assumption_stated_again_unchanged_is_refused_by_code(tmp_pat
 def test_a_person_deciding_on_an_attempt_is_shown_what_it_assumed(tmp_path: Path) -> None:
     def blocked(artefact: Artefact) -> ReviewResult:
         lines = tuple(
-            AssumptionVerdict(assumption=one.id, result="accepted", reason="its basis holds")
+            AssumptionVerdict(
+                assumption=one.id, classed_as="input", result="accepted", reason="its basis holds"
+            )
             for one in artefact.assumptions
         )
         return _result(
@@ -698,7 +710,9 @@ def _many(n: int) -> dict[str, Any]:
 
 def _blocked_accepting(artefact: Artefact) -> ReviewResult:
     lines = tuple(
-        AssumptionVerdict(assumption=one.id, result="accepted", reason="its basis holds")
+        AssumptionVerdict(
+            assumption=one.id, classed_as="input", result="accepted", reason="its basis holds"
+        )
         for one in artefact.assumptions
     )
     return _result(
@@ -742,4 +756,55 @@ def test_an_attempt_over_the_limit_is_refused_before_its_reviewer_and_any_item(
     assert len(reviewer.seen) == 1 and len(reviewer.seen[0].assumptions) == 1
     queue = tmp_path / "queue.jsonl"
     assert not queue.exists() or "rating_" not in queue.read_text()
+    replay(events)
+
+
+# --- a value once assumed in the run never comes back plain ---------------------------------------
+
+
+@pytest.mark.parametrize("resumed", [False, True], ids=["straight", "across_a_resume"])
+def test_a_quantity_deleted_after_its_merge_does_not_come_back_plain_in_a_later_subtask(
+    tmp_path: Path, resumed: bool
+) -> None:
+    from loop_fakes import KilledError
+
+    deleted = _payload()
+    deleted["quantities"] = {
+        "supply_voltage": {"value": 5, "unit": "V", "source": "brief", "written_by": "electrical"}
+    }
+    plain = _payload()
+    plain["quantities"][NAME] = {
+        "value": 0.1,
+        "unit": "A",
+        "source": "datasheet",
+        "written_by": "electrical",
+    }
+    graph = AssumingGraph(script=[[_payload()], [deleted], [plain]], store=tmp_path / "store")
+    reviewer = JudgingReviewer(judge={1: _judging("accepted", 1)})
+    rig = Rig(tmp_path, reviewer=reviewer, diff=graph)
+    rig.config_overrides = {"harness": CLEAN_HARNESS, "assumptions": "on"}
+    loop = rig.open()
+    if resumed:
+        emit = loop._emit
+
+        def dying(event: Any) -> Any:  # noqa: ANN401 - the loop's own line
+            if isinstance(event, ProposalsChecked) and event.subtask_id == "s3":
+                raise KilledError
+            return emit(event)
+
+        loop._emit = dying  # type: ignore[method-assign]
+        loop.start(plan("s1", "s2", "s3"))
+        with pytest.raises(KilledError):
+            loop.run()
+        loop.close()
+        loop = rig.open()
+        loop.resume()
+    else:
+        loop.start(plan("s1", "s2", "s3"))
+        loop.run()
+    loop.close()
+    events = read_events(tmp_path / "events.jsonl")
+    s3 = [e for e in events if isinstance(e, ProposalsChecked) and e.subtask_id == "s3"]
+    assert s3[0].refused_by == "assumption"
+    assert "held as assumed, or was in this run" in (s3[0].reason or "")
     replay(events)
