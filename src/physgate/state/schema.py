@@ -22,6 +22,12 @@ record of the decision that made it, :class:`Declared`, and the one source reser
 The schema holds the two together and refuses a source that only reads like the reserved
 one. Who may write such a quantity is not the schema's to say: it holds the shape, and the
 store and the layers before it hold the writer.
+
+A quantity a role's work assumed for an input the specification lacks carries the record of
+the assumption, :class:`Assumed` (its basis, its reason, the test that will confirm it, and
+what it affects), and the one source reserved for it, held together the same way. Whether a
+run admits one is not the schema's to say either: the run's own switch and the loop's checks
+hold that.
 """
 
 from __future__ import annotations
@@ -169,6 +175,86 @@ def imitates_declared(source: str) -> bool:
     return source != DECLARED_SOURCE and _folded(source) in _IMITATIONS
 
 
+#: The source of a quantity a role's work assumed, and of no other quantity.
+ASSUMED_SOURCE = "assumed, not given"
+#: The reserved text with every character that is not a letter or a digit taken out, as a reader
+#: folds it: a source that folds to this without being the reserved text imitates it.
+_ASSUMED_FOLDED = "assumednotgiven"
+
+
+def imitates_assumed(source: str) -> bool:
+    """True if ``source`` reads like the reserved assumed source without being it."""
+    if source == ASSUMED_SOURCE:
+        return False
+    text = unicodedata.normalize("NFKC", source).casefold()
+    return "".join(char for char in text if char.isalnum()) == _ASSUMED_FOLDED
+
+
+#: Why an assumed value is defensible: a cited document that is not the specification, a value
+#: on the safe side of every check it feeds, or a value to be measured at integration.
+AssumptionBasis = Literal["source", "conservative_bound", "deferred_measurement"]
+#: The most characters an assumption's reason or acceptance test holds: one line, read by a
+#: reviewer and listed for a person.
+ASSUMPTION_TEXT_MAX: Final = 500
+#: The most entries an assumption's list of what it affects holds, and the longest one.
+AFFECTS_MAX: Final = 32
+AFFECTED_MAX_LENGTH: Final = 200
+
+
+def _one_line(text: str) -> str:
+    if not text.strip():
+        msg = "an assumption's text says something; blank text is not one"
+        raise ValueError(msg)
+    if "\n" in text or "\r" in text:
+        msg = "an assumption's text is one line"
+        raise ValueError(msg)
+    return text
+
+
+_AssumptionText = Annotated[
+    str,
+    StringConstraints(min_length=1, max_length=ASSUMPTION_TEXT_MAX),
+    AfterValidator(_one_line),
+]
+_Affected = Annotated[
+    str,
+    StringConstraints(min_length=1, max_length=AFFECTED_MAX_LENGTH),
+    AfterValidator(_one_line),
+]
+
+
+class Assumed(BaseModel):
+    """What a role's work assumed for an input the specification lacks: a record, not a claim.
+
+    It says why the value is defensible (``basis``), in one line (``reason``: the source, why
+    the bound is conservative, or what is to be measured), the test that will confirm or refute
+    it (required for a deferred measurement), and what it feeds (criteria, rubric items or node
+    ids, at least one). An assumption supplies an input; a person owns it, and nothing in a run
+    marks it verified.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    basis: AssumptionBasis
+    reason: _AssumptionText
+    acceptance_test: _AssumptionText | None = None
+    affects: Annotated[list[_Affected], Field(min_length=1, max_length=AFFECTS_MAX)]
+
+    @model_validator(mode="after")
+    def _a_deferred_measurement_names_its_test(self) -> Assumed:
+        if self.basis == "deferred_measurement" and self.acceptance_test is None:
+            msg = "an assumption deferred to a measurement names the test that will measure it"
+            raise ValueError(msg)
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_no_test(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.acceptance_test is None:
+            data.pop("acceptance_test", None)
+        return data
+
+
 def _is_a_name(operator: str) -> str:
     if not operator.strip() or not operator.isprintable():
         msg = "the operator is a printable name, not blank"
@@ -243,6 +329,10 @@ class Quantity(BaseModel):
     #: held to that schema: what every run sends stays byte for byte the same, and a plan
     #: is offered no way to declare for a person.
     declared: SkipJsonSchema[Declared | None] = None
+    #: The assumption a role's work stated for an input the specification lacks; absent on
+    #: every other quantity and then left out of every dump, and kept out of the JSON schema,
+    #: as ``declared`` is, so what every run sends and records stays byte for byte the same.
+    assumed: SkipJsonSchema[Assumed | None] = None
 
     @model_validator(mode="after")
     def _declared_and_its_source_go_together(self) -> Quantity:
@@ -269,6 +359,32 @@ class Quantity(BaseModel):
             raise ValueError(msg)
         return self
 
+    @model_validator(mode="after")
+    def _assumed_and_its_source_go_together(self) -> Quantity:
+        # The imitation first, as for a declared source.
+        if imitates_assumed(self.source):
+            msg = (
+                f"the source {self.source!r} imitates {ASSUMED_SOURCE!r}, which is reserved for "
+                "a quantity that carries the record of its assumption"
+            )
+            raise ValueError(msg)
+        if self.assumed is None:
+            if self.source == ASSUMED_SOURCE:
+                msg = f"a quantity of the source {ASSUMED_SOURCE!r} carries no assumption record"
+                raise ValueError(msg)
+            return self
+        if self.source != ASSUMED_SOURCE:
+            msg = f"an assumption record goes only with the source {ASSUMED_SOURCE!r}"
+            raise ValueError(msg)
+        # A declared one is refused above: each record holds its quantity to its own source.
+        if self.series is not None:
+            msg = (
+                "an assumed quantity supplies an input: a value read off a simulation record is "
+                "a result, never an assumption"
+            )
+            raise ValueError(msg)
+        return self
+
     @model_serializer(mode="wrap")
     def _omit_what_is_absent(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
@@ -276,6 +392,8 @@ class Quantity(BaseModel):
             data.pop("series", None)
         if self.declared is None:
             data.pop("declared", None)
+        if self.assumed is None:
+            data.pop("assumed", None)
         return data
 
 
