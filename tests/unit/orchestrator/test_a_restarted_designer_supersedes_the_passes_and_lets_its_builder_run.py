@@ -200,9 +200,8 @@ def test_integration_s_subtask_is_never_dispatched_beside_a_rejected_module(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Even under gate mode off, where the call is skipped whether or not every module merged,
-    # integration's subtask waits for a design every module merged: a rule refusing a restart
-    # once it was dispatched could never be reached, and there is none. The module stays
-    # restartable, and its restart takes the skipped call back.
+    # integration's subtask waits for a design every module merged, so the rule refusing a
+    # restart once it was dispatched is not reached here: the module stays restartable.
     shape = Shape(order=(SIZING, CONTROL, ELECTRICAL), reads=((SIZING, ELECTRICAL),))
     rig = shape.rig(tmp_path, verdicts=("pass", "fail", "fail", "fail"))
     rig.gate_mode = "off"
@@ -214,3 +213,8 @@ def test_integration_s_subtask_is_never_dispatched_beside_a_rejected_module(
     assert state.subtasks[CONTROL].status == "rejected"
     assert state.subtasks[INTEG].attempts == []
     assert refusal(state, CONTROL) is None
+    # Were it dispatched, by a path the loop does not have today, the restart would be refused.
+    state.subtasks[INTEG].attempts.append(state.subtasks[CONTROL].attempts[-1])
+    assert refusal(state, CONTROL) == (
+        "integration's subtask was dispatched: restarting after it is designed, not built"
+    )

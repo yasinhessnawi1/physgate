@@ -141,6 +141,11 @@ def refusal(state: RunState, subtask_id: str) -> str | None:
         return "the integration call ran on the design: restarting after it is designed, not built"
     if isinstance(ran, IntegrationGateSkipped) and ran.reason == "plan_rejected":
         return "a person rejected the run's plan"
+    completion = state.completion_subtask
+    if completion is not None and state.subtasks[completion].attempts:
+        # Not reached by today's loop, which dispatches integration's subtask only on a design
+        # every module merged; kept so a later path that dispatches it sooner is still refused.
+        return "integration's subtask was dispatched: restarting after it is designed, not built"
     if closing is not None:
         status = state.subtasks[closing].status
         if status in ("active", "waiting"):

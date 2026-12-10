@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,8 @@ import pytest
 from observe_rig import FakeSession, Gate, Reviewer, start, target_repo
 
 from physgate.cli import main
+from physgate.evaluation import evidence
+from physgate.evaluation.observe.cost import CostLine
 from physgate.evaluation.observe.exceptions import RerunError
 from physgate.evaluation.observe.rerun import rerun
 from physgate.orchestrator.apply import GitChangeChecker, StoreKeeper
@@ -48,7 +51,7 @@ from physgate.orchestrator.queue import (
 )
 from physgate.orchestrator.replay import replay
 from physgate.orchestrator.restart import GitSpecs, finish_move
-from physgate.orchestrator.run_config import RunConfig
+from physgate.orchestrator.run_config import RunConfig, load_run_config
 from physgate.orchestrator.waiting import printed_step
 from physgate.oslayer.probe import Present
 
@@ -144,6 +147,22 @@ def test_a_restarted_run_runs_its_successor_through_the_real_change_check_and_is
     printed, code = printed_step("done", state)
     assert (printed["step"], code) == ("incomplete", 1)
 
+    # A tracked file changed in the integration worktree stops the branch's fast-forward, so the
+    # restart is refused before anything is written; an untracked file there does not stop it.
+    integration = run_dir / "worktrees" / "_integration"
+    (integration / "left-by-a-gate.txt").write_text("untracked\n")
+    tracked = (
+        integration
+        / subprocess.run(
+            ["git", "ls-files"], cwd=integration, check=True, capture_output=True, text=True
+        ).stdout.split()[0]
+    )
+    kept = tracked.read_bytes()
+    tracked.write_bytes(kept + b"changed\n")
+    status, said = _main(capsys, [*restart, "--dry-run"])
+    assert status == 2 and "cannot be moved" in said["error"], said
+    tracked.write_bytes(kept)
+
     # The dry run prints what it would do and its digest, and says a person rejected it.
     status, said = _main(capsys, [*restart, "--dry-run"])
     assert status == 0, said
@@ -183,8 +202,28 @@ def test_a_restarted_run_runs_its_successor_through_the_real_change_check_and_is
     assert line.successor in json.dumps(traced["sessions"])
     capsys.readouterr()
     priced = main(["cost", "--run-dir", str(run_dir), "--prices", "2026-09-27"])
-    err = capsys.readouterr().err
-    assert priced in (0, 1), err  # 1 says a lower bound, as any fake-session run's; 2 refuses
+    printed_cost = capsys.readouterr()
+    assert priced in (0, 1), printed_cost.err  # 1: a lower bound, as any fake-session run's
+    # The command prints the line with two fields of its own: where it was appended, and its
+    # basis in words.
+    shown_line = json.loads(printed_cost.out)
+    del shown_line["appended_to"], shown_line["basis_label"]
+    line_of = CostLine.model_validate_json(json.dumps(shown_line))
+    model_of = {c.attribution: c.model for c in line_of.calls}
+    by_subtask = {e.session_id: e.subtask_id for e in ended}
+    ran = {
+        by_subtask[a.split(":", 1)[1]]: m for a, m in model_of.items() if a.startswith("session:")
+    }
+    assert ran[line.successor] == ran[first]  # priced at its role's model, as its predecessor
+    # The Evidence screen groups the same line's sessions by role: the successor's under its own.
+    log = list(read_events(run_dir / "events.jsonl"))
+    grouped = evidence._spend(
+        evidence._Run(0, cfg.run_id, run_dir, load_run_config(run_dir / "run.json"), log, "m"),
+        line_of,
+    )
+    role = state.subtasks[line.successor].plan.assigned_role
+    (group,) = [g for g in grouped["roles"] if g["role"] == role]
+    assert line.successor in {row["subtask_id"] for row in group["sessions"]}
 
     # A rerun cannot make the person's change again: it is refused, before anything runs.
     with pytest.raises(RerunError, match="restarted"):

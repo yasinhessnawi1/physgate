@@ -565,14 +565,18 @@ class GitSpecs:
     def unmovable(self) -> str | None:
         """Why the branch cannot be moved in its integration worktree now; ``None`` if it can.
 
-        The worktree must be there, git's own, on the run branch, and clean: what :meth:`move`
-        needs to fast-forward it.
+        The worktree must be there, git's own, on the run branch (the fast-forward moves the
+        branch it has checked out), with no tracked file changed: what :meth:`move` needs.
         """
         run = self._run
         try:
             admin = verified_git_dir(run.integration, linked=True, common=common_dir(run.repo))
             on = git(run.integration, "symbolic-ref", "--quiet", "HEAD", git_dir=admin).strip()
-            dirty = git(run.integration, "status", "--porcelain", git_dir=admin).strip()
+            # Tracked changes only, as a fast-forward needs: an untracked file a gate left there
+            # does not stop it.
+            dirty = git(
+                run.integration, "status", "--porcelain", "--untracked-files=no", git_dir=admin
+            ).strip()
         except (GitError, OSError) as exc:
             return f"the run's integration worktree cannot be read ({exc})"
         if on != f"refs/heads/{run.run_branch}":
