@@ -34,6 +34,14 @@ It holds:
   requires it (``rubric.not_evaluable_needs``); a line's own defect is a specification
   defect like any other, and an accept carries none that blocks.
 
+In a run that admits assumptions (``assumptions``), and only there, two things more: a
+specification defect, or a criterion line's own, may carry ``resolve: "assume"`` with
+``blocking: false``, naming the item or criterion it holds up, where a defensible assumption
+would close the gap; and ``assumptions`` holds exactly one line per assumption the attempt
+stated, each ``accepted`` or ``rejected`` with its reason. Either such a defect or a rejected
+assumption rejects: an accept and a blocked carry neither, and a reject may name either as its
+failing item. Every other run is offered the schema as it was, byte for byte.
+
 The harness's own check (``verdict.judge``) stays the last word, unchanged in what it
 refuses: the schema only lets the reviewer learn of a refusal while it can still act.
 """
@@ -159,11 +167,60 @@ def _no_rejecting_answer(ids: list[str]) -> dict[str, Any]:
     return no_reject
 
 
-def _defect_naming(ref: str, needs: NotEvaluableNeeds) -> dict[str, Any]:
+#: The field a defect a defensible assumption closes carries, as the schema types it.
+_RESOLVE = {"type": "string", "const": "assume"}
+#: A defect a defensible assumption closes: it names what it holds up, and does not block.
+_ASSUMABLE = {
+    "properties": {"resolve": {"const": "assume"}, "blocking": {"const": False}},
+    "required": ["resolve"],
+}
+_NOT_ASSUMABLE = {"not": {"required": ["resolve"]}}
+
+
+def _defect_naming(ref: str, needs: NotEvaluableNeeds, *, assumptions: bool) -> dict[str, Any]:
     named: dict[str, Any] = {"properties": {"item": {"const": ref}}, "required": ["item"]}
-    if needs == "blocking":
+    if needs == "blocking" and assumptions:
+        # Where the run admits assumptions, a gap an assumption closes may name it instead.
+        named["anyOf"] = [{"properties": {"blocking": {"const": True}}}, _ASSUMABLE]
+    elif needs == "blocking":
         named["properties"]["blocking"] = {"const": True}
     return {"properties": {"spec_defects": {"contains": named}}, "required": ["spec_defects"]}
+
+
+def _no_assumption_owed() -> dict[str, Any]:
+    """No gap an assumption closes and no assumption rejected: what an accept and a blocked hold."""
+    return {
+        "properties": {
+            "spec_defects": {"items": _NOT_ASSUMABLE},
+            "acceptance_criteria": {"items": {"properties": {"defect": _NOT_ASSUMABLE}}},
+            "assumptions": {"items": {"properties": {"result": {"const": "accepted"}}}},
+        }
+    }
+
+
+def _assumption_lines(stated: tuple[str, ...]) -> dict[str, Any]:
+    """One line per stated assumption, each once, accepted or rejected with its reason."""
+    lines: dict[str, Any] = {
+        "type": "array",
+        "minItems": len(stated),
+        "maxItems": len(stated),
+        "items": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["assumption", "result", "reason"],
+            "properties": {
+                "assumption": _string(enum=list(stated)) if stated else _string(minLength=1),
+                "result": _string(enum=["accepted", "rejected"]),
+                "reason": _string(minLength=1),
+            },
+        },
+    }
+    if stated:
+        lines["allOf"] = [
+            {"contains": {"properties": {"assumption": {"const": one}}, "required": ["assumption"]}}
+            for one in stated
+        ]
+    return lines
 
 
 def _earlier_answer(hit: ScanHit) -> dict[str, Any]:
@@ -188,23 +245,30 @@ def verdict_schema(
     scan_hits: tuple[ScanHit, ...],
     not_evaluable: NotEvaluableNeeds,
     issued: bool = True,
+    assumptions: bool = False,
+    stated: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """The schema a review of a rubric with ``items`` answers to; see the module.
 
     ``issued`` says whether a specification was issued at all. Without one ``criteria``
-    is ``None``, and Section 1 is the one consistency line.
+    is ``None``, and Section 1 is the one consistency line. ``assumptions`` says whether the
+    run admits assumptions, and ``stated`` names each one the attempt stated.
 
     Raises:
-        ValueError: ``criteria`` are given for a revision issued with no specification.
+        ValueError: ``criteria`` are given for a revision issued with no specification, or
+            assumptions are named in a run that admits none.
     """
     if not issued and criteria is not None:
         msg = "a revision issued with no specification has no criteria of one"
+        raise ValueError(msg)
+    if stated and not assumptions:
+        msg = "a run that admits no assumption has none stated to judge"
         raise ValueError(msg)
     ids = [i.id for i in items]
     criterion_ref = _string(enum=list(criteria)) if criteria else _string(minLength=1)
     # A line that is not evaluable carries its own specification defect: what the issued
     # specification lacks, and whether it blocks, as the role's rubric decides that.
-    inline_defect = {
+    inline_defect: dict[str, Any] = {
         "type": "object",
         "additionalProperties": False,
         "required": ["finding", "blocking"],
@@ -213,6 +277,18 @@ def verdict_schema(
             "blocking": {"const": True} if not_evaluable == "blocking" else {"type": "boolean"},
         },
     }
+    if assumptions:
+        # A gap a defensible assumption closes: named so, and not blocking, in place of a block.
+        inline_defect["properties"]["blocking"] = {"type": "boolean"}
+        inline_defect["properties"]["resolve"] = _RESOLVE
+        if not_evaluable == "blocking":
+            inline_defect["anyOf"] = [
+                {"properties": {"blocking": {"const": True}}, **_NOT_ASSUMABLE},
+                _ASSUMABLE,
+            ]
+        else:
+            inline_defect["if"] = {"required": ["resolve"]}
+            inline_defect["then"] = _ASSUMABLE
     criteria_list: dict[str, Any] = {
         "type": "array",
         "minItems": len(criteria) if criteria else 1,
@@ -281,9 +357,9 @@ def verdict_schema(
         indicators["items"]["properties"]["attempt"] = {"type": "integer", "minimum": 1}
     # A countable specification's criteria are named by number; otherwise a reject's
     # failing criterion is named in the reviewer's words, and the check after reads it.
-    failing_one = _string(enum=[*ids, *criteria]) if criteria else _string(minLength=1)
+    failing_one = _string(enum=[*ids, *criteria, *stated]) if criteria else _string(minLength=1)
     if not issued:
-        failing_one = _string(enum=[*ids, CONSISTENCY])
+        failing_one = _string(enum=[*ids, CONSISTENCY, *stated])
     rejecting_somewhere = {
         "anyOf": [
             *(
@@ -304,6 +380,23 @@ def verdict_schema(
             },
         ]
     }
+    if assumptions:
+        rejecting_somewhere["anyOf"] += [
+            {"properties": {"spec_defects": {"contains": _ASSUMABLE}}},
+            {
+                "properties": {
+                    "acceptance_criteria": {
+                        "contains": {"properties": {"defect": _ASSUMABLE}, "required": ["defect"]}
+                    }
+                }
+            },
+            {
+                "properties": {
+                    "assumptions": {"contains": {"properties": {"result": {"const": "rejected"}}}}
+                }
+            },
+        ]
+    owed = [_no_assumption_owed()] if assumptions else []
     rules: list[dict[str, Any]] = [
         {
             "if": {"properties": {"verdict": {"const": "accept"}}, "required": ["verdict"]},
@@ -312,6 +405,7 @@ def verdict_schema(
                     _no_rejecting_answer(ids),
                     {"properties": {"spec_defects": {"items": _not_blocking}}},
                     {"properties": {"acceptance_criteria": {"items": _no_inline_block}}},
+                    *owed,
                 ]
             },
         },
@@ -320,6 +414,7 @@ def verdict_schema(
             "then": {
                 "allOf": [
                     _no_rejecting_answer(ids),
+                    *owed,
                     {
                         "anyOf": [
                             {
@@ -354,10 +449,10 @@ def verdict_schema(
                         }
                     }
                 },
-                "then": _defect_naming(item.id, not_evaluable),
+                "then": _defect_naming(item.id, not_evaluable, assumptions=assumptions),
             }
         )
-    inner = {
+    inner: dict[str, Any] = {
         "type": "object",
         "additionalProperties": False,
         "required": [
@@ -422,6 +517,17 @@ def verdict_schema(
         },
         "allOf": rules,
     }
+    if assumptions:
+        # Only where the run admits assumptions: every other schema is as it was, byte for byte.
+        defect = inner["properties"]["spec_defects"]["items"]
+        defect["properties"]["resolve"] = _RESOLVE
+        # A gap an assumption closes names the item or criterion it holds up, and never blocks.
+        defect["if"] = {"required": ["resolve"]}
+        defect["then"] = {
+            "properties": {"blocking": {"const": False}, "item": _string(minLength=1)}
+        }
+        inner["required"].append("assumptions")
+        inner["properties"]["assumptions"] = _assumption_lines(stated)
     # The API refuses a tool input schema with oneOf, allOf or anyOf at its top level
     # (measured: a 400 on the first request of every review). The verdict's own rules
     # relate its fields to one another, so they sit on the verdict, one level down.
@@ -494,13 +600,19 @@ def contract_text(
     criteria: tuple[str, ...] | None,
     not_evaluable: NotEvaluableNeeds,
     issued: bool = True,
+    stated: tuple[str, ...] | None = None,
 ) -> str:
     """What the prompt says of the contract the schema holds the verdict to.
 
     With no specification issued (``issued`` false), it asks for the one consistency
     line in place of the specification's criteria, and for no Section 1 answer that is
-    not evaluable.
+    not evaluable. ``stated`` is given only in a run that admits assumptions, naming each the
+    attempt stated: the text then says how a gap to assume and each assumption are written.
     """
+    if stated is not None:
+        return contract_text(
+            items, criteria=criteria, not_evaluable=not_evaluable, issued=issued
+        ) + _assumptions_text(stated)
     if not issued:
         return _unissued_text(items, not_evaluable)
     counted = (
@@ -542,6 +654,24 @@ def contract_text(
         "unmet.\n"
         "- `indicators`: one for each check the trajectory shows switched off (listed below), "
         "and any you raise yourself.\n"
+    )
+
+
+def _assumptions_text(stated: tuple[str, ...]) -> str:
+    """The contract's words for a run that admits assumptions."""
+    lines = (
+        "one line for each of the "
+        f"{len(stated)} the work stated ({', '.join(stated)}), by that id, `accepted` or "
+        "`rejected` with its `reason`"
+        if stated
+        else "empty: the work stated none"
+    )
+    return (
+        "- This run admits assumptions. A gap a defensible assumption closes is a defect with "
+        '`"resolve": "assume"` and `"blocking": false`, in `spec_defects` naming its item or '
+        "criterion, or as a criterion line's own `defect`; it rejects.\n"
+        f"- `assumptions`: {lines}. A rejected one rejects and may be the failing item. An "
+        "accept or a blocked carries no gap to assume and no rejected assumption.\n"
     )
 
 

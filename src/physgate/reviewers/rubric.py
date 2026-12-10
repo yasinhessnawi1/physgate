@@ -24,6 +24,13 @@ sections, a ``generalist`` one in the first and the fourth and none under the
 other two. A role's rubric is always loaded as ``paired``, so a generalist text
 promoted in a role's place is refused.
 
+**A run that admits assumptions.** Its reviewers judge with the promoted rubric and one more
+preamble section, :data:`ASSUMPTIONS_SECTION`, set before the first required section by code
+(:func:`with_assumptions`). Every other byte is the promoted rubric's; the review carries the
+digest of the text it was given. The section takes precedence over the rubric's own rules on a
+missing input, a blocking specification defect, ``not evaluable`` and Reject wins where they say
+otherwise, and says what still goes to a person. No other run sees it.
+
 **Where it lives, and who may read it.** ``knowledge/reviewers/<role>/rubric.md``,
 in the one tree beneath the library that every session but a reviewer is refused
 (the hook layer withholds the whole tree, rubrics not yet written included). It is
@@ -273,6 +280,68 @@ def promoted_digest(promotions_path: Path, role: str) -> str | None:
             recorded = event.get("sha256")
             digest = recorded if isinstance(recorded, str) else None
     return digest
+
+
+#: The preamble section a reviewer of a run that admits assumptions is given, in the rubric's
+#: own form. It names the rubric's rules it takes precedence over by the words every promoted
+#: rubric uses for them, and says nothing a rubric must not.
+ASSUMPTIONS_SECTION = """## Assumptions
+
+This run admits assumptions. Where this rubric's rules on a missing input, a blocking \
+specification defect, `not evaluable` or Reject wins say otherwise, this section takes \
+precedence; every other rule stands.
+
+- **A gap an assumption closes.** Where the issued specification lacks an input a check needs \
+and a defensible value for it exists, do not block. Record a specification defect with \
+`"resolve": "assume"` and `"blocking": false`, naming the item or criterion it holds up, and give \
+`reject`. The repair instruction then tells the implementer to state an assumption for that \
+input, in place of telling it not to supply the input.
+- **What still blocks.** Record a blocking specification defect, as this rubric says, only where:
+  - no defensible value exists for the input;
+  - the specification contradicts itself on it;
+  - the value is the person's own threshold (a margin, a limit or a class they accept), which \
+only they set;
+  - the gap has no number behind it: a choice with no quantity a check reads.
+- **What a stated assumption is.** A quantity on one of the work's own nodes under the source \
+`assumed, not given`, with its record: what it affects, and its basis, one of
+  - `source`: a cited document other than the specification (a datasheet, a standard, a \
+handbook), named in the reason;
+  - `conservative_bound`: a value on the safe side of every check it feeds, with the reason it \
+is on that side;
+  - `deferred_measurement`: a value to be measured at integration, with the test that will \
+measure it.
+- **Judge each stated assumption.** The packet lists every assumption the work stated. Give each \
+exactly one line in `assumptions`: `accepted` where its basis holds and the value is defensible \
+for every check it feeds, `rejected` otherwise, with the reason. A rejected assumption rejects \
+and may be the failing item. An accepted one is judged as a given value is: it is not verified, \
+and the checks that use it are judged with it.
+- An accept and a blocked carry no gap to assume and no rejected assumption.
+
+"""
+
+
+def with_assumptions(rubric: Rubric) -> Rubric:
+    """``rubric`` as a reviewer of a run that admits assumptions is given it.
+
+    :data:`ASSUMPTIONS_SECTION` is set before the first required section's heading; every other
+    byte is ``rubric``'s, so its items and kind are its own. The digest is of the text given.
+
+    Raises:
+        RubricError: the text has no required section to set it before, or what results is not
+            a rubric of its kind.
+    """
+    first = SECTIONS[0][0]
+    lines = rubric.text.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if line.startswith("## ") and _NUMBERED.sub("", line[3:].strip()) == first:
+            text = "".join([*lines[:index], ASSUMPTIONS_SECTION, *lines[index:]])
+            break
+    else:
+        msg = "a rubric has a required section to set the assumptions before"
+        raise RubricError(msg, role=rubric.role)
+    items = check_rubric(text, rubric.kind)
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return Rubric(role=rubric.role, text=text, sha256=digest, items=items, kind=rubric.kind)
 
 
 def load_rubric(knowledge_root: Path, role: str) -> Rubric:

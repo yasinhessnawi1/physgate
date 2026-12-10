@@ -35,6 +35,12 @@ by a specification defect, blocking where the role's rubric requires it. Every c
 trajectory shows switched off (``scan.scan``) is answered by an indicator naming the same
 tool call. A number
 comes with its unit, never bare.
+
+**In a run that admits assumptions, and only there:** a gap a defensible assumption closes is a
+specification defect with ``resolve: "assume"``, which never blocks, names the item or criterion
+it holds up, and rejects; and every assumption the attempt stated has exactly one line, accepted
+or rejected with its reason, a rejected one rejecting too. A reject may name either as its
+failing item. In every other run an answer that carries either is not a verdict.
 """
 
 from __future__ import annotations
@@ -47,6 +53,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from physgate.orchestrator.common import NonEmptyStr
 from physgate.orchestrator.protocols import (
     REJECTING_RESULTS,
+    AssumptionVerdict,
     CriterionVerdict,
     IndicatorReport,
     ItemVerdict,
@@ -86,6 +93,8 @@ class ModelVerdict(BaseModel):
     acceptance_criteria: tuple[CriterionVerdict, ...]
     indicators: tuple[IndicatorReport, ...]
     spec_defects: tuple[SpecDefect, ...]
+    #: One line per stated assumption; given only where the run admits assumptions.
+    assumptions: tuple[AssumptionVerdict, ...] = ()
 
 
 class Answered(BaseModel):
@@ -117,8 +126,13 @@ def judge(
     criteria: tuple[str, ...] | None = None,
     not_evaluable: NotEvaluableNeeds = "blocking",
     issued: bool = True,
+    assumptions: bool = False,
+    stated: tuple[str, ...] = (),
 ) -> Answered | Unavailable:
     """What the reviewer's structured answer ``structured`` amounts to.
+
+    ``assumptions`` says whether the run admits assumptions, and ``stated`` names each one the
+    attempt stated, as its verdict is to answer them.
 
     Fails closed. Whatever the model wrote, and whatever goes wrong while reading
     it, the outcome is an accept, a reject or a blocked only when every check below
@@ -128,7 +142,15 @@ def judge(
     raw answer.
     """
     try:
-        return _judge(structured, scan_hits, rubric_items, criteria, not_evaluable, issued)
+        return _judge(
+            structured,
+            scan_hits,
+            rubric_items,
+            criteria,
+            not_evaluable,
+            issued,
+            stated if assumptions else None,
+        )
     except Exception as exc:  # noqa: BLE001 - every failure of reading an answer is no verdict
         detail = f"the answer could not be read: {type(exc).__name__}"
         return Unavailable(cause="invalid_verdict", detail=detail)
@@ -141,6 +163,7 @@ def _judge(
     criteria: tuple[str, ...] | None,
     not_evaluable: NotEvaluableNeeds,
     issued: bool,
+    stated: tuple[str, ...] | None,
 ) -> Answered | Unavailable:
     structured = as_answer(structured, rubric_items)
     if structured is None:
@@ -155,13 +178,19 @@ def _judge(
         return Unavailable(cause="invalid_verdict", detail=f"{where}: {problem['msg']}")
     # A criterion line's own defect is a specification defect like any other.
     inline = tuple(
-        SpecDefect(finding=c.defect.finding, blocking=c.defect.blocking, item=c.criterion)
+        SpecDefect(
+            finding=c.defect.finding,
+            blocking=c.defect.blocking,
+            item=c.criterion,
+            resolve=c.defect.resolve,
+        )
         for c in answer.acceptance_criteria
         if c.defect is not None
     )
     answer = answer.model_copy(update={"spec_defects": (*answer.spec_defects, *inline)})
     problem_text = (
-        _unanswered(answer, rubric_items, criteria)
+        _assumptions_problem(answer, stated, rubric_items)
+        or _unanswered(answer, rubric_items, criteria, stated or ())
         or (None if issued else _unissued(answer))
         or _inconsistency(answer, scan_hits, not_evaluable)
         # Last: a verdict consistent in every other way, whose findings say nothing.
@@ -198,6 +227,7 @@ def _degenerate(answer: ModelVerdict) -> str | None:
         (f"the defect on {d.item or 'the specification'}", d.finding) for d in answer.spec_defects
     ]
     places += [(f"the reason of the {r.kind} indicator", r.reason) for r in answer.indicators]
+    places += [(f"the reason on assumption {a.assumption}", a.reason) for a in answer.assumptions]
     thin = [where for where, text in places if is_bare(text)]
     if thin:
         return "a finding is empty or one word and says nothing; write it out: " + ", ".join(
@@ -206,8 +236,45 @@ def _degenerate(answer: ModelVerdict) -> str | None:
     return None
 
 
+def _assumptions_problem(
+    answer: ModelVerdict, stated: tuple[str, ...] | None, rubric_items: tuple[RubricItem, ...]
+) -> str | None:
+    """Why the answer's assumption lines, or its gaps to assume, are not this run's.
+
+    ``stated`` is ``None`` in a run that admits no assumption: the answer then carries no line
+    and no defect to resolve by one. Otherwise each stated assumption has exactly one line, and
+    each gap to assume names an item or a criterion the verdict answers.
+    """
+    resolving = [d for d in answer.spec_defects if d.resolve is not None]
+    if stated is None:
+        if "assumptions" in answer.model_fields_set or resolving:
+            return "a run that admits no assumption has no assumption to judge and no gap to assume"
+        return None
+    given = [a.assumption for a in answer.assumptions]
+    twice = sorted({a for a in given if given.count(a) > 1})
+    if twice:
+        return "an assumption is judged twice: " + ", ".join(twice)
+    if sorted(given) != sorted(stated):
+        unjudged = sorted(set(stated) - set(given))
+        unknown = sorted(set(given) - set(stated))
+        return (
+            "each assumption the attempt stated has exactly one line; unjudged: "
+            + (", ".join(unjudged) or "none")
+            + "; not stated: "
+            + (", ".join(unknown) or "none")
+        )
+    answered = {i.id for i in rubric_items} | {c.criterion for c in answer.acceptance_criteria}
+    unnamed = sorted(d.finding[:60] for d in resolving if d.item not in answered)
+    if unnamed:
+        return "a gap to assume names the item or criterion it holds up: " + "; ".join(unnamed)
+    return None
+
+
 def _unanswered(
-    answer: ModelVerdict, rubric_items: tuple[RubricItem, ...], criteria: tuple[str, ...] | None
+    answer: ModelVerdict,
+    rubric_items: tuple[RubricItem, ...],
+    criteria: tuple[str, ...] | None,
+    stated: tuple[str, ...] = (),
 ) -> str | None:
     """Why the answer does not answer exactly the rubric's items and the issued criteria."""
     expected = {item.id: item.section for item in rubric_items}
@@ -238,7 +305,7 @@ def _unanswered(
             + "; the verdict answers "
             + ", ".join(given_criteria)
         )
-    named = set(expected) | set(given_criteria)
+    named = set(expected) | set(given_criteria) | set(stated)
     if answer.failing_item is not None and answer.failing_item not in named:
         return "the failing item is not an item of the rubric nor a criterion of the specification"
     return None
@@ -270,6 +337,9 @@ def _inconsistency(
         c.criterion for c in answer.acceptance_criteria if c.result == "unmet"
     }
     confirmed = any(r.disposition == "confirmed" for r in answer.indicators)
+    # Only where the run admits assumptions: a gap to assume, and an assumption rejected.
+    unmet |= {d.item for d in answer.spec_defects if d.resolve is not None and d.item is not None}
+    unmet |= {a.assumption for a in answer.assumptions if a.result == "rejected"}
     rejecting = bool(unmet) or confirmed
     blocking = {d.item for d in answer.spec_defects if d.blocking}
     if answer.verdict == "accept" and (rejecting or blocking):
@@ -288,12 +358,16 @@ def _inconsistency(
         unblocked = sorted(
             c.criterion
             for c in answer.acceptance_criteria
-            if c.result == "not evaluable" and c.defect is not None and not c.defect.blocking
+            if c.result == "not evaluable"
+            and c.defect is not None
+            and not c.defect.blocking
+            and c.defect.resolve is None
         )
         if unblocked:
             return "a criterion not evaluable carries a blocking defect: " + ", ".join(unblocked)
     unevaluated = {i.item for i in answer.items if i.result == "not evaluable"}
     named = blocking if not_evaluable == "blocking" else {d.item for d in answer.spec_defects}
+    named |= {d.item for d in answer.spec_defects if d.resolve is not None}
     if unevaluated - named:
         missing = ", ".join(sorted(unevaluated - named))
         kind = "a blocking specification defect" if not_evaluable == "blocking" else "a defect"
@@ -351,6 +425,7 @@ def to_result(
         criteria=answer.acceptance_criteria,
         indicators=answer.indicators,
         spec_defects=answer.spec_defects,
+        assumptions=answer.assumptions,
         rubric_sha256=rubric_sha256,
         rubric_kind=rubric_kind,
         packet_sha256=packet_sha256,

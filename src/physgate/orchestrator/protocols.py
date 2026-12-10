@@ -35,6 +35,7 @@ from physgate.orchestrator.managed import SessionManaged
 from physgate.orchestrator.plan import IntegratedPlan, Plan
 from physgate.orchestrator.trajectory import Seal
 from physgate.series.seal import AttemptSeries
+from physgate.state.schema import Assumed
 
 Count = Annotated[int, Field(ge=0)]
 
@@ -291,6 +292,25 @@ class InterfacesIssued(_Frozen):
         return self
 
 
+class StatedAssumption(_Frozen):
+    """One quantity the attempt assumed, as its reviewer is shown it and judges it.
+
+    Read from the attempt's own node proposals in a run that admits assumptions: the node and
+    the quantity's name, its value and unit, and the record the work wrote.
+    """
+
+    node_id: NonEmptyStr
+    quantity: NonEmptyStr
+    value: float | int
+    unit: NonEmptyStr
+    assumed: Assumed
+
+    @property
+    def id(self) -> str:
+        """How a verdict names it: the node, a colon, and the quantity."""
+        return f"{self.node_id}:{self.quantity}"
+
+
 class Artefact(_Frozen):
     """What an attempt produced, as the gate and the reviewer receive it."""
 
@@ -354,12 +374,18 @@ class Artefact(_Frozen):
     #: ended with, and each interface handed to it as merged. Left out of a dump when absent, so
     #: every other attempt is recorded as before.
     interfaces_issued: InterfacesIssued | None = None
+    #: Each quantity the attempt assumed, in a run that admits assumptions, for its reviewer to
+    #: accept or reject one by one. Left out of a dump when empty, so every other attempt is
+    #: recorded as before.
+    assumptions: tuple[StatedAssumption, ...] = ()
 
     @model_serializer(mode="wrap")
     def _omit_absent_series(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
         if self.series is None:
             data.pop("series", None)
+        if not self.assumptions:
+            data.pop("assumptions", None)
         if self.interfaces_issued is None:
             data.pop("interfaces_issued", None)
         if self.ordered_by_person is None:
@@ -888,11 +914,36 @@ class ItemVerdict(_Frozen):
         return self
 
 
+#: How a gap is to be closed where a run admits assumptions: by the next attempt stating one.
+Resolve = Literal["assume"]
+
+
+def _assumable(blocking: bool, resolve: Resolve | None) -> None:  # noqa: FBT001 - a defect's fields
+    if resolve is not None and blocking:
+        msg = "a gap an assumption closes does not block: it rejects, and the work states one"
+        raise ValueError(msg)
+
+
 class CriterionDefect(_Frozen):
     """What the issued specification lacks for one criterion, and whether that blocks."""
 
     finding: NonEmptyStr
     blocking: bool
+    #: ``assume`` where the run admits assumptions and a defensible one would close the gap: it
+    #: does not block, it rejects. Left out of a line when absent.
+    resolve: Resolve | None = None
+
+    @model_validator(mode="after")
+    def _an_assumable_gap_does_not_block(self) -> CriterionDefect:
+        _assumable(self.blocking, self.resolve)
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_no_resolve(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.resolve is None:
+            data.pop("resolve", None)
+        return data
 
 
 class CriterionVerdict(_Frozen):
@@ -948,6 +999,35 @@ class SpecDefect(_Frozen):
     finding: NonEmptyStr
     blocking: bool
     item: NonEmptyStr | None = None
+    #: ``assume`` where the run admits assumptions and a defensible one would close the gap: it
+    #: does not block, it rejects, and the next attempt is told to state one. Left out of a line
+    #: when absent, so every defect recorded before reads and writes back as it was.
+    resolve: Resolve | None = None
+
+    @model_validator(mode="after")
+    def _an_assumable_gap_does_not_block(self) -> SpecDefect:
+        _assumable(self.blocking, self.resolve)
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_no_resolve(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.resolve is None:
+            data.pop("resolve", None)
+        return data
+
+
+#: What a review says of one assumption the attempt stated.
+AssumptionResult = Literal["accepted", "rejected"]
+
+
+class AssumptionVerdict(_Frozen):
+    """The review's line on one stated assumption: accepted or rejected, and why."""
+
+    #: The stated assumption, as :attr:`StatedAssumption.id` names it.
+    assumption: NonEmptyStr
+    result: AssumptionResult
+    reason: NonEmptyStr
 
 
 #: Why a review that ran is not a verdict. A blocked review is a verdict, so it has none.
@@ -1027,6 +1107,16 @@ class ReviewResult(_Frozen):
     #: for being one, read as the object it holds and held to the same schema and checks as any
     #: verdict; ``None``, and not written, otherwise, so every other review is recorded as before.
     verdict_from_text: Literal[True] | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: One line per assumption the attempt stated, in a run that admits assumptions; empty, and
+    #: not written, otherwise, so every other review is recorded byte for byte as before.
+    assumptions: tuple[AssumptionVerdict, ...] = Field(default=(), exclude_if=lambda v: not v)
+
+    @property
+    def owes_assumptions(self) -> bool:
+        """Whether a gap the review found is one the next attempt is to close by an assumption."""
+        return any(d.resolve == "assume" for d in self.spec_defects) or any(
+            c.defect is not None and c.defect.resolve == "assume" for c in self.criteria
+        )
 
     @model_validator(mode="after")
     def _sizes_are_one_per_compaction(self) -> ReviewResult:
@@ -1041,6 +1131,10 @@ class ReviewResult(_Frozen):
             any(i.result in REJECTING_RESULTS for i in self.items)
             or any(c.result == "unmet" for c in self.criteria)
             or any(r.disposition == "confirmed" for r in self.indicators)
+            # Only a run that admits assumptions writes either: a gap an assumption closes, and
+            # an assumption the review rejected, each reject.
+            or self.owes_assumptions
+            or any(a.result == "rejected" for a in self.assumptions)
         )
         blocking = any(d.blocking for d in self.spec_defects)
         if self.verdict == "pass" and (rejecting or blocking):
