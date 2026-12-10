@@ -364,8 +364,8 @@ class Quantity(BaseModel):
         # The imitation first, as for a declared source.
         if imitates_assumed(self.source):
             msg = (
-                f"the source {self.source!r} imitates {ASSUMED_SOURCE!r}, which is reserved for "
-                "a quantity that carries the record of its assumption"
+                f"the source imitates {ASSUMED_SOURCE!r}, which is reserved for a quantity that "
+                "carries the record of its assumption"
             )
             raise ValueError(msg)
         if self.assumed is None:

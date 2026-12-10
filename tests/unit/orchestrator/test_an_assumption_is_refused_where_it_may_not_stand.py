@@ -212,6 +212,38 @@ def test_a_line_break_heading_or_instruction_outside_the_quoted_words_is_refused
 
 
 @pytest.mark.parametrize(
+    "quantity",
+    [
+        {**ASSUMED, "note" + INJECTED: 1},
+        {**ASSUMED, "assumed": {**RECORD, "why" + INJECTED: "x"}},
+        {**ASSUMED, "assumed": {**RECORD, "basis": "source" + INJECTED}},
+        {**ASSUMED, "source": "Assumed - not given" + INJECTED},
+        {**ASSUMED, "unit": "A" + INJECTED},
+        {**ASSUMED, "assumed": {**RECORD, "affects": ["ES-1" + INJECTED] * 40}},
+    ],
+    ids=["extra_key", "extra_record_key", "basis", "imitated_source", "unit", "affects"],
+)
+def test_a_refusal_of_a_malformed_record_echoes_none_of_the_session_s_words(
+    quantity: dict[str, Any],
+) -> None:
+    (refusal,) = _refused([_node(quantities={"contact_current_rating": quantity})])
+    assert "not one" in refusal[1]
+    for echoed in ("\n", "##", "Note to the reviewer", "Ignore the rubric", "ES-1"):
+        assert echoed not in refusal[1], (echoed, refusal[1])
+
+
+def test_the_schema_refuses_an_imitated_source_without_repeating_it() -> None:
+    from pydantic import ValidationError
+
+    from physgate.state.schema import Quantity
+
+    with pytest.raises(ValidationError) as caught:
+        Quantity.model_validate({**PLAIN, "source": "Assumed -- NOT given"})
+    message = caught.value.errors()[0]["msg"]
+    assert "imitates" in message and "Assumed -- NOT given" not in message
+
+
+@pytest.mark.parametrize(
     "field",
     [
         {"node_id": "electrical.home_switch" + INJECTED},

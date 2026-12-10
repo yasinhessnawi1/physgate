@@ -132,6 +132,39 @@ def _shown(name: str) -> str:
     return repr(name) if _NAME.fullmatch(name) else "(a name that is not an identifier)"
 
 
+def _problem(exc: ValidationError) -> str:
+    """Where a record breaks the schema and how, in code's words alone.
+
+    A finding a later session and a person read quotes nothing the session wrote: a field name
+    the session chose (an extra key) is shown only when it is an identifier, a list index as a
+    number, and the schema's own message, which can repeat the value it refused, is never shown;
+    its error kind is, a fixed code of the validator.
+    """
+    first = exc.errors()[0]
+    parts = [
+        str(part)
+        if isinstance(part, int) or _NAME.fullmatch(str(part))
+        else "(a key that is not an identifier)"
+        for part in first["loc"]
+    ]
+    kind = str(first["type"])
+    shown = _KINDS.get(kind, kind if _NAME.fullmatch(kind) else "a rule of the record")
+    return f"{'.'.join(parts) or 'the record'}: {shown}"
+
+
+#: The schema's error kinds a refusal names in words; any other is named by its code.
+_KINDS = {
+    "extra_forbidden": "a field the record does not have",
+    "missing": "a field the record requires is missing",
+    "value_error": "a rule of the record does not hold (see the rule sessions are told)",
+    "literal_error": "not one of the values the field takes",
+    "string_pattern_mismatch": "not of the characters the field takes",
+    "too_short": "too few entries",
+    "too_long": "too long",
+    "string_too_long": "too long",
+}
+
+
 def _refusal(  # noqa: PLR0913 - the rules read the node as proposed and as held, and the run
     payload: Mapping[str, Any],
     before: Mapping[str, Any],
@@ -153,9 +186,7 @@ def _refusal(  # noqa: PLR0913 - the rules read the node as proposed and as held
                 assumed=whole.assumed,
             )
     except ValidationError as exc:
-        first = exc.errors()[0]
-        field = ".".join(str(part) for part in first["loc"]) or "the record"
-        return _MALFORMED.format(why=f"{field}: {first['msg']}")
+        return _MALFORMED.format(why=_problem(exc))
     if INTERFACE_KIND in (payload.get("kind"), before.get("kind")):
         return _ON_AN_INTERFACE
     edges = [*(payload.get("constrains") or ()), *(before.get("constrains") or ())]
