@@ -171,6 +171,39 @@ def test_a_record_that_is_not_one_is_refused(broken: dict[str, Any]) -> None:
     assert "not one" in refusal[1]
 
 
+# --- a value held as assumed stays assumed -------------------------------------------------------
+
+
+def _laundered(quantity: dict[str, Any] | None) -> list[tuple[str, str]]:
+    held = {"electrical.home_switch": _node()}
+    quantities = (
+        {"supply_voltage": PLAIN} if quantity is None else {"contact_current_rating": quantity}
+    )
+    return _refused([_node(quantities=quantities)], held=held)
+
+
+@pytest.mark.parametrize(
+    "rewritten",
+    [
+        {**PLAIN, "value": 0.1, "unit": "A", "source": "assumed by the work"},
+        {**PLAIN, "value": 0.1, "unit": "A", "source": "datasheet"},
+        {**PLAIN, "value": 0.25, "unit": "A", "source": "datasheet"},
+    ],
+    ids=["same_value_new_source", "same_value_datasheet", "changed_value"],
+)
+def test_a_proposal_that_drops_a_held_assumption_s_record_is_refused(
+    rewritten: dict[str, Any],
+) -> None:
+    (refusal,) = _laundered(rewritten)
+    assert "held as assumed" in refusal[1]
+
+
+def test_a_held_assumption_may_be_deleted_or_stated_again() -> None:
+    assert _laundered(None) == []
+    restated = {**ASSUMED, "value": 0.2, "assumed": {**RECORD, "basis": "source"}}
+    assert _laundered(restated) == []
+
+
 # --- a value a result or a sign-off stands on ---------------------------------------------------
 
 

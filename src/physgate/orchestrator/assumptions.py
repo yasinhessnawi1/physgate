@@ -66,6 +66,11 @@ _UNDER_AN_INTERFACE = (
 )
 _ON_A_CROSS_NODE = "is assumed on a cross node, whose quantities only {owner} assumes"
 _DECLARED = "is assumed over a value a person declared"
+_DROPPED = (
+    "is held as assumed, and the proposal keeps it without its assumption record: within a run "
+    "an assumed value stays assumed, stated again with its record or deleted, until a person "
+    "declares it"
+)
 _REPEATED = (
     "is stated again as a review rejected it, with the same value, unit and basis: change what "
     "the rejection names, or decide the value"
@@ -128,6 +133,7 @@ def refusals(
     for payload in proposals:
         node_id = str(payload.get("id"))
         before = (nodes or {}).get(node_id, {})
+        found += _dropped(payload, before, node_id)
         for name, quantity in assumed_in(payload):
             where = f"{_shown_node(node_id)}: quantity {_shown(name)} "
             why = _refusal(payload, before, node_id, name, quantity, role, cross_owners, interfaces)
@@ -171,6 +177,26 @@ def is_result(name: str) -> bool:
     if reading is not None and reading.base.lstrip("_") in RESULTS:
         return True
     return any(name.endswith(f"_{result}") for result in RESULTS)
+
+
+def _dropped(
+    payload: Mapping[str, Any], before: Mapping[str, Any], node_id: str
+) -> list[tuple[str, str]]:
+    """Each quantity the graph holds as assumed that ``payload`` keeps without its record.
+
+    Within a run a value held as assumed stays assumed: a session keeps it assumed (its value,
+    basis and reason may change, and its reviewer judges it again) or deletes it. Only a
+    person's declaration, which no proposal makes, writes it as decided. A proposal that keeps
+    the name and drops the record is refused, whatever value or source it writes.
+    """
+    kept = payload.get("quantities")
+    if not isinstance(kept, Mapping):
+        return []
+    return [
+        (node_id, f"{_shown_node(node_id)}: quantity {_shown(name)} {_DROPPED}")
+        for name, _ in assumed_in(before)
+        if isinstance(kept.get(name), Mapping) and "assumed" not in kept[name]
+    ]
 
 
 def _shown_node(node_id: str) -> str:

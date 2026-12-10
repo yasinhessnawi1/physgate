@@ -3936,8 +3936,6 @@ class Loop:
             proposals = self._graph.proposals(subtask_id, commit, role)
         except ProposalRefusedError:
             return check, ()  # the merge reads them again, and halts on the refusal
-        if not any(assumed.assumed_in(p) for p in proposals):
-            return check, ()
         lines = self._graph.records_after(0)
         base = _graph_at(lines, self.state.base_revision)
         head = _graph_at(lines, self.state.journal_head)
