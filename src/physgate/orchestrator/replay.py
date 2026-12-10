@@ -260,6 +260,7 @@ class AttemptState:
         self.changes = self.gate = self.review = self.skipped = None
         self.declaration = None
         self.disputes = []
+        self.assumptions = []
         self.arbitrations = []
         self.ruled_at = []
         self.unavailable = []

@@ -35,7 +35,7 @@ from physgate.orchestrator.managed import SessionManaged
 from physgate.orchestrator.plan import IntegratedPlan, Plan
 from physgate.orchestrator.trajectory import Seal
 from physgate.series.seal import AttemptSeries
-from physgate.state.schema import Assumed
+from physgate.state.schema import Assumed, NodeIdKey
 
 Count = Annotated[int, Field(ge=0)]
 
@@ -292,6 +292,11 @@ class InterfacesIssued(_Frozen):
         return self
 
 
+#: The characters a stated assumption's unit may hold, with no space: those units are written in
+#: (letters, digits, the signs of a compound unit, the degree, micro and ohm signs), at most 32.
+UNIT_PATTERN = r"^[A-Za-z0-9%/*^.()+\-_\u00b0\u00b5\u03bc\u03a9\u00b7]{1,32}$"
+
+
 class StatedAssumption(_Frozen):
     """One quantity the attempt assumed, as its reviewer is shown it and judges it.
 
@@ -299,10 +304,12 @@ class StatedAssumption(_Frozen):
     the quantity's name, its value and unit, and the record the work wrote.
     """
 
-    node_id: NonEmptyStr
-    quantity: NonEmptyStr
+    node_id: NodeIdKey
+    quantity: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
     value: float | int
-    unit: NonEmptyStr
+    #: A unit as a unit is written, and nothing else: no line break, no markup, bounded. The
+    #: session writes it, and the reviewer is shown it.
+    unit: Annotated[str, StringConstraints(pattern=UNIT_PATTERN)]
     assumed: Assumed
 
     @property

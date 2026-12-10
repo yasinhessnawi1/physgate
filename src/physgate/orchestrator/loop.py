@@ -3951,6 +3951,7 @@ class Loop:
                 for node_id, payload in head.items()
                 if payload.get("kind") == "interface"
             },
+            nodes=head,
         )
         if not refused:
             return check, assumed.stated(proposals)

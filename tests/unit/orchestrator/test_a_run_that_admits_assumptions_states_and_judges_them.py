@@ -37,6 +37,7 @@ from physgate.orchestrator.events import (
     AssumptionStated,
     AttemptRejected,
     ProposalsChecked,
+    Resumed,
     ReviewRan,
     parse_events,
     read_events,
@@ -429,3 +430,78 @@ def test_each_reviewer_of_such_a_run_judges_with_the_rubric_s_assumptions_sectio
     for role, reviewer in claude_reviewers(off).items():
         promoted = load_rubric(tmp_path / "harness" / KNOWLEDGE_ROOT, role)
         assert reviewer.rubric == promoted  # type: ignore[attr-defined]
+
+
+# --- a process killed between the change check and the stated lines ----------------------------
+
+
+@dataclass
+class DyingMaterial:
+    """Kills the process the first time it is shown an assumption's words."""
+
+    shown: list[str] = field(default_factory=list)
+    killed: bool = False
+
+    def seen(self, text: str) -> None:
+        self.shown.append(text)
+        if not self.killed and "snap-action" in text:
+            from loop_fakes import KilledError
+
+            self.killed = True
+            raise KilledError
+        return None
+
+
+def _die(mode: object) -> Any:  # noqa: ANN401 - never returns
+    from loop_fakes import KilledError
+
+    raise KilledError
+
+
+@pytest.mark.parametrize("where", ["before_the_lines", "after_the_lines"])
+def test_a_resume_after_a_kill_states_every_assumption_again_and_the_review_judges_all(
+    tmp_path: Path, where: str
+) -> None:
+    from loop_fakes import FakeGate, KilledError
+
+    two = _payload()
+    two["quantities"]["bounce_time"] = {
+        "value": 5,
+        "unit": "ms",
+        "source": "assumed, not given",
+        "written_by": "electrical",
+        "assumed": {
+            "basis": "deferred_measurement",
+            "reason": "the switch's bounce is not given; 5 ms is long for a snap-action part",
+            "acceptance_test": "scope the switch's bounce at integration",
+            "affects": ["ES-2"],
+        },
+    }
+    graph = AssumingGraph(script=[[two]])
+    reviewer = JudgingReviewer(judge={1: _judging("accepted", 1)})
+    rig = Rig(tmp_path, reviewer=reviewer, diff=graph)
+    if where == "before_the_lines":
+        rig.material = DyingMaterial()  # type: ignore[assignment]
+    else:
+        rig.gate = FakeGate(results={1: _die})
+    rig.config_overrides = {"harness": CLEAN_HARNESS, "assumptions": "on"}
+    loop = rig.open()
+    loop.start(plan("s1"))
+    with pytest.raises(KilledError):
+        loop.run()
+    loop.close()
+    killed = read_events(tmp_path / "events.jsonl")
+    lines = [e for e in killed if isinstance(e, AssumptionStated)]
+    assert len(lines) == (0 if where == "before_the_lines" else 2)
+    again = rig.open()
+    again.resume()
+    again.close()
+    events = read_events(tmp_path / "events.jsonl")
+    (resumed,) = [e for e in events if isinstance(e, Resumed)]
+    stated = [
+        e.assumption.id for e in events if isinstance(e, AssumptionStated) and e.seq > resumed.seq
+    ]
+    assert stated == [f"{NODE}:bounce_time", ID]
+    assert [a.id for a in reviewer.seen[-1].assumptions] == stated
+    replay(events)
+    assert [one.id for one, _ in assumed.accepted_of(events)] == stated

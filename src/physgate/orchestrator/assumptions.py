@@ -25,6 +25,7 @@ Nothing here changes what the gate or a contract reads: an assumed value is a va
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
@@ -54,6 +55,8 @@ RULE = (
     "say so in your limits statement, and it goes to a person."
 )
 
+#: A quantity name a finding may quote.
+_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
 #: The refusal's words, for a finding's text: each names its rule.
 _ON_AN_INTERFACE = "is assumed on an interface node: an interface holds only what the plan gave"
 _UNDER_AN_INTERFACE = (
@@ -94,21 +97,27 @@ def refusals(
     given: Iterable[tuple[str, str]],
     declared: Iterable[tuple[str, str]],
     interfaces: Mapping[str, Iterable[str]],
+    nodes: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[tuple[str, str]]:
     """Each assumed quantity of ``proposals`` refused before the gate: ``(node id, reason)``.
 
-    Each record is held whole first. ``given`` names each ``(node, quantity)`` the decomposition's
-    graph holds, ``declared`` each a person declared, and ``interfaces`` each interface's
-    quantity names, by its id; ``cross_owners`` is who owns the cross nodes. In order of the
-    proposals, then of the quantities' names; empty when nothing is refused.
+    Each record is held whole first, with its node id, quantity name and unit, which its reviewer
+    is shown. ``given`` names each ``(node, quantity)`` the decomposition's graph holds,
+    ``declared`` each a person declared, and ``interfaces`` each interface's quantity names, by its
+    id; ``cross_owners`` is who owns the cross nodes. ``nodes`` is the graph as the run holds it,
+    by id: a node the graph holds is judged by its held kind, domain and edges as well as the
+    proposal's, so a proposal that drops an edge or changes its kind does not slip an assumption
+    past them. In order of the proposals, then of the quantities' names; empty when nothing is
+    refused.
     """
     held, owned = set(given), set(declared)
     found: list[tuple[str, str]] = []
     for payload in proposals:
         node_id = str(payload.get("id"))
+        before = (nodes or {}).get(node_id, {})
         for name, quantity in assumed_in(payload):
-            where = f"{node_id}: quantity {name!r} "
-            why = _refusal(payload, name, quantity, role, cross_owners, interfaces)
+            where = f"{node_id}: quantity {_shown(name)} "
+            why = _refusal(payload, before, node_id, name, quantity, role, cross_owners, interfaces)
             if why is None and (node_id, name) in owned:
                 why = _DECLARED
             if why is None and (node_id, name) in held:
@@ -118,8 +127,15 @@ def refusals(
     return found
 
 
-def _refusal(
+def _shown(name: str) -> str:
+    """A quantity's name as a finding may quote it: only a plain identifier is quoted."""
+    return repr(name) if _NAME.fullmatch(name) else "(a name that is not an identifier)"
+
+
+def _refusal(  # noqa: PLR0913 - the rules read the node as proposed and as held, and the run
     payload: Mapping[str, Any],
+    before: Mapping[str, Any],
+    node_id: str,
     name: str,
     quantity: Mapping[str, Any],
     role: str,
@@ -127,15 +143,27 @@ def _refusal(
     interfaces: Mapping[str, Iterable[str]],
 ) -> str | None:
     try:
-        Quantity.model_validate(dict(quantity))
+        whole = Quantity.model_validate(dict(quantity))
+        if whole.assumed is not None:
+            StatedAssumption(
+                node_id=node_id,
+                quantity=name,
+                value=whole.value,
+                unit=whole.unit,
+                assumed=whole.assumed,
+            )
     except ValidationError as exc:
-        return _MALFORMED.format(why=exc.errors()[0]["msg"])
-    if payload.get("kind") == INTERFACE_KIND:
+        first = exc.errors()[0]
+        field = ".".join(str(part) for part in first["loc"]) or "the record"
+        return _MALFORMED.format(why=f"{field}: {first['msg']}")
+    if INTERFACE_KIND in (payload.get("kind"), before.get("kind")):
         return _ON_AN_INTERFACE
-    for interface in payload.get("constrains") or ():
-        if name in set(interfaces.get(str(interface), ())):
+    edges = [*(payload.get("constrains") or ()), *(before.get("constrains") or ())]
+    for interface in dict.fromkeys(str(edge) for edge in edges):
+        if name in set(interfaces.get(interface, ())):
             return _UNDER_AN_INTERFACE.format(interface=interface)
-    if payload.get("domain") == CROSS_DOMAIN and role not in cross_owners:
+    cross = CROSS_DOMAIN in (payload.get("domain"), before.get("domain"))
+    if cross and role not in cross_owners:
         return _ON_A_CROSS_NODE.format(owner=", ".join(cross_owners) or "no role")
     return None
 
@@ -165,10 +193,19 @@ def stated(proposals: Sequence[Mapping[str, Any]]) -> tuple[StatedAssumption, ..
 
 
 def text_of(one: StatedAssumption) -> str:
-    """The words a session wrote into ``one``, for the canaries to be held to."""
+    """Every word a session wrote into ``one``, for the canaries to be held to."""
     record = one.assumed
     return "\n".join(
-        [record.reason, record.acceptance_test or "", *record.affects, one.node_id, one.quantity]
+        [
+            one.node_id,
+            one.quantity,
+            repr(one.value),
+            one.unit,
+            record.basis,
+            record.reason,
+            record.acceptance_test or "",
+            *record.affects,
+        ]
     )
 
 
@@ -196,18 +233,21 @@ def accepted(
 def accepted_of(events: Iterable[object]) -> list[tuple[StatedAssumption, AssumptionVerdict]]:
     """:func:`accepted` read from a run's events: each merged attempt's stated lines and review.
 
-    An attempt's assumptions are its ``assumption_stated`` lines, and its review's lines are those
-    of its last review; an attempt merged with no review (a run whose reviewers are off, which
-    admits none) keeps nothing.
+    An attempt's assumptions are the ``assumption_stated`` lines after its last change check, and
+    its review's lines are those of its last review; an attempt merged with no review (a run
+    whose reviewers are off, which admits none) keeps nothing.
     """
     # Read here: the event module reads the run's whole vocabulary, and this one is read by it.
-    from physgate.orchestrator.events import AssumptionStated, Merged, ReviewRan
+    from physgate.orchestrator.events import AssumptionStated, Merged, ProposalsChecked, ReviewRan
 
     stated: dict[tuple[str, int], list[StatedAssumption]] = {}
     judged: dict[tuple[str, int], tuple[AssumptionVerdict, ...]] = {}
     merged: list[tuple[tuple[StatedAssumption, ...], tuple[AssumptionVerdict, ...]]] = []
     for event in events:
-        if isinstance(event, AssumptionStated):
+        if isinstance(event, ProposalsChecked):
+            # A check made again after a resume states its assumptions again: those count.
+            stated[(event.subtask_id, event.attempt)] = []
+        elif isinstance(event, AssumptionStated):
             stated.setdefault((event.subtask_id, event.attempt), []).append(event.assumption)
         elif isinstance(event, ReviewRan):
             judged[(event.subtask_id, event.attempt)] = event.result.assumptions

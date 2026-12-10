@@ -342,8 +342,8 @@ def _unadmitted_assumption(payload: Payload, path: str) -> None:
     names = sorted(name for name, _ in assumed_in(payload))
     if names:
         raise ProposalRefusedError(
-            f"{path} is not a valid node: quantity {names[0]!r} carries an assumption record, "
-            "and this run admits no assumption",
+            f"{path} is not a valid node: a quantity carries an assumption record, and this run "
+            "admits no assumption",
             path,
             INVALID,
         )

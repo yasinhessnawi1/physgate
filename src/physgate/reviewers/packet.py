@@ -1491,7 +1491,11 @@ def assumptions_text(stated: tuple[StatedAssumption, ...]) -> bytes:
     """What the reviewer is shown of the assumptions an attempt stated, one entry each.
 
     Built by code from the attempt's node proposals as the run recorded them: each entry's id,
-    the quantity's value and unit, and the record, its words quoted as data.
+    the quantity's value and unit, and the record, its words quoted as data. What is written
+    outside a quote cannot carry a line, a heading or a sentence: the id is a node id and an
+    identifier, the value a number, the unit a run of a unit's characters with no space, the
+    basis one of three words, each held so by :class:`StatedAssumption` before any line of it
+    is recorded.
     """
     lines = [
         "# Assumptions this attempt stated",
