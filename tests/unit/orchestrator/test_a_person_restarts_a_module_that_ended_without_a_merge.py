@@ -29,7 +29,7 @@ from typing import Any
 import pytest
 from accounted import forged_account_before_each_open  # noqa: F401 - the rig's forger
 from loop_fakes import FakeDispatcher, FakeMaterial, FakeReviewer, KilledError, Rig, plan
-from test_a_queue_decision_acts_at_a_boundary import NO_VERDICT, _confirmed
+from test_a_queue_decision_acts_at_a_boundary import NO_VERDICT, MarkingDispatcher, _confirmed
 
 from physgate.orchestrator.events import (
     DecisionTaken,
@@ -49,7 +49,13 @@ from physgate.orchestrator.queue import (
     statuses_now,
 )
 from physgate.orchestrator.replay import replay
-from physgate.orchestrator.restart import HEADING, Outcome, restart_role, successor_spec
+from physgate.orchestrator.restart import (
+    HEADING,
+    Outcome,
+    finish_move,
+    restart_role,
+    successor_spec,
+)
 from physgate.orchestrator.restart_rules import MERGED, complete_except
 from physgate.orchestrator.waiting import printed_step
 from physgate.oslayer.probe import Present
@@ -58,6 +64,8 @@ from physgate.reviewers.contract import issued_criteria
 PRESENT = Present(mechanism="seatbelt", claude_version="2.1.301")
 ACT = {"queue_decisions": "act", "os_layer": PRESENT}
 RECORDED = Path(__file__).parent / "recorded" / "run_done_with_a_rejected_role"
+#: The digest of the ledger the code before restarts projects from the recorded log.
+MASTER_LEDGER_SHA256 = "80e9536621e877b22fd0ec0d7fde62cbadc3df35ca3f64a67ce533636d916bd8"
 #: The spec commit the stand-in decomposition recorded, and the text it issued for each module.
 SPEC = "## Acceptance criteria\n\n1. The gain is stated with its unit.\n"
 NOTE = "Use a 10 kOhm pull-up on the reset line; the brief's value was a typo."
@@ -71,6 +79,7 @@ class Store:
     files: dict[str, dict[str, str]] = field(default_factory=dict)
     moves: list[tuple[str, str]] = field(default_factory=list)
     killed_before_move: bool = False
+    blocked: str | None = None
 
     def head(self) -> str:
         return self.head_at
@@ -90,6 +99,9 @@ class Store:
         assert self.head_at == parent
         self.head_at = commit
         self.moves.append((parent, commit))
+
+    def unmovable(self) -> str | None:
+        return self.blocked
 
 
 def _rig(run_dir: Path, **kw: Any) -> Rig:
@@ -168,6 +180,36 @@ def _state(rig: Rig) -> Any:
 # -- the end word ------------------------------------------------------------------------------
 
 
+def test_an_old_log_and_its_rerun_today_do_not_part_on_the_restart_allowance(
+    tmp_path: Path,
+) -> None:
+    from physgate.evaluation.observe import sequence
+
+    def run_of(name: str, first: dict[str, object]) -> list[dict[str, object]]:
+        run_dir = tmp_path / name
+        run_dir.mkdir()
+        rows = (RECORDED / "events.jsonl").read_text().splitlines()
+        (run_dir / "events.jsonl").write_text("\n".join([json.dumps(first), *rows[1:]]) + "\n")
+        (run_dir / "run.json").write_text(json.dumps({"run_id": "run-1"}))
+        return sequence.RunView(run_dir).records()["events"]
+
+    old = json.loads((RECORDED / "events.jsonl").read_text().splitlines()[0])
+    assert "restarts" not in old
+    recorded, today = run_of("old", old), run_of("new", old | {"restarts": 2})
+    assert sequence.first_divergence("events", recorded, today) is None
+    # Without the drop, the two would part on the first line, on that field alone.
+    kept = sequence.DROPPED["run_started"] - {"restarts"}
+    original = sequence.DROPPED["run_started"]
+    try:
+        sequence.DROPPED["run_started"] = kept
+        parted = sequence.first_divergence(
+            "events", run_of("old2", old), run_of("new2", old | {"restarts": 2})
+        )
+    finally:
+        sequence.DROPPED["run_started"] = original
+    assert parted is not None and (parted.index, parted.field) == (0, "restarts")
+
+
 def test_a_run_recorded_before_the_word_still_replays_done_with_exit_zero() -> None:
     events = read_events(RECORDED / "events.jsonl")
     first = events[0]
@@ -175,7 +217,14 @@ def test_a_run_recorded_before_the_word_still_replays_done_with_exit_zero() -> N
     state = replay(events)
     assert state.subtasks["s2"].status == "rejected"
     assert complete_except(state) == []
+    # What the code before restarts printed for this log, and the ledger it projected from it:
+    # read by running that code (origin/master at the fixture's commit, in a worktree of its
+    # own) on this file, which printed {"step": "done"}, exit 0, and a 27-line ledger whose
+    # bytes have the digest below, the recorded ledger's.
     assert printed_step(state.next_step().kind, state) == ({"step": "done"}, 0)
+    projected = b"".join(line.model_dump_json().encode() + b"\n" for line in state.ledger)
+    assert hashlib.sha256(projected).hexdigest() == MASTER_LEDGER_SHA256
+    assert projected == (RECORDED / "ledger.jsonl").read_bytes()
     # Every line reads back as written: the new field is left out where it is absent.
     for line, event in zip(
         (RECORDED / "events.jsonl").read_text().splitlines(), events, strict=True
@@ -343,8 +392,28 @@ def test_the_allowance_is_two_restarts_per_module(tmp_path: Path) -> None:
     assert printed["complete_except"][0]["restartable"] is False  # type: ignore[index]
 
 
-def test_a_killed_restart_s_branch_move_is_finished_by_the_next_command(tmp_path: Path) -> None:
-    rig = _rejected_run(tmp_path / "run")
+def _two_rejected(run_dir: Path) -> Rig:
+    """s1 merges; s2 and s3 each fail every attempt, and a person rejects both."""
+    rig = _rig(run_dir, reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 10]))
+    loop = rig.open()
+    loop.start(plan("s1", "s2", "s3"))
+    _layer(loop)
+    assert loop.run().kind == "done"
+    loop.close()
+    _reject(run_dir)
+    _reject(run_dir)
+    loop = rig.open()
+    _layer(loop)
+    assert loop.resume().kind == "done"
+    assert [loop.state.subtasks[s].status for s in ("s2", "s3")] == ["rejected"] * 2
+    loop.close()
+    return rig
+
+
+def test_a_killed_restart_s_branch_move_is_reported_by_a_dry_run_and_made_by_the_next_restart(
+    tmp_path: Path,
+) -> None:
+    rig = _two_rejected(tmp_path / "run")
     store = _store(rig)
     proposal = _restart(rig, store).proposal
     store.killed_before_move = True
@@ -353,10 +422,47 @@ def test_a_killed_restart_s_branch_move_is_finished_by_the_next_command(tmp_path
     state = _state(rig)
     assert state.subtasks["s2"].status == "superseded"
     assert store.head_at == proposal.parent  # the line is written; the branch did not move
-    # Any later restart command finishes the move first, then speaks for itself.
-    with pytest.raises(RunStateError, match="restart that one"):
+    # A dry run reports the owed move and makes nothing: every file, and the branch, as it was.
+    before = _files(rig.run_dir)
+    shown = _restart(rig, store, subtask="s3")
+    assert shown.pending == state.run_head and store.head_at == proposal.parent
+    assert shown.proposal.parent == state.run_head
+    assert _files(rig.run_dir) == before
+    # The real restart of s3 makes the owed move first, then its own on top of it.
+    line = _restart(rig, store, subtask="s3", dry_run=False, sha256=shown.proposal.sha256).line
+    assert line is not None and line.parent == state.run_head
+    assert store.moves == [(proposal.parent, state.run_head), (line.parent, line.commit)]
+
+
+def test_an_owed_move_that_cannot_be_made_is_refused_with_what_to_put_right(
+    tmp_path: Path,
+) -> None:
+    rig = _rejected_run(tmp_path / "run")
+    store = _store(rig)
+    proposal = _restart(rig, store).proposal
+    store.killed_before_move = True
+    with pytest.raises(KeyboardInterrupt):
+        _restart(rig, store, dry_run=False, sha256=proposal.sha256)
+    store.blocked = "the run's integration worktree is not on the run branch"
+    with pytest.raises(RunStateError, match="run the command again"):
+        finish_move(store, rig.run_dir)
+    assert store.head_at == proposal.parent
+    store.blocked = None
+    assert finish_move(store, rig.run_dir) is True
+    assert store.head_at == _state(rig).run_head
+    assert finish_move(store, rig.run_dir) is False
+
+
+def test_a_restart_whose_branch_cannot_be_moved_writes_nothing(tmp_path: Path) -> None:
+    rig = _rejected_run(tmp_path / "run")
+    store = _store(rig)
+    store.blocked = "the run's integration worktree has changes no commit holds"
+    before = _files(rig.run_dir)
+    with pytest.raises(RunStateError, match="cannot be moved"):
         _restart(rig, store)
-    assert store.head_at == state.run_head
+    with pytest.raises(RunStateError, match="cannot be moved"):
+        _restart(rig, store, dry_run=False, sha256="0" * 64)
+    assert _files(rig.run_dir) == before and store.files == {}
 
 
 def test_a_restart_mid_run_stands_beside_another_module_s_interrupted_attempt(
@@ -432,6 +538,16 @@ def test_a_predecessor_s_confirmed_indicator_stays_binding_on_a_person_s_approve
     assert item.subtask_id == proposal.successor
     assert item.consequence is not None
     assert item.consequence.why_record_only == "indicator_in_history"
+    # The indicator is the earlier round's, and says so: its attempt 1 is not the successor's.
+    assert [(i.round, i.attempt) for i in item.consequence.confirmed_indicators] == [(1, 1)]
+    # The item shows the module's earlier round whole: its attempts, the person's reject with
+    # its note, its sessions' trajectories, and the change the restart was given.
+    assert item.earlier_rounds is not None
+    (earlier,) = item.earlier_rounds
+    assert (earlier.round, earlier.subtask_id, earlier.attempts) == (1, "s2", 5)
+    assert [(d.verb, d.note) for d in earlier.decisions] == [("reject", json.dumps("not this way"))]
+    assert len(earlier.trajectories) == 5
+    assert (earlier.restarted_by, earlier.change) == ("a person", json.dumps(NOTE))
     view = read_queue(rig.run_dir)
     record_decision(
         rig.run_dir,
@@ -450,6 +566,67 @@ def test_a_predecessor_s_confirmed_indicator_stays_binding_on_a_person_s_approve
     taken = [e for e in read_events(rig.run_dir / "events.jsonl") if isinstance(e, DecisionTaken)]
     assert taken[-1].why_not == "indicator_in_history"
     assert proposal.successor not in [m[0] for m in rig.merger.merges]
+
+
+def test_a_superseded_predecessor_s_worktree_is_removed_by_what_it_ended_as(
+    tmp_path: Path,
+) -> None:
+    rig = _rejected_run(tmp_path / "run")
+    # The process was killed after the reject ended s2 and before it removed s2's worktree: the
+    # log's last line, the removal, was never written.
+    log = rig.run_dir / "events.jsonl"
+    *kept, last = log.read_text().splitlines()
+    assert json.loads(last)["kind"] == "worktree_removed" and json.loads(last)["subtask_id"] == "s2"
+    log.write_text("\n".join(kept) + "\n")
+    assert "s2" not in _state(rig).worktrees_handled
+    rig.merger.removed.clear()
+    store = _store(rig)
+    proposal = _restart(rig, store).proposal
+    _restart(rig, store, dry_run=False, sha256=proposal.sha256)
+    loop = rig.open()
+    _layer(loop)
+    assert loop.resume().kind == "done"
+    loop.close()
+    state = _state(rig)
+    # The predecessor left the order, and its worktree is still removed, once: by its rejection.
+    assert {"s2", proposal.successor} <= state.worktrees_handled
+    assert rig.merger.removed.count("s2") == 1
+
+
+def test_an_earlier_round_s_unjudged_scan_hit_says_its_round(tmp_path: Path) -> None:
+    # Every session's stream shows a check switched off. s2's last attempt gets no verdict, so
+    # its hit is judged by no review; a person rejects it, with no attempt left.
+    run_dir = tmp_path / "run"
+    rig = _rig(
+        run_dir,
+        dispatcher=MarkingDispatcher(trajectories=run_dir / "sessions"),
+        reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 4], unavailable={6: NO_VERDICT}),
+    )
+    loop = rig.open()
+    loop.start(plan("s1", "s2", "s3"))
+    _layer(loop)
+    assert loop.run().kind == "done"
+    loop.close()
+    _reject(rig.run_dir)
+    loop = rig.open()
+    _layer(loop)
+    assert loop.resume().kind == "done"
+    assert loop.state.subtasks["s2"].status == "rejected"
+    loop.close()
+    store = _store(rig)
+    proposal = _restart(rig, store).proposal
+    _restart(rig, store, dry_run=False, sha256=proposal.sha256)
+    # The successor's first review gives no verdict either: its item carries both hits.
+    rig.reviewer.unavailable[len(rig.reviewer.seen) + 1] = NO_VERDICT
+    loop = rig.open()
+    _layer(loop)
+    loop.resume()
+    loop.close()
+    item = read_queue(rig.run_dir).open_items()[0]
+    assert item.subtask_id == proposal.successor and item.consequence is not None
+    hits = [(h.round, h.attempt) for h in item.consequence.scan_hits]
+    assert hits == [(1, 5), (None, 1)]
+    assert item.consequence.why_record_only == "scan_hit"
 
 
 # -- what replay holds every restart line to ---------------------------------------------------

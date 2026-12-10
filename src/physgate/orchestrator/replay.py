@@ -323,6 +323,14 @@ class SubtaskState:
     successor: str | None = None
     ended_as: str | None = None
     earlier_reviews: tuple[ReviewRan, ...] = ()
+    #: Every predecessor's id, oldest first: a predecessor's round is its place here, plus one.
+    earlier_rounds: tuple[str, ...] = ()
+
+    def round_of(self, subtask_id: str) -> int | None:
+        """The module's round ``subtask_id`` was, if it is a predecessor of this subtask."""
+        if subtask_id in self.earlier_rounds:
+            return self.earlier_rounds.index(subtask_id) + 1
+        return None
 
     def judged(self) -> set[int]:
         """The attempts whose streams a review judged: its own, and the earlier ones it was given.
@@ -2633,6 +2641,7 @@ class RunState:
             predecessor=old_id,
             issued_by=event,
             earlier_reviews=(*old.earlier_reviews, *old.reviews),
+            earlier_rounds=(*old.earlier_rounds, old_id),
         )
         old.ended_as, old.status, old.successor = old.status, "superseded", new_id
         self.order[self.order.index(old_id)] = new_id

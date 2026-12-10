@@ -73,6 +73,7 @@ from physgate.build.schematics.record import (
     render,
     repeatable,
 )
+from physgate.orchestrator.events import restarted_as
 from physgate.orchestrator.exceptions import GitError
 from physgate.orchestrator.git import git, git_blob
 from physgate.ui.design_files import MAX_SVG_BYTES as MAX_SVG_BYTES  # noqa: PLC0414 - the bound
@@ -200,6 +201,9 @@ def merged_modules(run_dir: Path) -> dict[str, str]:
         if not isinstance(held, dict):
             msg = f"line {number} of the run's event log is no event"
             raise RunError(msg)
+        for old, new in restarted_as(held):  # a successor, in its predecessor's directory
+            if old in planned:
+                planned.setdefault(new, planned[old])
         subtask, kind = held.get("subtask_id"), held.get("kind")
         if not isinstance(subtask, str):
             continue

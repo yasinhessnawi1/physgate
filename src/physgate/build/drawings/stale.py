@@ -71,6 +71,7 @@ from physgate.build.drawings.record import (
     entry_of,
     load_drawing,
 )
+from physgate.orchestrator.events import restarted_as
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -335,6 +336,9 @@ def read_log(run_dir: Path) -> Log:
                 msg = "the event log's first line does not start a run"
                 raise RunError(msg)
             run_id = named
+        for old, new in restarted_as(held):  # a successor, in its predecessor's directory
+            if old in planned:
+                planned[new] = planned[old]
         subtask, module = held.get("subtask_id"), held.get("module_dir")
         if kind == "subtask_planned" and isinstance(subtask, str) and isinstance(module, str):
             planned[subtask] = module

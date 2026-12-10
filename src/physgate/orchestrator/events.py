@@ -19,7 +19,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol, TypedDict, TypeVar, cast
@@ -2635,6 +2635,59 @@ class _Context:
 def _successors(event: SubtaskRestarted) -> list[str]:
     """Every id a restart line plans: the module's successor, then each superseded pass's."""
     return [event.successor, *(one.successor for one in event.superseded)]
+
+
+def restarted_as(held: Mapping[str, object]) -> list[tuple[str, str]]:
+    """Each (old id, successor) a log line read as raw JSON plans, if it is a restart line.
+
+    For the readers that read a log line by line without its models: a successor stands in its
+    predecessor's role and directory, as :func:`planned_subtasks` gives it. Empty for any other
+    line, and for a restart line whose ids are not text.
+    """
+    if held.get("kind") != "subtask_restarted":
+        return []
+    pairs = [(held.get("subtask_id"), held.get("successor"))]
+    passes = held.get("superseded")
+    for one in passes if isinstance(passes, list) else []:
+        if isinstance(one, dict):
+            pairs.append((one.get("subtask_id"), one.get("successor")))
+    return [(old, new) for old, new in pairs if isinstance(old, str) and isinstance(new, str)]
+
+
+def planned_subtasks(events: Iterable[Event]) -> list[SubtaskPlanned]:
+    """Every subtask a log plans, in the order planned: its plan lines, then each restart's.
+
+    A restart line plans its successors itself, each in its predecessor's role and directory
+    (the rule the writer's context holds them to); each is given here as the plan line it stands
+    for, numbered and timed as the restart line is, so every reader that maps a subtask to its
+    role or its directory reads one list whether or not a person restarted a module.
+    """
+    found: list[SubtaskPlanned] = []
+    by_id: dict[str, SubtaskPlanned] = {}
+    for event in events:
+        if isinstance(event, SubtaskPlanned):
+            found.append(event)
+            by_id[event.subtask_id] = event
+        elif isinstance(event, SubtaskRestarted):
+            pairs = [
+                (event.subtask_id, event.successor, event.spec_path),
+                *((one.subtask_id, one.successor, one.spec_path) for one in event.superseded),
+            ]
+            for old, new, spec_path in pairs:
+                was = by_id.get(old)
+                if was is None:
+                    continue  # a log no writer made; its reader refuses it in its own terms
+                line = was.model_copy(
+                    update={
+                        "seq": event.seq,
+                        "ts": event.ts,
+                        "subtask_id": new,
+                        "spec_path": spec_path,
+                    }
+                )
+                found.append(line)
+                by_id[new] = line
+    return found
 
 
 class RecordState(Protocol):

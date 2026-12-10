@@ -92,6 +92,9 @@ ALLOWED_MODULES = {
     "physgate.orchestrator.events",
     "physgate.orchestrator.gate_events",
     "physgate.orchestrator.replay",
+    # The restart rules replay holds a restart line to: what the status names as restartable.
+    # It imports the event log's model and replay alone, and runs nothing.
+    "physgate.orchestrator.restart_rules",
     "physgate.orchestrator.trajectory",
     "physgate.state.exceptions",
     "physgate.state.store",

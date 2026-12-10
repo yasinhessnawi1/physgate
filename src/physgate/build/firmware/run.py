@@ -93,6 +93,7 @@ from physgate.build.firmware.record import (
     render,
     simulated_of,
 )
+from physgate.orchestrator.events import restarted_as
 from physgate.orchestrator.exceptions import GitError
 from physgate.orchestrator.git import git, git_blob
 from physgate.oslayer.containment import ContainmentError
@@ -230,6 +231,7 @@ def firmware_modules(run_dir: Path) -> tuple[Module, ...]:
     """
     raw = _bounded(run_dir / EVENTS, MAX_LOG_BYTES, "event log")
     lines: list[tuple[str, str, str | None, str | None, str | None]] = []
+    planned: dict[str, tuple[str | None, str | None]] = {}
     for number, line in enumerate(raw[: raw.rfind(b"\n") + 1].splitlines(), start=1):
         try:
             held = json.loads(line)
@@ -239,10 +241,16 @@ def firmware_modules(run_dir: Path) -> tuple[Module, ...]:
         if not isinstance(held, dict):
             msg = f"line {number} of the run's event log is no event"
             raise RunError(msg)
+        for old, new in restarted_as(held):  # a successor, planned where its predecessor was
+            if old in planned:
+                lines.append(("subtask_planned", new, *planned[old], None))
+                planned.setdefault(new, planned[old])
         subtask, kind = held.get("subtask_id"), held.get("kind")
         if not isinstance(subtask, str) or not isinstance(kind, str):
             continue
         role, module, commit = (_text(held.get(key)) for key in _FIELDS)
+        if kind == "subtask_planned":
+            planned.setdefault(subtask, (role, module))
         lines.append((kind, subtask, role, module, commit))
     return tuple(Module(module, commit) for module, commit in firmware_merges(lines).items())
 

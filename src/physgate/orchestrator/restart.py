@@ -93,6 +93,10 @@ class SpecStore(Protocol):
         """Move the run branch from ``parent`` to ``commit``, refused if it is anywhere else."""
         ...
 
+    def unmovable(self) -> str | None:
+        """Why the run branch could not be moved now; ``None`` where it could."""
+        ...
+
 
 @dataclass(frozen=True)
 class Proposal:
@@ -111,6 +115,10 @@ class Proposal:
     parent: str
     by: str
     note_sha256: str
+    #: How the module ended, and the note of the person's reject that ended it, quoted and
+    #: bounded: a restart overrides that decision, so its proposal says so.
+    ended: str = ""
+    rejected_with: str | None = None
 
     def covered(self) -> dict[str, object]:
         """Every field the digest covers, as printed."""
@@ -131,6 +139,8 @@ class Proposal:
             "parent": self.parent,
             "by": self.by,
             "note_sha256": self.note_sha256,
+            "ended": self.ended,
+            "rejected_with": self.rejected_with,
         }
 
     @property
@@ -223,6 +233,7 @@ def propose(
         taken.add(new)
         superseded.append((one, new, _beside(state.subtasks[one].plan.spec_path, new)))
     replaced = {subtask_id, *(one for one, _, _ in superseded)}
+    rejection = restart_rules.person_rejection(state, subtask_id)
     return Proposal(
         run_id=config.run_id,
         seq=seq,
@@ -237,6 +248,10 @@ def propose(
         parent=state.run_head,
         by=by.strip(),
         note_sha256=hashlib.sha256(note.encode("utf-8")).hexdigest(),
+        ended=restart_rules.why_unmerged(state, subtask_id),
+        rejected_with=None
+        if rejection is None or rejection.note is None
+        else restart_rules.shown(rejection.note),
     )
 
 
@@ -334,6 +349,9 @@ class Outcome:
 
     proposal: Proposal
     line: SubtaskRestarted | None = None
+    #: An earlier restart's commit the run branch has not been moved to: a dry run reports it
+    #: and moves nothing; the real call moves the branch to it first.
+    pending: str | None = None
 
 
 def restart_role(
@@ -361,35 +379,42 @@ def restart_role(
     config = load_run_config(run_dir / "run.json")
     store = store_for(config)
     with _undriven(run_dir, "no restart is written"):
-        finish_move(store, run_dir)
+        # Read-only up to the digest: the log is replayed, nothing is opened for writing, and an
+        # earlier restart's unfinished move is reported, not made.
+        events = tuple(read_events(run_dir / "events.jsonl"))
+        state = replay(events)
+        pending = pending_move(store, events, state)
+        head = store.head() if pending is None else pending.commit
+        subtask_id = subtask if subtask is not None else subtask_of_role(state, role or "")
+        # Both reach the successor's specification, so both are held to the canaries.
+        seen = material.seen(note) or material.seen(by)
+        if seen is not None:
+            msg = f"the change shows material no session may read ({seen}): nothing is written"
+            raise RunStateError(msg, subtask=subtask_id)
+        proposal = propose(state, config, subtask_id, note=note, by=by, head=head, seq=len(events))
+        why = store.unmovable()
+        if why is not None:
+            # Checked before anything is written: a line whose branch move cannot be made would
+            # leave the run waiting on a move no command can finish.
+            msg = f"the run branch cannot be moved, so nothing is restarted: {why}"
+            raise RunStateError(msg, subtask=subtask_id)
+        if dry_run:
+            return Outcome(proposal, pending=None if pending is None else pending.commit)
+        if sha256 != proposal.sha256:
+            msg = (
+                "a restart names the digest its dry run printed, and this is not it: run "
+                "the dry run again and read what it would do"
+            )
+            raise RunStateError(msg, expected=proposal.sha256, given=sha256 or "none")
+        if pending is not None:
+            store.move(pending.parent, pending.commit)
         record = RunRecord(config, run_dir, clock=clock)
         try:
-            state = record.state
-            subtask_id = subtask if subtask is not None else subtask_of_role(state, role or "")
-            # Both reach the successor's specification, so both are held to the canaries.
-            seen = material.seen(note) or material.seen(by)
-            if seen is not None:
-                msg = f"the change shows material no session may read ({seen}): nothing is written"
+            if len(record.log.events) != len(events):
+                msg = "the run's log changed while the restart was read: nothing is written"
                 raise RunStateError(msg, subtask=subtask_id)
-            proposal = propose(
-                state,
-                config,
-                subtask_id,
-                note=note,
-                by=by,
-                head=store.head(),
-                seq=len(record.log.events),
-            )
-            if dry_run:
-                return Outcome(proposal)
-            if sha256 != proposal.sha256:
-                msg = (
-                    "a restart names the digest its dry run printed, and this is not it: run "
-                    "the dry run again and read what it would do"
-                )
-                raise RunStateError(msg, expected=proposal.sha256, given=sha256 or "none")
             at = utc_stamp(clock())
-            files = specifications(state, record.log.events, proposal, store, note=note, at=at)
+            files = specifications(state, events, proposal, store, note=note, at=at)
             commit = store.commit(
                 proposal.parent,
                 files,
@@ -433,23 +458,44 @@ def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def pending_move(
+    store: SpecStore, events: tuple[Event, ...], state: RunState
+) -> SubtaskRestarted | None:
+    """The restart line whose branch move a killed process left unmade; ``None`` if there is none.
+
+    Only where the log's last move of the branch is a restart line and the branch is still at
+    that line's parent; anywhere else the loop's own check of the run branch speaks.
+    """
+    last = next((e for e in reversed(events) if isinstance(e, SubtaskRestarted)), None)
+    if last is None or state.run_head != last.commit:
+        return None
+    return last if store.head() == last.parent else None
+
+
 def finish_move(store: SpecStore, run_dir: Path) -> bool:
     """Move the run branch to a restart's commit a killed process recorded and did not move to.
 
-    Only where the log's last move of the branch is a restart line, and the branch is still at
-    that line's parent; anywhere else the loop's own check of the run branch speaks. Whether a
-    move was finished.
+    Whether a move was finished. Nothing else is changed, so a move that cannot be made now is
+    refused with what to put right, and the same command run again finishes it.
+
+    Raises:
+        RunStateError: the move is owed and the branch cannot be moved now.
     """
     log = Path(run_dir) / "events.jsonl"
     if not log.is_file():
         return False
-    events = read_events(log)
-    last = next((e for e in reversed(events) if isinstance(e, SubtaskRestarted)), None)
-    if last is None or replay(events).run_head != last.commit:
+    events = tuple(read_events(log))
+    pending = pending_move(store, events, replay(events))
+    if pending is None:
         return False
-    if store.head() != last.parent:
-        return False
-    store.move(last.parent, last.commit)
+    why = store.unmovable()
+    if why is not None:
+        msg = (
+            f"a restart's move of the run branch to {pending.commit} is owed and cannot be made: "
+            f"{why}. Nothing was changed; put that right and run the command again"
+        )
+        raise RunStateError(msg, commit=pending.commit, parent=pending.parent)
+    store.move(pending.parent, pending.commit)
     return True
 
 
@@ -515,6 +561,25 @@ class GitSpecs:
             entries[head] = ("100644", "blob", blob)
         rows = "".join(f"{m} {k} {s}\t{n}\0" for n, (m, k, s) in sorted(entries.items()))
         return git(repo, "mktree", "-z", stdin=rows, git_dir=pinned).strip()
+
+    def unmovable(self) -> str | None:
+        """Why the branch cannot be moved in its integration worktree now; ``None`` if it can.
+
+        The worktree must be there, git's own, on the run branch, and clean: what :meth:`move`
+        needs to fast-forward it.
+        """
+        run = self._run
+        try:
+            admin = verified_git_dir(run.integration, linked=True, common=common_dir(run.repo))
+            on = git(run.integration, "symbolic-ref", "--quiet", "HEAD", git_dir=admin).strip()
+            dirty = git(run.integration, "status", "--porcelain", git_dir=admin).strip()
+        except (GitError, OSError) as exc:
+            return f"the run's integration worktree cannot be read ({exc})"
+        if on != f"refs/heads/{run.run_branch}":
+            return "the run's integration worktree is not on the run branch"
+        if dirty:
+            return "the run's integration worktree has changes no commit holds"
+        return None
 
     def move(self, parent: str, commit: str) -> None:
         """Fast-forward the run branch from ``parent`` to ``commit`` in its integration worktree.

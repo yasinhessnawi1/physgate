@@ -26,9 +26,15 @@ allowance.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
-from physgate.orchestrator.events import ClosedHold, IntegrationGateRan, IntegrationGateSkipped
+from physgate.orchestrator.events import (
+    ClosedHold,
+    DecisionTaken,
+    IntegrationGateRan,
+    IntegrationGateSkipped,
+)
 
 if TYPE_CHECKING:
     from physgate.orchestrator.replay import RunState, SubtaskState
@@ -135,9 +141,6 @@ def refusal(state: RunState, subtask_id: str) -> str | None:
         return "the integration call ran on the design: restarting after it is designed, not built"
     if isinstance(ran, IntegrationGateSkipped) and ran.reason == "plan_rejected":
         return "a person rejected the run's plan"
-    completion = state.completion_subtask
-    if completion is not None and state.subtasks[completion].attempts:
-        return "integration's subtask was dispatched: restarting after it is designed, not built"
     if closing is not None:
         status = state.subtasks[closing].status
         if status in ("active", "waiting"):
@@ -167,6 +170,31 @@ def _why_unmerged(state: RunState, sub: SubtaskState) -> str:
     if sub.status == "planned":
         return "never ran: held while a module it builds on had not merged"
     return f"{sub.status}{attempt}"
+
+
+#: The most of a person's note a proposal or an item quotes; the rest is cut, and said to be.
+NOTE_SHOWN = 500
+
+
+def shown(text: str) -> str:
+    """A person's words as a proposal or an item quotes them: one JSON string, bounded."""
+    cut = text if len(text) <= NOTE_SHOWN else text[:NOTE_SHOWN] + " [cut]"
+    return json.dumps(cut)
+
+
+def why_unmerged(state: RunState, subtask_id: str) -> str:
+    """Why ``subtask_id`` did not merge, in a few words."""
+    return _why_unmerged(state, state.subtasks[subtask_id])
+
+
+def person_rejection(state: RunState, subtask_id: str) -> DecisionTaken | None:
+    """The person's reject that ended ``subtask_id``, as the log took it; ``None`` if none did."""
+    found = [
+        t
+        for t in state.taken.values()
+        if t.subtask_id == subtask_id and t.verb == "reject" and t.effect == "end_subtask"
+    ]
+    return found[-1] if found else None
 
 
 def complete_except(state: RunState) -> list[dict[str, object]]:

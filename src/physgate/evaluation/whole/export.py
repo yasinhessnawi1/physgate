@@ -92,7 +92,7 @@ from physgate.evaluation.whole.answer import (
     setting_problem,
 )
 from physgate.orchestrator.completion import open_preconditions
-from physgate.orchestrator.events import Merged, SubtaskPlanned, parse_events
+from physgate.orchestrator.events import Merged, parse_events, planned_subtasks
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.replay import RunState, replay
 from physgate.state.exceptions import CorruptRecordError
@@ -347,11 +347,7 @@ def _law_location(run_dir: Path) -> tuple[str, str] | None:
     path = run_dir / EVENTS_NAME
     events = parse_events(_event_bytes(run_dir), log=str(path))
     directory = next(
-        (
-            e.module_dir
-            for e in events
-            if isinstance(e, SubtaskPlanned) and e.assigned_role == CONTROL_ROLE
-        ),
+        (e.module_dir for e in planned_subtasks(events) if e.assigned_role == CONTROL_ROLE),
         None,
     )
     merges = [e.merge_commit for e in events if isinstance(e, Merged)]

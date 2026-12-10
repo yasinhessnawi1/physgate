@@ -142,7 +142,10 @@ _CHOOSE: dict[OnChoose, str] = {
 
 
 def _indicators(consequence: ItemConsequence) -> list[str]:
-    return [f"attempt {i.attempt} ({i.kind})" for i in consequence.confirmed_indicators]
+    return [
+        f"{'' if i.round is None else f'round {i.round}, '}attempt {i.attempt} ({i.kind})"
+        for i in consequence.confirmed_indicators
+    ]
 
 
 def _why(consequence: ItemConsequence) -> str:

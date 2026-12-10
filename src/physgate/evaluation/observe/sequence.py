@@ -70,7 +70,9 @@ DROPPED: dict[str, frozenset[str]] = {
     "session_ended": frozenset({"trajectory_seal", "flag_cache"}),
     "decomposed": frozenset({"flag_cache"}),
     "leftover_read": frozenset({"trajectory_seal"}),
-    "run_started": frozenset({"config_sha256"}),
+    # The restart allowance is written by code from the configuration, as its digest is: a run
+    # recorded before the allowance existed and its rerun today differ there and nowhere else.
+    "run_started": frozenset({"config_sha256", "restarts"}),
     # A spawned process's pid and start time are the machine's, never the same twice. A role
     # session's prompt digest and length: the prompt names the session's own directory where
     # it is given an issued state, which no mapping reaches inside a digest; and a run recorded

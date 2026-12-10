@@ -229,6 +229,8 @@ from physgate.orchestrator.protocols import (
 )
 from physgate.orchestrator.queue import (
     INTEGRATION,
+    EarlierDecision,
+    EarlierRound,
     ItemConsequence,
     PartsBody,
     QueueItem,
@@ -273,6 +275,7 @@ from physgate.orchestrator.replay import (
     why_not_merged,
 )
 from physgate.orchestrator.restart_rules import chain
+from physgate.orchestrator.restart_rules import shown as quoted_note
 from physgate.orchestrator.run_config import RunConfig, os_layer_refusal
 from physgate.orchestrator.sign_off import (
     Bound,
@@ -1128,13 +1131,17 @@ class Loop:
         resolved = {item.item_id for item in self.queue.items()} - {
             item.item_id for item in self.queue.open_items()
         }
-        for subtask_id in self.state.order:
+        # A subtask a person's restart replaced has left the order, and its worktree stays its
+        # own: it is removed by what it ended as, as it would have been in the order.
+        replaced = [s for s, sub in self.state.subtasks.items() if sub.status == "superseded"]
+        for subtask_id in (*self.state.order, *replaced):
             sub = self.state.subtasks[subtask_id]
             if subtask_id in self.state.worktrees_handled:
                 continue
-            if sub.status == "done":
+            status = sub.ended_as if sub.status == "superseded" else sub.status
+            if status == "done":
                 reason: Literal["done", "queue_resolved"] = "done"
-            elif sub.status == "escalated" and sub.queue_item in resolved:
+            elif status == "escalated" and sub.queue_item in resolved:
                 # In a run that acts, only once the decision is taken: an attempt may still run
                 # in this worktree because of it. Taken and still waiting, nothing will; held
                 # for the operator's confirmation, it still may.
@@ -1148,7 +1155,7 @@ class Loop:
                 ):
                     continue
                 reason = "queue_resolved"
-            elif sub.status == "rejected":
+            elif status == "rejected":
                 reason = "queue_resolved"
             else:
                 continue
@@ -1665,7 +1672,8 @@ class Loop:
         # A restart's predecessors first: their unjudged hits stay binding on a person's approve
         # of the successor, as its own do (each hit names the predecessor's attempt).
         hits: list[ScanHit] = []
-        for sub in chain(self.state, subtask_id):
+        rounds = chain(self.state, subtask_id)
+        for index, sub in enumerate(rounds, start=1):
             judged = sub.judged()
             for attempt in sub.attempts:
                 if attempt.number in judged:
@@ -1673,7 +1681,11 @@ class Loop:
                 found = self._hits_in(sub.plan.subtask_id, attempt.ended, where=where)
                 if found is None:
                     return None
-                hits.extend(hit.of_attempt(attempt.number) for hit in found)
+                for hit in found:
+                    one = hit.of_attempt(attempt.number)
+                    # An earlier round's hit says its round: its attempt 1 is not this one's.
+                    earlier = index < len(rounds)
+                    hits.append(one.model_copy(update={"round": index}) if earlier else one)
         return tuple(hits)
 
     def _hits_in(
@@ -4821,6 +4833,51 @@ class Loop:
         self._emit(Escalated(**self._env(), subtask_id=subtask_id, item_id=item_id))
 
     def _item_for(
+        self, subtask_id: str, *, item_id: str, ts: str, scan: tuple[ScanHit, ...]
+    ) -> QueueItem:
+        """The item the loop lists for a subtask, with a restarted module's earlier rounds.
+
+        Its own round's item (:meth:`_item_of_round`), and on the subtask a person's restart put
+        in a module's place, every earlier round as the log holds it, labelled by its round: the
+        person deciding sees the whole history the decision rests on.
+        """
+        item = self._item_of_round(subtask_id, item_id=item_id, ts=ts, scan=scan)
+        rounds = chain(self.state, subtask_id)[:-1]
+        if not rounds:
+            return item
+        earlier = []
+        for number, sub in enumerate(rounds, start=1):
+            restart = self.state.subtasks[sub.successor or ""].issued_by
+            if restart is None:  # every predecessor has a successor its restart issued
+                msg = "an earlier round with no restart after it"
+                raise RunStateError(msg, subtask=sub.plan.subtask_id)
+            earlier.append(
+                EarlierRound(
+                    round=number,
+                    subtask_id=sub.plan.subtask_id,
+                    attempts=len(sub.attempts),
+                    decisions=tuple(
+                        EarlierDecision(
+                            item_id=t.item_id,
+                            verb=t.verb,
+                            note=None if t.note is None else quoted_note(t.note),
+                            resolved_by=t.resolved_by,
+                        )
+                        for t in self.state.taken.values()
+                        if t.subtask_id == sub.plan.subtask_id
+                    ),
+                    trajectories=tuple(
+                        a.session.trajectory
+                        for a in sub.attempts
+                        if a.session is not None and a.session.trajectory is not None
+                    ),
+                    restarted_by=restart.by,
+                    change=quoted_note(restart.note),
+                )
+            )
+        return item.model_copy(update={"earlier_rounds": tuple(earlier)})
+
+    def _item_of_round(
         self, subtask_id: str, *, item_id: str, ts: str, scan: tuple[ScanHit, ...]
     ) -> QueueItem:
         """The item the loop lists for a subtask it sends to a person, from the record alone.

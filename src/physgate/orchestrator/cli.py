@@ -73,7 +73,7 @@ from physgate.orchestrator.events import (
     OsLayerChecked,
     Resumed,
     RunStarted,
-    SubtaskPlanned,
+    planned_subtasks,
     read_events,
 )
 from physgate.orchestrator.exceptions import (
@@ -442,6 +442,15 @@ def add_parsers(
     c.set_defaults(func=_catches)
 
 
+def module_dirs_of(events: Sequence[Event]) -> dict[str, str]:
+    """Each subtask's module directory, as the change checker reads it: a restart's successors too.
+
+    From :func:`planned_subtasks`, the one list of every subtask a log plans; a successor a
+    person's restart planned is in its predecessor's directory.
+    """
+    return {e.subtask_id: e.module_dir for e in planned_subtasks(events)}
+
+
 def _add_restart_role(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Register ``restart-role``: its body is :mod:`physgate.orchestrator.restart`."""
     r = subparsers.add_parser(
@@ -495,7 +504,8 @@ def _restart_role(args: argparse.Namespace) -> int:
         return _fail(str(exc), **exc.context)
     shown = {**done.proposal.covered(), "sha256": done.proposal.sha256}
     if done.line is None:
-        _print({"would_restart": shown})
+        owed = {} if done.pending is None else {"move_owed": done.pending}
+        _print({"would_restart": shown, **owed})
     else:
         _print({"restarted": shown, "commit": done.line.commit, "next": "physgate resume"})
     return 0
@@ -1200,7 +1210,6 @@ def _drive_run(
         run = RunGit(repo=args.target.resolve(), run_dir=run_dir, run_id=config.run_id)
         finish_move(GitSpecs(run), run_dir)  # a restart a killed process recorded and did not move
         store_root = run_dir / "store"
-        plan = [e for e in read_events(run_dir / "events.jsonl") if isinstance(e, SubtaskPlanned)]
         keeper = StoreKeeper(run, store_root)
         quarantine = _quarantine_request(args)
         dispatcher = ClaudeDispatcher(
@@ -1226,7 +1235,7 @@ def _drive_run(
             changes=GitChangeChecker(
                 run,
                 store_root,
-                {e.subtask_id: e.module_dir for e in plan},
+                module_dirs_of(read_events(run_dir / "events.jsonl")),
                 environment=dispatcher.held_tool_environment,
                 withheld=dispatcher.regeneration_withheld,
             ),

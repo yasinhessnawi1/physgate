@@ -22,7 +22,18 @@ from loop_fakes import FakeChanges, FakeMaterial, Rig
 from sign_off_rig import before_the_sign_off_rule  # noqa: F401 - the fixture, by name
 from test_a_queue_decision_acts_at_a_boundary import _layer, decide
 from test_a_reader_is_held_only_on_a_producer_that_is_with_a_person import held_for_good_run
-from wait_cycle_rig import CLOSING, CONTROL, ELECTRICAL, FIRMWARE, INTEG, SIZING, bounded
+from wait_cycle_rig import (
+    CLOSING,
+    CONTROL,
+    ELECTRICAL,
+    FIRMWARE,
+    INTEG,
+    SIZING,
+    Shape,
+    bounded,
+    first_run,
+    resumed,
+)
 
 from physgate import roles
 from physgate.orchestrator.declaration import Declaration
@@ -32,6 +43,7 @@ from physgate.orchestrator.queue import read_queue
 from physgate.orchestrator.record import PlanEntry
 from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.restart import restart_role
+from physgate.orchestrator.restart_rules import refusal
 from physgate.orchestrator.waiting import printed_step
 
 pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
@@ -84,6 +96,9 @@ class Store:
     def move(self, parent: str, commit: str) -> None:
         assert self.head_at == parent
         self.head_at = commit
+
+    def unmovable(self) -> str | None:
+        return None
 
 
 def _restart(rig: Rig, store: Store, **kw: Any) -> Any:
@@ -178,3 +193,24 @@ def _resumed(rig: Rig, integration: str, declared: tuple[str, ...]) -> str:
         return str(loop.resume().kind)
     finally:
         loop.close()
+
+
+def test_integration_s_subtask_is_never_dispatched_beside_a_rejected_module(
+    tmp_path: Any,  # noqa: ANN401
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Even under gate mode off, where the call is skipped whether or not every module merged,
+    # integration's subtask waits for a design every module merged: a rule refusing a restart
+    # once it was dispatched could never be reached, and there is none. The module stays
+    # restartable, and its restart takes the skipped call back.
+    shape = Shape(order=(SIZING, CONTROL, ELECTRICAL), reads=((SIZING, ELECTRICAL),))
+    rig = shape.rig(tmp_path, verdicts=("pass", "fail", "fail", "fail"))
+    rig.gate_mode = "off"
+    first_run(rig, monkeypatch, shape)
+    (item,) = [i for i in read_queue(rig.run_dir).open_items() if i.subtask_id == CONTROL]
+    decide(rig.run_dir, "reject", "no design", item_id=item.item_id)
+    assert resumed(rig, monkeypatch, shape) == "done"
+    state = replay(read_events(rig.run_dir / "events.jsonl"))
+    assert state.subtasks[CONTROL].status == "rejected"
+    assert state.subtasks[INTEG].attempts == []
+    assert refusal(state, CONTROL) is None

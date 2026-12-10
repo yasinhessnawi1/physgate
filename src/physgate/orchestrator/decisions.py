@@ -93,7 +93,6 @@ from physgate.orchestrator.repair import (
     person_repair_instruction,
     sign_off_fix_instruction,
 )
-from physgate.orchestrator.restart_rules import chain
 from physgate.orchestrator.sign_off import SignOffReject
 from physgate.reviewers.packet import fits_one_read, person_order_text
 from physgate.reviewers.scan import ScanHit, ScanUnreadableError, scan
@@ -151,7 +150,9 @@ def confirmed_indicators(sub: SubtaskState) -> tuple[ConfirmedIndicator, ...]:
     # Read from every review line the subtask's log holds, never from what an attempt still
     # remembers: a resumed attempt forgets its review, and its history must not.
     return tuple(
-        ConfirmedIndicator(attempt=review.attempt, kind=indicator.kind)
+        ConfirmedIndicator(
+            attempt=review.attempt, kind=indicator.kind, round=sub.round_of(review.subtask_id)
+        )
         for review in (*sub.earlier_reviews, *sub.reviews)
         for indicator in review.result.indicators
         if indicator.disposition == "confirmed"
@@ -836,8 +837,8 @@ def sign_off_reject(state: RunState, module: str) -> SignOffReject:
     """
     sub = state.subtasks[module]
     last = sub.attempts[-1] if sub.attempts else None
-    if any(one.sign_off_fixed is not None for one in chain(state, module)):
-        return "used"  # once per module per run: a restart's predecessors' fix counts
+    if sub.sign_off_fixed is not None:
+        return "used"
     if state.integration is not None or sub.status != "done" or last is None or not last.merged:
         return "closed"
     if any(attempt.fix for attempt in sub.attempts) or last.number >= attempt_limit(
