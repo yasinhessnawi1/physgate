@@ -249,6 +249,10 @@ class RunStarted(_Event):
     #: ``on`` in a run whose reviewers may compact their conversation (ARCH-060); left out of a
     #: run whose reviewers may not, so its line keeps its bytes.
     review_compaction: Literal["on"] | None = None
+    #: ``on`` in a run whose role work may state an assumption for an input the specification
+    #: lacks (ARCH-153), which replay reads to admit the lines only such a run writes; left out of
+    #: a run that admits none, so its line keeps its bytes.
+    assumptions: Literal["on"] | None = None
     #: ``generalist`` or ``off`` in a run whose role work is not reviewed by the paired
     #: specialists; left out of a run reviewed by them, so its line keeps its bytes.
     reviewers: Literal["generalist", "off"] | None = None
@@ -302,6 +306,7 @@ class RunStarted(_Event):
             "design_review",
             "parts_on_hand",
             "review_compaction",
+            "assumptions",
             "reviewers",
             "skills",
             "hooks",

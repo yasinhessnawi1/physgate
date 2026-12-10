@@ -112,6 +112,10 @@ CONDITIONS: dict[str, tuple[str, str]] = {
         "rules",
         "the one backend that ships; every other is refused in every run",
     ),
+    "assumptions": (
+        "off",
+        "a stated assumption changes what a review may accept, so every measured run admits none",
+    ),
 }
 
 #: A run's kind, by its two recorded booleans: (reportable, ablation).

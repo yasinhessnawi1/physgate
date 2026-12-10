@@ -77,6 +77,7 @@ ADDED_FIELDS: dict[str, dict[str, Any]] = {
         "python_bytecode": "not_written",
         "parts_on_hand": "off",
         "review_compaction": "off",
+        "assumptions": "off",
     },
     "run_started": {"escalation_backend": "rules"},
     # The series records a session left: none, in every session the golden file recorded.

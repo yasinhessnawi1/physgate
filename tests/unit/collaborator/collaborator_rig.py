@@ -231,6 +231,7 @@ def params_of(**changed: Any) -> dict[str, Any]:  # noqa: ANN401 - a parameters 
         "design_review": "off",
         "parts_on_hand": "off",
         "review_compaction": "off",
+        "assumptions": "off",
         "held_out": [],
         "held_out_canaries": [HELD_OUT_CANARY],
         "held_out_sha256": [],

@@ -1,0 +1,53 @@
+"""A run under ``assumptions: off`` writes, byte for byte, what a run wrote before the switch.
+
+The records under ``assumptions_off_golden`` were written by the loop before a run could state an
+assumption (``assumptions_off_scenarios``). Each scenario is driven again here under ``off``: its
+event log, task ledger, queue, recorded configuration and every role session's instruction are
+the same bytes, but for the one field a run measures as it goes: how long the escalation backend
+took to answer. A recorded run's log replays, and each of its lines reads and writes back as it
+was.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+from assumptions_off_scenarios import GOLDEN, SCENARIOS, run
+
+from physgate.orchestrator.events import read_events
+from physgate.orchestrator.replay import replay
+
+ASSEMBLY = Path(__file__).resolve().parents[1] / "manual" / "assembly_fixture" / "events.jsonl"
+#: The one measured field: the escalation backend's answer time, which no two runs share.
+_LATENCY = re.compile(rb'"latency_ms":[0-9.e-]+')
+
+
+def _unmeasured(data: bytes) -> bytes:
+    return _LATENCY.sub(b'"latency_ms":0', data)
+
+
+@pytest.mark.parametrize("name", sorted(SCENARIOS))
+def test_each_record_is_the_one_written_before_the_switch(name: str, tmp_path: Path) -> None:
+    made = run(name, tmp_path / name, assumptions="off")
+    for record, data in made.items():
+        held = (GOLDEN / name / record).read_bytes()
+        assert _unmeasured(data) == _unmeasured(held), f"{name}: {record}"
+
+
+@pytest.mark.parametrize("name", sorted(SCENARIOS))
+def test_each_recorded_log_replays_and_writes_back_as_it_was(name: str) -> None:
+    path = GOLDEN / name / "events.jsonl"
+    events = read_events(path)
+    replay(events)
+    lines = path.read_bytes().splitlines()
+    assert [e.model_dump_json().encode() for e in events] == lines
+
+
+def test_a_recorded_run_of_the_suite_replays_and_writes_back_as_it_was() -> None:
+    events = read_events(ASSEMBLY)
+    state = replay(events)
+    assert state.assumptions == "off"
+    lines = ASSEMBLY.read_bytes().splitlines()
+    assert [e.model_dump_json().encode() for e in events] == lines

@@ -113,6 +113,7 @@ def test_a_plan_naming_mechanical_and_electrical_decomposes_and_is_reviewed_by_d
         "design_review": "on",
         "parts_on_hand": "off",
         "review_compaction": "off",
+        "assumptions": "off",
         "models": {
             "decomposition": MODEL,
             "roles": dict.fromkeys(NEWLY_BUILT, MODEL),
