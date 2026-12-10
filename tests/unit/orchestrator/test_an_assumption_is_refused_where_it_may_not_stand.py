@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -74,7 +75,7 @@ def _refused(
     role: str = "electrical",
     given: tuple[tuple[str, str], ...] = (),
     declared: tuple[tuple[str, str], ...] = (),
-    interfaces: dict[str, tuple[str, ...]] | None = None,
+    interfaces: Mapping[str, tuple[str, ...]] | None = None,
     held: dict[str, dict[str, Any]] | None = None,
 ) -> list[tuple[str, str]]:
     return assumed.refusals(
@@ -462,7 +463,14 @@ def test_the_canaries_read_every_field_a_session_wrote() -> None:
         [_node(quantities={"contact_current_rating": {**ASSUMED, "unit": "mA"}})]
     )
     text = assumed.text_of(one)
-    for written in (one.node_id, one.quantity, "mA", "0.1", "conservative_bound", RECORD["reason"]):
+    for written in (
+        one.node_id,
+        one.quantity,
+        "mA",
+        "0.1",
+        "conservative_bound",
+        str(RECORD["reason"]),
+    ):
         assert written in text, written
     assert "ES-1" in text
 
@@ -586,7 +594,8 @@ def test_a_store_write_of_a_run_that_admits_none_is_refused_as_before(tmp_path: 
     try:
         refused = store.write_node(_node(), "electrical")
         assert (refused.accepted, refused.reason) == (False, BEFORE_REASON)
-        for empty in (None, {}):
+        empties: tuple[dict[str, Any] | None, ...] = (None, {})
+        for empty in empties:
             q = {**ASSUMED, "assumed": empty}
             again = store.write_node(_node(quantities={"contact_current_rating": q}), "electrical")
             assert (again.accepted, again.reason) == (False, BEFORE_REASON)

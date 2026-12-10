@@ -117,7 +117,7 @@ def test_ordinary_sources_that_mention_an_assumption_are_left_alone() -> None:
 
 
 def test_a_node_holds_an_assumed_quantity() -> None:
-    node = {
+    node: dict[str, Any] = {
         "id": "electrical.home_switch",
         "kind": "component",
         "domain": "electrical",
