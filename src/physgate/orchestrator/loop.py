@@ -3947,7 +3947,7 @@ class Loop:
             given=_quantity_keys(base, lambda q: True),
             declared=_quantity_keys(head, lambda q: "declared" in q),
             interfaces={
-                node_id: tuple((payload.get("quantities") or {}).keys())
+                node_id: payload
                 for node_id, payload in head.items()
                 if payload.get("kind") == "interface"
             },

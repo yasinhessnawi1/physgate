@@ -83,9 +83,17 @@ def _refused(
         cross_owners=("sizing",),
         given=given,
         declared=declared,
-        interfaces=interfaces or {},
+        interfaces={iid: _interface(iid, names) for iid, names in (interfaces or {}).items()},
         nodes=held,
     )
+
+
+def _interface(
+    iid: str, names: tuple[str, ...], *, lists: tuple[str, ...] = (), owner: str = "electrical"
+) -> dict[str, Any]:
+    held = {"value": 0.2, "unit": "A", "source": "brief", "written_by": owner}
+    quantities = {name: dict(held) for name in names}
+    return _node(iid, kind="interface", owner=owner, quantities=quantities, constrains=lists)
 
 
 # --- what passes -------------------------------------------------------------------------------
@@ -183,6 +191,55 @@ def test_a_proposal_that_rewrites_a_held_cross_node_s_domain_is_still_on_a_cross
     held = {"cross.budget": _node("cross.budget", domain="cross", owner="sizing")}
     (refusal,) = _refused([_node("cross.budget")], role="electrical", held=held)
     assert "cross node" in refusal[1]
+
+
+def test_an_assumption_on_a_node_an_interface_lists_is_refused_under_its_names() -> None:
+    # The clause joins a node either way: the node names the interface, or the interface names
+    # the node in its own edges. Here the node names none.
+    contract = _interface(
+        "iface.switch", ("contact_current_rating",), lists=("electrical.home_switch",)
+    )
+    (refusal,) = assumed.refusals(
+        [_node()],
+        role="electrical",
+        cross_owners=("sizing",),
+        given=(),
+        declared=(),
+        interfaces={"iface.switch": contract},
+    )
+    assert "interface iface.switch holds" in refusal[1]
+
+
+def test_the_check_and_the_contract_clause_join_the_same_nodes() -> None:
+    from physgate.contracts.clause import joined
+    from physgate.state.schema import Node
+
+    for node_side, interface_side in [((), ("electrical.home_switch",)), (("iface.switch",), ())]:
+        node = _node(constrains=node_side)
+        contract = _interface("iface.switch", ("contact_current_rating",), lists=interface_side)
+        by_clause = joined(
+            Node.model_validate(contract), "electrical", {node["id"]: Node.model_validate(node)}
+        )
+        refused = assumed.refusals(
+            [node],
+            role="electrical",
+            cross_owners=(),
+            given=(),
+            declared=(),
+            interfaces={"iface.switch": contract},
+        )
+        assert by_clause == ("electrical.home_switch",) and len(refused) == 1
+
+
+def test_an_interface_never_follows_an_assumed_value() -> None:
+    from physgate.orchestrator.follow import FollowRefusedError, derive
+
+    contract = _interface(
+        "iface.switch", ("contact_current_rating",), lists=("electrical.home_switch",)
+    )
+    node = _node()
+    with pytest.raises(FollowRefusedError, match="assumed"):
+        derive(contract, {node["id"]: node}, "electrical", 1)
 
 
 # --- the words a reviewer is shown are bounded ---------------------------------------------------

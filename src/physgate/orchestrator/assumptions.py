@@ -96,19 +96,18 @@ def refusals(
     cross_owners: tuple[str, ...],
     given: Iterable[tuple[str, str]],
     declared: Iterable[tuple[str, str]],
-    interfaces: Mapping[str, Iterable[str]],
+    interfaces: Mapping[str, Mapping[str, Any]],
     nodes: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[tuple[str, str]]:
     """Each assumed quantity of ``proposals`` refused before the gate: ``(node id, reason)``.
 
-    Each record is held whole first, with its node id, quantity name and unit, which its reviewer
-    is shown. ``given`` names each ``(node, quantity)`` the decomposition's graph holds,
-    ``declared`` each a person declared, and ``interfaces`` each interface's quantity names, by its
-    id; ``cross_owners`` is who owns the cross nodes. ``nodes`` is the graph as the run holds it,
-    by id: a node the graph holds is judged by its held kind, domain and edges as well as the
-    proposal's, so a proposal that drops an edge or changes its kind does not slip an assumption
-    past them. In order of the proposals, then of the quantities' names; empty when nothing is
-    refused.
+    Each record is held whole first, with its node id, quantity name and unit, which its reviewer is
+    shown. ``given`` names each ``(node, quantity)`` the decomposition's graph holds, ``declared``
+    each a person declared, and ``interfaces`` each interface node as the run holds it, by its id;
+    ``cross_owners`` is who owns the cross nodes. ``nodes`` is the graph as the run holds it, by id:
+    a node the graph holds is judged by its held kind, domain and edges as well as the proposal's,
+    so a proposal that drops an edge or changes its kind does not slip an assumption past them. In
+    order of the proposals, then of the quantities' names; empty when nothing is refused.
     """
     held, owned = set(given), set(declared)
     found: list[tuple[str, str]] = []
@@ -165,6 +164,34 @@ _KINDS = {
 }
 
 
+def _joined(
+    contract: Mapping[str, Any],
+    node_id: str,
+    payload: Mapping[str, Any],
+    before: Mapping[str, Any],
+) -> bool:
+    """Whether the node is joined to the interface ``contract``, as the contract clause joins one.
+
+    The clause's own join (:func:`~physgate.contracts.clause.joined`), over the node as proposed
+    with every edge it holds and every edge it proposes: a node names the interface in its
+    ``constrains``, or the interface names the node in its own. One join, so this check and the
+    clause never disagree on which value an interface takes.
+    """
+    from physgate.contracts.clause import joined
+    from physgate.state.schema import Node
+
+    edges = [*(payload.get("constrains") or ()), *(before.get("constrains") or ())]
+    node = {**payload, "constrains": list(dict.fromkeys(str(edge) for edge in edges))}
+    try:
+        interface = Node.model_validate(dict(contract))
+        mine = Node.model_validate(node)
+    except ValidationError:
+        # A node that does not validate is joined wherever either side names the other.
+        named = contract.get("constrains") or ()
+        return str(contract.get("id")) in node["constrains"] or node_id in named
+    return node_id in joined(interface, mine.owner_role, {node_id: mine})
+
+
 def _refusal(  # noqa: PLR0913 - the rules read the node as proposed and as held, and the run
     payload: Mapping[str, Any],
     before: Mapping[str, Any],
@@ -173,7 +200,7 @@ def _refusal(  # noqa: PLR0913 - the rules read the node as proposed and as held
     quantity: Mapping[str, Any],
     role: str,
     cross_owners: tuple[str, ...],
-    interfaces: Mapping[str, Iterable[str]],
+    interfaces: Mapping[str, Mapping[str, Any]],
 ) -> str | None:
     try:
         whole = Quantity.model_validate(dict(quantity))
@@ -189,9 +216,11 @@ def _refusal(  # noqa: PLR0913 - the rules read the node as proposed and as held
         return _MALFORMED.format(why=_problem(exc))
     if INTERFACE_KIND in (payload.get("kind"), before.get("kind")):
         return _ON_AN_INTERFACE
-    edges = [*(payload.get("constrains") or ()), *(before.get("constrains") or ())]
-    for interface in dict.fromkeys(str(edge) for edge in edges):
-        if name in set(interfaces.get(interface, ())):
+    for interface in sorted(interfaces):
+        contract = interfaces[interface]
+        if name in (contract.get("quantities") or {}) and _joined(
+            contract, node_id, payload, before
+        ):
             return _UNDER_AN_INTERFACE.format(interface=interface)
     cross = CROSS_DOMAIN in (payload.get("domain"), before.get("domain"))
     if cross and role not in cross_owners:
