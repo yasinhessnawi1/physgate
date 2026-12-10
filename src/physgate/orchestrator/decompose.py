@@ -2730,7 +2730,7 @@ def respecified(spec: str, renamed: Mapping[str, tuple[PlanEntry, PlanEntry]]) -
                 msg = "a listing line that is not the one this writer renders for its entry"
                 raise DecompositionError(msg, subtask=old_id)
             listed += 1
-        if not listed or any(old_id in line for line in lines):
+        if not listed or any(f"`{old_id}`" in line for line in lines):
             msg = "a specification that lists the subtask other than on its listing line"
             raise DecompositionError(msg, subtask=old_id)
     return "\n".join(lines)

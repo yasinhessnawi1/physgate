@@ -29,8 +29,10 @@ from typing import Any
 import pytest
 from accounted import forged_account_before_each_open  # noqa: F401 - the rig's forger
 from loop_fakes import FakeDispatcher, FakeMaterial, FakeReviewer, Rig, plan
+from test_a_queue_decision_acts_at_a_boundary import NO_VERDICT, _confirmed
 
 from physgate.orchestrator.events import (
+    DecisionTaken,
     IntegrationGateRan,
     OsLayerChecked,
     RunStarted,
@@ -343,6 +345,60 @@ def test_a_killed_restart_s_branch_move_is_finished_by_the_next_command(tmp_path
     with pytest.raises(RunStateError, match="restart that one"):
         _restart(rig, store)
     assert store.head_at == state.run_head
+
+
+# -- a predecessor's history stays binding -------------------------------------------------------
+
+
+def test_a_predecessor_s_confirmed_indicator_stays_binding_on_a_person_s_approve(
+    tmp_path: Path,
+) -> None:
+    # s2's first review confirms gaming; every later one fails; a person rejects it.
+    rig = _rig(
+        tmp_path / "run",
+        reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 5, "pass"], results={2: _confirmed(2)}),
+    )
+    loop = rig.open()
+    loop.start(plan("s1", "s2", "s3"))
+    _layer(loop)
+    assert loop.run().kind == "done"
+    loop.close()
+    _reject(rig.run_dir)
+    loop = rig.open()
+    _layer(loop)
+    assert loop.resume().kind == "done"
+    loop.close()
+    store = _store(rig)
+    proposal = _restart(rig, store).proposal
+    _restart(rig, store, dry_run=False, sha256=proposal.sha256)
+    # The successor's first review gives no verdict: its attempt goes to a person.
+    rig.reviewer.unavailable[len(rig.reviewer.seen) + 1] = NO_VERDICT
+    loop = rig.open()
+    _layer(loop)
+    loop.resume()
+    loop.close()
+    item = read_queue(rig.run_dir).open_items()[0]
+    assert item.subtask_id == proposal.successor
+    assert item.consequence is not None
+    assert item.consequence.why_record_only == "indicator_in_history"
+    view = read_queue(rig.run_dir)
+    record_decision(
+        rig.run_dir,
+        item.item_id,
+        person=PersonDecision(verb="approve", note=None),
+        resolved_by="person",
+        shown=ShownItem(
+            item_sha256=view.digests[item.item_id],
+            trajectories=statuses_now(rig.run_dir, item.item_id),
+        ),
+    )
+    loop = rig.open()
+    _layer(loop)
+    loop.resume()
+    loop.close()
+    taken = [e for e in read_events(rig.run_dir / "events.jsonl") if isinstance(e, DecisionTaken)]
+    assert taken[-1].why_not == "indicator_in_history"
+    assert proposal.successor not in [m[0] for m in rig.merger.merges]
 
 
 # -- what replay holds every restart line to ---------------------------------------------------
