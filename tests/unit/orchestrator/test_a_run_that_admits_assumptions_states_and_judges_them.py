@@ -808,3 +808,53 @@ def test_a_quantity_deleted_after_its_merge_does_not_come_back_plain_in_a_later_
     assert s3[0].refused_by == "assumption"
     assert "held as assumed, or was in this run" in (s3[0].reason or "")
     replay(events)
+
+
+# --- a value an earlier attempt assumed, written plain now ---------------------------------------
+
+
+@pytest.mark.parametrize("resumed", [False, True], ids=["straight", "across_a_resume"])
+def test_the_reviewer_is_shown_a_value_an_earlier_attempt_assumed_and_this_one_writes_plain(
+    tmp_path: Path, resumed: bool
+) -> None:
+    from loop_fakes import KilledError
+
+    plain = _payload()
+    plain["quantities"][NAME] = {
+        "value": 0.1,
+        "unit": "A",
+        "source": "datasheet",
+        "written_by": "electrical",
+    }
+    graph = AssumingGraph(script=[[_payload()], [plain]])
+    reviewer = JudgingReviewer(judge={1: _judging("rejected", 1)})
+    rig = Rig(tmp_path, reviewer=reviewer, diff=graph)
+    rig.config_overrides = {"harness": CLEAN_HARNESS, "assumptions": "on"}
+    loop = rig.open()
+    if resumed:
+        emit = loop._emit
+        seen = {"checks": 0}
+
+        def dying(event: Any) -> Any:  # noqa: ANN401 - the loop's own line
+            result = emit(event)
+            if isinstance(event, ProposalsChecked) and event.attempt == 2 and not seen["checks"]:
+                seen["checks"] += 1
+                raise KilledError
+            return result
+
+        loop._emit = dying  # type: ignore[method-assign]
+        loop.start(plan("s1"))
+        with pytest.raises(KilledError):
+            loop.run()
+        loop.close()
+        loop = rig.open()
+        loop.resume()
+    else:
+        loop.start(plan("s1"))
+        loop.run()
+    loop.close()
+    second = reviewer.seen[-1]
+    assert [(r.id, r.classed_as) for r in second.returned_plain] == [(ID, "input")]
+    assert second.assumptions == ()
+    assert reviewer.seen[0].returned_plain == ()
+    replay(read_events(tmp_path / "events.jsonl"))

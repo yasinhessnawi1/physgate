@@ -151,6 +151,7 @@ from physgate.orchestrator.protocols import (
     IssuedSpec,
     IssuedState,
     PersonOrder,
+    ReturnedPlain,
     StatedAssumption,
 )
 from physgate.orchestrator.repair import quoted
@@ -1487,7 +1488,9 @@ def followed_text(followed: tuple[FollowedInterface, ...]) -> bytes:
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
-def assumptions_text(stated: tuple[StatedAssumption, ...]) -> bytes:
+def assumptions_text(
+    stated: tuple[StatedAssumption, ...], returned: tuple[ReturnedPlain, ...] = ()
+) -> bytes:
     """What the reviewer is shown of the assumptions an attempt stated, one entry each.
 
     Built by code from the attempt's node proposals as the run recorded them: each entry's id,
@@ -1519,6 +1522,23 @@ def assumptions_text(stated: tuple[StatedAssumption, ...]) -> bytes:
         if record.acceptance_test is not None:
             lines += ["- acceptance test:", *quoted(record.acceptance_test)]
         lines += ["- affects:", *quoted("\n".join(record.affects))]
+    if returned:
+        lines += [
+            "",
+            "## Values an earlier attempt assumed, now written plain",
+            "",
+            "Each is a quantity an earlier attempt of this subtask stated as assumed, which this "
+            "attempt writes without an assumption record. Judge it with particular care: reject "
+            "the attempt where its source is not one you can check.",
+            "",
+        ]
+        lines += [
+            f"- {one.id}: "
+            + (f"classed {one.classed_as}" if one.classed_as else "not judged")
+            + " by its review; now written as a plain value: check its source and evidence as "
+            "for any result"
+            for one in returned
+        ]
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
@@ -1657,8 +1677,8 @@ def build_packet(
         issued_interfaces_digest = _digest(told)
         reading.append(read / INTERFACES_ISSUED_NAME)
     stated_digest = None
-    if artefact.assumptions:
-        stated = assumptions_text(artefact.assumptions)
+    if artefact.assumptions or artefact.returned_plain:
+        stated = assumptions_text(artefact.assumptions, artefact.returned_plain)
         if not fits_one_read(stated):
             msg = "the assumptions the attempt stated are longer than one read shows whole"
             raise PacketError(msg, bytes=str(len(stated)))
@@ -2017,12 +2037,12 @@ def _check_interfaces_issued(packet: Packet, artefact: Artefact, read: Path) -> 
 def _check_assumptions(packet: Packet, artefact: Artefact, read: Path) -> None:
     """Hold ``assumptions-stated.md`` to what the attempt carries: there exactly when it does."""
     path = read / ASSUMPTIONS_NAME
-    if not artefact.assumptions:
+    if not (artefact.assumptions or artefact.returned_plain):
         if packet.assumptions_sha256 is not None or path.exists():
             msg = "the packet shows assumptions for an attempt that stated none"
             raise PacketError(msg, read=str(read))
         return
-    expected = _digest(assumptions_text(artefact.assumptions))
+    expected = _digest(assumptions_text(artefact.assumptions, artefact.returned_plain))
     found = _digest(path.read_bytes()) if path.is_file() else None
     if packet.assumptions_sha256 != expected or found != expected:
         msg = "the assumptions the attempt stated are missing or are not the attempt's"

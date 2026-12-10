@@ -390,6 +390,11 @@ class Artefact(_Frozen):
     #: accept or reject one by one. Left out of a dump when empty, so every other attempt is
     #: recorded as before.
     assumptions: Annotated[tuple[StatedAssumption, ...], Field(max_length=MAX_STATED)] = ()
+    #: Each quantity an earlier attempt of the subtask assumed and this one writes plain, in a
+    #: run that admits assumptions, for its reviewer to check as a result. Left out when empty.
+    returned_plain: Annotated[
+        tuple[ReturnedPlain, ...], Field(max_length=MAX_STATED * ATTEMPT_LIMIT)
+    ] = ()
 
     @model_serializer(mode="wrap")
     def _omit_absent_series(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -398,6 +403,8 @@ class Artefact(_Frozen):
             data.pop("series", None)
         if not self.assumptions:
             data.pop("assumptions", None)
+        if not self.returned_plain:
+            data.pop("returned_plain", None)
         if self.interfaces_issued is None:
             data.pop("interfaces_issued", None)
         if self.ordered_by_person is None:
@@ -1038,6 +1045,24 @@ AssumptionResult = Literal["accepted", "rejected"]
 #: acceptance criterion's evidence rests on is rejected whatever its basis.
 AssumptionClass = Literal["input", "result", "limit", "threshold", "evidence"]
 ASSUMPTION_CLASSES: tuple[str, ...] = ("input", "result", "limit", "threshold", "evidence")
+
+
+class ReturnedPlain(_Frozen):
+    """A quantity an earlier attempt of the subtask assumed, which this attempt writes plain.
+
+    Not refused: an attempt may have computed or sourced the value since. Shown to the reviewer
+    by identifiers and the earlier review's class alone, so its source is checked as a result's.
+    """
+
+    node_id: NodeIdKey
+    quantity: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+    #: The class the earlier attempt's review gave it; ``None`` where no line judged it.
+    classed_as: AssumptionClass | None
+
+    @property
+    def id(self) -> str:
+        """The quantity's id, as a stated assumption's is spelled."""
+        return f"{self.node_id}:{self.quantity}"
 
 
 class AssumptionVerdict(_Frozen):

@@ -36,7 +36,13 @@ from typing import Any, Literal
 from pydantic import ValidationError
 
 from physgate.hooks.graph import CROSS_DOMAIN, INTERFACE_KIND
-from physgate.orchestrator.protocols import MAX_STATED, AssumptionVerdict, StatedAssumption
+from physgate.orchestrator.protocols import (
+    MAX_STATED,
+    AssumptionClass,
+    AssumptionVerdict,
+    ReturnedPlain,
+    StatedAssumption,
+)
 from physgate.state.schema import ASSUMED_SOURCE, Quantity
 
 #: What every role session of a run that admits assumptions is told, after anything else it is.
@@ -220,6 +226,33 @@ def _dropped(
         for name in sorted(names)
         if name in kept and (node_id, name) not in declared and not _a_record(kept[name])
     ]
+
+
+def returned_plain(
+    proposals: Sequence[Mapping[str, Any]], earlier: Mapping[str, AssumptionClass | None]
+) -> tuple[ReturnedPlain, ...]:
+    """Each quantity of ``proposals`` an earlier attempt stated as assumed, now written plain.
+
+    ``earlier`` is each earlier stated assumption's id with its review's class. Not refused: the
+    attempt may have computed or sourced the value since; its reviewer is shown it to check.
+    Sorted by node and quantity.
+    """
+    found: list[ReturnedPlain] = []
+    for payload in proposals:
+        node_id = str(payload.get("id"))
+        quantities = payload.get("quantities")
+        if not isinstance(quantities, Mapping):
+            continue
+        for name, quantity in quantities.items():
+            key = f"{node_id}:{name}"
+            if key in earlier and not _a_record(quantity):
+                try:
+                    found.append(
+                        ReturnedPlain(node_id=node_id, quantity=str(name), classed_as=earlier[key])
+                    )
+                except ValidationError:
+                    continue  # an id that is not one is shown nowhere
+    return tuple(sorted(found, key=lambda one: (one.node_id, one.quantity)))
 
 
 def _a_record(quantity: object) -> bool:

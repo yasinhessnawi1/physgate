@@ -213,6 +213,7 @@ from physgate.orchestrator.ports import (
 from physgate.orchestrator.protocols import (
     REJECTING_RESULTS,
     Artefact,
+    AssumptionClass,
     AttemptScope,
     Gate,
     GateResult,
@@ -221,6 +222,7 @@ from physgate.orchestrator.protocols import (
     IssuedState,
     PersonOrder,
     QuantityRef,
+    ReturnedPlain,
     Reviewer,
     ReviewResult,
     SessionTrajectory,
@@ -2916,10 +2918,13 @@ class Loop:
             ),
         )
         stated: tuple[StatedAssumption, ...] = ()
+        returned: tuple[ReturnedPlain, ...] = ()
         if self.config.assumptions == "on":
             check, stated = self._assumptions_checked(
                 subtask_id, role, session.attempt_commit, check
             )
+            if check.refused_by is None:
+                returned = self._returned_plain(subtask_id, role, session.attempt_commit)
         self._emit(
             ProposalsChecked(
                 **self._env(),
@@ -3000,6 +3005,7 @@ class Loop:
             exports=check.exports,
             interfaces_issued=merged_values.shown(read),
             assumptions=tuple(line.assumption for line in sub.attempts[-1].assumptions),
+            returned_plain=returned,
         )
         self._stage(subtask_id, attempt, "gate")
         mode = self.config.gate_mode
@@ -3979,6 +3985,30 @@ class Loop:
             }
         )
         return refusal, ()
+
+    def _returned_plain(self, subtask_id: str, role: str, commit: str) -> tuple[ReturnedPlain, ...]:
+        """Each quantity an earlier attempt of the subtask stated, written plain by this one.
+
+        From the run's own lines: each earlier attempt's stated assumptions and its review's
+        class for each, the later attempt's where two judged one. Recomputed at every check, so
+        an attempt taken over at a resume shows its reviewer the same list.
+        """
+        earlier: dict[str, AssumptionClass | None] = {}
+        for before in self.state.subtasks[subtask_id].attempts[:-1]:
+            lines = (
+                {line.assumption: line.classed_as for line in before.review.result.assumptions}
+                if before.review is not None
+                else {}
+            )
+            for line in before.assumptions:
+                earlier[line.assumption.id] = lines.get(line.assumption.id)
+        if not earlier:
+            return ()
+        try:
+            proposals = self._graph.proposals(subtask_id, commit, role)
+        except ProposalRefusedError:
+            return ()
+        return assumed.returned_plain(proposals, earlier)
 
     def _rejected_before(self, subtask_id: str) -> list[StatedAssumption]:
         """Each assumption an earlier attempt of the subtask stated and its review rejected."""

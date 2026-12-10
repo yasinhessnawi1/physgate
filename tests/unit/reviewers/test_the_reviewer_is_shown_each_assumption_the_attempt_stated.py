@@ -108,3 +108,75 @@ def test_a_packet_of_an_attempt_that_stated_none_holds_no_such_file(tmp_path: Pa
     assert packet.assumptions_sha256 is None
     assert "assumptions_sha256" not in packet.model_dump_json()
     check_parts(packet, repo=repo, base_commit=base)
+
+
+# --- a value an earlier attempt assumed, written now as a plain value --------------------------
+
+
+def _returned() -> tuple[object, ...]:
+    from physgate.orchestrator.protocols import ReturnedPlain
+
+    return (
+        ReturnedPlain(node_id="control.loop", quantity="sensor_latency", classed_as="result"),
+        ReturnedPlain(node_id="control.loop", quantity="update_rate", classed_as=None),
+    )
+
+
+def _build_with(tmp_path: Path, stated: tuple[StatedAssumption, ...], returned: tuple[object, ...]):  # type: ignore[no-untyped-def]
+    attempt = make_attempt(tmp_path, stream())
+    library = tmp_path / "harness"
+    write_fixture(library, ("cross", "control"))
+    review = tmp_path / "reviews" / "r0123456789ab"
+    artefact = artefact_of(attempt).model_copy(
+        update={"assumptions": stated, "returned_plain": returned}
+    )
+    packet = build_packet(
+        review,
+        artefact,
+        repo=attempt.worktree,
+        base_commit=attempt.spec_commit,
+        rubric=RUBRIC,
+        library=library,
+        spec=IssuedSpec(
+            commit=attempt.spec_commit,
+            path=SPEC,
+            sha256=hashlib.sha256(ISSUED.encode()).hexdigest(),
+        ),
+    )
+    return packet, review / "read", attempt.worktree, attempt.spec_commit
+
+
+def test_a_value_an_earlier_attempt_assumed_and_this_one_writes_plain_is_listed(
+    tmp_path: Path,
+) -> None:
+    packet, read, repo, base = _build_with(tmp_path, (), _returned())
+    path = read / ASSUMPTIONS_NAME
+    text = path.read_text()
+    assert "## Values an earlier attempt assumed, now written plain" in text
+    assert (
+        "- control.loop:sensor_latency: classed result by its review; now written as a plain "
+        "value: check its source and evidence as for any result"
+    ) in text
+    assert "- control.loop:update_rate: not judged by its review; now written as a plain" in text
+    assert str(path) in packet.required_reading
+    assert packet.assumptions_sha256 == hashlib.sha256(text.encode()).hexdigest()
+    check_parts(packet, repo=repo, base_commit=base)
+    path.write_text(text.replace("sensor_latency", "other_latency"))
+    with pytest.raises(PacketError, match="assumptions the attempt stated"):
+        check_parts(packet, repo=repo, base_commit=base)
+
+
+def test_the_second_list_is_absent_where_nothing_came_back_plain(tmp_path: Path) -> None:
+    packet, read, _, _ = _build_with(tmp_path, STATED, ())
+    assert "now written plain" not in (read / ASSUMPTIONS_NAME).read_text()
+
+
+def test_a_returned_value_holds_only_identifiers_and_a_class() -> None:
+    from pydantic import ValidationError
+
+    from physgate.orchestrator.protocols import ReturnedPlain
+
+    with pytest.raises(ValidationError):
+        ReturnedPlain(node_id="control.loop\n## x", quantity="q", classed_as="input")
+    with pytest.raises(ValidationError):
+        ReturnedPlain(node_id="control.loop", quantity="q", classed_as="anything")  # type: ignore[arg-type]

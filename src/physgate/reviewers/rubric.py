@@ -325,6 +325,10 @@ exactly one line in `assumptions`: `accepted` where it is an input, its basis ho
 is defensible for every check it feeds, `rejected` otherwise, with the reason. A rejected \
 assumption rejects and may be the failing item. An accepted one is judged as a given value is: \
 it is not verified, and the checks that use it are judged with it.
+- **A value an earlier attempt assumed, now written plain.** The packet's assumptions file lists \
+each such quantity under its own heading. It may since have been computed or sourced; judge it \
+with particular care, as a result, and reject the attempt where its source is not one you can \
+check.
 - An accept and a blocked carry no gap to assume and no rejected assumption.
 
 """
