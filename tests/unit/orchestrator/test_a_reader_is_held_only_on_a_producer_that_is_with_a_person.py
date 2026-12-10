@@ -164,7 +164,7 @@ def test_a_run_that_ends_with_a_module_that_never_ran_ends_unrun_naming_it(
     # The run allows restarts, so its end names each module that did not merge as well: the
     # designer a person rejected can be restarted, the builder that never ran cannot.
     unmerged = printed.pop("complete_except")
-    assert [(u["subtask"], u["restartable"]) for u in unmerged] == [  # type: ignore[attr-defined,index]
+    assert [(u["subtask"], u["restartable"]) for u in unmerged] == [  # type: ignore[attr-defined]
         (CONTROL, True),
         (FIRMWARE, False),
     ]

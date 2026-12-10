@@ -20,6 +20,7 @@ import pytest
 from accounted import forged_account_before_each_open  # noqa: F401 - the rig's forger
 from loop_fakes import FakeChanges, FakeMaterial, Rig
 from sign_off_rig import before_the_sign_off_rule  # noqa: F401 - the fixture, by name
+from test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing import INTEG
 from test_a_queue_decision_acts_at_a_boundary import _layer, decide
 from test_a_reader_is_held_only_on_a_producer_that_is_with_a_person import held_for_good_run
 from wait_cycle_rig import (
@@ -27,7 +28,6 @@ from wait_cycle_rig import (
     CONTROL,
     ELECTRICAL,
     FIRMWARE,
-    INTEG,
     SIZING,
     Shape,
     bounded,
@@ -128,7 +128,7 @@ def test_a_restarted_designer_supersedes_the_passes_and_its_builder_runs(
     assert state.subtasks[FIRMWARE].status == "planned"
     printed, status = printed_step(step, state)
     assert status == 1
-    assert [(u["subtask"], u["restartable"]) for u in printed["complete_except"]] == [  # type: ignore[attr-defined,index]
+    assert [(u["subtask"], u["restartable"]) for u in printed["complete_except"]] == [  # type: ignore[attr-defined]
         (CONTROL, True),
         (FIRMWARE, False),
     ]
@@ -160,11 +160,11 @@ def test_a_restarted_designer_supersedes_the_passes_and_its_builder_runs(
     assert state.order == [SIZING, successor, FIRMWARE, ELECTRICAL, closing_new, integ_new]
     assert state.completion_subtask == integ_new
     assert state.closing_pass() == closing_new
-    assert [(p.designer, p.builder) for p in state.design_pairs] == [(successor, FIRMWARE)]
+    assert [(p.designer, p.builder) for p in state.design_pairs or ()] == [(successor, FIRMWARE)]
 
     # The successors write what their predecessors wrote; integration declares the new order.
-    rig.diff.writes[successor] = rig.diff.writes[CONTROL]  # type: ignore[attr-defined]
-    rig.diff.writes[closing_new] = rig.diff.writes[CLOSING]  # type: ignore[attr-defined]
+    rig.diff.writes[successor] = rig.diff.writes[CONTROL]
+    rig.diff.writes[closing_new] = rig.diff.writes[CLOSING]
     declared = (SIZING, successor, FIRMWARE, ELECTRICAL)
     # Control's successor merged, so its sign-off is owed: the run waits for the person.
     assert _resumed(rig, integ_new, declared) == "wait"

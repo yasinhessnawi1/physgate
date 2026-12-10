@@ -250,7 +250,9 @@ def test_a_restarted_run_runs_its_successor_through_the_real_change_check_and_is
         line_of,
     )
     role = state.subtasks[line.successor].plan.assigned_role
-    (group,) = [g for g in grouped["roles"] if g["role"] == role]
+    roles = grouped["roles"]
+    assert isinstance(roles, list)
+    (group,) = [g for g in roles if g["role"] == role]
     assert line.successor in {row["subtask_id"] for row in group["sessions"]}
 
     # A rerun cannot make the person's change again: it is refused, before anything runs.
