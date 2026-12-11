@@ -37,7 +37,17 @@ WINDOW = "test_job_beside_the_cell"
 INSIDE = ("2026-12-11T21:00:00+00:00", "2026-12-11T21:10:00+00:00")
 OUTSIDE = ("2026-12-11T19:00:00+00:00", "2026-12-11T19:30:00+00:00")
 
+#: The windows as the script fixes them; every row but the one on them reads the first alone.
+REAL_WINDOWS = conditions.WINDOWS
+#: The time rule's second application, as the launch writes it.
+RULE_TWO = {"m_h": 1.0, "m_r": 0.1, "l_1": 50.0, "plan": "both"}
+
 Outcome = Callable[[int, str, int], str]
+
+
+@pytest.fixture(autouse=True)
+def _the_first_window_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(conditions, "WINDOWS", REAL_WINDOWS[:1])
 
 
 def _order(tasks: list[str], trials: int) -> list[tuple[str, int]]:
@@ -160,9 +170,7 @@ def test_both_arms_of_one_place_give_four_assignments(tmp_path: Path) -> None:
 
 def test_a_call_that_only_touches_the_window_is_not_beside_it(tmp_path: Path) -> None:
     ends_at_start = ("2026-12-11T20:00:00+00:00", "2026-12-11T20:48:18+00:00")
-    starts_at_end = ("2026-12-11T21:22:17+00:00", "2026-12-11T22:00:00+00:00")
-    ledger = _cell(tmp_path) + [_call("harness", 3, ends_at_start), _call("raw", 4, starts_at_end)]
-    text = _run(ledger, _gathered())
+    text = _run(_cell(tmp_path) + [_call("harness", 3, ends_at_start)], _gathered())
     assert "- Affected trials (j = 0): none." in text
     assert "- As computed: D +0.0 points [+0.0, +0.0]; Q1: not resolved." in text
     assert (
@@ -173,6 +181,56 @@ def test_a_call_that_only_touches_the_window_is_not_beside_it(tmp_path: Path) ->
     one_second_in = ("2026-12-11T20:00:00+00:00", "2026-12-11T20:48:19+00:00")
     text = _run(_cell(tmp_path) + [_call("harness", 3, one_second_in)], _gathered())
     assert f"- Affected trials (j = 1): place 3 (harness; {WINDOW})." in text
+    # A call that begins exactly when the window ends, the call before it ending then too.
+    until_end = ("2026-12-11T21:00:00+00:00", "2026-12-11T21:22:17+00:00")
+    from_end = ("2026-12-11T21:22:17+00:00", "2026-12-11T22:00:00+00:00")
+    ledger = _cell(tmp_path) + [_call("harness", 3, until_end), _call("raw", 3, from_end)]
+    assert f"- Affected trials (j = 1): place 3 (harness; {WINDOW})." in _run(ledger, _gathered())
+
+
+def test_the_time_before_a_call_counts_with_it(tmp_path: Path) -> None:
+    # A call cut off leaves no line: the place's call is written only once it is made again,
+    # so the time since the call written before it is the later call's.
+    before = ("2026-12-11T20:00:00+00:00", "2026-12-11T20:30:00+00:00")
+    after = ("2026-12-11T21:30:00+00:00", "2026-12-11T22:00:00+00:00")
+    ledger = _cell(tmp_path) + [_call("harness", 3, before), _call("harness", 4, after)]
+    assert f"- Affected trials (j = 1): place 4 (harness; {WINDOW})." in _run(ledger, _gathered())
+    # The first trial call of a ledger has no beginning.
+    text = _run(_cell(tmp_path) + [_call("raw", 4, after)], _gathered())
+    assert f"- Affected trials (j = 1): place 4 (raw; {WINDOW})." in text
+    # A call written after a later one keeps its own start.
+    ledger = _cell(tmp_path) + [_call("harness", 3, after), _call("harness", 4, before)]
+    assert f"- Affected trials (j = 1): place 3 (harness; {WINDOW})." in _run(ledger, _gathered())
+
+
+def test_the_three_windows_are_the_ones_fixed_on_11_12(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(conditions, "WINDOWS", REAL_WINDOWS)
+    assert [(w.name, w.start, w.end) for w in REAL_WINDOWS] == [
+        ("test_job_beside_the_cell", "2026-12-11T20:48:18Z", "2026-12-11T21:22:17Z"),
+        ("environment_sync_beside_the_cell", "2026-12-11T21:44:49Z", "2026-12-11T21:47:00Z"),
+        ("other_test_jobs_beside_the_cell", "2026-12-11T20:59:15Z", "2026-12-11T21:50:15Z"),
+    ]
+    # The first call ends with the first window and lies in the third from 20:59:15Z; the
+    # second begins where the first ended, after the first window, and ends before the second.
+    first = ("2026-12-11T20:50:00+00:00", "2026-12-11T21:22:17+00:00")
+    second = ("2026-12-11T21:25:00+00:00", "2026-12-11T21:40:00+00:00")
+    ledger = _cell(tmp_path) + [_call("harness", 2, first), _call("raw", 2, second)]
+    text = _run(ledger, _gathered())
+    assert (
+        "- Affected trials (j = 2): "
+        "place 2 (harness; test_job_beside_the_cell, other_test_jobs_beside_the_cell), "
+        "place 2 (raw; other_test_jobs_beside_the_cell)." in text
+    )
+    assert text.count("- Deviation `") == 3
+    # A call from 21:40Z to 21:46Z lies in the second window and the third.
+    third = ("2026-12-11T21:40:00+00:00", "2026-12-11T21:46:00+00:00")
+    text = _run([*ledger, _call("harness", 3, third)], _gathered())
+    assert (
+        "place 3 (harness; environment_sync_beside_the_cell, other_test_jobs_beside_the_cell)."
+        in text
+    )
 
 
 def test_the_deferred_round_beside_the_window_makes_each_raw_trial_it_ran_affected(
@@ -194,6 +252,13 @@ def test_the_launch_s_own_budget_line_makes_its_harness_trial_affected(tmp_path:
     assert "- Deviation `budget`: the run's opening line names budget 2, not 3." in text
     assert "- Affected trials (j = 1): place 4 (harness; budget)." in text
     assert "D from -4.2 to +0.0 points" in text
+
+
+def test_a_budget_line_written_twice_is_said_once(tmp_path: Path) -> None:
+    line = {"kind": "conditions_defect", "place": 4, "budget": 2, "b": 3}
+    text = _run(_cell(tmp_path) + [line, dict(line)], _gathered())
+    assert text.count("- Deviation `budget`") == 1
+    assert "- Affected trials (j = 1): place 4 (harness; budget)." in text
 
 
 def test_a_trial_in_two_deviations_is_listed_once_with_both_names(tmp_path: Path) -> None:
@@ -249,13 +314,17 @@ def test_an_affected_place_whose_sheet_differs_is_refused(tmp_path: Path, field:
 
 def test_a_place_never_assembled_is_refused(tmp_path: Path) -> None:
     ledger = [x for x in _cell(tmp_path) if x["place"] != 5] + [_call("harness", 5, INSIDE)]
-    assert _refused(ledger, _gathered()) == "sheet"
+    assert _refused(ledger, _gathered()) == "ledger"
+    # So is a ledger with no place at all: an empty cell is never read as nothing affected.
+    assert _refused([], _gathered()) == "ledger"
 
 
 def test_a_cell_with_an_ablation_arm_is_refused(tmp_path: Path) -> None:
     ledger = _cell(tmp_path)
     ledger.append({**ledger[0], "arm": "ablation"})
     assert _refused(ledger, _gathered()) == "ablation_place"
+    dropped = [*_cell(tmp_path), {"kind": "dropped", "why": "time", "by": "launch_script"}]
+    assert _refused(dropped, _gathered()) == "ablation_place"
 
 
 def test_a_ledger_that_does_not_read_is_refused(tmp_path: Path) -> None:
@@ -291,10 +360,15 @@ def test_the_held_out_bounds_print_only_once_the_second_application_is_committed
     assert json.loads(printed)["refused_because"] == "rule_two_not_committed"
     assert len(printed.splitlines()) == 1 and "Affected" not in printed
     fills = tmp_path / "fills.json"
-    fills.write_text(json.dumps({"rule_two": None}))
-    assert conditions.main([*argv, "--fills", str(fills)]) == 1
-    assert json.loads(capsys.readouterr().out)["refused_because"] == "rule_two_not_committed"
-    fills.write_text(json.dumps({"rule_two": {"plan": "both"}}))
+    # Anything but the launch's own four fields is not the second application.
+    not_it: list[object] = [None, 0, False, "", {}, {"plan": "both"}, {**RULE_TWO, "plan": 2}]
+    for held in not_it:
+        fills.write_text(json.dumps({"rule_two": held}))
+        assert conditions.main([*argv, "--fills", str(fills)]) == 1
+        printed = capsys.readouterr().out
+        assert json.loads(printed)["refused_because"] == "rule_two_not_committed"
+        assert len(printed.splitlines()) == 1 and "Affected" not in printed
+    fills.write_text(json.dumps({"rule_two": RULE_TWO}))
     assert conditions.main([*argv, "--fills", str(fills)]) == 0
     printed = capsys.readouterr().out
     assert printed.startswith("# R-ROLE-01 conditions defect: control_held_out\n")

@@ -11,11 +11,16 @@ Each deviation is fixed in ``WINDOWS`` before any outcome of its cell exists, so
 follows from the ledger by this rule alone:
 
 1. The places are the ledger's ``assembled`` lines (a later line for a place replaces an
-   earlier one). A cell with an ablation arm is not handled here and is refused.
+   earlier one). Every place of the cell must be assembled, or nothing is printed. A cell with
+   an ablation arm, or one whose arm was dropped, is not handled here and is refused.
 2. A ``call`` line of the harness or the raw arm (``what`` ``harness``, ``raw`` or
-   ``raw_once_more``, with a place) spans its ``start`` to its ``end``. It is beside a window
-   when it begins before the window ends and ends after the window begins (a call that ends
-   exactly when the window begins is not beside it).
+   ``raw_once_more``, with a place) is written only once the call returns, so a call that was
+   cut off leaves no line and the place's call is made again later. A call is therefore taken
+   to span from the end of the trial call written before it (or from its own start, where that
+   is earlier) to its own ``end``; the first trial call of the ledger has no beginning. So the
+   time between two calls, a wait included, counts with the later one. A call is beside a
+   window when it begins before the window ends and ends after the window begins (a call that
+   ends exactly when the window begins is not beside it).
    - A harness call beside a window: the harness trial at its place is affected.
    - A raw call at a place of zero or more beside a window: the raw trial at its place.
    - The deferred raw round (a negative place) beside a window: the raw trial of every place
@@ -35,7 +40,8 @@ the per-role report's (task-cluster bootstrap, seed 20261124, 10,000 draws, labe
 than ``pass`` is not a pass. For the held-out suite each interval is read as Q1 is: an end
 printed ``+0.0`` or ``-0.0`` is 0; supported where the lower end is above 0, contradicted where
 the upper end is below 0, not resolved otherwise. The held-out figures print only once the time
-rule's second application is committed (``--fills`` with its ``rule_two`` set).
+rule's second application is committed (``--fills`` with its ``rule_two`` set as the launch
+writes it: its two measures, the hours left and the plan).
 
 The cell is held to the design's denominator: ``--tasks`` tasks, each with ``--trials`` trials of
 each arm. The output names no task, no digest of one, no brief and no run directory.
@@ -98,7 +104,32 @@ WINDOWS = (
             "between 21:05:46Z and 21:22:12Z; the window is that agent's whole session)"
         ),
     ),
+    Window(
+        name="environment_sync_beside_the_cell",
+        start="2026-12-11T21:44:49Z",
+        end="2026-12-11T21:47:00Z",
+        what=(
+            "an environment sync was started on the laptop beside the held-out cell by an agent "
+            "that was meant to run in a cloud venue and ran on the laptop instead; it was "
+            "stopped within seconds (the window is that agent's whole life)"
+        ),
+    ),
+    Window(
+        name="other_test_jobs_beside_the_cell",
+        start="2026-12-11T20:59:15Z",
+        end="2026-12-11T21:50:15Z",
+        what=(
+            "test and build jobs of another project of the owner's ran on the laptop beside the "
+            "held-out cell: 92 commands by that project's own record (test suites, type checks, "
+            "scanners), the first issued at 20:59:15Z and the last killed at 21:50:15Z, taken "
+            "as one span"
+        ),
+    ),
 )
+#: What the launch writes as the time rule's second application.
+RULE_TWO_KEYS = frozenset({"m_h", "m_r", "l_1", "plan"})
+#: Ledger lines only a cell with an ablation arm has.
+ARM_LINES = ("dropped", "skipped")
 
 
 class ConditionsError(Exception):
@@ -250,11 +281,17 @@ def conditions(
     for line in ledger:
         if line.get("kind") == "assembled":
             places[_place(line)] = line
-    if any(line.get("arm") == "ablation" for line in places.values()):
+    if any(line.get("arm") == "ablation" for line in places.values()) or any(
+        line.get("kind") in ARM_LINES for line in ledger
+    ):
         raise ConditionsError("ablation_place", "a cell with an ablation arm is not handled here")
+    if sorted(places) != list(range(tasks * trials)):
+        raise ConditionsError("ledger", "the ledger does not hold every place of the cell")
     at_cell_end = sorted(p for p, line in places.items() if line.get("raw_pair") == "at_cell_end")
 
-    calls: list[tuple[str, int, datetime, datetime]] = []
+    calls: list[tuple[str, int, datetime | None, datetime]] = []
+    written_before: datetime | None = None
+    first = True
     for line in ledger:
         if line.get("kind") != "call" or line.get("what") not in TRIAL_CALLS:
             continue
@@ -267,7 +304,13 @@ def conditions(
             raise ConditionsError("ledger", "a call's start or end does not read") from None
         if line["what"] == "harness" and place < 0:
             raise ConditionsError("ledger", "a harness call names no place of the order")
-        calls.append((str(line["what"]), place, start, end))
+        # The first trial call has no beginning; a later one begins where the one written
+        # before it ended, or at its own start where that is earlier.
+        begun: datetime | None = None
+        if not first:
+            begun = start if written_before is None else min(start, written_before)
+        calls.append((str(line["what"]), place, begun, end))
+        written_before, first = end, False
 
     affected: dict[tuple[int, str], list[str]] = {}
 
@@ -279,7 +322,7 @@ def conditions(
     for window in WINDOWS:
         begins, ends = _instant(window.start), _instant(window.end)
         for what, place, start, end in calls:
-            if not (start < ends and end > begins):
+            if not ((start is None or start < ends) and end > begins):
                 continue
             if what == "harness":
                 mark(place, "harness", window.name)
@@ -292,9 +335,9 @@ def conditions(
     for line in ledger:
         if line.get("kind") == "conditions_defect":
             mark(_place(line), "harness", "budget")
-            budgets.append(
-                f"the run's opening line names budget {line.get('budget')}, not {line.get('b')}"
-            )
+            words = f"the run's opening line names budget {line.get('budget')}, not {line.get('b')}"
+            if words not in budgets:
+                budgets.append(words)
 
     order = registered_places(sorted(cell, key=id_digest), suite=suite, trials=trials)
     trials_affected = sorted(affected, key=lambda key: (key[0], ARMS.index(key[1])))
@@ -365,9 +408,10 @@ def _rule_two_committed(fills: Path | None) -> bool:
     if fills is None:
         return False
     try:
-        return json.loads(fills.read_bytes()).get("rule_two") is not None
+        rule: object = json.loads(fills.read_bytes()).get("rule_two")
     except (OSError, ValueError, AttributeError):
         return False
+    return isinstance(rule, dict) and set(rule) == RULE_TWO_KEYS and isinstance(rule["plan"], str)
 
 
 def _refuse(slug: str, words: str) -> int:
