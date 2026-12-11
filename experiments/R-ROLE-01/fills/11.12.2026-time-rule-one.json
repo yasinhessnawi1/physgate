@@ -1,0 +1,11 @@
+{
+ "experiment": "R-ROLE-01",
+ "fill": "the time rule's first application, after the shakedown (CRITERIA section 8, rule 1)",
+ "dated": "11.12.2026",
+ "launch_commit": "e53d1bc6128c1ca5f821a5689bae3e75c171f64e",
+ "made_by": "the launch script's shakedown step, from its own ledgers' wall clocks; its printed line, unchanged",
+ "printed": {"held_out_trials": 3, "l_0": 94.12266575333334, "rule": "one", "t_h": 0.9731331652777778, "t_r": 0.029455980555555553},
+ "shakedown_exit": 0,
+ "copied_into_the_counted_fills_by": "command, from the shakedown's printed line; never typed",
+ "note": "The launch computes the rule again from its ledgers at the designs step and at each counted cell, and refuses a fill that differs."
+}

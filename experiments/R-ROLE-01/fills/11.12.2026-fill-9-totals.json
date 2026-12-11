@@ -1,0 +1,14 @@
+{
+ "experiment": "R-ROLE-01",
+ "fill": "DATED FILL 9 (CRITERIA R1): a reviewed trial's harness total equals the token total physgate cost reports",
+ "dated": "11.12.2026",
+ "launch_commit": "e53d1bc6128c1ca5f821a5689bae3e75c171f64e",
+ "made_by": "the owner at the round account's terminal, after the shakedown and before the first counted trial",
+ "prices": "2026-10-16",
+ "trials": [
+  {"trial": 1, "harness_total": 6674128, "cost_tokens": 6674128, "equal": true, "cost_exit": 1},
+  {"trial": 2, "harness_total": 4820395, "cost_tokens": 4820395, "equal": true, "cost_exit": 1}
+ ],
+ "cost_tokens_is": "the sum over every row of input, output, cache read and cache creation tokens",
+ "note": "Totals only are kept. The cost command's exit 1 says a price is a lower bound or a call disagrees with the client's figure on money; it does not bear on the token totals."
+}
