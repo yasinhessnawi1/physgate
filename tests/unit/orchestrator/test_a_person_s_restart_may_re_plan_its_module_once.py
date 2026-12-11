@@ -361,7 +361,7 @@ def test_a_replan_that_drops_a_criterion_integration_cites_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The criterion numbers of a module the system's requirements cite, read from the record.
-    decomposed = Decomposed.model_construct(
+    decomposed = Decomposed.model_construct(  # type: ignore[call-arg]
         system_requirements=(
             SystemRequirement(
                 requirement="2",
