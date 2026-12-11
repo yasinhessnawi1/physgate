@@ -16,9 +16,10 @@ write-ahead records that a restart has to be able to trust.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import os
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol, TypedDict, TypeVar, cast
@@ -292,6 +293,11 @@ class RunStarted(_Event):
     #: Left out of a run started before, which ran under three, so its line keeps its bytes; a
     #: line that names any budget but this code's is one no code wrote.
     repair_budget: RecordedBudget | None = None
+    #: How often a person may restart one module that ended without a merge, written by code on a
+    #: run that acts on decisions and is not measured, never by a parameter. Left out of every
+    #: other run, and of a run started before restarts existed, which allows none, so its line
+    #: keeps its bytes and a restart line in its log is refused.
+    restarts: RecordedRestarts | None = None
 
     @property
     def budget(self) -> int:
@@ -316,10 +322,17 @@ class RunStarted(_Event):
             "closing_wait",
             "wait_cycle",
             "sign_offs",
+            "restarts",
         ):
             if getattr(self, absent) is None:
                 data.pop(absent, None)
         return data
+
+
+#: Restarts a person may take of one module in one run: the one allowance this code starts a run
+#: under. A line naming any other number was put there by hand.
+RESTARTS_PER_MODULE = 2
+RecordedRestarts = Annotated[int, Field(ge=RESTARTS_PER_MODULE, le=RESTARTS_PER_MODULE)]
 
 
 class SubtaskPlanned(_Event):
@@ -1147,6 +1160,76 @@ class SubtaskReopened(_Event):
             if getattr(self, absent) is None:
                 data.pop(absent, None)
         return data
+
+
+class SupersededPass(BaseModel):
+    """A harness-written subtask a restart replaces, because its specification names the old id.
+
+    Sizing's closing pass or integration's subtask: the successor keeps its role, directory and
+    place, and is issued a specification that names the restarted module's successor instead.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    subtask_id: NonEmptyStr
+    successor: NonEmptyStr
+    spec_path: NonEmptyStr
+    spec_sha256: Sha256
+
+
+class ClosedHold(BaseModel):
+    """A hold on the record a restart closes: a builder on its designer, or a reader on a producer.
+
+    Every open hold whose held or holding subtask the restart replaces; the rules that wrote it
+    then owe whatever hold the successors call for.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    wait: Literal["builder", "reader"]
+    subtask_id: NonEmptyStr
+    on: NonEmptyStr
+
+
+class SubtaskRestarted(_Event):
+    """A person restarts a module that ended without a merge, with a change of their own.
+
+    The module's subtask is superseded, and keeps every line it has; ``successor`` takes its
+    place in the run's order, with a fresh repair budget and the specification at ``spec_path``:
+    the old one, byte for byte, then the person's text under a fixed heading. Sizing's closing
+    pass and integration's subtask, whose specifications name the old id, are superseded too
+    (``superseded``). ``commit`` holds the new specifications on top of ``parent``, the run
+    branch's head before; the line is written before the branch is moved to it, so a process
+    killed between the two leaves a move the next command finishes. ``proposal_sha256`` is the
+    digest the dry run printed, which the person named.
+    """
+
+    kind: Literal["subtask_restarted"] = "subtask_restarted"
+    subtask_id: NonEmptyStr
+    successor: NonEmptyStr
+    spec_path: NonEmptyStr
+    spec_sha256: Sha256
+    #: The restart's place in the module's chain: one for the first.
+    number: Annotated[int, Field(ge=1)]
+    by: NonEmptyStr
+    os_user: NonEmptyStr
+    note: NonEmptyStr
+    note_sha256: Sha256
+    parent: Sha
+    commit: Sha
+    superseded: tuple[SupersededPass, ...]
+    holds_closed: tuple[ClosedHold, ...]
+    #: Whether the restart takes back an integration call that was skipped on an incomplete
+    #: design, so the call is made again once the design is complete.
+    integration_reset: bool
+    proposal_sha256: Sha256
+
+    @model_validator(mode="after")
+    def _its_text_and_its_digest(self) -> SubtaskRestarted:
+        if hashlib.sha256(self.note.encode("utf-8")).hexdigest() != self.note_sha256:
+            msg = "a restart's note digest is the digest of its note"
+            raise ValueError(msg)
+        return self
 
 
 class AttemptReturned(_Event):
@@ -2412,6 +2495,7 @@ Event = Annotated[
     | DecisionTaken
     | SubtaskRejected
     | SubtaskReopened
+    | SubtaskRestarted
     | AttemptReturned
     | FollowUpEnded
     | SignOffFixEnded
@@ -2525,7 +2609,16 @@ class _Context:
             if event.subtask_id in self.planned:
                 msg = f"subtask {event.subtask_id!r} planned twice"
                 raise ValueError(msg)
-        elif subtask is not None and subtask not in self.planned:
+        elif isinstance(event, SubtaskRestarted) and any(
+            minted in self.planned for minted in _successors(event)
+        ):
+            msg = "a restart's successor has the id of a subtask already planned"
+            raise ValueError(msg)
+        if (
+            subtask is not None
+            and not isinstance(event, SubtaskPlanned)
+            and (subtask not in self.planned)
+        ):
             msg = f"subtask {subtask!r} was never planned"
             raise ValueError(msg)
         mode = self.run[1] if self.run is not None else event.gate_mode
@@ -2556,7 +2649,70 @@ class _Context:
             self.run = (event.run_id, event.gate_mode)
         if isinstance(event, SubtaskPlanned):
             self.planned[event.subtask_id] = event.assigned_role
+        if isinstance(event, SubtaskRestarted):
+            # Each successor is planned by the restart line, in its predecessor's role.
+            self.planned[event.successor] = self.planned[event.subtask_id]
+            for one in event.superseded:
+                self.planned[one.successor] = self.planned[one.subtask_id]
         self.count += 1
+
+
+def _successors(event: SubtaskRestarted) -> list[str]:
+    """Every id a restart line plans: the module's successor, then each superseded pass's."""
+    return [event.successor, *(one.successor for one in event.superseded)]
+
+
+def restarted_as(held: Mapping[str, object]) -> list[tuple[str, str]]:
+    """Each (old id, successor) a log line read as raw JSON plans, if it is a restart line.
+
+    For the readers that read a log line by line without its models: a successor stands in its
+    predecessor's role and directory, as :func:`planned_subtasks` gives it. Empty for any other
+    line, and for a restart line whose ids are not text.
+    """
+    if held.get("kind") != "subtask_restarted":
+        return []
+    pairs = [(held.get("subtask_id"), held.get("successor"))]
+    passes = held.get("superseded")
+    for one in passes if isinstance(passes, list) else []:
+        if isinstance(one, dict):
+            pairs.append((one.get("subtask_id"), one.get("successor")))
+    return [(old, new) for old, new in pairs if isinstance(old, str) and isinstance(new, str)]
+
+
+def planned_subtasks(events: Iterable[Event]) -> list[SubtaskPlanned]:
+    """Every subtask a log plans, in the order planned: its plan lines, then each restart's.
+
+    A restart line plans its successors itself, each in its predecessor's role and directory
+    (the rule the writer's context holds them to); each is given here as the plan line it stands
+    for, numbered and timed as the restart line is, so every reader that maps a subtask to its
+    role or its directory reads one list whether or not a person restarted a module.
+    """
+    found: list[SubtaskPlanned] = []
+    by_id: dict[str, SubtaskPlanned] = {}
+    for event in events:
+        if isinstance(event, SubtaskPlanned):
+            found.append(event)
+            by_id[event.subtask_id] = event
+        elif isinstance(event, SubtaskRestarted):
+            pairs = [
+                (event.subtask_id, event.successor, event.spec_path),
+                *((one.subtask_id, one.successor, one.spec_path) for one in event.superseded),
+            ]
+            for old, new, spec_path in pairs:
+                was = by_id.get(old)
+                if was is None:
+                    continue  # a log no writer made; its reader refuses it in its own terms
+                line = was.model_copy(
+                    update={
+                        "seq": event.seq,
+                        "ts": event.ts,
+                        "subtask_id": new,
+                        "spec_path": spec_path,
+                    }
+                )
+                found.append(line)
+                by_id[new] = line
+    return found
 
 
 class RecordState(Protocol):

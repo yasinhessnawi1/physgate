@@ -67,7 +67,7 @@ from physgate.orchestrator.events import (
     Merged,
     ProposalsChecked,
     SessionEnded,
-    SubtaskPlanned,
+    planned_subtasks,
     read_events,
 )
 from physgate.orchestrator.protocols import (
@@ -324,9 +324,9 @@ def listing(context: Context, params: Mapping[str, str]) -> Response:
     roots = _roots(run_dir)
     owners: dict[str, str] = {}
     order: dict[tuple[str, int], None] = {}
+    for planned in planned_subtasks(events):
+        owners.setdefault(planned.subtask_id, planned.assigned_role)
     for event in events:
-        if isinstance(event, SubtaskPlanned):
-            owners.setdefault(event.subtask_id, event.assigned_role)
         if isinstance(event, SessionEnded):
             order.setdefault((event.subtask_id, event.attempt), None)
     return json_response(

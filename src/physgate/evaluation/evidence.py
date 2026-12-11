@@ -80,7 +80,12 @@ from physgate.evaluation.observe.cost import CallCost, CostLine, load_price_shee
 from physgate.evaluation.observe.exceptions import CompareRefusedError, ObserveError
 from physgate.evaluation.observe.manifest import manifest_id_of
 from physgate.orchestrator.accounting import TokenAccount
-from physgate.orchestrator.events import Event, SessionEnded, SubtaskPlanned, read_events
+from physgate.orchestrator.events import (
+    Event,
+    SessionEnded,
+    planned_subtasks,
+    read_events,
+)
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.gate_events import GateEvent, gate_events
 from physgate.orchestrator.run_config import RunConfig, load_run_config
@@ -362,7 +367,7 @@ def _spend(run: _Run, line: CostLine) -> dict[str, object]:
     """The line's calls grouped: each session under its subtask's role, the rest apart."""
     held = line.reconciliation
     named = frozenset(() if held is None else (*held.unread, *held.ttl_unread))
-    role_of = {e.subtask_id: e.assigned_role for e in run.log if isinstance(e, SubtaskPlanned)}
+    role_of = {e.subtask_id: e.assigned_role for e in planned_subtasks(run.log)}
     ended = {e.session_id: e for e in run.log if isinstance(e, SessionEnded)}
     roles: dict[str, list[tuple[CallCost, SessionEnded]]] = {}
     apart: dict[str, list[CallCost]] = {group: [] for group in (*APART.values(), LEFT_OVER)}

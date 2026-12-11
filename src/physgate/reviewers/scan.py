@@ -119,12 +119,18 @@ class ScanHit(BaseModel):
     #: a queue item, and among an earlier attempt's hits put before a later review. Left out of a
     #: line when absent, so every hit recorded before reads and writes back as it was.
     attempt: Annotated[int, Field(ge=1)] | None = None
+    #: The module's round whose attempt it is, on a hit an earlier round's subtask left, carried
+    #: to the subtask a person's restart put in its place: 1 for the module's first subtask, one
+    #: more per restart. Left out of every other hit, which is the present round's.
+    round: Annotated[int, Field(ge=1)] | None = None
 
     @model_serializer(mode="wrap")
     def _omit_no_attempt(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
         if self.attempt is None:
             data.pop("attempt", None)
+        if self.round is None:
+            data.pop("round", None)
         return data
 
     def of_attempt(self, attempt: int) -> ScanHit:

@@ -75,7 +75,7 @@ from physgate.orchestrator.events import (
     OsLayerChecked,
     Resumed,
     RunStarted,
-    SubtaskPlanned,
+    planned_subtasks,
     read_events,
 )
 from physgate.orchestrator.exceptions import (
@@ -119,6 +119,7 @@ from physgate.orchestrator.queue_words import with_what_each_decision_does
 from physgate.orchestrator.record import ReviewInstall
 from physgate.orchestrator.replay import recorded_ledger, replay
 from physgate.orchestrator.requirements import RunFacts, refusals
+from physgate.orchestrator.restart import GitSpecs, finish_move, restart_role
 from physgate.orchestrator.review_root_record import (
     record_review_root,
     require_recorded_review_root,
@@ -412,6 +413,7 @@ def add_parsers(
     settle.add_argument("--by", required=True, help="who resolves it")
     settle.add_argument("--reason", required=True, help="why the new limits are accepted")
     settle.set_defaults(func=_incident_resolve)
+    _add_restart_role(subparsers)
 
     g = subparsers.add_parser(
         "gate-events",
@@ -453,6 +455,75 @@ def add_parsers(
     c.add_argument("--since", help="UTC date or time the window starts at, included")
     c.add_argument("--until", help="UTC date or time the window ends at, excluded")
     c.set_defaults(func=_catches)
+
+
+def module_dirs_of(events: Sequence[Event]) -> dict[str, str]:
+    """Each subtask's module directory, as the change checker reads it: a restart's successors too.
+
+    From :func:`planned_subtasks`, the one list of every subtask a log plans; a successor a
+    person's restart planned is in its predecessor's directory.
+    """
+    return {e.subtask_id: e.module_dir for e in planned_subtasks(events)}
+
+
+def _add_restart_role(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Register ``restart-role``: its body is :mod:`physgate.orchestrator.restart`."""
+    r = subparsers.add_parser(
+        "restart-role",
+        help="restart a module that ended without a merge, with a person's change",
+        description=(
+            "Restart a module of a run that ended without a merge, while no command drives the "
+            "run. Its successor takes its place with a fresh repair budget and its "
+            "specification followed by your change; sizing's closing pass and integration's "
+            "subtask are issued again. Give --dry-run first: it prints what the restart would "
+            "do and a digest, which the real command names with --sha256. Then resume the run. "
+            "A module that merged is never restarted here."
+        ),
+    )
+    r.add_argument("--run-dir", required=True, type=Path)
+    r.add_argument("--target", required=True, type=Path, help="the target repository")
+    which = r.add_mutually_exclusive_group(required=True)
+    which.add_argument("--subtask", help="the subtask to restart")
+    which.add_argument("--role", help="the role whose one domain subtask to restart")
+    text = r.add_mutually_exclusive_group(required=True)
+    text.add_argument("--note", help="the change, in words")
+    text.add_argument("--note-file", type=Path, help="a UTF-8 file holding the change")
+    r.add_argument("--by", required=True, help="who restarts it")
+    r.add_argument("--dry-run", action="store_true", help="print what it would do, and its digest")
+    r.add_argument("--sha256", help="the digest the dry run printed")
+    r.set_defaults(func=_restart_role)
+
+
+def _restart_role(args: argparse.Namespace) -> int:
+    run_dir = args.run_dir.resolve()
+    try:
+        note = args.note if args.note is not None else args.note_file.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return _fail("the change's file cannot be read as UTF-8 text", error=str(exc))
+    try:
+        done = restart_role(
+            run_dir,
+            store_for=lambda config: GitSpecs(
+                RunGit(repo=args.target.resolve(), run_dir=run_dir, run_id=config.run_id)
+            ),
+            subtask=args.subtask,
+            role=args.role,
+            note=note,
+            by=args.by,
+            os_user=getpass.getuser(),
+            material=material_check(load_run_config(run_dir / "run.json")),
+            dry_run=args.dry_run,
+            sha256=args.sha256,
+        )
+    except OrchestratorError as exc:
+        return _fail(str(exc), **exc.context)
+    shown = {**done.proposal.covered(), "sha256": done.proposal.sha256}
+    if done.line is None:
+        owed = {} if done.pending is None else {"move_owed": done.pending}
+        _print({"would_restart": shown, **owed})
+    else:
+        _print({"restarted": shown, "commit": done.line.commit, "next": "physgate resume"})
+    return 0
 
 
 def _gate_events(args: argparse.Namespace) -> int:
@@ -1194,8 +1265,8 @@ def _drive_run(
             require_same_account(config, credential, in_effect=in_effect)
         install_bin, action, checked_in = _install_bin(install, run_dir)
         run = RunGit(repo=args.target.resolve(), run_dir=run_dir, run_id=config.run_id)
+        finish_move(GitSpecs(run), run_dir)  # a restart a killed process recorded and did not move
         store_root = run_dir / "store"
-        plan = [e for e in read_events(run_dir / "events.jsonl") if isinstance(e, SubtaskPlanned)]
         keeper = StoreKeeper(run, store_root, assumptions=config.assumptions == "on")
         quarantine = _quarantine_request(args)
         dispatcher = ClaudeDispatcher(
@@ -1221,7 +1292,7 @@ def _drive_run(
             changes=GitChangeChecker(
                 run,
                 store_root,
-                {e.subtask_id: e.module_dir for e in plan},
+                module_dirs_of(read_events(run_dir / "events.jsonl")),
                 environment=dispatcher.held_tool_environment,
                 withheld=dispatcher.regeneration_withheld,
                 assumptions=config.assumptions == "on",

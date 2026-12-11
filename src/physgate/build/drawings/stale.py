@@ -307,6 +307,22 @@ def _real_folder(root: Path, relative: str) -> Path | None:
     return here
 
 
+def _restarted_as(held: dict[str, object]) -> list[tuple[str, str]]:
+    """Each (old id, successor) a restart line plans; empty for any other line.
+
+    Read here from the raw line, as the orchestrator's own reader of the same name does: this
+    package imports nothing of the harness, and a test holds the two equal.
+    """
+    if held.get("kind") != "subtask_restarted":
+        return []
+    pairs = [(held.get("subtask_id"), held.get("successor"))]
+    passes = held.get("superseded")
+    for one in passes if isinstance(passes, list) else []:
+        if isinstance(one, dict):
+            pairs.append((one.get("subtask_id"), one.get("successor")))
+    return [(old, new) for old, new in pairs if isinstance(old, str) and isinstance(new, str)]
+
+
 def read_log(run_dir: Path) -> Log:
     """The run's event log, read for the module directories of the subtasks it merged.
 
@@ -335,6 +351,9 @@ def read_log(run_dir: Path) -> Log:
                 msg = "the event log's first line does not start a run"
                 raise RunError(msg)
             run_id = named
+        for old, new in _restarted_as(held):  # a successor, in its predecessor's directory
+            if old in planned:
+                planned[new] = planned[old]
         subtask, module = held.get("subtask_id"), held.get("module_dir")
         if kind == "subtask_planned" and isinstance(subtask, str) and isinstance(module, str):
             planned[subtask] = module

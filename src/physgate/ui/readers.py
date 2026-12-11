@@ -89,6 +89,7 @@ from physgate.orchestrator.queue import (
     stream_parts,
 )
 from physgate.orchestrator.replay import RunState, recorded_ledger, replay
+from physgate.orchestrator.restart_rules import complete_except
 from physgate.orchestrator.run_config import RunBounds, load_run_config
 from physgate.orchestrator.trajectory import read_sealed
 from physgate.orchestrator.wait_cycle import never_ran_at
@@ -498,6 +499,13 @@ def status(context: Context, params: Mapping[str, str]) -> Response:
             # plain sentence: nothing is held for it, so a person is told to check the order.
             "misordered": misordered_words(state),
             "superseded": dict(state.superseded),
+            # Each module a person restarted, by the subtask that took its place ("restarted as").
+            "restarted": {
+                s: sub.successor for s, sub in state.subtasks.items() if sub.successor is not None
+            },
+            # Each module that did not merge in a run that ended without its integration call,
+            # where the run allows restarts: why, and whether it can be restarted. Else empty.
+            "complete_except": complete_except(state),
             "last_line_at": None if last is None else last.ts,
             # This server's clock, in the log's own fixed-width form: a page measures the silence
             # against it, never against its own clock, and GET and HEAD answer the same length.

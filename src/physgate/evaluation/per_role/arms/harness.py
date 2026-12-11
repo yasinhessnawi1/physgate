@@ -25,7 +25,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from physgate.evaluation.per_role.answer import MAX_ANSWER_BYTES
-from physgate.orchestrator.events import Event, SubtaskPlanned
+from physgate.orchestrator.events import Event, planned_subtasks
 from physgate.orchestrator.git import git, git_bytes, head_of, verified_git_dir
 from physgate.orchestrator.merge import RunGit
 
@@ -50,8 +50,8 @@ class Extraction(BaseModel):
 def planned_module_dirs(events: Sequence[Event], role: str) -> tuple[str, ...]:
     """The module directories the run's recorded plan names for ``role``, in the plan's order."""
     seen: list[str] = []
-    for event in events:
-        if isinstance(event, SubtaskPlanned) and event.assigned_role == role:
+    for event in planned_subtasks(events):
+        if event.assigned_role == role:
             named = str(PurePosixPath(event.module_dir))
             if named not in seen:
                 seen.append(named)

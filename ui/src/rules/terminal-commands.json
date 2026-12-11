@@ -25,6 +25,7 @@
     "queue",
     "ratio",
     "rerun",
+    "restart-role",
     "resume",
     "run",
     "tiers",

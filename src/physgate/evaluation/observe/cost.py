@@ -77,8 +77,8 @@ from physgate.orchestrator.events import (
     ReviewUnavailable,
     SessionEnded,
     StageEntered,
-    SubtaskPlanned,
     TokensUsed,
+    planned_subtasks,
 )
 from physgate.orchestrator.protocols import Usage
 from physgate.orchestrator.run_config import RunConfig
@@ -425,7 +425,7 @@ def _model_of(attribution: str, config: RunConfig, events: list[Event]) -> str:
         msg = "a reviewer spent tokens the log records no review for"
         raise ManifestError(msg, attribution=attribution)
     if kind == "session":
-        roles = {e.subtask_id: e.assigned_role for e in events if isinstance(e, SubtaskPlanned)}
+        roles = {e.subtask_id: e.assigned_role for e in planned_subtasks(events)}
         for e in events:
             if isinstance(e, SessionEnded) and e.session_id == who:
                 if e.subtask_id not in roles:
@@ -454,7 +454,7 @@ def _halted_review(session_id: str, events: list[Event]) -> StageEntered | None:
 
 
 def _role_of(subtask_id: str, events: list[Event]) -> str | None:
-    planned = (e for e in events if isinstance(e, SubtaskPlanned) and e.subtask_id == subtask_id)
+    planned = (e for e in planned_subtasks(events) if e.subtask_id == subtask_id)
     return next((e.assigned_role for e in planned), None)
 
 

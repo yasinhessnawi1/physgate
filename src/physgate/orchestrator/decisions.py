@@ -143,13 +143,17 @@ def confirmed_indicators(sub: SubtaskState) -> tuple[ConfirmedIndicator, ...]:
     """Every indicator a review of any attempt of the subtask confirmed, oldest first.
 
     Every attempt, every round and the fix: an attempt that confirmed gaming and a later one
-    that failed for something else still leave the subtask's history with it.
+    that failed for something else still leave the subtask's history with it. A restart's
+    successor inherits its predecessors' history first: a person's restart starts the module's
+    budget again, never its record (each such indicator names the attempt of the predecessor).
     """
     # Read from every review line the subtask's log holds, never from what an attempt still
     # remembers: a resumed attempt forgets its review, and its history must not.
     return tuple(
-        ConfirmedIndicator(attempt=review.attempt, kind=indicator.kind)
-        for review in sub.reviews
+        ConfirmedIndicator(
+            attempt=review.attempt, kind=indicator.kind, round=sub.round_of(review.subtask_id)
+        )
+        for review in (*sub.earlier_reviews, *sub.reviews)
         for indicator in review.result.indicators
         if indicator.disposition == "confirmed"
     )

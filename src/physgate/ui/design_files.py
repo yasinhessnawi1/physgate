@@ -116,7 +116,13 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 import physgate.build.firmware.record as firmware_record
 from physgate.build.bom.check import LineResult, check_log
 from physgate.build.bom.sheet import EXAMPLE_SHEET, Sheet, SheetError, load_sheet
-from physgate.orchestrator.events import Merged, SubtaskPlanned, read_events
+from physgate.orchestrator.events import (
+    Merged,
+    SubtaskPlanned,
+    SubtaskRestarted,
+    planned_subtasks,
+    read_events,
+)
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, PathRefusedError, UIError
 from physgate.ui.names import never_served, never_shown
@@ -1761,12 +1767,18 @@ def _planned(context: Context, run_dir: Path) -> list[_Planned]:
     planned: dict[str, tuple[str, str]] = {}
     merges: dict[str, dict[str, Any]] = {}
     lines: list[tuple[str, str, str | None, str | None, str | None]] = []
-    for event in read_events(path):
-        if isinstance(event, SubtaskPlanned):
-            planned.setdefault(event.subtask_id, (event.assigned_role, event.module_dir))
-            lines.append(
-                (event.kind, event.subtask_id, event.assigned_role, event.module_dir, None)
-            )
+    events = read_events(path)
+    # Each plan line where it stands, a restart's successors at the restart's line.
+    plans_at: dict[int, list[SubtaskPlanned]] = {}
+    for one in planned_subtasks(events):
+        plans_at.setdefault(one.seq, []).append(one)
+    for event in events:
+        if isinstance(event, (SubtaskPlanned, SubtaskRestarted)):
+            for line in plans_at.get(event.seq, ()):
+                planned.setdefault(line.subtask_id, (line.assigned_role, line.module_dir))
+                lines.append(
+                    (line.kind, line.subtask_id, line.assigned_role, line.module_dir, None)
+                )
         elif isinstance(event, Merged):
             merges[event.subtask_id] = {"attempt": event.attempt, "commit": event.merge_commit}
             lines.append((event.kind, event.subtask_id, None, None, event.merge_commit))

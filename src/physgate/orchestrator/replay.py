@@ -26,7 +26,7 @@ from pydantic import ValidationError
 
 from physgate.contracts.pairs import ContractPair, recorded_pairs_problem
 from physgate.flags import Assumptions, Reviewers, replans
-from physgate.orchestrator import closing_wait, design_wait
+from physgate.orchestrator import closing_wait, design_wait, restart_rules
 from physgate.orchestrator.arbitration import (
     ClauseConflict,
     Held,
@@ -139,6 +139,7 @@ from physgate.orchestrator.events import (
     SubtaskRejected,
     SubtaskRemoved,
     SubtaskReopened,
+    SubtaskRestarted,
     TokensUsed,
     WorktreeRemoved,
     WriteDone,
@@ -290,9 +291,9 @@ class SubtaskState:
     """One planned subtask and every attempt made at it."""
 
     plan: SubtaskPlanned
-    status: Literal["planned", "removed", "active", "waiting", "done", "escalated", "rejected"] = (
-        "planned"
-    )
+    status: Literal[
+        "planned", "removed", "active", "waiting", "done", "escalated", "rejected", "superseded"
+    ] = "planned"
     attempts: list[AttemptState] = field(default_factory=list)
     #: The attempt number a ``resolve`` may start or restart now, if any.
     next_resolve: int | None = 1
@@ -319,6 +320,22 @@ class SubtaskState:
     #: The one fix a person's reject of the module's sign-off item reopened it for, once taken:
     #: once per module per run (ARCH-130).
     sign_off_fixed: SubtaskReopened | None = None
+    #: Where a person restarted the module (``subtask_restarted``): the subtask this one replaced
+    #: and the line that issued it, or the one that replaced it, its status before it was, and the
+    #: review lines of every predecessor, which the reward-hacking indicator rule still reads.
+    predecessor: str | None = None
+    issued_by: SubtaskRestarted | None = None
+    successor: str | None = None
+    ended_as: str | None = None
+    earlier_reviews: tuple[ReviewRan, ...] = ()
+    #: Every predecessor's id, oldest first: a predecessor's round is its place here, plus one.
+    earlier_rounds: tuple[str, ...] = ()
+
+    def round_of(self, subtask_id: str) -> int | None:
+        """The module's round ``subtask_id`` was, if it is a predecessor of this subtask."""
+        if subtask_id in self.earlier_rounds:
+            return self.earlier_rounds.index(subtask_id) + 1
+        return None
 
     def judged(self) -> set[int]:
         """The attempts whose streams a review judged: its own, and the earlier ones it was given.
@@ -618,6 +635,11 @@ class RunState:
         self.sign_off_lines: dict[str, tuple[SignOffsRaised | SignOffRaisedAgain, RaisedItem]] = {}
         #: The integration step's line that no follow-up is owed, where it wrote one.
         self.no_follow_up: NoFollowUpOwed | None = None
+        #: Restarts a person may take of one module, as the run's first line allows: none on a line
+        #: that names none. The follow-up record counts only lines after the last restart, which
+        #: superseded the closing pass they followed.
+        self.restarts = 0
+        self.follow_up_scope = -1
 
     # -- following the log -------------------------------------------------------
 
@@ -643,7 +665,9 @@ class RunState:
         closed = (
             self.integration is not None
             and subtask_id is not None
-            and not isinstance(event, WorktreeRemoved | DecisionTaken | ModuleCompleted)
+            and not isinstance(
+                event, WorktreeRemoved | DecisionTaken | ModuleCompleted | SubtaskRestarted
+            )
             and not (subtask_id == self.completion_subtask and self.integration_may_run())
         )
         if (
@@ -668,6 +692,7 @@ class RunState:
             self.assumptions = event.assumptions or "off"
             self.escalation_backend = event.escalation_backend
             self.repair_budget = event.budget
+            self.restarts = event.restarts or 0
             self.acts = event.queue_decisions == "act"
             self.producer_waits.strict = event.producer_wait == "hold"
             self.closing_wait = event.closing_wait == "hold"
@@ -732,9 +757,10 @@ class RunState:
             if event.subtask_id not in self.subtasks or event.subtask_id in self.worktrees_handled:
                 _refuse("a worktree removal for no subtask, or for one already handled")
             sub = self.subtasks[event.subtask_id]
+            status = sub.ended_as if sub.status == "superseded" else sub.status
             allowed = {
-                "done": sub.status == "done",
-                "queue_resolved": sub.status in ("escalated", "rejected"),
+                "done": status == "done",
+                "queue_resolved": status in ("escalated", "rejected"),
             }
             self._expect(allowed[event.reason], "a worktree removal")
             self.worktrees_handled.add(event.subtask_id)
@@ -809,6 +835,9 @@ class RunState:
             event, Resumed | Incident
         ):
             _refuse("nothing follows a failed contract result but its rulings and its item")
+        if isinstance(event, SubtaskRestarted):
+            self._restart(event)
+            return
         if isinstance(event, SubtaskPlanned):
             if self.contract_pairs is not None or self.design_pairs is not None:
                 _refuse("nothing is planned after the run's contract pairs or its design pairs")
@@ -2148,7 +2177,7 @@ class RunState:
         The integration step reads them from the journal: it writes each one owed, or, where a
         sign-off waits and none is, the line that none is (:meth:`no_follow_up_due`).
         """
-        written = any(sub.followed_up is not None for sub in self.subtasks.values())
+        written = any(self.followed_now(sub) is not None for sub in self.subtasks.values())
         return written or self.no_follow_up is not None
 
     def no_follow_up_due(self) -> bool:
@@ -2533,12 +2562,12 @@ class RunState:
         closing = self.closing_pass()
         sub = self.subtasks.get(event.subtask_id)
         last = sub.attempts[-1] if sub is not None and sub.attempts else None
-        taken = [s for s in self.subtasks.values() if s.followed_up is not None]
+        taken = [s for s in self.subtasks.values() if self.followed_now(s) is not None]
         if closing is None or self.subtasks[closing].status != "done":
             _refuse("a follow-up is owed only after sizing's closing pass merged")
         if self.integration is not None or event.gate_mode == "off" or self.pending_reopen:
             _refuse("a follow-up comes before the integration call, under a gate that runs")
-        if sub is not None and sub.followed_up is not None:
+        if sub is not None and self.followed_now(sub) is not None:
             _refuse("a module is followed up once")
         if self.no_follow_up is not None:
             _refuse("no follow-up comes after the line that none is owed")
@@ -2564,6 +2593,103 @@ class RunState:
         sub.reopens += 1
         sub.followed_up = event
         self._ledger(event.subtask_id, reset=True, reopened_by=event.cause)
+
+    # -- a person's restart of a module ---------------------------------------------------------
+
+    def followed_now(self, sub: SubtaskState) -> SubtaskReopened | None:
+        """The follow-up the current closing pass owed ``sub``, once taken; ``None`` before.
+
+        A follow-up written before the last restart followed a closing pass that restart
+        superseded: the successor's follow-ups are a round of their own.
+        """
+        taken = sub.followed_up
+        return taken if taken is not None and taken.seq > self.follow_up_scope else None
+
+    def issued_commit(self, subtask_id: str) -> str | None:
+        """The commit that issued ``subtask_id``'s specification, where a restart issued it."""
+        line = self.subtasks[subtask_id].issued_by
+        return line.commit if line is not None else None
+
+    def _restart(self, event: SubtaskRestarted) -> None:
+        """Take a person's restart of a module that ended without a merge (restart_rules).
+
+        The line names exactly what the rules replace and close; every name is held to them, and
+        nothing of the record it supersedes is forgotten.
+        """
+        why = restart_rules.refusal(self, event.subtask_id)
+        if why is not None:
+            _refuse(f"a restart of {event.subtask_id} is refused: {why}")
+        passes = restart_rules.passes(self)
+        if tuple(one.subtask_id for one in event.superseded) != tuple(passes):
+            _refuse("a restart supersedes exactly the closing pass and integration's subtask")
+        replaced = {event.subtask_id, *passes}
+        where = restart_rules.place_refusal(self, event.subtask_id)
+        if where is not None:
+            _refuse(f"a restart of {event.subtask_id} is refused: {where}")
+        if event.number != restart_rules.taken(self, event.subtask_id) + 1:
+            _refuse("a restart's number is its place in its module's chain")
+        minted = [
+            (event.subtask_id, event.successor, event.spec_path),
+            *((one.subtask_id, one.successor, one.spec_path) for one in event.superseded),
+        ]
+        names = [new for _, new, _ in minted]
+        if len(set(names)) != len(names):
+            _refuse("a restart mints a distinct id for each successor")
+        for old, new, spec_path in minted:
+            if len(new) > PLANNED_ID_MAX_LENGTH or not SUBTASK_PATTERN.fullmatch(new):
+                _refuse(f"a successor id the harness's name pattern refuses: {new[:80]!r}")
+            if new in self.subtasks:
+                _refuse(f"a successor id already planned: {new!r}")
+            sibling = PurePosixPath(self.subtasks[old].plan.spec_path).parent / f"{new}.md"
+            if spec_path != str(sibling):
+                _refuse("a successor's specification sits beside its predecessor's, named by id")
+        if event.parent != self.run_head:
+            _refuse("a restart's commit is made on the run branch's head as the record gives it")
+        if event.holds_closed != restart_rules.holds_to_close(self, replaced):
+            _refuse("a restart closes exactly the open holds of the subtasks it replaces")
+        if event.integration_reset != (self.integration is not None):
+            _refuse("a restart takes back the integration call exactly where one is on the record")
+        for old, new, spec_path in minted:
+            self._supersede(old, new, spec_path, event)
+        renamed = {old: new for old, new, _ in minted}
+        if self.contract_pairs is not None:
+            self.contract_pairs = tuple(_repointed(pair, renamed) for pair in self.contract_pairs)
+        if self.design_pairs is not None:
+            self.design_pairs = tuple(
+                pair.model_copy(
+                    update={
+                        "designer": renamed.get(pair.designer, pair.designer),
+                        "builder": renamed.get(pair.builder, pair.builder),
+                    }
+                )
+                for pair in self.design_pairs
+            )
+        for hold in event.holds_closed:
+            if hold.wait == "builder":
+                del self.design_waits.open[(hold.subtask_id, hold.on)]
+            else:
+                del self.producer_waits.open[(hold.subtask_id, hold.on)]
+        self.integration = None
+        self.no_follow_up = None
+        self.follow_up_scope = event.seq
+        self.run_head = event.commit
+
+    def _supersede(self, old_id: str, new_id: str, spec_path: str, event: SubtaskRestarted) -> None:
+        """Put ``new_id`` in ``old_id``'s place: its role, directory and place in the order."""
+        old = self.subtasks[old_id]
+        plan = old.plan.model_copy(update={"subtask_id": new_id, "spec_path": spec_path})
+        self.subtasks[new_id] = SubtaskState(
+            plan=plan,
+            predecessor=old_id,
+            issued_by=event,
+            earlier_reviews=(*old.earlier_reviews, *old.reviews),
+            earlier_rounds=(*old.earlier_rounds, old_id),
+        )
+        old.ended_as, old.status, old.successor = old.status, "superseded", new_id
+        self.order[self.order.index(old_id)] = new_id
+        if old_id == self.completion_subtask:
+            self.completion_subtask = new_id
+        self._ledger(new_id, attempt_count=0)
 
     def _contract_item_open(self) -> bool:
         """In a run that acts, a failed contract's item no decision has closed yet."""
@@ -3203,6 +3329,16 @@ class RunState:
             if not clean and not failed and not final and now.rejected is None and now.diff is None:
                 return sub
         return None
+
+
+def _repointed(pair: ContractPair, renamed: dict[str, str]) -> ContractPair:
+    """``pair`` with each side a restart replaced named by its successor."""
+    sides = {}
+    for name in ("producer", "consumer"):
+        side = getattr(pair, name)
+        if side.subtask_id in renamed:
+            sides[name] = side.model_copy(update={"subtask_id": renamed[side.subtask_id]})
+    return pair.model_copy(update=sides) if sides else pair
 
 
 def project_ledger(state: RunState, ledger: TaskLedger) -> int:

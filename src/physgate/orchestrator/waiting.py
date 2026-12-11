@@ -11,7 +11,10 @@ person's sign-off owed (ARCH-130) names each such module and its latest item und
 ``sign_offs_owed``. A run started under ``wait_cycle: release_2`` that ends with subtasks that
 never ran prints the step ``unrun``, with each such subtask under ``never_ran`` (why, and the
 readers that merged without it), and exits 1; so does one that ends ``escalated`` for a sign-off
-owed while such a subtask is left. Every other step prints and exits as before.
+owed while such a subtask is left. A run whose first line allows restarts and whose integration
+call was skipped on an incomplete design names each module that did not merge under
+``complete_except`` (why, and whether it can be restarted); where it would end ``done`` it prints
+the step ``incomplete`` and exits 1. Every other step prints and exits as before.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from physgate.orchestrator.closing_wait import closing_waits
 from physgate.orchestrator.events import read_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.replay import RunState, replay
+from physgate.orchestrator.restart_rules import complete_except
 from physgate.orchestrator.usage_limit import UsageLimit, resume_after, resume_refusal
 from physgate.orchestrator.wait_cycle import never_ran_at
 
@@ -31,6 +35,9 @@ from physgate.orchestrator.wait_cycle import never_ran_at
 EXIT_WAITING_FOR_LIMIT = 75
 #: The step printed for a run halted on the account's usage limit, in place of ``halted``.
 WAITING_FOR_LIMIT = "waiting_for_limit"
+#: The step printed in place of ``done`` for a run that allows restarts and ended without every
+#: module merged: the run is over, its design is not whole, and a person may restart a module.
+INCOMPLETE = "incomplete"
 
 
 def limit_words(halted_at: str, limit: UsageLimit | None) -> dict[str, object]:
@@ -72,6 +79,13 @@ def printed_step(kind: str, state: RunState) -> tuple[dict[str, object], int]:
             else module
             for module in owed
         )
+    unmerged = complete_except(state) if kind in ("done", "unrun", "escalated") else []
+    if unmerged:
+        # A run a person can still restart a module of: it says so, and a done end is incomplete.
+        printed["complete_except"] = unmerged
+        if kind == "done":
+            printed["step"] = INCOMPLETE
+            return printed, 1
     return printed, 0 if kind == "done" else 1
 
 

@@ -49,6 +49,7 @@ from physgate.evaluation.observe.sequence import (
     level_of,
 )
 from physgate.orchestrator.cli import Registrations, _harness_root
+from physgate.orchestrator.events import SubtaskRestarted, read_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.git import head_of
 from physgate.orchestrator.run_config import (
@@ -299,6 +300,10 @@ def rerun(
     if run_id == config.run_id:
         msg = "a rerun needs a run id of its own"
         raise RerunError(msg, run_id=run_id)
+    if _restarted(Path(recorded_dir) / "events.jsonl"):
+        # A person's restart is an input no rerun is given: what it changed cannot be made again.
+        msg = "a run a person restarted a module of is not made again by a rerun"
+        raise RerunError(msg, run_id=config.run_id)
     digest = hashlib.sha256(Path(brief).read_bytes()).hexdigest()
     if digest != config.brief_sha256:
         msg = "the brief is not the one the recorded run was decomposed from"
@@ -323,3 +328,10 @@ def rerun(
     )
     (driver or through_the_command())(plan)
     return compare_runs(recorded_dir, plan.run_dir)
+
+
+def _restarted(log: Path) -> bool:
+    """Whether the run's log holds a person's restart of a module."""
+    if not log.is_file():
+        return False
+    return any(isinstance(e, SubtaskRestarted) for e in read_events(log))

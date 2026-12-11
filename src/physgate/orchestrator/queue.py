@@ -188,6 +188,17 @@ class ConfirmedIndicator(BaseModel):
 
     attempt: Annotated[int, Field(ge=1)]
     kind: IndicatorKind
+    #: The module's round whose attempt it was, on an indicator an earlier round's subtask
+    #: confirmed before a person's restart put another in its place: 1 for the module's first
+    #: subtask. Left out of every other indicator, which is the present round's.
+    round: Annotated[int, Field(ge=1)] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_no_round(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.round is None:
+            data.pop("round", None)
+        return data
 
 
 class JudgedEarlier(BaseModel):
@@ -352,6 +363,38 @@ class BomLineBound(BaseModel):
         return self
 
 
+class EarlierDecision(BaseModel):
+    """A person's decision on an earlier round's item, as the run's log took it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    item_id: NonEmptyStr
+    verb: Literal["approve", "reject", "choose"] | None
+    #: The person's note, quoted as one JSON string and bounded; ``None`` where there was none.
+    note: NonEmptyStr | None
+    resolved_by: NonEmptyStr
+
+
+class EarlierRound(BaseModel):
+    """A round of the module before a person's restart put the item's subtask in its place.
+
+    Round 1 is the module's first subtask; each restart starts one more. What the person deciding
+    the item sees of it: its attempts, the decisions taken on its items, the trajectories of its
+    sessions, and the change the restart that ended it was given.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    round: Annotated[int, Field(ge=1)]
+    subtask_id: NonEmptyStr
+    attempts: Annotated[int, Field(ge=0)]
+    decisions: tuple[EarlierDecision, ...]
+    trajectories: tuple[NonEmptyStr, ...]
+    restarted_by: NonEmptyStr
+    #: The restart's change, quoted as one JSON string and bounded.
+    change: NonEmptyStr
+
+
 #: The most stated assumptions an item shows: as many as one attempt may state.
 MAX_ITEM_ASSUMPTIONS = MAX_STATED
 
@@ -380,6 +423,10 @@ class QueueItem(_Record):
     #: What a failing line's item binds; left out of every other item's line, so each is
     #: written exactly as before a failing line had an item.
     bom_line: BomLineBound | None = None
+    #: A restarted module's earlier rounds, oldest first, on an item of the subtask a person's
+    #: restart put in their place; left out of every other item's line, so each is written
+    #: exactly as before restarts existed.
+    earlier_rounds: tuple[EarlierRound, ...] | None = None
     #: The assumptions the attempt a person decides on stated, at most
     #: :data:`MAX_ITEM_ASSUMPTIONS`, each held to its own bounds: an approve merges them,
     #: judged or not. Left out of every other item's line.
@@ -441,6 +488,8 @@ class QueueItem(_Record):
             data.pop("drawing", None)
         if self.bom_line is None:
             data.pop("bom_line", None)
+        if self.earlier_rounds is None:
+            data.pop("earlier_rounds", None)
         if not self.assumptions:
             data.pop("assumptions", None)
         return data
