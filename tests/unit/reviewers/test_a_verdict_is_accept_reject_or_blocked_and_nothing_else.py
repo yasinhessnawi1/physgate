@@ -343,7 +343,14 @@ def test_the_schema_offered_asks_for_exactly_what_the_model_validates() -> None:
     schema = verdict_schema(RUBRIC, criteria=("1",), scan_hits=(HIT,), not_evaluable="blocking")
     props = schema["properties"]["review"]["properties"]
     schema = schema["properties"]["review"]
-    assert set(props) == set(ModelVerdict.model_fields) == set(schema["required"])
+    # Every field the model requires; its one optional field, the assumption lines, is asked
+    # for only where the run admits assumptions, and then with every other.
+    required = {name for name, field in ModelVerdict.model_fields.items() if field.is_required()}
+    assert set(props) == required == set(schema["required"])
+    on = verdict_schema(
+        RUBRIC, criteria=("1",), scan_hits=(HIT,), not_evaluable="blocking", assumptions=True
+    )["properties"]["review"]
+    assert set(on["properties"]) == set(ModelVerdict.model_fields) == set(on["required"])
     assert props["verdict"]["enum"] == ["accept", "reject", "blocked"]
     assert set(props["items"]["required"]) == {i.id for i in RUBRIC}
     assert props["items"]["properties"]["RH-1"]["properties"]["result"]["enum"] == [

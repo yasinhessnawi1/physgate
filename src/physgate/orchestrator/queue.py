@@ -55,6 +55,7 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 
 from physgate.orchestrator.arbitration import Held, Standing
 from physgate.orchestrator.common import (
@@ -86,11 +87,13 @@ from physgate.orchestrator.events import (
 from physgate.orchestrator.exceptions import CorruptEventLogError, QueueError, StaleViewError
 from physgate.orchestrator.plan import Component, PartNumber, PieceCount, QuantityName
 from physgate.orchestrator.protocols import (
+    MAX_STATED,
     REJECTING_RESULTS,
     GateResult,
     IndicatorKind,
     QuantityRef,
     SpecDefect,
+    StatedAssumption,
 )
 from physgate.orchestrator.repair import Finding, Writer, held_line
 from physgate.orchestrator.sign_off import SignOffReject
@@ -392,6 +395,10 @@ class EarlierRound(BaseModel):
     change: NonEmptyStr
 
 
+#: The most stated assumptions an item shows: as many as one attempt may state.
+MAX_ITEM_ASSUMPTIONS = MAX_STATED
+
+
 class QueueItem(_Record):
     """One decision a person has to take."""
 
@@ -420,6 +427,12 @@ class QueueItem(_Record):
     #: restart put in their place; left out of every other item's line, so each is written
     #: exactly as before restarts existed.
     earlier_rounds: tuple[EarlierRound, ...] | None = None
+    #: The assumptions the attempt a person decides on stated, at most
+    #: :data:`MAX_ITEM_ASSUMPTIONS`, each held to its own bounds: an approve merges them,
+    #: judged or not. Left out of every other item's line.
+    assumptions: SkipJsonSchema[
+        Annotated[tuple[StatedAssumption, ...], Field(max_length=MAX_ITEM_ASSUMPTIONS)]
+    ] = ()
 
     @model_validator(mode="after")
     def _a_failing_line_s_item_alone_binds_a_line(self) -> QueueItem:
@@ -477,6 +490,8 @@ class QueueItem(_Record):
             data.pop("bom_line", None)
         if self.earlier_rounds is None:
             data.pop("earlier_rounds", None)
+        if not self.assumptions:
+            data.pop("assumptions", None)
         return data
 
 

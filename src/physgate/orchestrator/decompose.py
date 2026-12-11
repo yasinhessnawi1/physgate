@@ -428,6 +428,15 @@ def _declared_problems(plan: Plan) -> list[str]:
         for node in plan.interface_nodes
         for name, quantity in node.quantities.items()
         if quantity.declared is not None
+    ] + [
+        # Nor does it assume: an assumption is a role's, stated in its attempt and judged by its
+        # reviewer. The answer's schema has no field for one; a plan that carried one past it
+        # would put an unjudged value on an interface, which no assumption may sit on.
+        f"interface node {node.id!r} holds {name!r} as an assumption; a plan assumes nothing, "
+        "since only a role's reviewed attempt may"
+        for node in plan.interface_nodes
+        for name, quantity in node.quantities.items()
+        if quantity.assumed is not None
     ]
 
 

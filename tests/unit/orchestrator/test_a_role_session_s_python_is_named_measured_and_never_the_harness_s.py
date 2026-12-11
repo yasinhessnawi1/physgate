@@ -127,6 +127,7 @@ def test_a_configuration_that_names_none_records_what_it_did_before() -> None:
         "python_bytecode": "not_written",
         "parts_on_hand": "off",
         "review_compaction": "off",
+        "assumptions": "off",
         "plan_review_effort": None,
         "plan_review_max_output_tokens": None,
     }
@@ -167,6 +168,7 @@ def _params(tmp_path: Path, role_python: object) -> object:
         "design_review": "off",
         "parts_on_hand": "off",
         "review_compaction": "off",
+        "assumptions": "off",
         "held_out": [],
         "held_out_canaries": [],
         "held_out_sha256": [],

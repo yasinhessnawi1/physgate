@@ -1,0 +1,8 @@
+{"id":"s1","spec_path":"specs/s1.md","assigned_role":"electrical","attempt_count":0,"gate_result":null,"review_result":null,"merge_commit":null}
+{"id":"s1","spec_path":"specs/s1.md","assigned_role":"electrical","attempt_count":1,"gate_result":null,"review_result":null,"merge_commit":null}
+{"id":"s1","spec_path":"specs/s1.md","assigned_role":"electrical","attempt_count":1,"gate_result":"pass","review_result":null,"merge_commit":null}
+{"id":"s1","spec_path":"specs/s1.md","assigned_role":"electrical","attempt_count":1,"gate_result":"pass","review_result":"fail","merge_commit":null}
+{"id":"s1","spec_path":"specs/s1.md","assigned_role":"electrical","attempt_count":2,"gate_result":null,"review_result":null,"merge_commit":null}
+{"id":"s1","spec_path":"specs/s1.md","assigned_role":"electrical","attempt_count":2,"gate_result":"pass","review_result":null,"merge_commit":null}
+{"id":"s1","spec_path":"specs/s1.md","assigned_role":"electrical","attempt_count":2,"gate_result":"pass","review_result":"pass","merge_commit":null}
+{"id":"s1","spec_path":"specs/s1.md","assigned_role":"electrical","attempt_count":2,"gate_result":"pass","review_result":"pass","merge_commit":"7fbdedd6d09a471e7d4da49854c28b492e25bcd4"}

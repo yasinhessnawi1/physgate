@@ -373,6 +373,16 @@ class RunRecord:
                     f"design_review={config.design_review}, "
                     f"parts_on_hand={config.parts_on_hand}",
                 )
+            told = first.assumptions if isinstance(first, RunStarted) else None
+            if isinstance(first, RunStarted) and told != self._assumes():
+                # Replay reads the switch from the first line alone, as it reads the others.
+                msg = "the run's first line says other than its config of the assumptions switch"
+                raise RunConfigError(
+                    msg,
+                    run_dir=str(self.run_dir),
+                    logged=f"assumptions={told or 'off'}",
+                    recorded=f"assumptions={config.assumptions}",
+                )
         elif self.log.events:
             msg = "the run has events but no recorded configuration"
             raise RunConfigError(msg, run_dir=str(self.run_dir))
@@ -606,6 +616,7 @@ class RunRecord:
             design_review=self._said()[1],
             parts_on_hand=self._said()[2],
             review_compaction="on" if self.config.review_compaction == "on" else None,
+            assumptions=self._assumes(),
             # Each named only where the run differs from what every run before the switch did.
             reviewers=None if self.config.reviewers == "paired" else self.config.reviewers,
             skills=None if self.config.skills == "on" else self.config.skills,
@@ -698,6 +709,10 @@ class RunRecord:
         if config.queue_decisions != "act" or measured or unjudged:
             return None
         return RESTARTS_PER_MODULE
+
+    def _assumes(self) -> Literal["on"] | None:
+        """What the first line says of the assumptions switch: ``on``, or nothing under ``off``."""
+        return "on" if self.config.assumptions == "on" else None
 
     def _said(self) -> tuple[Literal["act"] | None, DesignReviewSaid, Literal["on"] | None]:
         """What the first line says: whether the run acts, reviews its plan, asks about parts."""

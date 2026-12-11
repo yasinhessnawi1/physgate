@@ -81,6 +81,15 @@ def derive(
         )
         raise FollowRefusedError(msg, iid)
     first = nodes[found[0]]
+    for name in contract.quantities:
+        for node_id in found:
+            held = nodes[node_id].get("quantities", {}).get(name)
+            if isinstance(held, Mapping) and "assumed" in held:
+                msg = (
+                    f"{node_id}'s {name} is assumed, and the interface {iid} takes no assumed "
+                    "value: an interface's values are decided, never assumed"
+                )
+                raise FollowRefusedError(msg, iid)
     for name, wanted in contract.quantities.items():
         for node_id in found:
             if name not in nodes[node_id].get("quantities", {}):

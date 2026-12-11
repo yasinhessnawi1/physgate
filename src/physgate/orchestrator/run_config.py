@@ -29,6 +29,7 @@ from pydantic import (
 
 import physgate
 from physgate.flags import (
+    Assumptions,
     DesignReview,
     Hooks,
     OsLayerAbsent,
@@ -457,6 +458,10 @@ class RunConfig(_Frozen):
     #: register. Required, never taken from the environment. A run recorded before the field
     #: existed enforced it, and reads as ``on``.
     hooks: Hooks
+    #: Whether a role's work may state an assumption for an input the issued specification lacks
+    #: (ARCH-153), a flag of the register. Required, never taken from the environment. A run
+    #: recorded before the field existed admitted none, and reads as ``off``.
+    assumptions: Assumptions
     #: Whether this is an ablation run: a recorded run kind beside the reportable run, held to
     #: every rule a reportable run is held to and never reportable (ARCH-140). Required. A run
     #: recorded before the field existed was none, and reads as ``False``.
@@ -655,6 +660,24 @@ class RunConfig(_Frozen):
         return self
 
     @model_validator(mode="after")
+    def _an_assumption_is_judged(self) -> RunConfig:
+        # A stated assumption is admitted only because a reviewer accepts or rejects it: with no
+        # reviewer, or in an ablation run that measures a harness without one, nobody would.
+        if self.assumptions == "on" and self.reviewers == "off":
+            msg = (
+                "assumptions: on admits an assumption only as a reviewer judges it, and "
+                "reviewers: off invokes none"
+            )
+            raise ValueError(msg)
+        if self.assumptions == "on" and self.ablation:
+            msg = (
+                "assumptions: on is the product's, never an ablation run's: an ablation measures "
+                "the harness as every measured run takes it, with assumptions: off"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
     def _a_run_is_one_kind(self) -> RunConfig:
         if self.ablation and self.reportable:
             msg = "an ablation run is never reportable: a run names one kind or neither"
@@ -703,7 +726,8 @@ class RunConfig(_Frozen):
         ``network_enforced`` when ``None``, ``queue_decisions`` when ``record``, ``os_layer_absent``
         when ``refuse``, ``design_review`` when ``off``, ``parts_on_hand`` and ``review_compaction``
         when ``off``, ``reviewers`` when ``paired``, ``skills`` and ``hooks`` when ``on``,
-        ``ablation`` when ``False``, ``tool_environment`` and ``tool_servers`` when ``None``,
+        ``ablation`` when ``False``, ``assumptions`` when ``off``, ``tool_environment`` and
+        ``tool_servers`` when ``None``,
         ``tool_search`` when ``offered``, ``python_bytecode`` when ``written``, ``binary`` and
         ``account`` when ``None``, and ``plan_review_effort`` and ``plan_review_max_output_tokens``
         when ``None`` (the run's own values), so their recorded digests still name them. A run that
@@ -754,6 +778,8 @@ class RunConfig(_Frozen):
             exclude.add("parts_on_hand")
         if self.review_compaction == "off":
             exclude.add("review_compaction")
+        if self.assumptions == "off":
+            exclude.add("assumptions")
         exclude |= {
             name for name, before in BEFORE_THE_SWITCH.items() if getattr(self, name) == before
         }
@@ -920,6 +946,8 @@ def load_run_config(path: Path) -> RunConfig:
         ("parts_on_hand", "off"),
         # Recorded before the field existed: every reviewer ran with compaction switched off.
         ("review_compaction", "off"),
+        # Recorded before the field existed: no assumption was admitted.
+        ("assumptions", "off"),
         # Recorded before the fields existed: the plan's review ran at the run's own bounds.
         *((name, None) for name in PLAN_REVIEW_RUN_WIDE),
         # Recorded before the switches existed: paired reviewers, the skill file and the design

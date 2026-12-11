@@ -38,9 +38,11 @@ from physgate.evaluation.inject.runner import CONFIG_NAME as INSTRUMENT_CONFIG_N
 from physgate.evaluation.inject.runner import CONTROLS_DIRNAME as INSTRUMENT_CONTROLS_DIRNAME
 from physgate.evaluation.inject.runner import InstrumentConfig
 from physgate.gate.exceptions import GateError
+from physgate.hooks.journal_view import heads
 from physgate.hooks.settings import session_tool_search
 from physgate.knowledge.library import LibraryError, read_library, skill_files
 from physgate.knowledge.promote import KNOWLEDGE_ROOT, PROMOTIONS_NAME, canaries
+from physgate.orchestrator import assumptions as assumed
 from physgate.orchestrator import binaries
 from physgate.orchestrator.accounting import TokenAccount
 from physgate.orchestrator.apply import GitChangeChecker, StoreKeeper
@@ -426,6 +428,19 @@ def add_parsers(
     ledger.add_argument("--run-dir", required=True, type=Path)
     ledger.set_defaults(func=_ledger)
 
+    kept = subparsers.add_parser(
+        "assumptions",
+        help="print each assumption a merged attempt stated and its review accepted",
+        description=(
+            "Print, one JSON line each and sorted by node and quantity, every assumption a merged "
+            "attempt stated and its review accepted, the latest attempt's where a quantity was "
+            "assumed twice: the values a person owns and integration is to confirm. Read from the "
+            "run-event log, without writing. A run that admits no assumption prints nothing."
+        ),
+    )
+    kept.add_argument("--run-dir", required=True, type=Path)
+    kept.set_defaults(func=_assumptions)
+
     c = subparsers.add_parser(
         "catches",
         help="count the blocking gate failures on work a reviewer had passed, per check",
@@ -539,6 +554,48 @@ def _ledger(args: argparse.Namespace) -> int:
         return _fail(str(exc), **exc.context)
     sys.stdout.write(render_jsonl(lines))
     return 0
+
+
+def _assumptions(args: argparse.Namespace) -> int:
+    """Print each assumed value the run's merged graph holds and how it got there, as JSON lines.
+
+    The values from the run's graph store, read without writing to it; how each got there from
+    its event log (:func:`~physgate.orchestrator.assumptions.kept`).
+    """
+    run_dir = args.run_dir.resolve()
+    path = run_dir / "events.jsonl"
+    if not path.is_file():
+        return _fail("no run-event log in the run directory", run_dir=str(args.run_dir))
+    store = run_dir / "store"
+    if not store.is_dir():
+        print(json.dumps({"limit": NO_STORE}, sort_keys=True))
+        return 0
+    graph = {node_id: head[2] for node_id, head in heads(str(store)).items()}
+    try:
+        listed = assumed.kept(graph, read_events(path))
+    except OrchestratorError as exc:
+        return _fail(str(exc), **exc.context)
+    for one in listed:
+        row = {
+            "assumption": one.assumption.id,
+            "value": one.assumption.value,
+            "unit": one.assumption.unit,
+            **one.assumption.assumed.model_dump(mode="json"),
+            "how": one.how,
+            "review_reason": one.reason,
+        }
+        print(json.dumps(row, sort_keys=True))
+    if listed:
+        # A gate line records a law's inputs only where the law failed, and a pass as a count:
+        # which checks read an assumed value cannot be told from the record, so it is not shown.
+        print(json.dumps({"limit": GATE_READS_UNKNOWN}, sort_keys=True))
+    return 0
+
+
+#: Why a run directory with no graph store lists nothing.
+NO_STORE = "the run directory holds no graph store, so no merged value can be listed"
+#: What the list of a run's assumptions cannot say, as its last line says it.
+GATE_READS_UNKNOWN = "the gate's records do not say which checks read an assumed value"
 
 
 def _catches(args: argparse.Namespace) -> int:
@@ -1210,7 +1267,7 @@ def _drive_run(
         run = RunGit(repo=args.target.resolve(), run_dir=run_dir, run_id=config.run_id)
         finish_move(GitSpecs(run), run_dir)  # a restart a killed process recorded and did not move
         store_root = run_dir / "store"
-        keeper = StoreKeeper(run, store_root)
+        keeper = StoreKeeper(run, store_root, assumptions=config.assumptions == "on")
         quarantine = _quarantine_request(args)
         dispatcher = ClaudeDispatcher(
             config=config,
@@ -1238,6 +1295,7 @@ def _drive_run(
                 module_dirs_of(read_events(run_dir / "events.jsonl")),
                 environment=dispatcher.held_tool_environment,
                 withheld=dispatcher.regeneration_withheld,
+                assumptions=config.assumptions == "on",
             ),
             merger=GitMerger(run, removal_timeout_s=REMOVAL_TIMEOUT_S),
             graph=keeper,
