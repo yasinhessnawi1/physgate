@@ -481,9 +481,10 @@ def _add_restart_role(subparsers: argparse._SubParsersAction[argparse.ArgumentPa
             "do and a digest, which the real command names with --sha256. Then resume the run. "
             "A module that merged is never restarted here. With --replan, in a run that is not "
             "measured, the module's specification is first written again by one model call: "
-            "--replan --brief B --dry-run shows it, --replan --brief B --sha256 D makes the call "
-            "and prints the answer and a second digest, and --replan --sha256 D2 restarts the "
-            "module under the answer. The call is made once per restart, whatever it answers."
+            "--replan --brief BRIEF --dry-run shows it and a digest, --replan --brief BRIEF "
+            "--sha256 <that digest> makes the call and prints the answer and a second digest, and "
+            "--replan --sha256 <the second digest> restarts the module under the answer. The call "
+            "is made once per restart, whatever it answers."
         ),
     )
     r.add_argument("--run-dir", required=True, type=Path)
