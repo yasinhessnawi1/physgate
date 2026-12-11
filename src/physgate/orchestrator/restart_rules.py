@@ -37,6 +37,7 @@ from physgate.orchestrator.events import (
 )
 
 if TYPE_CHECKING:
+    from physgate.orchestrator.protocols import StatedAssumption
     from physgate.orchestrator.replay import RunState, SubtaskState
 
 #: Why a module that merged is not restarted: the case that is designed and not built.
@@ -68,6 +69,33 @@ def chain(state: RunState, subtask_id: str) -> list[SubtaskState]:
 def taken(state: RunState, subtask_id: str) -> int:
     """How many restarts the module of ``subtask_id`` has had: its chain's length, less one."""
     return len(chain(state, subtask_id)) - 1
+
+
+def rejected_assumptions(
+    state: RunState, subtask_id: str, *, but_the_last: bool
+) -> list[StatedAssumption]:
+    """Each assumption an attempt of the module stated and its review rejected, oldest first.
+
+    Every attempt of every predecessor a restart replaced, then the subtask's own; its last left
+    out where ``but_the_last``, as the attempt now judged is no earlier one. A module never
+    restarted gives its own earlier attempts' alone.
+    """
+    found: list[StatedAssumption] = []
+    for sub in chain(state, subtask_id):
+        attempts = sub.attempts
+        if but_the_last and sub.plan.subtask_id == subtask_id:
+            attempts = attempts[:-1]
+        for earlier in attempts:
+            review = earlier.review
+            if review is None:
+                continue
+            rejected = {
+                line.assumption for line in review.result.assumptions if line.result == "rejected"
+            }
+            found += [
+                line.assumption for line in earlier.assumptions if line.assumption.id in rejected
+            ]
+    return found
 
 
 def passes(state: RunState) -> list[str]:

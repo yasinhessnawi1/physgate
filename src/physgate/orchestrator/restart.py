@@ -5,15 +5,20 @@ A role is a job and a run its workflow: a job that failed does not stop the run,
 what may be restarted, and what a restart replaces, are :mod:`physgate.orchestrator.restart_rules`,
 which replay holds every restart line to as well.
 
-**No model is called.** The person's change is written into the successor's specification: the
-old specification byte for byte, then one fixed heading, the restart's number, the person and
-the time, and the text quoted as data on one line. The reviewer judges an attempt against the
-issued specification alone, so text given only as an order would leave it judging the old one.
-The text is an input, like the brief: it writes no node, no gate line and no verdict, and the
-fixed words under the heading say that nothing in it is evidence that a criterion is met. It is
-held to the same canaries a person's note is held to before it reaches a session. A scoped
-re-plan of the one role by the model, which would attach where :func:`successor_spec` writes the
-text, is not built: it would be a second model call in a run.
+**No model is called here.** The person's change is written into the successor's specification:
+the old specification byte for byte, then one fixed heading, the restart's number, the person
+and the time, and the text quoted as data on one line. The reviewer judges an attempt against
+the issued specification alone, so text given only as an order would leave it judging the old
+one. The text is an input, like the brief: it writes no node, no gate line and no verdict, and
+the fixed words under the heading say that nothing in it is evidence that a criterion is met. It
+is held to the same canaries a person's note is held to before it reaches a session.
+
+With ``--replan`` the old specification is replaced by the answer of one model call that wrote
+the module's specification again (:mod:`physgate.orchestrator.replan`), made and recorded before
+this command, never in a measured run, once per restart of a module; the person's change follows
+it under the same heading, and the restart line names the re-plan's line. Only the module's
+specification changes: its interfaces, role, directory and the passes' specifications are as
+without it.
 
 **Bound to what was shown.** ``--dry-run`` prints what the restart would do and a digest of it;
 the real command names that digest (``--sha256``) and is refused if anything it covers changed:
@@ -34,19 +39,20 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 from physgate.orchestrator import restart_rules
 from physgate.orchestrator.common import PLANNED_ID_MAX_LENGTH, SUBTASK_PATTERN, utc_now, utc_stamp
-from physgate.orchestrator.decompose import mint_id, respecified
+from physgate.orchestrator.decompose import interface_contracts, mint_id, respecified
 from physgate.orchestrator.events import (
     ClosedHold,
     Decomposed,
     Event,
+    RestartReplanned,
     SubtaskRestarted,
     SupersededPass,
     read_events,
@@ -119,10 +125,21 @@ class Proposal:
     #: bounded: a restart overrides that decision, so its proposal says so.
     ended: str = ""
     rejected_with: str | None = None
+    #: The ``restart_replanned`` line whose answer the successor's specification is written
+    #: from, and that answer's digest; ``None`` for a restart under the old specification, whose
+    #: digest then covers exactly what it covered before re-plans existed.
+    replanned: int | None = None
+    replanned_sha256: str | None = None
 
     def covered(self) -> dict[str, object]:
         """Every field the digest covers, as printed."""
+        replanned: dict[str, object] = (
+            {}
+            if self.replanned is None
+            else {"replanned": self.replanned, "replanned_sha256": self.replanned_sha256}
+        )
         return {
+            **replanned,
             "run_id": self.run_id,
             "seq": self.seq,
             "subtask": self.subtask_id,
@@ -182,6 +199,17 @@ def _minted(seed: int, index: int, old_id: str, taken: set[str]) -> tuple[str, i
                 msg = "a successor id the harness's name pattern refuses"
                 raise RunStateError(msg, subtask=old_id, successor=new)
             return new, index
+
+
+def module_name(state: RunState, subtask_id: str) -> str:
+    """The plan's name for ``subtask_id``'s module: its first subtask's id, less the minted digits.
+
+    The system's requirements cite a module's criteria by this name; a successor's id is minted
+    from it again, so the chain's first id gives it.
+    """
+    first = restart_rules.chain(state, subtask_id)[0].plan.subtask_id
+    match = _MINTED.fullmatch(first)
+    return match["name"] if match else first
 
 
 def _beside(spec_path: str, subtask_id: str) -> str:
@@ -259,8 +287,9 @@ def successor_spec(old: str, *, number: int, by: str, at: str, note: str) -> str
     """The successor's specification: ``old`` byte for byte, then the person's change.
 
     The text is quoted as one JSON string on one line, so nothing in it can start a heading or a
-    numbered criterion of its own; the criteria the old specification numbers are the successor's,
-    unchanged. A scoped re-plan by the model, an owner's choice not built, would write here.
+    numbered criterion of its own; the criteria ``old`` numbers are the successor's, unchanged.
+    ``old`` is the specification issued before, or the answer of the restart's re-plan
+    (:mod:`physgate.orchestrator.replan`), which code checked before it was recorded.
     """
     joined = old if old.endswith("\n") or not old else old + "\n"
     return (
@@ -286,7 +315,7 @@ def _entry(
     )
 
 
-def _issued_at(state: RunState, events: tuple[Event, ...], subtask_id: str, head: str) -> str:
+def issued_at(state: RunState, events: Sequence[Event], subtask_id: str, head: str) -> str:
     """The commit that issued ``subtask_id``'s specification.
 
     A restart's, or the decomposition's; ``head``, the run branch's, in a log that records no
@@ -307,15 +336,22 @@ def specifications(
     *,
     note: str,
     at: str,
+    replanned: str | None = None,
 ) -> dict[str, str]:
     """Every specification the restart issues, by path: the successor's, then each pass's.
+
+    The successor's is written under ``replanned``, the re-plan's answer, where the restart
+    issues one, and under the specification issued before otherwise.
 
     Raises:
         RunStateError: a specification is longer than a module's may be, or a pass's is not the
             text the harness wrote for it.
     """
-    issued = _issued_at(state, events, proposal.subtask_id, proposal.parent)
-    old = store.read(issued, state.subtasks[proposal.subtask_id].plan.spec_path)
+    if replanned is None:
+        issued = issued_at(state, events, proposal.subtask_id, proposal.parent)
+        old = store.read(issued, state.subtasks[proposal.subtask_id].plan.spec_path)
+    else:
+        old = replanned
     files = {
         proposal.spec_path: successor_spec(
             old, number=proposal.number, by=proposal.by, at=at, note=note
@@ -328,7 +364,7 @@ def specifications(
         )
     }
     for one, new, path in proposal.superseded:
-        at_pass = _issued_at(state, events, one, proposal.parent)
+        at_pass = issued_at(state, events, one, proposal.parent)
         text = store.read(at_pass, state.subtasks[one].plan.spec_path)
         try:
             files[path] = respecified(text, renamed)
@@ -366,13 +402,19 @@ def restart_role(
     material: MaterialCheck,
     dry_run: bool,
     sha256: str | None,
+    replan: bool = False,
     clock: Callable[[], datetime] = utc_now,
 ) -> Outcome:
     """Propose a restart, or write it where its digest is the one the dry run printed.
 
+    With ``replan`` the successor's specification is the answer of the re-plan made for this
+    restart (:func:`physgate.orchestrator.replan.replan_role`), which the digest covers too; no
+    call is made here.
+
     Raises:
         RunStateError: as :func:`propose`; the text shows material no session may read; the
-            digest is missing or not the proposal's; or a specification cannot be issued.
+            digest is missing or not the proposal's; a re-plan is asked for and none with an
+            answer was made for this restart; or a specification cannot be issued.
         QueueError: a command is driving the run.
     """
     run_dir = Path(run_dir).resolve()
@@ -392,6 +434,9 @@ def restart_role(
             msg = f"the change shows material no session may read ({seen}): nothing is written"
             raise RunStateError(msg, subtask=subtask_id)
         proposal = propose(state, config, subtask_id, note=note, by=by, head=head, seq=len(events))
+        answer: str | None = None
+        if replan:
+            proposal, answer = _with_replan(events, proposal)
         why = store.unmovable()
         if why is not None:
             # Checked before anything is written: a line whose branch move cannot be made would
@@ -414,7 +459,9 @@ def restart_role(
                 msg = "the run's log changed while the restart was read: nothing is written"
                 raise RunStateError(msg, subtask=subtask_id)
             at = utc_stamp(clock())
-            files = specifications(state, events, proposal, store, note=note, at=at)
+            files = specifications(
+                state, events, proposal, store, note=note, at=at, replanned=answer
+            )
             commit = store.commit(
                 proposal.parent,
                 files,
@@ -446,6 +493,7 @@ def restart_role(
                 holds_closed=proposal.holds_closed,
                 integration_reset=proposal.integration_reset,
                 proposal_sha256=proposal.sha256,
+                replanned=proposal.replanned,
             )
             record.emit(line)
         finally:
@@ -456,6 +504,40 @@ def restart_role(
 
 def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def replanned_line(
+    events: Sequence[Event], subtask_id: str, number: int
+) -> RestartReplanned | None:
+    """The re-plan made for ``subtask_id``'s restart ``number``, if one was made."""
+    return next(
+        (
+            e
+            for e in reversed(events)
+            if isinstance(e, RestartReplanned) and (e.subtask_id, e.number) == (subtask_id, number)
+        ),
+        None,
+    )
+
+
+def _with_replan(events: Sequence[Event], proposal: Proposal) -> tuple[Proposal, str]:
+    """``proposal`` bound to the answer its restart's re-plan gave, and that answer.
+
+    Raises:
+        RunStateError: no re-plan was made for this restart, or it gave no answer.
+    """
+    line = replanned_line(events, proposal.subtask_id, proposal.number)
+    if line is None:
+        msg = "no re-plan was made for this restart: make it first, with the run's brief"
+        raise RunStateError(msg, subtask=proposal.subtask_id, number=str(proposal.number))
+    if line.spec is None:
+        msg = (
+            f"this restart's re-plan was spent without an answer ({line.cause}): restart "
+            "without a re-plan"
+        )
+        raise RunStateError(msg, subtask=proposal.subtask_id, number=str(proposal.number))
+    bound = replace(proposal, replanned=line.seq, replanned_sha256=line.spec_sha256)
+    return bound, line.spec
 
 
 def pending_move(
@@ -561,6 +643,15 @@ class GitSpecs:
             entries[head] = ("100644", "blob", blob)
         rows = "".join(f"{m} {k} {s}\t{n}\0" for n, (m, k, s) in sorted(entries.items()))
         return git(repo, "mktree", "-z", stdin=rows, git_dir=pinned).strip()
+
+    def contracts(self, commit: str) -> dict[str, str]:
+        """Every interface contract ``commit`` issued, by path, read from git's objects."""
+        try:
+            paths = interface_contracts(self._run.repo, commit)
+        except GitError as exc:
+            msg = "the interface contracts the run issued cannot be listed from its commit"
+            raise RunStateError(msg, commit=commit) from exc
+        return {path: self.read(commit, path) for path in paths}
 
     def unmovable(self) -> str | None:
         """Why the branch cannot be moved in its integration worktree now; ``None`` if it can.

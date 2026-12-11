@@ -1223,11 +1223,65 @@ class SubtaskRestarted(_Event):
     #: design, so the call is made again once the design is complete.
     integration_reset: bool
     proposal_sha256: Sha256
+    #: The sequence number of the ``restart_replanned`` line whose answer the successor's
+    #: specification is written from, in place of the old one; left out of a restart that wrote
+    #: the person's change under the old specification, so every such line keeps its bytes.
+    replanned: Annotated[int, Field(ge=1)] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def _its_text_and_its_digest(self) -> SubtaskRestarted:
         if hashlib.sha256(self.note.encode("utf-8")).hexdigest() != self.note_sha256:
             msg = "a restart's note digest is the digest of its note"
+            raise ValueError(msg)
+        return self
+
+
+#: How a re-plan's cause is spelt: a word of the code's, never a session's.
+ReplanCause = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z_]{0,63}$")]
+
+
+class RestartReplanned(_Event):
+    """The one model call a person's restart of a module may make, and what it answered.
+
+    In a run whose first line allows restarts, before the restart line it serves: one call per
+    restart of a module, never made again, whatever it answered. ``spec`` is the module's new
+    specification as the model answered it and code checked it, recorded before anything uses
+    it; or ``cause`` says why there is none (the call failed, or code refused its answer), and
+    the call is spent all the same. The call's own tokens stand just before this line, under
+    ``decomposition:<session_id>``. ``proposal_sha256`` is the digest the person's dry run
+    printed and the call named; ``brief_sha256`` the brief it was sent, the run's own.
+    """
+
+    kind: Literal["restart_replanned"] = "restart_replanned"
+    subtask_id: NonEmptyStr
+    #: The restart this call serves: its place in the module's chain, one for the first.
+    number: Annotated[int, Field(ge=1)]
+    session_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
+    model: NonEmptyStr | None
+    num_turns: Annotated[int, Field(ge=0)]
+    prompt_sha256: Sha256
+    prompt_bytes: Annotated[int, Field(ge=1)]
+    stream_seal: Seal
+    brief_sha256: Sha256
+    proposal_sha256: Sha256
+    spec: NonEmptyStr | None = Field(default=None, exclude_if=lambda v: v is None)
+    spec_sha256: Sha256 | None = Field(default=None, exclude_if=lambda v: v is None)
+    cause: ReplanCause | None = Field(default=None, exclude_if=lambda v: v is None)
+    detail: NonEmptyStr | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @model_validator(mode="after")
+    def _an_answer_or_a_cause(self) -> RestartReplanned:
+        if (self.spec is None) == (self.cause is None):
+            msg = "a re-plan records its answer or the cause it has none, never both"
+            raise ValueError(msg)
+        if (self.detail is None) != (self.cause is None):
+            msg = "a re-plan's cause is said in words, and only a cause is"
+            raise ValueError(msg)
+        digest = None if self.spec is None else hashlib.sha256(self.spec.encode()).hexdigest()
+        if self.spec_sha256 != digest:
+            msg = "a re-plan's answer digest is the digest of its answer"
             raise ValueError(msg)
         return self
 
@@ -2496,6 +2550,7 @@ Event = Annotated[
     | SubtaskRejected
     | SubtaskReopened
     | SubtaskRestarted
+    | RestartReplanned
     | AttemptReturned
     | FollowUpEnded
     | SignOffFixEnded

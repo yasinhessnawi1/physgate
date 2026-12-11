@@ -122,6 +122,7 @@ from physgate.orchestrator.events import (
     PlanRejected,
     ProposalsChecked,
     RaisedItem,
+    RestartReplanned,
     Resumed,
     ReviewRan,
     ReviewSkipped,
@@ -640,6 +641,12 @@ class RunState:
         #: superseded the closing pass they followed.
         self.restarts = 0
         self.follow_up_scope = -1
+        #: Each re-plan a person's restart made, by its line's sequence number; the token lines
+        #: just before the line now read, by attribution, in order; and how many token lines each
+        #: decomposition session has, so a re-plan's session is one that spent just before it.
+        self.restart_replans: dict[int, RestartReplanned] = {}
+        self.tokens_before: list[str] = []
+        self.call_lines: dict[str, int] = {}
 
     # -- following the log -------------------------------------------------------
 
@@ -666,7 +673,12 @@ class RunState:
             self.integration is not None
             and subtask_id is not None
             and not isinstance(
-                event, WorktreeRemoved | DecisionTaken | ModuleCompleted | SubtaskRestarted
+                event,
+                WorktreeRemoved
+                | DecisionTaken
+                | ModuleCompleted
+                | SubtaskRestarted
+                | RestartReplanned,
             )
             and not (subtask_id == self.completion_subtask and self.integration_may_run())
         )
@@ -678,6 +690,12 @@ class RunState:
             # this name: no session is ever named so, by the record's rule, not a harness's habit.
             _refuse(f"no session is named {DECOMPOSITION_NAME}, the decomposition stream's name")
         self._record(event)
+        if isinstance(event, TokensUsed):
+            self.tokens_before.append(event.attribution)
+            if event.attribution.startswith("decomposition:"):
+                self.call_lines[event.attribution] = self.call_lines.get(event.attribution, 0) + 1
+        else:
+            self.tokens_before = []
         if closed:
             _refuse("nothing about a subtask follows the integration call")
         if isinstance(event, OsLayerChecked | LeftoverRead | SessionEnded) or (
@@ -837,6 +855,9 @@ class RunState:
             _refuse("nothing follows a failed contract result but its rulings and its item")
         if isinstance(event, SubtaskRestarted):
             self._restart(event)
+            return
+        if isinstance(event, RestartReplanned):
+            self._replanned(event)
             return
         if isinstance(event, SubtaskPlanned):
             if self.contract_pairs is not None or self.design_pairs is not None:
@@ -2649,6 +2670,14 @@ class RunState:
             _refuse("a restart closes exactly the open holds of the subtasks it replaces")
         if event.integration_reset != (self.integration is not None):
             _refuse("a restart takes back the integration call exactly where one is on the record")
+        if event.replanned is not None:
+            made = self.restart_replans.get(event.replanned)
+            if (
+                made is None
+                or (made.subtask_id, made.number) != (event.subtask_id, event.number)
+                or made.spec is None
+            ):
+                _refuse("a restart names the re-plan of its own restart, one that gave an answer")
         for old, new, spec_path in minted:
             self._supersede(old, new, spec_path, event)
         renamed = {old: new for old, new, _ in minted}
@@ -2673,6 +2702,36 @@ class RunState:
         self.no_follow_up = None
         self.follow_up_scope = event.seq
         self.run_head = event.commit
+
+    def _replanned(self, event: RestartReplanned) -> None:
+        """Take the one model call a person's restart of a module may make (``replan``).
+
+        Only where the restart it serves may stand now, under the run's allowance and the same
+        rules (restart_rules), for that restart's number; once per restart of a module, whatever
+        it answered; and with the call's own tokens just before it, under its session and no
+        other, which spent nowhere else in the log. A call that gave no answer may have spent
+        nothing. Other token lines of a decomposition session stay as they were read.
+        """
+        why = restart_rules.refusal(self, event.subtask_id)
+        if why is not None:
+            _refuse(f"a re-plan of {event.subtask_id} is refused: {why}")
+        where = restart_rules.place_refusal(self, event.subtask_id)
+        if where is not None:
+            _refuse(f"a re-plan of {event.subtask_id} is refused: {where}")
+        if event.number != restart_rules.taken(self, event.subtask_id) + 1:
+            _refuse("a re-plan's number is the place of the restart it serves in its chain")
+        if any(
+            (made.subtask_id, made.number) == (event.subtask_id, event.number)
+            for made in self.restart_replans.values()
+        ):
+            _refuse("a restart of a module is re-planned once, whatever the call answered")
+        own = f"decomposition:{event.session_id}"
+        before = self.tokens_before
+        if any(one != own for one in before) or self.call_lines.get(own, 0) != len(before):
+            _refuse("a re-plan's session spends just before its line, and nowhere else")
+        if event.spec is not None and not before:
+            _refuse("a re-plan that answered follows the tokens its call spent")
+        self.restart_replans[event.seq] = event
 
     def _supersede(self, old_id: str, new_id: str, spec_path: str, event: SubtaskRestarted) -> None:
         """Put ``new_id`` in ``old_id``'s place: its role, directory and place in the order."""
