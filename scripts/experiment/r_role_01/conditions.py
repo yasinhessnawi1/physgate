@@ -41,7 +41,7 @@ than ``pass`` is not a pass. For the held-out suite each interval is read as Q1 
 printed ``+0.0`` or ``-0.0`` is 0; supported where the lower end is above 0, contradicted where
 the upper end is below 0, not resolved otherwise. The held-out figures print only once the time
 rule's second application is committed (``--fills`` with its ``rule_two`` set as the launch
-writes it: its two measures, the hours left and the plan).
+writes it: its two measures and the hours left as numbers, and one of the plans it names).
 
 The cell is held to the design's denominator: ``--tasks`` tasks, each with ``--trials`` trials of
 each arm. The output names no task, no digest of one, no brief and no run directory.
@@ -55,6 +55,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import math
 import random
 import statistics
 import sys
@@ -128,6 +129,8 @@ WINDOWS = (
 )
 #: What the launch writes as the time rule's second application.
 RULE_TWO_KEYS = frozenset({"m_h", "m_r", "l_1", "plan"})
+#: The plans the second application can set, as the launch names them.
+RULE_TWO_PLANS = frozenset({"both", "both_one", "visible_one", "visible", "nothing"})
 #: Ledger lines only a cell with an ablation arm has.
 ARM_LINES = ("dropped", "skipped")
 
@@ -411,7 +414,19 @@ def _rule_two_committed(fills: Path | None) -> bool:
         rule: object = json.loads(fills.read_bytes()).get("rule_two")
     except (OSError, ValueError, AttributeError):
         return False
-    return isinstance(rule, dict) and set(rule) == RULE_TWO_KEYS and isinstance(rule["plan"], str)
+    if not isinstance(rule, dict) or set(rule) != RULE_TWO_KEYS:
+        return False
+    plan = rule["plan"]
+    return (
+        isinstance(plan, str)
+        and plan in RULE_TWO_PLANS
+        and all(_is_a_number(rule[name]) for name in ("m_h", "m_r", "l_1"))
+    )
+
+
+def _is_a_number(value: object) -> bool:
+    """A finite JSON number: never a boolean, a string or a null."""
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _refuse(slug: str, words: str) -> int:

@@ -362,6 +362,9 @@ def test_the_held_out_bounds_print_only_once_the_second_application_is_committed
     fills = tmp_path / "fills.json"
     # Anything but the launch's own four fields is not the second application.
     not_it: list[object] = [None, 0, False, "", {}, {"plan": "both"}, {**RULE_TWO, "plan": 2}]
+    # Nor are its four fields with a value the launch could not have written.
+    not_it += [{**RULE_TWO, "plan": "later"}, {**RULE_TWO, "m_h": None}, {**RULE_TWO, "m_r": "0.1"}]
+    not_it += [{**RULE_TWO, "l_1": True}, dict.fromkeys(RULE_TWO)]
     for held in not_it:
         fills.write_text(json.dumps({"rule_two": held}))
         assert conditions.main([*argv, "--fills", str(fills)]) == 1
