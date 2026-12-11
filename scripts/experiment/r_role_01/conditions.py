@@ -321,8 +321,8 @@ def conditions(
 
     for window in WINDOWS:
         begins, ends = _instant(window.start), _instant(window.end)
-        for what, place, start, end in calls:
-            if not ((start is None or start < ends) and end > begins):
+        for what, place, began, ended in calls:
+            if not ((began is None or began < ends) and ended > begins):
                 continue
             if what == "harness":
                 mark(place, "harness", window.name)
