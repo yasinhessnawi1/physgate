@@ -478,6 +478,25 @@ def test_an_interface_node_holding_a_declared_quantity_is_refused(parts: bool) -
     assert "interface node 'iface.drive' holds 'stall_current' as declared by a person" in detail
 
 
+@pytest.mark.parametrize("parts", [True, False], ids=["asking", "not_asking"])
+def test_an_interface_node_holding_an_assumed_quantity_is_refused(parts: bool) -> None:
+    # A plan assumes nothing either: an assumption is a role's, judged by its reviewer.
+    base = answer() if parts else answer(components=None)
+    assumed = copy.deepcopy(base)
+    node = _interface()
+    node["quantities"]["stall_current"] = {
+        "value": 2.4,
+        "unit": "A",
+        "source": "assumed, not given",
+        "written_by": node["owner_role"],
+        "assumed": {"basis": "conservative_bound", "reason": "the worst case", "affects": ["1"]},
+    }
+    assumed["interface_nodes"] = [node]
+    cause, detail, plan, _, _ = judged(assumed, ROLES, parts=parts)
+    assert (cause, plan) == ("invalid_plan", None)
+    assert "interface node 'iface.drive' holds 'stall_current' as an assumption" in detail
+
+
 # --- what is sent ----------------------------------------------------------------------------
 
 
@@ -623,6 +642,7 @@ def test_the_call_asks_exactly_when_the_run_s_configuration_does(
     asking = {
         "parts_on_hand": "on",
         "review_compaction": "off",
+        "assumptions": "off",
         "queue_decisions": "act",
         "os_layer": Present(mechanism="seatbelt", claude_version="2.1.301"),
     }
@@ -761,6 +781,7 @@ def _planned(
         {
             "parts_on_hand": "on",
             "review_compaction": "off",
+            "assumptions": "off",
             "queue_decisions": "act",
             "os_layer": Present(mechanism="seatbelt", claude_version="2.1.301"),
         }

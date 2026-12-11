@@ -126,6 +126,7 @@ class ChangesPart(_Frozen):
             "interface",
             "long_line",
             "exports",
+            "assumption",
         ]
         | None
     )

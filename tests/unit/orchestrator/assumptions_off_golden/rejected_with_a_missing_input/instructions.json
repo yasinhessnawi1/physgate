@@ -1,0 +1,4 @@
+[
+ null,
+ "Attempt 1 of 5 was rejected by the reviewer.\n\nFinding: the switch's rating cannot be judged; the pull-up is unsized The issued specification also lacks what a check needs: the switch's contact rating is given nowhere: no datasheet exists for the part. Do not supply the missing input yourself, for example by inventing a value the specification does not give: it goes to a person, with the decomposition.\n\nFix what the finding names. 4 attempts remain before this goes to a person for a decision."
+]

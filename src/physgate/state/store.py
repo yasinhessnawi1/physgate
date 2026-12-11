@@ -888,7 +888,7 @@ class Store:
 
     # ----- writes ------------------------------------------------------------
 
-    def write_node(self, node: Payload, actor_role: str) -> WriteResult:
+    def write_node(self, node: Payload, actor_role: str, *, admitted: bool = False) -> WriteResult:
         """Create or update ``node`` on behalf of ``actor_role``.
 
         The guards run in the order the comparison measured them — role
@@ -917,7 +917,7 @@ class Store:
             if current["kind"] == "interface":
                 return WriteResult(False, None, REJECT_INTERFACE_IMMUTABLE)
 
-        if not quantities_are_valid(node):
+        if not quantities_are_valid(node, admitted=admitted):
             # The reserved source without the decision behind it is a forgery, not a bare number.
             if forged_sources(node):
                 return WriteResult(False, None, REJECT_DECLARED_FORGED)
@@ -994,7 +994,7 @@ class Store:
             for name, q in names.items()
         ):
             return refused
-        if not quantities_are_valid(node):
+        if not quantities_are_valid(node, admitted=False):
             return refused
         validate_node(node)
         version = known[1] + 1

@@ -22,7 +22,7 @@ from collections.abc import Collection, Mapping, Sequence
 from physgate.orchestrator.events import OwedEdge
 from physgate.orchestrator.protocols import ChangeSet, PersonOrder
 from physgate.orchestrator.repair import _quantity_name, quoted
-from physgate.state.schema import Node, validate_node
+from physgate.state.schema import ASSUMED_MARK, Node, validate_node
 from physgate.state.store import JournalLine
 from physgate.unit_spelling import canonical_unit
 
@@ -131,6 +131,7 @@ def follow_up_order(
         values = "; ".join(
             f"quantity {render.q(name) if _quantity_name(name) else 'with a refused name'} = "
             f"{render.measure(quantity.value, quantity.unit)}"
+            f"{ASSUMED_MARK if quantity.assumed is not None else ''}"
             for name, quantity in sorted(node.quantities.items() if node else ())
         )
         changed.append(

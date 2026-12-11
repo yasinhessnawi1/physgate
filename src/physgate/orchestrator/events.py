@@ -94,6 +94,7 @@ from physgate.orchestrator.protocols import (
     RecordedUnavailableCause,
     ReviewResult,
     SpecDefect,
+    StatedAssumption,
     UnavailableCause,
     Usage,
 )
@@ -249,6 +250,10 @@ class RunStarted(_Event):
     #: ``on`` in a run whose reviewers may compact their conversation (ARCH-060); left out of a
     #: run whose reviewers may not, so its line keeps its bytes.
     review_compaction: Literal["on"] | None = None
+    #: ``on`` in a run whose role work may state an assumption for an input the specification
+    #: lacks (ARCH-153), which replay reads to admit the lines only such a run writes; left out of
+    #: a run that admits none, so its line keeps its bytes.
+    assumptions: Literal["on"] | None = None
     #: ``generalist`` or ``off`` in a run whose role work is not reviewed by the paired
     #: specialists; left out of a run reviewed by them, so its line keeps its bytes.
     reviewers: Literal["generalist", "off"] | None = None
@@ -302,6 +307,7 @@ class RunStarted(_Event):
             "design_review",
             "parts_on_hand",
             "review_compaction",
+            "assumptions",
             "reviewers",
             "skills",
             "hooks",
@@ -811,6 +817,9 @@ class ProposalsChecked(_Event):
             "interface",
             "long_line",
             "exports",
+            # Only in a run that admits assumptions; in any other an assumed quantity is a
+            # refused proposal, as it was before the switch existed.
+            "assumption",
         ]
         | None
     )
@@ -1804,6 +1813,21 @@ class CompletionDeclared(_Event):
     declaration_sha256: Sha256
 
 
+class AssumptionStated(_Event):
+    """An assumption an attempt states, read from its checked commit, for its reviewer to judge.
+
+    Only in a run that admits assumptions. One line per assumed quantity, after the attempt's
+    accepted change check and its disputes and before its gate, sorted by node and quantity: the
+    quantity's node, name, value and unit, and the record the work wrote. A person reads what the
+    run kept from these lines and its reviews' (``physgate assumptions``).
+    """
+
+    kind: Literal["assumption_stated"] = "assumption_stated"
+    subtask_id: NonEmptyStr
+    attempt: Attempt
+    assumption: StatedAssumption
+
+
 class DisputeRecorded(_Event):
     """A dispute an attempt holds, read from its checked commit: a position, and its reason.
 
@@ -2416,6 +2440,7 @@ Event = Annotated[
     | IntegrationStateIssued
     | CompletionDeclared
     | DisputeRecorded
+    | AssumptionStated
     | ArbitrationDecided
     | ContractRuled
     | ContractItemRaised

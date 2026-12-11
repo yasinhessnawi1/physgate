@@ -108,6 +108,8 @@ RUN_FIELDS: dict[str, RunFieldClass] = {
     "parts_on_hand": "harness",
     # Whether a paired reviewer may compact its conversation; the raw arm has no reviewer.
     "review_compaction": "harness",
+    # Whether the role's work may state an assumption; the raw arm has no reviewer to judge one.
+    "assumptions": "harness",
     # Who reviews a role's work, whether a role session is given its skill file, and whether
     # its hooks enforce the design discipline: the raw arm has no reviewer, library or hooks
     # of the harness's.

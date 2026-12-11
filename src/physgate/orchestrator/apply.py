@@ -328,7 +328,9 @@ def _ownership_refusal(payload: Payload, fixed: _Fixed, role: str) -> _Refusal:
     return None
 
 
-def _content_refusal(payload: Payload, path: str, held: Payload | None) -> None:
+def _content_refusal(
+    payload: Payload, path: str, held: Payload | None, *, admitted: bool = False
+) -> None:
     """Refuse a malformed quantity, a declared one touched, a shadowing name, or any fault.
 
     The hook's order after ownership: a quantity that is not a value with a unit, a source
@@ -341,11 +343,11 @@ def _content_refusal(payload: Payload, path: str, held: Payload | None) -> None:
         ProposalRefusedError: the first of these ``payload`` breaks.
     """
     try:
-        validate_node(payload)
+        validate_node(payload, admitted=admitted)
         problem = None
     except (DesignStateError, ValueError) as exc:
         problem = f"{path} is not a valid node: {exc}"
-    if problem is not None and not quantities_are_valid(payload):
+    if problem is not None and not quantities_are_valid(payload, admitted=admitted):
         forged = forged_sources(payload)
         if forged:
             raise ProposalRefusedError(
@@ -386,12 +388,15 @@ def read_proposals(
     *,
     role: str,
     git_dir: GitDir | None = None,
+    assumptions: bool = False,
 ) -> list[Payload]:
     """The whole-node proposals ``commit`` added or changed since ``base``, validated.
 
     ``role`` is the role the plan gave the subtask whose attempt made ``commit``, never
     one a proposal names. ``git_dir`` is the repository's verified git directory, if the
-    caller has one.
+    caller has one. ``assumptions`` says whether the run admits assumptions: where it does not,
+    a quantity carrying an assumption record is refused as a malformed quantity, in the words
+    and under the reason it was refused in before the record existed.
 
     Each proposal is held to the hook's rules, in the hook's order, so a proposal the
     hook refused, and that reached the commit by a route the hook does not see, is
@@ -435,7 +440,8 @@ def read_proposals(
             reason, said = refused
             raise ProposalRefusedError(f"{change.path} {said}", named["id"], reason)
         head = journal_heads.get(named["id"])
-        _content_refusal(payload, change.path, None if head is None else head[2])
+        held = None if head is None else head[2]
+        _content_refusal(payload, change.path, held, admitted=assumptions)
         found.append(payload)
     return sorted(found, key=lambda p: str(p["id"]))
 
@@ -659,8 +665,11 @@ class GitChangeChecker:
         environment: Callable[[], ToolEnvironment | None] | None = None,
         regenerate: Runner | None = None,
         withheld: Callable[[], Sequence[str]] | None = None,
+        assumptions: bool = False,
     ) -> None:
         """Check attempts of ``run`` against the canonical store at ``store_root``.
+
+        ``assumptions`` is whether the run admits assumptions (:func:`read_proposals`).
 
         ``environment`` holds the run's tool environment to its record and gives it (the
         dispatcher's, which holds it before every session), and ``regenerate`` runs the command
@@ -674,6 +683,7 @@ class GitChangeChecker:
         self._module_dirs = module_dirs
         self._environment = environment or (lambda: None)
         self._regenerate = regenerate or default_runner(withheld=withheld)
+        self._assumptions = assumptions
 
     def check(
         self,
@@ -807,7 +817,13 @@ class GitChangeChecker:
         proposed: tuple[str, ...] = ()
         try:
             proposals = read_proposals(
-                repo, base, attempt_commit, self._store_root, role=role, git_dir=pinned
+                repo,
+                base,
+                attempt_commit,
+                self._store_root,
+                role=role,
+                git_dir=pinned,
+                assumptions=self._assumptions,
             )
             proposed = tuple(str(p["id"]) for p in proposals)
             self._precheck(scratch, proposals, role)
@@ -1039,7 +1055,7 @@ class GitChangeChecker:
         store = Store(scratch)
         try:
             for payload in proposals:
-                result = store.write_node(payload, role)
+                result = store.write_node(payload, role, admitted=self._assumptions)
                 if not result.accepted:
                     msg = f"the store refused the proposal for {payload['id']}: {result.reason}"
                     raise ProposalRefusedError(msg, str(payload["id"]), str(result.reason))
@@ -1057,11 +1073,15 @@ def _duties() -> Duties:
 class StoreKeeper:
     """The loop's graph port over the canonical store and the run's repository."""
 
-    def __init__(self, run: RunGit, store_root: Path) -> None:
-        """Keep the store at ``store_root``; it is opened on first use, not here."""
+    def __init__(self, run: RunGit, store_root: Path, *, assumptions: bool = False) -> None:
+        """Keep the store at ``store_root``; it is opened on first use, not here.
+
+        ``assumptions`` is whether the run admits assumptions, as its change check was told.
+        """
         self._run = run
         self._root = store_root
         self._store: Store | None = None
+        self._assumptions = assumptions
 
     def _handle(self) -> Store:
         if self._store is None:
@@ -1091,11 +1111,19 @@ class StoreKeeper:
         repo = self._run.repo
         pinned = verified_git_dir(repo, linked=False)
         base = merge_base(repo, self._run.run_branch, attempt_commit, git_dir=pinned)
-        return read_proposals(repo, base, attempt_commit, self._root, role=role, git_dir=pinned)
+        return read_proposals(
+            repo,
+            base,
+            attempt_commit,
+            self._root,
+            role=role,
+            git_dir=pinned,
+            assumptions=self._assumptions,
+        )
 
     def write(self, payload: Payload, role: str) -> int:
         """Write one node; a refusal after a clean pre-check raises."""
-        result = self._handle().write_node(payload, role)
+        result = self._handle().write_node(payload, role, admitted=self._assumptions)
         if not result.accepted or result.revision is None:
             msg = "the store refused a write the pre-check had accepted"
             raise StoreRefusalError(msg, node=str(payload.get("id")), reason=str(result.reason))

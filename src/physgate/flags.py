@@ -343,6 +343,37 @@ ESCALATION_BACKEND = Flag(
 )
 
 
+#: Whether a role's work may state an assumption for an input the specification lacks. Spelled
+#: out for the type checker, as the others are; a test holds it equal to the register's entry.
+Assumptions = Literal["on", "off"]
+
+ASSUMPTIONS = Flag(
+    name="assumptions",
+    values=("on", "off"),
+    meanings={
+        "on": (
+            "a numeric input the issued specification lacks may be stated by the role's work as "
+            "an assumed quantity, with its basis (a cited source, a conservative bound, or a "
+            "measurement deferred to integration with its acceptance test), its reason and what "
+            "it affects; every role session is told how, a reviewer that finds such a gap the "
+            "work could have closed rejects with the gap named and the next attempt, spending "
+            "one of the budget, is told to state it, and the reviewer accepts or rejects each "
+            "assumption stated; an assumption supplies an input, never a result, a threshold or "
+            "a given value, and code refuses one that would; what still lacks a defensible "
+            "assumption, a brief that contradicts itself and a person's own threshold still go "
+            "to a person; every accepted assumption is listed for the person, who owns it. "
+            "Refused with reviewers: off and in an ablation run, where nobody would judge one"
+        ),
+        "off": (
+            "nothing is told, admitted or listed about an assumption: every rule, prompt, schema "
+            "and line is that of a run before the switch existed, and every run recorded before "
+            "the switch existed reads as this; every evaluation run uses it"
+        ),
+    },
+    architecture="ARCH-153",
+)
+
+
 #: Every ablation flag, in the order the architecture lists the switches.
 REGISTER: tuple[Flag, ...] = (
     GATE_MODE,
@@ -355,4 +386,5 @@ REGISTER: tuple[Flag, ...] = (
     SKILLS,
     HOOKS,
     ESCALATION_BACKEND,
+    ASSUMPTIONS,
 )

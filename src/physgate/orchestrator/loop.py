@@ -30,6 +30,7 @@ from physgate.contracts.clause import check_pair
 from physgate.contracts.graph import nodes_at
 from physgate.contracts.pairs import ContractError
 from physgate.gate.exceptions import GateError
+from physgate.orchestrator import assumptions as assumed
 from physgate.orchestrator import integration_state as render
 from physgate.orchestrator import merged_values
 from physgate.orchestrator.apply import ProposalRefusedError
@@ -76,6 +77,7 @@ from physgate.orchestrator.events import (
     RULE,
     RULE_REASON,
     ArbitrationDecided,
+    AssumptionStated,
     AttemptRejected,
     AttemptReturned,
     BoundValue,
@@ -211,6 +213,7 @@ from physgate.orchestrator.ports import (
 from physgate.orchestrator.protocols import (
     REJECTING_RESULTS,
     Artefact,
+    AssumptionClass,
     AttemptScope,
     Gate,
     GateResult,
@@ -219,15 +222,18 @@ from physgate.orchestrator.protocols import (
     IssuedState,
     PersonOrder,
     QuantityRef,
+    ReturnedPlain,
     Reviewer,
     ReviewResult,
     SessionTrajectory,
+    StatedAssumption,
     UnjudgedAttempt,
     require_mode,
     require_separate_models,
 )
 from physgate.orchestrator.queue import (
     INTEGRATION,
+    MAX_ITEM_ASSUMPTIONS,
     ItemConsequence,
     PartsBody,
     QueueItem,
@@ -2059,7 +2065,7 @@ class Loop:
             spec_path=sub.plan.spec_path,
             module_dir=sub.plan.module_dir,
             model=self.config.models.roles[sub.plan.assigned_role],
-            repair_instruction=merged_values.ordered(instruction, reads.lines),
+            repair_instruction=self._with_rule(merged_values.ordered(instruction, reads.lines)),
             bounds=self.config.bounds,
             spec_commit=self._spec_commit(),
             kind="fix"
@@ -2911,6 +2917,14 @@ class Loop:
                 )
             ),
         )
+        stated: tuple[StatedAssumption, ...] = ()
+        returned: tuple[ReturnedPlain, ...] = ()
+        if self.config.assumptions == "on":
+            check, stated = self._assumptions_checked(
+                subtask_id, role, session.attempt_commit, check
+            )
+            if check.refused_by is None:
+                returned = self._returned_plain(subtask_id, role, session.attempt_commit)
         self._emit(
             ProposalsChecked(
                 **self._env(),
@@ -2951,6 +2965,16 @@ class Loop:
                     reason=dispute.reason,
                 )
             )
+        for one in stated:
+            # The session's words in each go to its reviewer and may come back in a finding.
+            if not self._assumption_clean(subtask_id, one):
+                return False
+        for one in stated:
+            self._emit(
+                AssumptionStated(
+                    **self._env(), subtask_id=subtask_id, attempt=attempt, assumption=one
+                )
+            )
         # What the attempt's last session was issued of the interfaces it reads, as the record
         # stood at its spawn: its reviewer is shown the lines its order ended with, in a person's
         # order too, and each interface it read as merged in place of its worktree's copy.
@@ -2980,6 +3004,8 @@ class Loop:
             followed=check.followed,
             exports=check.exports,
             interfaces_issued=merged_values.shown(read),
+            assumptions=tuple(line.assumption for line in sub.attempts[-1].assumptions),
+            returned_plain=returned,
         )
         self._stage(subtask_id, attempt, "gate")
         mode = self.config.gate_mode
@@ -3894,6 +3920,127 @@ class Loop:
         if unhalted and state.sign_off_due is None and state.sign_off_after is not None:
             self._raise_sign_offs()
 
+    def _with_rule(self, instruction: str | None) -> str | None:
+        """``instruction`` as a role session is sent it: with the assumption rule where admitted."""
+        if self.config.assumptions != "on":
+            return instruction
+        return assumed.with_rule(instruction)
+
+    def _assumptions_checked(
+        self, subtask_id: str, role: str, commit: str, check: ChangeCheck
+    ) -> tuple[ChangeCheck, tuple[StatedAssumption, ...]]:
+        """``check``, or its refusal for an assumption no attempt may state; and those stated.
+
+        Only in a run that admits assumptions, and only after an accepted check, whose proposals
+        are read again as the merge reads them. The graph the rules read is the journal's: what
+        the decomposition wrote (its head, the run's base revision), what a person declared and
+        what each interface holds, at the run's head.
+        """
+        if check.refused_by is not None:
+            return check, ()
+        try:
+            proposals = self._graph.proposals(subtask_id, commit, role)
+        except ProposalRefusedError:
+            return check, ()  # the merge reads them again, and halts on the refusal
+        lines = self._graph.records_after(0)
+        base = _graph_at(lines, self.state.base_revision)
+        head = _graph_at(lines, self.state.journal_head)
+        refused = assumed.refusals(
+            proposals,
+            role=role,
+            cross_owners=owners_of("cross_nodes"),
+            given=_quantity_keys(base, lambda q: True),
+            declared=_quantity_keys(head, lambda q: "declared" in q),
+            interfaces={
+                node_id: payload
+                for node_id, payload in head.items()
+                if payload.get("kind") == "interface"
+            },
+            nodes=head,
+            signed=self._signed_names(role),
+            # Every quantity the run's journal ever held with a record: from the store, so it
+            # holds across a kill, a resume and a replay.
+            ever={
+                (str(line.node_id), name)
+                for line in lines
+                for name, _ in assumed.assumed_in(dict(line.payload or {}))
+            },
+        )
+        if not refused:
+            refused = assumed.too_many(assumed.stated(proposals))
+        if not refused:
+            refused = assumed.repeats(assumed.stated(proposals), self._rejected_before(subtask_id))
+        if not refused:
+            return check, assumed.stated(proposals)
+        nodes = ",".join(sorted({node_id for node_id, _ in refused}))
+        refusal = check.model_copy(
+            update={
+                "refused_by": "assumption",
+                "reason": "; ".join(reason for _, reason in refused),
+                "subject": nodes,
+                "declaration": None,
+                "disputes": (),
+                "followed": (),
+                "exports": (),
+            }
+        )
+        return refusal, ()
+
+    def _returned_plain(self, subtask_id: str, role: str, commit: str) -> tuple[ReturnedPlain, ...]:
+        """Each quantity an earlier attempt of the subtask stated, written plain by this one.
+
+        From the run's own lines: each earlier attempt's stated assumptions and its review's
+        class for each, the later attempt's where two judged one. Recomputed at every check, so
+        an attempt taken over at a resume shows its reviewer the same list.
+        """
+        earlier: dict[str, AssumptionClass | None] = {}
+        for before in self.state.subtasks[subtask_id].attempts[:-1]:
+            lines = (
+                {line.assumption: line.classed_as for line in before.review.result.assumptions}
+                if before.review is not None
+                else {}
+            )
+            for line in before.assumptions:
+                earlier[line.assumption.id] = lines.get(line.assumption.id)
+        if not earlier:
+            return ()
+        try:
+            proposals = self._graph.proposals(subtask_id, commit, role)
+        except ProposalRefusedError:
+            return ()
+        return assumed.returned_plain(proposals, earlier)
+
+    def _rejected_before(self, subtask_id: str) -> list[StatedAssumption]:
+        """Each assumption an earlier attempt of the subtask stated and its review rejected."""
+        found: list[StatedAssumption] = []
+        for earlier in self.state.subtasks[subtask_id].attempts[:-1]:
+            review = earlier.review
+            if review is None:
+                continue
+            rejected = {
+                line.assumption for line in review.result.assumptions if line.result == "rejected"
+            }
+            found += [
+                line.assumption for line in earlier.assumptions if line.assumption.id in rejected
+            ]
+        return found
+
+    def _signed_names(self, role: str) -> tuple[str, ...]:
+        """The quantity names a person's sign-off of ``role`` shows, under the run's own table."""
+        rules = self.state.sign_off_rules
+        rule = rules.rule_of(role) if rules is not None else None
+        return rule.shown if rule is not None else ()
+
+    def _assumption_clean(self, subtask_id: str, one: StatedAssumption) -> bool:
+        """A stated assumption's words show no material a role session may not read; else halt."""
+        seen = self._material.seen(assumed.text_of(one))
+        if seen is None:
+            return True
+        cause: IncidentCause = "held_out_read" if seen == "held_out" else "review_material_read"
+        what = "held-out" if seen == "held_out" else "reviewer"
+        self._incident(subtask_id, cause, f"{what} material in an assumption {subtask_id} stated")
+        return False
+
     def _decisions_refusal(self, subtask_id: str, commit: str, check: ChangeCheck) -> ChangeCheck:
         """``check``, or the refusal of an integration attempt that leaves a carried item id out.
 
@@ -4799,6 +4946,26 @@ class Loop:
     def _item_for(
         self, subtask_id: str, *, item_id: str, ts: str, scan: tuple[ScanHit, ...]
     ) -> QueueItem:
+        """:meth:`_item_built`, with the assumptions the last attempt stated, where it stated any.
+
+        A person who approves the attempt merges every value it assumed, judged or not, so the
+        item shows them, every one: an attempt that stated more than an item holds was refused
+        at its change check. Every other item is as it was.
+        """
+        item = self._item_built(subtask_id, item_id=item_id, ts=ts, scan=scan)
+        attempts = self.state.subtasks[subtask_id].attempts
+        stated = tuple(line.assumption for line in attempts[-1].assumptions) if attempts else ()
+        if not stated:
+            return item
+        if len(stated) > MAX_ITEM_ASSUMPTIONS:
+            # Refused at the change check: an item never shows fewer than the attempt stated.
+            msg = "an attempt stated more assumptions than one may, and was not refused"
+            raise RunStateError(msg, subtask=subtask_id)
+        return item.model_copy(update={"assumptions": stated})
+
+    def _item_built(
+        self, subtask_id: str, *, item_id: str, ts: str, scan: tuple[ScanHit, ...]
+    ) -> QueueItem:
         """The item the loop lists for a subtask it sends to a person, from the record alone.
 
         The one builder: what a person is shown, and what a decision on it is held to when the
@@ -4935,3 +5102,20 @@ class Loop:
                 self._item_for(subtask_id, item_id=item_id, ts=self.log.events[-1].ts, scan=scan)
             )
         self._emit(Escalated(**self._env(), subtask_id=subtask_id, item_id=item_id))
+
+
+def _graph_at(lines: Sequence[Any], head: int) -> dict[str, dict[str, Any]]:
+    """Each node's payload as journal revision ``head`` left it, by id."""
+    return {str(ln.node_id): dict(ln.payload) for ln in lines if ln.rev <= head}
+
+
+def _quantity_keys(
+    graph: Mapping[str, Mapping[str, Any]], keep: Callable[[Mapping[str, Any]], bool]
+) -> set[tuple[str, str]]:
+    """Each ``(node, quantity)`` of ``graph`` whose quantity ``keep`` keeps."""
+    return {
+        (node_id, str(name))
+        for node_id, payload in graph.items()
+        for name, quantity in (payload.get("quantities") or {}).items()
+        if isinstance(quantity, Mapping) and keep(quantity)
+    }

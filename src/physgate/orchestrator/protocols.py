@@ -35,6 +35,7 @@ from physgate.orchestrator.managed import SessionManaged
 from physgate.orchestrator.plan import IntegratedPlan, Plan
 from physgate.orchestrator.trajectory import Seal
 from physgate.series.seal import AttemptSeries
+from physgate.state.schema import ASSUMPTION_TEXT_MAX, Assumed, NodeIdKey
 
 Count = Annotated[int, Field(ge=0)]
 
@@ -291,6 +292,37 @@ class InterfacesIssued(_Frozen):
         return self
 
 
+#: The characters a stated assumption's unit may hold, with no space: those units are written in
+#: (letters, digits, the signs of a compound unit, the degree, micro and ohm signs), at most 32.
+UNIT_PATTERN = r"^[A-Za-z0-9%/*^.()+\-_\u00b0\u00b5\u03bc\u03a9\u00b7]{1,32}$"
+
+
+#: The most assumptions one attempt may state. More is refused before the gate, so every place
+#: that shows an attempt's assumptions (its reviewer's packet, a person's item) shows them all.
+MAX_STATED = 16
+
+
+class StatedAssumption(_Frozen):
+    """One quantity the attempt assumed, as its reviewer is shown it and judges it.
+
+    Read from the attempt's own node proposals in a run that admits assumptions: the node and
+    the quantity's name, its value and unit, and the record the work wrote.
+    """
+
+    node_id: NodeIdKey
+    quantity: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+    value: float | int
+    #: A unit as a unit is written, and nothing else: no line break, no markup, bounded. The
+    #: session writes it, and the reviewer is shown it.
+    unit: Annotated[str, StringConstraints(pattern=UNIT_PATTERN)]
+    assumed: Assumed
+
+    @property
+    def id(self) -> str:
+        """How a verdict names it: the node, a colon, and the quantity."""
+        return f"{self.node_id}:{self.quantity}"
+
+
 class Artefact(_Frozen):
     """What an attempt produced, as the gate and the reviewer receive it."""
 
@@ -354,12 +386,25 @@ class Artefact(_Frozen):
     #: ended with, and each interface handed to it as merged. Left out of a dump when absent, so
     #: every other attempt is recorded as before.
     interfaces_issued: InterfacesIssued | None = None
+    #: Each quantity the attempt assumed, in a run that admits assumptions, for its reviewer to
+    #: accept or reject one by one. Left out of a dump when empty, so every other attempt is
+    #: recorded as before.
+    assumptions: Annotated[tuple[StatedAssumption, ...], Field(max_length=MAX_STATED)] = ()
+    #: Each quantity an earlier attempt of the subtask assumed and this one writes plain, in a
+    #: run that admits assumptions, for its reviewer to check as a result. Left out when empty.
+    returned_plain: Annotated[
+        tuple[ReturnedPlain, ...], Field(max_length=MAX_STATED * ATTEMPT_LIMIT)
+    ] = ()
 
     @model_serializer(mode="wrap")
     def _omit_absent_series(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
         if self.series is None:
             data.pop("series", None)
+        if not self.assumptions:
+            data.pop("assumptions", None)
+        if not self.returned_plain:
+            data.pop("returned_plain", None)
         if self.interfaces_issued is None:
             data.pop("interfaces_issued", None)
         if self.ordered_by_person is None:
@@ -888,11 +933,36 @@ class ItemVerdict(_Frozen):
         return self
 
 
+#: How a gap is to be closed where a run admits assumptions: by the next attempt stating one.
+Resolve = Literal["assume"]
+
+
+def _assumable(blocking: bool, resolve: Resolve | None) -> None:  # noqa: FBT001 - a defect's fields
+    if resolve is not None and blocking:
+        msg = "a gap an assumption closes does not block: it rejects, and the work states one"
+        raise ValueError(msg)
+
+
 class CriterionDefect(_Frozen):
     """What the issued specification lacks for one criterion, and whether that blocks."""
 
     finding: NonEmptyStr
     blocking: bool
+    #: ``assume`` where the run admits assumptions and a defensible one would close the gap: it
+    #: does not block, it rejects. Left out of a line when absent.
+    resolve: Resolve | None = None
+
+    @model_validator(mode="after")
+    def _an_assumable_gap_does_not_block(self) -> CriterionDefect:
+        _assumable(self.blocking, self.resolve)
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_no_resolve(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.resolve is None:
+            data.pop("resolve", None)
+        return data
 
 
 class CriterionVerdict(_Frozen):
@@ -948,6 +1018,64 @@ class SpecDefect(_Frozen):
     finding: NonEmptyStr
     blocking: bool
     item: NonEmptyStr | None = None
+    #: ``assume`` where the run admits assumptions and a defensible one would close the gap: it
+    #: does not block, it rejects, and the next attempt is told to state one. Left out of a line
+    #: when absent, so every defect recorded before reads and writes back as it was.
+    resolve: Resolve | None = None
+
+    @model_validator(mode="after")
+    def _an_assumable_gap_does_not_block(self) -> SpecDefect:
+        _assumable(self.blocking, self.resolve)
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_no_resolve(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.resolve is None:
+            data.pop("resolve", None)
+        return data
+
+
+#: What a review says of one assumption the attempt stated.
+AssumptionResult = Literal["accepted", "rejected"]
+
+
+#: What a reviewer classifies a stated assumption as, before judging it: only an ``input`` the
+#: specification lacks may be accepted; a result, a limit, a threshold, or a quantity an
+#: acceptance criterion's evidence rests on is rejected whatever its basis.
+AssumptionClass = Literal["input", "result", "limit", "threshold", "evidence"]
+ASSUMPTION_CLASSES: tuple[str, ...] = ("input", "result", "limit", "threshold", "evidence")
+
+
+class ReturnedPlain(_Frozen):
+    """A quantity an earlier attempt of the subtask assumed, which this attempt writes plain.
+
+    Not refused: an attempt may have computed or sourced the value since. Shown to the reviewer
+    by identifiers and the earlier review's class alone, so its source is checked as a result's.
+    """
+
+    node_id: NodeIdKey
+    quantity: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+    #: The class the earlier attempt's review gave it; ``None`` where no line judged it.
+    classed_as: AssumptionClass | None
+
+    @property
+    def id(self) -> str:
+        """The quantity's id, as a stated assumption's is spelled."""
+        return f"{self.node_id}:{self.quantity}"
+
+
+class AssumptionVerdict(_Frozen):
+    """The review's line on one stated assumption: accepted or rejected, and why."""
+
+    #: The stated assumption, as :attr:`StatedAssumption.id` names it.
+    assumption: NonEmptyStr
+    #: The reviewer's class of the stated quantity, given before its result.
+    classed_as: AssumptionClass
+    result: AssumptionResult
+    #: Bounded as the stated assumption's own words are: a repair order and a person's list
+    #: quote it.
+    reason: Annotated[str, StringConstraints(min_length=1, max_length=ASSUMPTION_TEXT_MAX)]
 
 
 #: Why a review that ran is not a verdict. A blocked review is a verdict, so it has none.
@@ -1027,6 +1155,16 @@ class ReviewResult(_Frozen):
     #: for being one, read as the object it holds and held to the same schema and checks as any
     #: verdict; ``None``, and not written, otherwise, so every other review is recorded as before.
     verdict_from_text: Literal[True] | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: One line per assumption the attempt stated, in a run that admits assumptions; empty, and
+    #: not written, otherwise, so every other review is recorded byte for byte as before.
+    assumptions: tuple[AssumptionVerdict, ...] = Field(default=(), exclude_if=lambda v: not v)
+
+    @property
+    def owes_assumptions(self) -> bool:
+        """Whether a gap the review found is one the next attempt is to close by an assumption."""
+        return any(d.resolve == "assume" for d in self.spec_defects) or any(
+            c.defect is not None and c.defect.resolve == "assume" for c in self.criteria
+        )
 
     @model_validator(mode="after")
     def _sizes_are_one_per_compaction(self) -> ReviewResult:
@@ -1041,6 +1179,10 @@ class ReviewResult(_Frozen):
             any(i.result in REJECTING_RESULTS for i in self.items)
             or any(c.result == "unmet" for c in self.criteria)
             or any(r.disposition == "confirmed" for r in self.indicators)
+            # Only a run that admits assumptions writes either: a gap an assumption closes, and
+            # an assumption the review rejected, each reject.
+            or self.owes_assumptions
+            or any(a.result == "rejected" for a in self.assumptions)
         )
         blocking = any(d.blocking for d in self.spec_defects)
         if self.verdict == "pass" and (rejecting or blocking):
