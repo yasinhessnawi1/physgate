@@ -1,0 +1,35 @@
+{
+ "experiment": "R-ROLE-01",
+ "fill": "FILL AT LAUNCH 2 (CRITERIA section 3): the designs' digests, recorded before the first counted trial",
+ "dated": "11.12.2026",
+ "launch_commit": "e53d1bc6128c1ca5f821a5689bae3e75c171f64e",
+ "made_by": "the launch script's designs step, once, after rule 1 was computed again from the shakedown's ledgers; exit 0",
+ "design_json_sha256": "bc101003a0577d716b6c68379aa93441413254e29e8d3997857ff5b0cb34733e",
+ "design_json_written_as": "the step's printed record, indent 1, keys sorted, one final newline (the script's own rendering)",
+ "counted_fills_sha256": "59248663a3809b45889c5fe978edd13ef7697b82c1887f5569053ce9ba5a9517",
+ "printed": {
+  "check_sha256": "3f4a33154ae6d13a9bf7a4c9ea4590d60037c21dbbf01446555cee53a7c2c050",
+  "counts": {
+   "counted_held_out": 8,
+   "held_out_tasks": 8,
+   "held_out_trials": 3,
+   "visible_tasks": 8,
+   "visible_trials": 2
+  },
+  "digest_rule": "sha256 of the private 32-byte value followed by the design's bytes",
+  "digests": {
+   "full": "8107de64534676ed64c87372a15705c7bd28b427db510abee4641f3841440be2",
+   "primary": "1c0caedb774f0b4e35bb9a27bbece03e89e8df3057b934b559616611333d7e65",
+   "visible": "bacc8ae363372217fd53f913ce602b36f0d4a89eff84b1f227be97d7865bcd09"
+  },
+  "experiment": "R-ROLE-01",
+  "format": 1,
+  "seeds": {
+   "bootstrap": 20261124,
+   "order": 1124,
+   "seed_base": 1
+  },
+  "version": "61914feb9cf1ca55a2f787e1c094c80caf8a283d9914c1e2c6fac6afe808cb30"
+ },
+ "note": "Neither the private value nor the designs are published. The digests can be checked only with access to the withheld root."
+}
