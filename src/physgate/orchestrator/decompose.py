@@ -7,7 +7,10 @@ binary asking again (measured). The answer is untrusted input. ``success`` from
 the binary does not mean a plan was produced (measured: a plain-text answer can
 end ``success`` with no structured output), so the plan is read from the
 structured output, validated here, and a missing or invalid one fails the run.
-A second call would be a second model call; a rerun is a new run.
+A second call would be a second model call; a rerun is a new run. The one
+other call a run may make is a person's re-plan of a module they restart, once
+per restart, in a run that allows restarts; it is its own invocation
+(``replan.py``), and this call's prompt, schema and argv are not changed by it.
 
 From a valid plan the orchestrator, not the model, mints the subtask ids from
 the run's seed, writes each module's specification onto the run branch with each
