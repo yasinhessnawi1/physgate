@@ -675,3 +675,32 @@ def test_a_successor_may_not_state_an_assumption_its_predecessor_s_reviewer_reje
     assert successor.status == "done"
     assert len(reviewer.seen) == 3
     replay(events)
+
+
+# -- the command line --------------------------------------------------------------------------
+
+
+def test_the_command_takes_a_brief_only_with_replan_and_refuses_another_brief(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import argparse
+
+    from physgate.orchestrator.cli import add_parsers
+
+    rig = _rejected(tmp_path / "run")
+    other = tmp_path / "other-brief.md"
+    other.write_bytes(BRIEF + b"and something else\n")
+    top = argparse.ArgumentParser()
+    add_parsers(top.add_subparsers(dest="cmd"))
+    common = ["restart-role", "--run-dir", str(rig.run_dir), "--target", str(tmp_path)]
+    common += ["--subtask", "s2", "--note", NOTE, "--by", "a person", "--dry-run"]
+    before = _files(rig.run_dir)
+
+    alone = top.parse_args([*common, "--brief", str(other)])
+    assert alone.func(alone) == 2
+    assert "only with --replan" in capsys.readouterr().err
+
+    wrong = top.parse_args([*common, "--replan", "--brief", str(other)])
+    assert wrong.func(wrong) == 2
+    assert "brief" in json.loads(capsys.readouterr().err)["error"]
+    assert _files(rig.run_dir) == before
