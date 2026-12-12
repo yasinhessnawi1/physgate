@@ -187,7 +187,7 @@ def test_replay_refuses_a_restart_naming_a_spent_replan_or_a_replan_out_of_place
     assert "number" in _refused(tmp_path, [*lines[:at], json.dumps(second)])
 
 
-def test_replay_refuses_a_replan_while_another_module_s_attempt_is_in_progress(
+def test_replay_refuses_a_replan_while_another_module_s_attempt_is_half_judged(
     tmp_path: Path,
 ) -> None:
     # s2 fails every attempt and goes to a person; the process is killed in s3's first session.
@@ -195,7 +195,7 @@ def test_replay_refuses_a_replan_while_another_module_s_attempt_is_in_progress(
     run_dir.mkdir()
     rig = Rig(
         run_dir,
-        reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 5]),
+        reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 5, "fail"]),
         dispatcher=FakeDispatcher(trajectories=run_dir / "sessions"),
         config_overrides={**ACT, "brief_sha256": BRIEF_SHA256},
     )
@@ -207,24 +207,27 @@ def test_replay_refuses_a_replan_while_another_module_s_attempt_is_in_progress(
         loop.run()
     loop.close()
     _reject(run_dir)
-    # The next process takes the reject, and is killed while s3's attempt is reviewed.
+    # The next process takes the reject first; then the review rejects s3's first attempt.
     rig.dispatcher.kill_on = None
-    rig.reviewer.kill_on = 7
     loop = rig.open()
     _layer(loop)
-    with pytest.raises(KilledError):
-        loop.resume()
+    assert loop.resume().kind == "done"
     loop.close()
     lines = _lines(rig)
-    state = replay(read_events(run_dir / "events.jsonl"))
+    n = 1 + next(
+        i
+        for i, one in enumerate(map(json.loads, lines))
+        if (one["kind"], one.get("subtask_id")) == ("attempt_rejected", "s3")
+    )
+    # Cut there, s3's attempt is neither left interrupted nor answered: no place for a restart.
+    state = replay(read_events(run_dir / "events.jsonl")[:n])
     assert state.subtasks["s2"].status == "rejected" and state.interrupted() is None
 
     # A re-plan of s2 another run took at its end, put here: its tokens, then its line.
     other = _rejected(tmp_path / "other")
     _made(other, _store(other), Endpoint())
     tokens, line = (json.loads(one) for one in _lines(other)[-2:])
-    n = len(lines)
-    forged = [*lines, json.dumps(tokens | {"seq": n}), json.dumps(line | {"seq": n + 1})]
+    forged = [*lines[:n], json.dumps(tokens | {"seq": n}), json.dumps(line | {"seq": n + 1})]
     assert "no attempt is in progress" in _refused(tmp_path, forged)
 
 
