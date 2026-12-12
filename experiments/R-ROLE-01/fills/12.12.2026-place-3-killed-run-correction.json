@@ -1,0 +1,42 @@
+{
+ "experiment": "R-ROLE-01",
+ "fill": "a correction of the fill 12.12.2026-place-3-killed-run.json, and the condition that replaces its own (CRITERIA R3, R7, section 4, section 8.1)",
+ "dated": "12.12.2026",
+ "launch_commit": "e53d1bc6128c1ca5f821a5689bae3e75c171f64e",
+ "written_before": "any act on the run, any scan of the session's stream, and before any outcome of the affected trial exists or is read",
+ "affected_trials": [{"cell": "control_held_out", "trial_index": 3, "arm": "harness"}],
+ "withdrawn_from_the_earlier_fill": [
+  "That the session died before its first hook. It was inferred from one missing file, and it is false.",
+  "That the run was killed between a role session's release and that session's first hook.",
+  "The evidence named under established_by, as evidence for this session: it reproduced a session that had written nothing."
+ ],
+ "what_the_look_before_the_act_showed": [
+  "The act was not taken. Its own condition (both stream files 0 bytes) was not met, and nothing in the run was changed.",
+  "Read as names, sizes and times only: the session was spawned at 2026-12-11T23:24:46Z; its stream holds 443,873 bytes, last written 23:30:44Z; its error stream is empty; it has one transcript of 491,606 bytes.",
+  "Its sentinel folder holds a lock (23:25:00Z) and two copied files (23:25:13Z), and no record of its start. Its hook log holds three lines, the last written 23:28:56Z. All ten sessions of the trials before it have their record.",
+  "The machine's load average was 122 at 23:20:58Z and 324 at 23:27:11Z."
+ ],
+ "the_cause": {
+  "likely": "The sentinel's first check did not finish within the hook's 5 s limit on the overloaded machine, at the start or at any later call. A hook stopped by that limit refuses the call. The same files are left when the launch commit's hook is slowed past the limit.",
+  "not_ruled_out": "A check finished, and the record it wrote without a sync was lost as the machine went down; or a call ran unchecked because the client's own 30 s limit fired first.",
+  "what_tells_them_apart": "The counts of the session's tool results, which the scan below prints."
+ },
+ "why_the_condition_is_replaced": "The 0-byte condition stood for one thing: after the act no code of the launch commit scans the dead session's stream, so a held-out canary in it would go unseen and the trial would be run once more, where section 4 says an exposure is never run again. The stream is not empty, so it is scanned before the act instead. The condition was changed after it had failed, with only the sizes, names and times above known, and this is said in RESULT.md.",
+ "the_scan": {
+  "what": "the launch commit's own canary_seen over the session's stdout.jsonl, for every held-out canary the run records, as the dispatcher scans a killed session that has its record",
+  "prints": "the stream's size and sha256, its line counts, the number of canaries looked for, the counts of tool results by tool and by ok, error or refused by the 5 s limit, and one word; never any text of the stream",
+  "by": "the owner, at his terminal, once",
+  "script_sha256": "899f8ee7df790e10696e0b57048974993ac8c8a6e6e4cfc12b43fbfd660a4f60"
+ },
+ "what_each_word_means_fixed_before_the_scan": {
+  "none": "No canary was shown. The act may be taken. As the criteria say, no hit proves nothing.",
+  "shown": "An exposure (section 8.1 item 2). The act is not taken, the version is marked exposed, nothing more runs on it, and the cell has no verdict.",
+  "unreadable": "Treated as shown: the launch commit's own scan counts a line it cannot read as the canary.",
+  "refused": "No scan was made. Nothing is moved until the reason is known."
+ },
+ "the_counts_do_not_decide_the_act": "Whatever they are they are reported. A tool result that is ok means a call ran in a session with no record of its start.",
+ "the_act": "As the earlier fill states it (the dead session's process.json is moved out of the run directory into the round's log folder and kept, its size and sha256 printed, nothing else changed), with the scan's word none in place of the 0-byte condition, and only on the owner's decision given before the scan. Without that decision nothing is moved and the cell has no verdict.",
+ "what_the_launch_commit_then_does": "Established again on a session of this shape (a filled stream and transcript, no record of its start), with stand-in sessions and five variants, and attacked by a separate reviewer: the same run goes on in the same worktree and ends; it is excluded by the field session with its one more go unspent; the trial is run once more with the same seed; the cell completes, every audit passes and the report is written. The dead session's stream is left as it was, and its spend is in no total.",
+ "what_the_act_gives_the_trial": "Where a killed session has its record, the launch commit scans it, goes on with the same run and assembles that run, with no re-run. Through the act the trial is instead excluded and run once more from the start. The counted record of trial index 3 is then a fresh draw that R7's rule for a killed run would not have given. No outcome of either draw is known at the decision.",
+ "how_it_is_reported": "As the earlier fill says: a deviation in RESULT.md, with the minimum and maximum of D and the set of Q1 readings over this trial's pass or fail printed beside the verdict; and the withdrawn sentences, the changed condition, the scan's word and the counts."
+}
