@@ -1,0 +1,37 @@
+{
+ "experiment": "R-ROLE-01",
+ "fill": "an instrument defect met in the held-out cell, and the one act a person takes for it (CRITERIA R3, R7)",
+ "dated": "12.12.2026",
+ "launch_commit": "e53d1bc6128c1ca5f821a5689bae3e75c171f64e",
+ "written_before": "the act, and before any outcome of the affected trial exists or is read",
+ "affected_trials": [{"cell": "control_held_out", "trial_index": 3, "arm": "harness"}],
+ "what_happened": [
+  "The machine went down while the harness trial at trial index 3 was running. The last normal load sample is 2026-12-11T23:14:54Z; the machine came back at 2026-12-12T00:32:28Z. The system kept no record of the cause.",
+  "The launch was started again at 2026-12-12T01:25:02Z. Every pre-flight check passed. The driver's resume of the trial's run was refused (drive_refused), exit 1, and the launch stopped. Nothing else ran.",
+  "The run holds one role session. It was spawned (a spawn line on the run's event log, a process record written) and died before its first hook, so its sentinel wrote no record of its start. The dispatcher refuses every resume of a run that holds such a session: the record its check after a stop compares with does not exist."
+ ],
+ "the_defect": "R7 says a run whose round was killed is resumed, however often. At the launch commit the driver cannot resume a run killed between a role session's release and that session's first hook. No command or option of the launch commit moves it; this was established by running the launch commit's code on a reproduced state. Left alone the cell is not whole by the last run day.",
+ "the_act": {
+  "by": "the owner, at his terminal, on his decision of 12.12.2026",
+  "what": "the dead session's process record (one file, process.json, in that session's directory beneath the run's directory) is moved out of the run directory into the round's log folder and kept there; its size and sha256 are printed and recorded; nothing else is changed, and no code changes",
+  "before_it": "the sizes of the dead session's two stream files are printed; the act is taken only if both are 0 bytes, since a stream of a session that is never ended is not scanned for the task's canary",
+  "then": "the launch is started again with the same command and the same fills"
+ },
+ "what_the_launch_commit_then_does": [
+  "The same run is resumed and driven to its end, as R7 states for a killed run.",
+  "At assembly its own rule excludes that draw by the reason field alone (session: a role session that never ended, so its stream was never scanned), which is read from the run's event log and is true of the record as the crash left it, moved file or not.",
+  "The trial is run once more into a fresh run directory with the same seed (section 4). The first draw stays beneath its run root, is named on an excluded line of the round's ledger, and is in no run set.",
+  "This is the trial's one re-run for a draw not to be trusted. If the re-run is itself excluded, the cell has no verdict. If it halts on the machine it has its one resume and is then unscored."
+ ],
+ "established_by": "runs of the launch commit's own dispatcher, resume command, round driver and launch script on a reproduced state with stand-in sessions, twice independently, each attacked by a separate reviewer; not on a real session",
+ "not_in_the_criteria": "The act is a person changing one record of a run. The criteria state no such act. It is a deviation and is reported as one in RESULT.md.",
+ "how_it_is_reported": [
+  "The harness trial at trial index 3 is a conditions defect's affected trial: the counted record is a re-run made after a machine failure and a person's act. The minimum and maximum of D and the set of Q1 readings over its pass or fail are printed beside the verdict (R3).",
+  "The refused starts' call lines stay on the launch's ledger. Their wall clock is part of what the time rule's second application reads."
+ ],
+ "alternatives_not_taken": {
+  "nothing": "the cell has no verdict",
+  "a change to the driver": "the launch commit refuses a second commit inside a cell, and section 4 says a cause whose fix needs a change to the commit after the first counted trial ends comparability",
+  "removing or renaming the run directory": "the first draw would leave no line on any ledger, against R7 (a half-started run is never taken for one that holds no run)"
+ }
+}

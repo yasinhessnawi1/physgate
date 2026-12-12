@@ -1,0 +1,25 @@
+{
+ "experiment": "R-ROLE-01",
+ "fill": "the scan and the act stated in 12.12.2026-place-3-killed-run-correction.json, as they were done",
+ "dated": "12.12.2026",
+ "launch_commit": "e53d1bc6128c1ca5f821a5689bae3e75c171f64e",
+ "written_before": "any outcome of the affected trial exists or is read",
+ "affected_trials": [{"cell": "control_held_out", "trial_index": 3, "arm": "harness"}],
+ "decision": "the owner's, given after the correcting fill was written and before the scan; the fill was merged at 2026-12-12T19:22:47Z, before the scan",
+ "the_scan": {
+  "held_out_canaries_looked_for": 16,
+  "stream_bytes": 443873,
+  "stream_sha256": "95edea5352c1852d9bf0ccf6e1307a380c75ae1142acc8e5ec36a9603f27d01f",
+  "lines": 1121,
+  "lines_unreadable": 0,
+  "tool_results": {"Bash": {"ok": 0, "error": 0, "refused_by_the_5_s_limit": 3}, "Read": {"ok": 0, "error": 0, "refused_by_the_5_s_limit": 5}},
+  "word": "none"
+ },
+ "the_act": {
+  "what": "the dead session's process.json moved out of the run directory into the round's log folder and kept there; nothing else changed",
+  "bytes": 2933,
+  "sha256": "c30fb6ec20cc0bc3fd131e46cf73054639c846eb0e6735f2db8d90ac567fea0a"
+ },
+ "the_launch_started_again": "2026-12-12T19:23:51Z, with the same command and the same fills; every pre-flight check passed",
+ "what_the_counts_say_of_the_cause": "All eight tool results in the session's stream are refusals by the hook's 5 s limit. None is ok. So the record of the session's start was most likely never written, not lost, and no call that has a result in the stream ran. A call in flight as the machine went down would have no result there."
+}
