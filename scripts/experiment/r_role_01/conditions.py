@@ -83,22 +83,24 @@ ZERO = ("+0.0", "-0.0")
 
 @dataclass(frozen=True)
 class Window:
-    """One deviation: its name, when it began and ended (UTC), and what it was."""
+    """One deviation: its name, when it began and ended (UTC), its cell's suite, what it was."""
 
     name: str
     start: str
     end: str
+    suite: str
     what: str
 
 
 #: Each deviation fixed here before any outcome of its cell exists: when it began and ended (UTC),
-#: and what it was. A trial of either arm with a call of the launch that intersects the window ran
-#: beside it.
+#: the suite of the cell it lay beside, and what it was. A trial of either arm of that cell with a
+#: call of the launch that intersects the window ran beside it; a cell of another suite has none.
 WINDOWS = (
     Window(
         name="test_job_beside_the_cell",
         start="2026-12-11T20:48:18Z",
         end="2026-12-11T21:22:17Z",
+        suite=HELD_OUT_SUITE,
         what=(
             "a test job ran on the laptop beside the held-out cell: a development agent in the "
             "owner's account ran pytest on single test files and a type check (the processes ran "
@@ -109,21 +111,37 @@ WINDOWS = (
         name="environment_sync_beside_the_cell",
         start="2026-12-11T21:44:49Z",
         end="2026-12-11T21:47:00Z",
+        suite=HELD_OUT_SUITE,
         what=(
             "an environment sync was started on the laptop beside the held-out cell by an agent "
-            "that was meant to run in a cloud venue and ran on the laptop instead; it was "
-            "stopped within seconds (the window is that agent's whole life)"
+            "that was meant to run in a cloud venue and ran on the laptop instead; the sync "
+            "began at 21:45:55Z and was stopped by 21:47:00Z (the window is that agent's whole "
+            "life)"
         ),
     ),
     Window(
         name="other_test_jobs_beside_the_cell",
         start="2026-12-11T20:59:15Z",
         end="2026-12-11T21:50:15Z",
+        suite=HELD_OUT_SUITE,
         what=(
             "test and build jobs of another project of the owner's ran on the laptop beside the "
             "held-out cell: 92 commands by that project's own record (test suites, type checks, "
             "scanners), the first issued at 20:59:15Z and the last killed at 21:50:15Z, taken "
             "as one span"
+        ),
+    ),
+    Window(
+        name="machine_down_during_the_cell",
+        start="2026-12-11T23:14:54Z",
+        end="2026-12-12T01:25:02Z",
+        suite=HELD_OUT_SUITE,
+        what=(
+            "the laptop was overloaded, went down and the launch stopped with it: a passive "
+            "sampler read load 7 at 23:14:54Z, 122 at 23:20:58Z and 324 at 23:27:11Z, then "
+            "nothing; the machine came back at 00:32:28Z; test jobs of another project of the "
+            "owner's ran from 00:55:08Z to 01:08:10Z by that project's own record; the launch "
+            "was started again at 01:25:02Z, where the window ends"
         ),
     ),
 )
@@ -322,7 +340,8 @@ def conditions(
         if name not in names:
             names.append(name)
 
-    for window in WINDOWS:
+    windows = [window for window in WINDOWS if window.suite == suite]
+    for window in windows:
         begins, ends = _instant(window.start), _instant(window.end)
         for what, place, began, ended in calls:
             if not ((began is None or began < ends) and ended > begins):
@@ -389,7 +408,7 @@ def conditions(
 
     held_out = suite == HELD_OUT_SUITE
     out = [f"# R-ROLE-01 conditions defect: {suite}", ""]
-    out += [f"- Deviation `{w.name}`: {w.what} ({w.start} to {w.end} UTC)." for w in WINDOWS]
+    out += [f"- Deviation `{w.name}`: {w.what} ({w.start} to {w.end} UTC)." for w in windows]
     out += [f"- Deviation `budget`: {words}." for words in budgets]
     listed = ", ".join(
         f"place {place} ({arm}; {', '.join(affected[(place, arm)])})"

@@ -203,7 +203,7 @@ def test_the_time_before_a_call_counts_with_it(tmp_path: Path) -> None:
     assert f"- Affected trials (j = 1): place 3 (harness; {WINDOW})." in _run(ledger, _gathered())
 
 
-def test_the_three_windows_are_the_ones_fixed_on_11_12(
+def test_the_windows_are_the_ones_fixed_before_the_cell_s_report(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(conditions, "WINDOWS", REAL_WINDOWS)
@@ -211,7 +211,9 @@ def test_the_three_windows_are_the_ones_fixed_on_11_12(
         ("test_job_beside_the_cell", "2026-12-11T20:48:18Z", "2026-12-11T21:22:17Z"),
         ("environment_sync_beside_the_cell", "2026-12-11T21:44:49Z", "2026-12-11T21:47:00Z"),
         ("other_test_jobs_beside_the_cell", "2026-12-11T20:59:15Z", "2026-12-11T21:50:15Z"),
+        ("machine_down_during_the_cell", "2026-12-11T23:14:54Z", "2026-12-12T01:25:02Z"),
     ]
+    assert all(window.suite == SUITE for window in REAL_WINDOWS)
     # The first call ends with the first window and lies in the third from 20:59:15Z; the
     # second begins where the first ended, after the first window, and ends before the second.
     first = ("2026-12-11T20:50:00+00:00", "2026-12-11T21:22:17+00:00")
@@ -223,14 +225,55 @@ def test_the_three_windows_are_the_ones_fixed_on_11_12(
         "place 2 (harness; test_job_beside_the_cell, other_test_jobs_beside_the_cell), "
         "place 2 (raw; other_test_jobs_beside_the_cell)." in text
     )
-    assert text.count("- Deviation `") == 3
+    assert text.count("- Deviation `") == 4
     # A call from 21:40Z to 21:46Z lies in the second window and the third.
     third = ("2026-12-11T21:40:00+00:00", "2026-12-11T21:46:00+00:00")
     text = _run([*ledger, _call("harness", 3, third)], _gathered())
     assert (
-        "place 3 (harness; environment_sync_beside_the_cell, other_test_jobs_beside_the_cell)."
+        "place 3 (harness; environment_sync_beside_the_cell, other_test_jobs_beside_the_cell)"
         in text
     )
+    # A call cut off when the machine went down is written only once it is made again: it
+    # begins where the call before it ended (21:46Z here) and so lies in the fourth window, and
+    # in the two that were still open then.
+    fourth = ("2026-12-12T01:25:10+00:00", "2026-12-12T02:00:00+00:00")
+    text = _run([*ledger, _call("harness", 3, third), _call("harness", 4, fourth)], _gathered())
+    assert (
+        "place 4 (harness; environment_sync_beside_the_cell, other_test_jobs_beside_the_cell, "
+        "machine_down_during_the_cell)." in text
+    )
+
+
+def test_a_window_is_its_own_cell_s_alone(tmp_path: Path) -> None:
+    # The windows lie beside the held-out cell. A cell of another suite, run later, has no
+    # trial beside them, its first call included.
+    suite = "control_visible"
+    order = conditions.registered_places(sorted(TASKS, key=id_digest), suite=suite, trials=2)
+    ledger: list[dict[str, Any]] = []
+    for place, (_task, trial) in enumerate(order):
+        sheet = tmp_path / f"v{place:04d}.trial.json"
+        sheet.write_text(json.dumps({"index": place, "trial": trial, "suite": suite}))
+        ledger.append(
+            {
+                "kind": "assembled",
+                "place": place,
+                "arm": "harness",
+                "sheet": str(sheet),
+                "raw_pair": "now",
+            }
+        )
+    ledger.append(_call("harness", 0, INSIDE))
+    gathered = [
+        json.dumps({**_record(task, arm, trial, "pass"), "suite": suite})
+        for task in TASKS
+        for arm in ("harness", "raw")
+        for trial in range(2)
+    ]
+    text = conditions.conditions(
+        (json.dumps(line) for line in ledger), gathered, suite=suite, tasks=8, trials=2
+    )
+    assert "- Deviation `" not in text
+    assert "- Affected trials (j = 0): none." in text
 
 
 def test_the_deferred_round_beside_the_window_makes_each_raw_trial_it_ran_affected(
