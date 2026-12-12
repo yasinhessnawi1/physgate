@@ -13,11 +13,11 @@ did not pass (:func:`~physgate.orchestrator.decompose.replan_findings`, never a 
 words) and each assumption a review of the module rejected, by the fields code holds. It answers
 one specification and nothing else (``{"spec": ...}``): the module's name, role, directory and
 interfaces are code's, so no interface can change. The answer is checked by code before it is
-recorded: its length with the person's change below it, that it does not write the heading the
-person's change is added under, that every criterion number the system's requirements cite of
-the module is still issued, that every interface node the old specification names is still
-named, and that it shows no material a session may not read; the prompt is held to the same
-canaries before it is sent.
+recorded: that it is not blank, its length with the person's change below it, that it does not
+write the heading the person's change is added under, that every criterion number the system's
+requirements cite of the module is still issued, that every interface node the old
+specification names is still named, and that it shows no material a session may not read; the
+prompt is held to the same canaries before it is sent.
 
 Three steps, each bound to the one before by a digest it printed:
 
@@ -270,6 +270,8 @@ def answer_problems(
     Each reason is code's words and the record's names, never the answer's.
     """
     problems: list[str] = []
+    if not answer.strip():
+        problems.append("it is blank")
     if len(with_change) > SPEC_MAX_CHARS:
         problems.append(
             f"with the person's change it is {len(with_change)} characters, and a module's "
@@ -697,6 +699,8 @@ def replan_role(
                 stream_seal=called.stream_seal,
                 brief_sha256=config.brief_sha256,
                 proposal_sha256=bound.sha256,
+                by=proposal.by,
+                note_sha256=proposal.note_sha256,
                 spec=answer,
                 spec_sha256=None if answer is None else _digest(answer),
                 cause=cause,

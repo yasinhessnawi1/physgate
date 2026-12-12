@@ -1251,7 +1251,9 @@ class RestartReplanned(_Event):
     it; or ``cause`` says why there is none (the call failed, or code refused its answer), and
     the call is spent all the same. The call's own tokens stand just before this line, under
     ``decomposition:<session_id>``. ``proposal_sha256`` is the digest the person's dry run
-    printed and the call named; ``brief_sha256`` the brief it was sent, the run's own.
+    printed and the call named; ``brief_sha256`` the brief it was sent, the run's own. ``by`` and
+    ``note_sha256`` are the person and the change it was made for: the restart that names this
+    line is that person's, with that change.
     """
 
     kind: Literal["restart_replanned"] = "restart_replanned"
@@ -1266,6 +1268,8 @@ class RestartReplanned(_Event):
     stream_seal: Seal
     brief_sha256: Sha256
     proposal_sha256: Sha256
+    by: NonEmptyStr
+    note_sha256: Sha256
     spec: NonEmptyStr | None = Field(default=None, exclude_if=lambda v: v is None)
     spec_sha256: Sha256 | None = Field(default=None, exclude_if=lambda v: v is None)
     cause: ReplanCause | None = Field(default=None, exclude_if=lambda v: v is None)

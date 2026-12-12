@@ -524,7 +524,8 @@ def _with_replan(events: Sequence[Event], proposal: Proposal) -> tuple[Proposal,
     """``proposal`` bound to the answer its restart's re-plan gave, and that answer.
 
     Raises:
-        RunStateError: no re-plan was made for this restart, or it gave no answer.
+        RunStateError: no re-plan was made for this restart, it gave no answer, or it was made
+            for another change or by another name.
     """
     line = replanned_line(events, proposal.subtask_id, proposal.number)
     if line is None:
@@ -535,6 +536,9 @@ def _with_replan(events: Sequence[Event], proposal: Proposal) -> tuple[Proposal,
             f"this restart's re-plan was spent without an answer ({line.cause}): restart "
             "without a re-plan"
         )
+        raise RunStateError(msg, subtask=proposal.subtask_id, number=str(proposal.number))
+    if (line.by, line.note_sha256) != (proposal.by, proposal.note_sha256):
+        msg = "this restart's re-plan was made for another change or name: give the same ones"
         raise RunStateError(msg, subtask=proposal.subtask_id, number=str(proposal.number))
     bound = replace(proposal, replanned=line.seq, replanned_sha256=line.spec_sha256)
     return bound, line.spec

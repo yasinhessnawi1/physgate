@@ -2676,8 +2676,12 @@ class RunState:
                 made is None
                 or (made.subtask_id, made.number) != (event.subtask_id, event.number)
                 or made.spec is None
+                or (made.by, made.note_sha256) != (event.by, event.note_sha256)
             ):
-                _refuse("a restart names the re-plan of its own restart, one that gave an answer")
+                _refuse(
+                    "a restart names the re-plan of its own restart, one that gave an answer, "
+                    "made for the same change by the same person"
+                )
         for old, new, spec_path in minted:
             self._supersede(old, new, spec_path, event)
         renamed = {old: new for old, new, _ in minted}
