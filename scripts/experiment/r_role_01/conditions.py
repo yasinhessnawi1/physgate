@@ -202,9 +202,10 @@ ACTS = (
             "the trial's run was killed as the machine went down, and its dead session had no "
             "record of its start, so the launch commit could not resume the run; the owner moved "
             "that session's process record out of the run after a scan of the session's stream "
-            "found no held-out canary; the first draw was then excluded by the launch commit's "
-            "rule and the trial was run once more with the same seed, so the counted record is a "
-            "fresh draw that R7's rule for a killed run would not have given"
+            "found no held-out canary; the launch commit's rule excludes such a draw and runs the "
+            "trial once more with the same seed (the last line says whether it did), and the "
+            "counted record is then a fresh draw that R7's rule for a killed run would not have "
+            "given"
         ),
     ),
 )
