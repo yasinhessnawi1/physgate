@@ -16,7 +16,8 @@ one result and the figure on it is the call's own; a resumed session's figure
 would be cumulative over its resumes, and is not read here.
 
 Where the streams are: the decomposition's in the run directory's
-``decomposition/``, each role session's under ``sessions/<id>/``, and each
+``decomposition/``, a restart's re-plan's in its own directory beneath it
+(``restart-<subtask>-<number>``), each role session's under ``sessions/<id>/``, and each
 review's under ``<review root>/<id>/session/`` of whichever review root it was
 given. The review root is not recorded in the run, so it is named by the reader.
 
@@ -27,9 +28,10 @@ from the one-hour to the five-minute cache, keep them adding up, and carry a fig
 that agrees with the lower price. So a stream with a recorded seal is read only if
 its bytes are still the sealed ones. A stream that is not is not read at all: the call
 is named as one whose seal broke, and priced as a call whose result was not read, so
-its line is a lower bound and every other call of the run is still priced. The
-decomposition's and a review's stream have no seal in the run's log; they are read as
-they are.
+its line is a lower bound and every other call of the run is still priced. A restart's
+re-plan records its seal too (``restart_replanned``), which also says which directory's stream
+is its own. The decomposition's and a review's stream have no seal in the run's log; they are
+read as they are.
 """
 
 from __future__ import annotations
@@ -44,7 +46,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from physgate.evaluation.observe.exceptions import ManifestError
 from physgate.lines import split_lines
-from physgate.orchestrator.events import Event, LeftoverRead, SessionEnded
+from physgate.orchestrator.events import Event, LeftoverRead, RestartReplanned, SessionEnded
+from physgate.orchestrator.stop_signals import REPLAN_CALL_PREFIX
 from physgate.orchestrator.trajectory import Seal, seal
 
 STREAM_NAME = "stdout.jsonl"
@@ -103,12 +106,14 @@ def _runtime_result(text: str) -> dict[str, Any] | None:
 
 
 def stream_seals(events: Iterable[Event]) -> dict[str, Seal]:
-    """The seal each session's end recorded for its stream, by session id."""
-    return {
-        e.session_id: e.trajectory_seal
-        for e in events
-        if isinstance(e, SessionEnded | LeftoverRead) and e.trajectory_seal is not None
-    }
+    """The seal each session's end, or a re-plan's line, recorded for its stream, by session id."""
+    found: dict[str, Seal] = {}
+    for e in events:
+        if isinstance(e, SessionEnded | LeftoverRead) and e.trajectory_seal is not None:
+            found[e.session_id] = e.trajectory_seal
+        elif isinstance(e, RestartReplanned):
+            found[e.session_id] = e.stream_seal
+    return found
 
 
 def read_call(stream: Path, session_id: str, sealed: Seal | None = None) -> RecordedCall | None:
@@ -152,15 +157,30 @@ def read_call(stream: Path, session_id: str, sealed: Seal | None = None) -> Reco
 
 
 def call_streams(run_dir: Path, attribution: str, review_roots: Sequence[Path] = ()) -> list[Path]:
-    """Every place the stream of the call ``attribution`` names may be, in the order tried."""
+    """Every place the stream of the call ``attribution`` names may be, in the order tried.
+
+    A decomposition call's attribution names its session and not its place: each restart's
+    re-plan's, a linked directory never followed, then the first call's.
+    """
     kind, who = attribution.split(":", 1)
     if kind == "decomposition":
-        return [Path(run_dir) / DECOMPOSITION_DIRNAME / STREAM_NAME]
+        top = Path(run_dir) / DECOMPOSITION_DIRNAME
+        replans = sorted(top.glob(f"{REPLAN_CALL_PREFIX}*/{STREAM_NAME}"))
+        return [*(p for p in replans if not p.parent.is_symlink()), top / STREAM_NAME]
     if kind == "session":
         return [Path(run_dir) / SESSIONS_DIRNAME / who / STREAM_NAME]
     if kind == "reviewer":
         return [Path(root) / who / REVIEW_SESSION_DIRNAME / STREAM_NAME for root in review_roots]
     return []
+
+
+def _replan_of(stream: Path, session_id: str, sealed: Seal | None) -> bool:
+    """Whether the re-plan stream ``stream`` is ``session_id``'s: by its seal, or its result."""
+    data = stream.read_bytes()
+    if sealed is not None:
+        return seal(data) == sealed
+    result = _runtime_result(data.decode(errors="replace"))
+    return result is not None and result.get("session_id") == session_id
 
 
 def run_calls(
@@ -185,12 +205,19 @@ def run_calls(
     found: dict[str, RecordedCall] = {}
     for attribution in attributions:
         who = attribution.split(":", 1)[1]
+        sealed = seals.get(who)
         for place in call_streams(run_dir, attribution, review_roots):
             path = resolve(place)
             if not path.is_file():
                 continue
-            recorded = read_call(path, who, seals.get(who))
+            replanned = place.parent.name.startswith(REPLAN_CALL_PREFIX)
+            if replanned and not _replan_of(path, who, sealed):
+                continue
+            recorded = read_call(path, who, sealed)
             if recorded is not None:
                 found[attribution] = recorded
+                break
+            if replanned:
+                # Its own stream, with no result: the call is unread, never looked for elsewhere.
                 break
     return found

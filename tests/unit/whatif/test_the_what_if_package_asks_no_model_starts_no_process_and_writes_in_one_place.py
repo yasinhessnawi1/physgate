@@ -167,6 +167,7 @@ CLIENTS = ("anthropic", "openai", "claude_agent_sdk", "litellm", "google", "mist
 LAUNCHERS = (
     "physgate.orchestrator.dispatch",
     "physgate.orchestrator.decompose",
+    "physgate.orchestrator.replan",
     "physgate.orchestrator.processes",
     "physgate.reviewers.claude",
 )

@@ -117,6 +117,7 @@ from physgate.orchestrator.queue import (
 )
 from physgate.orchestrator.queue_words import with_what_each_decision_does
 from physgate.orchestrator.record import ReviewInstall
+from physgate.orchestrator.replan import Called, invoke, replan_role
 from physgate.orchestrator.replay import recorded_ledger, replay
 from physgate.orchestrator.requirements import RunFacts, refusals
 from physgate.orchestrator.restart import GitSpecs, finish_move, restart_role
@@ -147,6 +148,7 @@ from physgate.orchestrator.stop_signals import (
     driving,
     driving_alone,
     on_stop_signals,
+    remove_left_credentials,
 )
 from physgate.orchestrator.tool_environment import (
     forbidden_places,
@@ -477,7 +479,12 @@ def _add_restart_role(subparsers: argparse._SubParsersAction[argparse.ArgumentPa
             "specification followed by your change; sizing's closing pass and integration's "
             "subtask are issued again. Give --dry-run first: it prints what the restart would "
             "do and a digest, which the real command names with --sha256. Then resume the run. "
-            "A module that merged is never restarted here."
+            "A module that merged is never restarted here. With --replan, in a run that is not "
+            "measured, the module's specification is first written again by one model call: "
+            "--replan --brief BRIEF --dry-run shows it and a digest, --replan --brief BRIEF "
+            "--sha256 <that digest> makes the call and prints the answer and a second digest, and "
+            "--replan --sha256 <the second digest> restarts the module under the answer. The call "
+            "is made once per restart, whatever it answers."
         ),
     )
     r.add_argument("--run-dir", required=True, type=Path)
@@ -491,6 +498,14 @@ def _add_restart_role(subparsers: argparse._SubParsersAction[argparse.ArgumentPa
     r.add_argument("--by", required=True, help="who restarts it")
     r.add_argument("--dry-run", action="store_true", help="print what it would do, and its digest")
     r.add_argument("--sha256", help="the digest the dry run printed")
+    r.add_argument(
+        "--replan",
+        action="store_true",
+        help="write the module's specification again by one model call, then restart under it",
+    )
+    r.add_argument(
+        "--brief", type=Path, help="with --replan: the run's brief, for the call (by its digest)"
+    )
     r.set_defaults(func=_restart_role)
 
 
@@ -500,6 +515,10 @@ def _restart_role(args: argparse.Namespace) -> int:
         note = args.note if args.note is not None else args.note_file.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         return _fail("the change's file cannot be read as UTF-8 text", error=str(exc))
+    if args.brief is not None and not args.replan:
+        return _fail("--brief is given only with --replan, for its call")
+    if args.replan and args.brief is not None:
+        return _replan_role(args, run_dir, note)
     try:
         done = restart_role(
             run_dir,
@@ -514,6 +533,7 @@ def _restart_role(args: argparse.Namespace) -> int:
             material=material_check(load_run_config(run_dir / "run.json")),
             dry_run=args.dry_run,
             sha256=args.sha256,
+            replan=args.replan,
         )
     except OrchestratorError as exc:
         return _fail(str(exc), **exc.context)
@@ -523,6 +543,80 @@ def _restart_role(args: argparse.Namespace) -> int:
         _print({"would_restart": shown, **owed})
     else:
         _print({"restarted": shown, "commit": done.line.commit, "next": "physgate resume"})
+    return 0
+
+
+def _replan_role(args: argparse.Namespace, run_dir: Path, note: str) -> int:
+    """``restart-role --replan --brief``: show the re-plan, or make its one call and print it."""
+    try:
+        brief = args.brief.read_bytes()
+    except OSError as exc:
+        return _fail("the brief cannot be read", error=str(exc))
+
+    def caller(config: RunConfig) -> Callable[[str, Path, str], Called]:
+        # Read only here, once every check before the call passed: a dry run reads none.
+        credential = credential_for(config.auth, os.environ)
+        base_url = os.environ.get("ANTHROPIC_BASE_URL")
+        return lambda prompt, workdir, session_id: invoke(
+            prompt,
+            config=config,
+            workdir=workdir,
+            base_url=base_url,
+            credential=credential,
+            session_id=session_id,
+        )
+
+    try:
+        if not args.dry_run:
+            # A call a kill left may hold its credential still: removed before this one is made.
+            remove_left_credentials(run_dir)
+        with on_stop_signals():
+            done = replan_role(
+                run_dir,
+                store_for=lambda config: GitSpecs(
+                    RunGit(repo=args.target.resolve(), run_dir=run_dir, run_id=config.run_id)
+                ),
+                subtask=args.subtask,
+                role=args.role,
+                note=note,
+                by=args.by,
+                brief=brief,
+                material=material_check(load_run_config(run_dir / "run.json")),
+                dry_run=args.dry_run,
+                sha256=args.sha256,
+                caller=caller,
+            )
+    except (OrchestratorError, UnicodeDecodeError) as exc:
+        context = exc.context if isinstance(exc, OrchestratorError) else {}
+        return _fail(str(exc), **context)
+    shown = {**done.bound.covered(), "sha256": done.bound.sha256}
+    line = done.line
+    if line is None:
+        _print({"would_replan": shown})
+        return 0
+    made = {
+        "subtask": line.subtask_id,
+        "number": line.number,
+        "session_id": line.session_id,
+        "seq": line.seq,
+    }
+    if done.restart is None:
+        _print(
+            {
+                "replan_spent": {**made, "cause": line.cause, "detail": line.detail},
+                "next": "restart-role without --replan: this restart's call is spent",
+            }
+        )
+        return 1
+    _print(
+        {
+            "replanned": {**made, "spec_sha256": line.spec_sha256},
+            "spec": line.spec,
+            "difference": done.difference,
+            "would_restart": {**done.restart.covered(), "sha256": done.restart.sha256},
+            "next": "restart-role --replan --sha256 <this sha256>, with the same note and name",
+        }
+    )
     return 0
 
 

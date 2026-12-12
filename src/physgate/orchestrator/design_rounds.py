@@ -72,6 +72,7 @@ from physgate.orchestrator.events import (
     Event,
     PlannerFile,
     PlanProposed,
+    RestartReplanned,
     Sha256,
 )
 from physgate.orchestrator.exceptions import (
@@ -101,6 +102,7 @@ from physgate.orchestrator.record import (
     RunRecord,
 )
 from physgate.orchestrator.run_config import RunConfig
+from physgate.orchestrator.stop_signals import REPLAN_CALL_PREFIX
 from physgate.orchestrator.usage_limit import UsageLimit, held_at
 from physgate.reviewers.exceptions import ReviewError
 
@@ -1107,4 +1109,7 @@ def decomposition_streams(events: Sequence[Event]) -> list[str]:
             named.add((*parts, RETRY_NAME) if event.call == 2 else parts)
         elif isinstance(event, DecompositionRetried):
             named.add((*round_parts(1), RETRY_NAME))
+        elif isinstance(event, RestartReplanned):
+            # A person's restart's one call, in its own directory beside the rounds'.
+            named.add((*round_parts(1), f"{REPLAN_CALL_PREFIX}{event.subtask_id}-{event.number}"))
     return sorted("/".join((*parts, STREAM_NAME)) for parts in named)

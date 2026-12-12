@@ -280,7 +280,7 @@ from physgate.orchestrator.replay import (
     require_mergeable,
     why_not_merged,
 )
-from physgate.orchestrator.restart_rules import chain
+from physgate.orchestrator.restart_rules import chain, rejected_assumptions
 from physgate.orchestrator.restart_rules import shown as quoted_note
 from physgate.orchestrator.restart_rules import shown_name as shown_person
 from physgate.orchestrator.run_config import RunConfig, os_layer_refusal
@@ -4036,19 +4036,11 @@ class Loop:
         return assumed.returned_plain(proposals, earlier)
 
     def _rejected_before(self, subtask_id: str) -> list[StatedAssumption]:
-        """Each assumption an earlier attempt of the subtask stated and its review rejected."""
-        found: list[StatedAssumption] = []
-        for earlier in self.state.subtasks[subtask_id].attempts[:-1]:
-            review = earlier.review
-            if review is None:
-                continue
-            rejected = {
-                line.assumption for line in review.result.assumptions if line.result == "rejected"
-            }
-            found += [
-                line.assumption for line in earlier.assumptions if line.assumption.id in rejected
-            ]
-        return found
+        """Each assumption an earlier attempt of the module stated and its review rejected.
+
+        A restart's successor is the same module: its predecessors' attempts are earlier ones.
+        """
+        return rejected_assumptions(self.state, subtask_id, but_the_last=True)
 
     def _signed_names(self, role: str) -> tuple[str, ...]:
         """The quantity names a person's sign-off of ``role`` shows, under the run's own table."""

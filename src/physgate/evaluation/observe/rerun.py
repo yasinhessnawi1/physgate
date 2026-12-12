@@ -49,7 +49,7 @@ from physgate.evaluation.observe.sequence import (
     level_of,
 )
 from physgate.orchestrator.cli import Registrations, _harness_root
-from physgate.orchestrator.events import SubtaskRestarted, read_events
+from physgate.orchestrator.events import RestartReplanned, SubtaskRestarted, read_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.git import head_of
 from physgate.orchestrator.run_config import (
@@ -331,7 +331,10 @@ def rerun(
 
 
 def _restarted(log: Path) -> bool:
-    """Whether the run's log holds a person's restart of a module."""
+    """Whether the run's log holds a person's restart of a module, or a restart's re-plan.
+
+    A re-plan is a model call no rerun makes, whether or not a restart followed it.
+    """
     if not log.is_file():
         return False
-    return any(isinstance(e, SubtaskRestarted) for e in read_events(log))
+    return any(isinstance(e, SubtaskRestarted | RestartReplanned) for e in read_events(log))

@@ -57,10 +57,12 @@ HARNESS_ALLOWED = (
     "physgate.orchestrator.plan",
     "physgate.orchestrator.replay",
 )
-#: The orchestrator's modules that spawn a session, make the run's model call or drive the loop.
+#: The orchestrator's modules that spawn a session, make the run's model call or a restart's
+#: re-plan, or drive the loop.
 SPAWNING = (
     "physgate.orchestrator.dispatch",
     "physgate.orchestrator.decompose",
+    "physgate.orchestrator.replan",
     "physgate.orchestrator.loop",
     "physgate.orchestrator.cli",
 )

@@ -34,7 +34,8 @@ Where a credential may lie after a kill is found by one function (:func:`credent
 every kind of place a writer names (``credentials.CredentialPlace``) by the place functions the
 writers write through: a role session's directory, a review session's (a module's review and the
 plan's), each call directory of a decomposition (round one's, its retry's, each later round's and
-its retry's) and a raw trial's place. Every clean-up after a kill clears what it finds: the next
+its retry's, and each a person's restart re-planned a module in) and a raw trial's place. Every
+clean-up after a kill clears what it finds: the next
 command on a run or a decomposition's directory, the restart of a round, the raw round's resume.
 A decomposition's call is named on no command line by a session id: it is found running by the
 settings file it is started with, and a call its killed ``decompose`` left running is stopped
@@ -538,8 +539,16 @@ def _review_places(root: Path, review_root: Path | None) -> list[CredentialSite]
     return found
 
 
+#: How the directory a person's restart re-plans its module in begins, beside the rounds' beneath
+#: the decomposition's: this, the subtask and the restart's number (``replan.call_dir``).
+REPLAN_CALL_PREFIX = "restart-"
+
+
 def _plan_calls(root: Path, _review_root: Path | None) -> list[CredentialSite]:
-    """Each call directory of the decomposition in ``root``, as its rounds name them."""
+    """Each call directory of the decomposition in ``root``, as its rounds name them.
+
+    And each a person's restart re-planned its module in, by its prefix, a link never followed.
+    """
     from physgate.orchestrator.design_rounds import retry_dir, round_dir
 
     top = round_dir(root, 1)
@@ -555,6 +564,11 @@ def _plan_calls(root: Path, _review_root: Path | None) -> list[CredentialSite]:
         if name == "round" and number.isdigit() and int(number) > 1:
             rounds.append(int(number))
     calls = [where for k in rounds for where in (round_dir(root, k), retry_dir(root, k))]
+    calls += [
+        top / entry
+        for entry in listed
+        if entry.startswith(REPLAN_CALL_PREFIX) and not (top / entry).is_symlink()
+    ]
     return [
         CredentialSite("plan_call", w / "state", w / "config", settings=w / "settings.json")
         for w in calls
