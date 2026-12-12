@@ -21,7 +21,9 @@ from typing import Any
 
 import pytest
 
-SCRIPTS = Path(__file__).resolve().parents[3] / "scripts" / "experiment" / "r_role_01"
+REPO = Path(__file__).resolve().parents[3]
+FILLS = REPO / "experiments" / "R-ROLE-01" / "fills"
+SCRIPTS = REPO / "scripts" / "experiment" / "r_role_01"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
@@ -298,7 +300,7 @@ def test_the_machine_down_window_ends_where_the_launch_really_started_again(
         _cell(tmp_path) + [_call("harness", 4, until), _call("harness", 5, after)], _gathered()
     )
     assert f"- Affected trials (j = 2): place 4 ({named}), place 5 ({named})." in text
-    assert "a start of the launch at 01:25:02Z was refused within the minute" in text
+    assert "a start of the launch at 01:25:02Z was refused at the killed run;" in text
     assert "the launch started again at 19:23:51Z" in text
     assert "started again at 01:25:02Z" not in text
 
@@ -314,6 +316,14 @@ def test_a_call_is_beside_the_builds_after_the_restart_only_once_it_spans_them(
     assert "- Affected trials (j = 0): none." in _run(ledger, _gathered())
     text = _run([*ledger, _call("harness", 5, spans)], _gathered())
     assert "- Affected trials (j = 1): place 5 (harness; builds_after_the_restart)." in text
+
+
+def test_the_windows_are_the_public_record_s_and_no_others() -> None:
+    record = json.loads((FILLS / "12.12.2026-conditions-windows.json").read_text())
+    public = sorted((w["name"], w["start"], w["end"]) for w in record["windows"])
+    mine = sorted((w.name, w.start, w.end) for w in REAL_WINDOWS)
+    # Each list holds every window of the other, once.
+    assert mine == public
 
 
 def test_the_windows_leave_no_gap_until_the_launch_started_again(
@@ -458,6 +468,48 @@ def test_the_launch_s_own_budget_line_makes_its_harness_trial_affected(tmp_path:
     assert "D from -4.2 to +0.0 points" in text
 
 
+def test_a_budget_the_launch_could_not_read_is_said_so(tmp_path: Path) -> None:
+    line = {"kind": "conditions_defect", "place": 4, "budget": None, "b": 3}
+    text = _run([*_cell(tmp_path), line], _gathered())
+    said = "the run's opening line does not read, so its budget is not known"
+    assert f"- Deviation `budget`: {said}.\n" in text
+    assert "None" not in text
+    assert "- Affected trials (j = 1): place 4 (harness; budget)." in text
+
+
+@pytest.mark.parametrize(("arm", "d"), [("harness", "-4.2"), ("raw", "+4.2")])
+def test_an_unscored_record_is_not_a_pass_and_is_named(tmp_path: Path, arm: str, d: str) -> None:
+    def outcome(i: int, of: str, trial: int) -> str:
+        return "unscored" if (i, of, trial) == (2, arm, 1) else "pass"
+
+    text = _run(_cell(tmp_path), _gathered(outcome=outcome))
+    # One pass fewer in 24 on that arm, every other trial passing: D = -1/24 or +1/24.
+    assert f"- As computed: D {d} points [" in text
+    place = _order(TASKS, 3).index((TASKS[2], 1))
+    said = "- Counted records that are neither pass nor fail, read as not a pass: "
+    assert f"\n{said}place {place} ({arm}; unscored).\n" in text
+    assert "- Affected trials (j = 0): none." in text
+
+
+def test_a_cell_of_passes_and_fails_has_no_line_on_other_records(tmp_path: Path) -> None:
+    def outcome(_i: int, arm: str, _trial: int) -> str:
+        return "pass" if arm == "harness" else "fail"
+
+    assert "neither pass nor fail" not in _run(_cell(tmp_path), _gathered(outcome=outcome))
+
+
+def test_two_records_that_are_neither_are_named_by_place_then_arm(tmp_path: Path) -> None:
+    order = _order(TASKS, 3)
+    named = {(*order[7], "harness"), (*order[7], "raw"), (*order[2], "raw")}
+
+    def outcome(i: int, arm: str, trial: int) -> str:
+        return "unscored" if (TASKS[i], trial, arm) in named else "fail"
+
+    text = _run(_cell(tmp_path), _gathered(outcome=outcome))
+    said = "place 2 (raw; unscored), place 7 (harness; unscored), place 7 (raw; unscored)."
+    assert f"read as not a pass: {said}\n" in text
+
+
 def test_a_budget_line_written_twice_is_said_once(tmp_path: Path) -> None:
     line = {"kind": "conditions_defect", "place": 4, "budget": 2, "b": 3}
     text = _run(_cell(tmp_path) + [line, dict(line)], _gathered())
@@ -571,6 +623,60 @@ def test_a_place_outside_the_order_is_refused(tmp_path: Path, place: float) -> N
     assert _refused([*_cell(tmp_path), line], _gathered()) == "ledger"
 
 
+def test_a_harness_call_with_a_negative_place_is_refused(tmp_path: Path) -> None:
+    # Outside every window, so only the call's own check sees it: the deferred round is the raw
+    # arm's alone.
+    assert _refused([*_cell(tmp_path), _call("harness", -1, OUTSIDE)], _gathered()) == "ledger"
+
+
+def _no_verdict(because: str) -> dict[str, Any]:
+    return {"kind": "no_verdict", "because": because, "stops": {"a_stop_never_printed": 1}}
+
+
+#: A gathering as the launch logs it: exit 0 wrote the records, exit 1 refused them.
+GATHERED = {"kind": "call", "what": "gather", "place": None, "exit": 0}
+NOT_GATHERED = {**GATHERED, "exit": 1}
+REPORTED = {"kind": "reported", "report": "report.md"}
+
+
+@pytest.mark.parametrize(
+    ("ending", "refused"),
+    [
+        ([NOT_GATHERED, _no_verdict("trial_excluded")], True),
+        # A later start gathers again, and its own end decides.
+        ([NOT_GATHERED, _no_verdict("trial_excluded"), GATHERED], False),
+        ([_no_verdict("trial_excluded"), REPORTED], False),
+        ([GATHERED, REPORTED, NOT_GATHERED, _no_verdict("trial_excluded")], True),
+        ([_no_verdict("trial_excluded"), NOT_GATHERED, _no_verdict("raw_round_not_ended")], True),
+        # A later gathering that was refused and cut off there, or an audit that gathers nothing,
+        # leaves the cell as it was.
+        ([_no_verdict("trial_excluded"), NOT_GATHERED], True),
+        ([_no_verdict("trial_excluded"), {"kind": "no_report", "because": "audit"}], True),
+        ([_no_verdict("trial_excluded"), {**GATHERED, "what": "audit"}], True),
+        # A start after the report finds the records there already: that is no refusal of them.
+        ([GATHERED, REPORTED, NOT_GATHERED, _no_verdict("out_exists")], False),
+        ([_no_verdict("trial_excluded"), NOT_GATHERED, _no_verdict("out_exists")], False),
+    ],
+    ids=[
+        "no_verdict",
+        "gathered_later",
+        "reported_later",
+        "refused_later",
+        "refused_twice",
+        "cut_off_later",
+        "no_report_later",
+        "audited_later",
+        "there_already",
+        "refused_then_there_already",
+    ],
+)
+def test_the_last_gathering_decides_whether_the_cell_has_a_verdict(
+    tmp_path: Path, ending: list[dict[str, Any]], refused: bool
+) -> None:
+    wanted = "no_verdict" if refused else "nothing was refused"
+    assert _refused([*_cell(tmp_path), *ending], _gathered()) == wanted
+
+
 def test_a_cell_that_is_not_whole_is_refused(tmp_path: Path) -> None:
     assert _refused(_cell(tmp_path), _gathered()[:-1]) == "cell"
     assert _refused(_cell(tmp_path), [*_gathered(), _gathered()[0]]) == "cell"
@@ -627,6 +733,8 @@ def _fill(**changed: object) -> str:
 @pytest.mark.parametrize(
     "fill",
     [
+        _fill(more=1),
+        json.dumps({"rule_two": {k: v for k, v in RULE_TWO.items() if k != "l_1"}}),
         _fill(plan=["both"]),
         _fill(m_h=float("nan")),
         _fill(m_r=float("inf")),
@@ -638,7 +746,18 @@ def _fill(**changed: object) -> str:
         json.dumps({"rule_two": RULE_TWO, "beside": float("nan")}),
         json.dumps({"rule_two": RULE_TWO, "beside": float("inf")}),
     ],
-    ids=["list", "nan", "inf", "minus_inf", "1e999", "huge", "nan_beside", "inf_beside"],
+    ids=[
+        "extra_key",
+        "missing_key",
+        "list",
+        "nan",
+        "inf",
+        "minus_inf",
+        "1e999",
+        "huge",
+        "nan_beside",
+        "inf_beside",
+    ],
 )
 def test_a_fill_that_is_not_the_launch_s_is_refused_and_never_a_traceback(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], fill: str
@@ -647,6 +766,23 @@ def test_a_fill_that_is_not_the_launch_s_is_refused_and_never_a_traceback(
     argv = [*_files(tmp_path), "--tasks", "8", "--fills", str(fills)]
     fills.write_text(fill)
     assert _answered(argv, capsys) == "rule_two_not_committed"
+
+
+def test_a_cell_with_no_verdict_is_refused_with_its_cause_before_its_records_are_asked_for(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fills = tmp_path / "fills.json"
+    fills.write_text(_fill())
+    argv = [*_files(tmp_path), "--tasks", "8", "--fills", str(fills)]
+    # The launch gathered nothing, so there is no file of records.
+    (tmp_path / "gathered.jsonl").unlink()
+    with (tmp_path / "ledger.jsonl").open("a") as handle:
+        handle.write(json.dumps(_no_verdict("trial_excluded")) + "\n")
+    assert _answered(argv, capsys) == "no_verdict"
+    assert conditions.main(argv) == 1
+    printed = capsys.readouterr().out
+    assert "trial_excluded" in json.loads(printed)["error"]
+    assert "never_printed" not in printed and "stops" not in printed
 
 
 @pytest.mark.parametrize(("name", "slug"), [("ledger", "ledger"), ("gathered", "cell")])
