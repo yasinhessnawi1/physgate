@@ -1,0 +1,64 @@
+{
+ "experiment": "R-ROLE-01",
+ "fill": "the times at which other work ran on the laptop beside the held-out cell, or the laptop was down, and where each time comes from (CRITERIA R3, R8)",
+ "dated": "12.12.2026",
+ "launch_commit": "e53d1bc6128c1ca5f821a5689bae3e75c171f64e",
+ "written_before": "the cell has ended and before any outcome of it is read",
+ "used_by": "scripts/experiment/r_role_01/conditions.py, whose WINDOWS hold the same names and times; a trial that ran beside one is an affected trial",
+ "windows": [
+  {
+   "name": "test_job_beside_the_cell",
+   "start": "2026-12-11T20:48:18Z",
+   "end": "2026-12-11T21:22:17Z",
+   "what": "a development agent of this project ran pytest on single test files and a type check: 19 invocations, the first starting 21:05:46Z and the last ending 21:22:12Z. The window is the agent's whole session.",
+   "source": "that agent's own transcript: times and command names"
+  },
+  {
+   "name": "other_test_jobs_beside_the_cell",
+   "start": "2026-12-11T20:59:15Z",
+   "end": "2026-12-11T21:50:15Z",
+   "what": "92 test and build commands of another project of the owner's, taken as one span",
+   "source": "that project's own record, from its agents' logs"
+  },
+  {
+   "name": "another_projects_jobs_beside_the_cell",
+   "start": "2026-12-11T21:18:53Z",
+   "end": "2026-12-11T23:29:09Z",
+   "what": "build and test jobs of a second other project of the owner's: single builds from 21:18:53Z; from 22:30Z many agents in parallel, with compilers (among them one build 23:19:21Z to 23:24:23Z and others 23:19:30Z to 23:27:43Z) and headless browser tests; the last job begun at 23:29:09Z with no recorded end. Taken as one span, since the record was made by matching command names and can miss jobs.",
+   "source": "that project's own record, from its command history"
+  },
+  {
+   "name": "environment_sync_beside_the_cell",
+   "start": "2026-12-11T21:44:49Z",
+   "end": "2026-12-11T21:47:00Z",
+   "what": "an environment sync begun at 21:45:55Z and stopped by 21:47:00Z, by an agent of this project that was meant to run in a cloud venue. The window is the agent's whole life.",
+   "source": "that agent's own record and the process list"
+  },
+  {
+   "name": "machine_down_during_the_cell",
+   "start": "2026-12-11T23:14:54Z",
+   "end": "2026-12-12T19:23:51Z",
+   "what": "the laptop was overloaded and went down, and the launch stopped with it. Between its return and the launch's restart the launch was started once, at 2026-12-12T01:25:02Z, and refused at the killed run. Test jobs of the first other project ran from 00:55:08Z to 01:08:10Z, while the launch was stopped.",
+   "source": "the load samples below, the machine's boot time (2026-12-12T00:32:28Z), the launch's own output, and the first other project's record"
+  },
+  {
+   "name": "builds_after_the_restart",
+   "start": "2026-12-12T19:24:04Z",
+   "end": "2026-12-12T19:26:55Z",
+   "what": "two builds and two test runs of the second other project, just after the launch started again",
+   "source": "that project's own record; a process watch on the laptop saw them too"
+  }
+ ],
+ "load_samples": {
+  "what": "a passive sampler in the owner's account, every five minutes: the 1, 5 and 15 minute load averages",
+  "2026-12-11T23:04:54Z": [7.53, 41.45, 45.32],
+  "2026-12-11T23:09:54Z": [14.07, 23.07, 35.34],
+  "2026-12-11T23:14:54Z": [7.30, 14.43, 27.78],
+  "2026-12-11T23:20:58Z": [122.15, 51.46, 37.45],
+  "2026-12-11T23:27:11Z": [323.66, 202.41, 110.23],
+  "2026-12-12T00:46:48Z": [3.27, 15.25, 23.93],
+  "gap": "no sample was written between 23:27:11Z and 00:46:48Z"
+ },
+ "cause_of_the_crash": "not established. The second other project's parallel jobs and the rise of the load fall together in time; the system kept no record of the cause.",
+ "after_the_restart": "the owner's other projects start no test or build job on the laptop until the counted rounds end. A watch records every 30 s whether one runs. A later window, if there is one, gets a dated record of its own."
+}
