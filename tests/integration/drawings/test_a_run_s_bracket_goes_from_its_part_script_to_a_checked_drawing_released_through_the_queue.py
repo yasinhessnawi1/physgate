@@ -320,7 +320,7 @@ def test_each_screw_hole_is_h13_with_a_computed_tolerance_and_the_locating_hole_
         4.0: ("locating_clearance", "H7", (12.0, 0.0), show_bracket.LOCATING_TOLERANCE_MM),
     }
     assert story.first.fit_table is not None
-    assert "not checked against ISO 286:2010" in story.first.fit_table.source
+    assert "agree with the 2010 text in all 100 cells" in story.first.fit_table.source
     for words in ("H13 +180/0 um", "H7 +12/0 um; mate h6", "computed, T = H - F", ">A</text>"):
         assert words in story.first_svg, words
 

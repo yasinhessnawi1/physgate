@@ -81,17 +81,17 @@
     },
     "svg": {
       "file": "offset_plate.svg",
-      "sha256": "459a1d0e7089457efe59fe1ff4a59292968820d65ccda27ea3c1a5f745218fbd",
+      "sha256": "2ba6a7aff19234cde0efa860bd95ef22071c3ef289a9f2d9b5d4e5553f5add30",
       "size": {
         "unit": "byte",
-        "value": 48102
+        "value": 48103
       }
     }
   },
   "fit_table": {
     "file": "iso286.json",
-    "sha256": "b298f857fe354f151732bb2df12080f9d51a4a46a1281bc0dfa80e87b1ea6de0",
-    "source": "ISO 286-1 and ISO 286-2, the ISO system of limits and fits; the 1988 edition from a national adoption; not checked against ISO 286:2010; transcribed from a secondary source; to be checked against the standard's own pages"
+    "sha256": "47ead03613a321acee67f93154d1030f2916284e35c0732cc4dcd26630ddb338",
+    "source": "ISO 286-1 and ISO 286-2, the ISO system of limits and fits; values agree with the 2010 text in all 100 cells, read from an uploaded copy; transcribed from a secondary source; to be checked against the standard's own pages"
   },
   "generator": {
     "name": "physgate drawing",

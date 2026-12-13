@@ -36,7 +36,7 @@ def test_the_help_states_the_limit_of_the_fit_table_s_edition_and_of_the_positio
     capsys: pytest.CaptureFixture[str], action: str
 ) -> None:
     said = _help(capsys, action)
-    assert "the 1988 edition from a national adoption; not checked against ISO 286:2010" in said
+    assert "values agree with the 2010 text in all 100 cells, read from an uploaded copy" in said
     assert "transcribed from a secondary source" in said
     # The help's lines are folded, at a hyphen too: the limit is held by its unhyphenated ends.
     limit = " ".join(position.LIMIT.split())

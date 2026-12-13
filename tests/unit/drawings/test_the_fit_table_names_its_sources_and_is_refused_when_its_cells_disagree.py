@@ -75,7 +75,7 @@ def test_the_table_states_its_source_edition_and_limit() -> None:
     assert table.limit == LIMIT
     assert table.edition_limit == EDITION_LIMIT
     assert EDITION_LIMIT == (
-        "the 1988 edition from a national adoption; not checked against ISO 286:2010"
+        "values agree with the 2010 text in all 100 cells, read from an uploaded copy"
     )
     assert EDITION_LIMIT in citation(table)
     assert LIMIT in citation(table)
@@ -87,6 +87,18 @@ def test_the_table_states_its_source_edition_and_limit() -> None:
     used = {g.source for g in table.grades.values()} | {c.source for c in table.classes.values()}
     assert used == {"is919-1", "is919-2"}
     assert {t.source for t in table.tags.values()} == {"is1821", "preferred-fits"}
+
+
+def test_the_shipped_table_names_its_check_against_the_2010_text_and_its_100_cells() -> None:
+    said = shipped_table().table.edition_limit
+    assert "2010 text" in said
+    assert "all 100 cells" in said
+    assert "1988" not in said
+    data = shipped()
+    cells = sum(len(g["values"]) for g in data["grades"].values())
+    cells += sum(len(d["values"]) for d in data["fundamental_deviations"].values())
+    cells += sum(len(c["upper"]) + len(c["lower"]) for c in data["classes"].values())
+    assert cells == 100  # noqa: PLR2004 - the 100 cells the edition limit names
 
 
 def test_every_value_is_whole_micrometres_with_its_unit_and_every_edge_millimetres() -> None:

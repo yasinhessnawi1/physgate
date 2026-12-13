@@ -14,7 +14,10 @@ module). Three things are here:
   of the standard check each other cell by cell, and unless each tag's fit is, in every range,
   the kind of fit the tag says (clearance, transition or interference, ISO 286-1 clause 4.10).
   The values were transcribed from the standard's 1988 edition as a national standards body
-  adopted it word for word, and checked by a second reader; the table states that limit.
+  adopted it word for word, and checked by a second reader; a script has since compared all 100
+  cells, the range rule and the k-grade restriction with the 2010 text of ISO 286-1 and
+  ISO 286-2, read from an uploaded copy, and found them in agreement; corrigenda after 2010
+  were not fully checked. The table states both limits.
 - **the tags**, :data:`TAGS`: what a hole is for. Each selects one fit on the hole-basis system
   (ISO 286-1 clause 4.11.2: every located hole is H, and the mating part's class sets the kind
   of fit), or for a screw's clearance hole only the hole's class (ISO 273). The table holds each
@@ -66,11 +69,11 @@ from physgate.build.drawings.record import Micrometres as RecordedMicrometres
 #: The table shipped with this module.
 TABLE_FILE = Path(__file__).with_name("iso286.json")
 #: The sha256 of the shipped table's bytes. A change to the table changes this on purpose.
-TABLE_SHA256 = "b298f857fe354f151732bb2df12080f9d51a4a46a1281bc0dfa80e87b1ea6de0"
+TABLE_SHA256 = "47ead03613a321acee67f93154d1030f2916284e35c0732cc4dcd26630ddb338"
 #: What the table says of its own values until they are read against the standard's own pages.
 LIMIT = "transcribed from a secondary source; to be checked against the standard's own pages"
-#: Which edition the values are, and what they were not checked against.
-EDITION_LIMIT = "the 1988 edition from a national adoption; not checked against ISO 286:2010"
+#: What the values were checked against: the 2010 edition's text, cell by cell.
+EDITION_LIMIT = "values agree with the 2010 text in all 100 cells, read from an uploaded copy"
 #: What a hole whose role declared no tag for it is given, in words the sheet prints.
 NO_FIT = "no fit declared"
 #: How the computed play of a fit is signed.
@@ -235,7 +238,7 @@ class FitTable(_Frozen):
         "transcribed from a secondary source; to be checked against the standard's own pages"
     ]
     edition_limit: Literal[
-        "the 1988 edition from a national adoption; not checked against ISO 286:2010"
+        "values agree with the 2010 text in all 100 cells, read from an uploaded copy"
     ]
     units: Text
     sources: dict[SourceId, Source]
