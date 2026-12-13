@@ -1,0 +1,308 @@
+{
+ "header": {
+  "kind": "example fixture",
+  "statement": "A sheet for the build run build1, written before its plan. Every maker, maker's part number, availability and unit price in it was read from the maker's (or, for the distance sensor's price, the seller Pololu's) public page named in its source on 2026-12-07; none is an example value. Minimum order quantity, order multiple, lead time to Norway and the region shipped from are left out for every part: no maker page read states them. Prices are for one piece in the currency shown and are no quote. Nothing was ordered. Parts not in the sheet because no maker page could be read: the fuse, the bypass capacitor, the pack-voltage divider's resistors, M3 screws, nuts, set screws and heat-set inserts, the O-ring treads, the sensor's J.S.T. PH cable, the XT60 mating plug and the wire.",
+  "written_for": "the parts the build1 plan is expected to look for; the node ids in 'answers' are guesses made before the plan exists, and are re-keyed to the plan's own node ids at the plan gate",
+  "written_on": "2026-12-07"
+ },
+ "entries": [
+  {
+   "answers": [
+    "robot.controller_board"
+   ],
+   "description": "Arduino Micro, ATmega32U4 at 16 MHz, operating voltage 5 V, input voltage (recommended) 7-12 V, 20 mA per I/O pin, 48 mm x 18 mm, 13 g (store.arduino.cc, Tech Specs, read 2026-12-07). The Arduino Leonardo (A000057) may stand in; its page could not be read (HTTP 429).",
+   "maker": {
+    "value": "Arduino",
+    "source": {
+     "kind": "read",
+     "where": "store.arduino.cc/products/arduino-micro, 'Arduino Micro'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "A000053",
+    "source": {
+     "kind": "read",
+     "where": "store.arduino.cc/products/arduino-micro, 'SKU: A000053'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "unit_price": {
+     "value": 24.15,
+     "unit": "EUR",
+     "source": {
+      "kind": "read",
+      "where": "store.arduino.cc/products/arduino-micro, displayed price '€24,15'",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "robot.imu"
+   ],
+   "description": "Adafruit MPU-6050 6-DoF Accel and Gyro Sensor, STEMMA QT / Qwiic breakout: I2C address 0x68 (0x69 with AD0 high), Vin 3-5 V through an on-board regulator, SCL and SDA level shifted for 3-5 V logic (learn.adafruit.com, MPU-6050 guide, Pinouts); 26.0 mm x 17.8 mm x 4.6 mm, 1.8 g (adafruit.com/product/3886); gyroscope full scales 250, 500, 1000, 2000 deg/s, 65.5 LSB per deg/s at 500 deg/s (InvenSense PS-MPU-6000A-00 rev. 3.2, section 6.1). TDK lists the MPU-6050 as end of life (search summary only, not read on TDK's page, which returned 503). Stock read on 2026-12-07: \"Out of stock\" (adafruit.com/product/3886); availability left out, as no status of the sheet says out of stock.",
+   "maker": {
+    "value": "Adafruit",
+    "source": {
+     "kind": "read",
+     "where": "adafruit.com/product/3886, 'Adafruit MPU-6050 6-DoF Accel and Gyro Sensor - STEMMA QT Qwiic'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "3886",
+    "source": {
+     "kind": "read",
+     "where": "adafruit.com/product/3886, 'Product ID: 3886'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "unit_price": {
+     "value": 12.95,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "adafruit.com/product/3886, '$12.95' for 1-9 units",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "robot.gearmotor",
+    "robot.encoder"
+   ],
+   "description": "34:1 Metal Gearmotor 25Dx67L mm MP 12V with 48 CPR Encoder: ratio 34.014:1; at 12 V 230 rpm and 100 mA no load, 4.7 kg-cm and 1.8 A stall (extrapolated); 48 counts per motor revolution, 1632.67 per output revolution; encoder Vcc 3.5-20 V; 4 mm D-shaft extending 12.5 mm; two M3-threaded face-plate holes, screws no further than 6 mm (pololu.com/product/4864). Weight not stated on the page.",
+   "maker": {
+    "value": "Pololu",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/4864",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "4864",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/4864, 'Pololu item #: 4864'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "availability": {
+     "status": "orderable",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/4864, 'Status: Active and Preferred', backorders allowed",
+      "read_on": "2026-12-07"
+     }
+    },
+    "unit_price": {
+     "value": 53.95,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/4864, US$53.95 for quantity 1",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "robot.motor_driver"
+   ],
+   "description": "TB6612FNG Dual Motor Driver Carrier: VMOT 4.5-13.5 V recommended, VCC 2.7-5.5 V, 1 A continuous and 3 A maximum per channel, PWM up to 100 kHz, STBY pulled low internally (pololu.com/product/713).",
+   "maker": {
+    "value": "Pololu",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/713",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "713",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/713, 'Pololu item #: 713'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "availability": {
+     "status": "orderable",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/713, 'Status: Active', backorders allowed",
+      "read_on": "2026-12-07"
+     }
+    },
+    "unit_price": {
+     "value": 4.95,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/713, US$4.95 for quantity 1",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "robot.battery"
+   ],
+   "description": "Gens ace 2200mAh 2S 60C 7.4V LiPo, hardcase, XT60 discharge plug, G-Tech 3P balance plug, 107 g (+-20 g), 92.8 mm x 31.8 mm x 17.6 mm (genstattu.com, Gens Ace's store).",
+   "maker": {
+    "value": "Gens Ace",
+    "source": {
+     "kind": "read",
+     "where": "genstattu.com/gens-ace-2200mah-2s-60c-7-4v-hardcase-g-tech-lipo-battery-pack-with-xt60-plug",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "GEA222S60X76GT",
+    "source": {
+     "kind": "read",
+     "where": "genstattu.com, the same page, 'SKU: GEA222S60X76GT'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "availability": {
+     "status": "in_stock",
+     "source": {
+      "kind": "read",
+      "where": "genstattu.com, the same page, 'Current Stock: 710'",
+      "read_on": "2026-12-07"
+     }
+    },
+    "unit_price": {
+     "value": 25.19,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "genstattu.com, the same page, '$25.19' (was $27.99)",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "robot.distance_sensor"
+   ],
+   "description": "Sharp GP2Y0A21YK0F analog distance sensor, 10 cm to 80 cm, supply 4.5-5.5 V, average current 30 mA typical and 40 mA maximum, a new output every 38.3 ms +- 9.6 ms, two 3.2 mm holes 37 mm apart, approx. 3.6 g, J.S.T. S3B-PH connector (Sharp sheet E4-A00201EN, 1 Dec 2006, pp. 1-4); sold by Pololu as item 136, 44.5 mm x 18.9 mm x 13.5 mm (pololu.com/product/136).",
+   "maker": {
+    "value": "Sharp",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/file/0J85/gp2y0a21yk0f.pdf, Sharp data sheet E4-A00201EN, p. 1",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "GP2Y0A21YK0F",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/file/0J85/gp2y0a21yk0f.pdf, p. 1",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "availability": {
+     "status": "orderable",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/136, backorders allowed",
+      "read_on": "2026-12-07"
+     }
+    },
+    "unit_price": {
+     "value": 12.95,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/136, US$12.95 for quantity 1",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "robot.power_switch"
+   ],
+   "description": "Mini MOSFET Slide Switch with Reverse Voltage Protection, SV: 4.5-32 V recommended, 2.0 A continuous at 55 C and 4.3 A at 150 C (at 12 V, 22 C, still air), 2.7 g (pololu.com/product/2811). Its 2.0 A bounds the fuse of brief criterion 6 from above; a toggle switch of a higher rating is the lab alternative.",
+   "maker": {
+    "value": "Pololu",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/2811",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "2811",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/2811, 'Pololu item #: 2811'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "availability": {
+     "status": "orderable",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/2811, 'Rationed (Active and Preferred)'",
+      "read_on": "2026-12-07"
+     }
+    },
+    "unit_price": {
+     "value": 4.49,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/2811, US$4.49 for quantity 1",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "robot.pla_filament"
+   ],
+   "description": "Prusament PLA, 1.75 mm +- 0.02 mm, density 1.24 g/cm3 (ISO 1183), nozzle 210 +- 10 C, bed 40-60 C (Prusa Polymers technical datasheet v1.1, 27 July 2022); price and stock read for the colour Galaxy Black, 1 kg, on prusa3d.com. The page gives no part number. Stock read on 2026-12-07: \"Out of stock\" (prusa3d.com/product/prusament-pla-prusa-galaxy-black-1kg/); availability left out, as no status of the sheet says out of stock.",
+   "maker": {
+    "value": "Prusa Polymers",
+    "source": {
+     "kind": "read",
+     "where": "Prusament PLA technical datasheet v1.1, 'Manufacturer: Prusa Polymers a.s., Prague, Czech Republic'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": null,
+   "facts": {
+    "unit_price": {
+     "value": 28.04,
+     "unit": "EUR",
+     "source": {
+      "kind": "read",
+      "where": "prusa3d.com/product/prusament-pla-prusa-galaxy-black-1kg/, EUR 28.04 incl. VAT, shipping country Norway",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  }
+ ]
+}
