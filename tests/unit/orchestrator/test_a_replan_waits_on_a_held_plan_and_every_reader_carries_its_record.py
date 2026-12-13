@@ -38,7 +38,6 @@ from test_a_person_s_restart_may_re_plan_its_module_once import (
 )
 from test_a_replanned_restart_is_bound_and_priced import SessionEndpoint
 
-import physgate.orchestrator.replan as replan
 from physgate.evaluation.observe import cost, sequence, variance
 from physgate.evaluation.observe.calls import run_calls, stream_seals
 from physgate.evaluation.observe.manifest import manifest_id_of
@@ -49,6 +48,7 @@ from physgate.orchestrator.events import RestartReplanned, SubtaskRestarted, rea
 from physgate.orchestrator.exceptions import RunStateError
 from physgate.orchestrator.replay import replay
 from physgate.orchestrator.run_config import load_run_config
+from physgate.orchestrator.stop_signals import REPLAN_CALL_PREFIX
 
 
 def _one_round(
@@ -194,7 +194,7 @@ def test_every_reader_of_the_run_carries_the_replan_s_record(tmp_path: Path) -> 
 
     # Its stream is named among the decomposition's, and is there.
     named = decomposition_streams(events)
-    assert f"decomposition/{replan.REPLAN_CALL_PREFIX}s2-1/stdout.jsonl" in named
+    assert f"decomposition/{REPLAN_CALL_PREFIX}s2-1/stdout.jsonl" in named
     assert all((run_dir / place).is_file() for place in named)
 
     # The variance and sequence readers read the module's attempts: the re-plan is no attempt,
