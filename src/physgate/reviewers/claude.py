@@ -55,7 +55,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from physgate.flags import Assumptions, ReviewCompaction, Reviewers
 from physgate.knowledge.promote import KNOWLEDGE_ROOT
@@ -619,6 +619,9 @@ class _Ended(Exception):  # noqa: N818 - a session's end, carried to the loop th
         #: Each compaction the review's session showed so far, its invocations before this one
         #: included, as the context size before it (``None`` where its boundary named none).
         self.compacted: tuple[int | None, ...] = ()
+        #: Whether the check after the session refused the answer for its form alone
+        #: (``verdict.Unavailable.form``); never for any other end.
+        self.form = False
 
 
 def compaction_fields(compacted: tuple[int | None, ...]) -> dict[str, Any]:
@@ -880,7 +883,12 @@ class ClaudeReviewer:
                         "managed": tuple(self._seen),
                     }
                 )
-            if outcome.cause != "invalid_verdict" or resumes >= self._setup.repair_resumes:
+            # Under a run's own resume, only an answer refused for its form is resumed: one refused
+            # for what it says stands, so a resumed answer never undoes such a refusal.
+            repairable = outcome.cause == "invalid_verdict" and (
+                self._setup.repair_on == "refusal" or outcome.form
+            )
+            if not repairable or resumes >= self._setup.repair_resumes:
                 after = f" (after {resumes} repair resume)" if resumes else ""
                 compacted = len(outcome.compacted)
                 raise ReviewUnavailableError(
@@ -1024,10 +1032,15 @@ class ClaudeReviewer:
         compacted = (*prior_compacted, *here)
 
         def ended(
-            cause: UnavailableCause, detail: str, defects: tuple[SpecDefect, ...] = ()
+            cause: UnavailableCause,
+            detail: str,
+            defects: tuple[SpecDefect, ...] = (),
+            *,
+            form: bool = False,
         ) -> _Ended:
             stop = _Ended(detail, cause, usage, defects, refusals)
             stop.compacted = compacted
+            stop.form = form
             return stop
 
         cut = unavailable_end(
@@ -1097,7 +1110,7 @@ class ClaudeReviewer:
             stated=stated or (),
         )
         if isinstance(judged, Unavailable):
-            return ended(judged.cause, judged.detail, judged.spec_defects)
+            return ended(judged.cause, judged.detail, judged.spec_defects, form=judged.form)
         return to_result(
             judged,
             reviewer_model=self._model,
@@ -1404,6 +1417,11 @@ class ReviewerSetup:
     #: the check's own reason. 0 resumes none: a driven run's, unless it names
     #: ``review_repair_resumes``.
     repair_resumes: int = 0
+    #: Which refusals a repair resume answers: ``refusal``, any refused verdict (the injected-error
+    #: instrument's rule, as it was adopted there); ``form``, only an answer the check after the
+    #: session refused for its form alone (``verdict.Unavailable.form``), as a driven run that
+    #: names ``review_repair_resumes`` takes it. A refusal for what an answer says then stands.
+    repair_on: Literal["refusal", "form"] = "refusal"
     #: The held-out tier's canaries: a review session's stream is scanned for them, as a
     #: role session's is. A hit proves display; no hit proves nothing.
     held_out_canaries: tuple[str, ...] = ()
@@ -1434,8 +1452,9 @@ class ReviewerSetup:
     ) -> ReviewerSetup:
         """A driven run's setup: a reviewer for every planned role that has a pinned one.
 
-        Its reviews are resumed to repair a refused verdict as the run's ``review_repair_resumes``
-        says, and never where the run names none.
+        Its reviews are resumed to repair a verdict refused for its form alone as the run's
+        ``review_repair_resumes`` says, and never where the run names none; a verdict refused for
+        what it says is never resumed.
         """
         models = {
             role: config.models.reviewers[role]
@@ -1460,6 +1479,7 @@ class ReviewerSetup:
             held_out=config.held_out,
             held_out_canaries=config.held_out_canaries,
             repair_resumes=config.review_repair_resumes or 0,
+            repair_on="form",
             review_compaction=config.review_compaction,
             reviewers=config.reviewers,
             assumptions=config.assumptions,

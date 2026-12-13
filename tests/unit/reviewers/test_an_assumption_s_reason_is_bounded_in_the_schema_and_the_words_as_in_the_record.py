@@ -138,3 +138,17 @@ def test_the_words_state_the_limit_where_an_assumption_is_judged() -> None:
     # Only where there is a reason to give: a run that admits none is told nothing of it.
     plain = contract_text(items, criteria=CRITERIA, not_evaluable=needs)
     assert "characters" not in plain
+
+
+def test_a_refusal_says_whether_it_was_for_the_answer_s_form_alone() -> None:
+    long = _judged(_reject(_reason(SEEN)))
+    assert isinstance(long, Unavailable) and getattr(long, "form", None) is True
+    unreadable_answer = _judged({**_reject(_reason(10)), "finding": float("nan")})
+    assert isinstance(unreadable_answer, Unavailable), unreadable_answer
+    assert getattr(unreadable_answer, "form", None) is True
+    # Refused for what a validated answer says: an accept that carries a rejected assumption.
+    says = _judged(
+        {**_reject(_reason(ASSUMPTION_TEXT_MAX)), "verdict": "accept", "failing_item": None}
+    )
+    assert isinstance(says, Unavailable) and "an accept carries" in says.detail
+    assert getattr(says, "form", None) is False

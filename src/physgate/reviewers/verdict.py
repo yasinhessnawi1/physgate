@@ -116,6 +116,11 @@ class Unavailable(BaseModel):
     detail: NonEmptyStr
     #: Any specification defects the answer recorded, carried to the approval queue.
     spec_defects: tuple[SpecDefect, ...] = ()
+    #: Whether the answer was refused for its form alone: it could not be read, or it did not
+    #: validate as a verdict (its shape, types or lengths), so none of the checks of what it says
+    #: ran on it. A run's own repair resume answers only such a refusal
+    #: (``ReviewerSetup.repair_on``); every other refusal stands.
+    form: bool = False
 
 
 def judge(
@@ -140,6 +145,10 @@ def judge(
     review with its cause. Nothing is defaulted: no field is filled in, no verdict
     assumed, and the verdict is read only from the validated copy, never from the
     raw answer.
+
+    A refusal for the answer's form alone (it could not be read, or did not validate as a
+    verdict) says so (``form``); one for what a validated answer says does not, nor does a failure
+    of a later check, which is no verdict all the same.
     """
     try:
         return _judge(
@@ -151,7 +160,7 @@ def judge(
             issued,
             stated if assumptions else None,
         )
-    except Exception as exc:  # noqa: BLE001 - every failure of reading an answer is no verdict
+    except Exception as exc:  # noqa: BLE001 - every failure of a check is no verdict, never form
         detail = f"the answer could not be read: {type(exc).__name__}"
         return Unavailable(cause="invalid_verdict", detail=detail)
 
@@ -165,17 +174,22 @@ def _judge(
     issued: bool,
     stated: tuple[str, ...] | None,
 ) -> Answered | Unavailable:
-    structured = as_answer(structured, rubric_items)
-    if structured is None:
-        return Unavailable(cause="no_verdict", detail="the review ended without a verdict")
     try:
+        structured = as_answer(structured, rubric_items)
+        if structured is None:
+            return Unavailable(cause="no_verdict", detail="the review ended without a verdict")
         # Through JSON, as the answer arrived: strict validation then reads an array
         # as the tuple the model holds, and nothing else is coerced.
-        answer = ModelVerdict.model_validate_json(json.dumps(structured, allow_nan=False))
+        text = json.dumps(structured, allow_nan=False)
+    except Exception as exc:  # noqa: BLE001 - an answer that cannot be read is refused for its form
+        detail = f"the answer could not be read: {type(exc).__name__}"
+        return Unavailable(cause="invalid_verdict", detail=detail, form=True)
+    try:
+        answer = ModelVerdict.model_validate_json(text)
     except ValidationError as exc:
         problem = exc.errors()[0]
         where = ".".join(str(part) for part in problem["loc"]) or "the answer"
-        return Unavailable(cause="invalid_verdict", detail=f"{where}: {problem['msg']}")
+        return Unavailable(cause="invalid_verdict", detail=f"{where}: {problem['msg']}", form=True)
     # A criterion line's own defect is a specification defect like any other.
     inline = tuple(
         SpecDefect(

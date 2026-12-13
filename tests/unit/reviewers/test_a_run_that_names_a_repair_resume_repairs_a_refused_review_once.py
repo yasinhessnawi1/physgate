@@ -220,3 +220,51 @@ def test_without_the_parameter_the_review_ends_as_it_always_did(
     assert isinstance(given, ReviewResult), given
     assert given.repair_resumes is None
     assert "repair_resumes" not in given.model_dump(exclude_none=True)
+
+
+# --- named: only a refusal for form is resumed ---------------------------------------------------
+
+
+def _first_criterion_item() -> str:
+    items = load_rubric(REPO / "knowledge", ROLE).items
+    return next(i.id for i in items if i.section == "acceptance_criteria")
+
+
+#: A clean accept whose stated assumption is accepted, within the record's length.
+ACCEPT = _with_line("accepted", SHORT["assumptions"][0]["reason"])
+
+
+def _accept_with_a_failing_item() -> dict[str, Any]:
+    answer = copy.deepcopy(ACCEPT)
+    answer["items"][_first_criterion_item()] = {
+        "result": "unmet",
+        "evidence": "design/nodes/n1.json: the rating exceeds the switch's",
+    }
+    return answer
+
+
+def _reject_naming_nothing_unmet() -> dict[str, Any]:
+    answer = copy.deepcopy(ACCEPT)
+    answer.update(verdict="reject", failing_item=_first_criterion_item())
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("refused", "why"),
+    [
+        (_accept_with_a_failing_item, "an accept carries no rejecting finding"),
+        (_reject_naming_nothing_unmet, "a reject names at least one unmet item"),
+    ],
+    ids=["accept-with-a-failing-item", "reject-naming-nothing-unmet"],
+)
+def test_an_answer_refused_for_what_it_says_is_never_resumed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refused: Any, why: str
+) -> None:
+    config = _config(review_repair_resumes=1)
+    assert isinstance(config, RunConfig), f"the run cannot name a repair resume: {config}"
+    # The second answer would pass: were the session resumed, the refusal would be undone.
+    result, spawns = _review(tmp_path, monkeypatch, config, [refused(), ACCEPT])
+    assert isinstance(result, ReviewUnavailableError), result
+    assert result.cause == "invalid_verdict" and why in str(result)
+    assert "repair" not in str(result)
+    assert [s.get("resume", False) for s in spawns] == [False]
