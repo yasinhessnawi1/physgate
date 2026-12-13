@@ -1,0 +1,238 @@
+{
+ "header": {
+  "kind": "example fixture",
+  "statement": "A price sheet for the pan-tilt run, not live distributor data and not a price to rely on. Every maker, maker's part number, unit price and availability given was read from the maker's own public page named in its source on 2026-12-07 (Pololu prices are its US$ list prices at quantity 1). Nothing else was read, so nothing else is given: minimum order quantities and order multiples (the maker's price tables start at 1 but state no minimum), lead times to Norway and the region a part ships from are left out of every entry, and a part with no price on its maker's page has no facts at all. The two made parts (the pan platform and the tilt bracket) are made, not bought, and are not in the sheet. Nothing was ordered.",
+  "written_for": "the parts the pan-tilt run's plan is expected to leave to find, keyed by the part.* node ids R-GEN-01's planning-only run of the same brief gave them; the run's own plan may name them otherwise, so the answers are re-keyed to the run's node ids after the plan gate",
+  "written_on": "2026-12-07"
+ },
+ "entries": [
+  {
+   "answers": [
+    "part.gearmotor"
+   ],
+   "description": "50:1 Micro Metal Gearmotor HPCB 6V with Extended Motor Shaft (brief criterion 1); two are needed, one per axis",
+   "maker": {
+    "value": "Pololu",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/3073, '50:1 Micro Metal Gearmotor HPCB 6V with Extended Motor Shaft'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "3073",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/3073, 'Pololu item #: 3073'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "availability": {
+     "status": "orderable",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/3073, 'Status: Active and Preferred', 'backorders allowed' (no stock count shown)",
+      "read_on": "2026-12-07"
+     }
+    },
+    "unit_price": {
+     "value": 27.45,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/3073, price table, quantity 1: US$ 27.45",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "part.chassis"
+   ],
+   "description": "Balboa 32U4 Balancing Robot Kit (No Motors or Wheels): the chassis, the control board and the external gearboxes come in it; one kit is the part on hand the brief names. Motors, wheels and the six AA cells are not included",
+   "maker": {
+    "value": "Pololu",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/3575, 'Balboa 32U4 Balancing Robot Kit (No Motors or Wheels)'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "3575",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/3575, 'Pololu item #: 3575'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "availability": {
+     "status": "orderable",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/3575, 'Status: Active and Preferred', 'backorders allowed' (no stock count shown)",
+      "read_on": "2026-12-07"
+     }
+    },
+    "unit_price": {
+     "value": 94.95,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/3575, price table, quantity 1: US$ 94.95",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "part.control_board"
+   ],
+   "description": "Balboa 32U4 Control Board, sold alone as a replacement part; the kit of part.chassis already holds one, so a kit buyer needs none of these",
+   "maker": {
+    "value": "Pololu",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/3576, 'Balboa 32U4 Control Board'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "3576",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/3576, 'Pololu item #: 3576'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "availability": {
+     "status": "orderable",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/3576, 'Status: Active and Preferred', 'backorders allowed' (no stock count shown)",
+      "read_on": "2026-12-07"
+     }
+    },
+    "unit_price": {
+     "value": 74.95,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/3576, price table, quantity 1: US$ 74.95",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "part.gear_stage"
+   ],
+   "description": "the kit's 45:21 plastic gear stage (21-tooth pinion, 45-tooth gear), one per axis; it comes in the kit of part.chassis, and no item number for the gear set sold alone was found on the maker's pages, so no price is given",
+   "maker": {
+    "value": "Pololu",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/3575, the kit's description of its external 2-gear gearboxes",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": null,
+   "facts": {}
+  },
+  {
+   "answers": [
+    "part.home_switch"
+   ],
+   "description": "Snap-Action Switch with 16.7mm Lever: 3-Pin, SPDT, 5A (brief criterion 24); two are needed, one per axis",
+   "maker": {
+    "value": "Pololu",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/1402, 'Snap-Action Switch with 16.7mm Lever: 3-Pin, SPDT, 5A'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "1402",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/1402, 'Pololu item #: 1402'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "availability": {
+     "status": "orderable",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/1402, 'Status: Active and Preferred', 'backorders allowed' (no stock count shown)",
+      "read_on": "2026-12-07"
+     }
+    },
+    "unit_price": {
+     "value": 2.37,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/1402, price table, quantity 1: US$ 2.37",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "part.camera"
+   ],
+   "description": "Raspberry Pi Camera Module 3, standard lens, with its 200 mm ribbon cable (brief criterion 9). The maker's page says 'Available from $25' for the family of variants; that is not read as this variant's unit price, and the maker states no product code on its page or in its product brief, so neither is given",
+   "maker": {
+    "value": "Raspberry Pi Ltd",
+    "source": {
+     "kind": "read",
+     "where": "raspberrypi.com/products/camera-module-3/, and the product brief RP-008151-DS, published June 2024",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": null,
+   "facts": {}
+  },
+  {
+   "answers": [
+    "part.nimh_cell"
+   ],
+   "description": "AA NiMH cell, 1.2 V nominal; six fill the kit's battery compartment (brief criterion 3). The brief names no maker or part, so none is given",
+   "maker": {
+    "value": "not named: the brief names no maker for this cell",
+    "source": {
+     "kind": "read",
+     "where": "experiments/R-GEN-01/briefs/pan_tilt.md, criterion 3",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": null,
+   "facts": {}
+  },
+  {
+   "answers": [
+    "part.m2_screw"
+   ],
+   "description": "M2 screw fixing the camera through its four 2.2 mm holes (brief criterion 11); the brief names no screw standard or length, so the design chooses them",
+   "maker": {
+    "value": "not named: the brief names no maker or standard for this screw",
+    "source": {
+     "kind": "read",
+     "where": "experiments/R-GEN-01/briefs/pan_tilt.md, criterion 11",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": null,
+   "facts": {}
+  }
+ ]
+}

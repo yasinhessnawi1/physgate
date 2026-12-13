@@ -1,0 +1,218 @@
+{
+ "header": {
+  "kind": "example fixture",
+  "statement": "A sheet for the build run build2, written before its plan. Every maker, maker's part number, availability and unit price in it was read from the maker's (or, for the distance sensor's price, the seller Pololu's) public page named in its source on 2026-12-07; none is an example value. Minimum order quantity, order multiple, lead time to Norway and the region shipped from are left out for every part: no maker page read states them. Prices are for one piece in the currency shown and are no quote. Nothing was ordered. Parts not in the sheet because no maker page could be read: the fuse, the bypass capacitor, M3 screws, nuts and heat-set inserts, the sensor's J.S.T. PH cable, the XT60 mating plug and the wire.",
+  "written_for": "the parts the build2 plan is expected to look for; the node ids in 'answers' are guesses made before the plan exists, and are re-keyed to the plan's own node ids at the plan gate",
+  "written_on": "2026-12-07"
+ },
+ "entries": [
+  {
+   "answers": [
+    "robot.controller_board"
+   ],
+   "description": "Balboa 32U4 Control Board: ATmega32U4, LSM6DS33 and LIS3MDL, two TI DRV8838 motor drivers, an encoder of two Hall sensors per motor on the board (12 counts per motor revolution), a 5 V regulator giving up to 2 A, a power switching circuit; the motor drivers limit its input to 10.8 V; free analog inputs A0, A2, A3, A4 (Balboa 32U4 User's Guide, pololu.com/docs/0J70, sections 3.3 to 3.10). Comes with two magnetic encoder discs (12 CPR), a buzzer, jumper wires for the motors, battery contacts and four #2-56 screws and nuts (pololu.com/product/3576). Dimensions and weight are on the specs tab and the guide's DXF, which could not be read.",
+   "maker": {
+    "value": "Pololu",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/3576",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "3576",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/3576, 'Pololu item #: 3576'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "unit_price": {
+     "value": 74.95,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/3576, US$74.95 for quantity 1 ('Active and Preferred'; no stock figure shown)",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "robot.gearmotor",
+    "robot.encoder"
+   ],
+   "description": "100:1 Micro Metal Gearmotor HPCB 6V with Extended Motor Shaft: ratio 100.37:1; at 6 V 330 rpm and 150 mA no load, 1.6 kg-cm and 1.5 A stall (extrapolated); 3 mm D output shaft 9 mm long; 1 mm rear shaft extending 4.5 mm for the board's encoder disc; gearbox 10 x 12 mm (pololu.com/product/3075). Weight not stated on the page.",
+   "maker": {
+    "value": "Pololu",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/3075",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "3075",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/3075, 'Item #: 3075'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "unit_price": {
+     "value": 27.45,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/3075, US$27.45 for quantity 1 ('Active and Preferred'; no stock figure shown)",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "robot.wheel"
+   ],
+   "description": "Pololu Wheel 80x10mm Pair - Black: 80 mm diameter, 10 mm wide, press-fit onto 3 mm D shafts (pololu.com/product/1430). Weight not stated on the page.",
+   "maker": {
+    "value": "Pololu",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/1430",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "1430",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/product/1430, 'Pololu item #: 1430'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "unit_price": {
+     "value": 8.75,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/1430, US$8.75 for the pair, quantity 1 ('Active and Preferred')",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "robot.battery"
+   ],
+   "description": "Gens ace 2200mAh 2S 60C 7.4V LiPo, hardcase, XT60 discharge plug, G-Tech 3P balance plug, 107 g (+-20 g), 92.8 mm x 31.8 mm x 17.6 mm (genstattu.com, Gens Ace's store).",
+   "maker": {
+    "value": "Gens Ace",
+    "source": {
+     "kind": "read",
+     "where": "genstattu.com/gens-ace-2200mah-2s-60c-7-4v-hardcase-g-tech-lipo-battery-pack-with-xt60-plug",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "GEA222S60X76GT",
+    "source": {
+     "kind": "read",
+     "where": "genstattu.com, the same page, 'SKU: GEA222S60X76GT'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "availability": {
+     "status": "in_stock",
+     "source": {
+      "kind": "read",
+      "where": "genstattu.com, the same page, 'Current Stock: 710'",
+      "read_on": "2026-12-07"
+     }
+    },
+    "unit_price": {
+     "value": 25.19,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "genstattu.com, the same page, '$25.19' (was $27.99)",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "robot.distance_sensor"
+   ],
+   "description": "Sharp GP2Y0A21YK0F analog distance sensor, 10 cm to 80 cm, supply 4.5-5.5 V, average current 30 mA typical and 40 mA maximum, a new output every 38.3 ms +- 9.6 ms, two 3.2 mm holes 37 mm apart, approx. 3.6 g, J.S.T. S3B-PH connector (Sharp sheet E4-A00201EN, 1 Dec 2006, pp. 1-4); sold by Pololu as item 136, 44.5 mm x 18.9 mm x 13.5 mm (pololu.com/product/136).",
+   "maker": {
+    "value": "Sharp",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/file/0J85/gp2y0a21yk0f.pdf, Sharp data sheet E4-A00201EN, p. 1",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": {
+    "value": "GP2Y0A21YK0F",
+    "source": {
+     "kind": "read",
+     "where": "pololu.com/file/0J85/gp2y0a21yk0f.pdf, p. 1",
+     "read_on": "2026-12-07"
+    }
+   },
+   "facts": {
+    "availability": {
+     "status": "orderable",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/136, backorders allowed",
+      "read_on": "2026-12-07"
+     }
+    },
+    "unit_price": {
+     "value": 12.95,
+     "unit": "USD",
+     "source": {
+      "kind": "read",
+      "where": "pololu.com/product/136, US$12.95 for quantity 1",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  },
+  {
+   "answers": [
+    "robot.pla_filament"
+   ],
+   "description": "Prusament PLA, 1.75 mm +- 0.02 mm, density 1.24 g/cm3 (ISO 1183), nozzle 210 +- 10 C, bed 40-60 C (Prusa Polymers technical datasheet v1.1, 27 July 2022); price and stock read for the colour Galaxy Black, 1 kg, on prusa3d.com. The page gives no part number. Stock read on 2026-12-07: \"Out of stock\" (prusa3d.com/product/prusament-pla-prusa-galaxy-black-1kg/); availability left out, as no status of the sheet says out of stock.",
+   "maker": {
+    "value": "Prusa Polymers",
+    "source": {
+     "kind": "read",
+     "where": "Prusament PLA technical datasheet v1.1, 'Manufacturer: Prusa Polymers a.s., Prague, Czech Republic'",
+     "read_on": "2026-12-07"
+    }
+   },
+   "maker_part_number": null,
+   "facts": {
+    "unit_price": {
+     "value": 28.04,
+     "unit": "EUR",
+     "source": {
+      "kind": "read",
+      "where": "prusa3d.com/product/prusament-pla-prusa-galaxy-black-1kg/, EUR 28.04 incl. VAT, shipping country Norway",
+      "read_on": "2026-12-07"
+     }
+    }
+   }
+  }
+ ]
+}
