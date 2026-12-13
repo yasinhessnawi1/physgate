@@ -175,5 +175,5 @@ def judge_fits(record: DrawingRecordV2, fits: Path, table: Path = TABLE_FILE) ->
         "fits",
         "passes",
         f"each declared hole's fit is the table's for its tag and size: {', '.join(fitted)}; "
-        f"the table's values are {EDITION_LIMIT}",
+        f"the table's values: {EDITION_LIMIT}",
     )

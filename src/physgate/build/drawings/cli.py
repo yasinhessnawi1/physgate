@@ -124,7 +124,7 @@ DESCRIPTION = (
     f"every title block field present and as recorded, and {RULE}; the datum and the holes "
     "against the part's faces as read back, each fit against the fit table, each position "
     "tolerance against its rule, and the STEP file against the record. A drawing is made again "
-    f"from the part, never patched. The fit table's values are {fits.EDITION_LIMIT}; "
+    f"from the part, never patched. The fit table's values: {fits.EDITION_LIMIT}; "
     f"{fits.LIMIT}. {position.LIMIT} {PMI_LIMIT} {RELEASE_WORDS}. {NOT_HELD} "
     f"This is {SHOWN_V2}; {LEFT_OUT_V2}. "
     "A drawing of the first layout, with the views and overall dimensions alone, is still "

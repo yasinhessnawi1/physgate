@@ -202,8 +202,8 @@
 <text class="note" data-note="tolerances" x="12.000" y="260.700">computed, T = H - F (ASME Y14.5-2009, Nonmandatory Appendix B, B.3, floating fastener), from the hole's smallest size and the screw's largest diameter, as</text>
 <text class="note" data-note="tolerances" x="12.000" y="263.150">declared or as the thread whose ISO 273 clearance hole the size is; a fitted hole's is the designer's stated value, or not declared; a hole with no declared</text>
 <text class="note" data-note="tolerances" x="12.000" y="265.600">function has none.</text>
-<text class="note" data-note="fits" x="12.000" y="268.050">Fits: ISO 286-1 and ISO 286-2, the ISO system of limits and fits; the 1988 edition from a national adoption; not checked against ISO 286:2010; transcribed from a</text>
-<text class="note" data-note="fits" x="12.000" y="270.500">secondary source; to be checked against the standard's own pages (iso286.json, sha256 b298f857fe354f151732bb2df12080f9d51a4a46a1281bc0dfa80e87b1ea6de0); each at</text>
+<text class="note" data-note="fits" x="12.000" y="268.050">Fits: ISO 286-1 and ISO 286-2, the ISO system of limits and fits; values agree with the 2010 text in all 100 cells, read from an uploaded copy; transcribed from a</text>
+<text class="note" data-note="fits" x="12.000" y="270.500">secondary source; to be checked against the standard's own pages (iso286.json, sha256 47ead03613a321acee67f93154d1030f2916284e35c0732cc4dcd26630ddb338); each at</text>
 <text class="note" data-note="fits" x="12.000" y="272.950">the hole's declared size. A screw's clearance hole is H13 whatever its ISO 273 series.</text>
 <text class="note" data-note="pmi" x="12.000" y="275.400">STEP AP242 file with manufacturing information: offset_plate.pmi.step (sha256 8d9623e02c4af27a7922fcb8bb37c08a990ea1704f097dabfdd27d7822326c63), 18 entities a</text>
 <text class="note" data-note="pmi" x="12.000" y="277.850">reader must find for the datum and each hole's size, fit and position tolerance.</text>

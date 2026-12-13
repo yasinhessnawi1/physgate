@@ -148,7 +148,7 @@ def test_a_record_whose_fits_are_the_table_s_passes_the_fits_line(drawing: Drawi
     assert verdict == "passes", message
     assert "h1 H13" in message
     assert "h3 H7" in message
-    assert "not checked against ISO 286:2010" in message
+    assert "agree with the 2010 text in all 100 cells" in message
 
 
 def test_the_module_owns_the_one_line_the_checker_lists_for_it() -> None:
