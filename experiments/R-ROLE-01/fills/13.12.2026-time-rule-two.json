@@ -1,0 +1,12 @@
+{
+ "experiment": "R-ROLE-01",
+ "fill": "the time rule's second application, after the held-out cell (CRITERIA section 8.2, rule 2)",
+ "dated": "13.12.2026",
+ "launch_commit": "e53d1bc6128c1ca5f821a5689bae3e75c171f64e",
+ "made_by": "the launch script's rule-two step, from its own ledgers' wall clocks; its printed line, unchanged",
+ "printed": {"m_h": 0.6097340808333334, "m_r": 0.01988716027777778, "l_1": 36.80325389472222, "plan": "both"},
+ "rule_two_exit": 0,
+ "held_out_cell": {"exit": 0, "assembled_lines": 24, "last_line": "report written; the gap vector was not run: R-EV-01's verdict gives no gap measurement on this version", "ended_about": "2026-12-13T10:13Z"},
+ "copied_into_the_counted_fills_by": "command, from the rule-two step's printed line; never typed",
+ "note": "Committed before the visible block starts. No figure of the held-out cell is read before this fill is committed (R10); the held-out report is not opened. The launch computes the rule again from its ledgers at the visible block and refuses a fill that differs."
+}
