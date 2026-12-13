@@ -183,7 +183,10 @@ def _review(  # noqa: PLR0913 - one review, with how its reviewer reads
             credential=Credential(mode="api_key", secret=DUMMY_KEY),
             library=library,
         )
-        setup = dataclasses.replace(setup, repair_resumes=repair_resumes)
+        # A driven run's setup resumes only an answer refused for its form; the refused answer
+        # here (``_invalid``) is one the schema takes and the check refuses for what it says, so
+        # the resume under test is the one that answers any refused verdict.
+        setup = dataclasses.replace(setup, repair_resumes=repair_resumes, repair_on="refusal")
         reviewer = ClaudeReviewer(role="control", rubric=rubric, setup=setup)
         try:
             outcome: ReviewResult | Exception = reviewer.review(attempt)
