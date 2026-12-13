@@ -174,7 +174,10 @@ share over the lines that exist is the same, 107 of 109.
 fails on every brief.
 
 **Not comparable with R-GEN-01's M2** (section 3, M2, Limitation): the review here ran at effort
-`medium`, R-GEN-01's at `high`. M2 did not rise, so the registration's warning that a gain might
+`medium`, R-GEN-01's at `high`. The share of lines `met` rose (R-GEN-01: 97.4 % over the lines
+that existed, 69.7 % with missing lines counted) almost wholly because pan_tilt's review gave all
+31 of its lines here and none in R-GEN-01; that is the review completing under its bound (M7), not
+more criteria being met. M2 did not rise, so the registration's warning that a gain might
 come from a shallower reviewer does not arise; equally, the fall from 1 of 5 to 0 of 5 is not read
 as worse plans or a stricter reviewer.
 
@@ -387,7 +390,9 @@ No measure was impossible as specified; every measure is computed as section 3 d
   review's session configuration carries no `os_layer` field. The launch check found the OS layer
   present on the machine. Tool calls naming another run's places: 0 on every run. Token scan,
   every run, as recorded: 0 files holding the token; 1 file holding the token form's prefix string
-  (the installation left out; the file is not identified here). The cost reader's per-call counts
+  (the installation left out). Checked by file name and count only, on every run it is one packed
+  blob in the review session's own state store; it holds no string of the token's form (the prefix
+  followed by 20 or more token characters: 0 in every run). The cost reader's per-call counts
   agree with the binary's on every call of every run.
 
 ## Not measured here
