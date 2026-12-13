@@ -4016,10 +4016,18 @@ class Loop:
 
         From the run's own lines: each earlier attempt's stated assumptions and its review's
         class for each, the later attempt's where two judged one. Recomputed at every check, so
-        an attempt taken over at a resume shows its reviewer the same list.
+        an attempt taken over at a resume shows its reviewer the same list. A restart's successor
+        is the same module: its predecessors' attempts are earlier ones, oldest first.
         """
         earlier: dict[str, AssumptionClass | None] = {}
-        for before in self.state.subtasks[subtask_id].attempts[:-1]:
+        attempts = [
+            attempt
+            for sub in chain(self.state, subtask_id)
+            for attempt in (
+                sub.attempts[:-1] if sub.plan.subtask_id == subtask_id else sub.attempts
+            )
+        ]
+        for before in attempts:
             lines = (
                 {line.assumption: line.classed_as for line in before.review.result.assumptions}
                 if before.review is not None
