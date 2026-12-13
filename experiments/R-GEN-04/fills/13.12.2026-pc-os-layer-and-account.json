@@ -1,0 +1,21 @@
+{
+ "experiment": "R-GEN-04",
+ "fill": "the OS-layer tests on the PC at the registered commit, and the account of entry 3 (CRITERIA 3.1, 3.2 and 8.4)",
+ "dated": "13.12.2026",
+ "commit": "9a45d81098df174d41f7b88e4500987de143a8f1",
+ "machine": "PC (Windows, WSL2, Ubuntu 24.04)",
+ "claude_code": "2.1.301, the listed build",
+ "os_layer_tests": {
+  "A_os_layer": {"passed": 55, "skipped": 3, "exit": 0},
+  "B_tool_environment_offline": {"passed": 262, "exit": 0, "ended": "2026-12-13T13:24:54Z"},
+  "C_dispatched_sessions": {"passed": 11, "exit": 0, "ended": "2026-12-13T13:54:13Z"},
+  "note": "The same rows as the server's fill. Group C was cut at 13:26Z when a network change ended the connection that ran it, before any result; it was run again alone, at the same commit, and passed."
+ },
+ "operator_screen": "copied from the server's build at the same commit (the PC's run user has no Node.js); the launch's own check reads it as current",
+ "first_launch": {"entry": 3, "brief": "PB", "started": "2026-12-13T13:56Z"},
+ "account": {
+  "entry_3": "a second account of the owner's, chosen by him on 13.12.2026 before the entry's first call; its sha256 prefix 7de695ef is pinned in the PC's launch check",
+  "server_entries": "the owner's account of the registration, unchanged",
+  "effect_on_limitation_8": "Limitation 8 says one account is shared by the runs and the operator's session. For entry 3 it is not: its usage limit is not shared with the server's runs, so a halt for the account's limit does not join entry 3 to them. Nothing else of the study changes."
+ }
+}
