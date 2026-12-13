@@ -358,11 +358,13 @@ No measure was impossible as specified; every measure is computed as section 3 d
 - **When the fill was committed.** Section 1.2 has the effort precondition and the account's
   token prefix filled "after this commit and before the first run". The account's prefix was fixed
   before the first run: every launch, from the first at 19:08Z, checked the account's token prefix
-  against the one the fill records. The fill dates its last check-mode pass 19:07Z; the records
-  read here give no time for the effort measurement itself. The fill's commit `5659c6f5` (author
-  and commit date alike) was merged to master at 20:17Z, after the first two runs and during the
-  third. Its values were not changed by any run's outcome: the prefix was checked at every launch,
-  and the effort the reviews ran at is read from their own records (M7).
+  against the one the fill records. The fill dates its last check-mode pass 19:07Z. The effort
+  measurement was made on 13.12.2026 before the owner's token was written on the run server, so
+  before any run; the records read here give it no time of its own. The fill was committed and
+  pushed in a public pull request (#320) at 19:08Z, before the first run started its planner call
+  at 19:09Z; that pull request was merged to master at 20:17Z (`5659c6f5`), after the first two
+  runs and during the third. Its values were not changed by any run's outcome: the prefix was
+  checked at every launch, and the effort the reviews ran at is read from their own records (M7).
 - **The launch checks.** Every check named in section 1.3 passed before every call (58 passing
   checks per launch, no refusal): the checkout's commit and cleanliness, the brief digests, the
   knowledge pins and their promotion lines, the binary, the parameters' digest and values and
