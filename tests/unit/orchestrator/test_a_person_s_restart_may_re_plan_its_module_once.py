@@ -130,22 +130,20 @@ class Endpoint:
 
     def caller(self, config: RunConfig) -> Callable[[str, Path, str], Called]:
         def make(prompt: str, workdir: Path, session_id: str) -> Called:
-            real_run = subprocess.run
-
-            def ran(argv: Any, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
-                if not (isinstance(argv, list) and argv and argv[0] == FAKE):
-                    return real_run(argv, *args, **kwargs)
+            def ran(argv: list[str], **kwargs: Any) -> tuple[str, int | None, bool]:  # noqa: ANN401
+                # The call's spawn and wait (``replan._run``), its binary's output scripted.
+                assert argv[0] == FAKE
                 login = workdir / "config" / LOGIN_FILE
-                self.sent.append({"argv": argv, "input": kwargs["input"], "login": login.exists()})
+                self.sent.append({"argv": argv, "input": kwargs["prompt"], "login": login.exists()})
                 if self.kill:
                     raise KeyboardInterrupt
                 answer = self.answers[len(self.sent) - 1]
-                return subprocess.CompletedProcess(argv, 0, stdout=stream(answer), stderr="")
+                return stream(answer), 0, False
 
             with pytest.MonkeyPatch.context() as patch:
                 patch.setattr(replan, "claude_binary", lambda: FAKE)
                 patch.setattr(replan, "binary_version", lambda binary=None: config.claude_version)
-                patch.setattr(subprocess, "run", ran)
+                patch.setattr(replan, "_run", ran)
                 patch.setattr(replan, "traffic_refusal", lambda *a, **k: None)
                 patch.setattr(replan, "drift", lambda *a, **k: None)
                 return replan.invoke(

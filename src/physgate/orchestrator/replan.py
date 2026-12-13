@@ -39,10 +39,13 @@ call is not.
 
 from __future__ import annotations
 
+import contextlib
 import difflib
 import hashlib
 import json
+import os
 import re
+import signal
 import subprocess
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -116,7 +119,7 @@ from physgate.orchestrator.restart import (
     successor_spec,
 )
 from physgate.orchestrator.run_config import RunConfig, load_run_config
-from physgate.orchestrator.stop_signals import REPLAN_CALL_PREFIX
+from physgate.orchestrator.stop_signals import REPLAN_CALL_PREFIX, track
 from physgate.orchestrator.trajectory import Seal, seal
 from physgate.orchestrator.usage_limit import session_end
 from physgate.reviewers.contract import issued_criteria
@@ -377,7 +380,8 @@ def invoke(
     ``workdir`` is made here, after the binary is found to be the run's, and never if it is
     there: a call is made once in it, so a call killed before its line spends it. The call has
     no tools; its credential is removed whichever way it ends, its debug log read for the
-    catalog and flags and removed, its stream sealed as written.
+    catalog and flags and removed, its stream sealed as written. It runs as a role session
+    does, leading a process group of its own and held for the run's stop (:func:`_run`).
 
     Raises:
         InvocationError: the binary is not the version the run recorded.
@@ -423,23 +427,15 @@ def invoke(
     try:
         if credential.mode == "subscription":
             write_login(workdir / "config", credential.secret, place="plan_call")
-        done = subprocess.run(
+        stdout, exit_code, timed_out = _run(
             argv,
             cwd=workdir / "cwd",
             env=env,
-            input=prompt,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
+            prompt=prompt,
             timeout=config.bounds.session_wall_clock_s,
+            login_dir=workdir / "config",
         )
-        stdout, exit_code, timed_out = done.stdout, done.returncode, False
-        ended = True
-    except subprocess.TimeoutExpired as exc:
-        raw = exc.stdout or b""
-        stdout = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
-        exit_code, timed_out = None, True
+        ended = not timed_out
     finally:
         try:
             remove_secrets(workdir / "state", workdir / "config")
@@ -489,6 +485,56 @@ def invoke(
         prompt_sha256=hashlib.sha256(sent).hexdigest(),
         prompt_bytes=len(sent),
     )
+
+
+def _run(
+    argv: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    prompt: str,
+    timeout: float,
+    login_dir: Path,
+) -> tuple[str, int | None, bool]:
+    """Run the call to its end: its stdout, its exit status, and whether its clock stopped it.
+
+    The binary leads a process group of its own and is held for a stop signal of the run's
+    (:func:`~physgate.orchestrator.stop_signals.track`), its login file in ``login_dir`` with
+    it, as every role session is: a stop that lands while it runs ends it and its group and
+    removes the file, and the process then ends by that signal, the call's directory left as a
+    killed call leaves it, which spends the re-plan. The prompt goes on stdin. Stopped at its
+    clock, or by anything raised while it is waited on, its whole group is killed and reaped
+    before this returns or raises: nothing of it is left running.
+    """
+    process = subprocess.Popen(
+        argv,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        start_new_session=True,
+    )
+    track(process, login_dir)
+    try:
+        stdout, _ = process.communicate(prompt, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _end(process)
+        stdout, _ = process.communicate()
+        return stdout or "", None, True
+    except BaseException:
+        _end(process)
+        process.wait()
+        raise
+    return stdout, process.returncode, False
+
+
+def _end(process: subprocess.Popen[str]) -> None:
+    """Kill ``process``'s whole group: it leads one of its own."""
+    with contextlib.suppress(OSError):
+        os.killpg(process.pid, signal.SIGKILL)
 
 
 class ReplanStore(SpecStore, Protocol):
