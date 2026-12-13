@@ -142,6 +142,7 @@ from physgate.orchestrator.run_config import (
     require_harness,
     require_reportable,
     require_same_account,
+    review_repairs_named,
 )
 from physgate.orchestrator.stop_signals import (
     RunDrivenError,
@@ -861,8 +862,8 @@ def _fail(message: str, **context: str) -> int:
 
 
 def _config(args: argparse.Namespace, credential: Credential | None) -> RunConfig:
-    # A plan-review bound the file does not name is the run's own.
-    params = plan_review_bounds_named(json.loads(args.params.read_text()))
+    # A plan-review bound the file does not name is the run's own, and so are repair resumes.
+    params = review_repairs_named(plan_review_bounds_named(json.loads(args.params.read_text())))
     # The git every harness git command will run, first: below 2.42 git ignores the attribute
     # source the harness sets, and the run is refused here. Measured, never chosen.
     found_git = harness_git()

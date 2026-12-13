@@ -38,9 +38,10 @@ In a run that admits assumptions (``assumptions``), and only there, two things m
 specification defect, or a criterion line's own, may carry ``resolve: "assume"`` with
 ``blocking: false``, naming the item or criterion it holds up, where a defensible assumption
 would close the gap; and ``assumptions`` holds exactly one line per assumption the attempt
-stated, each ``accepted`` or ``rejected`` with its reason. Either such a defect or a rejected
-assumption rejects: an accept and a blocked carry neither, and a reject may name either as its
-failing item. Every other run is offered the schema as it was, byte for byte.
+stated, each ``accepted`` or ``rejected`` with its reason, no longer than the record holds
+(``ASSUMPTION_TEXT_MAX``, which the contract's words state too). Either such a defect or a
+rejected assumption rejects: an accept and a blocked carry neither, and a reject may name either
+as its failing item. Every other run is offered the schema as it was, byte for byte.
 
 The harness's own check (``verdict.judge``) stays the last word, unchanged in what it
 refuses: the schema only lets the reviewer learn of a refusal while it can still act.
@@ -54,6 +55,7 @@ from typing import Any
 from physgate.orchestrator.protocols import ASSUMPTION_CLASSES, REJECTING_RESULTS, SECTION_RESULTS
 from physgate.reviewers.rubric import NotEvaluableNeeds, RubricItem
 from physgate.reviewers.scan import ScanHit
+from physgate.state.schema import ASSUMPTION_TEXT_MAX
 
 _HEADING = re.compile(r"^#{1,6}\s+(?P<title>.+?)\s*$")
 _NUMBERED = re.compile(r"^\s*(?P<ref>\d+)[.)]\s+\S")
@@ -212,7 +214,9 @@ def _assumption_lines(stated: tuple[str, ...]) -> dict[str, Any]:
                 "assumption": _string(enum=list(stated)) if stated else _string(minLength=1),
                 "classed_as": _string(enum=list(ASSUMPTION_CLASSES)),
                 "result": _string(enum=["accepted", "rejected"]),
-                "reason": _string(minLength=1),
+                # As long as the record holds it: a longer reason is refused here, in the session,
+                # where the reviewer can shorten it, and not only by the check after it.
+                "reason": _string(minLength=1, maxLength=ASSUMPTION_TEXT_MAX),
             },
         },
     }
@@ -663,7 +667,7 @@ def _assumptions_text(stated: tuple[str, ...]) -> str:
     lines = (
         "one line for each of the "
         f"{len(stated)} the work stated ({', '.join(stated)}), by that id, `accepted` or "
-        "`rejected` with its `reason`"
+        f"`rejected` with its `reason` (at most {ASSUMPTION_TEXT_MAX} characters)"
         if stated
         else "empty: the work stated none"
     )

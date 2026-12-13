@@ -51,6 +51,7 @@ KNOWN_KEYWORDS = frozenset(
         "minItems",
         "maxItems",
         "minLength",
+        "maxLength",
         "pattern",
         "minimum",
         "contains",
@@ -418,6 +419,8 @@ def schema_errors(value: object, schema: object, where: str = "") -> list[str]: 
     if isinstance(value, str):
         if len(value) < schema.get("minLength", 0):
             found.append(f"{at}: must NOT have fewer than {schema['minLength']} characters")
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            found.append(f"{at}: must NOT have more than {schema['maxLength']} characters")
         if "pattern" in schema:
             found += _pattern_errors(value, schema["pattern"], at)
     if _is(value, "number") and "minimum" in schema and value < schema["minimum"]:

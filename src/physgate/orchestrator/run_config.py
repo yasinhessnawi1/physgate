@@ -350,6 +350,20 @@ def plan_review_bounds_named(params: Mapping[str, object]) -> dict[str, object]:
     return {**dict.fromkeys(PLAN_REVIEW_RUN_WIDE), **params}
 
 
+#: How many times a review whose verdict was refused is resumed, the same session told why:
+#: ``None`` for none, which a parameters file that names none and a run recorded before the field
+#: existed read as, and what a run at that value leaves out of its recorded form.
+REVIEW_REPAIR_RESUMES = "review_repair_resumes"
+
+
+def review_repairs_named(params: Mapping[str, object]) -> dict[str, object]:
+    """``params`` with the review's repair resumes set to none (``None``) where it names none.
+
+    Any value a file does name is left for the configuration's validation to judge.
+    """
+    return {REVIEW_REPAIR_RESUMES: None, **params}
+
+
 #: The values of each switch that something implements, by the flag's name: the rest of what
 #: the register names is refused at a run's configuration. Each reads as the first for a run
 #: recorded before the switch existed.
@@ -400,6 +414,12 @@ class RunConfig(_Frozen):
     #: which a parameters file that names none reads as, and which a run recorded before the
     #: field existed ran with. Only held positive: no model's own maximum is known here.
     plan_review_max_output_tokens: Annotated[int, Field(gt=0)] | None
+    #: How many times one of the run's reviews is resumed, the same session told the check's own
+    #: reason, when its verdict was refused (the binary's cap on refused answers, or the check
+    #: after the session): ``1``, or ``None`` for none. The resumed answer is judged whole and
+    #: afresh, and the review's line counts the resume. ``None`` is what a parameters file that
+    #: names none reads as, and what a run recorded before the field existed ran with.
+    review_repair_resumes: Annotated[int, Field(ge=1, le=1)] | None
     #: Passed to every role session as ``--thinking-display``. ``summarized`` puts a
     #: summary of the session's reasoning into its trajectory, which its reviewer reads;
     #: the binary's own default leaves the reasoning out. A run recorded before this
@@ -648,6 +668,21 @@ class RunConfig(_Frozen):
         return self
 
     @model_validator(mode="after")
+    def _repair_resumes_need_a_review(self) -> RunConfig:
+        # A resume of a review that never runs would be recorded as a choice that changed nothing.
+        if (
+            self.review_repair_resumes is not None
+            and self.reviewers == "off"
+            and self.design_review == "off"
+        ):
+            msg = (
+                "review_repair_resumes resumes a review, and this run reviews nothing "
+                "(reviewers: off, design_review: off); leave it out"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
     def _repair_is_an_experiment_arm(self) -> RunConfig:
         # A re-plan is a second decomposition call, which the one-call rule allows in no run but
         # an experiment's arm, and an experiment's runs are reportable.
@@ -730,8 +765,9 @@ class RunConfig(_Frozen):
         ``tool_servers`` when ``None``,
         ``tool_search`` when ``offered``, ``python_bytecode`` when ``written``, ``binary`` and
         ``account`` when ``None``, and ``plan_review_effort`` and ``plan_review_max_output_tokens``
-        when ``None`` (the run's own values), so their recorded digests still name them. A run that
-        names a binding always records it, so the binding is part of its manifest id.
+        when ``None`` (the run's own values), and ``review_repair_resumes`` when ``None``, so their
+        recorded digests still name them. A run that names a binding always records it, so the
+        binding is part of its manifest id.
         """
         exclude = set()
         if self.thinking_display == "omitted":
@@ -784,6 +820,8 @@ class RunConfig(_Frozen):
             name for name, before in BEFORE_THE_SWITCH.items() if getattr(self, name) == before
         }
         exclude |= {name for name in PLAN_REVIEW_RUN_WIDE if getattr(self, name) is None}
+        if self.review_repair_resumes is None:
+            exclude.add(REVIEW_REPAIR_RESUMES)
         return self.model_dump_json(indent=None, exclude=exclude or None).encode() + b"\n"
 
     def sha256(self) -> str:
@@ -950,6 +988,8 @@ def load_run_config(path: Path) -> RunConfig:
         ("assumptions", "off"),
         # Recorded before the fields existed: the plan's review ran at the run's own bounds.
         *((name, None) for name in PLAN_REVIEW_RUN_WIDE),
+        # Recorded before the field existed: no review was resumed.
+        (REVIEW_REPAIR_RESUMES, None),
         # Recorded before the switches existed: paired reviewers, the skill file and the design
         # discipline were all there, and no run was an ablation.
         *BEFORE_THE_SWITCH.items(),

@@ -231,7 +231,7 @@ def test_the_script_ran_with_no_display_and_where_possible_no_network(
     if not offline:
         pytest.skip("this machine can take the network from no single process")
     probe = subprocess.run(
-        [*offline, str(env / "venv" / "bin" / "python"), "-I", "-c", NET_PROBE],
+        [*offline, str(env / "venv" / "bin" / "python"), "-B", "-I", "-c", NET_PROBE],
         env=quiet_environment(tmp_path),
         capture_output=True,
         text=True,

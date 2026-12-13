@@ -91,7 +91,14 @@ class Measured:
         home = root / "home"
         home.mkdir()
         (self.module / "balboa.py").write_text(script.BALBOA, encoding="utf-8")
-        argv = [str(env / "venv" / "bin" / "python"), "-I", "balboa.py", str(HELPERS), str(env)]
+        argv = [
+            str(env / "venv" / "bin" / "python"),
+            "-B",
+            "-I",
+            "balboa.py",
+            str(HELPERS),
+            str(env),
+        ]
         self.done = subprocess.run(
             [*offline_prefix(), *argv],
             cwd=self.module,

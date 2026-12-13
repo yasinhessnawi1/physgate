@@ -4,7 +4,7 @@ The binary is what enforces the schema in a review; its validator is measured ag
 this one on the scripted endpoint (the integration tests replay the same cases). This
 one lets the unit tests and the mutations exercise every clause quickly and without a
 binary. It knows: type, enum, const, required, properties, additionalProperties (false),
-items, minItems, maxItems, minLength, contains, allOf, anyOf, not, if and then.
+items, minItems, maxItems, minLength, maxLength, contains, allOf, anyOf, not, if and then.
 """
 
 from __future__ import annotations
@@ -42,6 +42,8 @@ def errors(value: object, schema: dict[str, Any], where: str = "") -> list[str]:
         found.append(f"{where}: {value!r} is not {schema['const']!r}")
     if isinstance(value, str) and len(value) < schema.get("minLength", 0):
         found.append(f"{where}: shorter than {schema['minLength']}")
+    if isinstance(value, str) and "maxLength" in schema and len(value) > schema["maxLength"]:
+        found.append(f"{where}: longer than {schema['maxLength']}")
     if isinstance(value, dict):
         for key in schema.get("required", []):
             if key not in value:

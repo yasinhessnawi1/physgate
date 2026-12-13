@@ -126,6 +126,8 @@ REPORTED: tuple[str, ...] = (
     # The plan review's own effort and output limit, where a run names them in place of its own.
     "plan_review_effort",
     "plan_review_max_output_tokens",
+    # Whether a review whose verdict was refused is resumed once, told why.
+    "review_repair_resumes",
 )
 
 #: Never compared: what names one run (its id and seed), where its held-out tier was and the

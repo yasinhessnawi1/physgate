@@ -119,6 +119,7 @@ class Run:
         script.write_text(SOLVE, encoding="utf-8")
         argv = [
             str(env / "venv" / "bin" / "python"),
+            "-B",
             "-I",
             str(script),
             str(HELPERS),

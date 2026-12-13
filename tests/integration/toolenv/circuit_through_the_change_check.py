@@ -40,6 +40,7 @@ from design_fixtures import offline_prefix  # noqa: E402
 from kicad_schematic import hand_written  # noqa: E402
 
 from physgate.orchestrator.apply import GitChangeChecker  # noqa: E402
+from physgate.orchestrator.invocation import SESSION_PYTHON  # noqa: E402
 from physgate.orchestrator.merge import RunGit, commit_attempt  # noqa: E402
 from physgate.orchestrator.ports import ChangeCheck  # noqa: E402
 from physgate.orchestrator.tool_environment import measure_named  # noqa: E402
@@ -111,6 +112,8 @@ def _session_env(recorded: ToolEnvironment, place: Path) -> dict[str, str]:
         "HOME": str(home),
         "TMPDIR": str(temp),
         "LANG": "C.UTF-8",
+        # As every role session is given it: a child interpreter writes no bytecode either.
+        **dict(SESSION_PYTHON),
         **variables,
     }
 
@@ -118,7 +121,7 @@ def _session_env(recorded: ToolEnvironment, place: Path) -> dict[str, str]:
 def _helper(env: dict[str, str], helpers: Path, what: str, module: Path) -> None:
     """One helper call in the session, its paths absolute, refused unless it answers."""
     done = subprocess.run(
-        [*offline_prefix(), "python3", "-I", "-c", CALL, str(helpers), what,
+        [*offline_prefix(), "python3", "-B", "-I", "-c", CALL, str(helpers), what,
          str(module / f"{NAME}.kicad_sch"), str(module), NAME],
         cwd=module, env=env, capture_output=True, text=True, timeout=900, check=False,
     )  # fmt: skip

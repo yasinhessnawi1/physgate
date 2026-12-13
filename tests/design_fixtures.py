@@ -145,8 +145,12 @@ PUSHED_IN_MM3 = 376.3973457783126
 
 
 def chassis_argv(interpreter: Path, script: Path, helpers: Path, *more: str) -> list[str]:
-    """The command that runs the chassis script on the tool environment's interpreter."""
-    return [str(interpreter), "-I", str(script), str(helpers), *more]
+    """The command that runs the chassis script on the tool environment's interpreter.
+
+    With ``-B``: the run may be under :func:`offline_prefix`, as root over the environment's
+    read-only folders, and ``-I`` ignores ``PYTHONDONTWRITEBYTECODE``.
+    """
+    return [str(interpreter), "-B", "-I", str(script), str(helpers), *more]
 
 
 def offline_prefix() -> list[str]:
@@ -155,6 +159,10 @@ def offline_prefix() -> list[str]:
     On macOS the system's sandbox with every network operation denied; on Linux a new network
     namespace with no interface. Empty where neither can be started: the caller says so and
     does not claim the run was offline.
+
+    On Linux the process is root in its namespace, over every folder this user owns, read-only
+    ones included: an interpreter run under this prefix is given ``-B``, so it writes no bytecode
+    beside what it imports (``-I`` ignores ``PYTHONDONTWRITEBYTECODE``; ``-B`` is honoured).
     """
     if sys.platform == "darwin" and shutil.which("sandbox-exec", path="/usr/bin"):
         prefix = ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)(deny network*)"]
