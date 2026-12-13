@@ -1401,7 +1401,8 @@ class ReviewerSetup:
     held_out: tuple[str, ...] = ()
     #: How many times a review session whose verdict was refused (by the binary's cap
     #: on refused structured answers, or by the check after the session) is resumed with
-    #: the check's own reason. 0, the loop's, resumes none.
+    #: the check's own reason. 0 resumes none: a driven run's, unless it names
+    #: ``review_repair_resumes``.
     repair_resumes: int = 0
     #: The held-out tier's canaries: a review session's stream is scanned for them, as a
     #: role session's is. A hit proves display; no hit proves nothing.
@@ -1431,7 +1432,11 @@ class ReviewerSetup:
         credential: Credential,
         library: Path,
     ) -> ReviewerSetup:
-        """A driven run's setup: a reviewer for every planned role that has a pinned one."""
+        """A driven run's setup: a reviewer for every planned role that has a pinned one.
+
+        Its reviews are resumed to repair a refused verdict as the run's ``review_repair_resumes``
+        says, and never where the run names none.
+        """
         models = {
             role: config.models.reviewers[role]
             for role in sorted(config.models.roles)
@@ -1454,6 +1459,7 @@ class ReviewerSetup:
             library=library,
             held_out=config.held_out,
             held_out_canaries=config.held_out_canaries,
+            repair_resumes=config.review_repair_resumes or 0,
             review_compaction=config.review_compaction,
             reviewers=config.reviewers,
             assumptions=config.assumptions,

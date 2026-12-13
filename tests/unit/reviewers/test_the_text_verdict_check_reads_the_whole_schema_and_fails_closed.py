@@ -72,7 +72,7 @@ def test_the_check_agrees_with_the_schema_s_reading_on_every_named_breach(
         {"type": "object", "format": "date"},
         {"type": "object", "if": {"required": ["x"]}, "then": {"oneOf": []}},
         {"type": "object", "additionalProperties": True},
-        {"type": "object", "properties": {"a": {"type": "string", "maxLength": 3}}},
+        {"type": "object", "properties": {"a": {"type": "number", "multipleOf": 3}}},
         {"type": "array", "items": [{"type": "string"}]},
     ],
     ids=["unknown-keyword", "unknown-in-an-untaken-branch", "open-object", "nested", "tuple-items"],
@@ -106,6 +106,8 @@ def test_each_keyword_the_contract_uses_refuses_what_it_should() -> None:
     assert schema_errors([1, 2], {"type": "array", "maxItems": 1}) != []
     assert schema_errors([], {"type": "array", "minItems": 1}) != []
     assert schema_errors("", {"type": "string", "minLength": 1}) != []
+    assert schema_errors("ab", {"type": "string", "maxLength": 1}) != []
+    assert schema_errors("a", {"type": "string", "maxLength": 1}) == []
     assert schema_errors({"a": 1}, {"type": "object", "not": {"required": ["a"]}}) != []
     assert schema_errors(None, {"anyOf": [{"type": "string"}, {"type": "object"}]}) != []
     branch = {"if": {"const": 1}, "then": {"const": 1}, "else": {"const": 2}}

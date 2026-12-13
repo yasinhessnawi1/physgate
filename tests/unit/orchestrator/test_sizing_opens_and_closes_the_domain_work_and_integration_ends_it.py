@@ -138,6 +138,7 @@ def config(repo: Path, run_roles: tuple[str, ...], gate_mode: GateMode = "on") -
         assumptions="off",
         plan_review_effort=None,
         plan_review_max_output_tokens=None,
+        review_repair_resumes=None,
         held_out=(),
         held_out_canaries=(),
         held_out_sha256=(),

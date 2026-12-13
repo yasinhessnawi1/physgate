@@ -44,6 +44,7 @@ from physgate.orchestrator.run_config import (
     network_enforced,
     plan_review_bounds_named,
     require_reportable,
+    review_repairs_named,
 )
 from physgate.oslayer.probe import judge_here
 
@@ -76,8 +77,9 @@ def call_config(
     version = binary_version(binary)
     layer = judge_here(claude_version=version, search_path=session_search_path(binary))
     fields: dict[str, Any] = {
-        # A plan-review bound the file does not name is the run's own, as a run's is read.
-        **plan_review_bounds_named(dict(params)),
+        # A plan-review bound the file does not name is the run's own, as a run's is read, and so
+        # are repair resumes.
+        **review_repairs_named(plan_review_bounds_named(dict(params))),
         "run_id": set_id,
         "seed": seed,
         "brief_sha256": brief_sha256,
