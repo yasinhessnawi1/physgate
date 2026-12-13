@@ -1,0 +1,26 @@
+{
+ "experiment": "R-GEN-02",
+ "fill": "the effort precondition and the account's identity, before the first run (CRITERIA 1.2)",
+ "dated": "13.12.2026",
+ "commit": "3032b36ed2fd9e64869f28f8fc74a5c0622d786e",
+ "machine": "the run server (linux-x64)",
+ "claude_code": "2.1.301 linux-x64, sha256 bc1aad9982c7b59c7d889ff92595d61cf46e0a6eae074cb551d932a989bcd222",
+ "effort_precondition": {
+  "way": "the first: no model and no credential, one no-tool call per level to a scripted local endpoint, the request body recorded",
+  "sent": {"low": "low", "medium": "medium", "high": "high"},
+  "field": "output_config.effort",
+  "result": "the binary sends the level it is given; medium is sent as medium, not high. The precondition holds and the registration runs as written."
+ },
+ "account": {
+  "kind": "the owner's own subscription account",
+  "token_sha256_prefix": "a33d9dfe",
+  "written_by": "the owner, on the run server, for the run user"
+ },
+ "parameters_copy": {
+  "registered_file_sha256": "3a4b5a0b3a9f26483e850be463798f65414170557263a6fddba30e57aab06ec1",
+  "added_to_each_run_copy": {"assumptions": "off"},
+  "why": "the CLI now requires the assumptions field, added after R-GEN-01; off is R-GEN-01's behaviour, and the recorded configuration leaves the field out at off. The registered file is unchanged and its sha256 is checked before each copy is made."
+ },
+ "launch_check": "every precondition of 1.2 held on 13.12.2026 at 19:07Z (mode check, nothing started)",
+ "note": "The account is shared with another study's whole design runs and the operator's own session, as disclosed in 1.2. A halt at its usage limit is a try not counted, and the brief is run again in fresh places."
+}
