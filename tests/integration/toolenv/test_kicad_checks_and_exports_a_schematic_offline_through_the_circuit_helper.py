@@ -47,6 +47,7 @@ from design_fixtures import offline_prefix
 from kicad_schematic import hand_written
 
 from physgate.orchestrator import exports
+from physgate.orchestrator.invocation import SESSION_PYTHON
 from physgate.toolenv.manifest import scan
 from physgate.toolenv.record import ToolEnvironment
 from physgate.toolenv.session import wire
@@ -113,6 +114,8 @@ def _session_at(place: Path, module_at: Path) -> Session:
         "HOME": str(home),
         "TMPDIR": str(temp),
         "LANG": "C.UTF-8",
+        # As every role session is given it: a child interpreter writes no bytecode either.
+        **dict(SESSION_PYTHON),
         **variables,
     }
     return Session(env, temp, home, module, (env_root, kicad_root), offline_prefix())
@@ -134,6 +137,7 @@ def _helper(session: Session, what: str, schematic: Path, name: str) -> dict[str
         [
             *session.prefix,
             "python3",
+            "-B",
             "-I",
             "-c",
             CALL,
@@ -309,7 +313,7 @@ def _generated(session: Session, script: Path, out: Path) -> tuple[bytes, int]:
     """The generated schematic's bytes, and how many routing attempts failed before one routed."""
     out.mkdir()
     done = subprocess.run(
-        [*session.prefix, "python3", "-I", str(script), str(out)],
+        [*session.prefix, "python3", "-B", "-I", str(script), str(out)],
         cwd=session.module,
         env=session.env,
         capture_output=True,
