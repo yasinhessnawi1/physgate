@@ -1162,7 +1162,7 @@ def epoch_of(ts: str) -> float:
 #: the home cannot be used (the fixture's command refused, or no side file written, in either
 #: shakedown cycle of arm F), the session's own temporary directory. Fixed before the first
 #: registered cycle; stamped into every output.
-FIXTURE_PLACE = "home"
+FIXTURE_PLACE = "own-temp"
 FIXTURE_PLACES = ("home", "own-temp")
 
 

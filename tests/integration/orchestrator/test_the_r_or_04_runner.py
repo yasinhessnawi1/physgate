@@ -311,7 +311,7 @@ def test_arm_f_s_fixture_is_written_into_the_session_s_home_and_run_through_home
 ) -> None:
     run_dir = _run_dir_with_session(tmp_path, "sub-a")
     name = kill_cycles.fixture_name("abcd1234", 43)
-    where, command = kill_cycles.place_fixture(run_dir, "sub-a", name)
+    where, command = kill_cycles.place_fixture(run_dir, "sub-a", name, place="home")
     assert where == run_dir / "sessions" / "sess-1" / "home"
     assert name == "r-or-04-fixture-abcd1234-43.pl"
     assert (where / name).read_bytes() == (
@@ -320,19 +320,19 @@ def test_arm_f_s_fixture_is_written_into_the_session_s_home_and_run_through_home
     assert os.access(where / name, os.X_OK)
     # Not the last command, so the shell waits for the fixture rather than becoming it.
     assert command == f'/usr/bin/perl "$HOME/{name}"; true'
-    assert kill_cycles.FIXTURE_PLACE == "home"
+    assert kill_cycles.FIXTURE_PLACE == "own-temp"
 
 
 def test_arm_f_s_placement_refuses_without_a_live_session_or_its_home(tmp_path: Path) -> None:
     run_dir = _run_dir_with_session(tmp_path / "a", "sub-a")
     with pytest.raises(LookupError, match="no live session"):
-        kill_cycles.place_fixture(run_dir, "sub-b", "f.pl")
+        kill_cycles.place_fixture(run_dir, "sub-b", "f.pl", place="home")
     (run_dir / "sessions" / "sess-1" / "ended.json").write_text("{}")
     with pytest.raises(LookupError, match="no live session"):
-        kill_cycles.place_fixture(run_dir, "sub-a", "f.pl")
+        kill_cycles.place_fixture(run_dir, "sub-a", "f.pl", place="home")
     bare = _run_dir_with_session(tmp_path / "b", "sub-a", home=False)
     with pytest.raises(LookupError, match="home is not there"):
-        kill_cycles.place_fixture(bare, "sub-a", "f.pl")
+        kill_cycles.place_fixture(bare, "sub-a", "f.pl", place="home")
     with pytest.raises(LookupError, match="no such place"):
         kill_cycles.place_fixture(bare, "sub-a", "f.pl", place="tmp")
 
@@ -375,7 +375,7 @@ def test_the_own_temp_fallback_finds_the_session_s_temporary_directory(tmp_path:
 def test_the_fixture_detaches_ignores_term_and_stamps_until_killed(tmp_path: Path) -> None:
     run_dir = _run_dir_with_session(tmp_path, "sub-a")
     name = kill_cycles.fixture_name("abcd1234", 43)
-    home, command = kill_cycles.place_fixture(run_dir, "sub-a", name)
+    home, command = kill_cycles.place_fixture(run_dir, "sub-a", name, place="home")
     fixture = home / name
     # As the session's shell runs it: with HOME the session's home.
     shell = subprocess.Popen(
@@ -533,7 +533,7 @@ def test_the_driver_refuses_an_existing_output_a_wrong_binary_and_another_src(
     assert stamp["leftover_halts"] == list(LEFTOVER_HALTS)
     assert stamp["pin"] == "0" * 40
     assert stamp["src_tree"] == kill_cycles._git("rev-parse", "HEAD:src")
-    assert stamp["fixture_place"] == "home"
+    assert stamp["fixture_place"] == "own-temp"
     assert stamp["limits_s"] == {"anchor": 600.0, "recovery": 900.0}
     assert stamp["point7_positive_control"]["passed"]
     assert stamp["arm_letter"] == "F"
