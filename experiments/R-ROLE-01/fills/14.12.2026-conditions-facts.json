@@ -1,0 +1,224 @@
+{
+ "experiment": "R-ROLE-01",
+ "applies_to": "R-ROLE-01's two cells; the visible cell also held R-ABL-01's ablation arm, so the visible cell's windows apply to R-ABL-01 as well",
+ "fill": "the times at which the orchestrating session and its sub-agents ran commands on the laptop beside the held-out cell and the visible cell, and where each time comes from",
+ "dated": "14.12.2026",
+ "launch_commit": "e53d1bc6128c1ca5f821a5689bae3e75c171f64e",
+ "written_before": "both cells have ended and before any outcome of either is read",
+ "used_by": "facts only. These windows are not entered in the WINDOWS of scripts/experiment/r_role_01/conditions.py, and no trial is marked affected by them. None of them ran a test, a type check, a build, a compiler, the harness or a real-model trial on the laptop. The owner ruled on 14.12.2026 that this light work is disclosed beside both results as stated here and is not a deviation. The one deviation of these cells stays the one of 11.12, already in WINDOWS.",
+ "rule": "A window is one cluster of runs on the laptop with no gap of 15 min or more inside it. Counted: python, perl, ruff, and loops that wait or poll. Not counted: a single sleep of up to 60 s between two commands; commands that ran only on a build server, the owner's PC or the code host, with the laptop holding the connection; and the short hook processes that the agent tool itself starts around each tool call. Ruff runs and the background watchers have windows of their own. Where one tool call did local and remote work, its duration is an upper bound for the local part.",
+ "windows": [
+  {
+   "name": "orchestrator_watchers_in_the_held_out_cell",
+   "start": "2026-12-12T19:25:22Z",
+   "end": "2026-12-13T10:13:33Z",
+   "what": "background loops of the orchestrating session for the whole cell. A process watch (process list, load average and battery state every 30 s), one loop after the next with gaps of under 2 min, the last ending at 10:14:33Z. Polls of the code host's check status every 45 to 60 s, at times between 19:37:07Z and 22:01:12Z, and 03:38:30Z to 04:22:16Z. Plain timers. Loops that asked a build server over ssh every 30 to 60 s, 21:48:44Z to 22:09:22Z, 00:27:11Z to 00:31:17Z and 00:38:00Z to 01:32:52Z. From 00:37:03Z on, ssh connections, at times more than one at once, held open to jobs and watchers that ran on the rented build server or the owner's PC. None of them starts a compiler, a test or an interpreter on the laptop.",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_ruff_checks_at_19h34_in_the_held_out_cell",
+   "start": "2026-12-12T19:34:08Z",
+   "end": "2026-12-12T19:42:15Z",
+   "what": "ruff check and ruff format check on one script and its test: 5 tool calls (3 by a sub-agent that edits the script, 2 by the orchestrating session), the longest 7 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_command_at_19h44_in_the_held_out_cell",
+   "start": "2026-12-12T19:44:11Z",
+   "end": "2026-12-12T19:44:13Z",
+   "what": "1 run: python3 started with an empty script while a notes file was updated, 2 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_ruff_check_at_20h42_in_the_held_out_cell",
+   "start": "2026-12-12T20:42:49Z",
+   "end": "2026-12-12T20:42:51Z",
+   "what": "a sub-agent that applied fixes to the orchestrator ran ruff check and ruff format check on six files: 1 tool call, 2 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_ruff_checks_at_21h02_in_the_held_out_cell",
+   "start": "2026-12-12T21:02:15Z",
+   "end": "2026-12-12T21:17:06Z",
+   "what": "ruff check and ruff format check on one script and its tests: 3 tool calls (2 by the sub-agent that edits the script, 1 by the orchestrating session on a test file), the longest 5 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_22h02_in_the_held_out_cell",
+   "start": "2026-12-12T22:02:53Z",
+   "end": "2026-12-12T22:10:19Z",
+   "what": "3 runs: python3 edited two text files, each run 2 s or less; one wait loop of 39 s that asked a build server over ssh every 5 s whether it was back from a reboot",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_00h23_in_the_held_out_cell",
+   "start": "2026-12-13T00:23:31Z",
+   "end": "2026-12-13T00:47:30Z",
+   "what": "3 runs: two sampling loops (the charger's wattage, 16 s; the load average and the busiest processes, 91 s, the longest), and one python3 edit of two text files inside a tool call of 138 s whose rest ran a check on a build server",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_01h15_in_the_held_out_cell",
+   "start": "2026-12-13T01:15:15Z",
+   "end": "2026-12-13T01:21:08Z",
+   "what": "6 tool calls with 7 perl in-place text edits and one python3 version query; each local run under 2 s. The longest call took 46 s, most of it on a build server.",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_02h30_in_the_held_out_cell",
+   "start": "2026-12-13T02:30:52Z",
+   "end": "2026-12-13T02:44:33Z",
+   "what": "a development sub-agent: perl in-place edits of source and test files in 15 tool calls, each 1 s or less, and one wait loop on a local file, 02:43:07Z to 02:44:33Z, a check every 5 s. Its tests and type check ran on the owner's PC, not on the laptop.",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_ruff_runs_at_02h34_in_the_held_out_cell",
+   "start": "2026-12-13T02:34:49Z",
+   "end": "2026-12-13T02:37:23Z",
+   "what": "the same development sub-agent ran ruff format and ruff check on the changed files: 5 tool calls, each 1 s or less",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_03h17_in_the_held_out_cell",
+   "start": "2026-12-13T03:17:43Z",
+   "end": "2026-12-13T03:38:36Z",
+   "what": "perl in-place text edits in 7 tool calls (6 by the development sub-agent, 1 by the orchestrating session); the longest call 10 s, which also pushed a branch to the code host",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_ruff_runs_at_03h17_in_the_held_out_cell",
+   "start": "2026-12-13T03:17:43Z",
+   "end": "2026-12-13T03:29:43Z",
+   "what": "the development sub-agent ran ruff format and ruff check on the changed files: 2 tool calls, each 1 s or less",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_04h22_in_the_held_out_cell",
+   "start": "2026-12-13T04:22:43Z",
+   "end": "2026-12-13T04:24:25Z",
+   "what": "2 tool calls with 4 perl in-place edits of parameter and draft files, each call 2 s or less",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_command_at_09h18_in_the_held_out_cell",
+   "start": "2026-12-13T09:18:58Z",
+   "end": "2026-12-13T09:19:01Z",
+   "what": "1 run: python3 printed two passages of a review's text fetched from a build server, 3 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_watchers_in_the_visible_cell",
+   "start": "2026-12-13T10:40:17Z",
+   "end": "2026-12-14T00:39:20Z",
+   "what": "background loops of the orchestrating session for the whole cell. A process watch (load average, battery and charger state, and whether a build or test process runs, every 30 s) from 10:40:16Z to 13:50:38Z and from 13:50:55Z to 00:39:20Z. Polls of the code host's check status every 30 to 60 s, at times between 15:48:29Z and 22:33:02Z. Short ssh retry loops, 13:36:27Z to 13:39:51Z, 13:51:04Z to 13:53:57Z and 14:45:54Z to 14:49:04Z. From 19:21:01Z, a gate watch that every 2 min asks three remote machines over ssh, in parallel, for their launch state (it ran past the cell's end). Throughout, ssh connections, at times several at once, held open to jobs and watchers that ran on the build servers or the owner's PC. None of them starts a compiler, a test or an interpreter on the laptop.",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_10h45_in_the_visible_cell",
+   "start": "2026-12-13T10:45:26Z",
+   "end": "2026-12-13T10:48:21Z",
+   "what": "5 runs: perl in-place edits of draft and kit files in 4 tool calls, each 3 s or less, and one loop of 83 s polling the code host's checks every 15 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_11h14_in_the_visible_cell",
+   "start": "2026-12-13T11:14:22Z",
+   "end": "2026-12-13T11:15:46Z",
+   "what": "1 run: a loop of 84 s polling the code host's checks every 15 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_11h43_in_the_visible_cell",
+   "start": "2026-12-13T11:43:48Z",
+   "end": "2026-12-13T11:43:54Z",
+   "what": "2 runs: python3 read a JSON parts sheet and printed its entries, each 2 s or less",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_12h58_in_the_visible_cell",
+   "start": "2026-12-13T12:58:57Z",
+   "end": "2026-12-13T13:04:04Z",
+   "what": "3 runs: python3 read JSON parts sheets and a fill file and printed fields; the longest call 40 s, most of it on a build server",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_13h31_in_the_visible_cell",
+   "start": "2026-12-13T13:31:59Z",
+   "end": "2026-12-13T13:56:46Z",
+   "what": "4 runs: three wait loops that checked every 3 s for an ssh path or a background result (3 s, 79 s, and 334 s the longest, 13:38:27Z to 13:44:01Z), and one python3 JSON syntax check of 5 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_command_at_14h22_in_the_visible_cell",
+   "start": "2026-12-13T14:22:48Z",
+   "end": "2026-12-13T14:22:49Z",
+   "what": "1 run: python3 read a JSON parts sheet and printed its entries, 1 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_command_at_15h54_in_the_visible_cell",
+   "start": "2026-12-13T15:54:31Z",
+   "end": "2026-12-13T15:54:32Z",
+   "what": "1 run: python3 replaced one passage in a draft text file, 1 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_16h21_in_the_visible_cell",
+   "start": "2026-12-13T16:21:30Z",
+   "end": "2026-12-13T16:21:33Z",
+   "what": "2 runs in one tool call: python3 filtered the code host's check list for failures, 3 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_command_at_16h46_in_the_visible_cell",
+   "start": "2026-12-13T16:46:43Z",
+   "end": "2026-12-13T16:47:03Z",
+   "what": "1 run: a wait loop of 20 s on a background result, a check every 2 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_ruff_checks_at_16h58_in_the_visible_cell",
+   "start": "2026-12-13T16:58:42Z",
+   "end": "2026-12-13T16:58:52Z",
+   "what": "ruff check and ruff format check on one test file: 2 tool calls, the longest 5 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_17h26_in_the_visible_cell",
+   "start": "2026-12-13T17:26:30Z",
+   "end": "2026-12-13T18:00:50Z",
+   "what": "6 runs: python3 in 5 tool calls (an import check, rendering a draft as a page, writing a parameter file, two text edits), each 1 s or less; one loop polling the code host's checks every 30 s, 17:45:33Z to 17:57:00Z (687 s, the longest)",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_command_at_19h08_in_the_visible_cell",
+   "start": "2026-12-13T19:08:14Z",
+   "end": "2026-12-13T19:08:16Z",
+   "what": "1 run: python3 checked that a JSON fill file parses, 2 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_command_at_19h34_in_the_visible_cell",
+   "start": "2026-12-13T19:34:33Z",
+   "end": "2026-12-13T19:34:40Z",
+   "what": "1 run: python3 replaced one line in a local helper script, 7 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_ruff_check_at_20h21_in_the_visible_cell",
+   "start": "2026-12-13T20:21:20Z",
+   "end": "2026-12-13T20:21:21Z",
+   "what": "a sub-agent that diagnosed a test failure ran ruff check and ruff format check on one test file: 1 tool call, 1 s",
+   "source": "the session's own transcript: tool-call times and command names"
+  },
+  {
+   "name": "orchestrator_short_commands_at_21h18_in_the_visible_cell",
+   "start": "2026-12-13T21:18:44Z",
+   "end": "2026-12-13T21:23:54Z",
+   "what": "2 runs: python3 joined two parts of a script for a remote run (a reviewing sub-agent, 6 s), and python3 replaced one passage in a result text (1 s)",
+   "source": "the session's own transcript: tool-call times and command names"
+  }
+ ],
+ "laptop_power": "the laptop ran on battery from 2026-12-13T21:17:53Z (macOS power log) to past the visible cell's end, with no sleep or restart in between. No registered condition names mains power; this is stated as a fact.",
+ "owner_side": "the owner states that nothing of his ran on the laptop during either cell: he only pasted the sheet's commands, and the heavy agent work of 13.12 ran on another machine"
+}
