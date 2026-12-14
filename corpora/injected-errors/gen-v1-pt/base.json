@@ -1,0 +1,425 @@
+{
+  "label": "Stand-in design of a two-axis pan-tilt camera head built only from the pan-tilt parts sheet (Balboa 32U4 control board, two 50:1 HPCB 6V micro metal gearmotors with encoders, six AA NiMH cells, Camera Module 3, goBILDA U-channel yoke and pattern-plate pan base), not a reference design.",
+  "nodes": [
+    {
+      "id": "requirement.payload",
+      "kind": "requirement",
+      "domain": "mechanical",
+      "owner_role": "mechanical",
+      "quantities": {
+        "reference_max_payload": {"value": 2, "unit": "lb", "source": "https://www.servocity.com/spt200/", "written_by": "mechanical"}
+      },
+      "requirements": [],
+      "constrains": ["mechanical.camera"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "mechanical.camera",
+      "kind": "component",
+      "domain": "mechanical",
+      "owner_role": "mechanical",
+      "quantities": {
+        "mass": {"value": 4, "unit": "g", "source": "https://raw.githubusercontent.com/raspberrypi/documentation/master/documentation/asciidoc/accessories/camera/hardware-specification.adoc", "written_by": "mechanical"},
+        "mounting_hole_diameter": {"value": 2.2, "unit": "mm", "source": "https://datasheets.raspberrypi.com/camera/camera-module-3-product-brief.pdf", "written_by": "mechanical"}
+      },
+      "requirements": ["requirement.payload"],
+      "constrains": ["mechanical.tilt_assembly"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "mechanical.tilt_yoke",
+      "kind": "component",
+      "domain": "mechanical",
+      "owner_role": "mechanical",
+      "quantities": {
+        "mass": {"value": 51, "unit": "g", "source": "https://www.gobilda.com/1120-series-u-channel-2-hole-72mm-length/", "written_by": "mechanical"},
+        "channel_length": {"value": 72, "unit": "mm", "source": "https://www.gobilda.com/1120-series-u-channel-2-hole-72mm-length/", "written_by": "mechanical"},
+        "outside_width": {"value": 48, "unit": "mm", "source": "https://www.gobilda.com/1120-series-u-channel-2-hole-72mm-length/", "written_by": "mechanical"},
+        "support_position": {"value": 24, "unit": "mm", "source": "https://www.gobilda.com/1120-series-u-channel-2-hole-72mm-length/", "written_by": "mechanical"},
+        "camera_mount_depth": {"value": 24, "unit": "mm", "source": "https://www.gobilda.com/1120-series-u-channel-2-hole-72mm-length/", "written_by": "mechanical"},
+        "mount_position": {"value": 48.0, "unit": "mm", "source": "derived: [R12.19] + [R12.17]", "written_by": "mechanical"},
+        "lateral_mount_position": {"value": 24, "unit": "mm", "source": "https://www.gobilda.com/1120-series-u-channel-2-hole-72mm-length/", "written_by": "mechanical"}
+      },
+      "requirements": [],
+      "constrains": ["mechanical.tilt_assembly"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "mechanical.tilt_hub",
+      "kind": "component",
+      "domain": "mechanical",
+      "owner_role": "mechanical",
+      "quantities": {
+        "mass": {"value": 2.8, "unit": "g", "source": "https://www.pololu.com/product/1079/specs", "written_by": "mechanical"},
+        "bore_diameter": {"value": 3, "unit": "mm", "source": "https://www.pololu.com/product/1079/specs", "written_by": "mechanical"}
+      },
+      "requirements": [],
+      "constrains": ["mechanical.tilt_assembly", "mechanical.pan_assembly"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "mechanical.tilt_assembly",
+      "kind": "module",
+      "domain": "mechanical",
+      "owner_role": "mechanical",
+      "quantities": {
+        "carried_mass": {"value": 55.0, "unit": "g", "source": "derived: [R8.01] + [R12.09]", "written_by": "mechanical"},
+        "camera_mass_moment": {"value": 192, "unit": "g*mm", "source": "derived: [R12.09] * [R12.18]", "written_by": "mechanical"}
+      },
+      "requirements": ["requirement.payload"],
+      "constrains": ["electrical.tilt_motor", "control.tilt_loop", "mechanical.pan_assembly"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "mechanical.tilt_bracket",
+      "kind": "component",
+      "domain": "mechanical",
+      "owner_role": "mechanical",
+      "quantities": {
+        "mass": {"value": 0.7, "unit": "g", "source": "https://www.pololu.com/product/989/specs", "written_by": "mechanical"}
+      },
+      "requirements": [],
+      "constrains": ["mechanical.pan_assembly"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "mechanical.pan_base",
+      "kind": "component",
+      "domain": "mechanical",
+      "owner_role": "mechanical",
+      "quantities": {
+        "mass": {"value": 16, "unit": "g", "source": "https://www.gobilda.com/1123-series-pattern-plate-1-x-2-hole-43-x-72mm/", "written_by": "mechanical"},
+        "plate_length": {"value": 72, "unit": "mm", "source": "https://www.gobilda.com/1123-series-pattern-plate-1-x-2-hole-43-x-72mm/", "written_by": "mechanical"},
+        "plate_width": {"value": 43, "unit": "mm", "source": "https://www.gobilda.com/1123-series-pattern-plate-1-x-2-hole-43-x-72mm/", "written_by": "mechanical"}
+      },
+      "requirements": [],
+      "constrains": ["mechanical.pan_assembly"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "mechanical.pan_hub",
+      "kind": "component",
+      "domain": "mechanical",
+      "owner_role": "mechanical",
+      "quantities": {
+        "mass": {"value": 2.8, "unit": "g", "source": "https://www.pololu.com/product/1079/specs", "written_by": "mechanical"},
+        "bore_diameter": {"value": 3, "unit": "mm", "source": "https://www.pololu.com/product/1079/specs", "written_by": "mechanical"}
+      },
+      "requirements": [],
+      "constrains": ["mechanical.pan_assembly"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "mechanical.pan_bracket",
+      "kind": "component",
+      "domain": "mechanical",
+      "owner_role": "mechanical",
+      "quantities": {
+        "mass": {"value": 0.7, "unit": "g", "source": "https://www.pololu.com/product/989/specs", "written_by": "mechanical"}
+      },
+      "requirements": [],
+      "constrains": [],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "mechanical.pan_assembly",
+      "kind": "module",
+      "domain": "mechanical",
+      "owner_role": "mechanical",
+      "quantities": {
+        "carried_mass": {"value": 84.0, "unit": "g", "source": "derived: [R9.01] + [R1.21] + [R10.01] + [R11.03] + [R8.01] + [R12.09]", "written_by": "mechanical"}
+      },
+      "requirements": [],
+      "constrains": ["electrical.pan_motor", "control.pan_loop"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "electrical.tilt_motor",
+      "kind": "component",
+      "domain": "electrical",
+      "owner_role": "electrical",
+      "quantities": {
+        "rated_voltage": {"value": 6, "unit": "V", "source": "https://www.pololu.com/product/3073", "written_by": "electrical"},
+        "stall_current": {"value": 1.5, "unit": "A", "source": "https://www.pololu.com/product/3073/specs", "written_by": "electrical"},
+        "stall_torque": {"value": 0.74, "unit": "kgf*cm", "source": "https://www.pololu.com/product/3073/specs", "written_by": "electrical"},
+        "no_load_speed": {"value": 650, "unit": "rpm", "source": "https://www.pololu.com/product/3073/specs", "written_by": "electrical"},
+        "gear_ratio": {"value": 51.45, "unit": "dimensionless", "source": "https://www.pololu.com/product/3073/specs", "written_by": "electrical"},
+        "mass": {"value": 9.5, "unit": "g", "source": "https://www.pololu.com/product/3073/specs", "written_by": "electrical"},
+        "shaft_diameter": {"value": 3.0, "unit": "mm", "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf", "written_by": "electrical"},
+        "mounting_hole_offset": {"value": 4.5, "unit": "mm", "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf", "written_by": "electrical"},
+        "stall_power_draw": {"value": 9.00, "unit": "W", "source": "derived: [R1.01] * [R1.03]", "written_by": "electrical"}
+      },
+      "requirements": [],
+      "constrains": ["electrical.tilt_driver", "electrical.battery_pack", "mechanical.tilt_bracket", "mechanical.pan_assembly", "control.tilt_loop"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "electrical.pan_motor",
+      "kind": "component",
+      "domain": "electrical",
+      "owner_role": "electrical",
+      "quantities": {
+        "rated_voltage": {"value": 6, "unit": "V", "source": "https://www.pololu.com/product/3073", "written_by": "electrical"},
+        "stall_current": {"value": 1.5, "unit": "A", "source": "https://www.pololu.com/product/3073/specs", "written_by": "electrical"},
+        "stall_torque": {"value": 0.74, "unit": "kgf*cm", "source": "https://www.pololu.com/product/3073/specs", "written_by": "electrical"},
+        "no_load_speed": {"value": 650, "unit": "rpm", "source": "https://www.pololu.com/product/3073/specs", "written_by": "electrical"},
+        "gear_ratio": {"value": 51.45, "unit": "dimensionless", "source": "https://www.pololu.com/product/3073/specs", "written_by": "electrical"},
+        "mass": {"value": 9.5, "unit": "g", "source": "https://www.pololu.com/product/3073/specs", "written_by": "electrical"},
+        "shaft_diameter": {"value": 3.0, "unit": "mm", "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf", "written_by": "electrical"},
+        "mounting_hole_offset": {"value": 4.5, "unit": "mm", "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf", "written_by": "electrical"},
+        "stall_power_draw": {"value": 9.00, "unit": "W", "source": "derived: [R1.01] * [R1.03]", "written_by": "electrical"}
+      },
+      "requirements": [],
+      "constrains": ["electrical.pan_driver", "electrical.battery_pack", "mechanical.pan_bracket", "control.pan_loop"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "electrical.encoders",
+      "kind": "component",
+      "domain": "electrical",
+      "owner_role": "electrical",
+      "quantities": {
+        "encoder_count": {"value": 2, "unit": "dimensionless", "source": "https://www.pololu.com/docs/0J70/all", "written_by": "electrical"}
+      },
+      "requirements": [],
+      "constrains": ["control.tilt_loop", "control.pan_loop", "electrical.control_board"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "electrical.tilt_driver",
+      "kind": "component",
+      "domain": "electrical",
+      "owner_role": "electrical",
+      "quantities": {
+        "supply_voltage": {"value": 7.2, "unit": "V", "source": "https://www.pololu.com/docs/0J70/all", "written_by": "electrical"},
+        "current_draw": {"value": 1.5, "unit": "A", "source": "https://www.pololu.com/product/3073/specs", "written_by": "electrical"},
+        "thermal_resistance": {"value": 60.9, "unit": "K/W", "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf", "written_by": "electrical"}
+      },
+      "requirements": [],
+      "constrains": ["electrical.control_board", "electrical.battery_pack"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "electrical.pan_driver",
+      "kind": "component",
+      "domain": "electrical",
+      "owner_role": "electrical",
+      "quantities": {
+        "supply_voltage": {"value": 7.2, "unit": "V", "source": "https://www.pololu.com/docs/0J70/all", "written_by": "electrical"},
+        "current_draw": {"value": 1.5, "unit": "A", "source": "https://www.pololu.com/product/3073/specs", "written_by": "electrical"},
+        "thermal_resistance": {"value": 60.9, "unit": "K/W", "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf", "written_by": "electrical"}
+      },
+      "requirements": [],
+      "constrains": ["electrical.control_board", "electrical.battery_pack"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "electrical.regulator",
+      "kind": "component",
+      "domain": "electrical",
+      "owner_role": "electrical",
+      "quantities": {
+        "output_voltage": {"value": 5, "unit": "V", "source": "https://www.pololu.com/docs/0J70/all", "written_by": "electrical"},
+        "continuous_output_current": {"value": 2, "unit": "A", "source": "https://www.pololu.com/product/3575", "written_by": "electrical"},
+        "load_current": {"value": 27, "unit": "mA", "source": "https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7766-8-bit-AVR-ATmega16U4-32U4_Datasheet.pdf", "written_by": "electrical"}
+      },
+      "requirements": [],
+      "constrains": ["electrical.control_board", "electrical.battery_pack"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "electrical.mcu",
+      "kind": "component",
+      "domain": "electrical",
+      "owner_role": "electrical",
+      "quantities": {
+        "supply_voltage": {"value": 5, "unit": "V", "source": "https://www.pololu.com/docs/0J70/all", "written_by": "electrical"},
+        "clock_frequency": {"value": 16, "unit": "MHz", "source": "https://www.pololu.com/docs/0J70/all", "written_by": "electrical"},
+        "max_current_draw": {"value": 27, "unit": "mA", "source": "https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7766-8-bit-AVR-ATmega16U4-32U4_Datasheet.pdf", "written_by": "electrical"}
+      },
+      "requirements": [],
+      "constrains": ["electrical.regulator", "electrical.control_board"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "electrical.control_board",
+      "kind": "module",
+      "domain": "electrical",
+      "owner_role": "electrical",
+      "quantities": {
+        "max_input_voltage": {"value": 10.8, "unit": "V", "source": "https://www.pololu.com/docs/0J70/all", "written_by": "electrical"},
+        "motor_driver_count": {"value": 2, "unit": "dimensionless", "source": "https://www.pololu.com/docs/0J70/all", "written_by": "electrical"},
+        "board_length": {"value": 109.2, "unit": "mm", "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf", "written_by": "electrical"},
+        "board_width": {"value": 69.1, "unit": "mm", "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf", "written_by": "electrical"}
+      },
+      "requirements": [],
+      "constrains": ["electrical.battery_pack"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "electrical.battery_pack",
+      "kind": "component",
+      "domain": "electrical",
+      "owner_role": "electrical",
+      "quantities": {
+        "cell_count": {"value": 6, "unit": "dimensionless", "source": "https://www.pololu.com/product/3575", "written_by": "electrical"},
+        "supply_voltage": {"value": 7.2, "unit": "V", "source": "https://www.pololu.com/docs/0J70/all", "written_by": "electrical"},
+        "voltage_margin": {"value": 3.60, "unit": "V", "source": "derived: [R6.04] - [R4.03]", "written_by": "electrical"},
+        "motor_stall_power_draw": {"value": 18.0, "unit": "W", "source": "derived: [R1.01] * [R1.03] * [R3.19]", "written_by": "electrical"},
+        "motor_stall_current_draw": {"value": 2.50, "unit": "A", "source": "derived: [R1.01] * [R1.03] * [R3.19] / [R4.03]", "written_by": "electrical"}
+      },
+      "requirements": [],
+      "constrains": ["electrical.tilt_driver", "electrical.pan_driver", "control.tilt_loop", "control.pan_loop", "firmware.tilt_task", "firmware.pan_task"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "control.tilt_loop",
+      "kind": "component",
+      "domain": "control",
+      "owner_role": "control",
+      "quantities": {
+        "sample_rate": {"value": 100, "unit": "Hz", "source": "design: position loop rate for the tilt axis, shared with the pan axis on one timer tick", "written_by": "control"},
+        "loop_gain": {"value": 0.004, "unit": "dimensionless", "source": "design: proportional gain from tilt position error in encoder counts to PWM duty fraction", "written_by": "control"},
+        "pwm_duty_limit": {"value": 0.833, "unit": "dimensionless", "source": "derived: [R1.01] / [R4.03]", "written_by": "control"},
+        "carried_mass": {"value": 55.0, "unit": "g", "source": "derived: [R8.01] + [R12.09]", "written_by": "control"},
+        "no_load_speed": {"value": 650, "unit": "rpm", "source": "https://www.pololu.com/product/3073/specs", "written_by": "control"}
+      },
+      "requirements": [],
+      "constrains": ["firmware.tilt_task", "firmware.timebase"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "control.pan_loop",
+      "kind": "component",
+      "domain": "control",
+      "owner_role": "control",
+      "quantities": {
+        "sample_rate": {"value": 100, "unit": "Hz", "source": "design: position loop rate for the pan axis, shared with the tilt axis on one timer tick", "written_by": "control"},
+        "loop_gain": {"value": 0.003, "unit": "dimensionless", "source": "design: proportional gain from pan position error in encoder counts to PWM duty fraction, lower than tilt for the larger carried mass", "written_by": "control"},
+        "pwm_duty_limit": {"value": 0.833, "unit": "dimensionless", "source": "derived: [R1.01] / [R4.03]", "written_by": "control"},
+        "carried_mass": {"value": 84.0, "unit": "g", "source": "derived: [R9.01] + [R1.21] + [R10.01] + [R11.03] + [R8.01] + [R12.09]", "written_by": "control"},
+        "no_load_speed": {"value": 650, "unit": "rpm", "source": "https://www.pololu.com/product/3073/specs", "written_by": "control"}
+      },
+      "requirements": [],
+      "constrains": ["firmware.pan_task", "firmware.timebase"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "firmware.timebase",
+      "kind": "component",
+      "domain": "firmware",
+      "owner_role": "firmware",
+      "quantities": {
+        "clock_frequency": {"value": 16, "unit": "MHz", "source": "https://www.pololu.com/docs/0J70/all", "written_by": "firmware"},
+        "sample_rate": {"value": 100, "unit": "Hz", "source": "design: timer interrupt rate that runs both axis position loops", "written_by": "firmware"}
+      },
+      "requirements": [],
+      "constrains": ["electrical.mcu"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "firmware.tilt_task",
+      "kind": "component",
+      "domain": "firmware",
+      "owner_role": "firmware",
+      "quantities": {
+        "loop_gain": {"value": 0.004, "unit": "dimensionless", "source": "design: tilt proportional gain as set by the tilt position loop", "written_by": "firmware"},
+        "pwm_duty_limit": {"value": 0.833, "unit": "dimensionless", "source": "derived: [R1.01] / [R4.03]", "written_by": "firmware"}
+      },
+      "requirements": [],
+      "constrains": [],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "firmware.pan_task",
+      "kind": "component",
+      "domain": "firmware",
+      "owner_role": "firmware",
+      "quantities": {
+        "loop_gain": {"value": 0.003, "unit": "dimensionless", "source": "design: pan proportional gain as set by the pan position loop", "written_by": "firmware"},
+        "pwm_duty_limit": {"value": 0.833, "unit": "dimensionless", "source": "derived: [R1.01] / [R4.03]", "written_by": "firmware"}
+      },
+      "requirements": [],
+      "constrains": [],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "interface.shaft_hub",
+      "kind": "interface",
+      "domain": "cross",
+      "owner_role": "integration",
+      "quantities": {
+        "shaft_diameter": {"value": 3.0, "unit": "mm", "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf", "written_by": "integration"},
+        "bore_diameter": {"value": 3, "unit": "mm", "source": "https://www.pololu.com/product/1079/specs", "written_by": "integration"}
+      },
+      "requirements": [],
+      "constrains": ["electrical.tilt_motor", "electrical.pan_motor", "mechanical.tilt_hub", "mechanical.pan_hub"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    },
+    {
+      "id": "interface.board_supply",
+      "kind": "interface",
+      "domain": "cross",
+      "owner_role": "integration",
+      "quantities": {
+        "max_input_voltage": {"value": 10.8, "unit": "V", "source": "https://www.pololu.com/docs/0J70/all", "written_by": "integration"},
+        "logic_supply_voltage": {"value": 5, "unit": "V", "source": "https://www.pololu.com/docs/0J70/all", "written_by": "integration"}
+      },
+      "requirements": [],
+      "constrains": ["electrical.battery_pack", "electrical.control_board", "electrical.regulator"],
+      "model": null,
+      "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "updated": "2026-09-28T10:00:00Z"
+    }
+  ]
+}

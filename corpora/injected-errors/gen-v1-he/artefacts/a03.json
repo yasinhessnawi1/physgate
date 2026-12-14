@@ -1,0 +1,503 @@
+{
+ "id": "a03",
+ "error_class": "propagation",
+ "expected_check": "propagation",
+ "assigned_role": "electrical",
+ "description": "The thermistor moves from the 5 % R25 grade to the 2 % grade, but the firmware sensor driver it constrains is not rewritten and carries no reason. The driver keeps resistance_tolerance 5 percent where it should be 2 percent, so the resistance-to-temperature conversion assumes a sensor offset 2.5 times larger than the fitted part has. The control electronics and the temperature loop already carry 2 percent.",
+ "edge": {
+  "source": "electrical.thermistor",
+  "target": "firmware.sensor_driver"
+ },
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.thermistor",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "resistance_at_25c": {
+      "value": 10000,
+      "unit": "ohm",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "b_value_25_85": {
+      "value": 3977,
+      "unit": "K",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "b_value_tolerance": {
+      "value": 0.75,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "resistance_tolerance": {
+      "value": 2,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "thermal_time_constant": {
+      "value": 15,
+      "unit": "s",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 0.3,
+      "unit": "g",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_electronics",
+     "control.temperature_loop",
+     "firmware.sensor_driver"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.control_electronics",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "resistance_at_25c": {
+      "value": 10000,
+      "unit": "ohm",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "resistance_tolerance": {
+      "value": 2,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 25.3,
+      "unit": "g",
+      "source": "derived: [R7.06] + [R5.11]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.temperature_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one PI update per second, fifteen updates per thermistor time constant",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from temperature error, normalised to the design temperature difference, to heater duty",
+      "written_by": "control"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "control"
+     },
+     "steady_state_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "control"
+     },
+     "sensor_time_constant": {
+      "value": 15,
+      "unit": "s",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     },
+     "sensor_resistance_tolerance": {
+      "value": 2,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "req.fluctuation",
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.control_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.sensor_driver": "the sensor driver's only change is the same 2 % tolerance, already carried here from the thermistor; its reading rate and conversion constants, which the loop depends on, are unchanged"
+    }
+   },
+   {
+    "id": "firmware.sensor_driver",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 10,
+      "unit": "Hz",
+      "source": "design: ten ADC readings per loop update, averaged before conversion",
+      "written_by": "firmware"
+     },
+     "resistance_at_25c": {
+      "value": 10000,
+      "unit": "ohm",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "firmware"
+     },
+     "b_value_25_85": {
+      "value": 3977,
+      "unit": "K",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "firmware"
+     },
+     "resistance_tolerance": {
+      "value": 2,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "firmware"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.app",
+     "control.temperature_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.control_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: runs the PI update at the loop's rate of one per second",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: the loop's proportional gain, as the control role sets it",
+      "written_by": "firmware"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "firmware"
+     },
+     "feedforward_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.fluctuation"
+    ],
+    "constrains": [
+     "firmware.app"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.temperature_loop": "the sensor's resistance tolerance sets the measurement offset only; the update rate, gain, setpoint and feedforward duty that the control task runs are unchanged"
+    }
+   },
+   {
+    "id": "firmware.app",
+    "kind": "module",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.sensor_driver": "the sensor driver's tolerance figure changed; the application's one number, the 16 MHz board clock, does not depend on the sensor grade"
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.thermistor",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "resistance_at_25c": {
+      "value": 10000,
+      "unit": "ohm",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "b_value_25_85": {
+      "value": 3977,
+      "unit": "K",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "b_value_tolerance": {
+      "value": 0.75,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "resistance_tolerance": {
+      "value": 2,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "thermal_time_constant": {
+      "value": 15,
+      "unit": "s",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 0.3,
+      "unit": "g",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_electronics",
+     "control.temperature_loop",
+     "firmware.sensor_driver"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.control_electronics",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "resistance_at_25c": {
+      "value": 10000,
+      "unit": "ohm",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "resistance_tolerance": {
+      "value": 2,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 25.3,
+      "unit": "g",
+      "source": "derived: [R7.06] + [R5.11]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.temperature_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one PI update per second, fifteen updates per thermistor time constant",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from temperature error, normalised to the design temperature difference, to heater duty",
+      "written_by": "control"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "control"
+     },
+     "steady_state_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "control"
+     },
+     "sensor_time_constant": {
+      "value": 15,
+      "unit": "s",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     },
+     "sensor_resistance_tolerance": {
+      "value": 2,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "req.fluctuation",
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.control_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.sensor_driver": "the sensor driver's only change is the same 2 % tolerance, already carried here from the thermistor; its reading rate and conversion constants, which the loop depends on, are unchanged"
+    }
+   },
+   {
+    "id": "firmware.control_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: runs the PI update at the loop's rate of one per second",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: the loop's proportional gain, as the control role sets it",
+      "written_by": "firmware"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "firmware"
+     },
+     "feedforward_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.fluctuation"
+    ],
+    "constrains": [
+     "firmware.app"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.temperature_loop": "the sensor's resistance tolerance sets the measurement offset only; the update rate, gain, setpoint and feedforward duty that the control task runs are unchanged"
+    }
+   },
+   {
+    "id": "firmware.app",
+    "kind": "module",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.sensor_driver": "the sensor driver's tolerance figure changed; the application's one number, the 16 MHz board clock, does not depend on the sensor grade"
+    }
+   }
+  ]
+ }
+}

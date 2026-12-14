@@ -1,0 +1,446 @@
+{
+ "id": "a17",
+ "error_class": "unit",
+ "expected_check": "units",
+ "assigned_role": "mechanical",
+ "description": "The walls' thermal_resistance is written as 1.31 W/K. Its own derivation, thickness / (conductivity x area) = 0.040 m / (0.033 W/(m*K) x 0.926 m**2), has the dimension K/W, and the value should be 1.31 K/W. W/K is the unit of the inverse quantity, a thermal conductance (which would be 0.763 W/K). Taken as written, 65 K across the walls would give 85.2 W rather than the budget's 49.7 W.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.walls",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "wall_thickness": {
+      "value": 40,
+      "unit": "mm",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "thermal_conductivity": {
+      "value": 0.033,
+      "unit": "W/(m*K)",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "wall_area": {
+      "value": 0.926,
+      "unit": "m**2",
+      "source": "derived: [R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]",
+      "written_by": "mechanical"
+     },
+     "thermal_resistance": {
+      "value": 1.31,
+      "unit": "K/W",
+      "source": "derived: [R6.05] / ([R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]))",
+      "written_by": "mechanical"
+     },
+     "max_temperature": {
+      "value": 75,
+      "unit": "degC",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "thermal_margin": {
+      "value": 5.0,
+      "unit": "K",
+      "source": "derived: [R6.09] - [R1.10]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "mechanical.enclosure",
+     "mechanical.thermal_budget",
+     "firmware.overtemp_cutoff"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.enclosure",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "interior_width": {
+      "value": 400,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_depth": {
+      "value": 360,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_height": {
+      "value": 420,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "chamber_volume": {
+      "value": 60.5,
+      "unit": "L",
+      "source": "derived: [R1.01] * [R1.02] * [R1.03]",
+      "written_by": "mechanical"
+     },
+     "wall_thickness": {
+      "value": 40,
+      "unit": "mm",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "frame_mass": {
+      "value": 2.32,
+      "unit": "kg",
+      "source": "derived: [R8.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])",
+      "written_by": "mechanical"
+     },
+     "static_load_rating": {
+      "value": 13,
+      "unit": "kN",
+      "source": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.walls": "the walls' board, thickness and area are unchanged; the added resistance restates them and alters no dimension, mass or load of the enclosure"
+    }
+   },
+   {
+    "id": "mechanical.thermal_budget",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "max_temperature": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "ambient_temperature": {
+      "value": 5,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "design_temperature_difference": {
+      "value": 65.0,
+      "unit": "K",
+      "source": "derived: [R1.10] - [R1.12]",
+      "written_by": "mechanical"
+     },
+     "wall_heat_loss": {
+      "value": 49.7,
+      "unit": "W",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05]",
+      "written_by": "mechanical"
+     },
+     "heater_power": {
+      "value": 80,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "mechanical"
+     },
+     "heating_margin": {
+      "value": 30.3,
+      "unit": "W",
+      "source": "derived: [R2.07] - [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05]",
+      "written_by": "mechanical"
+     },
+     "heater_energy_over_heat_up_time": {
+      "value": 216,
+      "unit": "kJ",
+      "source": "derived: [R2.07] * [R1.22]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "req.max_temperature",
+     "req.heat_up"
+    ],
+    "constrains": [
+     "control.temperature_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.walls": "the wall loss is already computed from the same thickness, conductivity and area; 65 K across the added 1.31 K/W gives the same 49.7 W, so the budget stands"
+    }
+   },
+   {
+    "id": "firmware.overtemp_cutoff",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: the cut-off check runs once per second, beside the loop update",
+      "written_by": "firmware"
+     },
+     "cutoff_temperature": {
+      "value": 75,
+      "unit": "degC",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "firmware"
+     },
+     "cutoff_margin_above_setpoint": {
+      "value": 5.0,
+      "unit": "K",
+      "source": "derived: [R6.09] - [R1.10]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.app",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.walls": "the cut-off follows the board's 75 degC application limit, which is unchanged; the added thermal resistance does not move it"
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.walls",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "wall_thickness": {
+      "value": 40,
+      "unit": "mm",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "thermal_conductivity": {
+      "value": 0.033,
+      "unit": "W/(m*K)",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "wall_area": {
+      "value": 0.926,
+      "unit": "m**2",
+      "source": "derived: [R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]",
+      "written_by": "mechanical"
+     },
+     "thermal_resistance": {
+      "value": 1.31,
+      "unit": "W/K",
+      "source": "derived: [R6.05] / ([R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]))",
+      "written_by": "mechanical"
+     },
+     "max_temperature": {
+      "value": 75,
+      "unit": "degC",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "thermal_margin": {
+      "value": 5.0,
+      "unit": "K",
+      "source": "derived: [R6.09] - [R1.10]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "mechanical.enclosure",
+     "mechanical.thermal_budget",
+     "firmware.overtemp_cutoff"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.enclosure",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "interior_width": {
+      "value": 400,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_depth": {
+      "value": 360,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_height": {
+      "value": 420,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "chamber_volume": {
+      "value": 60.5,
+      "unit": "L",
+      "source": "derived: [R1.01] * [R1.02] * [R1.03]",
+      "written_by": "mechanical"
+     },
+     "wall_thickness": {
+      "value": 40,
+      "unit": "mm",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "frame_mass": {
+      "value": 2.32,
+      "unit": "kg",
+      "source": "derived: [R8.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])",
+      "written_by": "mechanical"
+     },
+     "static_load_rating": {
+      "value": 13,
+      "unit": "kN",
+      "source": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.walls": "the walls' board, thickness and area are unchanged; the added resistance restates them and alters no dimension, mass or load of the enclosure"
+    }
+   },
+   {
+    "id": "mechanical.thermal_budget",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "max_temperature": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "ambient_temperature": {
+      "value": 5,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "design_temperature_difference": {
+      "value": 65.0,
+      "unit": "K",
+      "source": "derived: [R1.10] - [R1.12]",
+      "written_by": "mechanical"
+     },
+     "wall_heat_loss": {
+      "value": 49.7,
+      "unit": "W",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05]",
+      "written_by": "mechanical"
+     },
+     "heater_power": {
+      "value": 80,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "mechanical"
+     },
+     "heating_margin": {
+      "value": 30.3,
+      "unit": "W",
+      "source": "derived: [R2.07] - [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05]",
+      "written_by": "mechanical"
+     },
+     "heater_energy_over_heat_up_time": {
+      "value": 216,
+      "unit": "kJ",
+      "source": "derived: [R2.07] * [R1.22]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "req.max_temperature",
+     "req.heat_up"
+    ],
+    "constrains": [
+     "control.temperature_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.walls": "the wall loss is already computed from the same thickness, conductivity and area; 65 K across the added 1.31 K/W gives the same 49.7 W, so the budget stands"
+    }
+   },
+   {
+    "id": "firmware.overtemp_cutoff",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: the cut-off check runs once per second, beside the loop update",
+      "written_by": "firmware"
+     },
+     "cutoff_temperature": {
+      "value": 75,
+      "unit": "degC",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "firmware"
+     },
+     "cutoff_margin_above_setpoint": {
+      "value": 5.0,
+      "unit": "K",
+      "source": "derived: [R6.09] - [R1.10]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.app",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.walls": "the cut-off follows the board's 75 degC application limit, which is unchanged; the added thermal resistance does not move it"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,574 @@
+{
+ "id": "a19",
+ "error_class": "equilibrium",
+ "expected_check": "conservation",
+ "assigned_role": "electrical",
+ "description": "The controller board's mass, a load the board puts on the frame, is written as 53.4 g. That number is the board's 53.4 mm width from the same Tech Specs dimensions block; the UNO R3 weighs 25 g (R7.06). The frame now carries a board of more than twice its real weight, and the masses no longer add up: the control electronics module, board plus thermistor, stays 25.3 g, which is less than the 53.4 g board inside it.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.controller_board",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "analog_input_count": {
+      "value": 6,
+      "unit": "dimensionless",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "vin_min": {
+      "value": 7,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "vin_margin_above_min": {
+      "value": 5.0,
+      "unit": "V",
+      "source": "derived: [R4a.05] - [R7.09]",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 25,
+      "unit": "g",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "max_temperature": {
+      "value": 85,
+      "unit": "degC",
+      "source": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+      "written_by": "electrical"
+     },
+     "thermal_margin_at_max_ambient": {
+      "value": 45.0,
+      "unit": "K",
+      "source": "derived: [R7.11] - [R1.13]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_electronics",
+     "electrical.supply",
+     "firmware.control_task",
+     "mechanical.frame"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.control_electronics",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "resistance_at_25c": {
+      "value": 10000,
+      "unit": "ohm",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "resistance_tolerance": {
+      "value": 5,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 25.3,
+      "unit": "g",
+      "source": "derived: [R7.06] + [R5.11]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.controller_board": "the board is the same part; the added figures concern its input range only, and the module's I/O voltage, sensor figures and mass are unchanged"
+    }
+   },
+   {
+    "id": "electrical.supply",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "rated_current": {
+      "value": 8.5,
+      "unit": "A",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "rated_output_power": {
+      "value": 102,
+      "unit": "W",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "packing_mass": {
+      "value": 0.33,
+      "unit": "kg",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 6.67,
+      "unit": "A",
+      "source": "derived: [R2.07] / [R2.08]",
+      "written_by": "electrical"
+     },
+     "heater_current_margin": {
+      "value": 1.83,
+      "unit": "A",
+      "source": "derived: [R4a.06] - [R2.07] / [R2.08]",
+      "written_by": "electrical"
+     },
+     "heater_power_margin": {
+      "value": 22.0,
+      "unit": "W",
+      "source": "derived: [R4a.07] - [R2.07]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "electrical.controller_board",
+     "mechanical.frame"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.controller_board": "the board draws from the same 12 V output as before; its input current is not on the sheet and is unchanged by recording its input range, so the supply's ratings and heater margins stand"
+    }
+   },
+   {
+    "id": "firmware.control_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: runs the PI update at the loop's rate of one per second",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: the loop's proportional gain, as the control role sets it",
+      "written_by": "firmware"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "firmware"
+     },
+     "feedforward_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.fluctuation"
+    ],
+    "constrains": [
+     "firmware.app"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.controller_board": "the board's 16 MHz clock, which the control task runs on, is unchanged; the input range does not affect the task"
+    }
+   },
+   {
+    "id": "mechanical.frame",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_per_length": {
+      "value": 0.491,
+      "unit": "kg/m",
+      "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+      "written_by": "mechanical"
+     },
+     "cross_section_area": {
+      "value": 1.82,
+      "unit": "cm**2",
+      "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia": {
+      "value": 0.74,
+      "unit": "cm**4",
+      "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+      "written_by": "mechanical"
+     },
+     "frame_length": {
+      "value": 4.72,
+      "unit": "m",
+      "source": "derived: [R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03]",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 2.32,
+      "unit": "kg",
+      "source": "derived: [R8.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.enclosure",
+     "mechanical.feet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.controller_board": "the board, its 25 g and its footprint on the frame are unchanged; recording its input range changes nothing the frame carries"
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.controller_board",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "analog_input_count": {
+      "value": 6,
+      "unit": "dimensionless",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "vin_min": {
+      "value": 7,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "vin_margin_above_min": {
+      "value": 5.0,
+      "unit": "V",
+      "source": "derived: [R4a.05] - [R7.09]",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 53.4,
+      "unit": "g",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "max_temperature": {
+      "value": 85,
+      "unit": "degC",
+      "source": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+      "written_by": "electrical"
+     },
+     "thermal_margin_at_max_ambient": {
+      "value": 45.0,
+      "unit": "K",
+      "source": "derived: [R7.11] - [R1.13]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_electronics",
+     "electrical.supply",
+     "firmware.control_task",
+     "mechanical.frame"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.control_electronics",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "electrical"
+     },
+     "resistance_at_25c": {
+      "value": 10000,
+      "unit": "ohm",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "resistance_tolerance": {
+      "value": 5,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 25.3,
+      "unit": "g",
+      "source": "derived: [R7.06] + [R5.11]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.controller_board": "the board is the same part; the added figures concern its input range only, and the module's I/O voltage, sensor figures and mass are unchanged"
+    }
+   },
+   {
+    "id": "electrical.supply",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "rated_current": {
+      "value": 8.5,
+      "unit": "A",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "rated_output_power": {
+      "value": 102,
+      "unit": "W",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "packing_mass": {
+      "value": 0.33,
+      "unit": "kg",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 6.67,
+      "unit": "A",
+      "source": "derived: [R2.07] / [R2.08]",
+      "written_by": "electrical"
+     },
+     "heater_current_margin": {
+      "value": 1.83,
+      "unit": "A",
+      "source": "derived: [R4a.06] - [R2.07] / [R2.08]",
+      "written_by": "electrical"
+     },
+     "heater_power_margin": {
+      "value": 22.0,
+      "unit": "W",
+      "source": "derived: [R4a.07] - [R2.07]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "electrical.controller_board",
+     "mechanical.frame"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.controller_board": "the board draws from the same 12 V output as before; its input current is not on the sheet and is unchanged by recording its input range, so the supply's ratings and heater margins stand"
+    }
+   },
+   {
+    "id": "firmware.control_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: runs the PI update at the loop's rate of one per second",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: the loop's proportional gain, as the control role sets it",
+      "written_by": "firmware"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "firmware"
+     },
+     "feedforward_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.fluctuation"
+    ],
+    "constrains": [
+     "firmware.app"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.controller_board": "the board's 16 MHz clock, which the control task runs on, is unchanged; the input range does not affect the task"
+    }
+   },
+   {
+    "id": "mechanical.frame",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_per_length": {
+      "value": 0.491,
+      "unit": "kg/m",
+      "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+      "written_by": "mechanical"
+     },
+     "cross_section_area": {
+      "value": 1.82,
+      "unit": "cm**2",
+      "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia": {
+      "value": 0.74,
+      "unit": "cm**4",
+      "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+      "written_by": "mechanical"
+     },
+     "frame_length": {
+      "value": 4.72,
+      "unit": "m",
+      "source": "derived: [R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03]",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 2.32,
+      "unit": "kg",
+      "source": "derived: [R8.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.enclosure",
+     "mechanical.feet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.controller_board": "the board, its 25 g and its footprint on the frame are unchanged; recording its input range changes nothing the frame carries"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,22 @@
+The design was checked. These facts need a change before the next check:
+- the loader (clean/a08.json); node -; quantity -: the revision does not load: a derived quantity cites a row that is not one number on the parts sheet
+- the loader (clean/a11.json); node -; quantity -: the revision does not load: a derived quantity cites a row that is not one number on the parts sheet
+- the loader (clean/a12.json); node -; quantity -: the revision does not load: a derived quantity cites a row that is not one number on the parts sheet
+- the blindness check (clean/a01.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a02.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a03.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a04.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a05.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a06.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a07.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a09.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a10.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a13.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a14.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a15.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a16.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a17.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a18.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a19.json); node -; quantity -: a file name a reviewer would be listed states an answer
+- the blindness check (clean/a20.json); node -; quantity -: a file name a reviewer would be listed states an answer
+Change only what these facts need, and keep every rule of `rules.md`. Then add one line to `done.md` saying the facts are answered, and stop.

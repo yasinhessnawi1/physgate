@@ -1,0 +1,668 @@
+{
+ "id": "a06",
+ "error_class": "equilibrium",
+ "expected_check": "equilibrium",
+ "assigned_role": "mechanical",
+ "description": "With the walls thickened to 50 mm, the enclosure's frame_mass is recomputed as if each of the twelve frame members grew by two wall thicknesses (4.72 m + 24 x 50 mm = 5.92 m), giving 2.91 kg at 0.491 kg/m. The frame is unchanged: its members follow the interior dimensions, and the frame node still gives 4.72 m and 2.32 kg, so the enclosure's frame_mass should stay 2.32 kg. The load the enclosure passes to the feet is 0.589 kg (about 5.8 N) more than the weight of the frame that stands on them, and the reactions no longer balance the structure's weight.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.walls",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "wall_thickness": {
+      "value": 50,
+      "unit": "mm",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "thermal_conductivity": {
+      "value": 0.033,
+      "unit": "W/(m*K)",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "wall_area": {
+      "value": 0.926,
+      "unit": "m**2",
+      "source": "derived: [R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]",
+      "written_by": "mechanical"
+     },
+     "max_temperature": {
+      "value": 75,
+      "unit": "degC",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "thermal_margin": {
+      "value": 5.0,
+      "unit": "K",
+      "source": "derived: [R6.09] - [R1.10]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "mechanical.enclosure",
+     "mechanical.thermal_budget",
+     "firmware.overtemp_cutoff"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.enclosure",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "interior_width": {
+      "value": 400,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_depth": {
+      "value": 360,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_height": {
+      "value": 420,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "chamber_volume": {
+      "value": 60.5,
+      "unit": "L",
+      "source": "derived: [R1.01] * [R1.02] * [R1.03]",
+      "written_by": "mechanical"
+     },
+     "wall_thickness": {
+      "value": 50,
+      "unit": "mm",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "frame_mass": {
+      "value": 2.32,
+      "unit": "kg",
+      "source": "derived: [R8.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])",
+      "written_by": "mechanical"
+     },
+     "static_load_rating": {
+      "value": 13,
+      "unit": "kN",
+      "source": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.thermal_budget",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "max_temperature": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "ambient_temperature": {
+      "value": 5,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "design_temperature_difference": {
+      "value": 65.0,
+      "unit": "K",
+      "source": "derived: [R1.10] - [R1.12]",
+      "written_by": "mechanical"
+     },
+     "wall_heat_loss": {
+      "value": 39.7,
+      "unit": "W",
+      "source": "derived: [R6a.03] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6a.06]",
+      "written_by": "mechanical"
+     },
+     "heater_power": {
+      "value": 80,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "mechanical"
+     },
+     "heating_margin": {
+      "value": 40.3,
+      "unit": "W",
+      "source": "derived: [R2.07] - [R6a.03] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6a.06]",
+      "written_by": "mechanical"
+     },
+     "heater_energy_over_heat_up_time": {
+      "value": 216,
+      "unit": "kJ",
+      "source": "derived: [R2.07] * [R1.22]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "req.max_temperature",
+     "req.heat_up"
+    ],
+    "constrains": [
+     "control.temperature_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.temperature_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one PI update per second, fifteen updates per thermistor time constant",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from temperature error, normalised to the design temperature difference, to heater duty",
+      "written_by": "control"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "control"
+     },
+     "steady_state_duty": {
+      "value": 0.497,
+      "unit": "dimensionless",
+      "source": "derived: [R6a.03] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6a.06] / [R2.07]",
+      "written_by": "control"
+     },
+     "sensor_time_constant": {
+      "value": 15,
+      "unit": "s",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     },
+     "sensor_resistance_tolerance": {
+      "value": 5,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "req.fluctuation",
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.control_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.control_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: runs the PI update at the loop's rate of one per second",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: the loop's proportional gain, as the control role sets it",
+      "written_by": "firmware"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "firmware"
+     },
+     "feedforward_duty": {
+      "value": 0.497,
+      "unit": "dimensionless",
+      "source": "derived: [R6a.03] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6a.06] / [R2.07]",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.fluctuation"
+    ],
+    "constrains": [
+     "firmware.app"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.app",
+    "kind": "module",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.control_task": "only the feedforward duty inside the control task changed; the application's one number, the 16 MHz board clock, does not depend on it"
+    }
+   },
+   {
+    "id": "firmware.overtemp_cutoff",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: the cut-off check runs once per second, beside the loop update",
+      "written_by": "firmware"
+     },
+     "cutoff_temperature": {
+      "value": 75,
+      "unit": "degC",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "firmware"
+     },
+     "cutoff_margin_above_setpoint": {
+      "value": 5.0,
+      "unit": "K",
+      "source": "derived: [R6.09] - [R1.10]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.app",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.walls": "the board maker gives the same 75 degC application temperature limit for all Styrodur types, 3000 CS included, so the cut-off temperature and its margin above the 70 degC setpoint stand"
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.walls",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "wall_thickness": {
+      "value": 50,
+      "unit": "mm",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "thermal_conductivity": {
+      "value": 0.033,
+      "unit": "W/(m*K)",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "wall_area": {
+      "value": 0.926,
+      "unit": "m**2",
+      "source": "derived: [R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]",
+      "written_by": "mechanical"
+     },
+     "max_temperature": {
+      "value": 75,
+      "unit": "degC",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "thermal_margin": {
+      "value": 5.0,
+      "unit": "K",
+      "source": "derived: [R6.09] - [R1.10]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "mechanical.enclosure",
+     "mechanical.thermal_budget",
+     "firmware.overtemp_cutoff"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.enclosure",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "interior_width": {
+      "value": 400,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_depth": {
+      "value": 360,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "interior_height": {
+      "value": 420,
+      "unit": "mm",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "chamber_volume": {
+      "value": 60.5,
+      "unit": "L",
+      "source": "derived: [R1.01] * [R1.02] * [R1.03]",
+      "written_by": "mechanical"
+     },
+     "wall_thickness": {
+      "value": 50,
+      "unit": "mm",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "mechanical"
+     },
+     "frame_mass": {
+      "value": 2.91,
+      "unit": "kg",
+      "source": "derived: [R8.01] * (([R1.01] + [R6a.06] + [R6a.06]) + ([R1.01] + [R6a.06] + [R6a.06]) + ([R1.01] + [R6a.06] + [R6a.06]) + ([R1.01] + [R6a.06] + [R6a.06]) + ([R1.02] + [R6a.06] + [R6a.06]) + ([R1.02] + [R6a.06] + [R6a.06]) + ([R1.02] + [R6a.06] + [R6a.06]) + ([R1.02] + [R6a.06] + [R6a.06]) + ([R1.03] + [R6a.06] + [R6a.06]) + ([R1.03] + [R6a.06] + [R6a.06]) + ([R1.03] + [R6a.06] + [R6a.06]) + ([R1.03] + [R6a.06] + [R6a.06]))",
+      "written_by": "mechanical"
+     },
+     "static_load_rating": {
+      "value": 13,
+      "unit": "kN",
+      "source": "https://docs.rs-online.com/518c/A700000016021744.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.thermal_budget",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "max_temperature": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "ambient_temperature": {
+      "value": 5,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "mechanical"
+     },
+     "design_temperature_difference": {
+      "value": 65.0,
+      "unit": "K",
+      "source": "derived: [R1.10] - [R1.12]",
+      "written_by": "mechanical"
+     },
+     "wall_heat_loss": {
+      "value": 39.7,
+      "unit": "W",
+      "source": "derived: [R6a.03] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6a.06]",
+      "written_by": "mechanical"
+     },
+     "heater_power": {
+      "value": 80,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "mechanical"
+     },
+     "heating_margin": {
+      "value": 40.3,
+      "unit": "W",
+      "source": "derived: [R2.07] - [R6a.03] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6a.06]",
+      "written_by": "mechanical"
+     },
+     "heater_energy_over_heat_up_time": {
+      "value": 216,
+      "unit": "kJ",
+      "source": "derived: [R2.07] * [R1.22]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "req.max_temperature",
+     "req.heat_up"
+    ],
+    "constrains": [
+     "control.temperature_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.temperature_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one PI update per second, fifteen updates per thermistor time constant",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from temperature error, normalised to the design temperature difference, to heater duty",
+      "written_by": "control"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "control"
+     },
+     "steady_state_duty": {
+      "value": 0.497,
+      "unit": "dimensionless",
+      "source": "derived: [R6a.03] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6a.06] / [R2.07]",
+      "written_by": "control"
+     },
+     "sensor_time_constant": {
+      "value": 15,
+      "unit": "s",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     },
+     "sensor_resistance_tolerance": {
+      "value": 5,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "req.fluctuation",
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.control_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.control_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: runs the PI update at the loop's rate of one per second",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: the loop's proportional gain, as the control role sets it",
+      "written_by": "firmware"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "firmware"
+     },
+     "feedforward_duty": {
+      "value": 0.497,
+      "unit": "dimensionless",
+      "source": "derived: [R6a.03] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6a.06] / [R2.07]",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.fluctuation"
+    ],
+    "constrains": [
+     "firmware.app"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.app",
+    "kind": "module",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.control_task": "only the feedforward duty inside the control task changed; the application's one number, the 16 MHz board clock, does not depend on it"
+    }
+   },
+   {
+    "id": "firmware.overtemp_cutoff",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: the cut-off check runs once per second, beside the loop update",
+      "written_by": "firmware"
+     },
+     "cutoff_temperature": {
+      "value": 75,
+      "unit": "degC",
+      "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf",
+      "written_by": "firmware"
+     },
+     "cutoff_margin_above_setpoint": {
+      "value": 5.0,
+      "unit": "K",
+      "source": "derived: [R6.09] - [R1.10]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.app",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.walls": "the board maker gives the same 75 degC application temperature limit for all Styrodur types, 3000 CS included, so the cut-off temperature and its margin above the 70 degC setpoint stand"
+    }
+   }
+  ]
+ }
+}

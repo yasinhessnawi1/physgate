@@ -1,0 +1,292 @@
+{
+ "id": "a09",
+ "error_class": "equilibrium",
+ "expected_check": "equilibrium",
+ "assigned_role": "mechanical",
+ "description": "The fixed mount's supported_mass_last_layer is written as the 170 kg last-layer load alone, copied from the reference winch's table. The mount carries that load plus the winch's own 2.72 kg structure, so it should be 173 kg, as the first-layer figure on the same node (370 kg load plus structure, 373 kg) shows. At the last layer the mount's reaction leaves out 2.72 kg (about 27 N) of the weight above it.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.req_lift",
+    "kind": "requirement",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "load_mass_first_layer": {
+      "value": 370,
+      "unit": "kg",
+      "source": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+      "written_by": "mechanical"
+     },
+     "load_mass_last_layer": {
+      "value": 170,
+      "unit": "kg",
+      "source": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.rope",
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.rope",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "diameter": {
+      "value": 2.5,
+      "unit": "mm",
+      "source": "https://www.samsonrope.com/amsteel--blue",
+      "written_by": "mechanical"
+     },
+     "mass_per_length": {
+      "value": 4.5,
+      "unit": "g/m",
+      "source": "https://www.samsonrope.com/amsteel--blue",
+      "written_by": "mechanical"
+     },
+     "minimum_strength_spliced": {
+      "value": 650,
+      "unit": "kg",
+      "source": "https://www.samsonrope.com/amsteel--blue",
+      "written_by": "mechanical"
+     },
+     "strength_to_load_ratio": {
+      "value": 1.76,
+      "unit": "dimensionless",
+      "source": "derived: [R5.06] / [R9.12]",
+      "written_by": "mechanical"
+     },
+     "strength_to_last_layer_load_ratio": {
+      "value": 3.82,
+      "unit": "dimensionless",
+      "source": "derived: [R5.06] / [R9.14]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [
+     "mechanical.drum_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drum_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope": {
+      "value": 46.0,
+      "unit": "g",
+      "source": "derived: [R7.04] + [R6.04]",
+      "written_by": "mechanical"
+     },
+     "nominal_fit_clearance": {
+      "value": 0,
+      "unit": "mm",
+      "source": "derived: [R6.01] - [R7.01]",
+      "written_by": "mechanical"
+     },
+     "drum_to_rope_diameter_ratio": {
+      "value": 12.8,
+      "unit": "dimensionless",
+      "source": "derived: [R7.01] / [R5.01]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.rope": "The rope is the same 2.5 mm part; only a strength ratio at the last-layer load was added, so the drum assembly's mass, fit and drum-to-rope diameter ratio are unchanged."
+    }
+   },
+   {
+    "id": "mechanical.mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 373,
+      "unit": "kg",
+      "source": "derived: [R9.12] + [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     },
+     "supported_mass_last_layer": {
+      "value": 173,
+      "unit": "kg",
+      "source": "derived: [R9.14] + [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.req_lift",
+    "kind": "requirement",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "load_mass_first_layer": {
+      "value": 370,
+      "unit": "kg",
+      "source": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+      "written_by": "mechanical"
+     },
+     "load_mass_last_layer": {
+      "value": 170,
+      "unit": "kg",
+      "source": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.rope",
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.rope",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "diameter": {
+      "value": 2.5,
+      "unit": "mm",
+      "source": "https://www.samsonrope.com/amsteel--blue",
+      "written_by": "mechanical"
+     },
+     "mass_per_length": {
+      "value": 4.5,
+      "unit": "g/m",
+      "source": "https://www.samsonrope.com/amsteel--blue",
+      "written_by": "mechanical"
+     },
+     "minimum_strength_spliced": {
+      "value": 650,
+      "unit": "kg",
+      "source": "https://www.samsonrope.com/amsteel--blue",
+      "written_by": "mechanical"
+     },
+     "strength_to_load_ratio": {
+      "value": 1.76,
+      "unit": "dimensionless",
+      "source": "derived: [R5.06] / [R9.12]",
+      "written_by": "mechanical"
+     },
+     "strength_to_last_layer_load_ratio": {
+      "value": 3.82,
+      "unit": "dimensionless",
+      "source": "derived: [R5.06] / [R9.14]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [
+     "mechanical.drum_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drum_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope": {
+      "value": 46.0,
+      "unit": "g",
+      "source": "derived: [R7.04] + [R6.04]",
+      "written_by": "mechanical"
+     },
+     "nominal_fit_clearance": {
+      "value": 0,
+      "unit": "mm",
+      "source": "derived: [R6.01] - [R7.01]",
+      "written_by": "mechanical"
+     },
+     "drum_to_rope_diameter_ratio": {
+      "value": 12.8,
+      "unit": "dimensionless",
+      "source": "derived: [R7.01] / [R5.01]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.rope": "The rope is the same 2.5 mm part; only a strength ratio at the last-layer load was added, so the drum assembly's mass, fit and drum-to-rope diameter ratio are unchanged."
+    }
+   },
+   {
+    "id": "mechanical.mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 373,
+      "unit": "kg",
+      "source": "derived: [R9.12] + [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     },
+     "supported_mass_last_layer": {
+      "value": 170,
+      "unit": "kg",
+      "source": "https://tigerlifting.com/products/bhw-brake-hand-winch/",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ }
+}

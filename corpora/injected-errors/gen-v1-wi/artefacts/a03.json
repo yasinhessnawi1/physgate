@@ -1,0 +1,789 @@
+{
+ "id": "a03",
+ "error_class": "propagation",
+ "expected_check": "propagation",
+ "assigned_role": "electrical",
+ "description": "The gearmotor changes to the 131.25:1 item 4756 (76 rpm no-load, 66 rpm operating, 45 kgf*cm stall torque), but the drum it drives keeps no_load_speed 200 rpm, operating_speed 180 rpm and torque_peak 21 kgf*cm from the 50:1 motor, with no no_change_justified entry. The drum should read 76 rpm, 66 rpm and 45 kgf*cm; its peak torque is understated by more than half and its speeds overstated by a factor of about 2.6.",
+ "edge": {
+  "source": "electrical.motor",
+  "target": "mechanical.drum"
+ },
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.motor",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "mass": {
+      "value": 210,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "shaft_diameter": {
+      "value": 6,
+      "unit": "mm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "gear_ratio": {
+      "value": 131.25,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "no_load_speed": {
+      "value": 76,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "no_load_current": {
+      "value": 0.2,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "stall_current": {
+      "value": 5.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "stall_torque": {
+      "value": 45,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "max_output_power": {
+      "value": 6,
+      "unit": "W",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "max_recommended_operating_load": {
+      "value": 10,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "max_efficiency": {
+      "value": 45,
+      "unit": "percent",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "operating_speed": {
+      "value": 66,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "operating_torque": {
+      "value": 6.0,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 0.74,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "output_power": {
+      "value": 4.1,
+      "unit": "W",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_module",
+     "mechanical.motor_mount",
+     "mechanical.drum",
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.power_module",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 0.74,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "power_draw": {
+      "value": 8.88,
+      "unit": "W",
+      "source": "derived: [R3.01] * [R1b.18]",
+      "written_by": "electrical"
+     },
+     "motor_heat_dissipation": {
+      "value": 4.78,
+      "unit": "W",
+      "source": "derived: [R3.01] * [R1b.18] - [R1b.19]",
+      "written_by": "electrical"
+     },
+     "stall_current": {
+      "value": 5.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "stall_power_draw": {
+      "value": 66.0,
+      "unit": "W",
+      "source": "derived: [R3.01] * [R1b.07]",
+      "written_by": "electrical"
+     },
+     "power_margin_at_stall": {
+      "value": 78.0,
+      "unit": "W",
+      "source": "derived: [R3.08] - [R3.01] * [R1b.07]",
+      "written_by": "electrical"
+     },
+     "battery_current_margin": {
+      "value": 6.5,
+      "unit": "A",
+      "source": "derived: [R3.06] - [R1b.07]",
+      "written_by": "electrical"
+     },
+     "driver_current_margin": {
+      "value": 6.5,
+      "unit": "A",
+      "source": "derived: [R2.07] - [R1b.07]",
+      "written_by": "electrical"
+     },
+     "fuse_current_margin": {
+      "value": 4.5,
+      "unit": "A",
+      "source": "derived: [R4.01] - [R1b.07]",
+      "written_by": "electrical"
+     },
+     "fuse_margin_to_battery_limit": {
+      "value": 2.0,
+      "unit": "A",
+      "source": "derived: [R3.06] - [R4.01]",
+      "written_by": "electrical"
+     },
+     "fuse_margin_to_driver_limit": {
+      "value": 2.0,
+      "unit": "A",
+      "source": "derived: [R2.07] - [R4.01]",
+      "written_by": "electrical"
+     },
+     "driver_voltage_margin": {
+      "value": 9.4,
+      "unit": "V",
+      "source": "derived: [R2.06] - [R3.03]",
+      "written_by": "electrical"
+     },
+     "current_sense_voltage_at_stall": {
+      "value": 0.77,
+      "unit": "V",
+      "source": "derived: [R2.09] * [R1b.07]",
+      "written_by": "electrical"
+     },
+     "runtime_at_operating_point": {
+      "value": 8.11,
+      "unit": "h",
+      "source": "derived: [R3.02] / [R1b.18]",
+      "written_by": "electrical"
+     },
+     "mass_excluding_fuse": {
+      "value": 0.707,
+      "unit": "kg",
+      "source": "derived: [R3.09] + [R2.02]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.motor_mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 210,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 45,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drum",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "outside_diameter": {
+      "value": 32,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "inside_diameter": {
+      "value": 27,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "length": {
+      "value": 55,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 36,
+      "unit": "g",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "no_load_speed": {
+      "value": 76,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "mechanical"
+     },
+     "operating_speed": {
+      "value": 66,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "mechanical"
+     },
+     "torque_peak": {
+      "value": 45,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.drum_assembly",
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drum_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope": {
+      "value": 46.0,
+      "unit": "g",
+      "source": "derived: [R7.04] + [R6.04]",
+      "written_by": "mechanical"
+     },
+     "nominal_fit_clearance": {
+      "value": 0,
+      "unit": "mm",
+      "source": "derived: [R6.01] - [R7.01]",
+      "written_by": "mechanical"
+     },
+     "drum_to_rope_diameter_ratio": {
+      "value": 12.8,
+      "unit": "dimensionless",
+      "source": "derived: [R7.01] / [R5.01]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.drum": "Only the drum's drive speeds and peak torque changed; the drum tube, bearing and rope are the same parts, so the assembly's mass, bearing fit and drum-to-rope diameter ratio are unchanged."
+    }
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 2.72,
+      "unit": "kg",
+      "source": "derived: [R1b.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.motor": "The 210 g gearmotor is 5 g heavier than the 205 g one; the assembly mass becomes 2.7225 kg, which is 2.72 kg at three significant figures.",
+     "mechanical.motor_mount": "The mount's supported mass rises by 5 g, already counted in the 2.72 kg assembly mass; this node carries only the mass budget, and the higher reaction moment is carried at the motor mount.",
+     "mechanical.drum": "The drum's speeds and peak torque changed but not its 36 g mass, so the assembly mass is unaffected by it.",
+     "electrical.power_module": "The power module's battery and driver are unchanged, so its 0.707 kg mass contribution is the same."
+    }
+   },
+   {
+    "id": "mechanical.mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 373,
+      "unit": "kg",
+      "source": "derived: [R9.12] + [R1b.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.frame_assembly": "The 5 g heavier gearmotor makes the supported mass 372.7225 kg, which is still 373 kg at three significant figures."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.motor",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "mass": {
+      "value": 210,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "shaft_diameter": {
+      "value": 6,
+      "unit": "mm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "gear_ratio": {
+      "value": 131.25,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "no_load_speed": {
+      "value": 76,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "no_load_current": {
+      "value": 0.2,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "stall_current": {
+      "value": 5.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "stall_torque": {
+      "value": 45,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "max_output_power": {
+      "value": 6,
+      "unit": "W",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "max_recommended_operating_load": {
+      "value": 10,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "max_efficiency": {
+      "value": 45,
+      "unit": "percent",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "operating_speed": {
+      "value": 66,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "operating_torque": {
+      "value": 6.0,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 0.74,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "output_power": {
+      "value": 4.1,
+      "unit": "W",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_module",
+     "mechanical.motor_mount",
+     "mechanical.drum",
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.power_module",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 12,
+      "unit": "V",
+      "source": "https://cdn.shopify.com/s/files/1/0219/0154/files/BLF-1206A_User_Manual_rev_04_23_2019.pdf",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 0.74,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "power_draw": {
+      "value": 8.88,
+      "unit": "W",
+      "source": "derived: [R3.01] * [R1b.18]",
+      "written_by": "electrical"
+     },
+     "motor_heat_dissipation": {
+      "value": 4.78,
+      "unit": "W",
+      "source": "derived: [R3.01] * [R1b.18] - [R1b.19]",
+      "written_by": "electrical"
+     },
+     "stall_current": {
+      "value": 5.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "electrical"
+     },
+     "stall_power_draw": {
+      "value": 66.0,
+      "unit": "W",
+      "source": "derived: [R3.01] * [R1b.07]",
+      "written_by": "electrical"
+     },
+     "power_margin_at_stall": {
+      "value": 78.0,
+      "unit": "W",
+      "source": "derived: [R3.08] - [R3.01] * [R1b.07]",
+      "written_by": "electrical"
+     },
+     "battery_current_margin": {
+      "value": 6.5,
+      "unit": "A",
+      "source": "derived: [R3.06] - [R1b.07]",
+      "written_by": "electrical"
+     },
+     "driver_current_margin": {
+      "value": 6.5,
+      "unit": "A",
+      "source": "derived: [R2.07] - [R1b.07]",
+      "written_by": "electrical"
+     },
+     "fuse_current_margin": {
+      "value": 4.5,
+      "unit": "A",
+      "source": "derived: [R4.01] - [R1b.07]",
+      "written_by": "electrical"
+     },
+     "fuse_margin_to_battery_limit": {
+      "value": 2.0,
+      "unit": "A",
+      "source": "derived: [R3.06] - [R4.01]",
+      "written_by": "electrical"
+     },
+     "fuse_margin_to_driver_limit": {
+      "value": 2.0,
+      "unit": "A",
+      "source": "derived: [R2.07] - [R4.01]",
+      "written_by": "electrical"
+     },
+     "driver_voltage_margin": {
+      "value": 9.4,
+      "unit": "V",
+      "source": "derived: [R2.06] - [R3.03]",
+      "written_by": "electrical"
+     },
+     "current_sense_voltage_at_stall": {
+      "value": 0.77,
+      "unit": "V",
+      "source": "derived: [R2.09] * [R1b.07]",
+      "written_by": "electrical"
+     },
+     "runtime_at_operating_point": {
+      "value": 8.11,
+      "unit": "h",
+      "source": "derived: [R3.02] / [R1b.18]",
+      "written_by": "electrical"
+     },
+     "mass_excluding_fuse": {
+      "value": 0.707,
+      "unit": "kg",
+      "source": "derived: [R3.09] + [R2.02]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.motor_mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 210,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 45,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4756/specs",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drum",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "outside_diameter": {
+      "value": 32,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "inside_diameter": {
+      "value": 27,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "length": {
+      "value": 55,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 36,
+      "unit": "g",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "no_load_speed": {
+      "value": 200,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     },
+     "operating_speed": {
+      "value": 180,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     },
+     "torque_peak": {
+      "value": 21,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.drum_assembly",
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drum_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope": {
+      "value": 46.0,
+      "unit": "g",
+      "source": "derived: [R7.04] + [R6.04]",
+      "written_by": "mechanical"
+     },
+     "nominal_fit_clearance": {
+      "value": 0,
+      "unit": "mm",
+      "source": "derived: [R6.01] - [R7.01]",
+      "written_by": "mechanical"
+     },
+     "drum_to_rope_diameter_ratio": {
+      "value": 12.8,
+      "unit": "dimensionless",
+      "source": "derived: [R7.01] / [R5.01]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.drum": "Only the drum's drive speeds and peak torque changed; the drum tube, bearing and rope are the same parts, so the assembly's mass, bearing fit and drum-to-rope diameter ratio are unchanged."
+    }
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 2.72,
+      "unit": "kg",
+      "source": "derived: [R1b.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.motor": "The 210 g gearmotor is 5 g heavier than the 205 g one; the assembly mass becomes 2.7225 kg, which is 2.72 kg at three significant figures.",
+     "mechanical.motor_mount": "The mount's supported mass rises by 5 g, already counted in the 2.72 kg assembly mass; this node carries only the mass budget, and the higher reaction moment is carried at the motor mount.",
+     "mechanical.drum": "The drum's speeds and peak torque changed but not its 36 g mass, so the assembly mass is unaffected by it.",
+     "electrical.power_module": "The power module's battery and driver are unchanged, so its 0.707 kg mass contribution is the same."
+    }
+   },
+   {
+    "id": "mechanical.mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 373,
+      "unit": "kg",
+      "source": "derived: [R9.12] + [R1b.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.frame_assembly": "The 5 g heavier gearmotor makes the supported mass 372.7225 kg, which is still 373 kg at three significant figures."
+    }
+   }
+  ]
+ }
+}

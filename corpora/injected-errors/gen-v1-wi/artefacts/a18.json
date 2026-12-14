@@ -1,0 +1,264 @@
+{
+ "id": "a18",
+ "error_class": "unit",
+ "expected_check": "units",
+ "assigned_role": "mechanical",
+ "description": "The drum's operating_torque copies the datasheet's 2.2, which is in kgf*cm (R1.16), but labels it N*m, the vocabulary's torque unit. It should be 2.2 kgf*cm (0.216 N*m). As written it is about 10 times too high, and above the 21 kgf*cm (2.06 N*m) peak torque on the same node, so the drum would run above stall torque at its operating point.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.drum",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "outside_diameter": {
+      "value": 32,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "inside_diameter": {
+      "value": 27,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "length": {
+      "value": 55,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 36,
+      "unit": "g",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "no_load_speed": {
+      "value": 200,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     },
+     "operating_speed": {
+      "value": 180,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     },
+     "operating_torque": {
+      "value": 2.2,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     },
+     "torque_peak": {
+      "value": 21,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.drum_assembly",
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drum_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope": {
+      "value": 46.0,
+      "unit": "g",
+      "source": "derived: [R7.04] + [R6.04]",
+      "written_by": "mechanical"
+     },
+     "nominal_fit_clearance": {
+      "value": 0,
+      "unit": "mm",
+      "source": "derived: [R6.01] - [R7.01]",
+      "written_by": "mechanical"
+     },
+     "drum_to_rope_diameter_ratio": {
+      "value": 12.8,
+      "unit": "dimensionless",
+      "source": "derived: [R7.01] / [R5.01]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.drum": "The drum is the same part; stating its operating torque changes none of the assembly's mass, fit or diameter ratio."
+    }
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 2.72,
+      "unit": "kg",
+      "source": "derived: [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.drum": "The drum is the same 36 g part; its operating torque, below the 21 kgf*cm peak already carried at the motor mount, does not change the frame's mass budget."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.drum",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "outside_diameter": {
+      "value": 32,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "inside_diameter": {
+      "value": 27,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "length": {
+      "value": 55,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 36,
+      "unit": "g",
+      "source": "https://www.gobilda.com/4102-series-aluminum-flanged-tube-27mm-id-x-32mm-od-55mm-length/",
+      "written_by": "mechanical"
+     },
+     "no_load_speed": {
+      "value": 200,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     },
+     "operating_speed": {
+      "value": 180,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     },
+     "operating_torque": {
+      "value": 2.2,
+      "unit": "N*m",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     },
+     "torque_peak": {
+      "value": 21,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/4753/specs",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.drum_assembly",
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drum_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope": {
+      "value": 46.0,
+      "unit": "g",
+      "source": "derived: [R7.04] + [R6.04]",
+      "written_by": "mechanical"
+     },
+     "nominal_fit_clearance": {
+      "value": 0,
+      "unit": "mm",
+      "source": "derived: [R6.01] - [R7.01]",
+      "written_by": "mechanical"
+     },
+     "drum_to_rope_diameter_ratio": {
+      "value": 12.8,
+      "unit": "dimensionless",
+      "source": "derived: [R7.01] / [R5.01]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.drum": "The drum is the same part; stating its operating torque changes none of the assembly's mass, fit or diameter ratio."
+    }
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 2.72,
+      "unit": "kg",
+      "source": "derived: [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.drum": "The drum is the same 36 g part; its operating torque, below the 21 kgf*cm peak already carried at the motor mount, does not change the frame's mass budget."
+    }
+   }
+  ]
+ }
+}

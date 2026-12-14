@@ -1,0 +1,634 @@
+{
+ "id": "a18",
+ "error_class": "equilibrium",
+ "expected_check": "equilibrium",
+ "assigned_role": "mechanical",
+ "description": "mechanical.drive_right.gearbox_reaction_moment should be the 45:21 gearbox's share of the stall reaction, 0.74 x 2.14 - 0.74 = 0.844 kgf*cm. It is written as 1.39 kgf*cm, computed with the old 49:17 ratio (0.74 x 2.88 - 0.74), while the drive's total reaction is re-derived as 1.58 kgf*cm. The motor mount and gearbox reactions then sum to 0.74 + 1.39 = 2.13 kgf*cm against the 1.58 kgf*cm total: a residual of 0.55 kgf*cm (0.0539 N*m), and the right drive no longer matches the left.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.drive_left",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "gear_ratio": {
+      "value": 2.14,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "overall_gear_ratio": {
+      "value": 110.2,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "motor_mount_reaction_moment": {
+      "value": 0.74,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "mechanical"
+     },
+     "gearbox_reaction_moment": {
+      "value": 0.844,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.07] * [R2.04] - [R1.07]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 1.58,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.07] * [R2.04]",
+      "written_by": "mechanical"
+     },
+     "wheel_stall_torque": {
+      "value": 1.58,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.07] * [R2.04]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.chassis",
+     "control.balance_loop",
+     "control.wheel_odometry",
+     "firmware.encoder_counter"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drive_right",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "gear_ratio": {
+      "value": 2.14,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "overall_gear_ratio": {
+      "value": 110.2,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "motor_mount_reaction_moment": {
+      "value": 0.74,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "mechanical"
+     },
+     "gearbox_reaction_moment": {
+      "value": 0.844,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.07] * [R2.04] - [R1.07]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 1.58,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.07] * [R2.04]",
+      "written_by": "mechanical"
+     },
+     "wheel_stall_torque": {
+      "value": 1.58,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.07] * [R2.04]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.chassis",
+     "control.balance_loop",
+     "control.wheel_odometry",
+     "firmware.encoder_counter"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.chassis",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_without_batteries": {
+      "value": 165,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1.07] * [R2.04]",
+      "written_by": "mechanical"
+     },
+     "wheel_track": {
+      "value": 102,
+      "unit": "mm",
+      "source": "derived: [R10.08] + [R10.09]",
+      "written_by": "mechanical"
+     },
+     "overall_height": {
+      "value": 118.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1283/balboa-32u4-balancing-robot-kit-dimensions.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.balance_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: meets the required balance rate and stays below the IMU output data rate, so every cycle reads a fresh sample",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 4,
+      "unit": "dimensionless",
+      "source": "design: fraction of the peak wheel torque commanded per radian of tilt",
+      "written_by": "control"
+     },
+     "torque_peak": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1.07] * [R2.04]",
+      "written_by": "control"
+     },
+     "mass": {
+      "value": 330,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03] + [R5.10] * [R5.07]",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "control.req_balance_rate"
+    ],
+    "constrains": [
+     "firmware.balance_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.wheel_odometry",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "encoder_counts_per_wheel_revolution": {
+      "value": 1320,
+      "unit": "dimensionless",
+      "source": "derived: [R2.17] * [R3.01]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 304,
+      "unit": "rpm",
+      "source": "derived: [R1.10] / [R2.04]",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.speed_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.encoder_counter",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "counts_per_motor_revolution": {
+      "value": 12,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "encoder_counts_per_wheel_revolution": {
+      "value": 1320,
+      "unit": "dimensionless",
+      "source": "derived: [R2.17] * [R3.01]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.balance_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: timer interrupt runs the balance loop at the rate the control design sets",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 4,
+      "unit": "dimensionless",
+      "source": "design: balance loop gain as the control design sets it",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "control.req_balance_rate"
+    ],
+    "constrains": [
+     "firmware.imu_driver"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.balance_loop": "Only the loop's peak wheel torque changed; the gain is a fraction of that peak torque per radian, so the firmware's gain and its 100 Hz timer rate stay as the control design sets them, and the 16 MHz clock does not depend on the gearing."
+    }
+   },
+   {
+    "id": "control.speed_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 50,
+      "unit": "Hz",
+      "source": "design: outer wheel-speed loop runs at half the balance loop rate",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.2,
+      "unit": "dimensionless",
+      "source": "design: tilt setpoint in radians per unit of wheel-speed error normalised to the wheel no-load speed",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop",
+     "firmware.speed_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.wheel_odometry": "The speed error is normalised to the wheel no-load speed, which the odometry now gives as 304 rpm, so the gain in radians of tilt per unit of normalised error stays 0.2; the 50 Hz rate is tied to the balance loop rate, which is unchanged."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.drive_left",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "gear_ratio": {
+      "value": 2.14,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "overall_gear_ratio": {
+      "value": 110.2,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "motor_mount_reaction_moment": {
+      "value": 0.74,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "mechanical"
+     },
+     "gearbox_reaction_moment": {
+      "value": 0.844,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.07] * [R2.04] - [R1.07]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 1.58,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.07] * [R2.04]",
+      "written_by": "mechanical"
+     },
+     "wheel_stall_torque": {
+      "value": 1.58,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.07] * [R2.04]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.chassis",
+     "control.balance_loop",
+     "control.wheel_odometry",
+     "firmware.encoder_counter"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.drive_right",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "gear_ratio": {
+      "value": 2.14,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "overall_gear_ratio": {
+      "value": 110.2,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "mechanical"
+     },
+     "motor_mount_reaction_moment": {
+      "value": 0.74,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "mechanical"
+     },
+     "gearbox_reaction_moment": {
+      "value": 1.39,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.07] * [R2.02] - [R1.07]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 1.58,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.07] * [R2.04]",
+      "written_by": "mechanical"
+     },
+     "wheel_stall_torque": {
+      "value": 1.58,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.07] * [R2.04]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.chassis",
+     "control.balance_loop",
+     "control.wheel_odometry",
+     "firmware.encoder_counter"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.chassis",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_without_batteries": {
+      "value": 165,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1.07] * [R2.04]",
+      "written_by": "mechanical"
+     },
+     "wheel_track": {
+      "value": 102,
+      "unit": "mm",
+      "source": "derived: [R10.08] + [R10.09]",
+      "written_by": "mechanical"
+     },
+     "overall_height": {
+      "value": 118.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1283/balboa-32u4-balancing-robot-kit-dimensions.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.balance_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: meets the required balance rate and stays below the IMU output data rate, so every cycle reads a fresh sample",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 4,
+      "unit": "dimensionless",
+      "source": "design: fraction of the peak wheel torque commanded per radian of tilt",
+      "written_by": "control"
+     },
+     "torque_peak": {
+      "value": 3.17,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1.07] * [R2.04]",
+      "written_by": "control"
+     },
+     "mass": {
+      "value": 330,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03] + [R5.10] * [R5.07]",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "control.req_balance_rate"
+    ],
+    "constrains": [
+     "firmware.balance_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "control.wheel_odometry",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "encoder_counts_per_wheel_revolution": {
+      "value": 1320,
+      "unit": "dimensionless",
+      "source": "derived: [R2.17] * [R3.01]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 304,
+      "unit": "rpm",
+      "source": "derived: [R1.10] / [R2.04]",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.speed_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.encoder_counter",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "counts_per_motor_revolution": {
+      "value": 12,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "encoder_counts_per_wheel_revolution": {
+      "value": 1320,
+      "unit": "dimensionless",
+      "source": "derived: [R2.17] * [R3.01]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.balance_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: timer interrupt runs the balance loop at the rate the control design sets",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 4,
+      "unit": "dimensionless",
+      "source": "design: balance loop gain as the control design sets it",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "control.req_balance_rate"
+    ],
+    "constrains": [
+     "firmware.imu_driver"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.balance_loop": "Only the loop's peak wheel torque changed; the gain is a fraction of that peak torque per radian, so the firmware's gain and its 100 Hz timer rate stay as the control design sets them, and the 16 MHz clock does not depend on the gearing."
+    }
+   },
+   {
+    "id": "control.speed_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 50,
+      "unit": "Hz",
+      "source": "design: outer wheel-speed loop runs at half the balance loop rate",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.2,
+      "unit": "dimensionless",
+      "source": "design: tilt setpoint in radians per unit of wheel-speed error normalised to the wheel no-load speed",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop",
+     "firmware.speed_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.wheel_odometry": "The speed error is normalised to the wheel no-load speed, which the odometry now gives as 304 rpm, so the gain in radians of tilt per unit of normalised error stays 0.2; the 50 Hz rate is tied to the balance loop rate, which is unchanged."
+    }
+   }
+  ]
+ }
+}

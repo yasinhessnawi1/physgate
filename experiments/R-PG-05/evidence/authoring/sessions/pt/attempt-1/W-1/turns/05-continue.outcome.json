@@ -1,0 +1,25 @@
+{
+ "cut": null,
+ "ended": "completed",
+ "ended_utc": "2026-12-07T06:33:47Z",
+ "exit": 0,
+ "first_line": true,
+ "label": "continue",
+ "limit": null,
+ "message": "continue.txt",
+ "message_sha256": "c8f1c51357bc285335ba2de38da56df97535cc2c10e599ac9d3b216dcdaaa281",
+ "num_turns": 31,
+ "secret_scan": {
+  "files_scanned": 70,
+  "oat_prefix": 0,
+  "sk_ant_prefix": 0,
+  "token_value": 0
+ },
+ "session_id": "394d34ba-ac78-4e1a-9836-0be9a9986bd9",
+ "started_utc": "2026-12-07T06:21:00Z",
+ "stopped": null,
+ "stream_sha256": "6b51c1f1195eb64d9372a4c9a64d571cbd10c46dd83a3e992058217dbe1abb55",
+ "tokens": 2431614,
+ "turn": 5,
+ "usage_limit_cut": null
+}

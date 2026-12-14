@@ -1,0 +1,208 @@
+{
+ "id": "a17",
+ "error_class": "magnitude",
+ "expected_check": "magnitude",
+ "assigned_role": "mechanical",
+ "description": "The bearing_seat_diameter carried into the frame assembly is written 390 mm; the flanged bearing's outside diameter, and the drum assembly's seat, is 39 mm. A 390 mm seat is ten times the bearing it must hold and nearly ten times the 40 mm width of the 40x20 strut it is cut into; it is not a plausible seat for a 32 mm drum.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.drum_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope": {
+      "value": 46.0,
+      "unit": "g",
+      "source": "derived: [R7.04] + [R6.04]",
+      "written_by": "mechanical"
+     },
+     "nominal_fit_clearance": {
+      "value": 0,
+      "unit": "mm",
+      "source": "derived: [R6.01] - [R7.01]",
+      "written_by": "mechanical"
+     },
+     "drum_to_rope_diameter_ratio": {
+      "value": 12.8,
+      "unit": "dimensionless",
+      "source": "derived: [R7.01] / [R5.01]",
+      "written_by": "mechanical"
+     },
+     "bearing_seat_diameter": {
+      "value": 39,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/32mm-id-flanged-ball-bearing-39mm-od-5mm-thickness/",
+      "written_by": "mechanical"
+     },
+     "bearing_seat_depth": {
+      "value": 5,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/32mm-id-flanged-ball-bearing-39mm-od-5mm-thickness/",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 2.72,
+      "unit": "kg",
+      "source": "derived: [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     },
+     "bearing_seat_diameter": {
+      "value": 39,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/32mm-id-flanged-ball-bearing-39mm-od-5mm-thickness/",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 373,
+      "unit": "kg",
+      "source": "derived: [R9.12] + [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.frame_assembly": "The frame assembly gained only a bearing seat dimension; its mass is unchanged, so the mass the fixed mount carries is the same."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.drum_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope": {
+      "value": 46.0,
+      "unit": "g",
+      "source": "derived: [R7.04] + [R6.04]",
+      "written_by": "mechanical"
+     },
+     "nominal_fit_clearance": {
+      "value": 0,
+      "unit": "mm",
+      "source": "derived: [R6.01] - [R7.01]",
+      "written_by": "mechanical"
+     },
+     "drum_to_rope_diameter_ratio": {
+      "value": 12.8,
+      "unit": "dimensionless",
+      "source": "derived: [R7.01] / [R5.01]",
+      "written_by": "mechanical"
+     },
+     "bearing_seat_diameter": {
+      "value": 39,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/32mm-id-flanged-ball-bearing-39mm-od-5mm-thickness/",
+      "written_by": "mechanical"
+     },
+     "bearing_seat_depth": {
+      "value": 5,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/32mm-id-flanged-ball-bearing-39mm-od-5mm-thickness/",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 2.72,
+      "unit": "kg",
+      "source": "derived: [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     },
+     "bearing_seat_diameter": {
+      "value": 390,
+      "unit": "mm",
+      "source": "https://www.gobilda.com/32mm-id-flanged-ball-bearing-39mm-od-5mm-thickness/",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 373,
+      "unit": "kg",
+      "source": "derived: [R9.12] + [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8.01] * [R8.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.frame_assembly": "The frame assembly gained only a bearing seat dimension; its mass is unchanged, so the mass the fixed mount carries is the same."
+    }
+   }
+  ]
+ }
+}

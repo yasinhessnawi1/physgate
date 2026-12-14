@@ -1,0 +1,2 @@
+{"by_check": {"the loader": 2}, "facts": [{"check": "the loader", "message": "the revision does not load: a derived quantity cites a row that is not one number on the parts sheet", "node": "-", "place": "clean/a12.json", "quantity": "-"}, {"check": "the loader", "message": "the revision does not load: a derived quantity cites a row that is not one number on the parts sheet", "node": "-", "place": "clean/a15.json", "quantity": "-"}], "round": 1, "utc": "2026-12-07T06:02:52Z"}
+{"by_check": {}, "facts": [], "round": 2, "utc": "2026-12-07T06:04:55Z"}

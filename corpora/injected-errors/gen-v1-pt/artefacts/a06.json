@@ -1,0 +1,221 @@
+{
+ "id": "a06",
+ "error_class": "propagation",
+ "expected_check": "propagation",
+ "assigned_role": "control",
+ "description": "The tilt loop's proportional gain is raised from 0.004 to 0.005 duty fraction per encoder count, but the firmware tilt task that runs the loop keeps 0.004, with no annotation keyed to the tilt loop. The task should apply 0.005; as written the firmware runs the old, 20 % softer gain, so the tilt axis does not get the stiffness the control design sets.",
+ "edge": {
+  "source": "control.tilt_loop",
+  "target": "firmware.tilt_task"
+ },
+ "clean": {
+  "nodes": [
+   {
+    "id": "control.tilt_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: position loop rate for the tilt axis, shared with the pan axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.005,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from tilt position error in encoder counts to PWM duty fraction, raised from 0.004 to hold the camera stiffer against disturbances",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 55.0,
+      "unit": "g",
+      "source": "derived: [R8.01] + [R12.09]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.tilt_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.tilt_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.005,
+      "unit": "dimensionless",
+      "source": "design: tilt proportional gain as set by the tilt position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.timebase",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: timer interrupt rate that runs both axis position loops",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.mcu"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.tilt_loop": "Only the tilt gain changed; the tilt loop still runs at 100 Hz, so the timer tick is unchanged."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "control.tilt_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: position loop rate for the tilt axis, shared with the pan axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.005,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from tilt position error in encoder counts to PWM duty fraction, raised from 0.004 to hold the camera stiffer against disturbances",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 55.0,
+      "unit": "g",
+      "source": "derived: [R8.01] + [R12.09]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.tilt_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.tilt_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: tilt proportional gain as set by the tilt position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.timebase",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: timer interrupt rate that runs both axis position loops",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.mcu"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.tilt_loop": "Only the tilt gain changed; the tilt loop still runs at 100 Hz, so the timer tick is unchanged."
+    }
+   }
+  ]
+ }
+}

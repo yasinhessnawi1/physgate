@@ -1,0 +1,38 @@
+{
+ "anchor_filled": {
+  "anchor_sha256": "4614f0a911cafbae8ad4aa872dbbc545100a9b2708c91e11074461d1b56dde2b",
+  "date": "2026-12-07",
+  "gate_pass.py": "ca9405e675ce727d787a885df2feef77736be3f782a9b0daaeec04be8e257243",
+  "ran_under": "Scripts filled",
+  "records_sha256": "e88b830f257fc695f7437e58a8b9af1afaa817c09ba25a124f055491b66585ec",
+  "tally5.py": "24971ac15bb59408c7afe25e7b4833f6ed6bf8da958570a23582aa3f03eb6aa3"
+ },
+ "head": "f38d0be1658d4ad6463a482bc23e4194fa228178",
+ "records_sha256": "71dec1d7be3db74848e7541c69e5f9e03a635e91525841d7b22c0afe7580643b",
+ "scripts": {
+  "date": "2026-12-07",
+  "gate_pass.py": "ca9405e675ce727d787a885df2feef77736be3f782a9b0daaeec04be8e257243",
+  "tally5.py": "24971ac15bb59408c7afe25e7b4833f6ed6bf8da958570a23582aa3f03eb6aa3",
+  "under": "Scripts filled"
+ },
+ "section_3_1": "held",
+ "seed": 101,
+ "systems": {
+  "he": {
+   "manifest_sha256": "188a9ac1d53142e2547bd982bb56cfea564cac39b6cb935614d58389f0cae2bf",
+   "records": 41
+  },
+  "pt": {
+   "manifest_sha256": "f45f1ef03d51ee64e9b1ea8c567bd424917a5e149866a7f61915a8383e9678f6",
+   "records": 41
+  },
+  "rb": {
+   "manifest_sha256": "3cd3274a269410dc5b972ac5b3f79dfc16211b5ad6a7eb943e88f3cdee6104a2",
+   "records": 41
+  },
+  "wi": {
+   "manifest_sha256": "03c84e97153b6cced008f5345ebad6c6fece52d08fcd8461a9be3892e6cbc118",
+   "records": 41
+  }
+ }
+}

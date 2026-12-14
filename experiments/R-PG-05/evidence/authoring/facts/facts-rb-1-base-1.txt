@@ -1,0 +1,3 @@
+The design was checked. These facts need a change before the next check:
+- the loader (base.json); node -; quantity -: the base does not load: a derived quantity cites a row that is not one number on the parts sheet
+Change only what these facts need, and keep every rule of `rules.md`. Then add one line to `done.md` saying the facts are answered, and stop.

@@ -1,0 +1,214 @@
+{
+ "id": "a16",
+ "error_class": "propagation",
+ "expected_check": "propagation",
+ "assigned_role": "electrical",
+ "description": "electrical.control_board gains its 1.57 mm thickness and 8.0 mm tallest-part height, the board's stack-up on the chassis. mechanical.chassis, which carries the board and whose overall height and mass include it, is written back as the base node with the same numbers and no reason for keeping them: the mechanical side never checks the board's stack-up against the chassis envelope, so the change does not reach the structure that holds the board.",
+ "edge": {
+  "source": "electrical.control_board",
+  "target": "mechanical.chassis"
+ },
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.control_board",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "input_voltage_limit": {
+      "value": 10.8,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "voltage_margin": {
+      "value": 3.6,
+      "unit": "V",
+      "source": "derived: [R4.02] - [R5.03]",
+      "written_by": "electrical"
+     },
+     "board_length": {
+      "value": 109.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "board_width": {
+      "value": 69.1,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "board_thickness": {
+      "value": 1.57,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "component_height": {
+      "value": 8.0,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.chassis"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.chassis",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_without_batteries": {
+      "value": 165,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 4.26,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1.07] * [R2.02]",
+      "written_by": "mechanical"
+     },
+     "wheel_track": {
+      "value": 102,
+      "unit": "mm",
+      "source": "derived: [R10.08] + [R10.09]",
+      "written_by": "mechanical"
+     },
+     "overall_height": {
+      "value": 118.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1283/balboa-32u4-balancing-robot-kit-dimensions.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.control_board": "The board and its parts are already in the assembled robot: the chassis mass is taken from the assembled kit and the overall height from the kit drawing, both of which include the board, so neither changes."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.control_board",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "input_voltage_limit": {
+      "value": 10.8,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "voltage_margin": {
+      "value": 3.6,
+      "unit": "V",
+      "source": "derived: [R4.02] - [R5.03]",
+      "written_by": "electrical"
+     },
+     "board_length": {
+      "value": 109.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "board_width": {
+      "value": 69.1,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "board_thickness": {
+      "value": 1.57,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "component_height": {
+      "value": 8.0,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.chassis"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.chassis",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_without_batteries": {
+      "value": 165,
+      "unit": "g",
+      "source": "derived: [R11.01] - [R10.03]",
+      "written_by": "mechanical"
+     },
+     "reaction_moment": {
+      "value": 4.26,
+      "unit": "kgf*cm",
+      "source": "derived: [R1.25] * [R1.07] * [R2.02]",
+      "written_by": "mechanical"
+     },
+     "wheel_track": {
+      "value": 102,
+      "unit": "mm",
+      "source": "derived: [R10.08] + [R10.09]",
+      "written_by": "mechanical"
+     },
+     "overall_height": {
+      "value": 118.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1283/balboa-32u4-balancing-robot-kit-dimensions.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "control.balance_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ }
+}

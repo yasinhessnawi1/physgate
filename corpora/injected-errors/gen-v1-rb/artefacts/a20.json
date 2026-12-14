@@ -1,0 +1,78 @@
+{
+ "id": "a20",
+ "error_class": "magnitude",
+ "expected_check": "magnitude",
+ "assigned_role": "firmware",
+ "description": "firmware.encoder_counter.overall_gear_ratio is the 50:1 gearmotor with the 49:17 gearbox, 148.3:1. It is written as 1483, ten times too high (a dropped decimal point). The kit's overall ratios run from 45.9:1 to 218.5:1, and 1483 x 12 counts per motor revolution would be about 17 800 counts per wheel revolution, not the 1780 the same node states.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "firmware.encoder_counter",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "counts_per_motor_revolution": {
+      "value": 12,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "encoder_counts_per_wheel_revolution": {
+      "value": 1780,
+      "unit": "dimensionless",
+      "source": "derived: [R2.11] * [R3.01]",
+      "written_by": "firmware"
+     },
+     "overall_gear_ratio": {
+      "value": 148.3,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "firmware.encoder_counter",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "counts_per_motor_revolution": {
+      "value": 12,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "encoder_counts_per_wheel_revolution": {
+      "value": 1780,
+      "unit": "dimensionless",
+      "source": "derived: [R2.11] * [R3.01]",
+      "written_by": "firmware"
+     },
+     "overall_gear_ratio": {
+      "value": 1483,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/file/0J1266/balboa-kit-gear-ratio-chart.pdf",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ }
+}

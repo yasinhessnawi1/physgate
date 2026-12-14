@@ -1,0 +1,578 @@
+{
+ "id": "a07",
+ "error_class": "unit",
+ "expected_check": "units",
+ "assigned_role": "control",
+ "description": "The heater output's sample_rate, the rate of time-proportioning windows, is written as 500 ms: the length of one window. It should be 2 Hz, two windows per second, matching the 2 Hz loop update. The quantity is a frequency, but its unit is a time, so the dimension is inverted (s instead of 1/s). Read as a rate, it no longer equals the loop's 2 Hz.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "control.temperature_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 2,
+      "unit": "Hz",
+      "source": "design: two PI updates per second, thirty updates per thermistor time constant, for finer heater-duty resolution",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from temperature error, normalised to the design temperature difference, to heater duty",
+      "written_by": "control"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "control"
+     },
+     "steady_state_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "control"
+     },
+     "sensor_time_constant": {
+      "value": 15,
+      "unit": "s",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     },
+     "sensor_resistance_tolerance": {
+      "value": 5,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "req.fluctuation",
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.control_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.sensor_driver": "the driver's faster reading rate keeps ten averaged readings per loop update, as before; the loop's gain, setpoint, duty and sensor figures do not depend on the reading rate"
+    }
+   },
+   {
+    "id": "firmware.control_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 2,
+      "unit": "Hz",
+      "source": "design: runs the PI update at the loop's rate of two per second",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: the loop's proportional gain, as the control role sets it",
+      "written_by": "firmware"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "firmware"
+     },
+     "feedforward_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.fluctuation"
+    ],
+    "constrains": [
+     "firmware.app"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.sensor_driver",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 20,
+      "unit": "Hz",
+      "source": "design: ten ADC readings per loop update at the loop's two updates per second, averaged before conversion",
+      "written_by": "firmware"
+     },
+     "resistance_at_25c": {
+      "value": 10000,
+      "unit": "ohm",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "firmware"
+     },
+     "b_value_25_85": {
+      "value": 3977,
+      "unit": "K",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "firmware"
+     },
+     "resistance_tolerance": {
+      "value": 5,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "firmware"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.app",
+     "control.temperature_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.heater_output",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 2,
+      "unit": "Hz",
+      "source": "design: one time-proportioning window per loop update, two per second",
+      "written_by": "firmware"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "firmware"
+     },
+     "gate_overdrive": {
+      "value": 3.0,
+      "unit": "V",
+      "source": "derived: [R7.02] - [R3.06]",
+      "written_by": "firmware"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.app",
+     "electrical.mosfet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.mosfet",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "drain_source_voltage_rating": {
+      "value": 55,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "on_resistance": {
+      "value": 0.025,
+      "unit": "ohm",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "thermal_resistance_junction_ambient": {
+      "value": 62,
+      "unit": "K/W",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 6.67,
+      "unit": "A",
+      "source": "derived: [R2.07] / [R2.08]",
+      "written_by": "electrical"
+     },
+     "conduction_loss_at_datasheet_rds_on": {
+      "value": 1.11,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03]",
+      "written_by": "electrical"
+     },
+     "junction_temperature_rise_at_datasheet_rds_on": {
+      "value": 68.9,
+      "unit": "K",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03] * [R3.10]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.heater_output": "a 2 Hz switching window adds only two on-off transitions per second, so the switch's loss stays its conduction loss at full current, which depends on current and on-resistance, not on window length; gate drive voltage is unchanged"
+    }
+   },
+   {
+    "id": "firmware.app",
+    "kind": "module",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.control_task": "a 2 Hz PI update is a small load on a 16 MHz processor; the application's one number, the board clock, does not change",
+     "firmware.sensor_driver": "twenty ADC readings per second are a small load on a 16 MHz processor; the board clock does not change",
+     "firmware.heater_output": "a 2 Hz output window needs no change to the 16 MHz board clock"
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "control.temperature_loop",
+    "kind": "module",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 2,
+      "unit": "Hz",
+      "source": "design: two PI updates per second, thirty updates per thermistor time constant, for finer heater-duty resolution",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from temperature error, normalised to the design temperature difference, to heater duty",
+      "written_by": "control"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "control"
+     },
+     "steady_state_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "control"
+     },
+     "sensor_time_constant": {
+      "value": 15,
+      "unit": "s",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     },
+     "sensor_resistance_tolerance": {
+      "value": 5,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "control"
+     }
+    },
+    "requirements": [
+     "req.fluctuation",
+     "req.max_temperature"
+    ],
+    "constrains": [
+     "firmware.control_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.sensor_driver": "the driver's faster reading rate keeps ten averaged readings per loop update, as before; the loop's gain, setpoint, duty and sensor figures do not depend on the reading rate"
+    }
+   },
+   {
+    "id": "firmware.control_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 2,
+      "unit": "Hz",
+      "source": "design: runs the PI update at the loop's rate of two per second",
+      "written_by": "firmware"
+     },
+     "loop_gain": {
+      "value": 10,
+      "unit": "dimensionless",
+      "source": "design: the loop's proportional gain, as the control role sets it",
+      "written_by": "firmware"
+     },
+     "setpoint_max": {
+      "value": 70,
+      "unit": "degC",
+      "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html",
+      "written_by": "firmware"
+     },
+     "feedforward_duty": {
+      "value": 0.621,
+      "unit": "dimensionless",
+      "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]",
+      "written_by": "firmware"
+     },
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [
+     "req.fluctuation"
+    ],
+    "constrains": [
+     "firmware.app"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.sensor_driver",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 20,
+      "unit": "Hz",
+      "source": "design: ten ADC readings per loop update at the loop's two updates per second, averaged before conversion",
+      "written_by": "firmware"
+     },
+     "resistance_at_25c": {
+      "value": 10000,
+      "unit": "ohm",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "firmware"
+     },
+     "b_value_25_85": {
+      "value": 3977,
+      "unit": "K",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "firmware"
+     },
+     "resistance_tolerance": {
+      "value": 5,
+      "unit": "percent",
+      "source": "https://www.vishay.com/docs/29049/ntcle100.pdf",
+      "written_by": "firmware"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.app",
+     "control.temperature_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.heater_output",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 500,
+      "unit": "ms",
+      "source": "design: one time-proportioning window per loop update, two per second",
+      "written_by": "firmware"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "firmware"
+     },
+     "gate_overdrive": {
+      "value": 3.0,
+      "unit": "V",
+      "source": "derived: [R7.02] - [R3.06]",
+      "written_by": "firmware"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.app",
+     "electrical.mosfet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.mosfet",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "drain_source_voltage_rating": {
+      "value": 55,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "on_resistance": {
+      "value": 0.025,
+      "unit": "ohm",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "thermal_resistance_junction_ambient": {
+      "value": 62,
+      "unit": "K/W",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 6.67,
+      "unit": "A",
+      "source": "derived: [R2.07] / [R2.08]",
+      "written_by": "electrical"
+     },
+     "conduction_loss_at_datasheet_rds_on": {
+      "value": 1.11,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03]",
+      "written_by": "electrical"
+     },
+     "junction_temperature_rise_at_datasheet_rds_on": {
+      "value": 68.9,
+      "unit": "K",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03] * [R3.10]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.heater_output": "a 2 Hz switching window adds only two on-off transitions per second, so the switch's loss stays its conduction loss at full current, which depends on current and on-resistance, not on window length; gate drive voltage is unchanged"
+    }
+   },
+   {
+    "id": "firmware.app",
+    "kind": "module",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "firmware.control_task": "a 2 Hz PI update is a small load on a 16 MHz processor; the application's one number, the board clock, does not change",
+     "firmware.sensor_driver": "twenty ADC readings per second are a small load on a 16 MHz processor; the board clock does not change",
+     "firmware.heater_output": "a 2 Hz output window needs no change to the 16 MHz board clock"
+    }
+   }
+  ]
+ }
+}

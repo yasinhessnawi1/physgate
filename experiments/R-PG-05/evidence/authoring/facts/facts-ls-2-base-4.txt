@@ -1,0 +1,4 @@
+The design was checked. These facts need a change before the next check:
+- the gate's equilibrium check (base.json); node mechanical.stage_structure; quantity supported_mass: mechanical.stage_structure declares supported_mass of 28.2 kg, and no reading of the carrier gives that: the whole of what names it 0.2 kg; the nearest, the whole of what names it, misses by 28 kg, more than the declared rounding allows
+- the gate's equilibrium check (base.json); node mechanical.stage_structure; quantity supported_mass: mechanical.stage_structure declares supported_mass of 28.2 kg, and no reading of the carrier gives that: the whole of what names it 0.2 kg; the nearest, the whole of what names it, misses by 28 kg, more than the declared rounding allows
+Change only what these facts need, and keep every rule of `rules.md`. Then add one line to `done.md` saying the facts are answered, and stop.

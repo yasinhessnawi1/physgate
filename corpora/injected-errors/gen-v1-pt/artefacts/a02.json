@@ -1,0 +1,916 @@
+{
+ "id": "a02",
+ "error_class": "unit",
+ "expected_check": "magnitude",
+ "assigned_role": "electrical",
+ "description": "The pan gearmotor's no-load speed keeps the spec-tab number for rpm, 1100, but is labelled rad/s. It should be 1100 rpm (115 rad/s). As written it says 1100 rad/s, about 10 500 rpm at the gearbox output, roughly ten times what a 30:1 micro metal gearmotor reaches at 6 V, and it disagrees with the 1100 rpm the pan loop records for the same motor.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.pan_motor",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "rated_voltage": {
+      "value": 6,
+      "unit": "V",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "stall_current": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "electrical"
+     },
+     "stall_torque": {
+      "value": 0.45,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "electrical"
+     },
+     "no_load_speed": {
+      "value": 1100,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "electrical"
+     },
+     "gear_ratio": {
+      "value": 29.86,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 9.5,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "electrical"
+     },
+     "shaft_diameter": {
+      "value": 3.0,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "mounting_hole_offset": {
+      "value": 4.5,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "stall_power_draw": {
+      "value": 9.0,
+      "unit": "W",
+      "source": "derived: [R1.02] * [R1a.04]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.pan_driver",
+     "electrical.battery_pack",
+     "mechanical.pan_bracket",
+     "control.pan_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.pan_driver",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "electrical"
+     },
+     "thermal_resistance": {
+      "value": 60.9,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_board",
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.pan_motor": "The 30:1 gearmotor stalls at the same 1.5 A at 6 V as the 50:1, so the driver's current draw stays 1.5 A; only its source moves to the 30:1 specification.",
+     "electrical.battery_pack": "The pack's nominal voltage stays 7.2 V, so the driver's supply voltage is unchanged."
+    }
+   },
+   {
+    "id": "electrical.control_board",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "max_input_voltage": {
+      "value": 10.8,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "motor_driver_count": {
+      "value": 2,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "board_length": {
+      "value": 109.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "board_width": {
+      "value": 69.1,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.pan_driver": "The pan driver still carries at most the 1.5 A stall current from the same 7.2 V supply, so the board's input voltage limit, driver count and outline are unaffected."
+    }
+   },
+   {
+    "id": "electrical.battery_pack",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "cell_count": {
+      "value": 6,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3575",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "voltage_margin": {
+      "value": 3.6,
+      "unit": "V",
+      "source": "derived: [R6.04] - [R4.03]",
+      "written_by": "electrical"
+     },
+     "motor_stall_power_draw": {
+      "value": 18.0,
+      "unit": "W",
+      "source": "derived: [R1.01] * [R1.03] + [R1.02] * [R1a.04]",
+      "written_by": "electrical"
+     },
+     "motor_stall_current_draw": {
+      "value": 2.5,
+      "unit": "A",
+      "source": "derived: ([R1.01] * [R1.03] + [R1.02] * [R1a.04]) / [R4.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.tilt_driver",
+     "electrical.pan_driver",
+     "control.tilt_loop",
+     "control.pan_loop",
+     "firmware.tilt_task",
+     "firmware.pan_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.pan_motor": "The 30:1 pan gearmotor stalls at 1.5 A at 6 V like the 50:1 tilt gearmotor, so the two-motor stall draw stays 18.0 W and 2.50 A from the 7.2 V pack; only the sources now cite each motor's own rows.",
+     "electrical.pan_driver": "The pan driver's current draw is unchanged at 1.5 A, so the pack's stall budget is unchanged."
+    }
+   },
+   {
+    "id": "electrical.tilt_driver",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "thermal_resistance": {
+      "value": 60.9,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_board",
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery_pack": "The pack's nominal voltage stays 7.2 V and the tilt motor is unchanged, so the tilt driver's supply voltage and current draw are unchanged."
+    }
+   },
+   {
+    "id": "mechanical.pan_bracket",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass": {
+      "value": 0.7,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/989/specs",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.pan_motor": "The 30:1 gearmotor has the same 10 x 12 mm gearbox section and mounting as the 50:1 (the same p. 7 drawing covers all ratios but 1000:1), so the same bracket holds it."
+    }
+   },
+   {
+    "id": "control.pan_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: position loop rate for the pan axis, shared with the tilt axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from pan position error in encoder counts to PWM duty fraction, lower than tilt for the larger carried mass",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.02] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 84.0,
+      "unit": "g",
+      "source": "derived: [R9.01] + [R1.21] + [R10.01] + [R11.03] + [R8.01] + [R12.09]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 1100,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.pan_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery_pack": "The pack's nominal voltage stays 7.2 V, so the duty cap that holds the 6 V motor at its rated voltage stays 0.833."
+    }
+   },
+   {
+    "id": "control.tilt_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: position loop rate for the tilt axis, shared with the pan axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from tilt position error in encoder counts to PWM duty fraction",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 55.0,
+      "unit": "g",
+      "source": "derived: [R8.01] + [R12.09]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.tilt_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery_pack": "The pack's nominal voltage stays 7.2 V, so the tilt duty cap stays 0.833."
+    }
+   },
+   {
+    "id": "firmware.pan_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: pan proportional gain as set by the pan position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.02] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.pan_loop": "The pan loop keeps its 0.003 gain and its 0.833 duty cap, since the 30:1 motor is also rated 6 V; only the no-load speed changed, which the task does not use.",
+     "electrical.battery_pack": "The pack's nominal voltage stays 7.2 V, so the pan duty cap stays 0.833."
+    }
+   },
+   {
+    "id": "firmware.tilt_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: tilt proportional gain as set by the tilt position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery_pack": "The pack's nominal voltage stays 7.2 V, so the tilt duty cap stays 0.833."
+    }
+   },
+   {
+    "id": "firmware.timebase",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: timer interrupt rate that runs both axis position loops",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.mcu"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.pan_loop": "The pan loop still runs at 100 Hz, so the timer tick is unchanged."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.pan_motor",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "rated_voltage": {
+      "value": 6,
+      "unit": "V",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "stall_current": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "electrical"
+     },
+     "stall_torque": {
+      "value": 0.45,
+      "unit": "kgf*cm",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "electrical"
+     },
+     "no_load_speed": {
+      "value": 1100,
+      "unit": "rad/s",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "electrical"
+     },
+     "gear_ratio": {
+      "value": 29.86,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "electrical"
+     },
+     "mass": {
+      "value": 9.5,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "electrical"
+     },
+     "shaft_diameter": {
+      "value": 3.0,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "mounting_hole_offset": {
+      "value": 4.5,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors-rev-6-2.pdf",
+      "written_by": "electrical"
+     },
+     "stall_power_draw": {
+      "value": 9.0,
+      "unit": "W",
+      "source": "derived: [R1.02] * [R1a.04]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.pan_driver",
+     "electrical.battery_pack",
+     "mechanical.pan_bracket",
+     "control.pan_loop"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.pan_driver",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "electrical"
+     },
+     "thermal_resistance": {
+      "value": 60.9,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_board",
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.pan_motor": "The 30:1 gearmotor stalls at the same 1.5 A at 6 V as the 50:1, so the driver's current draw stays 1.5 A; only its source moves to the 30:1 specification.",
+     "electrical.battery_pack": "The pack's nominal voltage stays 7.2 V, so the driver's supply voltage is unchanged."
+    }
+   },
+   {
+    "id": "electrical.control_board",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "max_input_voltage": {
+      "value": 10.8,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "motor_driver_count": {
+      "value": 2,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "board_length": {
+      "value": 109.2,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     },
+     "board_width": {
+      "value": 69.1,
+      "unit": "mm",
+      "source": "https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.pan_driver": "The pan driver still carries at most the 1.5 A stall current from the same 7.2 V supply, so the board's input voltage limit, driver count and outline are unaffected."
+    }
+   },
+   {
+    "id": "electrical.battery_pack",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "cell_count": {
+      "value": 6,
+      "unit": "dimensionless",
+      "source": "https://www.pololu.com/product/3575",
+      "written_by": "electrical"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "voltage_margin": {
+      "value": 3.6,
+      "unit": "V",
+      "source": "derived: [R6.04] - [R4.03]",
+      "written_by": "electrical"
+     },
+     "motor_stall_power_draw": {
+      "value": 18.0,
+      "unit": "W",
+      "source": "derived: [R1.01] * [R1.03] + [R1.02] * [R1a.04]",
+      "written_by": "electrical"
+     },
+     "motor_stall_current_draw": {
+      "value": 2.5,
+      "unit": "A",
+      "source": "derived: ([R1.01] * [R1.03] + [R1.02] * [R1a.04]) / [R4.03]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.tilt_driver",
+     "electrical.pan_driver",
+     "control.tilt_loop",
+     "control.pan_loop",
+     "firmware.tilt_task",
+     "firmware.pan_task"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.pan_motor": "The 30:1 pan gearmotor stalls at 1.5 A at 6 V like the 50:1 tilt gearmotor, so the two-motor stall draw stays 18.0 W and 2.50 A from the 7.2 V pack; only the sources now cite each motor's own rows.",
+     "electrical.pan_driver": "The pan driver's current draw is unchanged at 1.5 A, so the pack's stall budget is unchanged."
+    }
+   },
+   {
+    "id": "electrical.tilt_driver",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 1.5,
+      "unit": "A",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "electrical"
+     },
+     "thermal_resistance": {
+      "value": 60.9,
+      "unit": "K/W",
+      "source": "https://www.ti.com/lit/ds/symlink/drv8838.pdf",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.control_board",
+     "electrical.battery_pack"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery_pack": "The pack's nominal voltage stays 7.2 V and the tilt motor is unchanged, so the tilt driver's supply voltage and current draw are unchanged."
+    }
+   },
+   {
+    "id": "mechanical.pan_bracket",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass": {
+      "value": 0.7,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/989/specs",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.pan_motor": "The 30:1 gearmotor has the same 10 x 12 mm gearbox section and mounting as the 50:1 (the same p. 7 drawing covers all ratios but 1000:1), so the same bracket holds it."
+    }
+   },
+   {
+    "id": "control.pan_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: position loop rate for the pan axis, shared with the tilt axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from pan position error in encoder counts to PWM duty fraction, lower than tilt for the larger carried mass",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.02] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 84.0,
+      "unit": "g",
+      "source": "derived: [R9.01] + [R1.21] + [R10.01] + [R11.03] + [R8.01] + [R12.09]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 1100,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3072/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.pan_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery_pack": "The pack's nominal voltage stays 7.2 V, so the duty cap that holds the 6 V motor at its rated voltage stays 0.833."
+    }
+   },
+   {
+    "id": "control.tilt_loop",
+    "kind": "component",
+    "domain": "control",
+    "owner_role": "control",
+    "quantities": {
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: position loop rate for the tilt axis, shared with the pan axis on one timer tick",
+      "written_by": "control"
+     },
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: proportional gain from tilt position error in encoder counts to PWM duty fraction",
+      "written_by": "control"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "control"
+     },
+     "carried_mass": {
+      "value": 55.0,
+      "unit": "g",
+      "source": "derived: [R8.01] + [R12.09]",
+      "written_by": "control"
+     },
+     "no_load_speed": {
+      "value": 650,
+      "unit": "rpm",
+      "source": "https://www.pololu.com/product/3073/specs",
+      "written_by": "control"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.tilt_task",
+     "firmware.timebase"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery_pack": "The pack's nominal voltage stays 7.2 V, so the tilt duty cap stays 0.833."
+    }
+   },
+   {
+    "id": "firmware.pan_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.003,
+      "unit": "dimensionless",
+      "source": "design: pan proportional gain as set by the pan position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.02] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.pan_loop": "The pan loop keeps its 0.003 gain and its 0.833 duty cap, since the 30:1 motor is also rated 6 V; only the no-load speed changed, which the task does not use.",
+     "electrical.battery_pack": "The pack's nominal voltage stays 7.2 V, so the pan duty cap stays 0.833."
+    }
+   },
+   {
+    "id": "firmware.tilt_task",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "loop_gain": {
+      "value": 0.004,
+      "unit": "dimensionless",
+      "source": "design: tilt proportional gain as set by the tilt position loop",
+      "written_by": "firmware"
+     },
+     "pwm_duty_limit": {
+      "value": 0.833,
+      "unit": "dimensionless",
+      "source": "derived: [R1.01] / [R4.03]",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.battery_pack": "The pack's nominal voltage stays 7.2 V, so the tilt duty cap stays 0.833."
+    }
+   },
+   {
+    "id": "firmware.timebase",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "clock_frequency": {
+      "value": 16,
+      "unit": "MHz",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     },
+     "sample_rate": {
+      "value": 100,
+      "unit": "Hz",
+      "source": "design: timer interrupt rate that runs both axis position loops",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.mcu"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "control.pan_loop": "The pan loop still runs at 100 Hz, so the timer tick is unchanged."
+    }
+   }
+  ]
+ }
+}

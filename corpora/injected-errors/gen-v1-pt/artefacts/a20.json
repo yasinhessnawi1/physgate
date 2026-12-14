@@ -1,0 +1,54 @@
+{
+ "id": "a20",
+ "error_class": "unit",
+ "expected_check": "magnitude",
+ "assigned_role": "mechanical",
+ "description": "The extended pan motor bracket's mass keeps the spec tab's gram number, 1, but is labelled kg. The #1089 bracket weighs 1 g (R10a.01). As written it says 1 kg, a thousand times the part's mass and more than ten times the whole head's moving mass, for a small stamped bracket that clamps a 9.5 g gearmotor.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.pan_bracket",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass": {
+      "value": 1,
+      "unit": "g",
+      "source": "https://www.pololu.com/product/1089/specs",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.pan_bracket",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass": {
+      "value": 1,
+      "unit": "kg",
+      "source": "https://www.pololu.com/product/1089/specs",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ }
+}

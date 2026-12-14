@@ -1,0 +1,66 @@
+{
+ "id": "a11",
+ "error_class": "magnitude",
+ "expected_check": "magnitude",
+ "assigned_role": "firmware",
+ "description": "firmware.battery_monitor.supply_voltage is the nominal pack voltage the ADC reads, 7.2 V for six 1.2 V NiMH cells. It is written as 72 V, ten times too high (a slipped decimal point). No six-cell AA pack can give 72 V; it is also far above the control board's 10.8 V input limit, so any low-battery threshold scaled from it is meaningless.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "firmware.battery_monitor",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 20,
+      "unit": "Hz",
+      "source": "design: battery voltage read by the ADC, slow against the pack's discharge, fast enough to see the sag under motor load",
+      "written_by": "firmware"
+     },
+     "supply_voltage": {
+      "value": 7.2,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "firmware.battery_monitor",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 20,
+      "unit": "Hz",
+      "source": "design: battery voltage read by the ADC, slow against the pack's discharge, fast enough to see the sag under motor load",
+      "written_by": "firmware"
+     },
+     "supply_voltage": {
+      "value": 72,
+      "unit": "V",
+      "source": "https://www.pololu.com/docs/0J70/all",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   }
+  ]
+ }
+}

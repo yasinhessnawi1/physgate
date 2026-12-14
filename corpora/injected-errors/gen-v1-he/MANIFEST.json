@@ -1,0 +1,30 @@
+{
+ "author_model": "claude-opus-5-5",
+ "files": {
+  "artefacts/a01.json": "e248d40c55988d50990a45136507e312d24efefb094efdd9cc6e37954ac5d3c4",
+  "artefacts/a02.json": "db6dff4326280e95e2c88ae2d19d3d7422d11360a5c3e41559aef949ad747e77",
+  "artefacts/a03.json": "b22587172ce73d607d14b16af4bd5535d758468ea91bc4aa1c8102216973b659",
+  "artefacts/a04.json": "9fc3e3c8c7c56b7314392426fe786de1d33aa42c8b9f00000537d89fb7580dc8",
+  "artefacts/a05.json": "1511e6048fe2c3fecbeaaaa0bc6b29517894c9203c602c047908f7a0989f05b7",
+  "artefacts/a06.json": "6dd24b0e018d2afa14c5688f1d0715debc5ef59865540c2d14cd139ef34c0630",
+  "artefacts/a07.json": "e8a5726b610ebd3fe42eaaa63bd04e807704ea53f1803a9e6c1e62d20fc2cf51",
+  "artefacts/a08.json": "d16ab3acdd6061bb1d5102e2220088eaa97ea76cdc2092e1c7245b6cf591ee48",
+  "artefacts/a09.json": "f2c85cdaa1d3a847605b45de7d295b6bd772ac4144173b7aa5173595f753aaa4",
+  "artefacts/a10.json": "2ea2baf5cbb6a5ba55dc08ef7b6a707fc1bbf7e597f2c26cfe3a4e212a3c710f",
+  "artefacts/a11.json": "c49b27dd4cc57626eca59471762c924dc642e5c70fce80276af137f03ffca692",
+  "artefacts/a12.json": "c888bece8335687d26b6360230d4b50ad33d058243edc66868e58f90bbc54e23",
+  "artefacts/a13.json": "b6af2fc71335b932c5dd01b524e7bfc1ecb586c6ccb4bbe88b13fd4220970bf7",
+  "artefacts/a14.json": "6b4bee9854e95f5f0bc9c2e0f665ec45069d8ede3baf025201429cbd558b0ea8",
+  "artefacts/a15.json": "e962400ef7bcabd56a700078ed1ea21ae2b04b36f41437f4638ced224541265c",
+  "artefacts/a16.json": "7df57fd388d6c54c04583f0e6c2671bb287ce99a00921450712715681c1d0deb",
+  "artefacts/a17.json": "a50eddc7403de402d179f836852ec5b3990114b6e916d47386c974f67d19f5cb",
+  "artefacts/a18.json": "4ed6dce53383cc12dde4f4386ffcb679dbd280a047d0231f4e6ee571f6624688",
+  "artefacts/a19.json": "be1997b54a6d236f960f1b33a342559de11ef1c1a096b0e3cff143ea754ba3b9",
+  "artefacts/a20.json": "cca6886fef94d09b930314930ca8fa6768668f37f956f83f13de49da37793160",
+  "base.json": "882ba71d308a85f7ebd62e806fb48b03a2192fc4a7ed22091108567ab1a171b0",
+  "parts_sheet.md": "d8a540c5c00c23946c9067a1c79e0b03ac5fece5add02dc661668164fdf60feb",
+  "sources.json": "8c1bc0434ccd1544bc9b092560cea9b32e45ff72ba64783d027d22601336ca9d"
+ },
+ "format": 1,
+ "label": "gen-v1-he: one author pair's base and revisions a01 to a20 with their errors"
+}

@@ -1,0 +1,2078 @@
+{
+ "label": "gen-v1-ls",
+ "rows": {
+  "R1b.01": {
+   "quantity": "lead",
+   "value": 2,
+   "unit": "mm",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_162.pdf",
+   "note": "catalogue 515-1E p. A15-163, \"Ball screw specifications\", row \"Lead (mm)\""
+  },
+  "R1b.02": {
+   "quantity": "ball center-to-center diameter (BCD)",
+   "value": 8.3,
+   "unit": "mm",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_162.pdf",
+   "note": "A15-163, \"Ball screw specifications\", row \"BCD (mm)\""
+  },
+  "R1b.03": {
+   "quantity": "thread minor diameter",
+   "value": 7,
+   "unit": "mm",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_162.pdf",
+   "note": "A15-163, \"Ball screw specifications\", row \"Thread minor diameter (mm)\""
+  },
+  "R1b.04": {
+   "quantity": "threaded grooves (starts)",
+   "value": 1,
+   "unit": "count",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_162.pdf",
+   "note": "A15-163, \"Threading direction, No. of threaded grooves\": \"Rightward, 1\""
+  },
+  "R1b.05": {
+   "quantity": "basic dynamic load rating Ca",
+   "value": 1.4,
+   "unit": "kN",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_162.pdf",
+   "note": "A15-163, \"Ball screw specifications\", same for G0, GT and G2"
+  },
+  "R1b.06": {
+   "quantity": "basic static load rating C0a",
+   "value": 2.3,
+   "unit": "kN",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_162.pdf",
+   "note": "A15-163, \"Ball screw specifications\", same for G0, GT and G2"
+  },
+  "R1b.07": {
+   "quantity": "nut mass",
+   "value": 0.034,
+   "unit": "kg",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_162.pdf",
+   "note": "A15-163 table, column \"Nut mass\", unit row \"kg\"; same for every model on the page"
+  },
+  "R1b.08": {
+   "quantity": "shaft mass per length",
+   "value": 0.27,
+   "unit": "kg/m",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_162.pdf",
+   "note": "A15-163 table, column \"Shaft mass\", unit row \"kg/m\""
+  },
+  "R1b.09": {
+   "quantity": "permissible rotational speed",
+   "value": null,
+   "unit": null,
+   "given": "3,500 min-1",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_162.pdf",
+   "note": "A15-163 table, column \"Permissible rotational speed\"; printed \"min⁻¹\" (superscript), unit cell in ASCII spelling"
+  },
+  "R1b.10": {
+   "quantity": "screw shaft length L3, BNK 0802-3RRG0+235LC5Y",
+   "value": 235,
+   "unit": "mm",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_162.pdf",
+   "note": "A15-162 table \"Screw shaft length\", column L3; the table's unit is given as \"Unit: mm\" on A15-163"
+  },
+  "R1b.11": {
+   "quantity": "stroke, BNK 0802-3RRG0+235LC5Y",
+   "value": 150,
+   "unit": "mm",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_162.pdf",
+   "note": "A15-162 table, column \"Stroke\"; \"Unit: mm\" on A15-163"
+  },
+  "R1c.01": {
+   "quantity": "lead",
+   "value": 10,
+   "unit": "mm",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_164.pdf",
+   "note": "catalogue 515-1E p. A15-165, \"Ball screw specifications\", row \"Lead (mm)\""
+  },
+  "R1c.02": {
+   "quantity": "ball center-to-center diameter (BCD)",
+   "value": 8.4,
+   "unit": "mm",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_164.pdf",
+   "note": "A15-165, \"Ball screw specifications\", row \"BCD (mm)\""
+  },
+  "R1c.03": {
+   "quantity": "thread minor diameter",
+   "value": 6.7,
+   "unit": "mm",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_164.pdf",
+   "note": "A15-165, \"Ball screw specifications\", row \"Thread minor diameter (mm)\""
+  },
+  "R1c.04": {
+   "quantity": "threaded grooves (starts)",
+   "value": 2,
+   "unit": "count",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_164.pdf",
+   "note": "A15-165, \"Threading direction, No. of threaded grooves\": \"Rightward, 2\""
+  },
+  "R1c.05": {
+   "quantity": "basic dynamic load rating Ca",
+   "value": 2.16,
+   "unit": "kN",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_164.pdf",
+   "note": "A15-165, \"Ball screw specifications\", same for GT and G2"
+  },
+  "R1c.06": {
+   "quantity": "basic static load rating C0a",
+   "value": 3.82,
+   "unit": "kN",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_164.pdf",
+   "note": "A15-165, \"Ball screw specifications\", same for GT and G2"
+  },
+  "R1c.07": {
+   "quantity": "nut mass",
+   "value": 0.049,
+   "unit": "kg",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_164.pdf",
+   "note": "A15-165 table, column \"Nut mass\", unit row \"kg\"; same for every model on the page"
+  },
+  "R1c.08": {
+   "quantity": "shaft mass per length",
+   "value": 0.3,
+   "unit": "kg/m",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_164.pdf",
+   "note": "A15-165 table, column \"Shaft mass\", unit row \"kg/m\""
+  },
+  "R1c.09": {
+   "quantity": "permissible rotational speed",
+   "value": null,
+   "unit": null,
+   "given": "3,500 min-1",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_164.pdf",
+   "note": "A15-165 table, column \"Permissible rotational speed\"; printed \"min⁻¹\" (superscript), unit cell in ASCII spelling"
+  },
+  "R1c.10": {
+   "quantity": "screw shaft length L3, BNK 0810-3GT+255LC5Y",
+   "value": 255,
+   "unit": "mm",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_164.pdf",
+   "note": "A15-164 table \"Screw shaft length\", column L3; the table's unit is given as \"Unit: mm\" on A15-165"
+  },
+  "R1c.11": {
+   "quantity": "stroke, BNK 0810-3GT+255LC5Y",
+   "value": 150,
+   "unit": "mm",
+   "url": "https://tech.thk.com/en/products/pdfs/en_a15_164.pdf",
+   "note": "A15-164 table, column \"Stroke\"; \"Unit: mm\" on A15-165"
+  },
+  "R2.01": {
+   "quantity": "carriage mass (block weight), MGN12C",
+   "value": 0.034,
+   "unit": "kg",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "catalogue p. 88 (PDF p. 13), 2-4-19 \"Dimensions for MGN/MGW Series\", (1) MGN-C / MGN-H, column \"Weight, Block kg\"; read from the rendered page; third-party copy"
+  },
+  "R2.02": {
+   "quantity": "basic dynamic load rating C, MGN12C",
+   "value": 2.84,
+   "unit": "kN",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table, \"Basic Dynamic Load Rating C(kN)\"; third-party copy"
+  },
+  "R2.03": {
+   "quantity": "basic static load rating C0, MGN12C",
+   "value": 3.92,
+   "unit": "kN",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table, \"Basic Static Load Rating C0 (kN)\"; third-party copy"
+  },
+  "R2.04": {
+   "quantity": "static rated moment MR, MGN12C",
+   "value": null,
+   "unit": null,
+   "given": "25.48 N-m",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2.05": {
+   "quantity": "static rated moment MP, MGN12C",
+   "value": null,
+   "unit": null,
+   "given": "13.72 N-m",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2.06": {
+   "quantity": "static rated moment MY, MGN12C",
+   "value": null,
+   "unit": null,
+   "given": "13.72 N-m",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2.07": {
+   "quantity": "rail mass per length (rail weight), MGN12",
+   "value": 0.65,
+   "unit": "kg/m",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table, \"Weight, Rail kg/m\", shared by MGN12C and MGN12H; third-party copy"
+  },
+  "R2.08": {
+   "quantity": "assembly height H, MGN12",
+   "value": 13,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table, \"Dimensions of Assembly (mm)\"; third-party copy"
+  },
+  "R2.09": {
+   "quantity": "block width W, MGN12",
+   "value": 27,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table, \"Dimensions of Block (mm)\"; third-party copy"
+  },
+  "R2.10": {
+   "quantity": "block mounting hole spacing B, MGN12",
+   "value": 20,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2.11": {
+   "quantity": "block mounting hole spacing C, MGN12C",
+   "value": 15,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2.12": {
+   "quantity": "block body length L1, MGN12C",
+   "value": 21.7,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2.13": {
+   "quantity": "block length L, MGN12C",
+   "value": 34.7,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2.14": {
+   "quantity": "rail width WR, MGN12",
+   "value": 12,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table, \"Dimensions of Rail (mm)\"; third-party copy"
+  },
+  "R2.15": {
+   "quantity": "rail height HR, MGN12",
+   "value": 8,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2.16": {
+   "quantity": "rail mounting hole pitch P, MGN12",
+   "value": 25,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2.17": {
+   "quantity": "rail end distance E, MGN12",
+   "value": 10,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2.18": {
+   "quantity": "rail mounting bolt, MGN12",
+   "value": null,
+   "unit": null,
+   "given": "M3x8 text",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table, \"Mounting Bolt for Rail\"; third-party copy"
+  },
+  "R2.19": {
+   "quantity": "radial stiffness, MGN12C, preload Z0",
+   "value": 67,
+   "unit": "N/µm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "Table 2-4-7 \"Radial stiffness for MG Series\"; third-party copy"
+  },
+  "R2.20": {
+   "quantity": "radial stiffness, MGN12C, preload Z1",
+   "value": 109,
+   "unit": "N/µm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "Table 2-4-7; third-party copy"
+  },
+  "R2a.01": {
+   "quantity": "carriage mass (block weight), MGN12H",
+   "value": 0.054,
+   "unit": "kg",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "catalogue p. 88, 2-4-19 (1), read from the rendered page; third-party copy"
+  },
+  "R2a.02": {
+   "quantity": "basic dynamic load rating C, MGN12H",
+   "value": 3.72,
+   "unit": "kN",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.03": {
+   "quantity": "basic static load rating C0, MGN12H",
+   "value": 5.88,
+   "unit": "kN",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.04": {
+   "quantity": "static rated moment MR, MGN12H",
+   "value": null,
+   "unit": null,
+   "given": "38.22 N-m",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.05": {
+   "quantity": "static rated moment MP, MGN12H",
+   "value": null,
+   "unit": null,
+   "given": "36.26 N-m",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; MY is also 36.26; third-party copy"
+  },
+  "R2a.06": {
+   "quantity": "block length L, MGN12H",
+   "value": 45.4,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.07": {
+   "quantity": "carriage mass (block weight), MGN9C",
+   "value": 0.016,
+   "unit": "kg",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.08": {
+   "quantity": "basic dynamic load rating C, MGN9C",
+   "value": 1.86,
+   "unit": "kN",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.09": {
+   "quantity": "basic static load rating C0, MGN9C",
+   "value": 2.55,
+   "unit": "kN",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.10": {
+   "quantity": "static rated moment MR, MGN9C",
+   "value": null,
+   "unit": null,
+   "given": "11.76 N-m",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.11": {
+   "quantity": "static rated moment MP, MGN9C",
+   "value": null,
+   "unit": null,
+   "given": "7.35 N-m",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; MY is also 7.35; third-party copy"
+  },
+  "R2a.12": {
+   "quantity": "block length L, MGN9C",
+   "value": 28.9,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.13": {
+   "quantity": "carriage mass (block weight), MGN9H",
+   "value": 0.026,
+   "unit": "kg",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.14": {
+   "quantity": "basic dynamic load rating C, MGN9H",
+   "value": 2.55,
+   "unit": "kN",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.15": {
+   "quantity": "basic static load rating C0, MGN9H",
+   "value": 4.02,
+   "unit": "kN",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.16": {
+   "quantity": "rail mass per length (rail weight), MGN9",
+   "value": 0.38,
+   "unit": "kg/m",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table, shared by MGN9C and MGN9H; third-party copy"
+  },
+  "R2a.17": {
+   "quantity": "assembly height H, MGN9",
+   "value": 10,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.18": {
+   "quantity": "block width W, MGN9",
+   "value": 20,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.19": {
+   "quantity": "rail width WR, MGN9",
+   "value": 9,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R2a.20": {
+   "quantity": "rail mounting hole pitch P, MGN9",
+   "value": 20,
+   "unit": "mm",
+   "url": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+   "note": "same table; third-party copy"
+  },
+  "R3.01": {
+   "quantity": "size",
+   "value": null,
+   "unit": null,
+   "given": "37D × 68L mm",
+   "url": "https://www.pololu.com/product/4752/specs",
+   "note": "footnote: \"Length measurement is from gearbox face plate to back of encoder cap (it does not include the output shaft).\""
+  },
+  "R3.02": {
+   "quantity": "mass (weight)",
+   "value": 200,
+   "unit": "g",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.03": {
+   "quantity": "shaft diameter",
+   "value": 6,
+   "unit": "mm",
+   "url": "https://www.pololu.com/product/4752/specs",
+   "note": "\"D shaft\""
+  },
+  "R3.04": {
+   "quantity": "output shaft length",
+   "value": 16,
+   "unit": "mm",
+   "url": "https://www.pololu.com/product/4752",
+   "note": "\"These units have a 16 mm-long, 6 mm-diameter D-shaped output shaft.\""
+  },
+  "R3.05": {
+   "quantity": "gear ratio",
+   "value": null,
+   "unit": null,
+   "given": "30:1 ratio",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.06": {
+   "quantity": "no-load speed @ 12V",
+   "value": 330,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.07": {
+   "quantity": "no-load current @ 12V",
+   "value": 0.2,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.08": {
+   "quantity": "stall current @ 12V",
+   "value": 5.5,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4752/specs",
+   "note": "footnote: \"Stalling is likely to damage the gearmotor. Stall parameters come from a theoretical extrapolation of performance at loads far from stall.\""
+  },
+  "R3.09": {
+   "quantity": "stall torque @ 12V",
+   "value": null,
+   "unit": null,
+   "given": "14 kg·cm",
+   "url": "https://www.pololu.com/product/4752/specs",
+   "note": "same footnote; the description gives \"14 kg⋅cm (190 oz⋅in)\""
+  },
+  "R3.10": {
+   "quantity": "max output power @ 12V",
+   "value": 12,
+   "unit": "W",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.11": {
+   "quantity": "no-load speed @ 6V",
+   "value": 170,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4752/specs",
+   "note": "\"This motor will run at 6 V but is intended for operation at 12 V.\""
+  },
+  "R3.12": {
+   "quantity": "no-load current @ 6V",
+   "value": 0.15,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.13": {
+   "quantity": "stall current @ 6V",
+   "value": 3.0,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.14": {
+   "quantity": "stall torque @ 6V",
+   "value": null,
+   "unit": null,
+   "given": "7.9 kg·cm",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.15": {
+   "quantity": "max efficiency @ 12V",
+   "value": null,
+   "unit": null,
+   "given": "54 %",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.16": {
+   "quantity": "speed at max efficiency",
+   "value": 280,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.17": {
+   "quantity": "torque at max efficiency",
+   "value": null,
+   "unit": null,
+   "given": "1.8 kg·cm",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.18": {
+   "quantity": "current at max efficiency",
+   "value": 0.78,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.19": {
+   "quantity": "output power at max efficiency",
+   "value": 5.1,
+   "unit": "W",
+   "url": "https://www.pololu.com/product/4752/specs"
+  },
+  "R3.20": {
+   "quantity": "lead length",
+   "value": 20,
+   "unit": "cm",
+   "url": "https://www.pololu.com/product/4752/specs",
+   "note": "\"May vary by a few centimeters.\""
+  },
+  "R3.21": {
+   "quantity": "encoder resolution (motor shaft)",
+   "value": null,
+   "unit": null,
+   "given": "64 CPR",
+   "url": "https://www.pololu.com/product/4752/specs",
+   "note": "the description: \"when counting both edges of both channels\""
+  },
+  "R3.22": {
+   "quantity": "encoder counts per revolution of the gearbox output shaft",
+   "value": null,
+   "unit": null,
+   "given": "1920 CPR",
+   "url": "https://www.pololu.com/product/4752",
+   "note": "\"64 counts per revolution (CPR) of the motor shaft and 1920 CPR of the gearbox’s output shaft\""
+  },
+  "R3.23": {
+   "quantity": "encoder supply voltage Vcc, minimum",
+   "value": 3.5,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/4752",
+   "note": "\"The Hall sensor requires an input voltage, Vcc, between 3.5 and 20 V and draws a maximum of 10 mA.\""
+  },
+  "R3.24": {
+   "quantity": "encoder supply voltage Vcc, maximum",
+   "value": 20,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/4752",
+   "note": "same sentence"
+  },
+  "R3.25": {
+   "quantity": "encoder supply current, maximum",
+   "value": 10,
+   "unit": "mA",
+   "url": "https://www.pololu.com/product/4752",
+   "note": "same sentence"
+  },
+  "R3.26": {
+   "quantity": "motor/encoder leads",
+   "value": 6,
+   "unit": "count",
+   "url": "https://www.pololu.com/product/4752",
+   "note": "\"six color-coded, 8″ (20 cm) leads terminated by a 1×6 female header with a 0.1″ pitch\""
+  },
+  "R3a.01": {
+   "quantity": "size",
+   "value": null,
+   "unit": null,
+   "given": "37D × 70L mm",
+   "url": "https://www.pololu.com/product/4753/specs",
+   "note": "same length footnote as #4752"
+  },
+  "R3a.02": {
+   "quantity": "mass (weight)",
+   "value": 205,
+   "unit": "g",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.03": {
+   "quantity": "shaft diameter",
+   "value": 6,
+   "unit": "mm",
+   "url": "https://www.pololu.com/product/4753/specs",
+   "note": "\"D shaft\""
+  },
+  "R3a.04": {
+   "quantity": "gear ratio",
+   "value": null,
+   "unit": null,
+   "given": "50:1 ratio",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.05": {
+   "quantity": "no-load speed @ 12V",
+   "value": 200,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.06": {
+   "quantity": "no-load current @ 12V",
+   "value": 0.2,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.07": {
+   "quantity": "stall current @ 12V",
+   "value": 5.5,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4753/specs",
+   "note": "stall footnote as #4752"
+  },
+  "R3a.08": {
+   "quantity": "stall torque @ 12V",
+   "value": null,
+   "unit": null,
+   "given": "21 kg·cm",
+   "url": "https://www.pololu.com/product/4753/specs",
+   "note": "the description gives \"21 kg⋅cm (290 oz⋅in)\""
+  },
+  "R3a.09": {
+   "quantity": "max output power @ 12V",
+   "value": 10,
+   "unit": "W",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.10": {
+   "quantity": "no-load speed @ 6V",
+   "value": 100,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.11": {
+   "quantity": "stall torque @ 6V",
+   "value": null,
+   "unit": null,
+   "given": "12 kg·cm",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.12": {
+   "quantity": "max efficiency @ 12V",
+   "value": null,
+   "unit": null,
+   "given": "51 %",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.13": {
+   "quantity": "speed at max efficiency",
+   "value": 180,
+   "unit": "rpm",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.14": {
+   "quantity": "torque at max efficiency",
+   "value": null,
+   "unit": null,
+   "given": "2.2 kg·cm",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.15": {
+   "quantity": "current at max efficiency",
+   "value": 0.66,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.16": {
+   "quantity": "output power at max efficiency",
+   "value": 4.0,
+   "unit": "W",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.17": {
+   "quantity": "encoder resolution (motor shaft)",
+   "value": null,
+   "unit": null,
+   "given": "64 CPR",
+   "url": "https://www.pololu.com/product/4753/specs"
+  },
+  "R3a.18": {
+   "quantity": "encoder counts per revolution of the gearbox output shaft",
+   "value": null,
+   "unit": null,
+   "given": "3200 CPR",
+   "url": "https://www.pololu.com/product/4753",
+   "note": "\"64 counts per revolution of the motor shaft, which corresponds to 3200 counts per revolution of the gearbox’s output shaft\""
+  },
+  "R3a.19": {
+   "quantity": "output shaft length",
+   "value": 16,
+   "unit": "mm",
+   "url": "https://www.pololu.com/product/4753",
+   "note": "\"These units have a 16 mm-long, 6 mm-diameter D-shaped output shaft.\""
+  },
+  "R4.01": {
+   "quantity": "motor power voltage, minimum (board)",
+   "value": 6.5,
+   "unit": "V",
+   "url": "https://www.adafruit.com/product/3190",
+   "note": "\"6.5V to 45V motor power voltage\""
+  },
+  "R4.02": {
+   "quantity": "motor power voltage, maximum (board)",
+   "value": 45,
+   "unit": "V",
+   "url": "https://www.adafruit.com/product/3190",
+   "note": "same line"
+  },
+  "R4.03": {
+   "quantity": "peak current (board)",
+   "value": 3.6,
+   "unit": "A",
+   "url": "https://www.adafruit.com/product/3190",
+   "note": "\"3.6A peak current\""
+  },
+  "R4.04": {
+   "quantity": "typical RDS(on), high + low (board page)",
+   "value": 565,
+   "unit": "mΩ",
+   "url": "https://www.adafruit.com/product/3190",
+   "note": "\"565mΩ Typical RDS(on) (high + low)\""
+  },
+  "R4.05": {
+   "quantity": "logic level on IN pins, maximum (board)",
+   "value": 5.5,
+   "unit": "V",
+   "url": "https://www.adafruit.com/product/3190",
+   "note": "\"Up to 5.5V logic level on IN pins\""
+  },
+  "R4.06": {
+   "quantity": "power supply voltage VM, recommended minimum",
+   "value": 6.5,
+   "unit": "V",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "TI SLVSCY9B (revised July 2016), 6.3 Recommended Operating Conditions"
+  },
+  "R4.07": {
+   "quantity": "power supply voltage VM, recommended maximum",
+   "value": 45,
+   "unit": "V",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.3"
+  },
+  "R4.08": {
+   "quantity": "power supply voltage VM, absolute maximum",
+   "value": 50,
+   "unit": "V",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.1 Absolute Maximum Ratings"
+  },
+  "R4.09": {
+   "quantity": "output current (100% duty cycle), absolute maximum",
+   "value": 3.5,
+   "unit": "A",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.1"
+  },
+  "R4.10": {
+   "quantity": "peak output current Ipeak, maximum",
+   "value": 3.6,
+   "unit": "A",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.3; \"Power dissipation and thermal limits must be observed\""
+  },
+  "R4.11": {
+   "quantity": "logic input PWM frequency, maximum",
+   "value": 200,
+   "unit": "kHz",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.3; \"If the PWM frequency is 200 kHz, the usable duty cycle range is 16% to 84%.\""
+  },
+  "R4.12": {
+   "quantity": "logic input voltage, maximum",
+   "value": 5.5,
+   "unit": "V",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.3"
+  },
+  "R4.13": {
+   "quantity": "operating ambient temperature TA",
+   "value": null,
+   "unit": null,
+   "given": "–40 to 125 °C",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.3"
+  },
+  "R4.14": {
+   "quantity": "junction-to-ambient thermal resistance RθJA",
+   "value": null,
+   "unit": null,
+   "given": "41.1 °C/W",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.4, DDA (HSOP) 8 pins"
+  },
+  "R4.15": {
+   "quantity": "junction-to-case (top) thermal resistance RθJC(top)",
+   "value": null,
+   "unit": null,
+   "given": "53.1 °C/W",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.4"
+  },
+  "R4.16": {
+   "quantity": "junction-to-board thermal resistance RθJB",
+   "value": null,
+   "unit": null,
+   "given": "23.1 °C/W",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.4"
+  },
+  "R4.17": {
+   "quantity": "VM operating supply current, typical",
+   "value": 3,
+   "unit": "mA",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5, VM = 12 V"
+  },
+  "R4.18": {
+   "quantity": "VM operating supply current, maximum",
+   "value": 10,
+   "unit": "mA",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5, VM = 12 V"
+  },
+  "R4.19": {
+   "quantity": "high-side FET on resistance, typical",
+   "value": 307,
+   "unit": "mΩ",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5, VM = 24 V, I = 1 A, fPWM = 25 kHz"
+  },
+  "R4.20": {
+   "quantity": "high-side FET on resistance, maximum",
+   "value": 360,
+   "unit": "mΩ",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "same conditions"
+  },
+  "R4.21": {
+   "quantity": "low-side FET on resistance, typical",
+   "value": 258,
+   "unit": "mΩ",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "same conditions"
+  },
+  "R4.22": {
+   "quantity": "low-side FET on resistance, maximum",
+   "value": 320,
+   "unit": "mΩ",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "same conditions"
+  },
+  "R4.23": {
+   "quantity": "constant for calculating current regulation VILIM, typical",
+   "value": 64,
+   "unit": "kV",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5; min 59, max 69"
+  },
+  "R4.24": {
+   "quantity": "PWM off-time tOFF",
+   "value": 25,
+   "unit": "µs",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5"
+  },
+  "R4.25": {
+   "quantity": "overcurrent protection trip level IOCP, minimum",
+   "value": 3.7,
+   "unit": "A",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5"
+  },
+  "R4.26": {
+   "quantity": "overcurrent protection trip level IOCP, typical",
+   "value": 4.5,
+   "unit": "A",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5"
+  },
+  "R4.27": {
+   "quantity": "overcurrent protection trip level IOCP, maximum",
+   "value": 6.4,
+   "unit": "A",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5"
+  },
+  "R4.28": {
+   "quantity": "overcurrent retry time tRETRY",
+   "value": 3,
+   "unit": "ms",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5"
+  },
+  "R4.29": {
+   "quantity": "thermal shutdown temperature TSD, minimum",
+   "value": null,
+   "unit": null,
+   "given": "150 °C",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5"
+  },
+  "R4.30": {
+   "quantity": "thermal shutdown temperature TSD, typical",
+   "value": null,
+   "unit": null,
+   "given": "175 °C",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5"
+  },
+  "R4.31": {
+   "quantity": "thermal shutdown hysteresis THYS",
+   "value": null,
+   "unit": null,
+   "given": "40 °C",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5"
+  },
+  "R4.32": {
+   "quantity": "input logic high voltage VIH, minimum",
+   "value": 1.5,
+   "unit": "V",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+   "note": "6.5"
+  },
+  "R4a.01": {
+   "quantity": "mass (weight)",
+   "value": 0.9,
+   "unit": "g",
+   "url": "https://www.pololu.com/product/4035/specs",
+   "note": "\"Without included hardware.\""
+  },
+  "R4a.02": {
+   "quantity": "size",
+   "value": null,
+   "unit": null,
+   "given": "0.6″ × 0.7″ in",
+   "url": "https://www.pololu.com/product/4035/specs",
+   "note": "printed \"0.6″ × 0.7″\", unit cell in ASCII spelling of the inch mark"
+  },
+  "R4a.03": {
+   "quantity": "minimum operating voltage",
+   "value": 4.5,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/4035/specs"
+  },
+  "R4a.04": {
+   "quantity": "maximum operating voltage",
+   "value": 37,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/4035/specs"
+  },
+  "R4a.05": {
+   "quantity": "continuous output current per channel",
+   "value": 2.1,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4035/specs"
+  },
+  "R4a.06": {
+   "quantity": "peak output current per channel",
+   "value": 4.4,
+   "unit": "A",
+   "url": "https://www.pololu.com/product/4035/specs",
+   "note": "\"Default current limit with 5 V on SLEEP, determined by on-board resistors.\""
+  },
+  "R4a.07": {
+   "quantity": "current sense",
+   "value": 1.13,
+   "unit": "V/A",
+   "url": "https://www.pololu.com/product/4035/specs"
+  },
+  "R4a.08": {
+   "quantity": "maximum PWM frequency",
+   "value": 100,
+   "unit": "kHz",
+   "url": "https://www.pololu.com/product/4035/specs"
+  },
+  "R4a.09": {
+   "quantity": "minimum logic voltage",
+   "value": 1.8,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/4035/specs"
+  },
+  "R4a.10": {
+   "quantity": "maximum logic voltage",
+   "value": 5.5,
+   "unit": "V",
+   "url": "https://www.pololu.com/product/4035/specs"
+  },
+  "R4a.11": {
+   "quantity": "power supply voltage VVM, recommended maximum",
+   "value": 37,
+   "unit": "V",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8874.pdf",
+   "note": "TI SLVSF66A (revised December 2019), 6.3; min 4.5"
+  },
+  "R4a.12": {
+   "quantity": "peak output current IOUT, maximum",
+   "value": 6,
+   "unit": "A",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8874.pdf",
+   "note": "6.3; \"Power dissipation and thermal limits must be observed\""
+  },
+  "R4a.13": {
+   "quantity": "junction-to-ambient thermal resistance RθJA",
+   "value": null,
+   "unit": null,
+   "given": "36.0 °C/W",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8874.pdf",
+   "note": "6.4, PWP (HTSSOP) 16 pins"
+  },
+  "R4a.14": {
+   "quantity": "high-side MOSFET on resistance, typical",
+   "value": 100,
+   "unit": "mΩ",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8874.pdf",
+   "note": "6.5, VVM = 24 V, IO = 2 A, TJ = 25°C"
+  },
+  "R4a.15": {
+   "quantity": "high-side MOSFET on resistance, maximum",
+   "value": 120,
+   "unit": "mΩ",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8874.pdf",
+   "note": "same conditions"
+  },
+  "R4a.16": {
+   "quantity": "low-side MOSFET on resistance, typical",
+   "value": 100,
+   "unit": "mΩ",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8874.pdf",
+   "note": "VVM = 24 V, IO = –2 A, TJ = 25°C"
+  },
+  "R4a.17": {
+   "quantity": "current mirror scaling factor AIPROPI",
+   "value": 450,
+   "unit": "µA/A",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8874.pdf",
+   "note": "6.5"
+  },
+  "R4a.18": {
+   "quantity": "overcurrent protection trip point IOCP, minimum",
+   "value": 6,
+   "unit": "A",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8874.pdf",
+   "note": "6.5; typical 10"
+  },
+  "R4a.19": {
+   "quantity": "thermal shutdown temperature TTSD, typical",
+   "value": null,
+   "unit": null,
+   "given": "175 °C",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8874.pdf",
+   "note": "6.5; min 160, max 190"
+  },
+  "R4a.20": {
+   "quantity": "VM active mode current, typical",
+   "value": 3,
+   "unit": "mA",
+   "url": "https://www.ti.com/lit/ds/symlink/drv8874.pdf",
+   "note": "6.5, VVM = 24 V; max 7"
+  },
+  "R5.01": {
+   "quantity": "DC voltage",
+   "value": 12,
+   "unit": "V",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "File Name: GST40A-SPEC 2026-04-03; \"12V\""
+  },
+  "R5.02": {
+   "quantity": "rated current",
+   "value": 3.34,
+   "unit": "A",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "\"3.34A\"; current range \"0 ~ 3.34A\""
+  },
+  "R5.03": {
+   "quantity": "rated power (max.)",
+   "value": 40,
+   "unit": "W",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "\"40W\""
+  },
+  "R5.04": {
+   "quantity": "ripple & noise (max.)",
+   "value": null,
+   "unit": null,
+   "given": "120 mVp-p",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "\"120mVp-p\""
+  },
+  "R5.05": {
+   "quantity": "voltage tolerance",
+   "value": null,
+   "unit": null,
+   "given": "±3.0% %",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF"
+  },
+  "R5.06": {
+   "quantity": "efficiency (typ.)",
+   "value": null,
+   "unit": null,
+   "given": "89.5 %",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "\"89.5%\""
+  },
+  "R5.07": {
+   "quantity": "input voltage range",
+   "value": null,
+   "unit": null,
+   "given": "90 ~ 264VAC VAC",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF"
+  },
+  "R5.08": {
+   "quantity": "hold up time (typ.) at 230 VAC",
+   "value": 50,
+   "unit": "ms",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "\"50ms / 230VAC\""
+  },
+  "R5.09": {
+   "quantity": "leakage current (max.)",
+   "value": 0.75,
+   "unit": "mA",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "\"0.75mA / 240VAC\""
+  },
+  "R5.10": {
+   "quantity": "overload protection",
+   "value": null,
+   "unit": null,
+   "given": "105 ~ 150% rated output power text",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "\"Protection type : Hiccup mode, recovers automatically after fault condition is removed\""
+  },
+  "R5.11": {
+   "quantity": "over voltage protection, 12 V model",
+   "value": null,
+   "unit": null,
+   "given": "12.6 ~ 16.2V V",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "\"Protection type : Shut down o/p voltage, re-power on to recover\""
+  },
+  "R5.12": {
+   "quantity": "working temperature",
+   "value": null,
+   "unit": null,
+   "given": "-30 ~ +70℃ °C",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "\"(Refer to \"Derating Curve\")\"; printed \"-30 ~ +70℃\""
+  },
+  "R5.13": {
+   "quantity": "dimension",
+   "value": null,
+   "unit": null,
+   "given": "125*50*31.5mm (L*W*H) mm",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF"
+  },
+  "R5.14": {
+   "quantity": "mass (packing)",
+   "value": null,
+   "unit": null,
+   "given": "0.28 Kg",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "\"PACKING 0.28Kg; 40pcs/12.02Kg/1.04CUFT\""
+  },
+  "R5.15": {
+   "quantity": "DC plug P1J outside diameter",
+   "value": 5.5,
+   "unit": "mm",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "\"Standard plug: P1J\" drawing, p. 3, read from the rendered page; inside 2.1, length \"11 ± 0.5mm\""
+  },
+  "R5.16": {
+   "quantity": "DC plug P1J inside diameter",
+   "value": 2.1,
+   "unit": "mm",
+   "url": "https://www.meanwell.com/Upload/PDF/GST40A/GST40A-SPEC.PDF",
+   "note": "same drawing, p. 3, read from the rendered page"
+  },
+  "R5a.01": {
+   "quantity": "DC voltage",
+   "value": 12,
+   "unit": "V",
+   "url": "https://www.meanwell.com/Upload/PDF/GST25E/GST25E-SPEC.PDF",
+   "note": "File Name: GST25E-SPEC 2026-04-03; \"12V\""
+  },
+  "R5a.02": {
+   "quantity": "rated current",
+   "value": 2.08,
+   "unit": "A",
+   "url": "https://www.meanwell.com/Upload/PDF/GST25E/GST25E-SPEC.PDF",
+   "note": "\"2.08A\"; current range \"0 ~ 2.08A\""
+  },
+  "R5a.03": {
+   "quantity": "rated power (max.)",
+   "value": 25,
+   "unit": "W",
+   "url": "https://www.meanwell.com/Upload/PDF/GST25E/GST25E-SPEC.PDF",
+   "note": "\"25W\""
+  },
+  "R5a.04": {
+   "quantity": "ripple & noise (max.)",
+   "value": null,
+   "unit": null,
+   "given": "80 mVp-p",
+   "url": "https://www.meanwell.com/Upload/PDF/GST25E/GST25E-SPEC.PDF",
+   "note": "\"80mVp-p\""
+  },
+  "R5a.05": {
+   "quantity": "efficiency (typ.)",
+   "value": null,
+   "unit": null,
+   "given": "86.5 %",
+   "url": "https://www.meanwell.com/Upload/PDF/GST25E/GST25E-SPEC.PDF",
+   "note": "\"86.5%\""
+  },
+  "R5a.06": {
+   "quantity": "input voltage range",
+   "value": null,
+   "unit": null,
+   "given": "85 ~ 264VAC VAC",
+   "url": "https://www.meanwell.com/Upload/PDF/GST25E/GST25E-SPEC.PDF"
+  },
+  "R5a.07": {
+   "quantity": "leakage current (max.)",
+   "value": 0.25,
+   "unit": "mA",
+   "url": "https://www.meanwell.com/Upload/PDF/GST25E/GST25E-SPEC.PDF",
+   "note": "\"0.25mA / 240VAC\""
+  },
+  "R5a.08": {
+   "quantity": "dimension",
+   "value": null,
+   "unit": null,
+   "given": "79*54*33mm (L*W*H) mm",
+   "url": "https://www.meanwell.com/Upload/PDF/GST25E/GST25E-SPEC.PDF"
+  },
+  "R5a.09": {
+   "quantity": "mass (packing)",
+   "value": 202.5,
+   "unit": "g",
+   "url": "https://www.meanwell.com/Upload/PDF/GST25E/GST25E-SPEC.PDF",
+   "note": "\"PACKING 202.5g; 60pcs/13.2Kg/1.15CUFT\""
+  },
+  "R5a.10": {
+   "quantity": "working temperature",
+   "value": null,
+   "unit": null,
+   "given": "-30 ~ +70℃ °C",
+   "url": "https://www.meanwell.com/Upload/PDF/GST25E/GST25E-SPEC.PDF",
+   "note": "printed \"-30 ~ +70℃\""
+  },
+  "R6.01": {
+   "quantity": "DC barrel jack voltage range VIN, minimum",
+   "value": 7,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "datasheet \"Modified: 19/11/2026\", 2.2 Power Consumption"
+  },
+  "R6.02": {
+   "quantity": "DC barrel jack voltage range VIN, maximum",
+   "value": 12,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "2.2; \"The VIN input voltage can get up to 20V, but this is its absolute maximum rating, and we do not recommend to work up to that value.\""
+  },
+  "R6.03": {
+   "quantity": "VIN absolute maximum rating",
+   "value": 20,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "note under 2.2"
+  },
+  "R6.04": {
+   "quantity": "USB connector voltage, maximum",
+   "value": 5.5,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "2.2"
+  },
+  "R6.05": {
+   "quantity": "AVR CPU clock",
+   "value": 16,
+   "unit": "MHz",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "\"AVR CPU at up to 16 MHz\"; section 3.2 says \"ATmega328P running at up to 20 MHz\""
+  },
+  "R6.06": {
+   "quantity": "flash",
+   "value": 32,
+   "unit": "kB",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "\"32 kB Flash\""
+  },
+  "R6.07": {
+   "quantity": "SRAM",
+   "value": 2,
+   "unit": "kB",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "\"2 kB SRAM\""
+  },
+  "R6.08": {
+   "quantity": "EEPROM",
+   "value": 1,
+   "unit": "kB",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "\"1 kB EEPROM\""
+  },
+  "R6.09": {
+   "quantity": "PWM channels",
+   "value": 6,
+   "unit": "count",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "\"Six PWM channels\""
+  },
+  "R6.10": {
+   "quantity": "16-bit timer/counters",
+   "value": 1,
+   "unit": "count",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "\"1x 16-bit Timer/Counter with a dedicated period register, input capture and compare channels\""
+  },
+  "R6.11": {
+   "quantity": "8-bit timer/counters",
+   "value": 2,
+   "unit": "count",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "\"2x 8-bit Timer/Counter\""
+  },
+  "R6.12": {
+   "quantity": "thermal limits for the whole board",
+   "value": null,
+   "unit": null,
+   "given": "-40 °C (-40 °F) to 85 °C ( 185 °F) °C",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "2.1 \"Conservative thermal limits for the whole board\""
+  },
+  "R6.13": {
+   "quantity": "regulator and power jack",
+   "value": null,
+   "unit": null,
+   "given": "SPX1117M3-L-5 Regulator; Power jack 2.1x5.5mm text",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+   "note": "3.1 Board Topology"
+  },
+  "R6a.01": {
+   "quantity": "input voltage from VIN pad / DC jack, minimum",
+   "value": 6,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "datasheet \"Modified: 19/11/2026\", 2 Recommended Operating Conditions"
+  },
+  "R6a.02": {
+   "quantity": "input voltage from VIN pad / DC jack, typical",
+   "value": 7.0,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "2"
+  },
+  "R6a.03": {
+   "quantity": "input voltage from VIN pad / DC jack, maximum",
+   "value": 24,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "2; \"Recommended input voltage (VIN) is 6-24 V\""
+  },
+  "R6a.04": {
+   "quantity": "input voltage from USB connector, maximum",
+   "value": 5.5,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "2; min 4.8, typ 5.0"
+  },
+  "R6a.05": {
+   "quantity": "operating temperature, maximum",
+   "value": null,
+   "unit": null,
+   "given": "85 °C",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "2; min -40, typ 25"
+  },
+  "R6a.06": {
+   "quantity": "microprocessor clock",
+   "value": 48,
+   "unit": "MHz",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "\"48 MHz Arm® Cortex®-M4 microprocessor with a floating point unit (FPU)\""
+  },
+  "R6a.07": {
+   "quantity": "flash",
+   "value": 256,
+   "unit": "kB",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "\"256 kB Flash Memory\""
+  },
+  "R6a.08": {
+   "quantity": "SRAM",
+   "value": 32,
+   "unit": "kB",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "\"32 kB SRAM\""
+  },
+  "R6a.09": {
+   "quantity": "data memory (EEPROM)",
+   "value": 8,
+   "unit": "kB",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "\"8 kB Data Memory (EEPROM)\""
+  },
+  "R6a.10": {
+   "quantity": "GPIO current",
+   "value": 8,
+   "unit": "mA",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "9.3: \"The GPIOs on the R7FA4M1AB3CFM#AA0 microcontroller can handle up to 8 mA.\""
+  },
+  "R6a.11": {
+   "quantity": "operating voltage",
+   "value": 5,
+   "unit": "V",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "\"5 V operating voltage\""
+  },
+  "R6a.12": {
+   "quantity": "digital pins (GPIO)",
+   "value": 14,
+   "unit": "count",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "\"14x digital pins (GPIO), D0-D13\""
+  },
+  "R6a.13": {
+   "quantity": "PWM pins",
+   "value": 6,
+   "unit": "count",
+   "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+   "note": "\"6x PWM pins: D3,D5,D6,D9,D10,D11\""
+  },
+  "R6b.01": {
+   "quantity": "clock frequency",
+   "value": 16,
+   "unit": "MHz",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf",
+   "note": "datasheet \"Modified: 19/11/2026\"; \"Achieve up to 16 MIPS for 16 MHz clock frequency\""
+  },
+  "R6b.02": {
+   "quantity": "flash",
+   "value": 32,
+   "unit": "kB",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf",
+   "note": "\"32 kB of which 2 KB used by bootloader\""
+  },
+  "R6b.03": {
+   "quantity": "internal SRAM",
+   "value": 2,
+   "unit": "kB",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf",
+   "note": "\"2 kB internal SRAM\""
+  },
+  "R6b.04": {
+   "quantity": "EEPROM",
+   "value": 1,
+   "unit": "kB",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf",
+   "note": "\"1 kB EEPROM\""
+  },
+  "R6b.05": {
+   "quantity": "digital I/O",
+   "value": 20,
+   "unit": "count",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf",
+   "note": "\"20 Digital\""
+  },
+  "R6b.06": {
+   "quantity": "analog I/O",
+   "value": 8,
+   "unit": "count",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf",
+   "note": "\"8 Analog\""
+  },
+  "R6b.07": {
+   "quantity": "PWM outputs",
+   "value": 6,
+   "unit": "count",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf",
+   "note": "\"6 PWM Output\""
+  },
+  "R6b.08": {
+   "quantity": "unregulated external power supply",
+   "value": null,
+   "unit": null,
+   "given": "7-15V V",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf",
+   "note": "\"7-15V unregulated external power supply (pin 30)\""
+  },
+  "R6b.09": {
+   "quantity": "thermal limits for the whole board",
+   "value": null,
+   "unit": null,
+   "given": "-40 °C to 85 °C °C",
+   "url": "https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf",
+   "note": "2.1"
+  },
+  "R7.01": {
+   "quantity": "bore B1",
+   "value": 8,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/354a/A700000014000263.pdf",
+   "note": "Ruland product datasheet as served by RS Components' document store; third-party copy"
+  },
+  "R7.02": {
+   "quantity": "small bore B2",
+   "value": 6,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/354a/A700000014000263.pdf",
+   "note": "third-party copy"
+  },
+  "R7.03": {
+   "quantity": "outer diameter (OD)",
+   "value": 24,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/354a/A700000014000263.pdf",
+   "note": "third-party copy"
+  },
+  "R7.04": {
+   "quantity": "length (L)",
+   "value": 35,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/354a/A700000014000263.pdf",
+   "note": "third-party copy"
+  },
+  "R7.05": {
+   "quantity": "B1 max shaft penetration",
+   "value": 17.5,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/354a/A700000014000263.pdf",
+   "note": "B2 is also 17.5 mm; third-party copy"
+  },
+  "R7.06": {
+   "quantity": "rated torque",
+   "value": null,
+   "unit": null,
+   "given": "50 Nm",
+   "url": "https://docs.rs-online.com/354a/A700000014000263.pdf",
+   "note": "\"Performance ratings are for guidance only.\"; third-party copy"
+  },
+  "R7.07": {
+   "quantity": "moment of inertia",
+   "value": null,
+   "unit": null,
+   "given": "8.233 x 10-6 kg-m2",
+   "url": "https://docs.rs-online.com/354a/A700000014000263.pdf",
+   "note": "third-party copy; printed \"8.233 x 10⁻⁶ kg-m²\" (superscripts), unit cell in ASCII spelling"
+  },
+  "R7.08": {
+   "quantity": "maximum speed",
+   "value": null,
+   "unit": null,
+   "given": "4,000 RPM",
+   "url": "https://docs.rs-online.com/354a/A700000014000263.pdf",
+   "note": "third-party copy"
+  },
+  "R7.09": {
+   "quantity": "weight",
+   "value": 0.2315,
+   "unit": "lbs",
+   "given": "0.231500 lbs",
+   "url": "https://docs.rs-online.com/354a/A700000014000263.pdf",
+   "note": "\"Weight (lbs) 0.231500\"; third-party copy"
+  },
+  "R7.10": {
+   "quantity": "screw seating torque",
+   "value": null,
+   "unit": null,
+   "given": "2.1 Nm",
+   "url": "https://docs.rs-online.com/354a/A700000014000263.pdf",
+   "note": "forged clamp screw M3; third-party copy"
+  },
+  "R7.11": {
+   "quantity": "number of screws",
+   "value": 4,
+   "unit": "count",
+   "url": "https://docs.rs-online.com/354a/A700000014000263.pdf",
+   "note": "\"4 ea\"; third-party copy"
+  },
+  "R7.12": {
+   "quantity": "full bearing support required, zero backlash",
+   "value": null,
+   "unit": null,
+   "given": "\"Full Bearing Support Required? No\"; \"Zero-Backlash? Yes\" text",
+   "url": "https://docs.rs-online.com/354a/A700000014000263.pdf",
+   "note": "material \"1215 Carbon Steel Bar\"; temperature \"-40°F to 350°F (-40°C to 176°C)\"; third-party copy"
+  },
+  "R7a.01": {
+   "quantity": "weight",
+   "value": 6.6,
+   "unit": "g",
+   "url": "https://www.servocity.com/6mm-to-8mm-clamping-shaft-coupler/",
+   "note": "\"0.23 oz (6.6g)\""
+  },
+  "R7a.02": {
+   "quantity": "bore, small",
+   "value": 6,
+   "unit": "mm",
+   "url": "https://www.servocity.com/6mm-to-8mm-clamping-shaft-coupler/",
+   "note": "\"Bore 6mm to 8mm\""
+  },
+  "R7a.03": {
+   "quantity": "bore, large",
+   "value": 8,
+   "unit": "mm",
+   "url": "https://www.servocity.com/6mm-to-8mm-clamping-shaft-coupler/",
+   "note": "same line"
+  },
+  "R7a.04": {
+   "quantity": "tapped holes with screws",
+   "value": 2,
+   "unit": "count",
+   "url": "https://www.servocity.com/6mm-to-8mm-clamping-shaft-coupler/",
+   "note": "\"two equally spaced 6-32 tapped holes with screws\"; material aluminum"
+  },
+  "R8.01": {
+   "quantity": "bore diameter d",
+   "value": 8,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/77ae/A700000014498677.pdf",
+   "note": "NSK product datasheet (created 2025/05/28) as served by RS Components' document store; third-party copy"
+  },
+  "R8.02": {
+   "quantity": "outside diameter D",
+   "value": 22,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/77ae/A700000014498677.pdf",
+   "note": "third-party copy"
+  },
+  "R8.03": {
+   "quantity": "width B",
+   "value": 7,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/77ae/A700000014498677.pdf",
+   "note": "third-party copy"
+  },
+  "R8.04": {
+   "quantity": "basic dynamic load rating Cr",
+   "value": 3650,
+   "unit": "N",
+   "url": "https://docs.rs-online.com/77ae/A700000014498677.pdf",
+   "note": "third-party copy"
+  },
+  "R8.05": {
+   "quantity": "basic static load rating C0r",
+   "value": 1370,
+   "unit": "N",
+   "url": "https://docs.rs-online.com/77ae/A700000014498677.pdf",
+   "note": "third-party copy"
+  },
+  "R8.06": {
+   "quantity": "limiting speed, grease lubrication",
+   "value": null,
+   "unit": null,
+   "given": "34000 min-1",
+   "url": "https://docs.rs-online.com/77ae/A700000014498677.pdf",
+   "note": "third-party copy"
+  },
+  "R8.07": {
+   "quantity": "mass approx.",
+   "value": 0.0122,
+   "unit": "kg",
+   "url": "https://docs.rs-online.com/77ae/A700000014498677.pdf",
+   "note": "third-party copy"
+  },
+  "R8.08": {
+   "quantity": "number of balls z",
+   "value": 7,
+   "unit": "count",
+   "url": "https://docs.rs-online.com/77ae/A700000014498677.pdf",
+   "note": "third-party copy"
+  },
+  "R8.09": {
+   "quantity": "ball diameter Dw",
+   "value": 3.969,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/77ae/A700000014498677.pdf",
+   "note": "third-party copy"
+  },
+  "R8.10": {
+   "quantity": "diameter of shaft abutment db (max.)",
+   "value": 10.5,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/77ae/A700000014498677.pdf",
+   "note": "third-party copy"
+  },
+  "R8.11": {
+   "quantity": "diameter of housing abutment Db (max.)",
+   "value": 19,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/77ae/A700000014498677.pdf",
+   "note": "third-party copy"
+  },
+  "R8a.01": {
+   "quantity": "internal diameter d",
+   "value": 8,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/75cd/A700000014902713.pdf",
+   "note": "NTN Europe technical data sheet as served by RS Components' document store; third-party copy"
+  },
+  "R8a.02": {
+   "quantity": "external diameter D",
+   "value": 22,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/75cd/A700000014902713.pdf",
+   "note": "third-party copy"
+  },
+  "R8a.03": {
+   "quantity": "bearing/inner ring width B",
+   "value": 7,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/75cd/A700000014902713.pdf",
+   "note": "third-party copy"
+  },
+  "R8a.04": {
+   "quantity": "dynamic load C",
+   "value": 3700000,
+   "unit": "mN",
+   "url": "https://docs.rs-online.com/75cd/A700000014902713.pdf",
+   "note": "third-party copy"
+  },
+  "R8a.05": {
+   "quantity": "static load C0",
+   "value": 1400000,
+   "unit": "mN",
+   "url": "https://docs.rs-online.com/75cd/A700000014902713.pdf",
+   "note": "third-party copy"
+  },
+  "R8a.06": {
+   "quantity": "fatigue limit load Cu",
+   "value": 97000,
+   "unit": "mN",
+   "url": "https://docs.rs-online.com/75cd/A700000014902713.pdf",
+   "note": "third-party copy"
+  },
+  "R8a.07": {
+   "quantity": "mass",
+   "value": null,
+   "unit": null,
+   "given": "0,012 kg",
+   "url": "https://docs.rs-online.com/75cd/A700000014902713.pdf",
+   "note": "decimal comma as printed; third-party copy"
+  },
+  "R8a.08": {
+   "quantity": "grease lubrication limit speed",
+   "value": null,
+   "unit": null,
+   "given": "192000 °/s",
+   "url": "https://docs.rs-online.com/75cd/A700000014902713.pdf",
+   "note": "third-party copy"
+  },
+  "R8a.09": {
+   "quantity": "min shoulder diameter IR da min",
+   "value": 10,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/75cd/A700000014902713.pdf",
+   "note": "third-party copy"
+  },
+  "R8a.10": {
+   "quantity": "max shoulder diameter OR Da max",
+   "value": 20,
+   "unit": "mm",
+   "url": "https://docs.rs-online.com/75cd/A700000014902713.pdf",
+   "note": "third-party copy"
+  },
+  "R9.01": {
+   "quantity": "mass per length (weight)",
+   "value": 0.491,
+   "unit": "kg/m",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+   "note": "\"Weight 0.491 kg/m (0.330 lbs/ft)\""
+  },
+  "R9.02": {
+   "quantity": "mass per length (weight), imperial",
+   "value": 0.33,
+   "unit": "lbs/ft",
+   "given": "0.330 lbs/ft",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+   "note": "same line"
+  },
+  "R9.03": {
+   "quantity": "section area",
+   "value": null,
+   "unit": null,
+   "given": "1.82 cm²",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+   "note": "page label \"Surface Area 1.82 cm²\""
+  },
+  "R9.04": {
+   "quantity": "moment of inertia I(x)",
+   "value": null,
+   "unit": null,
+   "given": "0.74 cm⁴",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+   "note": "\"I(x) = 0.74 cm⁴, I(y) = 0.74 cm⁴\""
+  },
+  "R9.05": {
+   "quantity": "moment of inertia I(y)",
+   "value": null,
+   "unit": null,
+   "given": "0.74 cm⁴",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+   "note": "same line"
+  },
+  "R9.06": {
+   "quantity": "stock length",
+   "value": 3,
+   "unit": "meters",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+   "note": "\"Length 3 meters (118 in) (9.8 ft)\""
+  },
+  "R9.07": {
+   "quantity": "T-slots",
+   "value": 4,
+   "unit": "count",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+   "note": "\"Has four 5mm T-slots\""
+  },
+  "R9.08": {
+   "quantity": "material and finish",
+   "value": null,
+   "unit": null,
+   "given": "6063-T6 Aluminum, Clear Anodized text",
+   "url": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05",
+   "note": "cross-references \"0.0.448.05 / 20-2020 / 650045\""
+  },
+  "R9a.01": {
+   "quantity": "mass per length (weight)",
+   "value": 0.89,
+   "unit": "kg/m",
+   "url": "https://www.framingtech.com/shop/20x40-05-3m-20mm-x-40mm-t-slot-profile-6-5mm-tslots-403227",
+   "note": "\"Weight 0.89 kg/m (0.598 lbs/ft)\""
+  },
+  "R9a.02": {
+   "quantity": "section area",
+   "value": null,
+   "unit": null,
+   "given": "3.29 cm²",
+   "url": "https://www.framingtech.com/shop/20x40-05-3m-20mm-x-40mm-t-slot-profile-6-5mm-tslots-403227",
+   "note": "page label \"Surface Area 3.29 cm²\""
+  },
+  "R9a.03": {
+   "quantity": "moment of inertia I(x)",
+   "value": null,
+   "unit": null,
+   "given": "1.40 cm⁴",
+   "url": "https://www.framingtech.com/shop/20x40-05-3m-20mm-x-40mm-t-slot-profile-6-5mm-tslots-403227",
+   "note": "\"I(x)= 1.40 cm⁴\"; the page leaves the I(y) value blank"
+  },
+  "R9a.04": {
+   "quantity": "stock length",
+   "value": 3,
+   "unit": "meters",
+   "url": "https://www.framingtech.com/shop/20x40-05-3m-20mm-x-40mm-t-slot-profile-6-5mm-tslots-403227",
+   "note": "\"Length 3 meters (118 inches)\""
+  },
+  "R9a.05": {
+   "quantity": "T-slots",
+   "value": 6,
+   "unit": "count",
+   "url": "https://www.framingtech.com/shop/20x40-05-3m-20mm-x-40mm-t-slot-profile-6-5mm-tslots-403227",
+   "note": "\"Has six 5mm T-slots\"; material 6063-T6 Aluminum"
+  },
+  "R11.01": {
+   "quantity": "reference stage payload (maximum load capacity, horizontal), KR26, ball screw lead 2 mm",
+   "value": 27.5,
+   "unit": "kg",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "catalogue No. 209-18E p. 9 \"Series Overview\", column \"Maximum load capacity (kg)\", Horizontal; footnote: the mass at the motor's rated speed and 0.15 G for leads under 10 mm; reference product's own document"
+  },
+  "R11.02": {
+   "quantity": "reference stage travel (stroke with 1 block, A type), maximum",
+   "value": 210,
+   "unit": "mm",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 32 \"Motor Selection Information\", column \"Stroke (mm)\"; printed \"60 to 210\", split; reference product's own document"
+  },
+  "R11.03": {
+   "quantity": "reference stage travel (stroke with 1 block, A type), minimum",
+   "value": 60,
+   "unit": "mm",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "same cell; printed \"60 to 210\", split; reference product's own document"
+  },
+  "R11.04": {
+   "quantity": "ball screw lead",
+   "value": 2,
+   "unit": "mm",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 31 \"Basic Specifications\", Ball screw, row \"Ball screw lead (mm)\", first column (the other column is the 6 mm lead); reference product's own document"
+  },
+  "R11.05": {
+   "quantity": "ball screw shaft length, lower end of the stated range",
+   "value": 190,
+   "unit": "mm",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 32 \"Motor Selection Information\", Ball screw, column \"Shaft length (mm)\"; printed \"190 to 340\", split; the range is given beside strokes 60 to 210; reference product's own document"
+  },
+  "R11.06": {
+   "quantity": "ball screw shaft length, upper end of the stated range",
+   "value": 340,
+   "unit": "mm",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "same cell; printed \"190 to 340\", split; reference product's own document"
+  },
+  "R11.07": {
+   "quantity": "LM Guide carriage mass (block mass), A type (1 block)",
+   "value": 0.19,
+   "unit": "kg",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 32 \"Motor Selection Information\", LM Guide, \"Moving part mass (kg)\", column \"Block mass\"; printed \"A type: 0.19 B type: 0.38\", split; reference product's own document"
+  },
+  "R11.08": {
+   "quantity": "LM Guide basic dynamic load rating C",
+   "value": 7240,
+   "unit": "N",
+   "url": "https://www.thk.com/us/en/products/lm_guide_actuator/full_ball/kr26/ab_direct_cover",
+   "note": "THK product page \"Models KR26-A/KR26-B With Cover, Direct Motor Coupling\": \"LM guide unit basic load ratings(N) : Basic dynamic load rating 7240\"; the KR catalogue (p. 31) states it per block; reference product's own document"
+  },
+  "R11.09": {
+   "quantity": "LM Guide basic static load rating C0",
+   "value": 12150,
+   "unit": "N",
+   "url": "https://www.thk.com/us/en/products/lm_guide_actuator/full_ball/kr26/ab_direct_cover",
+   "note": "same page and line: \"Basic static load rating 12150\"; reference product's own document"
+  },
+  "R11.10": {
+   "quantity": "LM Guide total moving part mass, A type (1 block)",
+   "value": 0.28,
+   "unit": "kg",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 32, \"Moving part mass (kg)\", column \"Total mass\"; printed \"A type: 0.28 B type: 0.56\", split; reference product's own document"
+  },
+  "R11.11": {
+   "quantity": "LM Guide sub-table mass, A type (1 block)",
+   "value": 0.09,
+   "unit": "kg",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 32, \"Moving part mass (kg)\", column \"Sub-table mass\"; printed \"A type: 0.09 B type: 0.18\", split; reference product's own document"
+  },
+  "R11.12": {
+   "quantity": "LM Guide mass per length",
+   "value": 3.9,
+   "unit": "kg/m",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 31 \"Basic Specifications\", LM Guide, row \"Mass (kg/m)\"; reference product's own document"
+  },
+  "R11.13": {
+   "quantity": "ball screw basic dynamic load rating Ca, 2 mm lead, normal or high accuracy grade",
+   "value": null,
+   "unit": null,
+   "given": "2,350 N",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 31 \"Basic Specifications\", Ball screw, \"Basic dynamic load rating Ca (N)\"; reference product's own document"
+  },
+  "R11.14": {
+   "quantity": "ball screw basic static load rating C0a, 2 mm lead, normal or high accuracy grade",
+   "value": null,
+   "unit": null,
+   "given": "4,020 N",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 31 \"Basic Specifications\", Ball screw, \"Basic static load rating C0a (N)\"; reference product's own document"
+  },
+  "R11.15": {
+   "quantity": "maximum load capacity, wall-mounted, KR26, ball screw lead 2 mm",
+   "value": 22,
+   "unit": "kg",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 9 \"Series Overview\", column \"Maximum load capacity (kg)\", Wall-mounted; reference product's own document"
+  },
+  "R11.16": {
+   "quantity": "estimated motor capacity, KR26",
+   "value": 50,
+   "unit": "W",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 9 \"Series Overview\", column \"Estimated motor capacity (W)\"; reference product's own document"
+  },
+  "R11.17": {
+   "quantity": "maximum speed, ball screw lead 2 mm",
+   "value": 200,
+   "unit": "mm/s",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 33 dimension table, row \"Maximum speed (mm/s)\", Ball screw lead: 2 mm; reference product's own document"
+  },
+  "R11.18": {
+   "quantity": "outer rail length L, stroke 210 mm (A type)",
+   "value": 300,
+   "unit": "mm",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 33 dimension table, \"Dimensions (mm)\", row L, column of stroke 210; reference product's own document"
+  },
+  "R11.19": {
+   "quantity": "actuator mass, stroke 210 mm (A type)",
+   "value": 1.87,
+   "unit": "kg",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 33 dimension table, row \"Mass (kg)\", column of stroke 210; reference product's own document"
+  },
+  "R11.20": {
+   "quantity": "permissible input torque, direct coupling, 2 mm lead",
+   "value": null,
+   "unit": null,
+   "given": "0.62 N·m",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 31 \"Basic Specifications\", row \"Permissible input torque (N·m)\", Direct coupling; reference product's own document"
+  },
+  "R11.21": {
+   "quantity": "backlash, normal grade",
+   "value": 0.02,
+   "unit": "mm",
+   "url": "https://tech.thk.com/upload/catalog_claim/pdf/209e_kr.pdf",
+   "note": "p. 31 \"Accuracy\", Normal grade (no symbol), row \"Backlash (mm)\"; reference product's own document"
+  }
+ }
+}

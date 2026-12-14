@@ -1,0 +1,405 @@
+{
+ "label": "Stand-in design built from the heated-enclosure parts sheet (second pass, 05.12.2026), not a reference design: a small insulated enclosure held above room temperature by a MOSFET-switched 12 V silicone heater mat under a PI loop on an Arduino UNO R3.",
+ "nodes": [
+  {
+   "id": "req.max_temperature",
+   "kind": "requirement",
+   "domain": "mechanical",
+   "owner_role": "mechanical",
+   "quantities": {
+    "max_temperature": {"value": 70, "unit": "degC", "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html", "written_by": "mechanical"},
+    "ambient_temperature_min": {"value": 5, "unit": "degC", "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html", "written_by": "mechanical"},
+    "ambient_temperature_max": {"value": 40, "unit": "degC", "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html", "written_by": "mechanical"}
+   },
+   "requirements": [],
+   "constrains": ["mechanical.thermal_budget", "control.temperature_loop"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "req.heat_up",
+   "kind": "requirement",
+   "domain": "mechanical",
+   "owner_role": "mechanical",
+   "quantities": {
+    "heat_up_time_to_40c": {"value": 45, "unit": "min", "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html", "written_by": "mechanical"}
+   },
+   "requirements": [],
+   "constrains": ["mechanical.thermal_budget"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "req.fluctuation",
+   "kind": "requirement",
+   "domain": "control",
+   "owner_role": "control",
+   "quantities": {
+    "temperature_fluctuation_at_37c": {"value": 0.1, "unit": "degC", "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html", "written_by": "control"}
+   },
+   "requirements": [],
+   "constrains": ["control.temperature_loop"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "mechanical.enclosure",
+   "kind": "module",
+   "domain": "mechanical",
+   "owner_role": "mechanical",
+   "quantities": {
+    "interior_width": {"value": 400, "unit": "mm", "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html", "written_by": "mechanical"},
+    "interior_depth": {"value": 360, "unit": "mm", "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html", "written_by": "mechanical"},
+    "interior_height": {"value": 420, "unit": "mm", "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html", "written_by": "mechanical"},
+    "chamber_volume": {"value": 60.5, "unit": "L", "source": "derived: [R1.01] * [R1.02] * [R1.03]", "written_by": "mechanical"},
+    "wall_thickness": {"value": 40, "unit": "mm", "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf", "written_by": "mechanical"},
+    "frame_mass": {"value": 2.32, "unit": "kg", "source": "derived: [R8.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])", "written_by": "mechanical"},
+    "static_load_rating": {"value": 13, "unit": "kN", "source": "https://docs.rs-online.com/518c/A700000016021744.pdf", "written_by": "mechanical"}
+   },
+   "requirements": [],
+   "constrains": [],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "mechanical.walls",
+   "kind": "component",
+   "domain": "mechanical",
+   "owner_role": "mechanical",
+   "quantities": {
+    "wall_thickness": {"value": 40, "unit": "mm", "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf", "written_by": "mechanical"},
+    "thermal_conductivity": {"value": 0.033, "unit": "W/(m*K)", "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf", "written_by": "mechanical"},
+    "wall_area": {"value": 0.926, "unit": "m**2", "source": "derived: [R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]", "written_by": "mechanical"},
+    "max_temperature": {"value": 75, "unit": "degC", "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf", "written_by": "mechanical"},
+    "thermal_margin": {"value": 5.00, "unit": "K", "source": "derived: [R6.09] - [R1.10]", "written_by": "mechanical"}
+   },
+   "requirements": ["req.max_temperature"],
+   "constrains": ["mechanical.enclosure", "mechanical.thermal_budget", "firmware.overtemp_cutoff"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "mechanical.frame",
+   "kind": "component",
+   "domain": "mechanical",
+   "owner_role": "mechanical",
+   "quantities": {
+    "mass_per_length": {"value": 0.491, "unit": "kg/m", "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05", "written_by": "mechanical"},
+    "cross_section_area": {"value": 1.82, "unit": "cm**2", "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05", "written_by": "mechanical"},
+    "moment_of_inertia": {"value": 0.74, "unit": "cm**4", "source": "https://www.framingtech.com/products/metric-profiles/20mm-with-5mm-t-slot/20-x-20-05", "written_by": "mechanical"},
+    "frame_length": {"value": 4.72, "unit": "m", "source": "derived: [R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03]", "written_by": "mechanical"},
+    "mass": {"value": 2.32, "unit": "kg", "source": "derived: [R8.01] * ([R1.01] + [R1.01] + [R1.01] + [R1.01] + [R1.02] + [R1.02] + [R1.02] + [R1.02] + [R1.03] + [R1.03] + [R1.03] + [R1.03])", "written_by": "mechanical"}
+   },
+   "requirements": [],
+   "constrains": ["mechanical.enclosure", "mechanical.feet"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "mechanical.feet",
+   "kind": "component",
+   "domain": "mechanical",
+   "owner_role": "mechanical",
+   "quantities": {
+    "static_load_rating": {"value": 13, "unit": "kN", "source": "https://docs.rs-online.com/518c/A700000016021744.pdf", "written_by": "mechanical"}
+   },
+   "requirements": [],
+   "constrains": ["mechanical.enclosure"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "mechanical.thermal_budget",
+   "kind": "module",
+   "domain": "mechanical",
+   "owner_role": "mechanical",
+   "quantities": {
+    "max_temperature": {"value": 70, "unit": "degC", "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html", "written_by": "mechanical"},
+    "ambient_temperature": {"value": 5, "unit": "degC", "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html", "written_by": "mechanical"},
+    "design_temperature_difference": {"value": 65.0, "unit": "K", "source": "derived: [R1.10] - [R1.12]", "written_by": "mechanical"},
+    "wall_heat_loss": {"value": 49.7, "unit": "W", "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05]", "written_by": "mechanical"},
+    "heater_power": {"value": 80, "unit": "W", "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf", "written_by": "mechanical"},
+    "heating_margin": {"value": 30.3, "unit": "W", "source": "derived: [R2.07] - [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05]", "written_by": "mechanical"},
+    "heater_energy_over_heat_up_time": {"value": 216, "unit": "kJ", "source": "derived: [R2.07] * [R1.22]", "written_by": "mechanical"}
+   },
+   "requirements": ["req.max_temperature", "req.heat_up"],
+   "constrains": ["control.temperature_loop"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "electrical.power_stage",
+   "kind": "module",
+   "domain": "electrical",
+   "owner_role": "electrical",
+   "quantities": {
+    "power_draw": {"value": 80, "unit": "W", "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf", "written_by": "electrical"},
+    "rated_output_power": {"value": 102, "unit": "W", "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF", "written_by": "electrical"},
+    "switch_conduction_loss": {"value": 1.11, "unit": "W", "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03]", "written_by": "electrical"}
+   },
+   "requirements": [],
+   "constrains": [],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "electrical.heater",
+   "kind": "component",
+   "domain": "electrical",
+   "owner_role": "electrical",
+   "quantities": {
+    "power_draw": {"value": 80, "unit": "W", "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf", "written_by": "electrical"},
+    "rated_voltage": {"value": 12, "unit": "V", "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf", "written_by": "electrical"},
+    "current_draw": {"value": 6.67, "unit": "A", "source": "derived: [R2.07] / [R2.08]", "written_by": "electrical"},
+    "resistance": {"value": 1.80, "unit": "ohm", "source": "derived: [R2.08] ** 2 / [R2.07]", "written_by": "electrical"},
+    "mat_width": {"value": 2, "unit": "inch", "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf", "written_by": "electrical"},
+    "mat_length": {"value": 8, "unit": "inch", "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf", "written_by": "electrical"},
+    "heat_flux": {"value": 7750, "unit": "W/m**2", "source": "derived: [R2.07] / ([R2.05] * [R2.06])", "written_by": "electrical"},
+    "max_temperature": {"value": 250, "unit": "degC", "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf", "written_by": "electrical"}
+   },
+   "requirements": [],
+   "constrains": ["electrical.power_stage", "electrical.mosfet", "electrical.supply", "mechanical.thermal_budget", "control.temperature_loop", "mechanical.frame"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "electrical.mosfet",
+   "kind": "component",
+   "domain": "electrical",
+   "owner_role": "electrical",
+   "quantities": {
+    "drain_source_voltage_rating": {"value": 55, "unit": "V", "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725", "written_by": "electrical"},
+    "on_resistance": {"value": 0.025, "unit": "ohm", "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725", "written_by": "electrical"},
+    "gate_threshold_voltage_max": {"value": 2.0, "unit": "V", "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725", "written_by": "electrical"},
+    "thermal_resistance_junction_ambient": {"value": 62, "unit": "K/W", "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725", "written_by": "electrical"},
+    "current_draw": {"value": 6.67, "unit": "A", "source": "derived: [R2.07] / [R2.08]", "written_by": "electrical"},
+    "conduction_loss_at_datasheet_rds_on": {"value": 1.11, "unit": "W", "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03]", "written_by": "electrical"},
+    "junction_temperature_rise_at_datasheet_rds_on": {"value": 68.9, "unit": "K", "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03] * [R3.10]", "written_by": "electrical"}
+   },
+   "requirements": [],
+   "constrains": ["electrical.power_stage", "firmware.heater_output"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "electrical.supply",
+   "kind": "component",
+   "domain": "electrical",
+   "owner_role": "electrical",
+   "quantities": {
+    "supply_voltage": {"value": 12, "unit": "V", "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF", "written_by": "electrical"},
+    "rated_current": {"value": 8.5, "unit": "A", "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF", "written_by": "electrical"},
+    "rated_output_power": {"value": 102, "unit": "W", "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF", "written_by": "electrical"},
+    "packing_mass": {"value": 0.33, "unit": "kg", "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF", "written_by": "electrical"},
+    "current_draw": {"value": 6.67, "unit": "A", "source": "derived: [R2.07] / [R2.08]", "written_by": "electrical"},
+    "heater_current_margin": {"value": 1.83, "unit": "A", "source": "derived: [R4a.06] - [R2.07] / [R2.08]", "written_by": "electrical"},
+    "heater_power_margin": {"value": 22.0, "unit": "W", "source": "derived: [R4a.07] - [R2.07]", "written_by": "electrical"}
+   },
+   "requirements": [],
+   "constrains": ["electrical.power_stage", "electrical.controller_board", "mechanical.frame"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "electrical.control_electronics",
+   "kind": "module",
+   "domain": "electrical",
+   "owner_role": "electrical",
+   "quantities": {
+    "io_voltage": {"value": 5, "unit": "V", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "electrical"},
+    "resistance_at_25c": {"value": 10000, "unit": "ohm", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "electrical"},
+    "resistance_tolerance": {"value": 5, "unit": "percent", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "electrical"},
+    "mass": {"value": 25.3, "unit": "g", "source": "derived: [R7.06] + [R5.11]", "written_by": "electrical"}
+   },
+   "requirements": [],
+   "constrains": [],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "electrical.thermistor",
+   "kind": "component",
+   "domain": "electrical",
+   "owner_role": "electrical",
+   "quantities": {
+    "resistance_at_25c": {"value": 10000, "unit": "ohm", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "electrical"},
+    "b_value_25_85": {"value": 3977, "unit": "K", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "electrical"},
+    "b_value_tolerance": {"value": 0.75, "unit": "percent", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "electrical"},
+    "resistance_tolerance": {"value": 5, "unit": "percent", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "electrical"},
+    "thermal_time_constant": {"value": 15, "unit": "s", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "electrical"},
+    "mass": {"value": 0.3, "unit": "g", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "electrical"}
+   },
+   "requirements": [],
+   "constrains": ["electrical.control_electronics", "control.temperature_loop", "firmware.sensor_driver"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "electrical.controller_board",
+   "kind": "component",
+   "domain": "electrical",
+   "owner_role": "electrical",
+   "quantities": {
+    "clock_frequency": {"value": 16, "unit": "MHz", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "electrical"},
+    "io_voltage": {"value": 5, "unit": "V", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "electrical"},
+    "pin_current_rating": {"value": 20, "unit": "mA", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "electrical"},
+    "analog_input_count": {"value": 6, "unit": "dimensionless", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "electrical"},
+    "vin_min": {"value": 7, "unit": "V", "source": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf", "written_by": "electrical"},
+    "supply_voltage": {"value": 12, "unit": "V", "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF", "written_by": "electrical"},
+    "mass": {"value": 25, "unit": "g", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "electrical"},
+    "max_temperature": {"value": 85, "unit": "degC", "source": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf", "written_by": "electrical"},
+    "thermal_margin_at_max_ambient": {"value": 45.0, "unit": "K", "source": "derived: [R7.11] - [R1.13]", "written_by": "electrical"}
+   },
+   "requirements": [],
+   "constrains": ["electrical.control_electronics", "electrical.supply", "firmware.control_task", "mechanical.frame"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "control.temperature_loop",
+   "kind": "module",
+   "domain": "control",
+   "owner_role": "control",
+   "quantities": {
+    "sample_rate": {"value": 1, "unit": "Hz", "source": "design: one PI update per second, fifteen updates per thermistor time constant", "written_by": "control"},
+    "loop_gain": {"value": 10, "unit": "dimensionless", "source": "design: proportional gain from temperature error, normalised to the design temperature difference, to heater duty", "written_by": "control"},
+    "setpoint_max": {"value": 70, "unit": "degC", "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html", "written_by": "control"},
+    "steady_state_duty": {"value": 0.621, "unit": "dimensionless", "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]", "written_by": "control"},
+    "sensor_time_constant": {"value": 15, "unit": "s", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "control"},
+    "sensor_resistance_tolerance": {"value": 5, "unit": "percent", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "control"}
+   },
+   "requirements": ["req.fluctuation", "req.max_temperature"],
+   "constrains": ["firmware.control_task"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "firmware.app",
+   "kind": "module",
+   "domain": "firmware",
+   "owner_role": "firmware",
+   "quantities": {
+    "clock_frequency": {"value": 16, "unit": "MHz", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "firmware"}
+   },
+   "requirements": [],
+   "constrains": [],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "firmware.control_task",
+   "kind": "component",
+   "domain": "firmware",
+   "owner_role": "firmware",
+   "quantities": {
+    "sample_rate": {"value": 1, "unit": "Hz", "source": "design: runs the PI update at the loop's rate of one per second", "written_by": "firmware"},
+    "loop_gain": {"value": 10, "unit": "dimensionless", "source": "design: the loop's proportional gain, as the control role sets it", "written_by": "firmware"},
+    "setpoint_max": {"value": 70, "unit": "degC", "source": "https://www.montreal-biotech.com/en/incubator-ib-05g-60l.html", "written_by": "firmware"},
+    "feedforward_duty": {"value": 0.621, "unit": "dimensionless", "source": "derived: [R6.06] * ([R1.01] * [R1.02] + [R1.01] * [R1.02] + [R1.01] * [R1.03] + [R1.01] * [R1.03] + [R1.02] * [R1.03] + [R1.02] * [R1.03]) * ([R1.10] - [R1.12]) / [R6.05] / [R2.07]", "written_by": "firmware"},
+    "clock_frequency": {"value": 16, "unit": "MHz", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "firmware"}
+   },
+   "requirements": ["req.fluctuation"],
+   "constrains": ["firmware.app"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "firmware.sensor_driver",
+   "kind": "component",
+   "domain": "firmware",
+   "owner_role": "firmware",
+   "quantities": {
+    "sample_rate": {"value": 10, "unit": "Hz", "source": "design: ten ADC readings per loop update, averaged before conversion", "written_by": "firmware"},
+    "resistance_at_25c": {"value": 10000, "unit": "ohm", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "firmware"},
+    "b_value_25_85": {"value": 3977, "unit": "K", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "firmware"},
+    "resistance_tolerance": {"value": 5, "unit": "percent", "source": "https://www.vishay.com/docs/29049/ntcle100.pdf", "written_by": "firmware"},
+    "io_voltage": {"value": 5, "unit": "V", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "firmware"}
+   },
+   "requirements": [],
+   "constrains": ["firmware.app", "control.temperature_loop"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "firmware.heater_output",
+   "kind": "component",
+   "domain": "firmware",
+   "owner_role": "firmware",
+   "quantities": {
+    "sample_rate": {"value": 1, "unit": "Hz", "source": "design: one time-proportioning window per second, matching the loop update", "written_by": "firmware"},
+    "io_voltage": {"value": 5, "unit": "V", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "firmware"},
+    "gate_threshold_voltage_max": {"value": 2.0, "unit": "V", "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725", "written_by": "firmware"},
+    "gate_overdrive": {"value": 3.00, "unit": "V", "source": "derived: [R7.02] - [R3.06]", "written_by": "firmware"},
+    "pin_current_rating": {"value": 20, "unit": "mA", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "firmware"}
+   },
+   "requirements": [],
+   "constrains": ["firmware.app", "electrical.mosfet"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "firmware.overtemp_cutoff",
+   "kind": "component",
+   "domain": "firmware",
+   "owner_role": "firmware",
+   "quantities": {
+    "sample_rate": {"value": 1, "unit": "Hz", "source": "design: the cut-off check runs once per second, beside the loop update", "written_by": "firmware"},
+    "cutoff_temperature": {"value": 75, "unit": "degC", "source": "https://www.backtoearth.co.uk/wp-content/uploads/2023/10/styrodur_technical_data.pdf", "written_by": "firmware"},
+    "cutoff_margin_above_setpoint": {"value": 5.00, "unit": "K", "source": "derived: [R6.09] - [R1.10]", "written_by": "firmware"}
+   },
+   "requirements": ["req.max_temperature"],
+   "constrains": ["firmware.app", "firmware.heater_output"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "cross.sensor_input",
+   "kind": "interface",
+   "domain": "cross",
+   "owner_role": "integration",
+   "quantities": {
+    "io_voltage": {"value": 5, "unit": "V", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "integration"}
+   },
+   "requirements": [],
+   "constrains": ["electrical.thermistor", "firmware.sensor_driver"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  },
+  {
+   "id": "cross.gate_drive",
+   "kind": "interface",
+   "domain": "cross",
+   "owner_role": "integration",
+   "quantities": {
+    "io_voltage": {"value": 5, "unit": "V", "source": "https://docs.arduino.cc/hardware/uno-rev3/", "written_by": "integration"}
+   },
+   "requirements": [],
+   "constrains": ["electrical.mosfet", "firmware.heater_output"],
+   "model": null,
+   "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+   "updated": "2026-09-28T10:00:00Z"
+  }
+ ]
+}

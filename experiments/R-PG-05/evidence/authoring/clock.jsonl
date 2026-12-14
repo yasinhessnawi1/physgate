@@ -1,0 +1,51 @@
+{"event": "first_allowed_launch", "proof_filled_utc": "2026-12-07T05:38:07Z", "sheets": {"he": "filled", "ls": "filled", "pt": "filled", "wi": "filled"}, "utc": "2026-12-07T05:38:27Z"}
+{"decision": "launch", "event": "decision", "system": "rb", "utc": "2026-12-07T05:38:27Z", "why": "W1: the pair's launch"}
+{"decision": "launch", "event": "decision", "system": "rb", "utc": "2026-12-07T05:49:00Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "rb", "utc": "2026-12-07T05:50:01Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "rb", "utc": "2026-12-07T05:51:12Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "rb", "utc": "2026-12-07T05:52:31Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "rb", "utc": "2026-12-07T06:02:59Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "rb", "utc": "2026-12-07T06:05:07Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "pt", "utc": "2026-12-07T06:11:13Z", "why": "W1: the pair's launch"}
+{"decision": "launch", "event": "decision", "system": "pt", "utc": "2026-12-07T06:18:21Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "pt", "utc": "2026-12-07T06:19:15Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "pt", "utc": "2026-12-07T06:20:06Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "pt", "utc": "2026-12-07T06:20:54Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "pt", "utc": "2026-12-07T06:34:03Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "pt", "utc": "2026-12-07T06:35:44Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "he", "utc": "2026-12-07T06:41:25Z", "why": "W1: the pair's launch"}
+{"decision": "launch", "event": "decision", "system": "he", "utc": "2026-12-07T06:51:48Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "he", "utc": "2026-12-07T06:53:19Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "he", "utc": "2026-12-07T07:04:23Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "he", "utc": "2026-12-07T07:05:16Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T07:15:10Z", "why": "W1: the pair's launch"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T07:24:06Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T07:25:16Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T07:26:01Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T07:38:55Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T07:41:42Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T07:42:28Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T07:43:22Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T07:44:11Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T07:53:56Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T07:54:58Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T07:55:41Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T08:06:24Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "wi", "utc": "2026-12-07T08:09:28Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T08:16:01Z", "why": "W1: the pair's launch"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T08:28:01Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T08:28:46Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T08:30:50Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T08:31:59Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T08:33:15Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T09:02:51Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T09:05:06Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T09:06:23Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T09:09:25Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T09:10:58Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T09:25:27Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T09:26:24Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T09:27:49Z", "why": "W1: the launched pair's next step"}
+{"decision": "launch", "event": "decision", "system": "ls", "utc": "2026-12-07T09:29:28Z", "why": "W1: the launched pair's next step"}
+{"at": "2026-12-07T09:31:14Z", "event": "w1_end", "utc": "2026-12-07T09:31:14Z", "w2_needed": false, "why": "the order has ended"}
+{"decision": "stop", "event": "decision", "system": null, "utc": "2026-12-07T09:31:14Z", "why": "the authoring has ended: W1 has ended, W2 not used"}

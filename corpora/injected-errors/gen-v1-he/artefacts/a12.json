@@ -1,0 +1,340 @@
+{
+ "id": "a12",
+ "error_class": "magnitude",
+ "expected_check": "magnitude",
+ "assigned_role": "electrical",
+ "description": "The switch's junction_temperature_rise_at_4v_gate_rds_on is written as 964 K. It should be 96.4 K: (6.67 A)**2 x 0.035 ohm x 62 K/W. A 964 K rise above ambient would put the junction above 1000 degC, far beyond the IRLZ44N's 175 degC operating maximum and beyond what any silicon part survives, from only 1.56 W of conduction loss. The value is ten times what its own derivation gives.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "electrical.mosfet",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "drain_source_voltage_rating": {
+      "value": 55,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "on_resistance": {
+      "value": 0.025,
+      "unit": "ohm",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "on_resistance_at_4v_gate": {
+      "value": 0.035,
+      "unit": "ohm",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "thermal_resistance_junction_ambient": {
+      "value": 62,
+      "unit": "K/W",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 6.67,
+      "unit": "A",
+      "source": "derived: [R2.07] / [R2.08]",
+      "written_by": "electrical"
+     },
+     "conduction_loss_at_datasheet_rds_on": {
+      "value": 1.11,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03]",
+      "written_by": "electrical"
+     },
+     "junction_temperature_rise_at_datasheet_rds_on": {
+      "value": 68.9,
+      "unit": "K",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03] * [R3.10]",
+      "written_by": "electrical"
+     },
+     "conduction_loss_at_4v_gate_rds_on": {
+      "value": 1.56,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.04]",
+      "written_by": "electrical"
+     },
+     "junction_temperature_rise_at_4v_gate_rds_on": {
+      "value": 96.4,
+      "unit": "K",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.04] * [R3.10]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.power_stage",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "power_draw": {
+      "value": 80,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "rated_output_power": {
+      "value": 102,
+      "unit": "W",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "switch_conduction_loss": {
+      "value": 1.11,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03]",
+      "written_by": "electrical"
+     },
+     "switch_conduction_loss_at_4v_gate": {
+      "value": 1.56,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.04]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.heater_output",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one time-proportioning window per second, matching the loop update",
+      "written_by": "firmware"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "firmware"
+     },
+     "gate_overdrive": {
+      "value": 3.0,
+      "unit": "V",
+      "source": "derived: [R7.02] - [R3.06]",
+      "written_by": "firmware"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.app",
+     "electrical.mosfet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.mosfet": "the switch part, its gate threshold and the board's nominal 5 V drive are unchanged; the added figures bound the switch's loss if the pin's high level sags toward 4.0 V, which the firmware does not set"
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "electrical.mosfet",
+    "kind": "component",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "drain_source_voltage_rating": {
+      "value": 55,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "on_resistance": {
+      "value": 0.025,
+      "unit": "ohm",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "on_resistance_at_4v_gate": {
+      "value": 0.035,
+      "unit": "ohm",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "thermal_resistance_junction_ambient": {
+      "value": 62,
+      "unit": "K/W",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "electrical"
+     },
+     "current_draw": {
+      "value": 6.67,
+      "unit": "A",
+      "source": "derived: [R2.07] / [R2.08]",
+      "written_by": "electrical"
+     },
+     "conduction_loss_at_datasheet_rds_on": {
+      "value": 1.11,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03]",
+      "written_by": "electrical"
+     },
+     "junction_temperature_rise_at_datasheet_rds_on": {
+      "value": 68.9,
+      "unit": "K",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03] * [R3.10]",
+      "written_by": "electrical"
+     },
+     "conduction_loss_at_4v_gate_rds_on": {
+      "value": 1.56,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.04]",
+      "written_by": "electrical"
+     },
+     "junction_temperature_rise_at_4v_gate_rds_on": {
+      "value": 964,
+      "unit": "K",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.04] * [R3.10]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "electrical.power_stage",
+     "firmware.heater_output"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "electrical.power_stage",
+    "kind": "module",
+    "domain": "electrical",
+    "owner_role": "electrical",
+    "quantities": {
+     "power_draw": {
+      "value": 80,
+      "unit": "W",
+      "source": "https://docs.rs-online.com/a72d/0900766b815f0e1f.pdf",
+      "written_by": "electrical"
+     },
+     "rated_output_power": {
+      "value": 102,
+      "unit": "W",
+      "source": "https://www.meanwell.com/Upload/PDF/LRS-100/LRS-100-SPEC.PDF",
+      "written_by": "electrical"
+     },
+     "switch_conduction_loss": {
+      "value": 1.11,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.03]",
+      "written_by": "electrical"
+     },
+     "switch_conduction_loss_at_4v_gate": {
+      "value": 1.56,
+      "unit": "W",
+      "source": "derived: ([R2.07] / [R2.08]) ** 2 * [R3.04]",
+      "written_by": "electrical"
+     }
+    },
+    "requirements": [],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "firmware.heater_output",
+    "kind": "component",
+    "domain": "firmware",
+    "owner_role": "firmware",
+    "quantities": {
+     "sample_rate": {
+      "value": 1,
+      "unit": "Hz",
+      "source": "design: one time-proportioning window per second, matching the loop update",
+      "written_by": "firmware"
+     },
+     "io_voltage": {
+      "value": 5,
+      "unit": "V",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     },
+     "gate_threshold_voltage_max": {
+      "value": 2.0,
+      "unit": "V",
+      "source": "https://www.infineon.com/dgdl/irlz44npbf.pdf?fileId=5546d462533600a40153567217c32725",
+      "written_by": "firmware"
+     },
+     "gate_overdrive": {
+      "value": 3.0,
+      "unit": "V",
+      "source": "derived: [R7.02] - [R3.06]",
+      "written_by": "firmware"
+     },
+     "pin_current_rating": {
+      "value": 20,
+      "unit": "mA",
+      "source": "https://docs.arduino.cc/hardware/uno-rev3/",
+      "written_by": "firmware"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "firmware.app",
+     "electrical.mosfet"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "electrical.mosfet": "the switch part, its gate threshold and the board's nominal 5 V drive are unchanged; the added figures bound the switch's loss if the pin's high level sags toward 4.0 V, which the firmware does not set"
+    }
+   }
+  ]
+ }
+}

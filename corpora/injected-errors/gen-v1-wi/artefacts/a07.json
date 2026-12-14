@@ -1,0 +1,220 @@
+{
+ "id": "a07",
+ "error_class": "equilibrium",
+ "expected_check": "equilibrium",
+ "assigned_role": "mechanical",
+ "description": "The frame assembly's mass_excluding_rope_and_fuse drops the old 40x20 strut term but never adds the new 1.75 kg 40x40 strut, giving 0.958 kg instead of 2.71 kg. The fixed mount below it still carries 373 kg (370 kg load plus 2.71 kg structure), so the assembly's weight and the mount's reaction differ by 1.75 kg (about 17 N): the vertical forces on the structure do not balance.",
+ "edge": null,
+ "clean": {
+  "nodes": [
+   {
+    "id": "mechanical.frame",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_per_length": {
+      "value": 1.75,
+      "unit": "kg/m",
+      "source": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+      "written_by": "mechanical"
+     },
+     "length": {
+      "value": 1000,
+      "unit": "mm",
+      "source": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 1.75,
+      "unit": "kg",
+      "source": "derived: [R8b.01] * [R8b.03]",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia_x": {
+      "value": 9.18,
+      "unit": "cm**4",
+      "source": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia_y": {
+      "value": 9.18,
+      "unit": "cm**4",
+      "source": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+      "written_by": "mechanical"
+     },
+     "section_modulus_x": {
+      "value": 4.59,
+      "unit": "cm**3",
+      "source": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+      "written_by": "mechanical"
+     },
+     "section_modulus_y": {
+      "value": 4.59,
+      "unit": "cm**3",
+      "source": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 2.71,
+      "unit": "kg",
+      "source": "derived: [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8b.01] * [R8b.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 373,
+      "unit": "kg",
+      "source": "derived: [R9.12] + [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8b.01] * [R8b.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.frame_assembly": "The 10 g lighter frame makes the supported mass 372.7075 kg, which is still 373 kg at three significant figures."
+    }
+   }
+  ]
+ },
+ "injected": {
+  "nodes": [
+   {
+    "id": "mechanical.frame",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_per_length": {
+      "value": 1.75,
+      "unit": "kg/m",
+      "source": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+      "written_by": "mechanical"
+     },
+     "length": {
+      "value": 1000,
+      "unit": "mm",
+      "source": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+      "written_by": "mechanical"
+     },
+     "mass": {
+      "value": 1.75,
+      "unit": "kg",
+      "source": "derived: [R8b.01] * [R8b.03]",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia_x": {
+      "value": 9.18,
+      "unit": "cm**4",
+      "source": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+      "written_by": "mechanical"
+     },
+     "moment_of_inertia_y": {
+      "value": 9.18,
+      "unit": "cm**4",
+      "source": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+      "written_by": "mechanical"
+     },
+     "section_modulus_x": {
+      "value": 4.59,
+      "unit": "cm**3",
+      "source": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+      "written_by": "mechanical"
+     },
+     "section_modulus_y": {
+      "value": 4.59,
+      "unit": "cm**3",
+      "source": "https://docs.rs-online.com/1a00/A700000015512672.pdf",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.frame_assembly"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.frame_assembly",
+    "kind": "module",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "mass_excluding_rope_and_fuse": {
+      "value": 0.958,
+      "unit": "kg",
+      "source": "derived: [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [],
+    "constrains": [
+     "mechanical.mount"
+    ],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z"
+   },
+   {
+    "id": "mechanical.mount",
+    "kind": "component",
+    "domain": "mechanical",
+    "owner_role": "mechanical",
+    "quantities": {
+     "supported_mass": {
+      "value": 373,
+      "unit": "kg",
+      "source": "derived: [R9.12] + [R1.02] + [R2.02] + [R3.09] + [R6.04] + [R7.04] + [R8b.01] * [R8b.03]",
+      "written_by": "mechanical"
+     }
+    },
+    "requirements": [
+     "mechanical.req_lift"
+    ],
+    "constrains": [],
+    "model": null,
+    "geometry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "updated": "2026-09-28T10:00:00Z",
+    "no_change_justified": {
+     "mechanical.frame_assembly": "The 10 g lighter frame makes the supported mass 372.7075 kg, which is still 373 kg at three significant figures."
+    }
+   }
+  ]
+ }
+}
