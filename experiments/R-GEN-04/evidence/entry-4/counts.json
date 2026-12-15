@@ -1,0 +1,243 @@
+{
+ "entry": 4,
+ "brief": "PT",
+ "run_id": "g04-4-pt-l1",
+ "events": 796,
+ "first_event": "2026-12-13T15:43:28.454754Z",
+ "last_event": "2026-12-13T21:05:52.306798Z",
+ "counts_in_k_of_n": true,
+ "first_role_session_after_decomposed": "2026-12-13T15:46:00.182448Z",
+ "M1": {
+  "planned_modules": 7,
+  "merged_modules": 2,
+  "merged_at_end": [
+   "electrical-62bbb2",
+   "sizing-3ac1b9"
+  ],
+  "merged_then_reissued_by_a_restart": [],
+  "by_role": {
+   "sizing": {
+    "planned": 2,
+    "merged": 1
+   },
+   "mechanical": {
+    "planned": 1,
+    "merged": 0
+   },
+   "electrical": {
+    "planned": 1,
+    "merged": 1
+   },
+   "control": {
+    "planned": 1,
+    "merged": 0
+   },
+   "firmware": {
+    "planned": 1,
+    "merged": 0
+   },
+   "integration": {
+    "planned": 1,
+    "merged": 0
+   }
+  },
+  "roles_merged": [
+   "electrical"
+  ],
+  "merged_subtasks": {
+   "electrical-62bbb2": "2026-12-13T16:47:02.918883Z",
+   "sizing-3ac1b9": "2026-12-13T17:15:42.104352Z"
+  },
+  "completion_declared": 0,
+  "module_completed": 0
+ },
+ "M2": {
+  "attempts_per_module": {
+   "sizing-3ac1b9": {
+    "sizing-3ac1b9": 4
+   },
+   "mechanical-a85fe2": {
+    "mechanical-a85fe2": 2
+   },
+   "electrical-62bbb2": {
+    "electrical-62bbb2": 3
+   },
+   "control-2e2013": {
+    "control-2e2013": 3
+   },
+   "firmware-ed7754": {
+    "firmware-ed7754": 0
+   },
+   "sizing-closing-df0c31": {
+    "sizing-closing-df0c31": 0
+   },
+   "integration-b2efde": {
+    "integration-b2efde": 0
+   }
+  },
+  "total_attempts": 12
+ },
+ "M3": {
+  "gate_calls": 9,
+  "refusals": 1,
+  "refusals_by_check": {
+   "equilibrium": 1
+  },
+  "refusal_calls": [
+   {
+    "subtask": "sizing-3ac1b9",
+    "attempt": 1,
+    "checks": [
+     [
+      "equilibrium",
+      "sizing.drive_load"
+     ]
+    ]
+   }
+  ],
+  "warnings_by_check": {},
+  "integration_calls": 0,
+  "integration_fail_lines": 0,
+  "integration_skipped": []
+ },
+ "M4_events_part": {
+  "refusals_not_blocking_again_in_a_later_call_of_the_module": 1
+ },
+ "M5": {
+  "paired_by_role": {
+   "sizing": {
+    "unavailable: invalid_verdict": 1,
+    "fail": 1,
+    "pass": 1
+   },
+   "electrical": {
+    "fail": 1,
+    "blocked": 1
+   },
+   "mechanical": {
+    "fail": 1,
+    "unavailable: invalid_verdict": 1
+   },
+   "control": {
+    "fail": 1
+   }
+  },
+  "plan_review": [
+   "fail"
+  ]
+ },
+ "M6": {
+  "stated": 5,
+  "accepted": 1,
+  "not judged": 4
+ },
+ "M7": {
+  "standing": 1,
+  "by_how": {
+   "accepted": 1
+  },
+  "values": [
+   {
+    "assumption": "sizing.gear_stage:stage_efficiency",
+    "value": 1.0,
+    "unit": "1",
+    "basis": "source",
+    "how": "accepted"
+   }
+  ]
+ },
+ "M9": {
+  "decisions": 13,
+  "by_kind": {
+   "parts": 11,
+   "review_blocked": 1,
+   "review_unavailable": 1
+  },
+  "by_verb": {
+   "choose have": 4,
+   "choose find": 4,
+   "choose make": 3,
+   "approve": 1,
+   "reject": 1
+  },
+  "named": [
+   {
+    "item": "g04-4-pt-l1-electrical-62bbb2",
+    "kind": "resolution",
+    "verb": "approve",
+    "position": "",
+    "ts": "2026-12-13T16:46:44.816622Z"
+   },
+   {
+    "item": "g04-4-pt-l1-sizing-3ac1b9",
+    "kind": "resolution",
+    "verb": "reject",
+    "position": "",
+    "ts": "2026-12-13T16:46:50.102432Z"
+   }
+  ],
+  "open_at_end": [
+   "g04-4-pt-l1-mechanical-a85fe2"
+  ]
+ },
+ "M10": {
+  "restarts": [],
+  "replan_calls": 0
+ },
+ "M11": {
+  "tokens": {
+   "planner (claude-opus-5-5)": {
+    "input_tokens": 4,
+    "output_tokens": 106355,
+    "cache_read_input_tokens": 5859,
+    "cache_creation_input_tokens": 49481
+   },
+   "role sessions (claude-opus-5-5)": {
+    "input_tokens": 858,
+    "output_tokens": 1082183,
+    "cache_read_input_tokens": 79763648,
+    "cache_creation_input_tokens": 2078862
+   },
+   "reviewers (claude-sonnet-5)": {
+    "input_tokens": 74912,
+    "output_tokens": 694523,
+    "cache_read_input_tokens": 31491640,
+    "cache_creation_input_tokens": 4089340
+   }
+  },
+  "cost_reader": {
+   "error": "a call's cache writes by time to live do not add up to what it wrote",
+   "split": "1215616",
+   "written": "1216297"
+  }
+ },
+ "M12": {
+  "wall_h": 5.37,
+  "no_driver_alive_h": 0.06,
+  "driver_windows": [
+   [
+    "2026-12-13T15:44:02+00:00",
+    "2026-12-13T15:44:04+00:00"
+   ],
+   [
+    "2026-12-13T15:45:46+00:00",
+    "2026-12-13T16:45:29+00:00"
+   ],
+   [
+    "2026-12-13T16:46:55+00:00",
+    "2026-12-13T21:05:52+00:00"
+   ]
+  ]
+ },
+ "M13": {
+  "halts": [
+   {
+    "ts": "2026-12-13T21:05:52.226411Z",
+    "reason": "usage_limit",
+    "detail": "subtask control-2e2013 attempt 3: session bd85eecb-b847-4cf2"
+   }
+  ],
+  "incidents": [],
+  "subtasks_rejected": []
+ }
+}

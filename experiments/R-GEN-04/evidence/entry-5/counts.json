@@ -1,0 +1,188 @@
+{
+ "entry": 5,
+ "brief": "PT",
+ "run_id": "g04-5-pt-l1",
+ "events": 283,
+ "first_event": "2026-12-13T15:44:57.268247Z",
+ "last_event": "2026-12-13T21:06:11.549048Z",
+ "counts_in_k_of_n": true,
+ "first_role_session_after_decomposed": "2026-12-13T19:18:04.935754Z",
+ "M1": {
+  "planned_modules": 7,
+  "merged_modules": 1,
+  "merged_at_end": [
+   "sizing-3ac1b9"
+  ],
+  "merged_then_reissued_by_a_restart": [],
+  "by_role": {
+   "sizing": {
+    "planned": 2,
+    "merged": 1
+   },
+   "mechanical": {
+    "planned": 1,
+    "merged": 0
+   },
+   "electrical": {
+    "planned": 1,
+    "merged": 0
+   },
+   "control": {
+    "planned": 1,
+    "merged": 0
+   },
+   "firmware": {
+    "planned": 1,
+    "merged": 0
+   },
+   "integration": {
+    "planned": 1,
+    "merged": 0
+   }
+  },
+  "roles_merged": [],
+  "merged_subtasks": {
+   "sizing-3ac1b9": "2026-12-13T20:19:18.421640Z"
+  },
+  "completion_declared": 0,
+  "module_completed": 0
+ },
+ "M2": {
+  "attempts_per_module": {
+   "sizing-3ac1b9": {
+    "sizing-3ac1b9": 2
+   },
+   "mechanical-a85fe2": {
+    "mechanical-a85fe2": 1
+   },
+   "electrical-62bbb2": {
+    "electrical-62bbb2": 0
+   },
+   "control-2e2013": {
+    "control-2e2013": 0
+   },
+   "firmware-ed7754": {
+    "firmware-ed7754": 0
+   },
+   "sizing-closing-df0c31": {
+    "sizing-closing-df0c31": 0
+   },
+   "integration-b2efde": {
+    "integration-b2efde": 0
+   }
+  },
+  "total_attempts": 3
+ },
+ "M3": {
+  "gate_calls": 2,
+  "refusals": 0,
+  "refusals_by_check": {},
+  "refusal_calls": [],
+  "warnings_by_check": {},
+  "integration_calls": 0,
+  "integration_fail_lines": 0,
+  "integration_skipped": []
+ },
+ "M4_events_part": {
+  "refusals_not_blocking_again_in_a_later_call_of_the_module": 0
+ },
+ "M5": {
+  "paired_by_role": {
+   "sizing": {
+    "fail": 1,
+    "pass": 1
+   }
+  },
+  "plan_review": [
+   "fail"
+  ]
+ },
+ "M6": {
+  "stated": 1,
+  "accepted": 1
+ },
+ "M7": {
+  "standing": 1,
+  "by_how": {
+   "accepted": 1
+  },
+  "values": [
+   {
+    "assumption": "sizing.drive:external_gear_efficiency",
+    "value": 0.85,
+    "unit": "1",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   }
+  ]
+ },
+ "M9": {
+  "decisions": 9,
+  "by_kind": {
+   "parts": 9
+  },
+  "by_verb": {
+   "choose have": 4,
+   "choose find": 4,
+   "choose make": 1
+  },
+  "named": [],
+  "open_at_end": []
+ },
+ "M10": {
+  "restarts": [],
+  "replan_calls": 0
+ },
+ "M11": {
+  "tokens": {
+   "planner (claude-opus-5-5)": {
+    "input_tokens": 4,
+    "output_tokens": 103182,
+    "cache_read_input_tokens": 10253,
+    "cache_creation_input_tokens": 45087
+   },
+   "role sessions (claude-opus-5-5)": {
+    "input_tokens": 314,
+    "output_tokens": 330257,
+    "cache_read_input_tokens": 23178704,
+    "cache_creation_input_tokens": 700945
+   },
+   "reviewers (claude-sonnet-5)": {
+    "input_tokens": 139416,
+    "output_tokens": 232455,
+    "cache_read_input_tokens": 10007940,
+    "cache_creation_input_tokens": 1726799
+   }
+  },
+  "cost_reader": {
+   "error": "a call's cache writes by time to live do not add up to what it wrote",
+   "split": "1278818",
+   "written": "1279948"
+  }
+ },
+ "M12": {
+  "wall_h": 5.35,
+  "no_driver_alive_h": 3.55,
+  "driver_windows": [
+   [
+    "2026-12-13T19:16:56+00:00",
+    "2026-12-13T19:16:59+00:00"
+   ],
+   [
+    "2026-12-13T19:17:50+00:00",
+    "2026-12-13T21:06:11+00:00"
+   ]
+  ]
+ },
+ "M13": {
+  "halts": [
+   {
+    "ts": "2026-12-13T21:06:11.533739Z",
+    "reason": "usage_limit",
+    "detail": "subtask mechanical-a85fe2 attempt 1: session b33f5376-582a-4"
+   }
+  ],
+  "incidents": [],
+  "subtasks_rejected": []
+ }
+}

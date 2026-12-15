@@ -35,7 +35,7 @@
   "registration": "The kit is not part of the registration. No harness code, knowledge text or brief changed."
  },
  "power_cut": {
-  "when": "13.12 to 14.12: the owner's home lost mains power. The laptop ran on battery from 2026-12-13T21:17:53Z",
+  "when": "13.12 to 14.12: the mains power failed at the owner's site. The laptop ran on battery from 2026-12-13T21:17:53Z",
   "pc": "The PC went down after entry 3 ended by itself at 02:16:36Z on 14.12 and booted again at 06:20Z. It answered at 06:39:51Z. Entry 3 ended before the PC went down, so the cut did not end it. Its first restart waited until 06:44Z.",
   "server": "not affected"
  },

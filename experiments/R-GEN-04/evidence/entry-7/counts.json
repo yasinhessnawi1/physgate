@@ -1,0 +1,440 @@
+{
+ "entry": 7,
+ "brief": "PB",
+ "run_id": "g04-7-pb-l1",
+ "events": 1828,
+ "first_event": "2026-12-14T07:21:43.784585Z",
+ "last_event": "2026-12-14T19:06:24.253270Z",
+ "counts_in_k_of_n": true,
+ "first_role_session_after_decomposed": "2026-12-14T07:28:17.316682Z",
+ "M1": {
+  "planned_modules": 7,
+  "merged_modules": 5,
+  "merged_at_end": [
+   "control-2e2013",
+   "electrical-62bbb2",
+   "firmware-ed7754",
+   "mechanical-a85fe2",
+   "sizing-closing-df0c31"
+  ],
+  "merged_then_reissued_by_a_restart": [],
+  "by_role": {
+   "sizing": {
+    "planned": 2,
+    "merged": 1
+   },
+   "mechanical": {
+    "planned": 1,
+    "merged": 1
+   },
+   "electrical": {
+    "planned": 1,
+    "merged": 1
+   },
+   "control": {
+    "planned": 1,
+    "merged": 1
+   },
+   "firmware": {
+    "planned": 1,
+    "merged": 1
+   },
+   "integration": {
+    "planned": 1,
+    "merged": 0
+   }
+  },
+  "roles_merged": [
+   "control",
+   "electrical",
+   "firmware",
+   "mechanical"
+  ],
+  "merged_subtasks": {
+   "mechanical-a85fe2": "2026-12-14T10:25:33.435338Z",
+   "electrical-62bbb2": "2026-12-14T11:59:26.786552Z",
+   "control-2e2013": "2026-12-14T16:01:10.970903Z",
+   "firmware-ed7754": "2026-12-14T17:36:47.189394Z",
+   "sizing-closing-df0c31": "2026-12-14T19:06:23.778934Z"
+  },
+  "completion_declared": 0,
+  "module_completed": 0
+ },
+ "M2": {
+  "attempts_per_module": {
+   "sizing-3ac1b9": {
+    "sizing-3ac1b9": 2
+   },
+   "mechanical-a85fe2": {
+    "mechanical-a85fe2": 2
+   },
+   "electrical-62bbb2": {
+    "electrical-62bbb2": 5
+   },
+   "control-2e2013": {
+    "control-2e2013": 4
+   },
+   "firmware-ed7754": {
+    "firmware-ed7754": 2
+   },
+   "sizing-closing-df0c31": {
+    "sizing-closing-df0c31": 3
+   },
+   "integration-b2efde": {
+    "integration-b2efde": 0
+   }
+  },
+  "total_attempts": 18
+ },
+ "M3": {
+  "gate_calls": 17,
+  "refusals": 0,
+  "refusals_by_check": {},
+  "refusal_calls": [],
+  "warnings_by_check": {},
+  "integration_calls": 0,
+  "integration_fail_lines": 0,
+  "integration_skipped": [
+   "not_all_merged"
+  ]
+ },
+ "M4_events_part": {
+  "refusals_not_blocking_again_in_a_later_call_of_the_module": 0
+ },
+ "M5": {
+  "paired_by_role": {
+   "sizing": {
+    "blocked": 2,
+    "fail": 2,
+    "pass": 1
+   },
+   "mechanical": {
+    "fail": 1,
+    "pass": 1
+   },
+   "electrical": {
+    "fail": 3,
+    "pass": 1
+   },
+   "control": {
+    "fail": 2,
+    "unavailable: invalid_verdict": 1,
+    "pass": 1
+   },
+   "firmware": {
+    "fail": 1,
+    "pass": 1
+   }
+  },
+  "plan_review": [
+   "pass"
+  ]
+ },
+ "M6": {
+  "stated": 34,
+  "accepted": 34
+ },
+ "M7": {
+  "standing": 24,
+  "by_how": {
+   "accepted": 24
+  },
+  "values": [
+   {
+    "assumption": "control.loop_analysis:accelerometer_tilt_resolution",
+    "value": 0.000488,
+    "unit": "rad",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "control.loop_analysis:body_yaw_inertia",
+    "value": 0.0005,
+    "unit": "kg*m^2",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "control.loop_analysis:gyro_resolution",
+    "value": 0.0006109,
+    "unit": "rad/s",
+    "basis": "source",
+    "how": "accepted"
+   },
+   {
+    "assumption": "control.loop_analysis:motor_inductance",
+    "value": 0.0005,
+    "unit": "H",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "control.loop_analysis:rotor_inertia",
+    "value": 1.66535e-08,
+    "unit": "kg*m^2",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "control.loop_analysis:wheel_inertia",
+    "value": 3.1752e-05,
+    "unit": "kg*m^2",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "control.loop_analysis:wheel_mass",
+    "value": 0.019845,
+    "unit": "kg",
+    "basis": "source",
+    "how": "accepted"
+   },
+   {
+    "assumption": "electrical.wiring:cell_cutoff_voltage",
+    "value": 3.0,
+    "unit": "V",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "electrical.wiring:cell_internal_resistance",
+    "value": 0.05,
+    "unit": "ohm",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "electrical.wiring:reverse_protection_drop",
+    "value": 0.6,
+    "unit": "V",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "firmware.loop:gyro_output_data_rate_tolerance",
+    "value": 0.01,
+    "unit": "1",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.robot:ambient_temperature",
+    "value": 303.15,
+    "unit": "K",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.robot:board_mass",
+    "value": 0.03,
+    "unit": "kg",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.robot:electrical_small_parts_mass",
+    "value": 0.03,
+    "unit": "kg",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.robot:encoder_disc_mass",
+    "value": 0.001,
+    "unit": "kg",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.robot:fastener_density",
+    "value": 8000,
+    "unit": "kg/m^3",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.robot:gearmotor_mass",
+    "value": 0.0095,
+    "unit": "kg",
+    "basis": "source",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.robot:motor_heat_power",
+    "value": 0.25,
+    "unit": "W",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.robot:pack_length",
+    "value": 0.092,
+    "unit": "m",
+    "basis": "source",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.robot:pack_thickness",
+    "value": 0.017,
+    "unit": "m",
+    "basis": "source",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.robot:pack_width",
+    "value": 0.031,
+    "unit": "m",
+    "basis": "source",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.robot:pla_thermal_conductivity",
+    "value": 0.1,
+    "unit": "W/(m*K)",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.robot:wheel_mass",
+    "value": 0.019845,
+    "unit": "kg",
+    "basis": "source",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.power_sizing:board_logic_current",
+    "value": 0.18,
+    "unit": "A",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   }
+  ]
+ },
+ "M9": {
+  "decisions": 22,
+  "by_kind": {
+   "parts": 17,
+   "review_blocked": 2,
+   "sign_off": 2,
+   "review_unavailable": 1
+  },
+  "by_verb": {
+   "choose have": 4,
+   "choose find": 9,
+   "choose make": 4,
+   "reject": 3,
+   "approve": 2
+  },
+  "named": [
+   {
+    "item": "g04-7-pb-l1-sizing-3ac1b9",
+    "kind": "resolution",
+    "verb": "reject",
+    "position": "",
+    "ts": "2026-12-14T08:01:31.228157Z"
+   },
+   {
+    "item": "g04-7-pb-l1-SIGNOFF-mechanical-a85fe2",
+    "kind": "resolution",
+    "verb": "approve",
+    "position": "",
+    "ts": "2026-12-14T13:28:27.876429Z"
+   },
+   {
+    "item": "g04-7-pb-l1-control-2e2013",
+    "kind": "resolution",
+    "verb": "reject",
+    "position": "",
+    "ts": "2026-12-14T13:28:33.553753Z"
+   },
+   {
+    "item": "g04-7-pb-l1-SIGNOFF-control-2e2013",
+    "kind": "resolution",
+    "verb": "approve",
+    "position": "",
+    "ts": "2026-12-14T18:45:09.831441Z"
+   },
+   {
+    "item": "g04-7-pb-l1-sizing-closing-df0c31",
+    "kind": "resolution",
+    "verb": "reject",
+    "position": "",
+    "ts": "2026-12-14T18:45:14.915521Z"
+   }
+  ],
+  "open_at_end": []
+ },
+ "M10": {
+  "restarts": [],
+  "replan_calls": 0
+ },
+ "M11": {
+  "tokens": {
+   "planner (claude-opus-5-5)": {
+    "input_tokens": 4,
+    "output_tokens": 110964,
+    "cache_read_input_tokens": 5877,
+    "cache_creation_input_tokens": 53177
+   },
+   "role sessions (claude-opus-5-5)": {
+    "input_tokens": 1946,
+    "output_tokens": 1609914,
+    "cache_read_input_tokens": 168122443,
+    "cache_creation_input_tokens": 3918403
+   },
+   "reviewers (claude-sonnet-5)": {
+    "input_tokens": 996815,
+    "output_tokens": 1671387,
+    "cache_read_input_tokens": 123723528,
+    "cache_creation_input_tokens": 14496030
+   }
+  },
+  "cost_reader": {
+   "error": "a call's cache writes by time to live do not add up to what it wrote",
+   "split": "1996595",
+   "written": "1999904"
+  }
+ },
+ "M12": {
+  "wall_h": 11.74,
+  "no_driver_alive_h": 0.38,
+  "driver_windows": [
+   [
+    "2026-12-14T07:26:37+00:00",
+    "2026-12-14T07:26:40+00:00"
+   ],
+   [
+    "2026-12-14T07:28:04+00:00",
+    "2026-12-14T07:59:40+00:00"
+   ],
+   [
+    "2026-12-14T08:01:37+00:00",
+    "2026-12-14T13:24:45+00:00"
+   ],
+   [
+    "2026-12-14T13:28:40+00:00",
+    "2026-12-14T17:38:35+00:00"
+   ],
+   [
+    "2026-12-14T17:47:06+00:00",
+    "2026-12-14T18:43:05+00:00"
+   ],
+   [
+    "2026-12-14T18:45:19+00:00",
+    "2026-12-14T19:06:24+00:00"
+   ]
+  ]
+ },
+ "M13": {
+  "halts": [],
+  "incidents": [],
+  "subtasks_rejected": [
+   {
+    "ts": "2026-12-14T08:48:54.495969Z",
+    "subtask": "sizing-3ac1b9",
+    "attempt": 2,
+    "by": "fix_not_accepted"
+   }
+  ]
+ }
+}
