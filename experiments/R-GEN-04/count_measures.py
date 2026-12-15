@@ -25,7 +25,12 @@ from typing import Any
 
 from physgate.orchestrator.events import read_events
 
-TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+TOKEN_FIELDS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+)
 
 
 def _ts(text: str) -> datetime:
@@ -64,7 +69,9 @@ def _driver_windows(launch_log: Path, first: datetime) -> list[tuple[datetime, d
         m = stamp.match(raw)
         if not m:
             continue
-        at = datetime(day.year, day.month, day.day, int(m[1]), int(m[2]), int(m[3]), tzinfo=timezone.utc)
+        at = datetime(
+            day.year, day.month, day.day, int(m[1]), int(m[2]), int(m[3]), tzinfo=timezone.utc
+        )
         if prev is not None and at < prev - timedelta(hours=1):
             day = day + timedelta(days=1)
             at = at + timedelta(days=1)
@@ -117,7 +124,9 @@ def count(events_path: Path, logs: Path, entry: int, brief: str) -> dict[str, An
 
     # Which launch counts (CRITERIA 5): a role session after `decomposed`.
     decomposed_seq = next(e["seq"] for e in ev if e["kind"] == "decomposed")
-    first_role_session = next((e for e in ev if e["kind"] == "session_spawned" and e["seq"] > decomposed_seq), None)
+    first_role_session = next(
+        (e for e in ev if e["kind"] == "session_spawned" and e["seq"] > decomposed_seq), None
+    )
 
     planned = {e["subtask_id"]: e["assigned_role"] for e in ev if e["kind"] == "subtask_planned"}
     successor_of: dict[str, str] = {}
@@ -125,8 +134,15 @@ def count(events_path: Path, logs: Path, entry: int, brief: str) -> dict[str, An
     for e in ev:
         if e["kind"] == "subtask_restarted":
             successor_of[e["subtask_id"]] = e["successor"]
-            restarts.append({"module": e["subtask_id"], "successor": e["successor"], "number": e["number"],
-                             "ts": e["ts"], "reissued": [x["successor"] for x in e.get("superseded") or []]})
+            restarts.append(
+                {
+                    "module": e["subtask_id"],
+                    "successor": e["successor"],
+                    "number": e["number"],
+                    "ts": e["ts"],
+                    "reissued": [x["successor"] for x in e.get("superseded") or []],
+                }
+            )
             for x in e.get("superseded") or []:
                 successor_of[x["subtask_id"]] = x["successor"]
     replanned = [e for e in ev if e["kind"] == "restart_replanned"]
@@ -188,8 +204,13 @@ def count(events_path: Path, logs: Path, entry: int, brief: str) -> dict[str, An
                 if c.get("outcome") == "fail" and not c.get("blocking"):
                     warnings[c.get("name")] += 1
             if blocking:
-                refusal_calls.append({"subtask": e["subtask_id"], "attempt": e["attempt"],
-                                      "checks": sorted({(c.get("name"), c.get("node")) for c in blocking})})
+                refusal_calls.append(
+                    {
+                        "subtask": e["subtask_id"],
+                        "attempt": e["attempt"],
+                        "checks": sorted({(c.get("name"), c.get("node")) for c in blocking}),
+                    }
+                )
                 for name in {c.get("name") for c in blocking}:
                     refusals[name] += 1
         elif e["kind"] == "integration_gate_ran":
@@ -201,20 +222,37 @@ def count(events_path: Path, logs: Path, entry: int, brief: str) -> dict[str, An
     # M4, the part the events can give: a refused (check, node) that no later gate call of the same module blocks.
     later_blocks: dict[str, list[tuple[int, set[tuple[str, Any]]]]] = defaultdict(list)
     for r in refusal_calls:
-        later_blocks[module_of(r["subtask"])].append((r["attempt"], {tuple(x) for x in r["checks"]}))
+        later_blocks[module_of(r["subtask"])].append(
+            (r["attempt"], {tuple(x) for x in r["checks"]})
+        )
     not_blocking_again = 0
     for r in refusal_calls:
         mod = module_of(r["subtask"])
-        later_gate_calls = [e for e in ev if e["kind"] == "gate_ran" and module_of(e["subtask_id"]) == mod
-                            and (e["subtask_id"] != r["subtask"] or e["attempt"] > r["attempt"])
-                            and _ts(e["ts"]) > _ts(next(x["ts"] for x in ev if x["kind"] == "gate_ran"
-                                                        and x["subtask_id"] == r["subtask"]
-                                                        and x["attempt"] == r["attempt"]))]
+        later_gate_calls = [
+            e
+            for e in ev
+            if e["kind"] == "gate_ran"
+            and module_of(e["subtask_id"]) == mod
+            and (e["subtask_id"] != r["subtask"] or e["attempt"] > r["attempt"])
+            and _ts(e["ts"])
+            > _ts(
+                next(
+                    x["ts"]
+                    for x in ev
+                    if x["kind"] == "gate_ran"
+                    and x["subtask_id"] == r["subtask"]
+                    and x["attempt"] == r["attempt"]
+                )
+            )
+        ]
         again = False
         for e in later_gate_calls:
             for c in (e.get("result") or {}).get("checks") or []:
-                if c.get("outcome") == "fail" and c.get("blocking") and (c.get("name"), c.get("node")) in {
-                        tuple(x) for x in r["checks"]}:
+                if (
+                    c.get("outcome") == "fail"
+                    and c.get("blocking")
+                    and (c.get("name"), c.get("node")) in {tuple(x) for x in r["checks"]}
+                ):
                     again = True
         if later_gate_calls and not again:
             not_blocking_again += 1
@@ -223,10 +261,14 @@ def count(events_path: Path, logs: Path, entry: int, brief: str) -> dict[str, An
     reviews: dict[str, Counter[str]] = defaultdict(Counter)
     for e in ev:
         if e["kind"] == "review_ran":
-            reviews[role_of.get(e["subtask_id"], "?")][(e.get("result") or {}).get("verdict") or "none"] += 1
+            reviews[role_of.get(e["subtask_id"], "?")][
+                (e.get("result") or {}).get("verdict") or "none"
+            ] += 1
         elif e["kind"] == "review_unavailable":
             reviews[role_of.get(e["subtask_id"], "?")]["unavailable: " + str(e.get("cause"))] += 1
-    plan_review = [(e.get("result") or {}).get("verdict") for e in ev if e["kind"] == "design_review_ran"]
+    plan_review = [
+        (e.get("result") or {}).get("verdict") for e in ev if e["kind"] == "design_review_ran"
+    ]
 
     # M6: assumptions, once per module, node and quantity; judged by the last review that judged it.
     stated: dict[tuple[str, str, str], None] = {}
@@ -252,7 +294,9 @@ def count(events_path: Path, logs: Path, entry: int, brief: str) -> dict[str, An
     for line in apath.read_text(encoding="utf-8").splitlines() if apath.exists() else []:
         row = json.loads(line) if line.startswith("{") else {}
         if "assumption" in row:
-            standing.append({k: row.get(k) for k in ("assumption", "value", "unit", "basis", "how")})
+            standing.append(
+                {k: row.get(k) for k in ("assumption", "value", "unit", "basis", "how")}
+            )
 
     # M9: decisions by the kind of the item and by verb (the queue list reader, joined by item id).
     q = json.loads((logs / "queue_list.json").read_text(encoding="utf-8"))
@@ -270,16 +314,29 @@ def count(events_path: Path, logs: Path, entry: int, brief: str) -> dict[str, An
         verb = d.get("verb") or ""
         pos = d.get("position") or ""
         by_verb[f"{verb} {pos}".strip()] += 1
-        if verb in ("approve", "reject") or "SIGNOFF" in str(d.get("item_id")) or source_of.get(str(d.get("item_id"))) != "parts":
-            named.append({"item": d.get("item_id"), "kind": d.get("kind"), "verb": verb, "position": pos,
-                          "ts": d.get("ts")})
+        if (
+            verb in ("approve", "reject")
+            or "SIGNOFF" in str(d.get("item_id"))
+            or source_of.get(str(d.get("item_id"))) != "parts"
+        ):
+            named.append(
+                {
+                    "item": d.get("item_id"),
+                    "kind": d.get("kind"),
+                    "verb": verb,
+                    "position": pos,
+                    "ts": d.get("ts"),
+                }
+            )
     open_items = [i.get("item_id") for i in q.get("open", [])]
 
     # M11: tokens by class, from the trace reader; roles and planner on one model, reviewers on another.
     t = json.loads((logs / "trace.json").read_text(encoding="utf-8"))
     tokens = {
         "planner (claude-opus-5-5)": _sum_tokens([t.get("decomposition_tokens") or {}]),
-        "role sessions (claude-opus-5-5)": _sum_tokens([s.get("tokens") or {} for s in t.get("sessions") or []]),
+        "role sessions (claude-opus-5-5)": _sum_tokens(
+            [s.get("tokens") or {} for s in t.get("sessions") or []]
+        ),
         "reviewers (claude-sonnet-5)": _sum_tokens(list((t.get("reviewer_tokens") or {}).values())),
     }
     cost = json.loads((logs / "cost.json").read_text(encoding="utf-8"))
@@ -290,11 +347,17 @@ def count(events_path: Path, logs: Path, entry: int, brief: str) -> dict[str, An
     alive = _alive_seconds(windows, first, last)
 
     # M13: halts, with their reasons, and the run's end events.
-    halts = [{"ts": e["ts"], "reason": e.get("reason"), "detail": str(e.get("detail"))[:60]}
-             for e in ev if e["kind"] == "halted"]
+    halts = [
+        {"ts": e["ts"], "reason": e.get("reason"), "detail": str(e.get("detail"))[:60]}
+        for e in ev
+        if e["kind"] == "halted"
+    ]
     incidents = [{"ts": e["ts"], "cause": e.get("cause")} for e in ev if e["kind"] == "incident"]
-    rejected = [{"ts": e["ts"], "subtask": e["subtask_id"], "attempt": e.get("attempt"), "by": e.get("by")}
-                for e in ev if e["kind"] == "subtask_rejected"]
+    rejected = [
+        {"ts": e["ts"], "subtask": e["subtask_id"], "attempt": e.get("attempt"), "by": e.get("by")}
+        for e in ev
+        if e["kind"] == "subtask_rejected"
+    ]
 
     return {
         "entry": entry,
@@ -304,30 +367,61 @@ def count(events_path: Path, logs: Path, entry: int, brief: str) -> dict[str, An
         "first_event": ev[0]["ts"],
         "last_event": ev[-1]["ts"],
         "counts_in_k_of_n": first_role_session is not None,
-        "first_role_session_after_decomposed": first_role_session["ts"] if first_role_session else None,
-        "M1": {"planned_modules": len(planned), "merged_modules": len(merged_modules),
-               "merged_at_end": sorted(merged_at_end),
-               "merged_then_reissued_by_a_restart": sorted(merged_modules - merged_at_end), "by_role": dict(by_role),
-               "roles_merged": roles_merged, "merged_subtasks": merged,
-               "completion_declared": sum(1 for e in ev if e["kind"] == "completion_declared"),
-               "module_completed": sum(1 for e in ev if e["kind"] == "module_completed")},
-        "M2": {"attempts_per_module": {m: dict(v) for m, v in attempts_mod.items()},
-               "total_attempts": sum(attempts_sub.values())},
-        "M3": {"gate_calls": gate_calls, "refusals": sum(refusals.values()), "refusals_by_check": dict(refusals),
-               "refusal_calls": refusal_calls, "warnings_by_check": dict(warnings),
-               "integration_calls": integration_ran, "integration_fail_lines": integration_fail_lines,
-               "integration_skipped": integration_skipped},
-        "M4_events_part": {"refusals_not_blocking_again_in_a_later_call_of_the_module": not_blocking_again},
-        "M5": {"paired_by_role": {r: dict(c) for r, c in reviews.items()}, "plan_review": plan_review},
+        "first_role_session_after_decomposed": first_role_session["ts"]
+        if first_role_session
+        else None,
+        "M1": {
+            "planned_modules": len(planned),
+            "merged_modules": len(merged_modules),
+            "merged_at_end": sorted(merged_at_end),
+            "merged_then_reissued_by_a_restart": sorted(merged_modules - merged_at_end),
+            "by_role": dict(by_role),
+            "roles_merged": roles_merged,
+            "merged_subtasks": merged,
+            "completion_declared": sum(1 for e in ev if e["kind"] == "completion_declared"),
+            "module_completed": sum(1 for e in ev if e["kind"] == "module_completed"),
+        },
+        "M2": {
+            "attempts_per_module": {m: dict(v) for m, v in attempts_mod.items()},
+            "total_attempts": sum(attempts_sub.values()),
+        },
+        "M3": {
+            "gate_calls": gate_calls,
+            "refusals": sum(refusals.values()),
+            "refusals_by_check": dict(refusals),
+            "refusal_calls": refusal_calls,
+            "warnings_by_check": dict(warnings),
+            "integration_calls": integration_ran,
+            "integration_fail_lines": integration_fail_lines,
+            "integration_skipped": integration_skipped,
+        },
+        "M4_events_part": {
+            "refusals_not_blocking_again_in_a_later_call_of_the_module": not_blocking_again
+        },
+        "M5": {
+            "paired_by_role": {r: dict(c) for r, c in reviews.items()},
+            "plan_review": plan_review,
+        },
         "M6": {"stated": len(stated), **dict(m6)},
-        "M7": {"standing": len(standing), "by_how": dict(Counter(s["how"] for s in standing)),
-               "values": standing},
-        "M9": {"decisions": sum(by_kind.values()), "by_kind": dict(by_kind), "by_verb": dict(by_verb),
-               "named": named, "open_at_end": open_items},
+        "M7": {
+            "standing": len(standing),
+            "by_how": dict(Counter(s["how"] for s in standing)),
+            "values": standing,
+        },
+        "M9": {
+            "decisions": sum(by_kind.values()),
+            "by_kind": dict(by_kind),
+            "by_verb": dict(by_verb),
+            "named": named,
+            "open_at_end": open_items,
+        },
         "M10": {"restarts": restarts, "replan_calls": len(replanned)},
         "M11": {"tokens": tokens, "cost_reader": cost},
-        "M12": {"wall_h": round(wall / 3600, 2), "no_driver_alive_h": round((wall - alive) / 3600, 2),
-                "driver_windows": [[a.isoformat(), b.isoformat()] for a, b in windows]},
+        "M12": {
+            "wall_h": round(wall / 3600, 2),
+            "no_driver_alive_h": round((wall - alive) / 3600, 2),
+            "driver_windows": [[a.isoformat(), b.isoformat()] for a, b in windows],
+        },
         "M13": {"halts": halts, "incidents": incidents, "subtasks_rejected": rejected},
     }
 
