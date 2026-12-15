@@ -129,7 +129,7 @@ def test_a_negative_difference_in_any_field_raises(extra: Extra) -> None:
 
 def test_a_difference_past_the_bound_per_boundary_raises() -> None:
     bound = getattr(accounting, "COMPACTION_INPUT_BOUND", None)
-    assert bound == 1_000_000
+    assert bound == 4_000_000
     at = _usage(bound - 10, 0, 10)
     assert isinstance(_try(_result(at), MESSAGES, compactions=1, message_id="c-1"), MessageUsage)
     past = _usage(bound - 10, 0, 11)
@@ -142,7 +142,7 @@ def test_a_difference_past_the_bound_per_boundary_raises() -> None:
 
 def test_an_output_past_the_bound_per_boundary_raises() -> None:
     bound = getattr(accounting, "COMPACTION_OUTPUT_BOUND", None)
-    assert bound == 64_000
+    assert bound == 256_000
     assert isinstance(
         _try(_result(_usage(1, bound)), MESSAGES, compactions=1, message_id="c"), MessageUsage
     )

@@ -42,70 +42,76 @@ def _first_line(tmp_path: Path) -> dict[str, object]:
     return first
 
 
-def test_a_run_started_now_records_five_on_its_first_line(tmp_path: Path) -> None:
+def test_a_run_started_now_records_six_on_its_first_line(tmp_path: Path) -> None:
     _run(tmp_path, 0)
-    assert _first_line(tmp_path)["repair_budget"] == REPAIR_BUDGET == 5
+    assert _first_line(tmp_path)["repair_budget"] == REPAIR_BUDGET == 6
     events = read_events(tmp_path / "events.jsonl")
-    assert isinstance(events[0], RunStarted) and events[0].budget == 5
-    assert replay(events).repair_budget == 5
+    assert isinstance(events[0], RunStarted) and events[0].budget == 6
+    assert replay(events).repair_budget == 6
 
 
-def test_five_rejections_repair_by_template_then_escalate_with_all_five_trajectories(
+def test_six_rejections_repair_by_template_then_escalate_with_all_six_trajectories(
     tmp_path: Path,
 ) -> None:
-    rig = _run(tmp_path, 5)
+    rig = _run(tmp_path, 6)
     requests = rig.dispatcher.requests
-    assert [r.attempt for r in requests] == [1, 2, 3, 4, 5]
+    assert [r.attempt for r in requests] == [1, 2, 3, 4, 5, 6]
     told = [r.repair_instruction for r in requests]
     assert told[0] is None
     first = told[1]
-    assert first is not None and "Attempt 1 of 5 was rejected" in first
-    assert "Failing check" not in first and "4 attempts remain" in first
-    for attempt, left in ((2, "3 attempts remain"), (3, "2 attempts remain"), (4, "1 attempt")):
+    assert first is not None and "Attempt 1 of 6 was rejected" in first
+    assert "Failing check" not in first and "5 attempts remain" in first
+    for attempt, left in (
+        (2, "4 attempts remain"),
+        (3, "3 attempts remain"),
+        (4, "2 attempts remain"),
+        (5, "1 attempt"),
+    ):
         text = told[attempt]
-        assert text is not None and f"Attempt {attempt} of 5 was rejected" in text
+        assert text is not None and f"Attempt {attempt} of 6 was rejected" in text
         assert "Failing check: magnitude" in text and "Computed value: 3.4 A" in text
         assert left in text
     events = read_events(tmp_path / "events.jsonl")
-    assert [e.attempt for e in events if isinstance(e, AttemptRejected)] == [1, 2, 3, 4, 5]
+    assert [e.attempt for e in events if isinstance(e, AttemptRejected)] == [1, 2, 3, 4, 5, 6]
     decided = [e for e in events if isinstance(e, EscalationDecided)]
-    # Only the fifth rejection is forced to a person; each before it was routed back by rule.
+    # Only the sixth rejection is forced to a person; each before it was routed back by rule.
     assert [(e.attempt, e.decision.forced) for e in decided] == [
         (1, False),
         (2, False),
         (3, False),
         (4, False),
-        (5, True),
+        (5, False),
+        (6, True),
     ]
-    assert all(e.state.repair_budget == 5 for e in decided)
+    assert all(e.state.repair_budget == 6 for e in decided)
     state = replay(events)
     assert state.subtasks["s1"].status == "escalated"
 
 
-def test_the_fifth_rejection_s_item_names_all_five_attempts_and_carries_their_trajectories(
+def test_the_sixth_rejection_s_item_names_all_six_attempts_and_carries_their_trajectories(
     tmp_path: Path,
 ) -> None:
-    rig = Rig(tmp_path, gate=FakeGate(verdicts=["fail"] * 5))
+    rig = Rig(tmp_path, gate=FakeGate(verdicts=["fail"] * 6))
     loop = rig.open()
     loop.start(plan("s1"))
     loop.run()
     (item,) = loop.queue.open_items()
     loop.close()
     assert item.source == "repair_budget_exhausted"
-    assert item.decision_required.startswith("Subtask s1 was rejected on all 5 attempts.")
-    assert len(item.trajectories) == 5
+    assert item.decision_required.startswith("Subtask s1 was rejected on all 6 attempts.")
+    assert len(item.trajectories) == 6
 
 
-def test_four_rejections_and_the_fifth_attempt_merges(tmp_path: Path) -> None:
-    rig = _run(tmp_path, 4)
-    assert [r.attempt for r in rig.dispatcher.requests] == [1, 2, 3, 4, 5]
+def test_five_rejections_and_the_sixth_attempt_merges(tmp_path: Path) -> None:
+    rig = _run(tmp_path, 5)
+    assert [r.attempt for r in rig.dispatcher.requests] == [1, 2, 3, 4, 5, 6]
     events = read_events(tmp_path / "events.jsonl")
-    assert [e.attempt for e in events if isinstance(e, Merged)] == [5]
+    assert [e.attempt for e in events if isinstance(e, Merged)] == [6]
     assert replay(events).subtasks["s1"].status == "done"
 
 
-def test_no_attempt_past_the_sixth_exists_even_in_the_record(tmp_path: Path) -> None:
-    rig = Rig(tmp_path, gate=FakeGate(verdicts=["fail"] * 5))
+def test_no_attempt_past_the_seventh_exists_even_in_the_record(tmp_path: Path) -> None:
+    rig = Rig(tmp_path, gate=FakeGate(verdicts=["fail"] * 6))
     loop = rig.open()
     loop.start(plan("s1"))
     loop.run()
@@ -148,9 +154,9 @@ def test_a_first_line_that_names_three_is_one_no_code_wrote() -> None:
         "config_sha256": "a" * 64,
     }
     assert RunStarted.model_validate(line).budget == 3
-    assert RunStarted.model_validate(line | {"repair_budget": 5}).budget == 5
+    assert RunStarted.model_validate(line | {"repair_budget": 6}).budget == 6
     # Only the budget this code writes is a line it could have written: three is the reading of
     # no field, and any other number was put there by hand.
-    for refused in (0, 1, 2, 3, 4, 6):
+    for refused in (0, 1, 2, 3, 4, 5):
         with pytest.raises(ValueError):
             RunStarted.model_validate(line | {"repair_budget": refused})

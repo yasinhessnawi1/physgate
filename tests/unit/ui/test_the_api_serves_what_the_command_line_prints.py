@@ -252,7 +252,7 @@ def test_the_config_sends_the_attempts_per_subtask_the_run_recorded(
     world: dict[str, Path],
 ) -> None:
     _, config = _api(world["root"], world["ui"], "/api/runs/0/run-clean/config")
-    assert json.loads(config)["repair_budget"] == REPAIR_BUDGET == 5
+    assert json.loads(config)["repair_budget"] == REPAIR_BUDGET == 6
 
 
 def test_a_run_whose_first_line_names_no_budget_is_served_as_three_and_one_with_no_line_as_none(

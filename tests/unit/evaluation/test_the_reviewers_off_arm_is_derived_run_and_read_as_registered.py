@@ -301,7 +301,7 @@ def test_the_logs_count_attempts_and_the_two_budget_shares_as_registered(tmp_pat
     )
     assert dict(counts.endings) == {"contract_lost": 1, "found": 1}
     assert (counts.subtasks, counts.attempts) == (5, 5 + 4 + 3 + 3 + 1)
-    assert counts.budgets == {3, 5}
+    assert counts.budgets == {3, REPAIR_BUDGET}
     assert (counts.third_rejected, counts.exhausted, counts.merged_on_the_gate) == (3, 1, 1)
     with pytest.raises(analyse.AnalysisError):
         analyse.count_runs([{"answer": "found", "run_dir": str(tmp_path / "gone")}])

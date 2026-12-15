@@ -38,7 +38,7 @@ CASES = [
 def expected(end: str, attempt: int, budget: int | None) -> str:
     """ARCH-030 and the two review outcomes with no verdict to act on, spelled out here."""
     if end == "rejected":
-        return "yes" if attempt == (5 if budget == 5 else 3) else "no"
+        return "yes" if attempt == (6 if budget == 6 else 3) else "no"
     return "yes"
 
 
@@ -63,20 +63,20 @@ def test_through_the_interface_rules_routes_only_where_the_route_is_forced(
     assert decision.forced is decision.routed
 
 
-def test_the_budget_the_rules_read_is_five_and_three_where_a_run_records_none() -> None:
-    assert REPAIR_BUDGET == 5
-    assert [expected("rejected", a, 5) for a in range(1, 6)] == ["no"] * 4 + ["yes"]
+def test_the_budget_the_rules_read_is_six_and_three_where_a_run_records_none() -> None:
+    assert REPAIR_BUDGET == 6
+    assert [expected("rejected", a, 6) for a in range(1, 7)] == ["no"] * 5 + ["yes"]
     assert [expected("rejected", a, None) for a in (1, 2, 3)] == ["no", "no", "yes"]
-    # A run at five is not escalated by a third rejection, as a run at three is.
-    assert RulesBackend().decide(TO_THE_QUEUE, ended("rejected", 3, 5)).answer == "no"
+    # A run at six is not escalated by a third rejection, as a run at three is.
+    assert RulesBackend().decide(TO_THE_QUEUE, ended("rejected", 3, 6)).answer == "no"
     assert RulesBackend().decide(TO_THE_QUEUE, ended("rejected", 3)).answer == "yes"
 
 
 def test_a_state_carries_the_budget_only_where_the_run_records_one() -> None:
-    assert ended("rejected", 1, 5).model_dump(mode="json")["repair_budget"] == 5
+    assert ended("rejected", 1, 6).model_dump(mode="json")["repair_budget"] == 6
     assert "repair_budget" not in ended("rejected", 1).model_dump(mode="json")
     assert ended("rejected", 1).budget == BUDGET_BEFORE_RECORDED
     # Only the budget this code writes may be carried; three is the reading of none.
-    for refused in (BUDGET_BEFORE_RECORDED, 4, 6):
+    for refused in (BUDGET_BEFORE_RECORDED, 4, 5):
         with pytest.raises(ValueError, match="repair_budget"):
             ended("rejected", 1, refused)

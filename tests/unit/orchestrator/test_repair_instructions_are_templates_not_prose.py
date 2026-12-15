@@ -75,7 +75,7 @@ def test_the_last_attempt_is_escalated_and_never_repaired(attempt: int) -> None:
 
 
 def test_under_five_the_first_rejection_returns_the_finding_and_nothing_more() -> None:
-    text = repair_instruction(1, GATE, budget=REPAIR_BUDGET)
+    text = repair_instruction(1, GATE, budget=5)
     assert "Attempt 1 of 5 was rejected by the physics gate." in text
     assert "Finding: the power budget does not balance" in text
     assert "Failing check" not in text
@@ -90,7 +90,7 @@ def test_under_five_the_first_rejection_returns_the_finding_and_nothing_more() -
 def test_under_five_rejections_two_to_four_each_return_the_check_and_its_number(
     attempt: int, left: str
 ) -> None:
-    text = repair_instruction(attempt, GATE, budget=REPAIR_BUDGET)
+    text = repair_instruction(attempt, GATE, budget=5)
     assert f"Attempt {attempt} of 5 was rejected by the physics gate." in text
     assert "Finding: the power budget does not balance" in text
     assert "Failing check: power" in text
@@ -102,7 +102,7 @@ def test_under_five_rejections_two_to_four_each_return_the_check_and_its_number(
 @pytest.mark.parametrize("attempt", [5, 6, 0])
 def test_under_five_the_fifth_attempt_is_escalated_and_never_repaired(attempt: int) -> None:
     with pytest.raises(RepairBudgetExhaustedError):
-        repair_instruction(attempt, GATE, budget=REPAIR_BUDGET)
+        repair_instruction(attempt, GATE, budget=5)
 
 
 def test_the_same_finding_always_gives_the_same_words() -> None:

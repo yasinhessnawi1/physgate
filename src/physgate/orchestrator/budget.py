@@ -28,10 +28,10 @@ from physgate.lines import split_lines
 from physgate.orchestrator.exceptions import RepairBudgetExhaustedError
 
 #: Implementation attempts per subtask before it goes to the approval queue (ARCH-030): the
-#: budget a run started on this code records on its opening line. Five since 4.12.2026, a
-#: judgement from the project's own runs rather than a study: the latest run needed four
-#: attempts for two of its subtasks, and five is that with one to spare.
-REPAIR_BUDGET = 5
+#: budget a run started on this code records on its opening line. Five on master since
+#: 4.12.2026; raised to six on this run branch, as the demonstration runs were, so that a
+#: run of the study is not ended by its budget. This branch is never merged.
+REPAIR_BUDGET = 6
 
 #: The budget of a run whose opening line names none: every run recorded before the line named
 #: its budget ran under three.
