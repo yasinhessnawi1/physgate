@@ -174,6 +174,9 @@ class AuthoringPlan:
     #: What every id the session writes begins with, so two sessions' ids do not collide
     #: in the pool; the author is told it and nothing else about other sessions.
     id_prefix: str = ""
+    #: How many tasks each tier of the version takes: the version is cut once the pool holds
+    #: three times as many. The authoring rule's number unless a study registers another.
+    per_tier: int = PER_TIER
 
     @property
     def task_cap(self) -> int:
@@ -880,13 +883,13 @@ def _provenance(pool: Path) -> bytes:
     return canonical_json({"sessions": [json.loads(line) for line in lines]})
 
 
-def _draw(pool: Path, seed: int) -> list[str]:
+def _draw(pool: Path, seed: int, per_tier: int = PER_TIER) -> list[str]:
     """The three tiers' worth of the pool's tasks, by ``seed``, or nothing while it holds fewer."""
     names = sorted(p.name for p in pool.iterdir() if p.is_dir()) if pool.is_dir() else []
-    if len(names) < len(TIERS) * PER_TIER:
+    if len(names) < len(TIERS) * per_tier:
         return []
     random.Random(seed).shuffle(names)
-    return names[: len(TIERS) * PER_TIER]
+    return names[: len(TIERS) * per_tier]
 
 
 #: What is not taken from a session its record or its root refuses.
@@ -984,7 +987,7 @@ def author(plan: AuthoringPlan, setup: RawSetup) -> dict[str, Any]:
         if record is not None:
             # Every session of the round, however it ended, is in the version's provenance.
             _note_session(pool, evidence / str(record["session_id"]), record)
-    chosen = _draw(pool, plan.seed)
+    chosen = _draw(pool, plan.seed, plan.per_tier)
     if not chosen:
         return {**summary, "status": "pooled"}
     manifest, placed = write_version(
@@ -996,6 +999,7 @@ def author(plan: AuthoringPlan, setup: RawSetup) -> dict[str, Any]:
         runtime=setup.claude_version,
         provenance=_provenance(pool),
         retire=pool,
+        per_tier=plan.per_tier,
     )
     version = version_dir(plan.store, plan.role, manifest.version)
     return {

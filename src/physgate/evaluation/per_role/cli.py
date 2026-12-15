@@ -143,6 +143,9 @@ def add_parser(subparsers: Any) -> None:
             # never write the same id. When not given: "b<n>." with n the number of
             # authoring sessions already recorded under the role's root, plus one.
             sub.add_argument("--id-prefix")
+            # How many tasks each tier of the version takes; the version is cut once the
+            # pool holds three times as many. The authoring rule's eight when not given.
+            sub.add_argument("--per-tier", type=int)
         else:
             sub.add_argument("--version", required=True)
         sub.set_defaults(func=func)
@@ -449,6 +452,7 @@ def _author(args: argparse.Namespace) -> int:
         count=args.count,
         per_task_cap=args.per_task_cap,
         id_prefix=prefix,
+        **({} if args.per_tier is None else {"per_tier": args.per_tier}),
     )
     # Every canary the tiers already cut under every role's root name: the session's record says
     # whether one showed in its stream, and the runner refuses a session not looking.

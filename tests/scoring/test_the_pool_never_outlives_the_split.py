@@ -771,3 +771,36 @@ def test_a_round_whose_provenance_its_reader_would_refuse_is_not_cut_and_keeps_i
     assert len([p for p in pool.iterdir() if p.is_dir()]) == 24
     lines = (pool / author_session.SESSIONS).read_text().splitlines()
     assert json.loads(lines[-1])["session_id"] == "s-1", "the last session is not noted"
+
+
+def test_a_registered_per_tier_cuts_the_version_at_three_times_that_and_not_before(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # At seven a tier, twenty pooled tasks are short of twenty-one: the pool waits.
+    _, _, first = _author(tmp_path, monkeypatch, _tasks(20), count=20, per_tier=7)
+    assert first["status"] == "pooled" and first["pool"] == 20
+    assert first.get("version") is None
+
+    def more(worktree: Path) -> None:
+        for n in range(20, 22):
+            _write_task(worktree / f"control.t{n:02d}", n)
+
+    # Twenty-two pooled: twenty-one drawn by the seed, seven to each tier, one left with the
+    # pool; at the authoring rule's eight a tier the pool would still wait.
+    _, _, out = _author(
+        tmp_path,
+        monkeypatch,
+        more,
+        session_id="s-2",
+        work=tmp_path / "scratch" / "work2",
+        count=2,
+        per_tier=7,
+    )
+    assert out["status"] == "split" and out.get("version") is not None
+    assert out["pool"] == 0 and out.get("left_with_the_pool") == 1
+    version = _root(tmp_path) / out["version"]
+    for tier in ("visible", "validation", "held_out"):
+        assert len([p for p in (version / tier).iterdir() if p.is_dir()]) == 7
+    assert len(out["visible"]) == 7
+    manifest = _api("physgate.evaluation.tiers.manifest.read_version")(version)
+    assert manifest.held_out.count == manifest.validation.count == 7
