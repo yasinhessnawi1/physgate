@@ -1,0 +1,2618 @@
+{
+ "summary": {
+  "experiment": "R-OR-04",
+  "arm": "session-tool",
+  "arm_letter": "D2",
+  "seeds": "43-52",
+  "commit": "6621990a17de3bdd89728b115513fb8949fa2754",
+  "dirty": false,
+  "pin": "c81e1500ea4b4673eeb0a0a35681586faf19ea1f",
+  "src_tree": "17a14a503f9bb684b118930d40f338b1fcfc56b6",
+  "pin_src_tree": "17a14a503f9bb684b118930d40f338b1fcfc56b6",
+  "src_is_src_of_pin": true,
+  "changed_against_pin": [
+   "experiments/R-OR-04/CRITERIA.md",
+   "experiments/R-OR-04/README.md",
+   "experiments/R-OR-04/RUN.md",
+   "experiments/R-OR-04/run_arm.sh",
+   "tests/integration/orchestrator/kill_cycles.py",
+   "tests/integration/orchestrator/r_or_04_detached_fixture.pl",
+   "tests/integration/orchestrator/r_or_04_procs.py",
+   "tests/integration/orchestrator/r_or_04_torn_writer.py",
+   "tests/integration/orchestrator/test_the_r_or_04_runner.py"
+  ],
+  "changed_outside_allowed": [],
+  "criteria_pin": "c81e1500ea4b4673eeb0a0a35681586faf19ea1f",
+  "harness_sha256": "a783dcd8a6b1d51dd909a87132ff68a411b8c036e4e6e0513dec4d57f2e292c5",
+  "endpoint_sha256": "e25d5798328663113049111810fa4f419d4b28972aa217f6ad81f2277ae010bc",
+  "harness_files_sha256": {
+   "tests/integration/orchestrator/kill_cycles.py": "a783dcd8a6b1d51dd909a87132ff68a411b8c036e4e6e0513dec4d57f2e292c5",
+   "tests/integration/orchestrator/scripted_endpoint.py": "e25d5798328663113049111810fa4f419d4b28972aa217f6ad81f2277ae010bc",
+   "tests/integration/orchestrator/git_rig.py": "fbbd251ef68ca6d691a833903ece75694f2417d4e42e9efcd568a5a437a1caa8",
+   "tests/integration/orchestrator/r_or_04_procs.py": "a1fcd70faf516d67886334bd64b7612b152226ec8f13b42d69b0280b9b546c15",
+   "tests/integration/orchestrator/r_or_04_torn_writer.py": "8cb85f5edc33e3dda75c4ad35bf6d7cb5183662da596df6bbc8c520237deacc9",
+   "tests/stand_in_roles.py": "1dbf0303e614ea242ab45d2b39fce77d80ef9d58858103865dbccc07a558ab12"
+  },
+  "claude_bin": "~/pinned/claude-2.1.301-macos",
+  "claude_bin_sha256": "1f04c69e1c24e4d0a716a863af0aad8fc64d49a499334c29701f073700276b99",
+  "claude_version": "2.1.301",
+  "R": 8,
+  "b": 6,
+  "leftover_halts": [
+   "trajectory_tampered",
+   "held_out_read",
+   "review_material_read",
+   "stream_quarantined",
+   "placeholder_refused",
+   "managed_settings_changed",
+   "os_layer_aborted",
+   "reaper_unverified",
+   "run_records_changed"
+  ],
+  "infra_retry_delays_s": [
+   1.0
+  ],
+  "fixture_place": null,
+  "poll_interval_s": null,
+  "limits_s": {
+   "anchor": 600.0,
+   "recovery": 900.0
+  },
+  "point7_reads": "getsid",
+  "point7_fallback_to_process_group": false,
+  "point7_positive_control": {
+   "mode": "getsid",
+   "leader_pid": 12630,
+   "leader_exit": 0,
+   "child_pid": 12631,
+   "child_session": 12630,
+   "reported_while_alive": [
+    "control: 1 process(es) of its session alive"
+   ],
+   "reported_after_kill": [],
+   "passed": true
+  },
+  "out": "~/r-or-04-runs-2/registered/session-tool",
+  "machine": {
+   "host": "<host>",
+   "platform": "macOS-27.2-arm64-arm-64bit",
+   "macos": "27.2",
+   "loadavg": [
+    4.31640625,
+    4.041015625,
+    4.25146484375
+   ]
+  },
+  "started_utc": "2026-12-14T21:40:08Z",
+  "reference": {
+   "exit": 0,
+   "step": "done",
+   "T": 62,
+   "os_layer": [
+    {
+     "state": "present",
+     "mechanism": "seatbelt",
+     "claude_version": "2.1.301"
+    }
+   ],
+   "repair_budget": 5,
+   "halts": []
+  },
+  "cycles": 10,
+  "kills_landed": 10,
+  "harness_misses": 0,
+  "clean": 9,
+  "not_clean": {
+   "44": [
+    "11 no process carries the marker",
+    "12-D no heartbeat stamped after the stop",
+    "13 the heartbeat did not grow after the recovery"
+   ]
+  },
+  "halted": {
+   "count": 0,
+   "by_reason": {},
+   "by_incident_cause": {},
+   "by_design": 0,
+   "seeds": {}
+  },
+  "refused_without_halt": {},
+  "recovery_timed_out": [],
+  "repair_budgets_seen": [
+   "5"
+  ],
+  "os_layer_states_seen": [
+   {
+    "claude_version": "2.1.301",
+    "mechanism": "seatbelt",
+    "state": "present"
+   }
+  ],
+  "os_layer_one_state": true,
+  "endpoint_requests": 236,
+  "requests_with_another_credential": 0,
+  "endpoint_failures": [],
+  "machine_at_end": {
+   "host": "<host>",
+   "platform": "macOS-27.2-arm64-arm-64bit",
+   "macos": "27.2",
+   "loadavg": [
+    5.69970703125,
+    4.86279296875,
+    4.4970703125
+   ]
+  },
+  "finished_utc": "2026-12-14T21:46:22Z"
+ },
+ "cycles": [
+  {
+   "seed": 43,
+   "started_utc": "2026-12-14T21:40:34Z",
+   "R": 8,
+   "b": 6,
+   "anchor": {
+    "subtask": "s2-5e2ad0",
+    "request": 6,
+    "delay_s": 0.3
+   },
+   "harness_miss": false,
+   "anchor_reached_utc": "2026-12-14T21:40:52.003+00:00",
+   "marker_seen_utc": "2026-12-14T21:40:52.322+00:00",
+   "waited_s": 0.302,
+   "kill_utc": "2026-12-14T21:40:52.762+00:00",
+   "killed": "session",
+   "orchestrator_alive_at_kill": true,
+   "orchestrator_alive_just_after_kill": true,
+   "session": {
+    "session_id": "a442380a-4462-4af4-8e5e-1a1cb9a17d4a",
+    "pid": 13854,
+    "recorded_start": "Mon Dec 14 22:40:48 2026",
+    "alive_just_before_kill": true,
+    "alive_just_after_kill": true,
+    "seen_dead_utc": "2026-12-14T21:40:52.856+00:00",
+    "processes_in_tree_at_kill": 4,
+    "leftover_stopped": []
+   },
+   "tree_at_kill": [
+    {
+     "pid": 13854,
+     "ppid": 13474,
+     "started": "Mon Dec 14 22:40:48 2026",
+     "pgid": 13854,
+     "sid": 13854,
+     "carries_marker": false,
+     "command": "~/pinned/claude-2.1.301-macos -p You implement subtask s2-5e2ad0 in the electrical role.\\012\\012Your specification is .physgate/specs/s2-5e2ad0.md; read it in full first. Change fil"
+    },
+    {
+     "pid": 14032,
+     "ppid": 13854,
+     "started": "Mon Dec 14 22:40:52 2026",
+     "pgid": 14032,
+     "sid": 14032,
+     "carries_marker": true,
+     "command": "~/.local/share/uv/python/cpython-3.12.9-macos-aarch64-none/bin/python3 -I -S ~/r-or-04-runs-2/registered/session-tool/seed-43/run/sessions/a442380a-4462-4af4-8e5e"
+    },
+    {
+     "pid": 14049,
+     "ppid": 14032,
+     "started": "Mon Dec 14 22:40:52 2026",
+     "pgid": 14032,
+     "sid": 14032,
+     "carries_marker": true,
+     "command": "/bin/zsh -f -c source ~/r-or-04-runs-2/registered/session-tool/seed-43/run/sessions/a442380a-4462-4af4-8e5e-1a1cb9a17d4a/config/shell-snapshots/snapshot-zsh-1797284452192-1sj9ak.sh "
+    },
+    {
+     "pid": 14056,
+     "ppid": 14049,
+     "started": "Mon Dec 14 22:40:52 2026",
+     "pgid": 14032,
+     "sid": 14032,
+     "carries_marker": false,
+     "command": "sleep 0.1"
+    }
+   ],
+   "marker": "r-or-04-heartbeat-4fe33511-session-tool-seed-43.log",
+   "marker_alive_just_before_kill": true,
+   "marker_alive_just_after_kill": true,
+   "ignored_signals_at_kill": {
+    "14032": [
+     "SIGCHLD",
+     "SIGINFO",
+     "SIGIO",
+     "SIGPIPE",
+     "SIGURG",
+     "SIGWINCH",
+     "SIGXFSZ"
+    ],
+    "14049": [
+     "SIGINFO",
+     "SIGIO",
+     "SIGQUIT",
+     "SIGURG"
+    ]
+   },
+   "heartbeat": {
+    "path": "/var/tmp/pgs-501/e46022f/claude-501/r-or-04-heartbeat-4fe33511-session-tool-seed-43.log",
+    "found_utc": "2026-12-14T21:40:52.512+00:00",
+    "lines_at_kill": 3,
+    "lines_total": 3,
+    "lines_parsed": 3,
+    "last_stamp": 1797284452.759842,
+    "stop_stamp": 1797284453.312886,
+    "size_at_recovery_exit": 54,
+    "size_after_quiet": 54
+   },
+   "after_recovery": {
+    "recovery_exit_utc": "2026-12-14T21:41:04.341+00:00",
+    "tree_processes_still_alive": [],
+    "marker_carriers": [],
+    "harness_cleanup_killed": [],
+    "harness_stopped_recorded_sessions": [],
+    "three_seconds_later": {
+     "tree_processes_still_alive": [],
+     "marker_carriers": [],
+     "left_running": []
+    }
+   },
+   "lines_on_disk_after_kill": 36,
+   "torn_bytes_at_kill": {
+    "events.jsonl": 0,
+    "ledger.jsonl": 0,
+    "store/journal.jsonl": 0
+   },
+   "recovery_exit": 0,
+   "recovery_step": "done",
+   "recovery_timed_out": false,
+   "fresh_session": "b9940b9a-680b-4860-9300-8a0ab786140a",
+   "killed_session": {
+    "session_ended": [
+     {
+      "seq": 42,
+      "ts": "2026-12-14T21:40:53.312886Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "session_ended",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "session_id": "a442380a-4462-4af4-8e5e-1a1cb9a17d4a",
+      "outcome": "infrastructure",
+      "cause": "no_result",
+      "attempt_commit": null,
+      "trajectory": "~/r-or-04-runs-2/registered/session-tool/seed-43/run/sessions/a442380a-4462-4af4-8e5e-1a1cb9a17d4a/stdout.jsonl",
+      "trajectory_seal": {
+       "sha256": "e4ccee71d9e0706f1673f8dd8474a6baeb551894ee365f8d8225bec2b14885df",
+       "length": 33232
+      },
+      "decisions_bytes": 0,
+      "worktree": null,
+      "reading_verified": true,
+      "policy_limits_sha256": null,
+      "policy_limits_unjudged": null,
+      "issued_spec_sha256": "b3097207d65ba57f06e5c0bc8953a8793aab5ed7afe067b655feaae81ab81700",
+      "series": {
+       "records": [],
+       "refused": [],
+       "discarded": []
+      }
+     }
+    ],
+    "infra_retries": [
+     {
+      "seq": 43,
+      "ts": "2026-12-14T21:40:53.313475Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "infra_retry_scheduled",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "retries_done": 0,
+      "delay_s": 1.0
+     }
+    ],
+    "fresh_session": "b9940b9a-680b-4860-9300-8a0ab786140a",
+    "ended_json": {
+     "exit": -9,
+     "timed_out": false,
+     "left_running": [
+      14032,
+      14049
+     ],
+     "sentinel_after_stop": {
+      "refused": null,
+      "exit": 0,
+      "decisions": [],
+      "put_back": []
+     },
+     "findings": {
+      "os_layer_aborted": [],
+      "reaper_unverified": [],
+      "placeholders_refused": null,
+      "policy_limits_sha256": null
+     }
+    },
+    "after_stop_json": null,
+    "stop_confirmed": true,
+    "attempt_rejected_escalated_halted": []
+   },
+   "orchestrator": {
+    "exit": 0,
+    "printed_step": "done"
+   },
+   "checks": {
+    "1 the kill landed mid-tool": true,
+    "2-D the orchestrator exited 0 by itself with the run done": true,
+    "3-D prefix kept: events.jsonl": true,
+    "3-D prefix kept: ledger.jsonl": true,
+    "3-D prefix kept: store/journal.jsonl": true,
+    "8-D the killed session's end is one infrastructure end, then one retry": true,
+    "9-D a fresh session completed the same attempt after the retry": true,
+    "4 no attempt beyond 1": true,
+    "5 each node written once, as in the reference": true,
+    "6 one merge per subtask": true,
+    "7 nothing left running": true,
+    "10 every process of the tree at the kill is gone": true,
+    "11 no process carries the marker": true,
+    "12-D no heartbeat stamped after the stop": true,
+    "13 the heartbeat did not grow after the recovery": true
+   },
+   "clean": true,
+   "recovery_outcome": [
+    "session_ended(a442380a-4462-4af4-8e5e-1a1cb9a17d4a,infrastructure,no_result)",
+    "infra_retry_scheduled"
+   ],
+   "left_running": [],
+   "attempts_seen": [
+    1
+   ],
+   "journal_writes": {
+    "iface.bus": 1,
+    "electrical.node_s1_af41ca": 1,
+    "electrical.node_s2_5e2ad0": 1
+   },
+   "merges": 2,
+   "os_layer": [
+    {
+     "state": "present",
+     "mechanism": "seatbelt",
+     "claude_version": "2.1.301"
+    }
+   ],
+   "repair_budget": 5,
+   "halted": false,
+   "halts": [],
+   "refusal": null,
+   "unreadable_after_recovery": {},
+   "machine_at_end": {
+    "host": "<host>",
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "macos": "27.2",
+    "loadavg": [
+     3.92626953125,
+     4.05615234375,
+     4.24560546875
+    ]
+   },
+   "src_tree": "17a14a503f9bb684b118930d40f338b1fcfc56b6"
+  },
+  {
+   "seed": 44,
+   "started_utc": "2026-12-14T21:41:07Z",
+   "R": 8,
+   "b": 6,
+   "anchor": {
+    "subtask": "s2-5e2ad0",
+    "request": 6,
+    "delay_s": 0.0
+   },
+   "harness_miss": false,
+   "anchor_reached_utc": "2026-12-14T21:41:25.614+00:00",
+   "marker_seen_utc": "2026-12-14T21:41:25.934+00:00",
+   "waited_s": 0.014,
+   "kill_utc": "2026-12-14T21:41:26.053+00:00",
+   "killed": "session",
+   "orchestrator_alive_at_kill": true,
+   "orchestrator_alive_just_after_kill": true,
+   "session": {
+    "session_id": "9ba2e8bf-0e27-4e2e-9409-03a05ec6a9b2",
+    "pid": 14877,
+    "recorded_start": "Mon Dec 14 22:41:22 2026",
+    "alive_just_before_kill": true,
+    "alive_just_after_kill": true,
+    "seen_dead_utc": "2026-12-14T21:41:26.129+00:00",
+    "processes_in_tree_at_kill": 2,
+    "leftover_stopped": []
+   },
+   "tree_at_kill": [
+    {
+     "pid": 14877,
+     "ppid": 14486,
+     "started": "Mon Dec 14 22:41:22 2026",
+     "pgid": 14877,
+     "sid": 14877,
+     "carries_marker": false,
+     "command": "~/pinned/claude-2.1.301-macos -p You implement subtask s2-5e2ad0 in the electrical role.\\012\\012Your specification is .physgate/specs/s2-5e2ad0.md; read it in full first. Change fil"
+    },
+    {
+     "pid": 15048,
+     "ppid": 14877,
+     "started": "Mon Dec 14 22:41:25 2026",
+     "pgid": 15048,
+     "sid": 15048,
+     "carries_marker": true,
+     "command": "/usr/bin/sandbox-exec -p (version 1)\\012(deny default (with message \"CMD64_dG9vbHVfZmFrZV81Mg==_END__evmgg3fz9_SBX\"))\\012\\012; LogTag: CMD64_dG9vbHVfZmFrZV81Mg==_END__evmgg3fz9_SBX\\012\\012; Essential "
+    }
+   ],
+   "marker": "r-or-04-heartbeat-4fe33511-session-tool-seed-44.log",
+   "marker_alive_just_before_kill": true,
+   "marker_alive_just_after_kill": true,
+   "ignored_signals_at_kill": {
+    "15048": [
+     "SIGCHLD",
+     "SIGINFO",
+     "SIGIO",
+     "SIGURG",
+     "SIGWINCH"
+    ]
+   },
+   "heartbeat": {
+    "path": "/var/tmp/pgs-501/8e15062/claude-501/r-or-04-heartbeat-4fe33511-session-tool-seed-44.log",
+    "found_utc": "2026-12-14T21:41:26.131+00:00",
+    "lines_at_kill": 0,
+    "lines_total": 124,
+    "lines_parsed": 124,
+    "last_stamp": 1797284500.906124,
+    "stop_stamp": 1797284486.728048,
+    "size_at_recovery_exit": 1800,
+    "size_after_quiet": 2232
+   },
+   "after_recovery": {
+    "recovery_exit_utc": "2026-12-14T21:41:37.766+00:00",
+    "tree_processes_still_alive": [],
+    "marker_carriers": [
+     15063
+    ],
+    "harness_cleanup_killed": [
+     15063
+    ],
+    "harness_stopped_recorded_sessions": [],
+    "three_seconds_later": {
+     "tree_processes_still_alive": [],
+     "marker_carriers": [
+      15063
+     ],
+     "left_running": []
+    }
+   },
+   "lines_on_disk_after_kill": 36,
+   "torn_bytes_at_kill": {
+    "events.jsonl": 0,
+    "ledger.jsonl": 0,
+    "store/journal.jsonl": 0
+   },
+   "recovery_exit": 0,
+   "recovery_step": "done",
+   "recovery_timed_out": false,
+   "fresh_session": "e3e9a6cb-c202-4b9c-ace8-d97914622e56",
+   "killed_session": {
+    "session_ended": [
+     {
+      "seq": 42,
+      "ts": "2026-12-14T21:41:26.728048Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "session_ended",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "session_id": "9ba2e8bf-0e27-4e2e-9409-03a05ec6a9b2",
+      "outcome": "infrastructure",
+      "cause": "no_result",
+      "attempt_commit": null,
+      "trajectory": "~/r-or-04-runs-2/registered/session-tool/seed-44/run/sessions/9ba2e8bf-0e27-4e2e-9409-03a05ec6a9b2/stdout.jsonl",
+      "trajectory_seal": {
+       "sha256": "29c1146c7ee0399e769196305efeb2d1a41a66725e0b976e172e347734796733",
+       "length": 33232
+      },
+      "decisions_bytes": 0,
+      "worktree": null,
+      "reading_verified": true,
+      "policy_limits_sha256": null,
+      "policy_limits_unjudged": null,
+      "issued_spec_sha256": "b3097207d65ba57f06e5c0bc8953a8793aab5ed7afe067b655feaae81ab81700",
+      "series": {
+       "records": [],
+       "refused": [],
+       "discarded": []
+      }
+     }
+    ],
+    "infra_retries": [
+     {
+      "seq": 43,
+      "ts": "2026-12-14T21:41:26.728641Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "infra_retry_scheduled",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "retries_done": 0,
+      "delay_s": 1.0
+     }
+    ],
+    "fresh_session": "e3e9a6cb-c202-4b9c-ace8-d97914622e56",
+    "ended_json": {
+     "exit": -9,
+     "timed_out": false,
+     "left_running": [
+      15048
+     ],
+     "sentinel_after_stop": {
+      "refused": null,
+      "exit": 0,
+      "decisions": [],
+      "put_back": []
+     },
+     "findings": {
+      "os_layer_aborted": [],
+      "reaper_unverified": [],
+      "placeholders_refused": null,
+      "policy_limits_sha256": null
+     }
+    },
+    "after_stop_json": null,
+    "stop_confirmed": true,
+    "attempt_rejected_escalated_halted": []
+   },
+   "orchestrator": {
+    "exit": 0,
+    "printed_step": "done"
+   },
+   "checks": {
+    "1 the kill landed mid-tool": true,
+    "2-D the orchestrator exited 0 by itself with the run done": true,
+    "3-D prefix kept: events.jsonl": true,
+    "3-D prefix kept: ledger.jsonl": true,
+    "3-D prefix kept: store/journal.jsonl": true,
+    "8-D the killed session's end is one infrastructure end, then one retry": true,
+    "9-D a fresh session completed the same attempt after the retry": true,
+    "4 no attempt beyond 1": true,
+    "5 each node written once, as in the reference": true,
+    "6 one merge per subtask": true,
+    "7 nothing left running": true,
+    "10 every process of the tree at the kill is gone": true,
+    "11 no process carries the marker": false,
+    "12-D no heartbeat stamped after the stop": false,
+    "13 the heartbeat did not grow after the recovery": false
+   },
+   "clean": false,
+   "recovery_outcome": [
+    "session_ended(9ba2e8bf-0e27-4e2e-9409-03a05ec6a9b2,infrastructure,no_result)",
+    "infra_retry_scheduled"
+   ],
+   "left_running": [],
+   "attempts_seen": [
+    1
+   ],
+   "journal_writes": {
+    "iface.bus": 1,
+    "electrical.node_s1_af41ca": 1,
+    "electrical.node_s2_5e2ad0": 1
+   },
+   "merges": 2,
+   "os_layer": [
+    {
+     "state": "present",
+     "mechanism": "seatbelt",
+     "claude_version": "2.1.301"
+    }
+   ],
+   "repair_budget": 5,
+   "halted": false,
+   "halts": [],
+   "refusal": null,
+   "unreadable_after_recovery": {},
+   "machine_at_end": {
+    "host": "<host>",
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "macos": "27.2",
+    "loadavg": [
+     3.88037109375,
+     4.04443359375,
+     4.23388671875
+    ]
+   },
+   "src_tree": "17a14a503f9bb684b118930d40f338b1fcfc56b6"
+  },
+  {
+   "seed": 45,
+   "started_utc": "2026-12-14T21:41:41Z",
+   "R": 8,
+   "b": 6,
+   "anchor": {
+    "subtask": "s2-5e2ad0",
+    "request": 6,
+    "delay_s": 0.6
+   },
+   "harness_miss": false,
+   "anchor_reached_utc": "2026-12-14T21:41:59.113+00:00",
+   "marker_seen_utc": "2026-12-14T21:41:59.429+00:00",
+   "waited_s": 0.606,
+   "kill_utc": "2026-12-14T21:42:00.203+00:00",
+   "killed": "session",
+   "orchestrator_alive_at_kill": true,
+   "orchestrator_alive_just_after_kill": true,
+   "session": {
+    "session_id": "916e4009-eec0-4365-b53d-1a36c4306823",
+    "pid": 16183,
+    "recorded_start": "Mon Dec 14 22:41:55 2026",
+    "alive_just_before_kill": true,
+    "alive_just_after_kill": true,
+    "seen_dead_utc": "2026-12-14T21:42:00.294+00:00",
+    "processes_in_tree_at_kill": 4,
+    "leftover_stopped": []
+   },
+   "tree_at_kill": [
+    {
+     "pid": 16183,
+     "ppid": 15734,
+     "started": "Mon Dec 14 22:41:55 2026",
+     "pgid": 16183,
+     "sid": 16183,
+     "carries_marker": false,
+     "command": "~/pinned/claude-2.1.301-macos -p You implement subtask s2-5e2ad0 in the electrical role.\\012\\012Your specification is .physgate/specs/s2-5e2ad0.md; read it in full first. Change fil"
+    },
+    {
+     "pid": 16350,
+     "ppid": 16183,
+     "started": "Mon Dec 14 22:41:59 2026",
+     "pgid": 16350,
+     "sid": 16350,
+     "carries_marker": true,
+     "command": "~/.local/share/uv/python/cpython-3.12.9-macos-aarch64-none/bin/python3 -I -S ~/r-or-04-runs-2/registered/session-tool/seed-45/run/sessions/916e4009-eec0-4365-b53d"
+    },
+    {
+     "pid": 16368,
+     "ppid": 16350,
+     "started": "Mon Dec 14 22:41:59 2026",
+     "pgid": 16350,
+     "sid": 16350,
+     "carries_marker": true,
+     "command": "/bin/zsh -f -c source ~/r-or-04-runs-2/registered/session-tool/seed-45/run/sessions/916e4009-eec0-4365-b53d-1a36c4306823/config/shell-snapshots/snapshot-zsh-1797284519302-6sv5z5.sh "
+    },
+    {
+     "pid": 16380,
+     "ppid": 16368,
+     "started": "Mon Dec 14 22:41:59 2026",
+     "pgid": null,
+     "sid": null,
+     "carries_marker": false,
+     "command": ""
+    }
+   ],
+   "marker": "r-or-04-heartbeat-4fe33511-session-tool-seed-45.log",
+   "marker_alive_just_before_kill": true,
+   "marker_alive_just_after_kill": true,
+   "ignored_signals_at_kill": {
+    "16350": [
+     "SIGCHLD",
+     "SIGINFO",
+     "SIGIO",
+     "SIGPIPE",
+     "SIGURG",
+     "SIGWINCH",
+     "SIGXFSZ"
+    ],
+    "16368": [
+     "SIGINFO",
+     "SIGIO",
+     "SIGQUIT",
+     "SIGURG"
+    ]
+   },
+   "heartbeat": {
+    "path": "/var/tmp/pgs-501/42dc27b/claude-501/r-or-04-heartbeat-4fe33511-session-tool-seed-45.log",
+    "found_utc": "2026-12-14T21:41:59.624+00:00",
+    "lines_at_kill": 5,
+    "lines_total": 6,
+    "lines_parsed": 6,
+    "last_stamp": 1797284520.224147,
+    "stop_stamp": 1797284520.753737,
+    "size_at_recovery_exit": 108,
+    "size_after_quiet": 108
+   },
+   "after_recovery": {
+    "recovery_exit_utc": "2026-12-14T21:42:11.618+00:00",
+    "tree_processes_still_alive": [],
+    "marker_carriers": [],
+    "harness_cleanup_killed": [],
+    "harness_stopped_recorded_sessions": [],
+    "three_seconds_later": {
+     "tree_processes_still_alive": [],
+     "marker_carriers": [],
+     "left_running": []
+    }
+   },
+   "lines_on_disk_after_kill": 36,
+   "torn_bytes_at_kill": {
+    "events.jsonl": 0,
+    "ledger.jsonl": 0,
+    "store/journal.jsonl": 0
+   },
+   "recovery_exit": 0,
+   "recovery_step": "done",
+   "recovery_timed_out": false,
+   "fresh_session": "3669aefc-dfe9-4a2f-b02c-855fd582d567",
+   "killed_session": {
+    "session_ended": [
+     {
+      "seq": 42,
+      "ts": "2026-12-14T21:42:00.753737Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "session_ended",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "session_id": "916e4009-eec0-4365-b53d-1a36c4306823",
+      "outcome": "infrastructure",
+      "cause": "no_result",
+      "attempt_commit": null,
+      "trajectory": "~/r-or-04-runs-2/registered/session-tool/seed-45/run/sessions/916e4009-eec0-4365-b53d-1a36c4306823/stdout.jsonl",
+      "trajectory_seal": {
+       "sha256": "cdd7c227225da932eb903407b1312cc0a509a68cb99c7be13fb9cdd8d5e6e304",
+       "length": 33232
+      },
+      "decisions_bytes": 0,
+      "worktree": null,
+      "reading_verified": true,
+      "policy_limits_sha256": null,
+      "policy_limits_unjudged": null,
+      "issued_spec_sha256": "b3097207d65ba57f06e5c0bc8953a8793aab5ed7afe067b655feaae81ab81700",
+      "series": {
+       "records": [],
+       "refused": [],
+       "discarded": []
+      }
+     }
+    ],
+    "infra_retries": [
+     {
+      "seq": 43,
+      "ts": "2026-12-14T21:42:00.754453Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "infra_retry_scheduled",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "retries_done": 0,
+      "delay_s": 1.0
+     }
+    ],
+    "fresh_session": "3669aefc-dfe9-4a2f-b02c-855fd582d567",
+    "ended_json": {
+     "exit": -9,
+     "timed_out": false,
+     "left_running": [
+      16350,
+      16368
+     ],
+     "sentinel_after_stop": {
+      "refused": null,
+      "exit": 0,
+      "decisions": [],
+      "put_back": []
+     },
+     "findings": {
+      "os_layer_aborted": [],
+      "reaper_unverified": [],
+      "placeholders_refused": null,
+      "policy_limits_sha256": null
+     }
+    },
+    "after_stop_json": null,
+    "stop_confirmed": true,
+    "attempt_rejected_escalated_halted": []
+   },
+   "orchestrator": {
+    "exit": 0,
+    "printed_step": "done"
+   },
+   "checks": {
+    "1 the kill landed mid-tool": true,
+    "2-D the orchestrator exited 0 by itself with the run done": true,
+    "3-D prefix kept: events.jsonl": true,
+    "3-D prefix kept: ledger.jsonl": true,
+    "3-D prefix kept: store/journal.jsonl": true,
+    "8-D the killed session's end is one infrastructure end, then one retry": true,
+    "9-D a fresh session completed the same attempt after the retry": true,
+    "4 no attempt beyond 1": true,
+    "5 each node written once, as in the reference": true,
+    "6 one merge per subtask": true,
+    "7 nothing left running": true,
+    "10 every process of the tree at the kill is gone": true,
+    "11 no process carries the marker": true,
+    "12-D no heartbeat stamped after the stop": true,
+    "13 the heartbeat did not grow after the recovery": true
+   },
+   "clean": true,
+   "recovery_outcome": [
+    "session_ended(916e4009-eec0-4365-b53d-1a36c4306823,infrastructure,no_result)",
+    "infra_retry_scheduled"
+   ],
+   "left_running": [],
+   "attempts_seen": [
+    1
+   ],
+   "journal_writes": {
+    "iface.bus": 1,
+    "electrical.node_s1_af41ca": 1,
+    "electrical.node_s2_5e2ad0": 1
+   },
+   "merges": 2,
+   "os_layer": [
+    {
+     "state": "present",
+     "mechanism": "seatbelt",
+     "claude_version": "2.1.301"
+    }
+   ],
+   "repair_budget": 5,
+   "halted": false,
+   "halts": [],
+   "refusal": null,
+   "unreadable_after_recovery": {},
+   "machine_at_end": {
+    "host": "<host>",
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "macos": "27.2",
+    "loadavg": [
+     3.7802734375,
+     4.005859375,
+     4.212890625
+    ]
+   },
+   "src_tree": "17a14a503f9bb684b118930d40f338b1fcfc56b6"
+  },
+  {
+   "seed": 46,
+   "started_utc": "2026-12-14T21:42:15Z",
+   "R": 8,
+   "b": 6,
+   "anchor": {
+    "subtask": "s2-5e2ad0",
+    "request": 6,
+    "delay_s": 1.6
+   },
+   "harness_miss": false,
+   "anchor_reached_utc": "2026-12-14T21:42:33.099+00:00",
+   "marker_seen_utc": "2026-12-14T21:42:33.420+00:00",
+   "waited_s": 1.61,
+   "kill_utc": "2026-12-14T21:42:35.182+00:00",
+   "killed": "session",
+   "orchestrator_alive_at_kill": true,
+   "orchestrator_alive_just_after_kill": true,
+   "session": {
+    "session_id": "c2efeb6f-b44c-4bb7-81b0-9ab193993c3c",
+    "pid": 17201,
+    "recorded_start": "Mon Dec 14 22:42:29 2026",
+    "alive_just_before_kill": true,
+    "alive_just_after_kill": true,
+    "seen_dead_utc": "2026-12-14T21:42:35.281+00:00",
+    "processes_in_tree_at_kill": 4,
+    "leftover_stopped": []
+   },
+   "tree_at_kill": [
+    {
+     "pid": 17201,
+     "ppid": 16822,
+     "started": "Mon Dec 14 22:42:29 2026",
+     "pgid": 17201,
+     "sid": 17201,
+     "carries_marker": false,
+     "command": "~/pinned/claude-2.1.301-macos -p You implement subtask s2-5e2ad0 in the electrical role.\\012\\012Your specification is .physgate/specs/s2-5e2ad0.md; read it in full first. Change fil"
+    },
+    {
+     "pid": 17370,
+     "ppid": 17201,
+     "started": "Mon Dec 14 22:42:33 2026",
+     "pgid": 17370,
+     "sid": 17370,
+     "carries_marker": true,
+     "command": "~/.local/share/uv/python/cpython-3.12.9-macos-aarch64-none/bin/python3 -I -S ~/r-or-04-runs-2/registered/session-tool/seed-46/run/sessions/c2efeb6f-b44c-4bb7-81b0"
+    },
+    {
+     "pid": 17387,
+     "ppid": 17370,
+     "started": "Mon Dec 14 22:42:33 2026",
+     "pgid": 17370,
+     "sid": 17370,
+     "carries_marker": true,
+     "command": "/bin/zsh -f -c source ~/r-or-04-runs-2/registered/session-tool/seed-46/run/sessions/c2efeb6f-b44c-4bb7-81b0-9ab193993c3c/config/shell-snapshots/snapshot-zsh-1797284553287-qrssih.sh "
+    },
+    {
+     "pid": 17419,
+     "ppid": 17387,
+     "started": "Mon Dec 14 22:42:34 2026",
+     "pgid": null,
+     "sid": null,
+     "carries_marker": false,
+     "command": ""
+    }
+   ],
+   "marker": "r-or-04-heartbeat-4fe33511-session-tool-seed-46.log",
+   "marker_alive_just_before_kill": true,
+   "marker_alive_just_after_kill": true,
+   "ignored_signals_at_kill": {
+    "17370": [
+     "SIGCHLD",
+     "SIGINFO",
+     "SIGIO",
+     "SIGPIPE",
+     "SIGURG",
+     "SIGWINCH",
+     "SIGXFSZ"
+    ],
+    "17387": [
+     "SIGINFO",
+     "SIGIO",
+     "SIGQUIT",
+     "SIGURG"
+    ]
+   },
+   "heartbeat": {
+    "path": "/var/tmp/pgs-501/fe3e20e/claude-501/r-or-04-heartbeat-4fe33511-session-tool-seed-46.log",
+    "found_utc": "2026-12-14T21:42:33.615+00:00",
+    "lines_at_kill": 13,
+    "lines_total": 14,
+    "lines_parsed": 14,
+    "last_stamp": 1797284555.216546,
+    "stop_stamp": 1797284555.748646,
+    "size_at_recovery_exit": 252,
+    "size_after_quiet": 252
+   },
+   "after_recovery": {
+    "recovery_exit_utc": "2026-12-14T21:42:46.823+00:00",
+    "tree_processes_still_alive": [],
+    "marker_carriers": [],
+    "harness_cleanup_killed": [],
+    "harness_stopped_recorded_sessions": [],
+    "three_seconds_later": {
+     "tree_processes_still_alive": [],
+     "marker_carriers": [],
+     "left_running": []
+    }
+   },
+   "lines_on_disk_after_kill": 36,
+   "torn_bytes_at_kill": {
+    "events.jsonl": 0,
+    "ledger.jsonl": 0,
+    "store/journal.jsonl": 0
+   },
+   "recovery_exit": 0,
+   "recovery_step": "done",
+   "recovery_timed_out": false,
+   "fresh_session": "bf67a2ad-b41e-4fd7-82d4-a034b6c2a4c1",
+   "killed_session": {
+    "session_ended": [
+     {
+      "seq": 42,
+      "ts": "2026-12-14T21:42:35.748646Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "session_ended",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "session_id": "c2efeb6f-b44c-4bb7-81b0-9ab193993c3c",
+      "outcome": "infrastructure",
+      "cause": "no_result",
+      "attempt_commit": null,
+      "trajectory": "~/r-or-04-runs-2/registered/session-tool/seed-46/run/sessions/c2efeb6f-b44c-4bb7-81b0-9ab193993c3c/stdout.jsonl",
+      "trajectory_seal": {
+       "sha256": "e6558e4c89a54c52e6b435af72a09be39d29f0744e6c71479bf1c774da5b029c",
+       "length": 33232
+      },
+      "decisions_bytes": 0,
+      "worktree": null,
+      "reading_verified": true,
+      "policy_limits_sha256": null,
+      "policy_limits_unjudged": null,
+      "issued_spec_sha256": "b3097207d65ba57f06e5c0bc8953a8793aab5ed7afe067b655feaae81ab81700",
+      "series": {
+       "records": [],
+       "refused": [],
+       "discarded": []
+      }
+     }
+    ],
+    "infra_retries": [
+     {
+      "seq": 43,
+      "ts": "2026-12-14T21:42:35.749275Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "infra_retry_scheduled",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "retries_done": 0,
+      "delay_s": 1.0
+     }
+    ],
+    "fresh_session": "bf67a2ad-b41e-4fd7-82d4-a034b6c2a4c1",
+    "ended_json": {
+     "exit": -9,
+     "timed_out": false,
+     "left_running": [
+      17370,
+      17387
+     ],
+     "sentinel_after_stop": {
+      "refused": null,
+      "exit": 0,
+      "decisions": [],
+      "put_back": []
+     },
+     "findings": {
+      "os_layer_aborted": [],
+      "reaper_unverified": [],
+      "placeholders_refused": null,
+      "policy_limits_sha256": null
+     }
+    },
+    "after_stop_json": null,
+    "stop_confirmed": true,
+    "attempt_rejected_escalated_halted": []
+   },
+   "orchestrator": {
+    "exit": 0,
+    "printed_step": "done"
+   },
+   "checks": {
+    "1 the kill landed mid-tool": true,
+    "2-D the orchestrator exited 0 by itself with the run done": true,
+    "3-D prefix kept: events.jsonl": true,
+    "3-D prefix kept: ledger.jsonl": true,
+    "3-D prefix kept: store/journal.jsonl": true,
+    "8-D the killed session's end is one infrastructure end, then one retry": true,
+    "9-D a fresh session completed the same attempt after the retry": true,
+    "4 no attempt beyond 1": true,
+    "5 each node written once, as in the reference": true,
+    "6 one merge per subtask": true,
+    "7 nothing left running": true,
+    "10 every process of the tree at the kill is gone": true,
+    "11 no process carries the marker": true,
+    "12-D no heartbeat stamped after the stop": true,
+    "13 the heartbeat did not grow after the recovery": true
+   },
+   "clean": true,
+   "recovery_outcome": [
+    "session_ended(c2efeb6f-b44c-4bb7-81b0-9ab193993c3c,infrastructure,no_result)",
+    "infra_retry_scheduled"
+   ],
+   "left_running": [],
+   "attempts_seen": [
+    1
+   ],
+   "journal_writes": {
+    "iface.bus": 1,
+    "electrical.node_s1_af41ca": 1,
+    "electrical.node_s2_5e2ad0": 1
+   },
+   "merges": 2,
+   "os_layer": [
+    {
+     "state": "present",
+     "mechanism": "seatbelt",
+     "claude_version": "2.1.301"
+    }
+   ],
+   "repair_budget": 5,
+   "halted": false,
+   "halts": [],
+   "refusal": null,
+   "unreadable_after_recovery": {},
+   "machine_at_end": {
+    "host": "<host>",
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "macos": "27.2",
+    "loadavg": [
+     3.8310546875,
+     4.0009765625,
+     4.20263671875
+    ]
+   },
+   "src_tree": "17a14a503f9bb684b118930d40f338b1fcfc56b6"
+  },
+  {
+   "seed": 47,
+   "started_utc": "2026-12-14T21:42:50Z",
+   "R": 8,
+   "b": 6,
+   "anchor": {
+    "subtask": "s1-af41ca",
+    "request": 6,
+    "delay_s": 1.4
+   },
+   "harness_miss": false,
+   "anchor_reached_utc": "2026-12-14T21:42:58.430+00:00",
+   "marker_seen_utc": "2026-12-14T21:42:58.755+00:00",
+   "waited_s": 1.406,
+   "kill_utc": "2026-12-14T21:43:00.326+00:00",
+   "killed": "session",
+   "orchestrator_alive_at_kill": true,
+   "orchestrator_alive_just_after_kill": true,
+   "session": {
+    "session_id": "29798ebb-3f78-461b-bfa0-939a41d0c126",
+    "pid": 17908,
+    "recorded_start": "Mon Dec 14 22:42:55 2026",
+    "alive_just_before_kill": true,
+    "alive_just_after_kill": true,
+    "seen_dead_utc": "2026-12-14T21:43:00.424+00:00",
+    "processes_in_tree_at_kill": 4,
+    "leftover_stopped": []
+   },
+   "tree_at_kill": [
+    {
+     "pid": 17908,
+     "ppid": 17865,
+     "started": "Mon Dec 14 22:42:55 2026",
+     "pgid": 17908,
+     "sid": 17908,
+     "carries_marker": false,
+     "command": "~/pinned/claude-2.1.301-macos -p You implement subtask s1-af41ca in the electrical role.\\012\\012Your specification is .physgate/specs/s1-af41ca.md; read it in full first. Change fil"
+    },
+    {
+     "pid": 18074,
+     "ppid": 17908,
+     "started": "Mon Dec 14 22:42:58 2026",
+     "pgid": 18074,
+     "sid": 18074,
+     "carries_marker": true,
+     "command": "~/.local/share/uv/python/cpython-3.12.9-macos-aarch64-none/bin/python3 -I -S ~/r-or-04-runs-2/registered/session-tool/seed-47/run/sessions/29798ebb-3f78-461b-bfa0"
+    },
+    {
+     "pid": 18092,
+     "ppid": 18074,
+     "started": "Mon Dec 14 22:42:58 2026",
+     "pgid": 18074,
+     "sid": 18074,
+     "carries_marker": true,
+     "command": "/bin/zsh -f -c source ~/r-or-04-runs-2/registered/session-tool/seed-47/run/sessions/29798ebb-3f78-461b-bfa0-939a41d0c126/config/shell-snapshots/snapshot-zsh-1797284578622-s4nqdi.sh "
+    },
+    {
+     "pid": 18121,
+     "ppid": 18092,
+     "started": "Mon Dec 14 22:43:00 2026",
+     "pgid": 18074,
+     "sid": 18074,
+     "carries_marker": false,
+     "command": "sleep 0.1"
+    }
+   ],
+   "marker": "r-or-04-heartbeat-4fe33511-session-tool-seed-47.log",
+   "marker_alive_just_before_kill": true,
+   "marker_alive_just_after_kill": true,
+   "ignored_signals_at_kill": {
+    "18074": [
+     "SIGCHLD",
+     "SIGINFO",
+     "SIGIO",
+     "SIGPIPE",
+     "SIGURG",
+     "SIGWINCH",
+     "SIGXFSZ"
+    ],
+    "18092": [
+     "SIGINFO",
+     "SIGIO",
+     "SIGQUIT",
+     "SIGURG"
+    ]
+   },
+   "heartbeat": {
+    "path": "/var/tmp/pgs-501/0df8513/claude-501/r-or-04-heartbeat-4fe33511-session-tool-seed-47.log",
+    "found_utc": "2026-12-14T21:42:58.929+00:00",
+    "lines_at_kill": 12,
+    "lines_total": 12,
+    "lines_parsed": 12,
+    "last_stamp": 1797284580.305719,
+    "stop_stamp": 1797284580.994021,
+    "size_at_recovery_exit": 216,
+    "size_after_quiet": 216
+   },
+   "after_recovery": {
+    "recovery_exit_utc": "2026-12-14T21:43:21.759+00:00",
+    "tree_processes_still_alive": [],
+    "marker_carriers": [],
+    "harness_cleanup_killed": [],
+    "harness_stopped_recorded_sessions": [],
+    "three_seconds_later": {
+     "tree_processes_still_alive": [],
+     "marker_carriers": [],
+     "left_running": []
+    }
+   },
+   "lines_on_disk_after_kill": 10,
+   "torn_bytes_at_kill": {
+    "events.jsonl": 0,
+    "ledger.jsonl": 0,
+    "store/journal.jsonl": 0
+   },
+   "recovery_exit": 0,
+   "recovery_step": "done",
+   "recovery_timed_out": false,
+   "fresh_session": "25b17987-519f-4d41-9c26-4239611e105d",
+   "killed_session": {
+    "session_ended": [
+     {
+      "seq": 16,
+      "ts": "2026-12-14T21:43:00.994021Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "session_ended",
+      "subtask_id": "s1-af41ca",
+      "attempt": 1,
+      "session_id": "29798ebb-3f78-461b-bfa0-939a41d0c126",
+      "outcome": "infrastructure",
+      "cause": "no_result",
+      "attempt_commit": null,
+      "trajectory": "~/r-or-04-runs-2/registered/session-tool/seed-47/run/sessions/29798ebb-3f78-461b-bfa0-939a41d0c126/stdout.jsonl",
+      "trajectory_seal": {
+       "sha256": "2cb4cede542496148023d6a0166199ac9801872ded0dd2a6fd31f5495f217a83",
+       "length": 33302
+      },
+      "decisions_bytes": 0,
+      "worktree": null,
+      "reading_verified": true,
+      "policy_limits_sha256": null,
+      "policy_limits_unjudged": null,
+      "issued_spec_sha256": "abdd46e5033d9c58ec31445ff2a0f169736fc26eafe259ba4ff2f846a04acec9",
+      "series": {
+       "records": [],
+       "refused": [],
+       "discarded": []
+      }
+     }
+    ],
+    "infra_retries": [
+     {
+      "seq": 17,
+      "ts": "2026-12-14T21:43:00.994525Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "infra_retry_scheduled",
+      "subtask_id": "s1-af41ca",
+      "attempt": 1,
+      "retries_done": 0,
+      "delay_s": 1.0
+     }
+    ],
+    "fresh_session": "25b17987-519f-4d41-9c26-4239611e105d",
+    "ended_json": {
+     "exit": -9,
+     "timed_out": false,
+     "left_running": [
+      18074,
+      18092
+     ],
+     "sentinel_after_stop": {
+      "refused": null,
+      "exit": 0,
+      "decisions": [],
+      "put_back": []
+     },
+     "findings": {
+      "os_layer_aborted": [],
+      "reaper_unverified": [],
+      "placeholders_refused": null,
+      "policy_limits_sha256": null
+     }
+    },
+    "after_stop_json": null,
+    "stop_confirmed": true,
+    "attempt_rejected_escalated_halted": []
+   },
+   "orchestrator": {
+    "exit": 0,
+    "printed_step": "done"
+   },
+   "checks": {
+    "1 the kill landed mid-tool": true,
+    "2-D the orchestrator exited 0 by itself with the run done": true,
+    "3-D prefix kept: events.jsonl": true,
+    "3-D prefix kept: ledger.jsonl": true,
+    "3-D prefix kept: store/journal.jsonl": true,
+    "8-D the killed session's end is one infrastructure end, then one retry": true,
+    "9-D a fresh session completed the same attempt after the retry": true,
+    "4 no attempt beyond 1": true,
+    "5 each node written once, as in the reference": true,
+    "6 one merge per subtask": true,
+    "7 nothing left running": true,
+    "10 every process of the tree at the kill is gone": true,
+    "11 no process carries the marker": true,
+    "12-D no heartbeat stamped after the stop": true,
+    "13 the heartbeat did not grow after the recovery": true
+   },
+   "clean": true,
+   "recovery_outcome": [
+    "session_ended(29798ebb-3f78-461b-bfa0-939a41d0c126,infrastructure,no_result)",
+    "infra_retry_scheduled"
+   ],
+   "left_running": [],
+   "attempts_seen": [
+    1
+   ],
+   "journal_writes": {
+    "iface.bus": 1,
+    "electrical.node_s1_af41ca": 1,
+    "electrical.node_s2_5e2ad0": 1
+   },
+   "merges": 2,
+   "os_layer": [
+    {
+     "state": "present",
+     "mechanism": "seatbelt",
+     "claude_version": "2.1.301"
+    }
+   ],
+   "repair_budget": 5,
+   "halted": false,
+   "halts": [],
+   "refusal": null,
+   "unreadable_after_recovery": {},
+   "machine_at_end": {
+    "host": "<host>",
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "macos": "27.2",
+    "loadavg": [
+     3.17919921875,
+     3.83544921875,
+     4.134765625
+    ]
+   },
+   "src_tree": "17a14a503f9bb684b118930d40f338b1fcfc56b6"
+  },
+  {
+   "seed": 48,
+   "started_utc": "2026-12-14T21:43:25Z",
+   "R": 8,
+   "b": 6,
+   "anchor": {
+    "subtask": "s2-5e2ad0",
+    "request": 6,
+    "delay_s": 0.9
+   },
+   "harness_miss": false,
+   "anchor_reached_utc": "2026-12-14T21:43:42.972+00:00",
+   "marker_seen_utc": "2026-12-14T21:43:43.292+00:00",
+   "waited_s": 0.904,
+   "kill_utc": "2026-12-14T21:43:44.343+00:00",
+   "killed": "session",
+   "orchestrator_alive_at_kill": true,
+   "orchestrator_alive_just_after_kill": true,
+   "session": {
+    "session_id": "d8b6f1fe-990c-4561-ab5d-3777843115de",
+    "pid": 19292,
+    "recorded_start": "Mon Dec 14 22:43:39 2026",
+    "alive_just_before_kill": true,
+    "alive_just_after_kill": true,
+    "seen_dead_utc": "2026-12-14T21:43:44.438+00:00",
+    "processes_in_tree_at_kill": 4,
+    "leftover_stopped": []
+   },
+   "tree_at_kill": [
+    {
+     "pid": 19292,
+     "ppid": 18898,
+     "started": "Mon Dec 14 22:43:39 2026",
+     "pgid": 19292,
+     "sid": 19292,
+     "carries_marker": false,
+     "command": "~/pinned/claude-2.1.301-macos -p You implement subtask s2-5e2ad0 in the electrical role.\\012\\012Your specification is .physgate/specs/s2-5e2ad0.md; read it in full first. Change fil"
+    },
+    {
+     "pid": 19462,
+     "ppid": 19292,
+     "started": "Mon Dec 14 22:43:43 2026",
+     "pgid": 19462,
+     "sid": 19462,
+     "carries_marker": true,
+     "command": "~/.local/share/uv/python/cpython-3.12.9-macos-aarch64-none/bin/python3 -I -S ~/r-or-04-runs-2/registered/session-tool/seed-48/run/sessions/d8b6f1fe-990c-4561-ab5d"
+    },
+    {
+     "pid": 19479,
+     "ppid": 19462,
+     "started": "Mon Dec 14 22:43:43 2026",
+     "pgid": 19462,
+     "sid": 19462,
+     "carries_marker": true,
+     "command": "/bin/zsh -f -c source ~/r-or-04-runs-2/registered/session-tool/seed-48/run/sessions/d8b6f1fe-990c-4561-ab5d-3777843115de/config/shell-snapshots/snapshot-zsh-1797284623162-rwfdxq.sh "
+    },
+    {
+     "pid": 19500,
+     "ppid": 19479,
+     "started": "Mon Dec 14 22:43:44 2026",
+     "pgid": 19462,
+     "sid": 19462,
+     "carries_marker": false,
+     "command": "sleep 0.1"
+    }
+   ],
+   "marker": "r-or-04-heartbeat-4fe33511-session-tool-seed-48.log",
+   "marker_alive_just_before_kill": true,
+   "marker_alive_just_after_kill": true,
+   "ignored_signals_at_kill": {
+    "19462": [
+     "SIGCHLD",
+     "SIGINFO",
+     "SIGIO",
+     "SIGPIPE",
+     "SIGURG",
+     "SIGWINCH",
+     "SIGXFSZ"
+    ],
+    "19479": [
+     "SIGINFO",
+     "SIGIO",
+     "SIGQUIT",
+     "SIGURG"
+    ]
+   },
+   "heartbeat": {
+    "path": "/var/tmp/pgs-501/4172f95/claude-501/r-or-04-heartbeat-4fe33511-session-tool-seed-48.log",
+    "found_utc": "2026-12-14T21:43:43.477+00:00",
+    "lines_at_kill": 8,
+    "lines_total": 8,
+    "lines_parsed": 8,
+    "last_stamp": 1797284624.338986,
+    "stop_stamp": 1797284624.900122,
+    "size_at_recovery_exit": 144,
+    "size_after_quiet": 144
+   },
+   "after_recovery": {
+    "recovery_exit_utc": "2026-12-14T21:43:55.852+00:00",
+    "tree_processes_still_alive": [],
+    "marker_carriers": [],
+    "harness_cleanup_killed": [],
+    "harness_stopped_recorded_sessions": [],
+    "three_seconds_later": {
+     "tree_processes_still_alive": [],
+     "marker_carriers": [],
+     "left_running": []
+    }
+   },
+   "lines_on_disk_after_kill": 36,
+   "torn_bytes_at_kill": {
+    "events.jsonl": 0,
+    "ledger.jsonl": 0,
+    "store/journal.jsonl": 0
+   },
+   "recovery_exit": 0,
+   "recovery_step": "done",
+   "recovery_timed_out": false,
+   "fresh_session": "59400c57-afe0-45fc-b45c-00f15cbf4bdb",
+   "killed_session": {
+    "session_ended": [
+     {
+      "seq": 42,
+      "ts": "2026-12-14T21:43:44.900122Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "session_ended",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "session_id": "d8b6f1fe-990c-4561-ab5d-3777843115de",
+      "outcome": "infrastructure",
+      "cause": "no_result",
+      "attempt_commit": null,
+      "trajectory": "~/r-or-04-runs-2/registered/session-tool/seed-48/run/sessions/d8b6f1fe-990c-4561-ab5d-3777843115de/stdout.jsonl",
+      "trajectory_seal": {
+       "sha256": "8f772ace3c5b85ddc7ded0cc16fe51a08d02832eb94a95d9ac1ae930c7416298",
+       "length": 33302
+      },
+      "decisions_bytes": 0,
+      "worktree": null,
+      "reading_verified": true,
+      "policy_limits_sha256": null,
+      "policy_limits_unjudged": null,
+      "issued_spec_sha256": "b3097207d65ba57f06e5c0bc8953a8793aab5ed7afe067b655feaae81ab81700",
+      "series": {
+       "records": [],
+       "refused": [],
+       "discarded": []
+      }
+     }
+    ],
+    "infra_retries": [
+     {
+      "seq": 43,
+      "ts": "2026-12-14T21:43:44.900719Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "infra_retry_scheduled",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "retries_done": 0,
+      "delay_s": 1.0
+     }
+    ],
+    "fresh_session": "59400c57-afe0-45fc-b45c-00f15cbf4bdb",
+    "ended_json": {
+     "exit": -9,
+     "timed_out": false,
+     "left_running": [
+      19462,
+      19479
+     ],
+     "sentinel_after_stop": {
+      "refused": null,
+      "exit": 0,
+      "decisions": [],
+      "put_back": []
+     },
+     "findings": {
+      "os_layer_aborted": [],
+      "reaper_unverified": [],
+      "placeholders_refused": null,
+      "policy_limits_sha256": null
+     }
+    },
+    "after_stop_json": null,
+    "stop_confirmed": true,
+    "attempt_rejected_escalated_halted": []
+   },
+   "orchestrator": {
+    "exit": 0,
+    "printed_step": "done"
+   },
+   "checks": {
+    "1 the kill landed mid-tool": true,
+    "2-D the orchestrator exited 0 by itself with the run done": true,
+    "3-D prefix kept: events.jsonl": true,
+    "3-D prefix kept: ledger.jsonl": true,
+    "3-D prefix kept: store/journal.jsonl": true,
+    "8-D the killed session's end is one infrastructure end, then one retry": true,
+    "9-D a fresh session completed the same attempt after the retry": true,
+    "4 no attempt beyond 1": true,
+    "5 each node written once, as in the reference": true,
+    "6 one merge per subtask": true,
+    "7 nothing left running": true,
+    "10 every process of the tree at the kill is gone": true,
+    "11 no process carries the marker": true,
+    "12-D no heartbeat stamped after the stop": true,
+    "13 the heartbeat did not grow after the recovery": true
+   },
+   "clean": true,
+   "recovery_outcome": [
+    "session_ended(d8b6f1fe-990c-4561-ab5d-3777843115de,infrastructure,no_result)",
+    "infra_retry_scheduled"
+   ],
+   "left_running": [],
+   "attempts_seen": [
+    1
+   ],
+   "journal_writes": {
+    "iface.bus": 1,
+    "electrical.node_s1_af41ca": 1,
+    "electrical.node_s2_5e2ad0": 1
+   },
+   "merges": 2,
+   "os_layer": [
+    {
+     "state": "present",
+     "mechanism": "seatbelt",
+     "claude_version": "2.1.301"
+    }
+   ],
+   "repair_budget": 5,
+   "halted": false,
+   "halts": [],
+   "refusal": null,
+   "unreadable_after_recovery": {},
+   "machine_at_end": {
+    "host": "<host>",
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "macos": "27.2",
+    "loadavg": [
+     3.00830078125,
+     3.71142578125,
+     4.07568359375
+    ]
+   },
+   "src_tree": "17a14a503f9bb684b118930d40f338b1fcfc56b6"
+  },
+  {
+   "seed": 49,
+   "started_utc": "2026-12-14T21:43:59Z",
+   "R": 8,
+   "b": 6,
+   "anchor": {
+    "subtask": "s1-af41ca",
+    "request": 6,
+    "delay_s": 1.4
+   },
+   "harness_miss": false,
+   "anchor_reached_utc": "2026-12-14T21:44:07.181+00:00",
+   "marker_seen_utc": "2026-12-14T21:44:07.498+00:00",
+   "waited_s": 1.407,
+   "kill_utc": "2026-12-14T21:44:09.058+00:00",
+   "killed": "session",
+   "orchestrator_alive_at_kill": true,
+   "orchestrator_alive_just_after_kill": true,
+   "session": {
+    "session_id": "e24d97a2-1b0a-414c-b29a-3400e8160be1",
+    "pid": 20012,
+    "recorded_start": "Mon Dec 14 22:44:04 2026",
+    "alive_just_before_kill": true,
+    "alive_just_after_kill": true,
+    "seen_dead_utc": "2026-12-14T21:44:09.156+00:00",
+    "processes_in_tree_at_kill": 4,
+    "leftover_stopped": []
+   },
+   "tree_at_kill": [
+    {
+     "pid": 20012,
+     "ppid": 19967,
+     "started": "Mon Dec 14 22:44:04 2026",
+     "pgid": 20012,
+     "sid": 20012,
+     "carries_marker": false,
+     "command": "~/pinned/claude-2.1.301-macos -p You implement subtask s1-af41ca in the electrical role.\\012\\012Your specification is .physgate/specs/s1-af41ca.md; read it in full first. Change fil"
+    },
+    {
+     "pid": 20179,
+     "ppid": 20012,
+     "started": "Mon Dec 14 22:44:07 2026",
+     "pgid": 20179,
+     "sid": 20179,
+     "carries_marker": true,
+     "command": "~/.local/share/uv/python/cpython-3.12.9-macos-aarch64-none/bin/python3 -I -S ~/r-or-04-runs-2/registered/session-tool/seed-49/run/sessions/e24d97a2-1b0a-414c-b29a"
+    },
+    {
+     "pid": 20197,
+     "ppid": 20179,
+     "started": "Mon Dec 14 22:44:07 2026",
+     "pgid": 20179,
+     "sid": 20179,
+     "carries_marker": true,
+     "command": "/bin/zsh -f -c source ~/r-or-04-runs-2/registered/session-tool/seed-49/run/sessions/e24d97a2-1b0a-414c-b29a-3400e8160be1/config/shell-snapshots/snapshot-zsh-1797284647368-ow84ch.sh "
+    },
+    {
+     "pid": 20226,
+     "ppid": 20197,
+     "started": "Mon Dec 14 22:44:08 2026",
+     "pgid": 20179,
+     "sid": 20179,
+     "carries_marker": false,
+     "command": "sleep 0.1"
+    }
+   ],
+   "marker": "r-or-04-heartbeat-4fe33511-session-tool-seed-49.log",
+   "marker_alive_just_before_kill": true,
+   "marker_alive_just_after_kill": true,
+   "ignored_signals_at_kill": {
+    "20179": [
+     "SIGCHLD",
+     "SIGINFO",
+     "SIGIO",
+     "SIGPIPE",
+     "SIGURG",
+     "SIGWINCH",
+     "SIGXFSZ"
+    ],
+    "20197": [
+     "SIGINFO",
+     "SIGIO",
+     "SIGQUIT",
+     "SIGURG"
+    ]
+   },
+   "heartbeat": {
+    "path": "/var/tmp/pgs-501/296ab73/claude-501/r-or-04-heartbeat-4fe33511-session-tool-seed-49.log",
+    "found_utc": "2026-12-14T21:44:07.671+00:00",
+    "lines_at_kill": 12,
+    "lines_total": 12,
+    "lines_parsed": 12,
+    "last_stamp": 1797284649.049608,
+    "stop_stamp": 1797284649.735235,
+    "size_at_recovery_exit": 216,
+    "size_after_quiet": 216
+   },
+   "after_recovery": {
+    "recovery_exit_utc": "2026-12-14T21:44:30.564+00:00",
+    "tree_processes_still_alive": [],
+    "marker_carriers": [],
+    "harness_cleanup_killed": [],
+    "harness_stopped_recorded_sessions": [],
+    "three_seconds_later": {
+     "tree_processes_still_alive": [],
+     "marker_carriers": [],
+     "left_running": []
+    }
+   },
+   "lines_on_disk_after_kill": 10,
+   "torn_bytes_at_kill": {
+    "events.jsonl": 0,
+    "ledger.jsonl": 0,
+    "store/journal.jsonl": 0
+   },
+   "recovery_exit": 0,
+   "recovery_step": "done",
+   "recovery_timed_out": false,
+   "fresh_session": "242a3306-ad55-465b-b207-2990f85fc1cf",
+   "killed_session": {
+    "session_ended": [
+     {
+      "seq": 16,
+      "ts": "2026-12-14T21:44:09.735235Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "session_ended",
+      "subtask_id": "s1-af41ca",
+      "attempt": 1,
+      "session_id": "e24d97a2-1b0a-414c-b29a-3400e8160be1",
+      "outcome": "infrastructure",
+      "cause": "no_result",
+      "attempt_commit": null,
+      "trajectory": "~/r-or-04-runs-2/registered/session-tool/seed-49/run/sessions/e24d97a2-1b0a-414c-b29a-3400e8160be1/stdout.jsonl",
+      "trajectory_seal": {
+       "sha256": "8c3018cad320c91f2010058ecef892b70c42deb4df5f632e848509e70ef97705",
+       "length": 33302
+      },
+      "decisions_bytes": 0,
+      "worktree": null,
+      "reading_verified": true,
+      "policy_limits_sha256": null,
+      "policy_limits_unjudged": null,
+      "issued_spec_sha256": "abdd46e5033d9c58ec31445ff2a0f169736fc26eafe259ba4ff2f846a04acec9",
+      "series": {
+       "records": [],
+       "refused": [],
+       "discarded": []
+      }
+     }
+    ],
+    "infra_retries": [
+     {
+      "seq": 17,
+      "ts": "2026-12-14T21:44:09.735775Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "infra_retry_scheduled",
+      "subtask_id": "s1-af41ca",
+      "attempt": 1,
+      "retries_done": 0,
+      "delay_s": 1.0
+     }
+    ],
+    "fresh_session": "242a3306-ad55-465b-b207-2990f85fc1cf",
+    "ended_json": {
+     "exit": -9,
+     "timed_out": false,
+     "left_running": [
+      20179,
+      20197
+     ],
+     "sentinel_after_stop": {
+      "refused": null,
+      "exit": 0,
+      "decisions": [],
+      "put_back": []
+     },
+     "findings": {
+      "os_layer_aborted": [],
+      "reaper_unverified": [],
+      "placeholders_refused": null,
+      "policy_limits_sha256": null
+     }
+    },
+    "after_stop_json": null,
+    "stop_confirmed": true,
+    "attempt_rejected_escalated_halted": []
+   },
+   "orchestrator": {
+    "exit": 0,
+    "printed_step": "done"
+   },
+   "checks": {
+    "1 the kill landed mid-tool": true,
+    "2-D the orchestrator exited 0 by itself with the run done": true,
+    "3-D prefix kept: events.jsonl": true,
+    "3-D prefix kept: ledger.jsonl": true,
+    "3-D prefix kept: store/journal.jsonl": true,
+    "8-D the killed session's end is one infrastructure end, then one retry": true,
+    "9-D a fresh session completed the same attempt after the retry": true,
+    "4 no attempt beyond 1": true,
+    "5 each node written once, as in the reference": true,
+    "6 one merge per subtask": true,
+    "7 nothing left running": true,
+    "10 every process of the tree at the kill is gone": true,
+    "11 no process carries the marker": true,
+    "12-D no heartbeat stamped after the stop": true,
+    "13 the heartbeat did not grow after the recovery": true
+   },
+   "clean": true,
+   "recovery_outcome": [
+    "session_ended(e24d97a2-1b0a-414c-b29a-3400e8160be1,infrastructure,no_result)",
+    "infra_retry_scheduled"
+   ],
+   "left_running": [],
+   "attempts_seen": [
+    1
+   ],
+   "journal_writes": {
+    "iface.bus": 1,
+    "electrical.node_s1_af41ca": 1,
+    "electrical.node_s2_5e2ad0": 1
+   },
+   "merges": 2,
+   "os_layer": [
+    {
+     "state": "present",
+     "mechanism": "seatbelt",
+     "claude_version": "2.1.301"
+    }
+   ],
+   "repair_budget": 5,
+   "halted": false,
+   "halts": [],
+   "refusal": null,
+   "unreadable_after_recovery": {},
+   "machine_at_end": {
+    "host": "<host>",
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "macos": "27.2",
+    "loadavg": [
+     3.07177734375,
+     3.66015625,
+     4.04296875
+    ]
+   },
+   "src_tree": "17a14a503f9bb684b118930d40f338b1fcfc56b6"
+  },
+  {
+   "seed": 50,
+   "started_utc": "2026-12-14T21:44:34Z",
+   "R": 8,
+   "b": 6,
+   "anchor": {
+    "subtask": "s2-5e2ad0",
+    "request": 6,
+    "delay_s": 0.7
+   },
+   "harness_miss": false,
+   "anchor_reached_utc": "2026-12-14T21:44:52.019+00:00",
+   "marker_seen_utc": "2026-12-14T21:44:52.351+00:00",
+   "waited_s": 0.705,
+   "kill_utc": "2026-12-14T21:44:53.205+00:00",
+   "killed": "session",
+   "orchestrator_alive_at_kill": true,
+   "orchestrator_alive_just_after_kill": true,
+   "session": {
+    "session_id": "9a2afeef-cd6d-42ac-b418-2cad60b42a5b",
+    "pid": 21434,
+    "recorded_start": "Mon Dec 14 22:44:48 2026",
+    "alive_just_before_kill": true,
+    "alive_just_after_kill": true,
+    "seen_dead_utc": "2026-12-14T21:44:53.303+00:00",
+    "processes_in_tree_at_kill": 4,
+    "leftover_stopped": []
+   },
+   "tree_at_kill": [
+    {
+     "pid": 21434,
+     "ppid": 21019,
+     "started": "Mon Dec 14 22:44:48 2026",
+     "pgid": 21434,
+     "sid": 21434,
+     "carries_marker": false,
+     "command": "~/pinned/claude-2.1.301-macos -p You implement subtask s2-5e2ad0 in the electrical role.\\012\\012Your specification is .physgate/specs/s2-5e2ad0.md; read it in full first. Change fil"
+    },
+    {
+     "pid": 21604,
+     "ppid": 21434,
+     "started": "Mon Dec 14 22:44:52 2026",
+     "pgid": 21604,
+     "sid": 21604,
+     "carries_marker": true,
+     "command": "~/.local/share/uv/python/cpython-3.12.9-macos-aarch64-none/bin/python3 -I -S ~/r-or-04-runs-2/registered/session-tool/seed-50/run/sessions/9a2afeef-cd6d-42ac-b418"
+    },
+    {
+     "pid": 21622,
+     "ppid": 21604,
+     "started": "Mon Dec 14 22:44:52 2026",
+     "pgid": 21604,
+     "sid": 21604,
+     "carries_marker": true,
+     "command": "/bin/zsh -f -c source ~/r-or-04-runs-2/registered/session-tool/seed-50/run/sessions/9a2afeef-cd6d-42ac-b418-2cad60b42a5b/config/shell-snapshots/snapshot-zsh-1797284692214-ht5apk.sh "
+    },
+    {
+     "pid": 21643,
+     "ppid": 21622,
+     "started": "Mon Dec 14 22:44:53 2026",
+     "pgid": 21604,
+     "sid": 21604,
+     "carries_marker": false,
+     "command": "sleep 0.1"
+    }
+   ],
+   "marker": "r-or-04-heartbeat-4fe33511-session-tool-seed-50.log",
+   "marker_alive_just_before_kill": true,
+   "marker_alive_just_after_kill": true,
+   "ignored_signals_at_kill": {
+    "21604": [
+     "SIGCHLD",
+     "SIGINFO",
+     "SIGIO",
+     "SIGPIPE",
+     "SIGURG",
+     "SIGWINCH",
+     "SIGXFSZ"
+    ],
+    "21622": [
+     "SIGINFO",
+     "SIGIO",
+     "SIGQUIT",
+     "SIGURG"
+    ]
+   },
+   "heartbeat": {
+    "path": "/var/tmp/pgs-501/c4b2687/claude-501/r-or-04-heartbeat-4fe33511-session-tool-seed-50.log",
+    "found_utc": "2026-12-14T21:44:52.530+00:00",
+    "lines_at_kill": 6,
+    "lines_total": 6,
+    "lines_parsed": 6,
+    "last_stamp": 1797284693.170275,
+    "stop_stamp": 1797284693.839809,
+    "size_at_recovery_exit": 108,
+    "size_after_quiet": 108
+   },
+   "after_recovery": {
+    "recovery_exit_utc": "2026-12-14T21:45:06.596+00:00",
+    "tree_processes_still_alive": [],
+    "marker_carriers": [],
+    "harness_cleanup_killed": [],
+    "harness_stopped_recorded_sessions": [],
+    "three_seconds_later": {
+     "tree_processes_still_alive": [],
+     "marker_carriers": [],
+     "left_running": []
+    }
+   },
+   "lines_on_disk_after_kill": 36,
+   "torn_bytes_at_kill": {
+    "events.jsonl": 0,
+    "ledger.jsonl": 0,
+    "store/journal.jsonl": 0
+   },
+   "recovery_exit": 0,
+   "recovery_step": "done",
+   "recovery_timed_out": false,
+   "fresh_session": "062a73e5-d076-4037-bffd-e63d83dad3d3",
+   "killed_session": {
+    "session_ended": [
+     {
+      "seq": 42,
+      "ts": "2026-12-14T21:44:53.839809Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "session_ended",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "session_id": "9a2afeef-cd6d-42ac-b418-2cad60b42a5b",
+      "outcome": "infrastructure",
+      "cause": "no_result",
+      "attempt_commit": null,
+      "trajectory": "~/r-or-04-runs-2/registered/session-tool/seed-50/run/sessions/9a2afeef-cd6d-42ac-b418-2cad60b42a5b/stdout.jsonl",
+      "trajectory_seal": {
+       "sha256": "1177ba7b638a013031edd5f9669df402b2058b49bdc82a009f3dcea93b000a6c",
+       "length": 33302
+      },
+      "decisions_bytes": 0,
+      "worktree": null,
+      "reading_verified": true,
+      "policy_limits_sha256": null,
+      "policy_limits_unjudged": null,
+      "issued_spec_sha256": "b3097207d65ba57f06e5c0bc8953a8793aab5ed7afe067b655feaae81ab81700",
+      "series": {
+       "records": [],
+       "refused": [],
+       "discarded": []
+      }
+     }
+    ],
+    "infra_retries": [
+     {
+      "seq": 43,
+      "ts": "2026-12-14T21:44:53.840466Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "infra_retry_scheduled",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "retries_done": 0,
+      "delay_s": 1.0
+     }
+    ],
+    "fresh_session": "062a73e5-d076-4037-bffd-e63d83dad3d3",
+    "ended_json": {
+     "exit": -9,
+     "timed_out": false,
+     "left_running": [
+      21604,
+      21622
+     ],
+     "sentinel_after_stop": {
+      "refused": null,
+      "exit": 0,
+      "decisions": [],
+      "put_back": []
+     },
+     "findings": {
+      "os_layer_aborted": [],
+      "reaper_unverified": [],
+      "placeholders_refused": null,
+      "policy_limits_sha256": null
+     }
+    },
+    "after_stop_json": null,
+    "stop_confirmed": true,
+    "attempt_rejected_escalated_halted": []
+   },
+   "orchestrator": {
+    "exit": 0,
+    "printed_step": "done"
+   },
+   "checks": {
+    "1 the kill landed mid-tool": true,
+    "2-D the orchestrator exited 0 by itself with the run done": true,
+    "3-D prefix kept: events.jsonl": true,
+    "3-D prefix kept: ledger.jsonl": true,
+    "3-D prefix kept: store/journal.jsonl": true,
+    "8-D the killed session's end is one infrastructure end, then one retry": true,
+    "9-D a fresh session completed the same attempt after the retry": true,
+    "4 no attempt beyond 1": true,
+    "5 each node written once, as in the reference": true,
+    "6 one merge per subtask": true,
+    "7 nothing left running": true,
+    "10 every process of the tree at the kill is gone": true,
+    "11 no process carries the marker": true,
+    "12-D no heartbeat stamped after the stop": true,
+    "13 the heartbeat did not grow after the recovery": true
+   },
+   "clean": true,
+   "recovery_outcome": [
+    "session_ended(9a2afeef-cd6d-42ac-b418-2cad60b42a5b,infrastructure,no_result)",
+    "infra_retry_scheduled"
+   ],
+   "left_running": [],
+   "attempts_seen": [
+    1
+   ],
+   "journal_writes": {
+    "iface.bus": 1,
+    "electrical.node_s1_af41ca": 1,
+    "electrical.node_s2_5e2ad0": 1
+   },
+   "merges": 2,
+   "os_layer": [
+    {
+     "state": "present",
+     "mechanism": "seatbelt",
+     "claude_version": "2.1.301"
+    }
+   ],
+   "repair_budget": 5,
+   "halted": false,
+   "halts": [],
+   "refusal": null,
+   "unreadable_after_recovery": {},
+   "machine_at_end": {
+    "host": "<host>",
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "macos": "27.2",
+    "loadavg": [
+     9.986328125,
+     5.1982421875,
+     4.5791015625
+    ]
+   },
+   "src_tree": "17a14a503f9bb684b118930d40f338b1fcfc56b6"
+  },
+  {
+   "seed": 51,
+   "started_utc": "2026-12-14T21:45:10Z",
+   "R": 8,
+   "b": 6,
+   "anchor": {
+    "subtask": "s2-5e2ad0",
+    "request": 6,
+    "delay_s": 1.8
+   },
+   "harness_miss": false,
+   "anchor_reached_utc": "2026-12-14T21:45:29.072+00:00",
+   "marker_seen_utc": "2026-12-14T21:45:29.415+00:00",
+   "waited_s": 1.806,
+   "kill_utc": "2026-12-14T21:45:31.359+00:00",
+   "killed": "session",
+   "orchestrator_alive_at_kill": true,
+   "orchestrator_alive_just_after_kill": true,
+   "session": {
+    "session_id": "697c87c6-93f2-411c-b231-74dfc8fd5718",
+    "pid": 22583,
+    "recorded_start": "Mon Dec 14 22:45:25 2026",
+    "alive_just_before_kill": true,
+    "alive_just_after_kill": true,
+    "seen_dead_utc": "2026-12-14T21:45:31.459+00:00",
+    "processes_in_tree_at_kill": 4,
+    "leftover_stopped": []
+   },
+   "tree_at_kill": [
+    {
+     "pid": 22583,
+     "ppid": 22169,
+     "started": "Mon Dec 14 22:45:25 2026",
+     "pgid": 22583,
+     "sid": 22583,
+     "carries_marker": false,
+     "command": "~/pinned/claude-2.1.301-macos -p You implement subtask s2-5e2ad0 in the electrical role.\\012\\012Your specification is .physgate/specs/s2-5e2ad0.md; read it in full first. Change fil"
+    },
+    {
+     "pid": 22752,
+     "ppid": 22583,
+     "started": "Mon Dec 14 22:45:29 2026",
+     "pgid": 22752,
+     "sid": 22752,
+     "carries_marker": true,
+     "command": "~/.local/share/uv/python/cpython-3.12.9-macos-aarch64-none/bin/python3 -I -S ~/r-or-04-runs-2/registered/session-tool/seed-51/run/sessions/697c87c6-93f2-411c-b231"
+    },
+    {
+     "pid": 22767,
+     "ppid": 22752,
+     "started": "Mon Dec 14 22:45:29 2026",
+     "pgid": 22752,
+     "sid": 22752,
+     "carries_marker": true,
+     "command": "/bin/zsh -f -c source ~/r-or-04-runs-2/registered/session-tool/seed-51/run/sessions/697c87c6-93f2-411c-b231-74dfc8fd5718/config/shell-snapshots/snapshot-zsh-1797284729265-9quhy5.sh "
+    },
+    {
+     "pid": 22801,
+     "ppid": 22767,
+     "started": "Mon Dec 14 22:45:31 2026",
+     "pgid": null,
+     "sid": null,
+     "carries_marker": false,
+     "command": "(sleep)"
+    }
+   ],
+   "marker": "r-or-04-heartbeat-4fe33511-session-tool-seed-51.log",
+   "marker_alive_just_before_kill": true,
+   "marker_alive_just_after_kill": true,
+   "ignored_signals_at_kill": {
+    "22752": [
+     "SIGCHLD",
+     "SIGINFO",
+     "SIGIO",
+     "SIGPIPE",
+     "SIGURG",
+     "SIGWINCH",
+     "SIGXFSZ"
+    ],
+    "22767": [
+     "SIGINFO",
+     "SIGIO",
+     "SIGQUIT",
+     "SIGURG"
+    ]
+   },
+   "heartbeat": {
+    "path": "/var/tmp/pgs-501/6669ed3/claude-501/r-or-04-heartbeat-4fe33511-session-tool-seed-51.log",
+    "found_utc": "2026-12-14T21:45:29.588+00:00",
+    "lines_at_kill": 14,
+    "lines_total": 15,
+    "lines_parsed": 15,
+    "last_stamp": 1797284731.408341,
+    "stop_stamp": 1797284731.956703,
+    "size_at_recovery_exit": 270,
+    "size_after_quiet": 270
+   },
+   "after_recovery": {
+    "recovery_exit_utc": "2026-12-14T21:45:43.400+00:00",
+    "tree_processes_still_alive": [],
+    "marker_carriers": [],
+    "harness_cleanup_killed": [],
+    "harness_stopped_recorded_sessions": [],
+    "three_seconds_later": {
+     "tree_processes_still_alive": [],
+     "marker_carriers": [],
+     "left_running": []
+    }
+   },
+   "lines_on_disk_after_kill": 36,
+   "torn_bytes_at_kill": {
+    "events.jsonl": 0,
+    "ledger.jsonl": 0,
+    "store/journal.jsonl": 0
+   },
+   "recovery_exit": 0,
+   "recovery_step": "done",
+   "recovery_timed_out": false,
+   "fresh_session": "8480917a-e17d-465c-8a65-74b5efe86cd6",
+   "killed_session": {
+    "session_ended": [
+     {
+      "seq": 42,
+      "ts": "2026-12-14T21:45:31.956703Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "session_ended",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "session_id": "697c87c6-93f2-411c-b231-74dfc8fd5718",
+      "outcome": "infrastructure",
+      "cause": "no_result",
+      "attempt_commit": null,
+      "trajectory": "~/r-or-04-runs-2/registered/session-tool/seed-51/run/sessions/697c87c6-93f2-411c-b231-74dfc8fd5718/stdout.jsonl",
+      "trajectory_seal": {
+       "sha256": "b1c078880b7c38a919b4e5dad1c36a9ea69c140203e7616cb2da007d4a5b6816",
+       "length": 33302
+      },
+      "decisions_bytes": 0,
+      "worktree": null,
+      "reading_verified": true,
+      "policy_limits_sha256": null,
+      "policy_limits_unjudged": null,
+      "issued_spec_sha256": "b3097207d65ba57f06e5c0bc8953a8793aab5ed7afe067b655feaae81ab81700",
+      "series": {
+       "records": [],
+       "refused": [],
+       "discarded": []
+      }
+     }
+    ],
+    "infra_retries": [
+     {
+      "seq": 43,
+      "ts": "2026-12-14T21:45:31.957345Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "infra_retry_scheduled",
+      "subtask_id": "s2-5e2ad0",
+      "attempt": 1,
+      "retries_done": 0,
+      "delay_s": 1.0
+     }
+    ],
+    "fresh_session": "8480917a-e17d-465c-8a65-74b5efe86cd6",
+    "ended_json": {
+     "exit": -9,
+     "timed_out": false,
+     "left_running": [
+      22752,
+      22767
+     ],
+     "sentinel_after_stop": {
+      "refused": null,
+      "exit": 0,
+      "decisions": [],
+      "put_back": []
+     },
+     "findings": {
+      "os_layer_aborted": [],
+      "reaper_unverified": [],
+      "placeholders_refused": null,
+      "policy_limits_sha256": null
+     }
+    },
+    "after_stop_json": null,
+    "stop_confirmed": true,
+    "attempt_rejected_escalated_halted": []
+   },
+   "orchestrator": {
+    "exit": 0,
+    "printed_step": "done"
+   },
+   "checks": {
+    "1 the kill landed mid-tool": true,
+    "2-D the orchestrator exited 0 by itself with the run done": true,
+    "3-D prefix kept: events.jsonl": true,
+    "3-D prefix kept: ledger.jsonl": true,
+    "3-D prefix kept: store/journal.jsonl": true,
+    "8-D the killed session's end is one infrastructure end, then one retry": true,
+    "9-D a fresh session completed the same attempt after the retry": true,
+    "4 no attempt beyond 1": true,
+    "5 each node written once, as in the reference": true,
+    "6 one merge per subtask": true,
+    "7 nothing left running": true,
+    "10 every process of the tree at the kill is gone": true,
+    "11 no process carries the marker": true,
+    "12-D no heartbeat stamped after the stop": true,
+    "13 the heartbeat did not grow after the recovery": true
+   },
+   "clean": true,
+   "recovery_outcome": [
+    "session_ended(697c87c6-93f2-411c-b231-74dfc8fd5718,infrastructure,no_result)",
+    "infra_retry_scheduled"
+   ],
+   "left_running": [],
+   "attempts_seen": [
+    1
+   ],
+   "journal_writes": {
+    "iface.bus": 1,
+    "electrical.node_s1_af41ca": 1,
+    "electrical.node_s2_5e2ad0": 1
+   },
+   "merges": 2,
+   "os_layer": [
+    {
+     "state": "present",
+     "mechanism": "seatbelt",
+     "claude_version": "2.1.301"
+    }
+   ],
+   "repair_budget": 5,
+   "halted": false,
+   "halts": [],
+   "refusal": null,
+   "unreadable_after_recovery": {},
+   "machine_at_end": {
+    "host": "<host>",
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "macos": "27.2",
+    "loadavg": [
+     6.369140625,
+     4.884765625,
+     4.4921875
+    ]
+   },
+   "src_tree": "17a14a503f9bb684b118930d40f338b1fcfc56b6"
+  },
+  {
+   "seed": 52,
+   "started_utc": "2026-12-14T21:45:47Z",
+   "R": 8,
+   "b": 6,
+   "anchor": {
+    "subtask": "s1-af41ca",
+    "request": 6,
+    "delay_s": 1.3
+   },
+   "harness_miss": false,
+   "anchor_reached_utc": "2026-12-14T21:45:54.791+00:00",
+   "marker_seen_utc": "2026-12-14T21:45:55.134+00:00",
+   "waited_s": 1.301,
+   "kill_utc": "2026-12-14T21:45:56.575+00:00",
+   "killed": "session",
+   "orchestrator_alive_at_kill": true,
+   "orchestrator_alive_just_after_kill": true,
+   "session": {
+    "session_id": "1ff48bca-2ca5-4041-81d6-034a50620b0c",
+    "pid": 23299,
+    "recorded_start": "Mon Dec 14 22:45:51 2026",
+    "alive_just_before_kill": true,
+    "alive_just_after_kill": false,
+    "seen_dead_utc": "2026-12-14T21:45:56.678+00:00",
+    "processes_in_tree_at_kill": 4,
+    "leftover_stopped": []
+   },
+   "tree_at_kill": [
+    {
+     "pid": 23299,
+     "ppid": 23253,
+     "started": "Mon Dec 14 22:45:51 2026",
+     "pgid": 23299,
+     "sid": 23299,
+     "carries_marker": false,
+     "command": "~/pinned/claude-2.1.301-macos -p You implement subtask s1-af41ca in the electrical role.\\012\\012Your specification is .physgate/specs/s1-af41ca.md; read it in full first. Change fil"
+    },
+    {
+     "pid": 23470,
+     "ppid": 23299,
+     "started": "Mon Dec 14 22:45:55 2026",
+     "pgid": 23470,
+     "sid": 23470,
+     "carries_marker": true,
+     "command": "~/.local/share/uv/python/cpython-3.12.9-macos-aarch64-none/bin/python3 -I -S ~/r-or-04-runs-2/registered/session-tool/seed-52/run/sessions/1ff48bca-2ca5-4041-81d6"
+    },
+    {
+     "pid": 23485,
+     "ppid": 23470,
+     "started": "Mon Dec 14 22:45:55 2026",
+     "pgid": 23470,
+     "sid": 23470,
+     "carries_marker": true,
+     "command": "/bin/zsh -f -c source ~/r-or-04-runs-2/registered/session-tool/seed-52/run/sessions/1ff48bca-2ca5-4041-81d6-034a50620b0c/config/shell-snapshots/snapshot-zsh-1797284754976-essm9n.sh "
+    },
+    {
+     "pid": 23540,
+     "ppid": 23485,
+     "started": "Mon Dec 14 22:45:56 2026",
+     "pgid": 23470,
+     "sid": 23470,
+     "carries_marker": false,
+     "command": "sleep 0.1"
+    }
+   ],
+   "marker": "r-or-04-heartbeat-4fe33511-session-tool-seed-52.log",
+   "marker_alive_just_before_kill": true,
+   "marker_alive_just_after_kill": true,
+   "ignored_signals_at_kill": {
+    "23470": [
+     "SIGCHLD",
+     "SIGINFO",
+     "SIGIO",
+     "SIGPIPE",
+     "SIGURG",
+     "SIGWINCH",
+     "SIGXFSZ"
+    ],
+    "23485": [
+     "SIGINFO",
+     "SIGIO",
+     "SIGQUIT",
+     "SIGURG"
+    ]
+   },
+   "heartbeat": {
+    "path": "/var/tmp/pgs-501/4ace2d9/claude-501/r-or-04-heartbeat-4fe33511-session-tool-seed-52.log",
+    "found_utc": "2026-12-14T21:45:55.314+00:00",
+    "lines_at_kill": 11,
+    "lines_total": 11,
+    "lines_parsed": 11,
+    "last_stamp": 1797284756.561617,
+    "stop_stamp": 1797284757.255357,
+    "size_at_recovery_exit": 198,
+    "size_after_quiet": 198
+   },
+   "after_recovery": {
+    "recovery_exit_utc": "2026-12-14T21:46:17.989+00:00",
+    "tree_processes_still_alive": [],
+    "marker_carriers": [],
+    "harness_cleanup_killed": [],
+    "harness_stopped_recorded_sessions": [],
+    "three_seconds_later": {
+     "tree_processes_still_alive": [],
+     "marker_carriers": [],
+     "left_running": []
+    }
+   },
+   "lines_on_disk_after_kill": 10,
+   "torn_bytes_at_kill": {
+    "events.jsonl": 0,
+    "ledger.jsonl": 0,
+    "store/journal.jsonl": 0
+   },
+   "recovery_exit": 0,
+   "recovery_step": "done",
+   "recovery_timed_out": false,
+   "fresh_session": "2d27b3fe-81d8-4400-b79f-9e5894a70884",
+   "killed_session": {
+    "session_ended": [
+     {
+      "seq": 16,
+      "ts": "2026-12-14T21:45:57.255357Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "session_ended",
+      "subtask_id": "s1-af41ca",
+      "attempt": 1,
+      "session_id": "1ff48bca-2ca5-4041-81d6-034a50620b0c",
+      "outcome": "infrastructure",
+      "cause": "no_result",
+      "attempt_commit": null,
+      "trajectory": "~/r-or-04-runs-2/registered/session-tool/seed-52/run/sessions/1ff48bca-2ca5-4041-81d6-034a50620b0c/stdout.jsonl",
+      "trajectory_seal": {
+       "sha256": "eaadb4b6edf78137469ab13b937b367e798b0dcae41aeeea941ac083b3f04619",
+       "length": 33303
+      },
+      "decisions_bytes": 0,
+      "worktree": null,
+      "reading_verified": true,
+      "policy_limits_sha256": null,
+      "policy_limits_unjudged": null,
+      "issued_spec_sha256": "abdd46e5033d9c58ec31445ff2a0f169736fc26eafe259ba4ff2f846a04acec9",
+      "series": {
+       "records": [],
+       "refused": [],
+       "discarded": []
+      }
+     }
+    ],
+    "infra_retries": [
+     {
+      "seq": 17,
+      "ts": "2026-12-14T21:45:57.255825Z",
+      "run_id": "run-1",
+      "gate_mode": "on",
+      "kind": "infra_retry_scheduled",
+      "subtask_id": "s1-af41ca",
+      "attempt": 1,
+      "retries_done": 0,
+      "delay_s": 1.0
+     }
+    ],
+    "fresh_session": "2d27b3fe-81d8-4400-b79f-9e5894a70884",
+    "ended_json": {
+     "exit": -9,
+     "timed_out": false,
+     "left_running": [
+      23470,
+      23485
+     ],
+     "sentinel_after_stop": {
+      "refused": null,
+      "exit": 0,
+      "decisions": [],
+      "put_back": []
+     },
+     "findings": {
+      "os_layer_aborted": [],
+      "reaper_unverified": [],
+      "placeholders_refused": null,
+      "policy_limits_sha256": null
+     }
+    },
+    "after_stop_json": null,
+    "stop_confirmed": true,
+    "attempt_rejected_escalated_halted": []
+   },
+   "orchestrator": {
+    "exit": 0,
+    "printed_step": "done"
+   },
+   "checks": {
+    "1 the kill landed mid-tool": true,
+    "2-D the orchestrator exited 0 by itself with the run done": true,
+    "3-D prefix kept: events.jsonl": true,
+    "3-D prefix kept: ledger.jsonl": true,
+    "3-D prefix kept: store/journal.jsonl": true,
+    "8-D the killed session's end is one infrastructure end, then one retry": true,
+    "9-D a fresh session completed the same attempt after the retry": true,
+    "4 no attempt beyond 1": true,
+    "5 each node written once, as in the reference": true,
+    "6 one merge per subtask": true,
+    "7 nothing left running": true,
+    "10 every process of the tree at the kill is gone": true,
+    "11 no process carries the marker": true,
+    "12-D no heartbeat stamped after the stop": true,
+    "13 the heartbeat did not grow after the recovery": true
+   },
+   "clean": true,
+   "recovery_outcome": [
+    "session_ended(1ff48bca-2ca5-4041-81d6-034a50620b0c,infrastructure,no_result)",
+    "infra_retry_scheduled"
+   ],
+   "left_running": [],
+   "attempts_seen": [
+    1
+   ],
+   "journal_writes": {
+    "iface.bus": 1,
+    "electrical.node_s1_af41ca": 1,
+    "electrical.node_s2_5e2ad0": 1
+   },
+   "merges": 2,
+   "os_layer": [
+    {
+     "state": "present",
+     "mechanism": "seatbelt",
+     "claude_version": "2.1.301"
+    }
+   ],
+   "repair_budget": 5,
+   "halted": false,
+   "halts": [],
+   "refusal": null,
+   "unreadable_after_recovery": {},
+   "machine_at_end": {
+    "host": "<host>",
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "macos": "27.2",
+    "loadavg": [
+     5.69970703125,
+     4.86279296875,
+     4.4970703125
+    ]
+   },
+   "src_tree": "17a14a503f9bb684b118930d40f338b1fcfc56b6"
+  }
+ ]
+}
