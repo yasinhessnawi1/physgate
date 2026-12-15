@@ -3,11 +3,14 @@
 The derivation loosens the limits and nothing else, and the skills-off arm differs from the
 harness in its three fields alone. A slot's slice holds two places a unit. The analysis counts a
 task where all three arms hold its one trial, reads both contrasts by the registered rule, and
-leaves out, by cause, a task a record is missing, repeated or excluded for.
+leaves out, by cause, a task a record is missing, repeated or excluded for; a reversed reading
+is said with the harness trials that ended blocked for a person. A slot the last launch ends
+runs its deferred raw round before it records the stop; one the hard stop ends does not.
 """
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import sys
@@ -169,3 +172,126 @@ def test_an_entry_excluded_and_run_once_more_counts_its_once_more_record() -> No
     arm = analyse.read_arm([_record(task, "pass", "skills_off")])
     text = analyse.analyse(harness, raw, arm, [task])
     assert "N = 1 of 1" in text and "1/1 trials passed" in text
+
+
+def test_a_reversed_reading_is_said_with_the_harness_trials_ended_blocked_for_a_person() -> None:
+    order = sorted(TASKS, key=id_digest)
+    harness = [
+        _record(t, "fail", "harness", blocked=1 if i < 3 else 0) for i, t in enumerate(order)
+    ]
+    raw = [_record(t, "pass", "raw") for t in order]
+    arm = [_record(t, "pass", "skills_off") for t in order]
+    text = analyse.analyse(
+        analyse.read_harness(harness), analyse.read_raw(raw), analyse.read_arm(arm), TASKS
+    )
+    said = "reversed: the other arm passes more (3 harness trials ended blocked for a person)"
+    assert said in text
+    assert "ended blocked for a person (a review blocked): 3 of 10." in text
+
+
+def test_the_blocked_count_is_printed_where_the_reading_is_not_reversed() -> None:
+    order = sorted(TASKS, key=id_digest)
+    harness = [_record(t, "pass", "harness") for t in order]
+    others = [_record(t, "pass", "raw") for t in order]
+    arm = [_record(t, "pass", "skills_off") for t in order]
+    text = analyse.analyse(
+        analyse.read_harness(harness), analyse.read_raw(others), analyse.read_arm(arm), TASKS
+    )
+    assert "ended blocked for a person (a review blocked): 0 of 10." in text
+
+
+def _slot_at(tmp_path: Path, *, last_launch: str, hard_stop: str) -> Any:  # noqa: ANN401
+    """A slot of four places whose first unit is assembled, its raw pair deferred."""
+    base = tmp_path / "slot"
+    base.mkdir()
+    runs = tmp_path / "0000.runs.json"
+    runs.write_text(json.dumps({"format": 1, "trials": [{"entry": 0}]}))
+    lines = [
+        {
+            "kind": "assembled",
+            "place": 0,
+            "arm": "harness",
+            "runs": str(runs),
+            "raw_pair": "at_cell_end",
+        },
+        {"kind": "assembled", "place": 1, "arm": "ablation", "runs": str(runs), "raw_pair": None},
+    ]
+    (base / "ledger.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+    args = argparse.Namespace(
+        base=base,
+        store=tmp_path / "store",
+        version="v",
+        params=tmp_path / "h.json",
+        params_sha256="0" * 64,
+        arm_params=tmp_path / "a.json",
+        run_root=tmp_path / "runs",
+        target_from=tmp_path / "target",
+        install=tmp_path / "install",
+        prices="2026-10-16",
+        part=(0, 1),
+        tasks=2,
+        tasks_limit=None,
+        shakedown=False,
+        hard_stop=hard_stop,
+        last_launch=last_launch,
+        min_free_gb=0.0,
+        min_mem_gb=0.0,
+        physgate="physgate",
+    )
+    return slot.Slot(args)
+
+
+def test_a_slot_the_last_launch_ends_runs_its_deferred_raw_round_before_it_records_the_stop(
+    tmp_path: Path,
+) -> None:
+    s = _slot_at(tmp_path, last_launch="2000-01-01T00:00:00Z", hard_stop="2999-01-01T00:00:00Z")
+    calls: list[tuple[str, int | None, list[str]]] = []
+
+    def call(what: str, place: int | None, argv: list[str]) -> tuple[int, dict[str, Any]]:
+        calls.append((what, place, list(argv)))
+        return 0, {"counts": {"visible": {"run": 1, "excluded": 0}}}
+
+    s.call = call
+    assert s.run() == 1
+    assert [(w, p) for w, p, _ in calls] == [("raw", -1)]
+    argv = calls[0][2]
+    assert argv[argv.index("--runs") + 1] == str(s.base / "deferred.runs.json")
+    assert argv[argv.index("--cell") + 1] == str(s.base / "round" / "visible.runs.json")
+    assert json.loads((s.base / "deferred.runs.json").read_text())["trials"] == [{"entry": 0}]
+    kinds = [x["kind"] for x in s.ledger.lines]
+    assert kinds.index("last_launch_reached") < kinds.index("raw_ended") < kinds.index("stopped")
+    assert s.ledger.lines[-1]["kind"] == "stopped"
+    assert s.ledger.lines[-1]["because"] == "last_launch"
+    # A start after it runs the deferred round no more: its raw pair has ended.
+    calls.clear()
+    assert s.run() == 1 and calls == []
+
+
+def test_the_deferred_round_s_own_stop_is_the_one_recorded_after_the_last_launch(
+    tmp_path: Path,
+) -> None:
+    s = _slot_at(tmp_path, last_launch="2000-01-01T00:00:00Z", hard_stop="2999-01-01T00:00:00Z")
+
+    def call(what: str, place: int | None, argv: list[str]) -> tuple[int, dict[str, Any]]:
+        return 1, {"refused_because": "raw_refused"}
+
+    s.call = call
+    assert s.run() == 1
+    assert s.ledger.lines[-1]["kind"] == "stopped"
+    assert s.ledger.lines[-1]["because"] == "raw_refused"
+    assert any(x["kind"] == "last_launch_reached" for x in s.ledger.lines)
+
+
+def test_a_slot_the_hard_stop_ends_runs_no_deferred_round(tmp_path: Path) -> None:
+    s = _slot_at(tmp_path, last_launch="2999-01-01T00:00:00Z", hard_stop="2999-01-01T00:00:00Z")
+    calls: list[str] = []
+
+    def call(what: str, place: int | None, argv: list[str]) -> tuple[int, dict[str, Any]]:
+        calls.append(what)
+        raise slot.SlotStopError("hard_stop", f"{what} at place {place} was stopped")
+
+    s.call = call
+    assert s.run() == 1
+    assert calls == ["harness"]
+    assert s.ledger.lines[-1]["because"] == "hard_stop"
+    assert not any(x["kind"] in ("last_launch_reached", "raw_started") for x in s.ledger.lines)

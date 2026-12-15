@@ -19,7 +19,9 @@ it: a place assembled is never taken on again, and a raw pair owed is run first.
 name first; nobody reads an outcome before the analysis.
 
 **Times.** No place starts its first call at or after ``--last-launch``; a place begun before it
-goes on after a usage-limit wait. Nothing at all runs at or after ``--hard-stop``: a call still
+goes on after a usage-limit wait. A slot the last launch ends still runs its deferred raw round
+(the raw pairs whose harness trial gave no figure) before it records its stop, as any slot's
+end does. Nothing at all runs at or after ``--hard-stop``: a call still
 running then is stopped (SIGINT, then SIGTERM after a grace) and the stop is recorded. A
 usage-limit wait (exit 75) sleeps until the line's ``resume_after`` and is recorded; a reset
 after the hard stop ends the slot there, recorded as a limit halt, never worked around.
@@ -442,12 +444,29 @@ class Slot:
                 self.say(f"place {left[0]}: assembled ({entry.get('arm')})")
             self.deferred()
         except SlotStopError as stop:
-            self.ledger.add(kind="stopped", because=stop.reason, words=str(stop))
-            self.say(f"STOPPED: {stop.reason}: {stop}")
+            ended = self.after_last_launch(stop) if stop.reason == "last_launch" else stop
+            self.ledger.add(kind="stopped", because=ended.reason, words=str(ended))
+            self.say(f"STOPPED: {ended.reason}: {ended}")
             return 1
         self.ledger.add(kind="ended", places=self.places)
         self.say(f"ENDED: {self.places} places assembled, every raw pair run")
         return 0
+
+    def after_last_launch(self, stop: SlotStopError) -> SlotStopError:
+        """At the last launch the slot's end comes early: its deferred raw round runs first.
+
+        The raw pairs whose harness trial gave no figure run at the slot's end; a slot the last
+        launch ends has reached its end, so they run then, or those tasks would leave N for a raw
+        record never run while every task the harness scored kept its own. Only the hard stop
+        ends a slot with them unrun. The stop the slot records is the last launch's, or the
+        deferred round's own where that round stops (the hard stop, a limit halt, a refusal).
+        """
+        self.ledger.add(kind="last_launch_reached", words=str(stop))
+        try:
+            self.deferred()
+        except SlotStopError as later:
+            return later
+        return stop
 
 
 def _part(text: str) -> tuple[int, int]:

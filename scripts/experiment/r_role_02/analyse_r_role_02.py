@@ -33,13 +33,18 @@ decimal and read as printed (``+0.0`` and ``-0.0`` are 0).
 
 **The readings,** fixed before any outcome is read: for each contrast, *supported* where the
 lower end is above 0 (the harness raises the pass rate over the other arm); *not resolved* where
-the interval holds 0; *reversed* where the upper end is below 0 (the other arm passes more). No
-verdict where N is 0, or the arm's record says it was dropped before any of its trials ran.
+the interval holds 0; *reversed* where the upper end is below 0 (the other arm passes more),
+said with the count of harness trials over N that ended blocked for a person. No verdict where N
+is 0, or the arm's record says it was dropped before any of its trials ran.
+
+**Ended blocked for a person** is a trial with at least one review blocked (``review.blocked``
+above 0), as R-ROLE-01's and R-ABL-01's readers count it: no person answers a blocked review in
+a measured run, so the trial ends there.
 
 **Beside them, never a verdict:** per arm, the trials passed with the Wilson interval, the fail
 and unscored counts, reviews and blocked reviews, tokens, USD with its basis, and wall clock; the
-tasks left out of N by cause; the two differences over the tasks no harness trial of which ended
-blocked for a person.
+count of harness trials over N that ended blocked for a person; the tasks left out of N by cause;
+the two differences over the tasks no harness trial of which ended blocked for a person.
 
 Usage: ``python analyse_r_role_02.py --design DESIGN --slot DIR [--slot DIR ...]``; it prints
 Markdown and exits 0, or one ``refused_because`` line and exits 1. Run it at the run branch's
@@ -192,13 +197,25 @@ def paired(
     )
 
 
-def reading(low: float, high: float) -> str:
-    """A primary's reading, each end read as printed."""
+def reading(low: float, high: float, blocked: int) -> str:
+    """A primary's reading, each end read as printed; a reversed one with the blocked count."""
     if points(low) not in ("+0.0", "-0.0") and low > 0:
         return "supported: the harness raises the pass rate"
     if points(high) not in ("+0.0", "-0.0") and high < 0:
-        return "reversed: the other arm passes more"
+        return (
+            "reversed: the other arm passes more "
+            f"({blocked} harness trials ended blocked for a person)"
+        )
     return "not resolved"
+
+
+def ended_blocked(records: Mapping[str, TrialRecord], order: Sequence[str]) -> set[str]:
+    """The tasks whose trial ended blocked for a person: at least one review blocked in it.
+
+    As R-ROLE-01's and R-ABL-01's readers count it: a review blocked for a person is never
+    answered in a measured run, so the trial ends there.
+    """
+    return {t for t in order if (r := records[t].review) is not None and r.blocked > 0}
 
 
 def _arm_line(name: str, flat: Sequence[TrialRecord]) -> str:
@@ -243,17 +260,21 @@ def analyse(
         "| Paired, per task | Difference | Task-cluster bootstrap 95 % | Reading |",
         "|---|---|---|---|",
     ]
+    blocked = ended_blocked(kept["harness"], order)
     for other in ("raw", ARM):
         d, (low, high) = paired(kept["harness"], kept[other], order, other)
         lines.append(
             f"| harness - {WORDS[other]} (`{LABELS[other]}`) | {points(d)} points | "
-            f"[{points(low)}, {points(high)}] points | {reading(low, high)} |"
+            f"[{points(low)}, {points(high)}] points | {reading(low, high, len(blocked))} |"
         )
     lines += ["", "## Beside the primaries, never a verdict", ""]
+    lines.append(
+        f"- Harness trials over N that ended blocked for a person (a review blocked): "
+        f"{len(blocked)} of {len(order)}."
+    )
     for name in ARMS:
         causes = ", ".join(f"{k} {v}" for k, v in sorted(left[name].items()) if v) or "none"
         lines.append(f"- Tasks of the design without a counted {name} trial: {causes}.")
-    blocked = {t for t in order if (r := kept["harness"][t].review) and r.blocked}
     rest = [t for t in order if t not in blocked]
     for other in ("raw", ARM):
         if rest:

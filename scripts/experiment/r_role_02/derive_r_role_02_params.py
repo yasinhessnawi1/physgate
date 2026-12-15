@@ -2,9 +2,9 @@
 
 The base is the file R-ROLE-01's derivation makes on the machine
 (``scripts/experiment/r_role_01/derive_role_params.py``): R-ROLE-01's harness parameters on this
-store. R-ROLE-02 loosens the run's limits as the owner ruled on 14.12.2026 ("no failures from a
-missing review or a context limit"), as the demonstration runs had them, and changes nothing
-else:
+store. R-ROLE-02 loosens the run's limits, as the demonstration runs had them, so that no trial
+fails for a review left unanswered or a session's context limit rather than for its design, and
+changes nothing else:
 
 - ``token_ceiling`` 20,000,000;
 - ``bounds.session_wall_clock_s`` 14,400 (four hours) and ``bounds.session_max_turns`` 400;
