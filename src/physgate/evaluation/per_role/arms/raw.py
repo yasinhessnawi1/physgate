@@ -60,7 +60,7 @@ from physgate.hooks.config import SessionConfig
 from physgate.hooks.sentinel import LINKED as SENTINEL_LINKED
 from physgate.hooks.settings import session_tool_search
 from physgate.hooks.state import LOG_NAME
-from physgate.orchestrator.accounting import FIRST_COMPACTION, compaction_line, settle
+from physgate.orchestrator.accounting import compaction_of, settle
 from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.canaries import canary_seen
 from physgate.orchestrator.credentials import (
@@ -87,7 +87,7 @@ from physgate.orchestrator.dispatch import (
     spawn_held,
     write_record,
 )
-from physgate.orchestrator.exceptions import AccountingError, InvocationError, RunConfigError
+from physgate.orchestrator.exceptions import InvocationError, RunConfigError
 from physgate.orchestrator.invocation import (
     NO_TOOL_SERVERS,
     isolated_env,
@@ -238,32 +238,6 @@ class RawSetup:
             raise RawArmError(msg)
 
 
-def compaction_of(
-    # The binary's result object: an untyped boundary, only its totals are read.
-    result: Mapping[str, Any] | None,
-    usages: Iterable[MessageUsage],
-    *,
-    compactions: int,
-) -> tuple[MessageUsage | None, str | None]:
-    """The compaction calls' usage as one line, as the harness counts a role session's; or why not.
-
-    The call that writes a compaction's summary is in the binary's totals and in no message:
-    where the stream shows ``compactions`` boundaries, the totals less the lines the harness
-    counts are those calls' usage (:func:`.accounting.compaction_line`). Returns the line, or
-    ``None`` where there is none, with ``None``; or ``None`` with why the harness's account would
-    refuse the totals, which the raw arm records rather than lose the trial for.
-    """
-    if not compactions:
-        return None, None
-    try:
-        line = compaction_line(
-            result, settle(result, usages), compactions=compactions, message_id=FIRST_COMPACTION
-        )
-    except AccountingError as exc:
-        return None, f"{exc}: {exc.context}"
-    return line, None
-
-
 def spent(
     # The binary's result object: an untyped boundary, only its totals are read.
     result: Mapping[str, Any] | None,
@@ -281,9 +255,9 @@ def spent(
 
     Where the stream shows ``compactions`` boundaries, the compaction calls' usage, in the
     binary's totals and in no message, is counted once as the harness counts a role session's
-    (:func:`compaction_of`). Where the harness's account would refuse those totals, the figure
-    is the messages' alone, as it always was, and the session's record says why
-    (``compaction_refused``). With no boundary, the count is what it always was.
+    (:func:`.accounting.compaction_of`). Where the harness's account would refuse those
+    totals, the figure is the messages' alone, as it always was, and the session's record says
+    why (``compaction_refused``). With no boundary, the count is what it always was.
     """
     usages = tuple(usages)
     lines = settle(result, usages)
@@ -396,8 +370,9 @@ def stream_total(stream: Path) -> int:
     does (:func:`spent`); the cap may so stop a session a few cut tokens early, never late.
 
     Once the stream holds its result, a compaction's own call, in the binary's totals and in no
-    message, is counted too (:func:`compaction_of`), so the last reading is the record's figure.
-    Before the result nothing says what a compaction's call spent, and it is not counted.
+    message, is counted too (:func:`.accounting.compaction_of`), so the last reading is the
+    record's figure. Before the result nothing says what a compaction's call spent, and it is
+    not counted.
     """
     text = read_session_file(stream).decode("utf-8", errors="replace")
     result, usages, _ = read_stream(text)

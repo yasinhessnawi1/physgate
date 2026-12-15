@@ -18,7 +18,7 @@ from test_the_raw_arm_s_credential_is_handled_as_a_role_session_s import TASK, _
 from physgate.evaluation.observe.cost import load_price_sheet
 from physgate.evaluation.per_role.arms import raw
 from physgate.evaluation.per_role.trials import raw_cost
-from physgate.orchestrator.accounting import settle
+from physgate.orchestrator.accounting import compaction_of, settle
 from physgate.orchestrator.dispatch import captured_from, session_lines
 
 MODEL = "claude-opus-5-5"
@@ -92,9 +92,7 @@ def test_a_boundary_whose_totals_no_compaction_explains_counts_the_messages_alon
     stream = _stream(boundaries=1, totals_input=100)
     assert _spent(stream) == (392 + 14, 0)
     captured = captured_from(stream.encode())
-    line, refused = raw.compaction_of(
-        captured.result, captured.usage, compactions=captured.compactions
-    )
+    line, refused = compaction_of(captured.result, captured.usage, compactions=captured.compactions)
     assert line is None and refused is not None and "less than" in refused
 
 

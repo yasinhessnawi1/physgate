@@ -15,7 +15,6 @@ from typing import Any, cast
 from physgate.evaluation.observe.calls import read_call
 from physgate.evaluation.observe.cost import CostLine, DatedSheet
 from physgate.evaluation.observe.exceptions import PriceSheetError
-from physgate.evaluation.per_role.arms.raw import compaction_of
 from physgate.evaluation.per_role.report import (
     ControlFlags,
     Cost,
@@ -26,6 +25,7 @@ from physgate.evaluation.per_role.report import (
     ReviewCatches,
 )
 from physgate.evaluation.tiers.task import Task
+from physgate.orchestrator.accounting import compaction_of
 from physgate.orchestrator.catches import catches
 from physgate.orchestrator.dispatch import read_captured
 from physgate.orchestrator.events import Event, ReviewRan
@@ -154,7 +154,7 @@ def raw_cost(
     five-minute rate and the figure is marked a lower bound, as a run's cost line is.
 
     A compaction's own call, in the binary's totals and in no message, is counted and priced
-    as the raw arm's record counts it (:func:`.arms.raw.compaction_of`), so the trial's tokens,
+    as the raw arm's record counts it (:func:`.accounting.compaction_of`), so the trial's tokens,
     its cost and its cap agree. The result's split of cache writes is the messages': the call's
     own writes are priced at the five-minute rate, and the figure is then a lower bound.
 

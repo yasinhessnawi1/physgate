@@ -266,6 +266,34 @@ def compaction_line(
 FIRST_COMPACTION = "compaction-1"
 
 
+def compaction_of(
+    # The binary's result object: an untyped boundary, only its totals are read.
+    result: Mapping[str, object] | None,
+    usages: Iterable[MessageUsage],
+    *,
+    compactions: int,
+) -> tuple[MessageUsage | None, str | None]:
+    """A single invocation's compaction calls' usage as one line, as a role session's; or why not.
+
+    The call that writes a compaction's summary is in the binary's totals and in no message:
+    where the stream shows ``compactions`` boundaries, the totals less the lines the account
+    settles (:func:`settle`) are those calls' usage (:func:`compaction_line`), named
+    :data:`FIRST_COMPACTION`. Returns the line, or ``None`` where there is none, with ``None``;
+    or ``None`` with why the harness's account would refuse the totals, for a caller that
+    records the refusal rather than lose what it counts (the raw arm's session and its trial's
+    cost).
+    """
+    if not compactions:
+        return None, None
+    try:
+        line = compaction_line(
+            result, settle(result, usages), compactions=compactions, message_id=FIRST_COMPACTION
+        )
+    except AccountingError as exc:
+        return None, f"{exc}: {exc.context}"
+    return line, None
+
+
 def held_to_totals(
     # The binary's result object: an untyped boundary, only its totals are read.
     result: Mapping[str, object] | None,
