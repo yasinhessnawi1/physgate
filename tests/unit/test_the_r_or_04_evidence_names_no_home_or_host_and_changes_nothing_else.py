@@ -72,6 +72,15 @@ def test_the_home_and_the_host_are_replaced_and_no_other_byte_changes(tmp_path: 
     assert report["host_replaced"] == 3 * len(redact_evidence.ARMS)
 
 
+def _by_name(sums: str) -> dict[str, str]:
+    """Read a SHA256SUMS text as {file name: digest}."""
+    out: dict[str, str] = {}
+    for line in sums.splitlines():
+        digest, name = line.split("  ", 1)
+        out[name] = digest
+    return out
+
+
 def test_the_sums_are_over_the_redacted_files_and_the_raw_sums_are_kept_apart(
     tmp_path: Path,
 ) -> None:
@@ -81,15 +90,13 @@ def test_the_sums_are_over_the_redacted_files_and_the_raw_sums_are_kept_apart(
 
     report = redact_evidence.run(source, dest, raw_sums, HOME, [HOST])
 
-    listed = dict(
-        reversed(line.split("  ", 1)) for line in (dest / "SHA256SUMS").read_text().splitlines()
-    )
+    listed = _by_name((dest / "SHA256SUMS").read_text())
     names = sorted(p.name for p in dest.iterdir() if p.name != "SHA256SUMS")
     assert sorted(listed) == names
     assert len(names) == 2 * len(redact_evidence.ARMS)
     for name in names:
         assert listed[name] == hashlib.sha256((dest / name).read_bytes()).hexdigest()
-    raw_listed = dict(reversed(line.split("  ", 1)) for line in raw_sums.read_text().splitlines())
+    raw_listed = _by_name(raw_sums.read_text())
     assert raw_listed["torn.log"] == hashlib.sha256((source / "torn.log").read_bytes()).hexdigest()
     assert report["raw_sums_sha256"] == hashlib.sha256(raw_sums.read_bytes()).hexdigest()
     assert HOME not in raw_sums.read_text()
