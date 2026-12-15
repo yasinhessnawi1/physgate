@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from assumptions_off_scenarios import GOLDEN, SCENARIOS, run
 
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.events import read_events
 from physgate.orchestrator.replay import replay
 
@@ -24,8 +25,28 @@ ASSEMBLY = Path(__file__).resolve().parents[1] / "manual" / "assembly_fixture" /
 _LATENCY = re.compile(rb'"latency_ms":[0-9.e-]+')
 
 
+#: The budget the records were written under (master's five); a run on this code records its own.
+_BUDGET = re.compile(rb'"repair_budget":5\b')
+
+
 def _unmeasured(data: bytes) -> bytes:
     return _LATENCY.sub(b'"latency_ms":0', data)
+
+
+#: The repair instruction's count under that budget: "Attempt 1 of 5 ... 4 attempts remain".
+_OF_FIVE = re.compile(rb"Attempt ([0-9]+) of 5 ")
+_REMAIN = re.compile(rb"([0-9]+) attempts? remains? ")
+
+
+def _left(match: re.Match[bytes]) -> bytes:
+    n = int(match.group(1)) + REPAIR_BUDGET - 5
+    return f"{n} {'attempt remains' if n == 1 else 'attempts remain'} ".encode()
+
+
+def _at_this_budget(held: bytes) -> bytes:
+    held = _BUDGET.sub(f'"repair_budget":{REPAIR_BUDGET}'.encode(), held)
+    held = _OF_FIVE.sub(lambda m: b"Attempt " + m.group(1) + f" of {REPAIR_BUDGET} ".encode(), held)
+    return _REMAIN.sub(_left, held)
 
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
@@ -33,7 +54,7 @@ def test_each_record_is_the_one_written_before_the_switch(name: str, tmp_path: P
     made = run(name, tmp_path / name, assumptions="off")
     for record, data in made.items():
         held = (GOLDEN / name / record).read_bytes()
-        assert _unmeasured(data) == _unmeasured(held), f"{name}: {record}"
+        assert _unmeasured(data) == _unmeasured(_at_this_budget(held)), f"{name}: {record}"
 
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))

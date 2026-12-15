@@ -30,6 +30,7 @@ from physgate.evaluation.observe.exceptions import RerunError
 from physgate.evaluation.observe.rerun import rerun
 from physgate.orchestrator import stop_signals
 from physgate.orchestrator.apply import GitChangeChecker, StoreKeeper
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.canaries import CanaryCheck
 from physgate.orchestrator.cli import module_dirs_of
 from physgate.orchestrator.escalation import bind
@@ -128,8 +129,8 @@ def test_a_restarted_run_runs_its_successor_through_the_real_change_check_and_is
         os_layer=PRESENT,
     )
     run_dir = tmp_path / cfg.run_id
-    # The first module's five reviews fail and it goes to a person; every later review passes.
-    reviewer = Reviewer(model="claude-opus-5-5", fails=5)
+    # The first module's every review fails and it goes to a person; every later review passes.
+    reviewer = Reviewer(model="claude-opus-5-5", fails=REPAIR_BUDGET)
     assert _drive(tmp_path, cfg, repo, reviewer, first=True) == "done"
     state = replay(read_events(run_dir / "events.jsonl"))
     first, second = state.order

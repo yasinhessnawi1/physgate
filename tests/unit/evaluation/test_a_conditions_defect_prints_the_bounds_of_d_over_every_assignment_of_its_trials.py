@@ -542,6 +542,7 @@ def test_a_place_is_the_registered_order_s_task_and_trial() -> None:
         role="control",
         seed_base=1,
         ablation=None,
+        part=None,
     )
     found: Any = SimpleNamespace(
         tasks={"held_out": {f"brief-{task}": SimpleNamespace(id=task) for task in TASKS}}
