@@ -60,7 +60,7 @@ from physgate.hooks.config import SessionConfig
 from physgate.hooks.sentinel import LINKED as SENTINEL_LINKED
 from physgate.hooks.settings import session_tool_search
 from physgate.hooks.state import LOG_NAME
-from physgate.orchestrator.accounting import settle
+from physgate.orchestrator.accounting import FIRST_COMPACTION, compaction_line, settle
 from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.canaries import canary_seen
 from physgate.orchestrator.credentials import (
@@ -87,7 +87,7 @@ from physgate.orchestrator.dispatch import (
     spawn_held,
     write_record,
 )
-from physgate.orchestrator.exceptions import InvocationError, RunConfigError
+from physgate.orchestrator.exceptions import AccountingError, InvocationError, RunConfigError
 from physgate.orchestrator.invocation import (
     NO_TOOL_SERVERS,
     isolated_env,
@@ -242,6 +242,8 @@ def spent(
     # The binary's result object: an untyped boundary, only its totals are read.
     result: Mapping[str, Any] | None,
     usages: Iterable[MessageUsage],
+    *,
+    compactions: int = 0,
 ) -> tuple[int, int]:
     """The tokens the run's account counts of these lines, and those of cut responses it omits.
 
@@ -250,8 +252,24 @@ def spent(
     short is counted where the binary's totals count it, and is the second figure where they
     leave it out or there are no totals. The watch that holds the session to the cap counts
     every line instead (:func:`stream_total`).
+
+    Where the stream shows ``compactions`` boundaries, the compaction calls' usage, in the
+    binary's totals and in no message, is counted once as the harness counts a role session's
+    (:func:`.accounting.compaction_line`); with none, the count is what it always was.
+
+    Raises:
+        RawArmError: with a boundary, totals the harness's account would refuse.
     """
     lines = settle(result, usages)
+    if compactions:
+        try:
+            line = compaction_line(
+                result, lines, compactions=compactions, message_id=FIRST_COMPACTION
+            )
+        except AccountingError as exc:
+            msg = f"the raw session's totals are no compaction's: {exc}: {exc.context}"
+            raise RawArmError(msg) from exc
+        lines = lines if line is None else (*lines, line)
     return (
         sum(m.usage.total() for m in lines if m.counted),
         sum(m.usage.total() for m in lines if not m.counted),
@@ -1098,7 +1116,7 @@ def _run(
         _clean(work, sdir, setup.credential.secret, (stdout, stderr), setup.held_out_canaries)
     captured = read_captured(stdout)
     end = watch.end or ("wall_clock" if ended.timed_out else "ended")
-    tokens, cut_off = spent(captured.result, captured.usage)
+    tokens, cut_off = spent(captured.result, captured.usage, compactions=captured.compactions)
     return {
         "session_id": session_id,
         "end": end,

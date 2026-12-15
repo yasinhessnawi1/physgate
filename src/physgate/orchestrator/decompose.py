@@ -142,7 +142,7 @@ from physgate.orchestrator.record import (
 )
 from physgate.orchestrator.repair import quoted
 from physgate.orchestrator.run_config import RunConfig
-from physgate.orchestrator.trajectory import Seal, seal
+from physgate.orchestrator.trajectory import Seal, seal, through_first_result
 from physgate.orchestrator.usage_limit import UsageLimit, session_end
 from physgate.reviewers.contract import criterion_words, issued_criteria
 from physgate.reviewers.rubric import evaluation_words
@@ -1496,9 +1496,14 @@ def compact_boundaries(stdout: str) -> int:
     Each compaction's own call, which writes its summary, is in the result's ``modelUsage`` and is
     no message of the stream: the count is what lets the account read that call from the totals
     (:func:`~physgate.orchestrator.accounting.held_to_totals`). A line that is not JSON is skipped.
+
+    Only what the runtime wrote is counted: the stream up to its first result
+    (:func:`~physgate.orchestrator.trajectory.through_first_result`), as every stream's reader
+    takes it. A boundary after the result, which the runtime never writes, could otherwise pass
+    a real difference off as a compaction's call.
     """
     count = 0
-    for line in split_lines(stdout):
+    for line in split_lines(through_first_result(stdout)):
         try:
             event = json.loads(line)
         except json.JSONDecodeError:
