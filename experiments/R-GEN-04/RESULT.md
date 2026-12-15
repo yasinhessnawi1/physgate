@@ -374,7 +374,7 @@ for a part the design makes, `find` for all others. That rule and that reading a
 every one of the 113 parts decisions, so the table gives them per entry and not one row each: entries 1 to 8
 took 10, 19, 17, 11, 9, 19, 17 and 11. Each run's plan lists its own quantities for a part, so one part can
 fall differently in two runs. The inertial sensor is `find` in entry 2, whose plan listed its supply voltage
-and current draw (the sheet gives a range of 3 to 5 V and no current), and `have` in entry 6, whose plan listed
+and current draw (the brief and the sheet give a range of 3 to 5 V and no current), and `have` in entry 6, whose plan listed
 its supply voltage, output data rate and mass (the sheet gives 1.8 g, declared as 0.0018 kg).
 
 | Entry | have | make | find |
@@ -439,8 +439,8 @@ mechanical and firmware, each a first restart, plain, with the note in its one f
    None of them had a live process to stop: each was halted on the usage limit since 13.12.
 7. **Accounts (limitation 8 and 5).** The registration expected one account for all runs. Entry 3 ran on a
    second account of the owner's from its start, entries 7 and 8 on that second account, and the others on the
-   first. On 13.12 entry 1 was resumed on the second account before the first one's reset, against 5's
-   "resumed after the reset". The harness refused that resume at once because the reset it had read was still
+   first. On 13.12 a resume of entry 1 on the second account was tried before the first one's reset, against
+   5's "resumed after the reset". The harness refused that resume at once because the reset it had read was still
    ahead, and wrote no event: the run's event log still ends at 15:07:36Z. On 14.12 a move of entries 7 and 8 to a third account was
    refused by the harness and undone, which cost each the role session then running. All in the fill.
 8. **Evidence.** The criteria do not list what is published. The harness's readers that name no local place
