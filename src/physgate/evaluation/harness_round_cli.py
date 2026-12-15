@@ -3,7 +3,8 @@
 ``physgate harness-round --store S --role control --version V --tier visible [--tier
 validation --tier held_out] --trials K --seed-base B --params P --run-root R --target-from T
 --install I --prices DATE --out O [--tasks N] [--resume] [--limit-reset] [--set-aside I]
-[--credential-replaced] [--order-seed S] [--only PLACE] [--ablation NAME --ablation-params A]
+[--credential-replaced] [--order-seed S [--part K/N]] [--only PLACE]
+[--ablation NAME --ablation-params A]
 [--drop-ablation WHY --dropped-by WHO]`` runs
 one harness trial per task and trial of the named tiers, in a fixed order, each a run decomposed
 and driven by this process on a fresh clone of ``T`` inside its own run directory beneath the
@@ -48,6 +49,13 @@ pair runs once the cell's last harness trial is assembled). A protected trial's 
 never said outside the withheld root, and its call exits 0: its sheet beneath the root says it.
 Status ``trial_assembled`` while later places remain; the call that assembles the last place ends
 the round as a whole call does.
+
+``--part K/N`` runs one slice of that order: of the cell's units in it (a harness trial, with
+the arm's trial of the same task and seed where an arm is given), every ``N``-th from the
+``K``-th, each unit as the whole order has it, numbered again from 0. The ``N`` slices are the
+cell's order once, so ``N`` rounds, each with its own ``OUT``, run the cell once between them.
+A slice's run sets do not cover the tier; its records are read together with the other
+slices'.
 
 ``--ablation NAME --ablation-params A`` runs an ablation arm beside the harness trials of the one
 visible cell, in the registered order: ``A`` is an ablation run's parameters (``ablation: true``,
@@ -134,6 +142,14 @@ def add_parser(subparsers: Any) -> None:  # noqa: ANN401 - argparse's private su
         help=(
             "take on only this place of the round's order (the first not yet assembled), stop "
             "once it is assembled, and write its one-entry run set"
+        ),
+    )
+    run.add_argument(
+        "--part",
+        metavar="K/N",
+        help=(
+            "run one slice of the registered order: of its units (a harness trial, with the "
+            "arm's trial of the same task and seed), every N-th from the K-th, K from 0"
         ),
     )
     run.add_argument(
@@ -232,6 +248,12 @@ def _run(args: argparse.Namespace) -> int:
         )
     if (args.drop_ablation is None) != (args.dropped_by is None):
         return _refused("ablation_drop_words", "a drop says who makes it and why")
+    part = None
+    if args.part is not None:
+        k, _, n = args.part.partition("/")
+        if not (k.isdigit() and n.isdigit() and 0 <= int(k) < int(n)):
+            return _refused("part", "a slice is K/N, with 0 <= K < N")
+        part = (int(k), int(n))
     try:
         inputs = Inputs(
             store=args.store.resolve(),
@@ -249,6 +271,7 @@ def _run(args: argparse.Namespace) -> int:
             out=args.out.resolve(),
             tasks=args.tasks,
             order_seed=args.order_seed,
+            part=part,
             shakedown=args.shakedown,
             ablation=(
                 None

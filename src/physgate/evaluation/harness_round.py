@@ -699,6 +699,13 @@ class Inputs:
     shakedown: bool = False
     #: The ablation arm the round runs beside its harness trials, in the same order, or ``None``.
     ablation: Ablation | None = None
+    #: One slice of the registered order, ``(k, n)``: of the cell's units in that order (a
+    #: harness trial, with the arm's trial of the same task and seed where an arm is given),
+    #: every ``n``-th from the ``k``-th, ``k`` counted from 0; ``None`` for the whole cell. The
+    #: ``n`` slices of one cell are its whole order, each unit in exactly one, so ``n`` rounds
+    #: (on as many machines) together run the cell once. Each unit keeps its order inside the
+    #: whole cell's, so a slice is the cell's own order with the other slices' units left out.
+    part: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -1204,6 +1211,9 @@ def _place_line(planned: _Planned) -> dict[str, Any]:
 
 
 def _order(inputs: Inputs, found: _Version, flagged: frozenset[str]) -> list[_Planned]:
+    if inputs.part is not None and inputs.order_seed is None:
+        msg = "a slice is one of the registered order's: give its order seed"
+        raise _refuse("part_needs_order", msg)
     if inputs.order_seed is not None:
         return _registered_order(inputs, found, flagged)
     order: list[_Planned] = []
@@ -1247,20 +1257,25 @@ def _registered_order(inputs: Inputs, found: _Version, flagged: frozenset[str]) 
     )
     drawn = random.Random(f"{inputs.order_seed}:order:{inputs.role}_{tier}")
     drawn.shuffle(pairs)
-    if inputs.ablation is None:
-        return [
-            _Planned(index, tier, brief, trial, inputs.seed_base + trial)
-            for index, (_digest, trial, brief) in enumerate(pairs)
-        ]
     # With an ablation arm, each (task, trial) pair is a unit: the harness trial (its raw pair
     # run right after it) and the arm's trial of the same task and seed. The units keep the
     # cell's order, and the same generator then orders each unit's two parts by one shuffle of
-    # [the harness trial, the arm's trial], unit by unit in that order.
-    order: list[_Planned] = []
+    # [the harness trial, the arm's trial], unit by unit in that order. Without one, a unit is
+    # the harness trial alone.
+    units: list[list[tuple[str, int, str | None]]] = []
     for _digest, trial, brief in pairs:
-        parts: list[str | None] = [None, inputs.ablation.name]
-        drawn.shuffle(parts)
-        for arm in parts:
+        parts: list[str | None] = [None]
+        if inputs.ablation is not None:
+            parts.append(inputs.ablation.name)
+            drawn.shuffle(parts)
+        units.append([(brief, trial, arm) for arm in parts])
+    # A slice keeps every n-th unit from the k-th, each as the whole cell's order has it.
+    if inputs.part is not None:
+        k, n = inputs.part
+        units = units[k::n]
+    order: list[_Planned] = []
+    for unit in units:
+        for brief, trial, arm in unit:
             order.append(_Planned(len(order), tier, brief, trial, inputs.seed_base + trial, arm))
     return order
 
@@ -1285,6 +1300,8 @@ def _inputs_record(inputs: Inputs, target_head: str, check_sha256: str) -> dict[
         "check_sha256": check_sha256,
         # Only where it is given, so a round in the driver's own order is held as it always was.
         **({} if inputs.order_seed is None else {"order_seed": inputs.order_seed}),
+        # Only where it is given, so a round of the whole cell is held as it always was.
+        **({} if inputs.part is None else {"part": list(inputs.part)}),
         **({"shakedown": True} if inputs.shakedown else {}),
         # Only where an arm is given, so a round without one is held as it always was.
         **(
