@@ -200,8 +200,12 @@ cycle's end. Its range per arm: A 3.7 to 7.3, B 2.8 to 11.6, C 3.0 to 4.6, D1 2.
    recorded, not scored, and no number changes. The same happened in the second shakedown (seed
    991, one gap of 92.7 ms in 499 polls). It was read then as an operating-system scheduling
    stall, not a harness defect, and nothing was changed before the registered cycles.
-4. **The §5 note on `d` of 0 in arm D2 seed 44.** Stated under arm D2. The note's cause is not
-   the one the records show, so it is not given as the cause.
+4. **The §5 note on `d` of 0 in arm D2 seed 44.** Seed 44 is a cycle of the kind the note
+   names: `d` was 0 and the heartbeat had no line at the kill. The note says such a cycle fails
+   points 12-D and 13 and that the result states this as the cause. The records show a second
+   thing the note does not cover: a process carrying the marker outlived the recovery (point 11
+   failed) and wrote the heartbeat after the stop, and those writes are what 12-D and 13 read.
+   Both are stated here and under arm D2. The cycle is not clean under either reading.
 5. **What is committed as evidence.** The driver's records are each arm's log and its
    `results.json`, per phase. They are committed with the home path replaced by `~` and the host
    name by `<host>` (§8b), by `scripts/experiment/r_or_04/redact_evidence.py`, which changes no
