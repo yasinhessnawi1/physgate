@@ -58,7 +58,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from physgate.hooks.settings import WEB_TOOLS
 from physgate.orchestrator import restart_rules
-from physgate.orchestrator.accounting import require_matching_totals
+from physgate.orchestrator.accounting import FIRST_COMPACTION, held_to_totals
 from physgate.orchestrator.budget import classify_session_end, writes_lost
 from physgate.orchestrator.common import NonEmptyStr, utc_now, utc_stamp
 from physgate.orchestrator.credentials import (
@@ -74,6 +74,7 @@ from physgate.orchestrator.decompose import (
     SPEC_MAX_CHARS,
     TERMINAL_CAUSES,
     binary_version,
+    compact_boundaries,
     model_declined,
     read_debug_log,
     read_stream,
@@ -452,7 +453,11 @@ def invoke(
     (workdir / "stdout.jsonl").write_bytes(written)
     stream_seal = seal(written)
     result, usage, answered = read_stream(stdout)
-    usage = require_matching_totals(result, usage)
+    # A compaction's own call is in the totals and in no message: one line of its own, as a
+    # review's; with no boundary, any difference refuses as before.
+    usage = held_to_totals(
+        result, usage, compactions=compact_boundaries(stdout), message_id=FIRST_COMPACTION
+    )
     cause, detail, answer, model, turns = judged(
         result,
         exit_code=exit_code,
@@ -729,6 +734,7 @@ def replan_role(
                         attribution=attribution,
                         message_id=message.message_id,
                         usage=message.usage,
+                        compaction=message.compaction,
                         abandoned=message.abandoned,
                         in_binary_totals=message.in_binary_totals,
                     )

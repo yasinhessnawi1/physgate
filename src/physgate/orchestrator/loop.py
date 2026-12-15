@@ -1017,6 +1017,7 @@ class Loop:
                         message_id=message.message_id,
                         usage=message.usage,
                         partial=not left.complete,
+                        compaction=message.compaction,
                         abandoned=message.abandoned,
                         in_binary_totals=message.in_binary_totals,
                     )
@@ -2130,6 +2131,7 @@ class Loop:
                     attribution=f"session:{report.session_id}",
                     message_id=message.message_id,
                     usage=message.usage,
+                    compaction=message.compaction,
                     abandoned=message.abandoned,
                     in_binary_totals=message.in_binary_totals,
                 )

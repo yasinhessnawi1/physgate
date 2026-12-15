@@ -691,9 +691,9 @@ class TokensUsed(_Event):
     #: Read from a session a killed orchestrator left behind, whose stream has no
     #: result: its last message may be cut off, and nothing checks the sum.
     partial: bool = False
-    #: The usage of a review session's compaction calls, which the binary counts in its totals
-    #: and shows as no message: one line per invocation that compacted. Left out of every other
-    #: line, so each keeps its bytes.
+    #: The usage of a session's compaction calls (a review's, a role session's, the plan call's or
+    #: a re-plan's), which the binary counts in its totals and shows as no message: one line per
+    #: invocation that compacted. Left out of every other line, so each keeps its bytes.
     compaction: bool = Field(default=False, exclude_if=lambda v: not v)
     #: The usage a response started with, where the binary cut that response short and closed
     #: it itself: recorded under its attribution and listed apart. Unless ``in_binary_totals``,
