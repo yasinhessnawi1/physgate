@@ -15,6 +15,7 @@ from typing import Any, cast
 from physgate.evaluation.observe.calls import read_call
 from physgate.evaluation.observe.cost import CostLine, DatedSheet
 from physgate.evaluation.observe.exceptions import PriceSheetError
+from physgate.evaluation.per_role.arms.raw import compaction_of
 from physgate.evaluation.per_role.report import (
     ControlFlags,
     Cost,
@@ -152,6 +153,11 @@ def raw_cost(
     call; where the result is absent or records no split, every write is priced at the
     five-minute rate and the figure is marked a lower bound, as a run's cost line is.
 
+    A compaction's own call, in the binary's totals and in no message, is counted and priced
+    as the raw arm's record counts it (:func:`.arms.raw.compaction_of`), so the trial's tokens,
+    its cost and its cap agree. The result's split of cache writes is the messages': the call's
+    own writes are priced at the five-minute rate, and the figure is then a lower bound.
+
     Raises:
         ReportError: the sheet has no price for the model.
     """
@@ -166,6 +172,7 @@ def raw_cost(
         )
     }
     usage = Usage(**counts)
+    line, _ = compaction_of(captured.result, captured.usage, compactions=captured.compactions)
     price = prices.sheet.usd_per_mtok.get(model)
     if price is None:
         msg = f"the price sheet of {prices.sheet.date} has no price for {model!r}"
@@ -178,8 +185,13 @@ def raw_cost(
     except PriceSheetError as exc:
         raise ReportError(str(exc)) from exc
     unread = usage.cache_creation_input_tokens > 0 and split is None
+    tokens = usage.total()
+    if line is not None:
+        usd += price.usd(line.usage)
+        tokens += line.usage.total()
+        unread = unread or line.usage.cache_creation_input_tokens > 0
     return Cost(
-        tokens=usage.total(),
+        tokens=tokens,
         usd=usd,
         basis="list_price_estimate" if subscription else "list_price",
         lower_bound=unread or captured.result is None,
