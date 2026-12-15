@@ -1,0 +1,27 @@
+{
+  "form": "lti_tf",
+  "gain": {
+    "value": 1,
+    "unit": "1"
+  },
+  "num": [
+    {
+      "value": 3.0,
+      "unit": "s"
+    },
+    {
+      "value": 3.5,
+      "unit": "1"
+    }
+  ],
+  "den": [
+    {
+      "value": 1,
+      "unit": "s"
+    },
+    {
+      "value": 0,
+      "unit": "1"
+    }
+  ]
+}
