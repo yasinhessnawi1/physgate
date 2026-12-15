@@ -242,7 +242,8 @@ class Slot:
     def wait_for_limit(self, line: Mapping[str, Any], what: str, place: int | None) -> None:
         """Sleep until the line's ``resume_after``; a reset past the hard stop ends the slot."""
         after = (line.get("waiting") or {}).get("resume_after")
-        target = instant(after) if isinstance(after, str) else now()
+        floor = datetime.fromtimestamp(now().timestamp() + WAIT_STEP_S, tz=UTC)
+        target = instant(after) if isinstance(after, str) else floor
         target = max(target, now())
         self.ledger.add(kind="limit_wait", what=what, place=place, until=target.isoformat())
         if target >= self.hard_stop:
