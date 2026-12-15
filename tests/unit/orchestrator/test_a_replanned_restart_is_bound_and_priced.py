@@ -46,6 +46,7 @@ import physgate.orchestrator.replan as replan
 from physgate.evaluation.observe.calls import run_calls, stream_seals
 from physgate.evaluation.observe.rerun import _restarted
 from physgate.orchestrator.accounting import TokenAccount
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.credentials import LOGIN_FILE
 from physgate.orchestrator.decompose import SPEC_MAX_CHARS
 from physgate.orchestrator.design_rounds import decomposition_streams
@@ -195,11 +196,11 @@ def test_replay_refuses_a_replan_while_another_module_s_attempt_is_half_judged(
     run_dir.mkdir()
     rig = Rig(
         run_dir,
-        reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 5, "fail"]),
+        reviewer=FakeReviewer(verdicts=["pass", *["fail"] * REPAIR_BUDGET, "fail"]),
         dispatcher=FakeDispatcher(trajectories=run_dir / "sessions"),
         config_overrides={**ACT, "brief_sha256": BRIEF_SHA256},
     )
-    rig.dispatcher.kill_on = 7
+    rig.dispatcher.kill_on = REPAIR_BUDGET + 2
     loop = rig.open()
     loop.start(plan("s1", "s2", "s3"))
     _layer(loop)
@@ -331,7 +332,7 @@ def test_a_run_with_a_replan_and_no_restart_is_not_rerun(tmp_path: Path) -> None
 
 @dataclass
 class LastGraph(AssumingGraph):
-    """A graph whose s2 states an assumption at its fifth attempt alone; its successor at once.
+    """A graph whose s2 states an assumption at its last attempt alone; its successor at once.
 
     s0 assumes nothing; the successor's later attempts state a sourced value in its place.
     """
@@ -343,7 +344,7 @@ class LastGraph(AssumingGraph):
         if attempt_commit not in own:
             own.append(attempt_commit)
         n = own.index(attempt_commit)
-        if subtask_id == "s0" or (subtask_id == "s2" and n < 4):
+        if subtask_id == "s0" or (subtask_id == "s2" and n < REPAIR_BUDGET - 1):
             return []
         if subtask_id == "s2" or n == 0:
             return [_payload()]
@@ -355,13 +356,16 @@ def test_an_assumption_the_last_attempt_s_review_rejected_reaches_the_prompt_and
 ) -> None:
     run_dir = tmp_path / "run"
     run_dir.mkdir()
-    # Review 1 passes s0; reviews 2 to 5 fail s2 for its gain; review 6, of its last attempt,
-    # rejects its assumption; review 7 accepts the successor's sourced one.
+    # Review 1 passes s0; the next REPAIR_BUDGET - 1 fail s2 for its gain; the review of its last
+    # attempt rejects its assumption; the one after accepts the successor's sourced one.
     rig = Rig(
         run_dir,
         reviewer=JudgingReviewer(
-            verdicts=["pass", *["fail"] * 4],
-            judge={6: _judging("rejected", 6), 7: _judging("accepted", 7)},
+            verdicts=["pass", *["fail"] * (REPAIR_BUDGET - 1)],
+            judge={
+                REPAIR_BUDGET + 1: _judging("rejected", REPAIR_BUDGET + 1),
+                REPAIR_BUDGET + 2: _judging("accepted", REPAIR_BUDGET + 2),
+            },
         ),
         diff=LastGraph(),
         dispatcher=FakeDispatcher(trajectories=run_dir / "sessions"),
@@ -383,7 +387,7 @@ def test_an_assumption_the_last_attempt_s_review_rejected_reaches_the_prompt_and
     loop.resume()
     s2 = loop.state.subtasks["s2"]
     assert s2.status == "rejected"
-    assert [len(a.assumptions) for a in s2.attempts] == [0, 0, 0, 0, 1]
+    assert [len(a.assumptions) for a in s2.attempts] == [0] * (REPAIR_BUDGET - 1) + [1]
     loop.close()
 
     store, material = _store(rig), FakeMaterial()

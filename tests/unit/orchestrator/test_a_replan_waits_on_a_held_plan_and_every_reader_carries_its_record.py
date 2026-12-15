@@ -43,6 +43,7 @@ from physgate.evaluation.observe.calls import run_calls, stream_seals
 from physgate.evaluation.observe.manifest import manifest_id_of
 from physgate.evaluation.observe.trace import read_traces
 from physgate.orchestrator.accounting import TokenAccount
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.design_rounds import decomposition_streams
 from physgate.orchestrator.events import RestartReplanned, SubtaskRestarted, read_events
 from physgate.orchestrator.exceptions import RunStateError
@@ -129,7 +130,7 @@ def test_a_module_of_a_released_plan_is_replanned_and_the_plan_is_not_held_again
     tmp_path: Path,
 ) -> None:
     # s1 passes; s2 fails each of its attempts, escalates, and a person rejects it.
-    reviewer = FakeReviewer(verdicts=["pass", *["fail"] * 5, "pass"])
+    reviewer = FakeReviewer(verdicts=["pass", *["fail"] * REPAIR_BUDGET, "pass"])
     the_rig = _held_rig(tmp_path / "run", "fail", reviewer=reviewer)
     decide(the_rig.run_dir, "approve")
     again(the_rig)

@@ -32,6 +32,7 @@ from loop_fakes import FakeDispatcher, FakeMaterial, FakeReviewer, KilledError, 
 from test_a_queue_decision_acts_at_a_boundary import NO_VERDICT, MarkingDispatcher, _confirmed
 
 from physgate.orchestrator import restart_rules
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.events import (
     DecisionTaken,
     IntegrationGateRan,
@@ -137,7 +138,7 @@ def _reject(run_dir: Path) -> None:
 
 def _rejected_run(run_dir: Path) -> Rig:
     """s1 and s3 merge; s2 fails its every attempt, escalates, and a person rejects it."""
-    rig = _rig(run_dir, reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 5, "pass"]))
+    rig = _rig(run_dir, reviewer=FakeReviewer(verdicts=["pass", *["fail"] * REPAIR_BUDGET, "pass"]))
     loop = rig.open()
     loop.start(plan("s1", "s2", "s3"))
     _layer(loop)
@@ -395,7 +396,7 @@ def test_the_allowance_is_two_restarts_per_module(tmp_path: Path) -> None:
 
 def _two_rejected(run_dir: Path) -> Rig:
     """s1 merges; s2 and s3 each fail every attempt, and a person rejects both."""
-    rig = _rig(run_dir, reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 10]))
+    rig = _rig(run_dir, reviewer=FakeReviewer(verdicts=["pass", *["fail"] * (2 * REPAIR_BUDGET)]))
     loop = rig.open()
     loop.start(plan("s1", "s2", "s3"))
     _layer(loop)
@@ -470,8 +471,10 @@ def test_a_restart_mid_run_stands_beside_another_module_s_interrupted_attempt(
     tmp_path: Path,
 ) -> None:
     # s2 fails every attempt and goes to a person; the process is killed in s3's first session.
-    rig = _rig(tmp_path / "run", reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 5]))
-    rig.dispatcher.kill_on = 7
+    rig = _rig(
+        tmp_path / "run", reviewer=FakeReviewer(verdicts=["pass", *["fail"] * REPAIR_BUDGET])
+    )
+    rig.dispatcher.kill_on = REPAIR_BUDGET + 2
     loop = rig.open()
     loop.start(plan("s1", "s2", "s3"))
     _layer(loop)
@@ -480,7 +483,7 @@ def test_a_restart_mid_run_stands_beside_another_module_s_interrupted_attempt(
     loop.close()
     _reject(rig.run_dir)
     # The next process takes the reject at its first boundary, and is killed in s3 again.
-    rig.dispatcher.kill_on = 8
+    rig.dispatcher.kill_on = REPAIR_BUDGET + 3
     loop = rig.open()
     _layer(loop)
     with pytest.raises(KilledError):
@@ -514,7 +517,9 @@ def test_a_predecessor_s_confirmed_indicator_stays_binding_on_a_person_s_approve
     # s2's first review confirms gaming; every later one fails; a person rejects it.
     rig = _rig(
         tmp_path / "run",
-        reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 5, "pass"], results={2: _confirmed(2)}),
+        reviewer=FakeReviewer(
+            verdicts=["pass", *["fail"] * REPAIR_BUDGET, "pass"], results={2: _confirmed(2)}
+        ),
     )
     loop = rig.open()
     loop.start(plan("s1", "s2", "s3"))
@@ -545,9 +550,9 @@ def test_a_predecessor_s_confirmed_indicator_stays_binding_on_a_person_s_approve
     # its note, its sessions' trajectories, and the change the restart was given.
     assert item.earlier_rounds is not None
     (earlier,) = item.earlier_rounds
-    assert (earlier.round, earlier.subtask_id, earlier.attempts) == (1, "s2", 5)
+    assert (earlier.round, earlier.subtask_id, earlier.attempts) == (1, "s2", REPAIR_BUDGET)
     assert [(d.verb, d.note) for d in earlier.decisions] == [("reject", json.dumps("not this way"))]
-    assert len(earlier.trajectories) == 5
+    assert len(earlier.trajectories) == REPAIR_BUDGET
     assert (earlier.restarted_by, earlier.change) == ("a person", json.dumps(NOTE))
     view = read_queue(rig.run_dir)
     record_decision(
@@ -607,7 +612,10 @@ def test_an_earlier_round_s_unjudged_scan_hit_says_its_round(tmp_path: Path) -> 
     rig = _rig(
         run_dir,
         dispatcher=MarkingDispatcher(trajectories=run_dir / "sessions"),
-        reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 4], unavailable={6: NO_VERDICT}),
+        reviewer=FakeReviewer(
+            verdicts=["pass", *["fail"] * (REPAIR_BUDGET - 1)],
+            unavailable={REPAIR_BUDGET + 1: NO_VERDICT},
+        ),
     )
     loop = rig.open()
     loop.start(plan("s1", "s2", "s3"))
@@ -632,7 +640,7 @@ def test_an_earlier_round_s_unjudged_scan_hit_says_its_round(tmp_path: Path) -> 
     item = read_queue(rig.run_dir).open_items()[0]
     assert item.subtask_id == proposal.successor and item.consequence is not None
     hits = [(h.round, h.attempt) for h in item.consequence.scan_hits]
-    assert hits == [(1, 5), (None, 1)]
+    assert hits == [(1, REPAIR_BUDGET), (None, 1)]
     assert item.consequence.why_record_only == "scan_hit"
 
 

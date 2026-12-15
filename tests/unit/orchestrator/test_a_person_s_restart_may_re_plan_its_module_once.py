@@ -53,6 +53,7 @@ import physgate.orchestrator.decompose as decompose
 import physgate.orchestrator.replan as replan
 from physgate import roles
 from physgate.orchestrator.accounting import TokenAccount
+from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.credentials import LOGIN_FILE, Credential, write_login
 from physgate.orchestrator.events import (
     Decomposed,
@@ -163,7 +164,7 @@ def _rejected(run_dir: Path, **overrides: Any) -> Rig:
     run_dir.mkdir(parents=True, exist_ok=True)
     rig = Rig(
         run_dir,
-        reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 5, "pass"]),
+        reviewer=FakeReviewer(verdicts=["pass", *["fail"] * REPAIR_BUDGET, "pass"]),
         dispatcher=FakeDispatcher(trajectories=run_dir / "sessions"),
         config_overrides={**ACT, "brief_sha256": BRIEF_SHA256, **overrides},
     )
