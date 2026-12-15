@@ -131,8 +131,10 @@ cycle (Table 5).
 one merge a decision let through in the study) and sizing at attempt 4. Mechanical had 2 attempts and control
 3. Stopped by: the account's limit, on control's third role session. The gate refused once: sizing's attempt
 1 on its equilibrium check at node `sizing.drive_load`. No later gate call of sizing blocked on that check and
-node, and the node is in the tree attempt 4 committed (its proposal file `.physgate/proposals/sizing.drive_load.json`),
-which merged, so the refusal was fixed and merged (M4). The
+node, and attempt 4's merge wrote the node into the graph (the event log's `write_done` for `sizing.drive_load`
+at 17:15:41Z, kept on the machine by digest), so the refusal counts as fixed and merged by M4's definition.
+That definition asks for no pass: in sizing's later gate calls (attempts 2, 3 and 4) the gate reader gives the
+equilibrium check on that node as `unchecked`, not `pass`, so the check did not evaluate the node again. The
 reviewers failed sizing, electrical, mechanical and control once each, blocked electrical once, and gave no
 verdict on sizing once and mechanical once. The plan's review failed. Standing: 1 assumed value (a gear
 stage's efficiency, 1.0, from a source). Decided: 13, of which 11 parts, 1 approval and 1 rejection. One item
@@ -368,7 +370,12 @@ in the run's queue record, kept on the machine (`RETAINED_SHA256.txt`).
 
 **Parts (113 decisions, rule 3.4 "a part", reading fixed on 13.12 for every run).** `have` with the single
 values the brief or its parts sheet states for quantities the plan lists, `make` with the plan's own sentence
-for a part the design makes, `find` for all others.
+for a part the design makes, `find` for all others. That rule and that reading are the rule and the reason of
+every one of the 113 parts decisions, so the table gives them per entry and not one row each: entries 1 to 8
+took 10, 19, 17, 11, 9, 19, 17 and 11. Each run's plan lists its own quantities for a part, so one part can
+fall differently in two runs. The inertial sensor is `find` in entry 2, whose plan listed its supply voltage
+and current draw (the sheet gives a range of 3 to 5 V and no current), and `have` in entry 6, whose plan listed
+its supply voltage, output data rate and mass (the sheet gives 1.8 g, declared as 0.0018 kg).
 
 | Entry | have | make | find |
 |---|---|---|---|
@@ -421,7 +428,9 @@ mechanical and firmware, each a first restart, plain, with the note in its one f
 4. **M12's time with no driving process alive** is taken from the launch record's own lines (the start and
    exit of each `run` and `resume`), by `count_measures.py`: entries 1 to 8, 0.06, 1.29, 7.14, 0.06, 3.55,
    0.17, 0.38 and 0.47 h. Entry 3's 7.14 h holds two waits for the operator (about 2.3 h on 13.12) and the 4.5 h
-   between its first end and its restart, across the power cut. Entry 5's 3.55 h is its late plan gate.
+   between its first end and its restart, across the power cut. Entry 5's 3.55 h is its late plan gate, entry
+   2's 1.29 h and entry 6's 0.17 h are their plan gates (from the gate's line to the resume). The fill lists
+   every plan gate's three times.
 5. **Modules re-issued by a restart.** A restart re-issues the closing sizing pass and integration under new
    ids (the harness's own `superseded` list). They are counted in the module they replace, and a module counts
    as merged at the end only if its last successor merged. Entries 3 and 8 each had a closing pass merged that
@@ -430,8 +439,9 @@ mechanical and firmware, each a first restart, plain, with the note in its one f
    None of them had a live process to stop: each was halted on the usage limit since 13.12.
 7. **Accounts (limitation 8 and 5).** The registration expected one account for all runs. Entry 3 ran on a
    second account of the owner's from its start, entries 7 and 8 on that second account, and the others on the
-   first. On 13.12 entry 1 was resumed on the second account before the first one's reset (halted again at
-   once), against 5's "resumed after the reset". On 14.12 a move of entries 7 and 8 to a third account was
+   first. On 13.12 entry 1 was resumed on the second account before the first one's reset, against 5's
+   "resumed after the reset". The harness refused that resume at once because the reset it had read was still
+   ahead, and wrote no event: the run's event log still ends at 15:07:36Z. On 14.12 a move of entries 7 and 8 to a third account was
    refused by the harness and undone, which cost each the role session then running. All in the fill.
 8. **Evidence.** The criteria do not list what is published. The harness's readers that name no local place
    are published whole. The event logs, the queue files and lists (one note quotes a local path), the launch
