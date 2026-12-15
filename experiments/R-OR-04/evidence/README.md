@@ -13,7 +13,7 @@ The driver's records, per arm its `<arm>.log` and its `results.json` (committed 
 replaced, in every file here, the absolute path of the home directory by `~` and the
 machine's host name by `<host>`. No other byte was changed. Each folder's `SHA256SUMS` is
 over the redacted files. A second listing over the raw files is kept privately, outside the
-repository; the sha256 of each such listing is cited in `../RESULT.md`.
+repository. The sha256 of each such listing is cited in `../RESULT.md`.
 
 | Folder | Home paths replaced | Host names replaced |
 |---|--:|--:|
