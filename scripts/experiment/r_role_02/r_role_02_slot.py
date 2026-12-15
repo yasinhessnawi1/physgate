@@ -299,9 +299,15 @@ class Slot:
 
     def harness_place(self, place: int) -> dict[str, Any]:
         """Take one place on until it is assembled; its ledger line."""
-        started = any(
-            x.get("what") == "harness" and x.get("place") == place for x in self.ledger.of("call")
-        )
+
+        def begun(p: int) -> bool:
+            return any(
+                x.get("what") == "harness" and x.get("place") == p for x in self.ledger.of("call")
+            )
+
+        # The last launch holds a unit's first place alone: a task whose first trial began
+        # before it has its second trial too, so no task is left with one arm.
+        started = begun(place) or (place % 2 == 1 and begun(place - 1))
         while True:
             if not started and now() >= self.last_launch:
                 raise SlotStopError(
@@ -347,15 +353,25 @@ class Slot:
 
     # -- the raw pairs ------------------------------------------------------------------------
 
-    def raw_round(self, place: int, runs: str, *, cell: str | None = None) -> None:
-        """The raw round of one entry (or the slot's deferred ones), until it ends."""
+    def raw_round(
+        self, place: int, runs: str, *, cell: str | None = None, rerun_of: Path | None = None
+    ) -> None:
+        """The raw round of one entry (or the slot's deferred ones), until it ends.
+
+        An entry the round excluded is run once more, as R-ROLE-01's launch does: a new round of
+        its own beside the first (``--rerun-of``); a once more is the entry's last run.
+        """
         name = f"{place:04d}" if cell is None else "deferred"
         out = self.raw_base / name
+        if rerun_of is not None:
+            out = rerun_of.with_name(rerun_of.name + "-once-more")
         argv = [
             *("baseline", "run", "--store", str(self.a.store), "--role", "control"),
             *("--version", self.a.version, "--runs", runs),
             *("--out", str(out), "--prices", self.a.prices),
         ]
+        if rerun_of is not None:
+            argv += ["--rerun-of", str(rerun_of)]
         if self.a.shakedown:
             argv.append("--shakedown")
         if cell is not None:
@@ -375,6 +391,15 @@ class Slot:
                 why = str(line.get("refused_because", "refused"))
                 self.ledger.add(kind="raw_stopped", place=place, because=why)
                 raise SlotStopError(why, f"raw {name} stopped: {why}")
+            excluded = sum(
+                int(c.get("excluded", 0))
+                for c in (line.get("counts") or {}).values()
+                if isinstance(c, dict)
+            )
+            if excluded and rerun_of is None:
+                self.ledger.add(kind="raw_excluded", place=place, out=str(out), excluded=excluded)
+                self.raw_round(place, runs, cell=cell, rerun_of=out)
+                return
             self.ledger.add(kind="raw_ended", place=place, out=str(out))
             return
 

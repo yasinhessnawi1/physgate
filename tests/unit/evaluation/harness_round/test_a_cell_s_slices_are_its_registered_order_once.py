@@ -65,3 +65,44 @@ def test_a_slice_is_held_in_the_inputs_and_a_whole_cell_is_held_as_it_always_was
     assert "part" not in whole
     assert part.pop("part") == [1, 3]
     assert part == whole
+
+
+def test_a_slice_with_its_arm_runs_place_by_place_to_done_and_writes_what_the_analysis_reads(
+    tmp_path: Any,
+) -> None:
+    from round_rig import SCORED
+
+    from physgate.evaluation.harness_round import run_round
+
+    def score(_task: Any, _answer: Any) -> dict[str, Any]:  # noqa: ANN401
+        return dict(SCORED)
+
+    rig = make_rig(tmp_path)
+    inputs = rig.inputs(
+        trials=1,
+        tasks=None,
+        seed_base=1,
+        order_seed=1124,
+        part=(1, 2),
+        ablation=Ablation("reviewers_off", rig.arm_params()),
+    )
+    found = version_tasks(inputs.store, "control", inputs.version)
+    places = len(_order(inputs, found, frozenset()))
+    assert places >= 2 and places % 2 == 0
+    status, arms = "", []
+    for place in range(places):
+        status, summary = run_round(
+            inputs,
+            driver=rig.driver(),
+            scorer=score,
+            sleep=lambda _: None,
+            only=place,
+            resume=place > 0,
+        )
+        arms.append(summary["trial"]["arm"])
+    assert status == "done"
+    assert sorted(arms) == ["ablation"] * (places // 2) + ["harness"] * (places // 2)
+    out = rig.root / "out"
+    harness = (out / "visible.trials.jsonl").read_text().splitlines()
+    arm = (out / "ablation.reviewers_off.trials.jsonl").read_text().splitlines()
+    assert len(harness) == len(arm) == places // 2

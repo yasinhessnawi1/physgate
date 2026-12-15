@@ -157,3 +157,15 @@ def test_a_repeated_record_leaves_its_task_out_and_no_task_complete_is_no_verdic
     with pytest.raises(analyse.AnalysisError) as refused:
         analyse.analyse(harness, raw, arm, [task])
     assert refused.value.reason == "no_task_complete"
+
+
+def test_an_entry_excluded_and_run_once_more_counts_its_once_more_record() -> None:
+    task = TASKS[0]
+    excluded = json.dumps(
+        {"suite": "control_visible", "task": task, "arm": "raw", "trial": 0, "reason": "x: y"}
+    )
+    raw = analyse.read_raw([excluded, _record(task, "fail", "raw")])
+    harness = analyse.read_harness([_record(task, "pass", "harness")])
+    arm = analyse.read_arm([_record(task, "pass", "skills_off")])
+    text = analyse.analyse(harness, raw, arm, [task])
+    assert "N = 1 of 1" in text and "1/1 trials passed" in text

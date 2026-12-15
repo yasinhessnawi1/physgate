@@ -157,6 +157,6 @@ def test_a_first_line_that_names_three_is_one_no_code_wrote() -> None:
     assert RunStarted.model_validate(line | {"repair_budget": 6}).budget == 6
     # Only the budget this code writes is a line it could have written: three is the reading of
     # no field, and any other number was put there by hand.
-    for refused in (0, 1, 2, 3, 4, 5):
+    for refused in (0, 1, 2, 3, 4, 7):
         with pytest.raises(ValueError):
             RunStarted.model_validate(line | {"repair_budget": refused})

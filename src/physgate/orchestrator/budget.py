@@ -43,9 +43,13 @@ BUDGET_BEFORE_RECORDED = 3
 #: last number is :func:`attempt_limit` of its own budget, and replay holds it to that.
 ATTEMPT_LIMIT = REPAIR_BUDGET + 1
 
-#: A budget a run's opening line may record: the one budget this code starts a run under. Three
-#: is the reading of no field, so a line naming any other number was put there by hand.
-RecordedBudget = Annotated[int, Field(ge=REPAIR_BUDGET, le=REPAIR_BUDGET)]
+#: The budget master starts a run under, which this run branch raised: a run recorded on master
+#: names it, and this branch reads such a run as master does.
+MASTER_REPAIR_BUDGET = 5
+
+#: A budget a run's opening line may record: master's, or the one this branch starts a run under.
+#: Three is the reading of no field, so a line naming any other number was put there by hand.
+RecordedBudget = Annotated[int, Field(ge=MASTER_REPAIR_BUDGET, le=REPAIR_BUDGET)]
 
 
 def attempt_limit(budget: int) -> int:

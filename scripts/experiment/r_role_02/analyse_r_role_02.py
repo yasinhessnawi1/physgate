@@ -12,12 +12,15 @@ What is read from each slot's base, through the code's own readers:
 - the skills-off records, ``round/ablation.skills_off.trials.jsonl``, through the one reader of
   an arm's records (:func:`physgate.evaluation.per_role.assemble.read_arm_records`); each must
   carry the mark ``skills=off``;
-- the raw records, ``raw/*/trials.jsonl``: records of the arm ``raw``.
+- the raw records, ``raw/*/trials.jsonl``: records of the arm ``raw``, a once-more round's
+  (``raw/<place>-once-more/``) among them.
 
 **N.** The tasks of the visible design (``--design``, the file ``physgate per-role design``
 wrote for ``control_visible`` at one trial) that hold exactly one record, not excluded, of each
-of the three arms, over every slot. A task with a record missing, repeated or excluded in any
-arm is left out of N and counted by its cause. Nothing else is left out.
+of the three arms, over every slot. An excluded line beside one counted record of the same task
+(an entry run once more) leaves the counted record as the task's. A task with no counted record,
+or more than one, in any arm is left out of N and counted by its cause. Nothing else is left
+out.
 
 **The two primaries.** For each task ``t`` of N, in the order of the digests of the tasks' ids,
 ``p_arm(t)`` is 1 where the arm's trial passed and 0 otherwise. ``D_raw`` is the mean of
@@ -155,12 +158,15 @@ def by_task(
     kept: dict[str, TrialRecord] = {}
     left: Counter[str] = Counter()
     for task, found in seen.items():
-        if len(found) != 1:
+        # An entry excluded and then run once more (a raw round's ``--rerun-of``) leaves its
+        # excluded line and the once-more's record: the one counted record is the task's.
+        counted = [r for r in found if isinstance(r, TrialRecord)]
+        if len(counted) > 1:
             left["repeated"] += 1
-        elif isinstance(found[0], ExcludedTrial):
+        elif not counted:
             left["excluded"] += 1
         else:
-            kept[task] = found[0]
+            kept[task] = counted[0]
     left["missing"] += len(tasks - set(seen))
     return kept, left
 
