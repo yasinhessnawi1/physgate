@@ -687,6 +687,7 @@ class RunRecord:
                 attribution=f"decomposition:{call.session_id}",
                 message_id=message.message_id,
                 usage=message.usage,
+                compaction=message.compaction,
                 abandoned=message.abandoned,
                 in_binary_totals=message.in_binary_totals,
             )

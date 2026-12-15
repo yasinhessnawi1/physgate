@@ -268,3 +268,82 @@ def test_a_leftover_review_s_tokens_are_attributed_to_the_reviewer(tmp_path: Pat
     account = TokenAccount.from_events(read_events(tmp_path / "events.jsonl"))
     assert account.by_attribution()["reviewer:rev-old"] == SPENT.usage
     assert "session:rev-old" not in account.by_attribution()
+
+
+#: A compaction's boundary, as the binary writes it in a session's stream.
+BOUNDARY = _line(
+    {
+        "type": "system",
+        "subtype": "compact_boundary",
+        "compact_metadata": {"trigger": "auto", "pre_tokens": 167_000},
+    }
+)
+#: The binary's totals over two messages of 5 output tokens each and 2,501 input tokens: 2,109
+#: more input than the messages' 392, the real run's difference.
+TOTALS = _line(
+    {
+        "type": "result",
+        "modelUsage": {"claude-sonnet-5": {"inputTokens": 2_501, "outputTokens": 10}},
+    }
+)
+
+
+def test_a_leftover_that_compacted_is_read_with_its_compaction_line_and_is_no_forgery(
+    tmp_path: Path,
+) -> None:
+    # The real run's shape: one boundary, totals of 2,501 input tokens over messages of 392.
+    run_dir = tmp_path / "run"
+    lines = [*_message("msg_a", 200), BOUNDARY, *_message("msg_b", 192), TOTALS]
+    _left(run_dir, "compacted", lines)
+    (left,) = _dispatcher(run_dir).stop_leftovers()
+    assert (left.complete, left.tampered) == (True, None)
+    (line,) = [u for u in left.usage if u.compaction]
+    assert (line.message_id, line.usage.input_tokens, line.usage.output_tokens) == (
+        "compaction-1",
+        2_109,
+        0,
+    )
+    assert [u.message_id for u in left.usage if not u.compaction] == ["msg_a", "msg_b"]
+
+
+def test_a_leftover_with_the_same_difference_and_no_boundary_is_still_reported(
+    tmp_path: Path,
+) -> None:
+    run_dir = tmp_path / "run"
+    lines = [*_message("msg_a", 200), *_message("msg_b", 192), TOTALS]
+    _left(run_dir, "uncompacted", lines)
+    (left,) = _dispatcher(run_dir).stop_leftovers()
+    assert left.tampered is not None and "differs from the binary's own totals" in left.tampered
+    assert not any(u.compaction for u in left.usage)
+
+
+def test_a_leftover_that_compacted_read_at_a_resume_is_no_incident_and_its_line_is_marked(
+    tmp_path: Path,
+) -> None:
+    # The stream's read as the dispatcher makes it, handed to the resume: what the resume makes an
+    # incident of a tampered stream is the read's own word. Only the stream's facts are carried,
+    # the records the sentinel found at its start being another run directory's.
+    run_dir = tmp_path / "left"
+    lines = [*_message("msg_a", 200), BOUNDARY, *_message("msg_b", 192), TOTALS]
+    _left(run_dir, "compacted", lines)
+    (read,) = _dispatcher(run_dir).stop_leftovers()
+    stream = ("session_id", "pid", "killed", "stopped", "usage", "complete", "seal", "tampered")
+    left = Leftover(**{name: getattr(read, name) for name in stream})
+
+    class _Compacted(FakeDispatcher):
+        def stop_leftovers(self) -> list[Leftover]:
+            return [left]
+
+    rig = Rig(tmp_path / "loop", dispatcher=_Compacted())
+    loop = rig.open()
+    loop.start(plan("s1"))
+    assert loop.run().kind == "done"
+    loop.close()
+    events = read_events(tmp_path / "loop" / "events.jsonl")
+    assert not [e for e in events if isinstance(e, Incident)]
+    marked = [e for e in events if isinstance(e, TokensUsed) and e.compaction]
+    assert [(e.attribution, e.message_id) for e in marked] == [
+        ("session:compacted", "compaction-1")
+    ]
+    spent = TokenAccount.from_events(events).by_attribution()["session:compacted"]
+    assert spent.input_tokens == 2_501

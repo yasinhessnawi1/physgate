@@ -53,7 +53,11 @@ from physgate.hooks.state import LOG_NAME
 from physgate.knowledge import loader
 from physgate.knowledge.promote import KNOWLEDGE_ROOT, PROMOTIONS_NAME, canaries
 from physgate.lines import split_lines
-from physgate.orchestrator.accounting import require_matching_totals
+from physgate.orchestrator.accounting import (
+    FIRST_COMPACTION,
+    held_to_totals,
+    require_matching_totals,
+)
 from physgate.orchestrator.budget import DISK_FULL_BELOW_BYTES, WRITES_LOST_VERSIONS
 from physgate.orchestrator.canaries import canary_seen, redact_text
 from physgate.orchestrator.carried import DECISIONS_SECTION
@@ -71,6 +75,7 @@ from physgate.orchestrator.decompose import (
     DEBUG_LOG,
     INTERFACES_DIR,
     binary_version,
+    compact_boundaries,
     interface_contract,
     interface_contracts,
     read_debug_log,
@@ -612,6 +617,9 @@ class Captured:
     answered: frozenset[str]
     #: What the binary said after its result that a full disk lost, where a pin says it.
     lost: str | None = None
+    #: The compactions the stream shows up to its result (``compact_boundary`` events): each one's
+    #: own call is in the result's totals and in no message.
+    compactions: int = 0
 
 
 def free_bytes(*places: Path) -> int | None:
@@ -706,7 +714,30 @@ def captured_from(data: bytes, *, own_tail_of: str | None = None) -> Captured:
         usage=usage,
         answered=answered,
         lost=lost,
+        compactions=compact_boundaries(text),
     )
+
+
+def session_lines(captured: Captured) -> tuple[MessageUsage, ...]:
+    """A role session's lines, held to the binary's totals as its end holds them.
+
+    A compaction's own call is in the totals and in no message: where the stream shows a
+    boundary, the difference is that call's usage, one line of its own, as a review's
+    (:func:`~physgate.orchestrator.accounting.held_to_totals`). With none, the messages are held
+    to the totals exactly, as they always were.
+
+    Raises:
+        AccountingError: the account differs from the totals with no boundary, or by more than
+            the boundaries' calls could spend.
+    """
+    if captured.compactions:
+        return held_to_totals(
+            captured.result,
+            captured.usage,
+            compactions=captured.compactions,
+            message_id=FIRST_COMPACTION,
+        )
+    return require_matching_totals(captured.result, captured.usage)
 
 
 def review_material_seen(stream: Path, live: frozenset[str]) -> str | None:
@@ -2726,8 +2757,8 @@ class ClaudeDispatcher:
         seen = scanned[1] or review_material_seen(stdout, self._canaries)
         held_out_seen = scanned[0] or self.held_out_seen(stdout)
         sealed, tampered = captured.seal, captured.tampered
-        result, usage, answered = captured.result, captured.usage, captured.answered
-        usage = require_matching_totals(result, usage)
+        result, answered = captured.result, captured.answered
+        usage = session_lines(captured)
         # An API error the stream names as the account's usage limit is that limit, its own cause.
         streamed = read_stream_file(stdout)
         end, usage_limit = session_end(
@@ -3125,9 +3156,12 @@ class ClaudeDispatcher:
         # stream's result is held to the usage of every stream up to it.
         # No one measured its records' volume when it ended, so nothing bears out a word
         # after its result: a tail is a forged one here on every pin.
+        # A compaction's own call is read from the totals as the session's end reads it, one
+        # line per stream that compacted, named as a review names it: by the boundaries before.
         usage: tuple[MessageUsage, ...] = ()
         tampered: str | None = None
         complete = True
+        boundaries = 0
         for each in read:
             captured = captured_from(each)
             usage = (*usage, *captured.usage)
@@ -3135,9 +3169,15 @@ class ClaudeDispatcher:
             why = captured.tampered
             if why is None:
                 try:
-                    usage = require_matching_totals(captured.result, usage)
+                    usage = held_to_totals(
+                        captured.result,
+                        usage,
+                        compactions=captured.compactions,
+                        message_id=f"compaction-{boundaries + 1}",
+                    )
                 except AccountingError as exc:
                     why = f"{exc}: {exc.context}"
+            boundaries += captured.compactions
             tampered = tampered or why
         first = captured_from(data)
         return Leftover(

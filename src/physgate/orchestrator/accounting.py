@@ -261,6 +261,38 @@ def compaction_line(
     return MessageUsage(message_id=message_id, usage=Usage(**difference), compaction=True)
 
 
+#: The message id of a single invocation's compaction line, as a review's first invocation names
+#: its own: ``compaction-`` and the count of boundaries before the invocation's, plus one.
+FIRST_COMPACTION = "compaction-1"
+
+
+def held_to_totals(
+    # The binary's result object: an untyped boundary, only its totals are read.
+    result: Mapping[str, object] | None,
+    usages: Iterable[MessageUsage],
+    *,
+    compactions: int,
+    message_id: str,
+) -> tuple[MessageUsage, ...]:
+    """One invocation's lines held to the binary's totals, its compaction calls a line of their own.
+
+    The account every session's end keeps, a role session's, the plan call's and a re-plan's as a
+    review's: with no boundary in the stream, exactly :func:`require_matching_totals`, so any
+    difference still refuses. Where the stream shows ``compactions`` boundaries, the lines as the
+    totals settle them (:func:`settle`), and after them the compaction calls' usage as one line
+    (:func:`compaction_line`), named ``message_id``, where the totals exceed the lines.
+
+    Raises:
+        AccountingError: as :func:`require_matching_totals` with no boundary, and as
+            :func:`compaction_line` with one or more.
+    """
+    if compactions == 0:
+        return require_matching_totals(result, usages)
+    settled = settle(result, usages)
+    line = compaction_line(result, settled, compactions=compactions, message_id=message_id)
+    return settled if line is None else (*settled, line)
+
+
 class TokenAccount:
     """Tokens per attribution, deduplicated by message id; every cut response listed."""
 

@@ -45,7 +45,7 @@ from physgate.knowledge import loader
 from physgate.knowledge.ceiling import breach_reason
 from physgate.knowledge.library import LibraryError, put_into, read_library, skill_files
 from physgate.lines import split_lines
-from physgate.orchestrator.accounting import require_matching_totals
+from physgate.orchestrator.accounting import FIRST_COMPACTION, held_to_totals
 from physgate.orchestrator.budget import classify_session_end, writes_lost
 from physgate.orchestrator.canaries import CanaryCheck
 from physgate.orchestrator.common import GateMode, NonEmptyStr, first_problem
@@ -1486,6 +1486,32 @@ def read_stream(
     return result, usages, frozenset(models)
 
 
+#: The ``system`` event's subtype the binary writes where it compacted a session's context.
+COMPACT_BOUNDARY = "compact_boundary"
+
+
+def compact_boundaries(stdout: str) -> int:
+    """How many compactions a stream shows: its ``system`` events of subtype ``compact_boundary``.
+
+    Each compaction's own call, which writes its summary, is in the result's ``modelUsage`` and is
+    no message of the stream: the count is what lets the account read that call from the totals
+    (:func:`~physgate.orchestrator.accounting.held_to_totals`). A line that is not JSON is skipped.
+    """
+    count = 0
+    for line in split_lines(stdout):
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if (
+            isinstance(event, dict)
+            and event.get("type") == "system"
+            and event.get("subtype") == COMPACT_BOUNDARY
+        ):
+            count += 1
+    return count
+
+
 #: The result's ``api_error`` when the answer was cut at the output cap and the binary gave up.
 OUTPUT_CAP = "max_output_tokens"
 
@@ -1845,7 +1871,11 @@ def call(
     (workdir / "stdout.jsonl").write_bytes(written)
     stream_seal = seal(written)
     result, usage, answered = read_stream(stdout)
-    usage = require_matching_totals(result, usage)
+    # A compaction's own call is in the totals and in no message: one line of its own, as a
+    # review's; with no boundary, any difference refuses as before.
+    usage = held_to_totals(
+        result, usage, compactions=compact_boundaries(stdout), message_id=FIRST_COMPACTION
+    )
     cause, detail, plan, model, turns = judge(
         result,
         exit_code=exit_code,
