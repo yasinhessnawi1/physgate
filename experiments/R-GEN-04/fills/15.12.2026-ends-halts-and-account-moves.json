@@ -1,0 +1,78 @@
+{
+ "experiment": "R-GEN-04",
+ "fill": "how each counted run stopped, the account moves and the operator's slips, each with its cause written before any outcome of that run was read (CRITERIA 2.3, 3.4, 5 and limitation 8)",
+ "dated": "15.12.2026",
+ "commit": "9a45d81098df174d41f7b88e4500987de143a8f1",
+ "times": "UTC throughout",
+ "halts_on_the_usage_limit": {
+  "account": "the owner's account of the registration, sha256 prefix a33d9dfe (named in R-GEN-02's account fill)",
+  "limit": "seven_day, resets 2026-12-18T22:00Z, after the hard stop of 2026-12-16T18:00Z",
+  "halted": [
+   {"entry": 2, "brief": "PL", "halted": "2026-12-13T15:04:35Z", "where": "control, attempt 1, role session"},
+   {"entry": 1, "brief": "PT", "halted": "2026-12-13T15:07:36Z", "where": "control, attempt 1, review session"},
+   {"entry": 6, "brief": "PL", "halted": "2026-12-13T21:05:00Z", "where": "electrical, attempt 4, role session"},
+   {"entry": 4, "brief": "PT", "halted": "2026-12-13T21:05:52Z", "where": "control, attempt 3, role session"},
+   {"entry": 5, "brief": "PT", "halted": "2026-12-13T21:06:11Z", "where": "mechanical, attempt 1, role session"}
+  ],
+  "rule": "CRITERIA 5, the account's limit: resumed after the reset. The reset falls after the hard stop, so none of the five is resumed. Each stands in the result as stopped at the hard stop, not finished, cause the account's limit.",
+  "what_else_shared_the_account": "R-GEN-02's five planning runs (13.12, 19:09Z to 21:00Z) and the operator's own session used the same account before the second halt (limitation 8)."
+ },
+ "account_moves": [
+  {"at": "2026-12-13T15:10Z", "what": "The server's kit was pinned to the second account (prefix 7de695ef, entry 3's on the PC) on the owner's word, and a resume of entry 1 on it was tried with --limit-reset at 15:10:31Z. The harness refused the resume at once (exit 75 at 15:10:33Z: the run waits for the account's usage limit, resume after 2026-12-18T22:00Z, its reset was read) and started no session. It wrote no event: the run's event log still ends at 15:07:36Z (508 lines before and after). Entry 2's resume was refused by the kit's start lock and never started.", "deviation": "CRITERIA 5 says a run halted on the limit is resumed after the reset. Resuming on another account before the reset is a departure from it, recorded here."},
+  {"at": "2026-12-13T15:14Z", "what": "The pins went back to a33d9dfe. The owner rewrote it on the server and said he had reset its limit. Entries 1 and 2 were resumed with --limit-reset and refused at once by the harness (a reset that was read is waited for, whatever the operator says). Entry 1's kit recorded the halt at 15:14:51Z, entry 2's at 15:15:26Z. Not worked around: no log edit, no code change at the registered commit."},
+  {"at": "2026-12-13T15:19Z to 17:19Z", "what": "With the limit not in force, the free server slots took the next entries in order (2.2): entry 4 at 15:19:57Z, entry 5 at 15:21:11Z, entry 6 at 17:19:13Z, all on a33d9dfe. Entry 5's place belongs to the same run user as entry 1's. Each run withholds the other's folder whole."},
+  {"at": "2026-12-14T06:50Z to 06:58Z", "what": "On the owner's word the server's kit was pinned to 7de695ef and he wrote it on the server himself. Entry 7 launched 06:55:45Z and entry 8 06:57:59Z on 7de695ef, beside entry 3 on the PC on the same account."},
+  {"at": "2026-12-14T17:29Z to 17:47Z", "what": "A move to a third account of the owner's (its prefix is not published) was tried and REFUSED by the harness. The operator pinned it, stopped entries 7 and 8 by SIGTERM at 17:38:34Z while each had a role session running, and resumed them. The harness refused: a run continues on the account it started on, unless it halted on a refused credential and a person says it was replaced. Entry 8's resume exited 2 and the kit, reading that as an end, wrote its closing records at 17:40:02Z. The run's event log holds no end, so it stayed resumable. Entry 7's resume was refused by the start lock and never started. Not worked around (--credential-replaced is for a refused credential, which this was not). The pins went back to 7de695ef, the owner wrote it again, and entries 7 and 8 were resumed at 17:46:50Z and 17:47:40Z.", "lost": "the two role sessions running at 17:38:34Z (entry 7's spawned 17:36:53Z, entry 8's at 16:32:39Z). The attempt count does not move for a session stopped this way"}
+ ],
+ "operator_slips": [
+  {"entry": 2, "what": "The board was declared `have` without its stated 13 g, although the plan listed mass. A departure from the parts reading fixed on 13.12 (3.4), the operator's own omission, found at entry 6's parts on 13.12 about 18:10Z. Not corrected in the run."},
+  {"entry": 5, "what": "The plan gate waited from about 15:45Z to 19:16Z on 13.12 (3.5 h): the operator's watcher started after the gate's line and reads new lines only. Go was given at 19:16Z and the run resumed 19:17:50Z. The run's wall time holds this wait."}
+ ],
+ "plan_gates": {
+  "what": "Each run's plan gate from the launch record: the gate's line printed after decompose, the operator's go read by the kit, and the run's first resume. The time between the line and the go is the operator's reading of the plan and setting of the parts. Every wait is in the run's wall time (M12) and in its time with no driving process alive.",
+  "gates": [
+   {"entry": 1, "day": "13.12", "gate": "11:42:43Z", "go": "11:43:23Z", "resumed": "11:46:33Z"},
+   {"entry": 2, "day": "13.12", "gate": "11:46:11Z", "go": "12:58:43Z", "resumed": "13:03:20Z", "note": "a wait of 1 h 12 min to the go, the operator's"},
+   {"entry": 3, "day": "13.12", "gate": "14:21:09Z", "go": "14:22:11Z", "resumed": "14:24:49Z"},
+   {"entry": 4, "day": "13.12", "gate": "15:43:32Z", "go": "15:44:02Z", "resumed": "15:45:46Z"},
+   {"entry": 5, "day": "13.12", "gate": "15:45:00Z", "go": "19:16:56Z", "resumed": "19:17:50Z", "note": "the operator's slip above. A wait of 3 h 32 min to the go"},
+   {"entry": 6, "day": "13.12", "gate": "17:48:09Z", "go": "17:55:49Z", "resumed": "17:58:24Z", "note": "a wait of 7 min 40 s to the go, the operator's. The operator's own log put it at about 20 minutes. The launch record's times are the ones given here"},
+   {"entry": 7, "day": "14.12", "gate": "07:21:47Z", "go": "07:26:37Z", "resumed": "07:28:04Z"},
+   {"entry": 8, "day": "14.12", "gate": "07:22:24Z", "go": "07:27:54Z", "resumed": "07:28:49Z"}
+  ]
+ },
+ "kit_defect_restart_sh": {
+  "found": "2026-12-14 about 06:40Z, at entry 3's first restart",
+  "what": "The kit's restart.sh read the module's name as the second argument of its event-reading step but never passed it, so every restart died with 'the run's events could not be read'. Written on 13.12 and never run before.",
+  "fix": "one line (pass the module's name), applied to the kit's source and to the kit on the PC and on the server. The three copies equal after it (sha256 prefix 49899569 before, fe39c605 after)",
+  "registration": "The kit is not part of the registration. No harness code, knowledge text or brief changed."
+ },
+ "power_cut": {
+  "when": "13.12 to 14.12: the mains power failed at the owner's site. The laptop ran on battery from 2026-12-13T21:17:53Z",
+  "pc": "The PC went down after entry 3 ended by itself at 02:16:36Z on 14.12 and booted again at 06:20Z. It answered at 06:39:51Z. Entry 3 ended before the PC went down, so the cut did not end it. Its first restart waited until 06:44Z.",
+  "server": "not affected"
+ },
+ "entry_3": {
+  "first_end": "2026-12-14T02:16:36Z, step incomplete: every module merged but electrical, whose fix (attempt 6) was not accepted by its review. Closing scans: token in 0 files. Settings audit 19 sessions, 0 lacking a deny or the hook.",
+  "first_restart": "2026-12-14T06:44:13Z, plain (3.4 rule 2), electrical to its successor, note sha256 prefix c2c0ec74, proposal digest prefix e8021624. The closing sizing pass and integration were re-issued by the harness. Resume 6 started 06:45:41Z.",
+  "cause_settled_before_any_outcome_was_read": "Resume 6 ended exit 137 at 08:20:26Z: the system log shows the kernel's out-of-memory killer killed the harness's driver at 08:10:43Z (about 7.1 GiB resident) while it handled the finished restart session's 1.0 GB stream. Resume 7 started 08:31:17Z and was killed the same way at 08:32:52Z, at the same point. The PC's memory for WSL2 is the registered 7 GB, unchanged.",
+  "ruling": "A defect of the harness (CRITERIA 5): an error that a resume meets again, caused by the harness's own memory use on its own run's record. Nothing repaired. The run ends there, counted, not complete, cause named: the driver needs more than the machine's 7 GB to handle one 1.0 GB session stream. Killed twice at the same point. Not excluded and not launched again."
+ },
+ "entry_7": {
+  "end": "2026-12-14T19:06:24Z, step incomplete, no open item",
+  "cause": "The first sizing pass ended rejected at 08:48:54Z (its fix, attempt 2, not accepted by its review). The harness does not restart a sizing pass, so 3.4's restart rule has nothing to restart. Every other domain module and the closing sizing pass merged. Integration never ran.",
+  "closing_scans": "token in 0 files. Settings audit 19 sessions, 0 lacking. Tool tree equal to the pin"
+ },
+ "entry_8": {
+  "first_end": "2026-12-15T03:46:24Z, step incomplete: mechanical rejected by a person at attempt 5 (2026-12-14T23:55:36Z, a rejecting review is never overruled) and firmware's fix (attempt 3) not accepted (03:32:07Z)",
+  "restarts": "Both first restarts, plain (3.4 rules 1 and 2), in the run's order: mechanical at 03:49:39Z (note sha256 prefix f895a108, proposal digest prefix f1bc1250), firmware at 03:50:31Z (note prefix 88de91f8, digest prefix d85a2ed7). The closing sizing pass and integration were re-issued by the harness. Resume 7 started 03:51:03Z.",
+  "first_accounting_stop": "Resume 7 exited 2 at 2026-12-15T06:43:15Z with no halted event: the harness's accounting check raised 'the per-message account differs from the binary's own totals', field input_tokens, account 392 against result 2501, on the restarted mechanical session's stream. No out-of-memory kill, the same boot, no network error in the system log from 06:35Z to 06:44Z.",
+  "rule_applied": "CRITERIA 5's harness-defect row needs an error that a resume meets again, so the run was resumed once more at the same commit, account and pins.",
+  "second_accounting_stop": "Resume 8 started 06:46:33Z. Reading the same leftover session it recomputed the same check and recorded an incident (trajectory_tampered, 06:50:28Z, the same field and numbers), then halted on the incident at 2026-12-15T06:50:41Z.",
+  "ruling": "A defect of the harness: the same error met again. At the registered commit the harness has no command that resolves this incident, so the run ends there, counted, not complete, cause named: the harness's accounting check refuses a role session that compacted once (the session ended successfully. Its stream holds one compaction, whose call the binary counts and the stream's messages do not). The reviewer path at this commit counts such a call. The role, planning and re-plan paths did not.",
+  "fixed_later": "On master by #326 (merged after this run ended), not in the registered commit. No counted run used the fix.",
+  "lost": "The restarted mechanical module's session finished but was never reviewed or merged. The restarted firmware module never started."
+ },
+ "hard_stop": "2026-12-16T18:00Z. No run is alive before it: entries 3, 7 and 8 ended as above, and entries 1, 2, 4, 5 and 6 stay halted on the usage limit. The halted five are written as stopped at the hard stop, not finished. RESULT.md is final only after the hard stop.",
+ "not_launched": "none: all eight entries launched, each once (no launch was excluded or made again)"
+}

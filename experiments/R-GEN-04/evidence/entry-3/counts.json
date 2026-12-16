@@ -1,0 +1,417 @@
+{
+ "entry": 3,
+ "brief": "PB",
+ "run_id": "g04-3-pb-l1",
+ "events": 1738,
+ "first_event": "2026-12-13T14:21:05.439164Z",
+ "last_event": "2026-12-14T08:32:09.264320Z",
+ "counts_in_k_of_n": true,
+ "first_role_session_after_decomposed": "2026-12-13T14:25:27.520593Z",
+ "M1": {
+  "planned_modules": 7,
+  "merged_modules": 5,
+  "merged_at_end": [
+   "control-2e2013",
+   "firmware-ed7754",
+   "mechanical-a85fe2",
+   "sizing-3ac1b9"
+  ],
+  "merged_then_reissued_by_a_restart": [
+   "sizing-closing-df0c31"
+  ],
+  "by_role": {
+   "sizing": {
+    "planned": 2,
+    "merged": 1
+   },
+   "mechanical": {
+    "planned": 1,
+    "merged": 1
+   },
+   "electrical": {
+    "planned": 1,
+    "merged": 0
+   },
+   "control": {
+    "planned": 1,
+    "merged": 1
+   },
+   "firmware": {
+    "planned": 1,
+    "merged": 1
+   },
+   "integration": {
+    "planned": 1,
+    "merged": 0
+   }
+  },
+  "roles_merged": [
+   "control",
+   "firmware",
+   "mechanical"
+  ],
+  "merged_subtasks": {
+   "sizing-3ac1b9": "2026-12-13T14:48:51.945070Z",
+   "control-2e2013": "2026-12-13T19:22:37.519841Z",
+   "mechanical-a85fe2": "2026-12-13T22:54:49.257499Z",
+   "firmware-ed7754": "2026-12-14T01:47:14.236980Z",
+   "sizing-closing-df0c31": "2026-12-14T02:05:23.860989Z"
+  },
+  "completion_declared": 0,
+  "module_completed": 0
+ },
+ "M2": {
+  "attempts_per_module": {
+   "sizing-3ac1b9": {
+    "sizing-3ac1b9": 1
+   },
+   "mechanical-a85fe2": {
+    "mechanical-a85fe2": 5
+   },
+   "electrical-62bbb2": {
+    "electrical-62bbb2": 6,
+    "electrical-ee3cd0": 1
+   },
+   "control-2e2013": {
+    "control-2e2013": 2
+   },
+   "firmware-ed7754": {
+    "firmware-ed7754": 3
+   },
+   "sizing-closing-df0c31": {
+    "sizing-closing-df0c31": 1,
+    "sizing-closing-0891fb": 0
+   },
+   "integration-b2efde": {
+    "integration-b2efde": 0,
+    "integration-40960c": 0
+   }
+  },
+  "total_attempts": 19
+ },
+ "M3": {
+  "gate_calls": 17,
+  "refusals": 0,
+  "refusals_by_check": {},
+  "refusal_calls": [],
+  "warnings_by_check": {},
+  "integration_calls": 0,
+  "integration_fail_lines": 0,
+  "integration_skipped": [
+   "not_all_merged"
+  ]
+ },
+ "M4_events_part": {
+  "refusals_not_blocking_again_in_a_later_call_of_the_module": 0
+ },
+ "M5": {
+  "paired_by_role": {
+   "sizing": {
+    "pass": 2
+   },
+   "mechanical": {
+    "fail": 2,
+    "unavailable: invalid_verdict": 1,
+    "blocked": 1,
+    "pass": 1
+   },
+   "electrical": {
+    "fail": 2
+   },
+   "control": {
+    "fail": 1,
+    "pass": 1
+   },
+   "firmware": {
+    "fail": 1,
+    "pass": 1
+   }
+  },
+  "plan_review": [
+   "pass"
+  ]
+ },
+ "M6": {
+  "stated": 19,
+  "accepted": 19
+ },
+ "M7": {
+  "standing": 16,
+  "by_how": {
+   "accepted": 16
+  },
+  "values": [
+   {
+    "assumption": "control.balance_law:coefficient_significand_bits",
+    "value": 24,
+    "unit": "1",
+    "basis": "source",
+    "how": "accepted"
+   },
+   {
+    "assumption": "control.balance_law:gyro_sensitivity",
+    "value": 0.0006108652,
+    "unit": "rad/s",
+    "basis": "source",
+    "how": "accepted"
+   },
+   {
+    "assumption": "control.balance_law:motor_inductance",
+    "value": 0.002,
+    "unit": "H",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "control.balance_law:wheel_track",
+    "value": 0.1016,
+    "unit": "m",
+    "basis": "source",
+    "how": "accepted"
+   },
+   {
+    "assumption": "control.balance_law:yaw_inertia",
+    "value": 0.0004,
+    "unit": "kg*m^2",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.battery_tray:pack_depth",
+    "value": 0.035,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.battery_tray:pack_length",
+    "value": 0.106,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.battery_tray:pack_thickness",
+    "value": 0.019,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.motor_mount:service_temperature",
+    "value": 323.15,
+    "unit": "K",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.current_budget:rolling_resistance_coefficient",
+    "value": 0.03,
+    "unit": "1",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.part_balboa_board:current_draw",
+    "value": 0.1,
+    "unit": "A",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.part_balboa_board:mass",
+    "value": 0.03,
+    "unit": "kg",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.part_gearmotor:mass",
+    "value": 0.0105,
+    "unit": "kg",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.part_gearmotor:rotor_inertia",
+    "value": 1.2e-08,
+    "unit": "kg*m^2",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.part_hardware:mass",
+    "value": 0.02,
+    "unit": "kg",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.part_wheel:spin_inertia",
+    "value": 1.44e-05,
+    "unit": "kg*m^2",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   }
+  ]
+ },
+ "M9": {
+  "decisions": 24,
+  "by_kind": {
+   "parts": 17,
+   "sign_off": 2,
+   "arbitration": 3,
+   "review_unavailable": 1,
+   "review_blocked": 1
+  },
+  "by_verb": {
+   "choose have": 4,
+   "choose find": 9,
+   "choose make": 4,
+   "approve": 2,
+   "choose sizing": 2,
+   "reject": 2,
+   "choose domain": 1
+  },
+  "named": [
+   {
+    "item": "g04-3-pb-l1-SIGNOFF-control-2e2013",
+    "kind": "resolution",
+    "verb": "approve",
+    "position": "",
+    "ts": "2026-12-13T19:25:08.057696Z"
+   },
+   {
+    "item": "g04-3-pb-l1-electrical-62bbb2",
+    "kind": "resolution",
+    "verb": "choose",
+    "position": "sizing",
+    "ts": "2026-12-13T19:25:12.882508Z"
+   },
+   {
+    "item": "g04-3-pb-l1-mechanical-a85fe2",
+    "kind": "resolution",
+    "verb": "reject",
+    "position": "",
+    "ts": "2026-12-13T19:25:19.457773Z"
+   },
+   {
+    "item": "g04-3-pb-l1-mechanical-a85fe2-r2",
+    "kind": "resolution",
+    "verb": "reject",
+    "position": "",
+    "ts": "2026-12-13T22:34:33.185461Z"
+   },
+   {
+    "item": "g04-3-pb-l1-electrical-62bbb2-r2",
+    "kind": "resolution",
+    "verb": "choose",
+    "position": "sizing",
+    "ts": "2026-12-13T22:34:38.337962Z"
+   },
+   {
+    "item": "g04-3-pb-l1-SIGNOFF-mechanical-a85fe2",
+    "kind": "resolution",
+    "verb": "approve",
+    "position": "",
+    "ts": "2026-12-13T22:58:54.764700Z"
+   },
+   {
+    "item": "g04-3-pb-l1-electrical-62bbb2-r3",
+    "kind": "resolution",
+    "verb": "choose",
+    "position": "domain",
+    "ts": "2026-12-13T22:58:59.612930Z"
+   }
+  ],
+  "open_at_end": []
+ },
+ "M10": {
+  "restarts": [
+   {
+    "module": "electrical-62bbb2",
+    "successor": "electrical-ee3cd0",
+    "number": 1,
+    "ts": "2026-12-14T06:44:13.639654Z",
+    "reissued": [
+     "sizing-closing-0891fb",
+     "integration-40960c"
+    ]
+   }
+  ],
+  "replan_calls": 0
+ },
+ "M11": {
+  "tokens": {
+   "planner (claude-opus-5-5)": {
+    "input_tokens": 4,
+    "output_tokens": 110929,
+    "cache_read_input_tokens": 5877,
+    "cache_creation_input_tokens": 53197
+   },
+   "role sessions (claude-opus-5-5)": {
+    "input_tokens": 2014,
+    "output_tokens": 1687357,
+    "cache_read_input_tokens": 193575664,
+    "cache_creation_input_tokens": 3851340
+   },
+   "reviewers (claude-sonnet-5)": {
+    "input_tokens": 73660,
+    "output_tokens": 1030214,
+    "cache_read_input_tokens": 79958175,
+    "cache_creation_input_tokens": 8176292
+   }
+  },
+  "cost_reader": {
+   "error": "a call's cache writes by time to live do not add up to what it wrote",
+   "split": "1159060",
+   "written": "1159598"
+  }
+ },
+ "M12": {
+  "wall_h": 18.18,
+  "no_driver_alive_h": 7.14,
+  "driver_windows": [
+   [
+    "2026-12-13T14:22:11+00:00",
+    "2026-12-13T14:22:15+00:00"
+   ],
+   [
+    "2026-12-13T14:24:49+00:00",
+    "2026-12-13T19:22:38+00:00"
+   ],
+   [
+    "2026-12-13T19:25:35+00:00",
+    "2026-12-13T20:15:01+00:00"
+   ],
+   [
+    "2026-12-13T22:34:41+00:00",
+    "2026-12-13T22:57:01+00:00"
+   ],
+   [
+    "2026-12-13T22:59:01+00:00",
+    "2026-12-14T02:16:36+00:00"
+   ],
+   [
+    "2026-12-14T06:45:41+00:00",
+    "2026-12-14T08:20:26+00:00"
+   ],
+   [
+    "2026-12-14T08:31:17+00:00",
+    "2026-12-14T08:32:52+00:00"
+   ]
+  ]
+ },
+ "M13": {
+  "halts": [],
+  "incidents": [],
+  "subtasks_rejected": [
+   {
+    "ts": "2026-12-14T02:16:35.894126Z",
+    "subtask": "electrical-62bbb2",
+    "attempt": 6,
+    "by": "fix_not_accepted"
+   }
+  ]
+ }
+}

@@ -1,0 +1,209 @@
+{
+ "entry": 1,
+ "brief": "PT",
+ "run_id": "g04-1-pt-l1",
+ "events": 508,
+ "first_event": "2026-12-13T11:42:40.209821Z",
+ "last_event": "2026-12-13T15:07:36.334519Z",
+ "counts_in_k_of_n": true,
+ "first_role_session_after_decomposed": "2026-12-13T11:46:47.103914Z",
+ "M1": {
+  "planned_modules": 7,
+  "merged_modules": 1,
+  "merged_at_end": [
+   "sizing-3ac1b9"
+  ],
+  "merged_then_reissued_by_a_restart": [],
+  "by_role": {
+   "sizing": {
+    "planned": 2,
+    "merged": 1
+   },
+   "mechanical": {
+    "planned": 1,
+    "merged": 0
+   },
+   "electrical": {
+    "planned": 1,
+    "merged": 0
+   },
+   "control": {
+    "planned": 1,
+    "merged": 0
+   },
+   "firmware": {
+    "planned": 1,
+    "merged": 0
+   },
+   "integration": {
+    "planned": 1,
+    "merged": 0
+   }
+  },
+  "roles_merged": [],
+  "merged_subtasks": {
+   "sizing-3ac1b9": "2026-12-13T12:32:11.467007Z"
+  },
+  "completion_declared": 0,
+  "module_completed": 0
+ },
+ "M2": {
+  "attempts_per_module": {
+   "sizing-3ac1b9": {
+    "sizing-3ac1b9": 2
+   },
+   "mechanical-a85fe2": {
+    "mechanical-a85fe2": 2
+   },
+   "electrical-62bbb2": {
+    "electrical-62bbb2": 2
+   },
+   "control-2e2013": {
+    "control-2e2013": 1
+   },
+   "firmware-ed7754": {
+    "firmware-ed7754": 0
+   },
+   "sizing-closing-df0c31": {
+    "sizing-closing-df0c31": 0
+   },
+   "integration-b2efde": {
+    "integration-b2efde": 0
+   }
+  },
+  "total_attempts": 7
+ },
+ "M3": {
+  "gate_calls": 6,
+  "refusals": 0,
+  "refusals_by_check": {},
+  "refusal_calls": [],
+  "warnings_by_check": {},
+  "integration_calls": 0,
+  "integration_fail_lines": 0,
+  "integration_skipped": []
+ },
+ "M4_events_part": {
+  "refusals_not_blocking_again_in_a_later_call_of_the_module": 0
+ },
+ "M5": {
+  "paired_by_role": {
+   "sizing": {
+    "fail": 1,
+    "pass": 1
+   },
+   "mechanical": {
+    "fail": 1,
+    "blocked": 1
+   },
+   "electrical": {
+    "unavailable: invalid_verdict": 1
+   },
+   "control": {
+    "unavailable: infrastructure": 1
+   }
+  },
+  "plan_review": [
+   "fail"
+  ]
+ },
+ "M6": {
+  "stated": 1,
+  "accepted": 1
+ },
+ "M7": {
+  "standing": 1,
+  "by_how": {
+   "accepted": 1
+  },
+  "values": [
+   {
+    "assumption": "sizing.drive_sizing:external_stage_efficiency",
+    "value": 0.8,
+    "unit": "1",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   }
+  ]
+ },
+ "M9": {
+  "decisions": 10,
+  "by_kind": {
+   "parts": 10
+  },
+  "by_verb": {
+   "choose have": 4,
+   "choose find": 4,
+   "choose make": 2
+  },
+  "named": [],
+  "open_at_end": [
+   "g04-1-pt-l1-mechanical-a85fe2",
+   "g04-1-pt-l1-electrical-62bbb2"
+  ]
+ },
+ "M10": {
+  "restarts": [],
+  "replan_calls": 0
+ },
+ "M11": {
+  "tokens": {
+   "planner (claude-opus-5-5)": {
+    "input_tokens": 4,
+    "output_tokens": 104222,
+    "cache_read_input_tokens": 5859,
+    "cache_creation_input_tokens": 49481
+   },
+   "role sessions (claude-opus-5-5)": {
+    "input_tokens": 564,
+    "output_tokens": 472253,
+    "cache_read_input_tokens": 53145960,
+    "cache_creation_input_tokens": 1156824
+   },
+   "reviewers (claude-sonnet-5)": {
+    "input_tokens": 352872,
+    "output_tokens": 606843,
+    "cache_read_input_tokens": 16006265,
+    "cache_creation_input_tokens": 4186207
+   }
+  },
+  "cost_reader": {
+   "error": "a call's cache writes by time to live do not add up to what it wrote",
+   "split": "2196507",
+   "written": "2199312"
+  }
+ },
+ "M12": {
+  "wall_h": 3.42,
+  "no_driver_alive_h": 0.06,
+  "driver_windows": [
+   [
+    "2026-12-13T11:43:23+00:00",
+    "2026-12-13T11:43:26+00:00"
+   ],
+   [
+    "2026-12-13T11:46:33+00:00",
+    "2026-12-13T15:07:36+00:00"
+   ],
+   [
+    "2026-12-13T15:10:31+00:00",
+    "2026-12-13T15:10:33+00:00"
+   ],
+   [
+    "2026-12-13T15:14:49+00:00",
+    "2026-12-13T15:14:51+00:00"
+   ]
+  ]
+ },
+ "M13": {
+  "halts": [
+   {
+    "ts": "2026-12-13T15:07:36.310836Z",
+    "reason": "usage_limit",
+    "detail": "subtask control-2e2013 attempt 1: review session 7585ee35-e2"
+   }
+  ],
+  "incidents": [],
+  "subtasks_rejected": []
+ }
+}
