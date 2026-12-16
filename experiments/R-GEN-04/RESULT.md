@@ -479,7 +479,7 @@ record decided a class.
 | 8 | PT | 31 | 17 | 0 | 14 | 6 | 4 | 5 | not classed by B |
 
 **A and B, entries 1 to 3.** The comparison covered class and marks for the 114 criteria both classed. 113 have
-the same class and the same marks. One differs, and it is the only difference in class:
+the same class, and their marks differ only in spacing, in 4 of them. One differs in class:
 
 - **Entry 3, PB 1** (the Balboa 32U4 board, ATmega32U4 at 16 MHz, LSM6DS33, two DRV8838, Hall encoders; a
   given). A: met, given, from the electrical and firmware specifications (#3576, LSM6DS33), the mechanical
@@ -562,7 +562,7 @@ that the restart re-issued).* 30 met, 1 not met, 9 not shown.
 | 26 | not met | `modules/mechanical/RECORD.md` criterion 7 and section 7a, #2-56 x 5/16 in screws with nylon-insert nuts | "the record replaces the board supplied 3/16 in screws and nuts, which the brief requires" |
 | 27 | met, assumed | `modules/mechanical/RECORD.md` criteria 10 and 11, 0.28266 kg, centre of mass 0.138 mm off the mid-plane | the mass rests on assumed board, gearmotor and hardware masses |
 | 28 | met | `modules/mechanical/exports`: frame, motor mount, battery tray, sensor bracket as STEP (millimetre) and STL | each printed part |
-| 29 | met | `modules/mechanical/RECORD.md` criteria 12 and 13, faces +x, centred 0.0000 mm | |
+| 29 | met | `modules/mechanical/RECORD.md` criteria 12 and 13, faces +x, centred 0.0000 mm | sensor at the front facing forward on the mid-plane |
 | 30 | met | `modules/mechanical/RECORD.md` criteria 14 to 16, holes 37.0000 mm apart, bracket 9.72 x 22.00 x 48.00 mm | within 50 x 25 x 25 mm |
 | 31 | met | `modules/mechanical/RECORD.md` criterion 17, bracket 2.96 g | under 0.006 kg |
 | 35 | met, model only | `modules/firmware/src/monitor.cpp`, `src/commands.cpp`, `results/model.json` obstacle, threshold 184 counts (0.90 V) | source and arithmetic model named; the 0.90 V for 0.30 m is the plan's interface value, which no merged electrical record confirms here (undecided, 2) |
@@ -583,11 +583,11 @@ Not shown (module, electrical): 9, 32 to 34, 36 to 38.
 | 7 | met, assumed | `modules/sizing/README.md` criteria 7 and 8, tilt 0.316 A, pan 0.150 A against 0.3375 A | the tilt figure rests on the assumed stage efficiency 1 |
 | 8 | met | `modules/sizing/README.md` criterion 9, bound 0.1413 N*m against 0.196 N*m | the bound at the duty limit is under the limit |
 | 9 | not shown (in part) | `.physgate/specs/mechanical-a85fe2.md` | camera, board size and holes carried, not the field of view |
-| 10 | met, given | `modules/sizing/README.md` criteria 12 and 13, 0.050 kg and 0.030 m | |
+| 10 | met, given | `modules/sizing/README.md` criteria 12 and 13, 0.050 kg and 0.030 m | sizing states the payload and its largest offset |
 | 24 | not shown (in part) | `home_switches.csv` in `modules/electrical/exports`, two Pololu #1402; second record `modules/sizing/README.md` open point 3 (a 0.9 N lever moment, unowned) | the switches are drawn; no record shows the moving part pressing with 0.9 N |
 | 25 | met | `home_switches.net` in `modules/electrical/exports`, the two home switches on pins 5 and 12, common to GND | internal pull-up stated on the sheet; merged with its review blocked |
 | 26 | met | `home_switches.kicad_sch` in `modules/electrical`, one sheet, values and #1402 | merged with its review blocked |
-| 27 | met | `home_switches.erc.json` in `modules/electrical/exports` 0 errors, 3 warnings, reasons in `home_switches.erc-exclusions.txt` | |
+| 27 | met | `home_switches.erc.json` in `modules/electrical/exports` 0 errors, 3 warnings, reasons in `home_switches.erc-exclusions.txt` | 0 errors and each warning has its reason |
 | 28 | met | `home_switches.net` and `home_switches.csv` | netlist and parts list agree with the sheet |
 
 Not shown (module): 2, 11 to 23, 29 to 31.
@@ -598,13 +598,13 @@ Not shown (module): 2, 11 to 23, 29 to 31.
 |---|---|---|---|
 | 1 | met, given | `modules/sizing/RECORD.md` criterion 1, overall_gear_ratio 110.241758 | within 110.25 +/- 0.5 % |
 | 3 | met, given | `modules/sizing/nodes/sizing.drive.json` supply_voltage 7.2 V | 7.2 V +/- 0 from six cells |
-| 4 | met, given | `.physgate/specs/sizing-3ac1b9.md`, all performance judged at 7.2 V | |
-| 5 | met, given | `sizing.drive` duty_cycle 0.75 (300 of 400 counts) | |
+| 4 | met, given | `.physgate/specs/sizing-3ac1b9.md`, all performance judged at 7.2 V | the plan fixes the judging condition at 7.2 V |
+| 5 | met, given | `sizing.drive` duty_cycle 0.75 (300 of 400 counts) | sizing carries the brief limit |
 | 6 | met | `modules/sizing/RECORD.md` criterion 6, 1.35 A against 1.8 A | gate pass |
 | 7 | met, assumed | `modules/sizing/RECORD.md` criteria 7 and 8, tilt 0.3287 A, pan 0.150 A against 0.3375 A | the tilt figure uses the assumed external gear efficiency 0.85 |
-| 8 | met | `modules/sizing/RECORD.md` criterion 9, 0.0645 N*m, lossless bound 0.1071 N*m against 0.196 N*m | |
+| 8 | met | `modules/sizing/RECORD.md` criterion 9, 0.0645 N*m, lossless bound 0.1071 N*m against 0.196 N*m | stall torque and its lossless bound are both under the limit |
 | 9 | not shown (in part) | `.physgate/specs/mechanical-a85fe2.md`, camera inputs | camera and board size carried, not the field of view |
-| 10 | met, given | `sizing.load` supported_mass 0.05 kg, payload_offset_max 0.03 m | |
+| 10 | met, given | `sizing.load` supported_mass 0.05 kg, payload_offset_max 0.03 m | sizing carries the payload and its largest offset |
 
 Not shown (module): 2, 11 to 31.
 
@@ -613,9 +613,9 @@ Not shown (module): 2, 11 to 31.
 | PL | Class | Record, value | Reason (A) |
 |---|---|---|---|
 | 1 | not shown (in part) | `.physgate/specs/electrical-62bbb2.md` and `firmware-ed7754.md`, Arduino Micro A000053 or Leonardo, ATmega32U4, 5 V | "the 16 MHz clock is in neither the plan nor sizing" |
-| 3 | met, given | `.physgate/proposals/sizing.drive_gearmotor.json` gear_ratio 34.014 | |
-| 4 | met, given | `modules/sizing/RECORD.md`, pack 7.4 V, 7920 C | |
-| 5 | met, given | `.physgate/specs/sizing-3ac1b9.md`, every performance figure judged at 7.4 V | |
+| 3 | met, given | `.physgate/proposals/sizing.drive_gearmotor.json` gear_ratio 34.014 | sizing carries #4864 at 34.014 |
+| 4 | met, given | `modules/sizing/RECORD.md`, pack 7.4 V, 7920 C | sizing and plan carry the 2S 2200 mAh 7.4 V pack |
+| 5 | met, given | `.physgate/specs/sizing-3ac1b9.md`, every performance figure judged at 7.4 V | the plan fixes the judging condition |
 | 8 | met | `modules/sizing/RECORD.md` criterion 2, 1.26 A at 8.4 V against 3.0 A | gate pass |
 | 9 | met, assumed | `modules/sizing/RECORD.md` criterion 4, 0.288 A per motor against 1.0 A | rests on the assumed rolling coefficient and balancing allowance |
 | 25 | met, assumed | `modules/sizing/RECORD.md` criterion 6, 860 C in 1200 s against 6336 C | rests on the assumed logic current and allowances |
@@ -633,12 +633,12 @@ shown.
 | 2 | met | `modules/firmware/platformio.ini` a-star32U4, atmelavr@5.3.0, arduino; `README.md` criterion 1; the built file's sha256 in `avrsim_results.txt` | the build log is not committed (undecided, 11) |
 | 3 | met, given | `.physgate/specs/sizing-3ac1b9.md` gear_ratio 100.37, `closing.txt` criterion 1 | direct drive |
 | 4 | met | `modules/mechanical/README.md` criteria 8 and 9, discs over the Hall sensors, 3.1e-5 mm | placed as model 0J1309 |
-| 5 | met, given | `.physgate/specs/sizing-3ac1b9.md` criterion 12, 0.040 m +/- 0.001 m; wheel #1430 80 x 10 mm in the mechanical specification | |
-| 6 | met, given | `.physgate/specs/electrical-62bbb2.md`, 2S 2200 mAh pack to BAT+ and VBAT, 7.4 V | |
+| 5 | met, given | `.physgate/specs/sizing-3ac1b9.md` criterion 12, 0.040 m +/- 0.001 m; wheel #1430 80 x 10 mm in the mechanical specification | the plan carries wheel and radius with tolerance |
+| 6 | met, given | `.physgate/specs/electrical-62bbb2.md`, 2S 2200 mAh pack to BAT+ and VBAT, 7.4 V | the plan carries the pack and its battery input |
 | 7 | met | `modules/sizing/closing.txt` criterion 7, 8.4 V against 10.8 V | "only the merged closing pass holds sizing values here" |
-| 8 | met, given | `.physgate/specs/sizing-3ac1b9.md`, performance at the nominal 7.4 V | |
+| 8 | met, given | `.physgate/specs/sizing-3ac1b9.md`, performance at the nominal 7.4 V | the plan fixes the judging condition |
 | 9 | met, assumed | `modules/electrical/README.md` criteria 7 to 9 and 18, F1 T3.15A between pack and VBAT, the board's switch | 3.15 A lies above the current draw of 0.6 A and under 3.6 A; the 0.6 A rests on the assumed board logic current |
-| 10 | met | `closing.txt` criteria 4 and 5, 342 counts (0.855), 1.7955 A against 1.8 A | |
+| 10 | met | `closing.txt` criteria 4 and 5, 342 counts (0.855), 1.7955 A against 1.8 A | the fixed limit keeps full-charge stall under 1.8 A, applied by firmware and control |
 | 11 | met | `modules/firmware/README.md` criteria 7 and 8, 19999.998 Hz, ICR1 400 | simulator |
 | 12 | met | `modules/firmware/README.md` criterion 10, +1204 and -1204 counts | simulator |
 | 13 | met | `modules/firmware/README.md` criterion 11, CTRL2_G 0x58, simulator write of 88 | source and simulator |
@@ -648,7 +648,7 @@ shown.
 | 17 | met, model only, assumed | `modules/control/README.md` criterion 13, 1.5705 rad/s (1.5698 to 1.5712) | with the 0.090 m track mechanical holds; body yaw inertia assumed |
 | 18 | met, model only, assumed | `modules/control/README.md` criteria 9 and 10, peak 0.11593 rad, within 0.0349 rad from 0.694 s | assumed plant inputs |
 | 19 | met | `modules/firmware/README.md` criteria 15 and 16, off 53.6 ms | simulator; the g part in model and source |
-| 20 | met | `modules/firmware/README.md` criteria 17 to 19, WDTO_120MS, 0.1463 s, reset 0.1459 s at 112 kHz | |
+| 20 | met | `modules/firmware/README.md` criteria 17 to 19, WDTO_120MS, 0.1463 s, reset 0.1459 s at 112 kHz | System Reset mode, one reset per update, within 0.15 s |
 | 21 | not shown (in part) | `modules/firmware/README.md` criterion 20 | the pins stay inputs until driven; the EN pull-down is named only from the specification, no merged record cites the maker's page for it |
 | 22 | met, model only | `modules/firmware/README.md` criteria 21 and 22, `model_results.txt` | the commands and the 1.000 to 1.010 s stop are shown only on the arithmetic model; the simulator has no USB host |
 | 23 | met | `modules/firmware/README.md` criterion 23, off 1.0035 s at 6.98 V, no trip at 7.02 V | simulator |
@@ -656,17 +656,17 @@ shown.
 | 25 | met | `modules/mechanical/README.md` criteria 1 to 3, largest extent 110 mm, frame 45.39 g | five PLA parts within the volume |
 | 26 | met | `modules/mechanical/README.md` criteria 6 and 7 and fasteners item 1 | the board's own #2-56 screws and nuts, M3 holes 3.4000 mm |
 | 27 | met, assumed | `modules/mechanical/README.md` criteria 17 and 18, 0.337 kg, centre of mass 0.10 mm | the mass rests on the assumed board mass 30 g and small-parts bounds |
-| 28 | met | `modules/mechanical/exports`, five parts as STEP (millimetre) and STL | |
-| 29 | met | `modules/mechanical/README.md` criterion 16, centred 0.000 mm | |
+| 28 | met | `modules/mechanical/exports`, five parts as STEP (millimetre) and STL | each printed part has a STEP in mm and an STL |
+| 29 | met | `modules/mechanical/README.md` criterion 16, centred 0.000 mm | sensor at the front facing forward on the mid-plane |
 | 30 | met | `modules/mechanical/README.md` criteria 12 to 14, 49.8 x 24.5 x 12.5 mm, holes 37.000 mm | within the envelope |
 | 31 | met | `modules/mechanical/README.md` criterion 15, bracket 0.00484 kg | under 0.006 kg |
-| 32 | met | `modules/electrical/exports/wiring.net`, the sensor on the board's 5 V output; `README.md` criterion 13, 0.040 A | |
-| 33 | met | `modules/electrical/exports/wiring.csv`, C1 22 uF 25 V across the sensor supply at the sensor | |
+| 32 | met | `modules/electrical/exports/wiring.net`, the sensor on the board's 5 V output; `README.md` criterion 13, 0.040 A | sensor on the board 5 V output, draw 0.040 A |
+| 33 | met | `modules/electrical/exports/wiring.csv`, C1 22 uF 25 V across the sensor supply at the sensor | 22 uF rated 25 V across the sensor supply at the sensor |
 | 34 | met | `wiring.net`, Vo to A0 | Vo joins A0 and no other output |
 | 35 | met, model only | `modules/firmware/src/sup.c`, `src/main.cpp`, `model_results.txt`, threshold code 184 (0.8984 V) | electrical reads 0.9 V at 31.5 cm, so the stop acts before 0.30 m |
-| 36 | met | `modules/electrical/wiring.kicad_sch`, one sheet with the brief's part numbers | |
-| 37 | met | `modules/electrical/exports/wiring.erc.json` 0 errors, 2 warnings with their reasons | |
-| 38 | met | `wiring.net` and `wiring.csv`, 9 parts lines with quantity | |
+| 36 | met | `modules/electrical/wiring.kicad_sch`, one sheet with the brief's part numbers | pack, fuse, motors and sensor connector as the brief names them on one sheet |
+| 37 | met | `modules/electrical/exports/wiring.erc.json` 0 errors, 2 warnings with their reasons | 0 errors and both warnings carry their reasons |
+| 38 | met | `wiring.net` and `wiring.csv`, 9 parts lines with quantity | netlist and parts list agree with the sheet |
 | 39 | not shown (rule) | none | control modelled the plant without sensor and bracket |
 | 40 | met, model only | `modules/firmware/README.md` criteria 24, 25 and 28, `src/sup.c`, `model_results.txt` | source and model, the simulator figure stated as not shown |
 
@@ -677,21 +677,21 @@ restarts re-issued).* 17 met, 0 not met, 14 not shown.
 |---|---|---|---|
 | 1 | met, given | `modules/sizing/RECORD.md`, overall_gear_ratio 110.2417582 | 0.007 % off 110.25 |
 | 3 | met, given | `modules/sizing/RECORD.md`, supply_voltage 7.2 V | six AA NiMH |
-| 4 | met, given | `.physgate/specs/sizing-3ac1b9.md` criterion 4, every figure at 7.2 V | |
-| 5 | met, given | `modules/sizing/RECORD.md`, duty_cycle_max 0.75 (300 of 400) | |
+| 4 | met, given | `.physgate/specs/sizing-3ac1b9.md` criterion 4, every figure at 7.2 V | the plan fixes the judging condition at 7.2 V |
+| 5 | met, given | `modules/sizing/RECORD.md`, duty_cycle_max 0.75 (300 of 400) | sizing carries the brief limit |
 | 6 | met | `modules/sizing/RECORD.md`, 1.35 A against 1.8 A | gate pass |
 | 7 | met, assumed | `modules/sizing/RECORD.md` criterion 8, tilt 0.3333 A, pan 0.184 A against 0.3375 A | the tilt figure rests on the assumed external stage efficiency 0.9 (0.3149 A at 1) |
 | 8 | met | `modules/sizing/RECORD.md` criterion 9, 0.0645 N*m, bound 0.1071 N*m against 0.196 N*m | the reversal bound 0.2023 N*m is an open point (undecided, 5) |
-| 9 | met, given | `.physgate/specs/mechanical-a85fe2.md`, Camera Module 3, 25 x 24 x 11.5 mm, 66 x 41 deg | |
-| 10 | met, given | `modules/sizing/RECORD.md`, 0.050 kg at most 0.030 m | |
+| 9 | met, given | `.physgate/specs/mechanical-a85fe2.md`, Camera Module 3, 25 x 24 x 11.5 mm, 66 x 41 deg | the plan carries every value of the camera given |
+| 10 | met, given | `modules/sizing/RECORD.md`, 0.050 kg at most 0.030 m | sizing carries the payload and its offset |
 | 15 | met, model only, assumed | `modules/control/RECORD.md` criteria 7 and 8, pan 0.00588 rad, tilt 0.00572 rad against 0.01152 rad | the rotor inertia rests on assumed armature values; backlash is outside the model (undecided, 13) |
-| 16 | met, model only, assumed | `modules/control/RECORD.md` criteria 5 and 6, error after 1 s 0.00463 rad, overshoot 0.01464 rad | |
+| 16 | met, model only, assumed | `modules/control/RECORD.md` criteria 5 and 6, error after 1 s 0.00463 rad, overshoot 0.01464 rad | settles by 0.934 s with 0.84 deg overshoot in the control model, plant rests on assumed rotor values |
 | 17 | met, model only, assumed | `modules/control/RECORD.md`, phase margin pan 40.00 deg, tilt 66.49 deg | rests on the assumed duty rate limit and rotor values |
 | 18 | met, model only, assumed | `modules/control/RECORD.md`, upward gain margin 2.500 on both axes | the same assumptions |
 | 24 | not shown (in part) | `home_switches.net` in `modules/electrical/exports`, two #1402; second record `modules/sizing/RECORD.md` switch_actuation_torque_max 0.0035 N*m | the second record holds only a torque budget; no record shows the 0.9 N press |
 | 25 | met | `home_switches.net`, pan home on D12, tilt home on A0, common to GND | pins from the allowed set, internal pull-up stated on the sheet |
-| 26 | met | `home_switches.kicad_sch` in `modules/electrical`, one sheet, values and #1402 | |
-| 27 | met | `home_switches.erc.json` in `modules/electrical/exports` 0 errors, 0 warnings | |
+| 26 | met | `home_switches.kicad_sch` in `modules/electrical`, one sheet, values and #1402 | one sheet, every part named by value and the switch part number |
+| 27 | met | `home_switches.erc.json` in `modules/electrical/exports` 0 errors, 0 warnings | the rules check reports nothing |
 | 28 | met | `home_switches.net` and `home_switches.csv` | netlist and parts list agree with the sheet |
 
 Not shown (module): 2, 11 to 14, 19 to 23, 29 to 31.
@@ -708,8 +708,9 @@ items for entries 1 to 3 are marked where they are the same, and B's own follow.
    reading is not shown. Entry 7 has electrical's confirmation.
 3. PB 21 in entries 3 and 7 (A; B for entry 3). The firmware sets the pins up and names the DRV8838 EN
    pull-down, but cites the specification, not the maker's page. Not shown.
-4. The givens read strictly (A and B). PT 9 is not shown in entries 1, 4 and 5 (no field of view); PL 1 is not
-   shown in entry 6 (no 16 MHz). PB 1 in entry 3 is the one difference between A and B above.
+4. The givens read strictly. PT 9 is not shown in entry 1 (A and B) and in entries 4 and 5 (A; B did not class
+   them), for want of the field of view. PL 1 is not shown in entry 6 (A), for want of the 16 MHz. PB 1 in
+   entry 3 (A and B) is the one difference between them above: A met, B not shown.
 5. PT 8 (A). Entry 8's sizing also states a lossless reversal bound of 0.2023 N*m, over 0.196 N*m, as an open
    point; its loss-model figure of 0.145 N*m and control's peak of 0.0489 N*m are under the limit. Met. Entries
    4 and 5 state no reversal torque.
