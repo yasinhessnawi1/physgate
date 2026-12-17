@@ -69,6 +69,7 @@ REPORTED = {
     "plan_review_effort",
     "plan_review_max_output_tokens",
     "review_repair_resumes",
+    "sizing_restart",
 }
 NEVER_COMPARED = {
     "run_id",

@@ -18,10 +18,17 @@ which proposes one: what is refused here is refused in both. Three moments are a
 
 Refused always: a module that merged at any attempt, or after the integration call ran or
 integration's subtask was dispatched (restarting those is designed, not built: everything that
-depends on the merged module would have to run again); sizing's passes and integration's own
-subtask; a subtask that has not ended, or waits on a person's decision; a closing pass that is
-running or waits on a person; a run whose first line allows no restart; and a module past its
-allowance.
+depends on the merged module would have to run again); sizing's closing pass, and its first pass
+but in the one case below; integration's own subtask; a subtask that has not ended, or waits on a
+person's decision; a closing pass that is running or waits on a person; a run whose first line
+allows no restart; and a module past its allowance.
+
+Every module reads what sizing's first pass sizes, so it is restarted only where nothing after it
+has run. In a run whose first line names the sizing hold (``sizing_restart: hold``), a first pass
+that ended without a merge may be restarted as moment A while no subtask outside sizing's module
+directory and integration's has an attempt, and the closing pass has none. Such a run holds every
+later dispatch once the first pass is rejected there (:func:`restart_owed`), so that moment lasts
+until a person restarts it, or the module's allowance is spent and the run goes on as before.
 """
 
 from __future__ import annotations
@@ -45,6 +52,9 @@ MERGED = (
     "it merged: restarting a module that merged would have to run again everything that depends "
     "on it, which is designed and not built; only a module that ended without a merge restarts"
 )
+
+#: Why one of sizing's passes is not restarted: every module reads what they size.
+NEVER = "sizing's passes are never restarted: every module depends on them"
 
 _NOT_ENDED = {
     "planned": "it has not run yet",
@@ -131,6 +141,69 @@ def touched(state: RunState, subtask_id: str) -> set[str]:
     return {subtask_id, *passes(state), *partners}
 
 
+def first_pass(state: RunState) -> str | None:
+    """Sizing's first pass as the run stands; ``None`` where the plan has no closing pass.
+
+    The live subtask before the closing pass in its module directory: a restart's successor takes
+    its predecessor's place in the order.
+    """
+    closing = state.closing_pass()
+    if closing is None:
+        return None
+    directory = state.subtasks[closing].plan.module_dir
+    return next(
+        (
+            subtask_id
+            for subtask_id in state.order
+            if subtask_id != closing and state.subtasks[subtask_id].plan.module_dir == directory
+        ),
+        None,
+    )
+
+
+def nothing_after(state: RunState, subtask_id: str) -> bool:
+    """Whether nothing after sizing's first pass ``subtask_id`` has run: moment A for it.
+
+    No subtask but the first pass, the ones it replaced and integration's has an attempt: no
+    domain module, and not the closing pass, has been dispatched. Integration's own subtask is
+    refused a restart on its own terms.
+    """
+    own = {sub.plan.subtask_id for sub in chain(state, subtask_id)}
+    completion = state.completion_subtask
+    integration = state.subtasks[completion].plan.module_dir if completion is not None else None
+    return not any(
+        sub.attempts
+        for sub in state.subtasks.values()
+        if sub.plan.subtask_id not in own and sub.plan.module_dir != integration
+    )
+
+
+def restart_owed(state: RunState) -> str | None:
+    """Sizing's first pass, where the run ends owing its restart now; ``None`` otherwise.
+
+    In a run whose first line names the sizing hold, once the first pass ended rejected while it
+    may be restarted (:func:`refusal`): nothing after it has run, the run is not halted, and its
+    module's allowance is not spent. Until then every later dispatch is held.
+    """
+    if not state.sizing_hold:
+        return None
+    first = first_pass(state)
+    if first is None or state.subtasks[first].status != "rejected":
+        return None
+    return first if refusal(state, first) is None else None
+
+
+def held_dispatch(state: RunState, subtask_id: str) -> str | None:
+    """Why ``subtask_id`` cannot be dispatched now while a first pass's restart is owed."""
+    owed = restart_owed(state)
+    if owed is None:
+        return None
+    return (
+        f"{subtask_id!r} is dispatched while sizing's first pass {owed!r} ended rejected and "
+        "its restart is owed: nothing after it runs until a person restarts it"
+    )
+
+
 def holds_to_close(state: RunState, replaced: set[str]) -> tuple[ClosedHold, ...]:
     """Every open hold whose held or holding subtask is ``replaced``, builders' first, sorted."""
     builders = sorted((b, d) for b, d in state.design_waits.open if b in replaced or d in replaced)
@@ -159,7 +232,9 @@ def refusal(state: RunState, subtask_id: str) -> str | None:
     if subtask_id == state.completion_subtask:
         return "integration's subtask is never restarted: it depends on every module"
     if closing is not None and sub.plan.module_dir == state.subtasks[closing].plan.module_dir:
-        return "sizing's passes are never restarted: every module depends on them"
+        held = state.sizing_hold and subtask_id == first_pass(state)
+        if not held or not nothing_after(state, subtask_id):
+            return NEVER
     if sub.status == "done" or any(attempt.merged is not None for attempt in sub.attempts):
         return MERGED
     if sub.status != "rejected":
@@ -243,9 +318,22 @@ def complete_except(state: RunState) -> list[dict[str, object]]:
     """What a run that ended without its design whole names: each module that did not merge.
 
     In a run whose first line allows restarts, once the integration call was skipped because the
-    design was incomplete: each subtask the call named, why, and whether it can be restarted.
+    design was incomplete: each subtask the call named, why, and whether it can be restarted. In
+    a run that ended owing sizing's first pass its restart (:func:`restart_owed`): that pass.
     Empty for every other run, which prints as it always has.
     """
+    owed = restart_owed(state)
+    if owed is not None:
+        # The run ended owing the first pass's restart: it names that pass alone, restartable.
+        sub = state.subtasks[owed]
+        return [
+            {
+                "subtask": owed,
+                "role": sub.plan.assigned_role,
+                "why": _why_unmerged(state, sub),
+                "restartable": True,
+            }
+        ]
     ran = state.integration
     if state.restarts == 0 or not (
         isinstance(ran, IntegrationGateSkipped) and ran.reason == "not_all_merged"

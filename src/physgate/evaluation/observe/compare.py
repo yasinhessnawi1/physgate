@@ -128,6 +128,8 @@ REPORTED: tuple[str, ...] = (
     "plan_review_max_output_tokens",
     # Whether a review whose verdict was refused is resumed once, told why.
     "review_repair_resumes",
+    # Whether a rejected first sizing pass holds the run for a person's restart.
+    "sizing_restart",
 )
 
 #: Never compared: what names one run (its id and seed), where its held-out tier was and the

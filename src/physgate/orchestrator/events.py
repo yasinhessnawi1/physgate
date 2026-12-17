@@ -298,6 +298,11 @@ class RunStarted(_Event):
     #: other run, and of a run started before restarts existed, which allows none, so its line
     #: keeps its bytes and a restart line in its log is refused.
     restarts: RecordedRestarts | None = None
+    #: ``hold`` in a run that allows restarts and was started under the rule that a rejected
+    #: first sizing pass holds every later dispatch while nothing after it has run, so a person
+    #: may restart it; replay refuses such a dispatch and ends the run owing the restart. Left out
+    #: of every other run, so a line written before the rule keeps its bytes and replays as it did.
+    sizing_restart: Literal["hold"] | None = None
 
     @property
     def budget(self) -> int:
@@ -323,6 +328,7 @@ class RunStarted(_Event):
             "wait_cycle",
             "sign_offs",
             "restarts",
+            "sizing_restart",
         ):
             if getattr(self, absent) is None:
                 data.pop(absent, None)

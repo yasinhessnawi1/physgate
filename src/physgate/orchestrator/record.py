@@ -69,7 +69,12 @@ from physgate.orchestrator.queue import (
     round_stream,
 )
 from physgate.orchestrator.replay import RunState, project_ledger
-from physgate.orchestrator.run_config import RunConfig, require_recorded, write_run_config
+from physgate.orchestrator.run_config import (
+    RunConfig,
+    allows_restarts,
+    require_recorded,
+    write_run_config,
+)
 from physgate.orchestrator.sign_off import CURRENT_SHA256
 from physgate.orchestrator.trajectory import Seal
 from physgate.orchestrator.usage_limit import UsageLimit, held_at
@@ -383,6 +388,16 @@ class RunRecord:
                     logged=f"assumptions={told or 'off'}",
                     recorded=f"assumptions={config.assumptions}",
                 )
+            held = first.sizing_restart if isinstance(first, RunStarted) else None
+            if isinstance(first, RunStarted) and held != config.sizing_restart:
+                # Replay reads the hold from the first line alone, as it reads the others.
+                msg = "the run's first line says other than its config of the sizing hold"
+                raise RunConfigError(
+                    msg,
+                    run_dir=str(self.run_dir),
+                    logged=f"sizing_restart={held}",
+                    recorded=f"sizing_restart={config.sizing_restart}",
+                )
         elif self.log.events:
             msg = "the run has events but no recorded configuration"
             raise RunConfigError(msg, run_dir=str(self.run_dir))
@@ -632,6 +647,8 @@ class RunRecord:
             # run names it so replay and every rule read the budget it ran under.
             repair_budget=None if RUN_BUDGET == BUDGET_BEFORE_RECORDED else RUN_BUDGET,
             restarts=self._restarts(),
+            # Named only in a run started under the hold, so every other line keeps its bytes.
+            sizing_restart=self.config.sizing_restart,
         )
         calls = [*(one.call for one in earlier), *((call,) if call is not None else ())]
         if calls:
@@ -704,12 +721,7 @@ class RunRecord:
         since a restarted run is no measured result and nothing else would judge the changed work.
         Left out of every other run, so its first line keeps its bytes.
         """
-        config = self.config
-        measured = config.reportable or config.ablation or config.held_out
-        unjudged = config.held_out_canaries or config.reviewers == "off"
-        if config.queue_decisions != "act" or measured or unjudged:
-            return None
-        return RESTARTS_PER_MODULE
+        return RESTARTS_PER_MODULE if allows_restarts(self.config) else None
 
     def _assumes(self) -> Literal["on"] | None:
         """What the first line says of the assumptions switch: ``on``, or nothing under ``off``."""

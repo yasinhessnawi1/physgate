@@ -364,6 +364,33 @@ def review_repairs_named(params: Mapping[str, object]) -> dict[str, object]:
     return {REVIEW_REPAIR_RESUMES: None, **params}
 
 
+#: Whether a rejected first sizing pass holds every later dispatch so a person may restart it:
+#: ``hold``, or ``None`` for today's rule, which a parameters file that names none and a run
+#: recorded before the field existed read as, and what a run at that value leaves out of its
+#: recorded form.
+SIZING_RESTART = "sizing_restart"
+
+
+def sizing_restart_named(params: Mapping[str, object]) -> dict[str, object]:
+    """``params`` with the sizing hold set to none (``None``) where it names none.
+
+    Any value a file does name is left for the configuration's validation to judge.
+    """
+    return {SIZING_RESTART: None, **params}
+
+
+def allows_restarts(config: RunConfig) -> bool:
+    """Whether a run under ``config`` allows a person to restart a module that did not merge.
+
+    Only a run that acts on decisions, since a restart is a person's act, and never a measured
+    one: not reportable, not an ablation, with no held-out tier and with reviewers, since a
+    restarted run is no measured result and nothing else would judge the changed work.
+    """
+    measured = config.reportable or config.ablation or bool(config.held_out)
+    unjudged = bool(config.held_out_canaries) or config.reviewers == "off"
+    return config.queue_decisions == "act" and not measured and not unjudged
+
+
 #: The values of each switch that something implements, by the flag's name: the rest of what
 #: the register names is refused at a run's configuration. Each reads as the first for a run
 #: recorded before the switch existed.
@@ -420,6 +447,13 @@ class RunConfig(_Frozen):
     #: afresh, and the review's line counts the resume. ``None`` is what a parameters file that
     #: names none reads as, and what a run recorded before the field existed ran with.
     review_repair_resumes: Annotated[int, Field(ge=1, le=1)] | None
+    #: ``hold``: once sizing's first pass ends rejected while nothing after it has run, every later
+    #: dispatch is held and the run ends owing its restart, which a person may then take; once the
+    #: module's restart allowance is spent the run goes on as before. Only in a run that allows
+    #: restarts. ``None`` for none: sizing's passes are never restarted and nothing is held, which
+    #: is what a parameters file that names none reads as, and what a run recorded before the
+    #: field existed ran with.
+    sizing_restart: Literal["hold"] | None
     #: Passed to every role session as ``--thinking-display``. ``summarized`` puts a
     #: summary of the session's reasoning into its trajectory, which its reviewer reads;
     #: the binary's own default leaves the reasoning out. A run recorded before this
@@ -683,6 +717,19 @@ class RunConfig(_Frozen):
         return self
 
     @model_validator(mode="after")
+    def _the_sizing_hold_needs_restarts(self) -> RunConfig:
+        # A hold that waits for a restart the run cannot take would end the run for nothing.
+        if self.sizing_restart == "hold" and not allows_restarts(self):
+            msg = (
+                "sizing_restart: hold ends the run so a person may restart sizing's first pass, "
+                "and this run allows no restart: only a run that acts on decisions "
+                "(queue_decisions: act), is not measured (not reportable, not an ablation, no "
+                "held-out tier) and has reviewers takes one; leave it out"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
     def _repair_is_an_experiment_arm(self) -> RunConfig:
         # A re-plan is a second decomposition call, which the one-call rule allows in no run but
         # an experiment's arm, and an experiment's runs are reportable.
@@ -765,9 +812,9 @@ class RunConfig(_Frozen):
         ``tool_servers`` when ``None``,
         ``tool_search`` when ``offered``, ``python_bytecode`` when ``written``, ``binary`` and
         ``account`` when ``None``, and ``plan_review_effort`` and ``plan_review_max_output_tokens``
-        when ``None`` (the run's own values), and ``review_repair_resumes`` when ``None``, so their
-        recorded digests still name them. A run that names a binding always records it, so the
-        binding is part of its manifest id.
+        when ``None`` (the run's own values), and ``review_repair_resumes`` and ``sizing_restart``
+        when ``None``, so their recorded digests still name them. A run that names a binding
+        always records it, so the binding is part of its manifest id.
         """
         exclude = set()
         if self.thinking_display == "omitted":
@@ -822,6 +869,8 @@ class RunConfig(_Frozen):
         exclude |= {name for name in PLAN_REVIEW_RUN_WIDE if getattr(self, name) is None}
         if self.review_repair_resumes is None:
             exclude.add(REVIEW_REPAIR_RESUMES)
+        if self.sizing_restart is None:
+            exclude.add(SIZING_RESTART)
         return self.model_dump_json(indent=None, exclude=exclude or None).encode() + b"\n"
 
     def sha256(self) -> str:
@@ -990,6 +1039,8 @@ def load_run_config(path: Path) -> RunConfig:
         *((name, None) for name in PLAN_REVIEW_RUN_WIDE),
         # Recorded before the field existed: no review was resumed.
         (REVIEW_REPAIR_RESUMES, None),
+        # Recorded before the field existed: no first sizing pass held the run for its restart.
+        (SIZING_RESTART, None),
         # Recorded before the switches existed: paired reviewers, the skill file and the design
         # discipline were all there, and no run was an ablation.
         *BEFORE_THE_SWITCH.items(),

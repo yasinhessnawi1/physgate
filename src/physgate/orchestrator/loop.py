@@ -1220,6 +1220,7 @@ class Loop:
             "hold",
             "release",
             "sign_off",
+            "restart_owed",
         ):
             self._record_environment()
         while True:
@@ -1234,7 +1235,7 @@ class Loop:
                 continue
             if self._at_a_boundary(step) and self._take_decisions():
                 continue  # what a decision did changes what comes next
-            if step.kind in ("done", "unrun", "halted", "escalated", "wait"):
+            if step.kind in ("done", "unrun", "halted", "escalated", "wait", "restart_owed"):
                 if self._decisions_refused_at_the_end():
                     continue  # the run halts on it: that is the step it ends on
                 if step.kind == "wait" and self._waits_on_nothing():

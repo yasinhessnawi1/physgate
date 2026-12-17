@@ -376,6 +376,7 @@ class Step:
         "release",
         "sign_off",
         "unrun",
+        "restart_owed",
         "done",
     ]
     subtask_id: str | None = None
@@ -388,9 +389,19 @@ def at_a_boundary(step: Step) -> bool:
 
     Between subtasks, at the integration call, or at the end of the run (ARCH-133). The loop
     takes decisions only where this holds, and the replay refuses one taken anywhere else. A hold
-    or release line stands where its subtask's dispatch would: a boundary as that is.
+    or release line stands where its subtask's dispatch would: a boundary as that is. A run that
+    ends owing sizing's first pass its restart ends between subtasks, where a restart is taken.
     """
-    if step.kind in ("integrate", "done", "unrun", "escalated", "wait", "hold", "release"):
+    if step.kind in (
+        "integrate",
+        "done",
+        "unrun",
+        "escalated",
+        "wait",
+        "hold",
+        "release",
+        "restart_owed",
+    ):
         return True
     return step.kind == "attempt" and step.point == "resolve"
 
@@ -641,6 +652,9 @@ class RunState:
         #: superseded the closing pass they followed.
         self.restarts = 0
         self.follow_up_scope = -1
+        #: Whether the first line names the sizing hold: a rejected first sizing pass holds every
+        #: later dispatch while nothing after it has run, and the run ends owing its restart.
+        self.sizing_hold = False
         #: Each re-plan a person's restart made, by its line's sequence number; the token lines
         #: just before the line now read, by attribution, in order; and how many token lines each
         #: decomposition session has, so a re-plan's session is one that spent just before it.
@@ -711,6 +725,9 @@ class RunState:
             self.escalation_backend = event.escalation_backend
             self.repair_budget = event.budget
             self.restarts = event.restarts or 0
+            self.sizing_hold = event.sizing_restart == "hold"
+            if self.sizing_hold and not self.restarts:
+                _refuse("a run under the sizing hold allows restarts: its first line names them")
             self.acts = event.queue_decisions == "act"
             self.producer_waits.strict = event.producer_wait == "hold"
             self.closing_wait = event.closing_wait == "hold"
@@ -2945,6 +2962,8 @@ class RunState:
                 "sizing's closing pass waits while a dispute's or a contract's item is undecided"
             )
         due = dispatch_due(self, sub.plan.subtask_id)
+        if due and (held := restart_rules.held_dispatch(self, sub.plan.subtask_id)):
+            _refuse(held)
         if due and (held := held_dispatch(self, sub.plan.subtask_id)):
             _refuse(held)
         if due and (held := closing_wait.held_dispatch(self, sub.plan.subtask_id)):
@@ -3224,7 +3243,8 @@ class RunState:
         Every planned subtask in order, then the integration call, then integration's own
         subtask where the call lets it run, then each completion its accepted attempt owes. A
         contract result the record owes comes before all of them, and the halt an incident owes
-        before anything.
+        before anything. A restart of sizing's first pass the run owes ends it before any
+        dispatch.
         """
         if self.halt_owed():
             return Step(kind="halt")
@@ -3246,6 +3266,11 @@ class RunState:
             return Step(kind="reopen", subtask_id=self.pending_reopen.reopens)
         if any(o is not None for o in (self.owed_ruling(), self.owed_item(), self.owed_contract())):
             return Step(kind="contract")
+        owed = restart_rules.restart_owed(self)
+        if owed is not None:
+            # A run under the sizing hold whose first pass ended rejected before anything after it
+            # ran: nothing more is dispatched, and the run ends owing the restart.
+            return Step(kind="restart_owed", subtask_id=owed)
         for subtask_id in self.integrated():
             step = self._step_of(subtask_id)
             # A dispatch held while a subtask it reads from waits on a person, or while the module

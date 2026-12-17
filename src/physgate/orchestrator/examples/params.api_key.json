@@ -34,6 +34,7 @@
  "plan_review_effort": null,
  "plan_review_max_output_tokens": null,
  "review_repair_resumes": null,
+ "sizing_restart": null,
  "thinking_display": "summarized",
  "role_python": null,
  "tool_environment": null,

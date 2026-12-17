@@ -121,6 +121,8 @@ RUN_FIELDS: dict[str, RunFieldClass] = {
     "plan_review_max_output_tokens": "harness",
     # The review's repair resume: the raw arm has no review to resume.
     "review_repair_resumes": "harness",
+    # Whether a rejected first sizing pass holds the run for a restart: the raw arm has no plan.
+    "sizing_restart": "harness",
     # The binary's retries must be equal: retries in the binary hide requests from the raw
     # arm's cap. The turn and wall-clock bounds are compared at the harness's times its
     # repair budget, the raw arm's intended difference (its own module says why, and that

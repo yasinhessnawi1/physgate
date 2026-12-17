@@ -2619,6 +2619,11 @@ def _line_of(issued: _Issued) -> str:
     )
 
 
+def _first_pass_words(entry: PlanEntry) -> str:
+    """How the closing pass's specification names sizing's first pass: its id and its text."""
+    return f"The first pass, subtask `{entry.subtask_id}`, was issued `{entry.spec_path}`;"
+
+
 def _closing_spec(opening: _Issued, domains: Sequence[_Issued]) -> str:
     """The closing pass's specification: revisit what the domain work changed (ARCH-051).
 
@@ -2633,9 +2638,8 @@ def _closing_spec(opening: _Issued, domains: Sequence[_Issued]) -> str:
             "",
             "The harness wrote this specification from the recorded plan. It is the second "
             f"pass of the {role} role over module {_quoted(opening.module)}, in "
-            f"`{opening.entry.module_dir}`, placed after every domain module below. The first "
-            f"pass, subtask `{opening.entry.subtask_id}`, was issued "
-            f"`{opening.entry.spec_path}`; read it for what this module owns.",
+            f"`{opening.entry.module_dir}`, placed after every domain module below. "
+            f"{_first_pass_words(opening.entry)} read it for what this module owns.",
             "",
             "The domain modules that ran between the two passes:",
             "",
@@ -2745,7 +2749,10 @@ def respecified(spec: str, renamed: Mapping[str, tuple[PlanEntry, PlanEntry]]) -
     integration name every domain module by id, so their successors are issued the text this
     module wrote, with each listing line rendered again by the same writer (:func:`_line_of`, with
     the specification where integration's list names it) for the successor's entry and the
-    module's own name read from the line. Nothing else in the text changes.
+    module's own name read from the line. The closing pass names sizing's first pass in its
+    opening paragraph instead, with its specification: where the first pass is restarted, those
+    words are rendered again for its successor in the same place. Nothing else in the text
+    changes.
 
     ``renamed`` maps each old id to its old and its new entry.
 
@@ -2777,6 +2784,11 @@ def respecified(spec: str, renamed: Mapping[str, tuple[PlanEntry, PlanEntry]]) -
                 msg = "a listing line that is not the one this writer renders for its entry"
                 raise DecompositionError(msg, subtask=old_id)
             listed += 1
+        was, now = _first_pass_words(old), _first_pass_words(new)
+        for index, line in enumerate(lines):
+            if line.count(was) == 1:
+                lines[index] = line.replace(was, now)
+                listed += 1
         if not listed or any(f"`{old_id}`" in line for line in lines):
             msg = "a specification that lists the subtask other than on its listing line"
             raise DecompositionError(msg, subtask=old_id)

@@ -95,6 +95,7 @@ def run_config(run_id: str) -> RunConfig:
         plan_review_effort=None,
         plan_review_max_output_tokens=None,
         review_repair_resumes=None,
+        sizing_restart=None,
         held_out=(),
         held_out_canaries=(),
         held_out_sha256=(),
