@@ -1,0 +1,60 @@
+{
+ "experiment": "R-ROLE-02",
+ "seed": 20261124,
+ "suites": [
+  {
+   "arms": [
+    "harness",
+    "raw"
+   ],
+   "label": "visible cell",
+   "name": "control_visible",
+   "role": "control",
+   "tasks": [
+    "b3.nmp_valve_gain_limited",
+    "b7.vav_damper_pm",
+    "b3.unstable_beam_lead",
+    "b7.hx_bypass_valve",
+    "b8.proportional_gm_speed",
+    "b6.prop_thirdorder_accuracy_robustness",
+    "b6.prop_integrator_resonant_damping_robustness",
+    "b12.lag_speed_damping",
+    "b9.unstable_beam_stabilize",
+    "b11.lead_unstable_stability_speed",
+    "b9.robot_joint_pi_lag",
+    "b7.fan_speed_gm",
+    "b2.firstorder_pi_speed_effort",
+    "b12.motor_speed_gainmargin_ratio",
+    "b1.valve_pi_band",
+    "b6.prop_thirdorder_accuracy_gainmargin",
+    "b12.lag_accuracy_speed",
+    "b3.servo_lead_robust",
+    "b1.pitch_pi",
+    "b11.lead_double_integrator_speed_robustness",
+    "b6.prop_thirdorder_robustness_accuracy",
+    "b12.leadplant_speed_window_damping",
+    "b9.satellite_attitude_pd",
+    "b7.boiler_invresp",
+    "b2.firstorder_pi_speed_robustness",
+    "b1.boiler_pole",
+    "b2.resonant_pd_speed_damping",
+    "b2.integrator_pd_speed_damping_robustness",
+    "b7.radiant_floor_stab",
+    "b9.hvac_damper_pi",
+    "b2.firstorder_pi_speed_decay_damping",
+    "b10.thermal_zone_pi",
+    "b6.pi_firstorder_speed_damping",
+    "b3.valve_actuator_effort",
+    "b9.infusion_pump_no_overshoot",
+    "b1.crane_boom",
+    "b12.resonant_speed_gainmargin",
+    "b10.cruise_control_pi",
+    "b7.solar_thermosiphon",
+    "b11.pi_filtered_speed_gainmargin"
+   ],
+   "tier": "visible",
+   "trials": 1,
+   "version": "15c2d5687a5980f9f362188e00e1e476679f4b629412c84f8a4ba51ef179ad80"
+  }
+ ]
+}

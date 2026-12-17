@@ -1,0 +1,1 @@
+{"arm":"raw","control":{"full_view_db":null,"full_view_ratio":null,"no_gain_crossover":false},"cost":{"basis":"list_price_estimate","lower_bound":false,"tokens":978959,"usd":"0.8212042"},"firmware":null,"gate":null,"outcome":"fail","review":null,"suite":"control_visible","task":"b9.hvac_damper_pi","trial":0,"wall_clock_s":797.7509611239657}

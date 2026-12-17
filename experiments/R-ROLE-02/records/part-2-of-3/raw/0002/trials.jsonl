@@ -1,0 +1,1 @@
+{"arm":"raw","control":{"full_view_db":null,"full_view_ratio":null,"no_gain_crossover":false},"cost":{"basis":"list_price_estimate","lower_bound":false,"tokens":176468,"usd":"0.1918578"},"firmware":null,"gate":null,"outcome":"pass","review":null,"suite":"control_visible","task":"b11.lead_unstable_stability_speed","trial":0,"wall_clock_s":50.989968419000434}
