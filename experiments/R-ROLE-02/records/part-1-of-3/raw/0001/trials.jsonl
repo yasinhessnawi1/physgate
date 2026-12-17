@@ -1,0 +1,1 @@
+{"arm":"raw","control":{"full_view_db":null,"full_view_ratio":null,"no_gain_crossover":false},"cost":{"basis":"list_price_estimate","lower_bound":false,"tokens":455567,"usd":"0.3347692"},"firmware":null,"gate":null,"outcome":"pass","review":null,"suite":"control_visible","task":"b6.prop_thirdorder_accuracy_robustness","trial":0,"wall_clock_s":68.17609609401552}

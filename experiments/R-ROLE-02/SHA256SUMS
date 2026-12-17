@@ -1,0 +1,14 @@
+d4668c4ac87a627b3298effc5dfdd7c8c49ca1faa36ea88310805e41243816c3  design.visible.json
+b556e8fc96ea510ec730d0111ed303d8242435063c1d7840349e67649dd990df  R-ROLE-02-analysis-literal.out
+07a106a8268d6d14805ad5109ee405eab9241cd46d619b8601479d19d0cfd185  R-ROLE-02-analysis.md
+dc8ac483ad120ac2ab133ba05f578b4c8e29cda93a81f515fb82098e6df633fc  records/part-0-of-3/raw/0001/trials.jsonl
+95febef8da6e88b3566914e81241615dab375b932604f86da5cea659e446bac1  records/part-0-of-3/round/ablation.skills_off.trials.jsonl
+9ca424393caad714dda9b02492deb8f75ac91ac0c2bf2ce894935f6542f534f1  records/part-0-of-3/round/visible.trials.jsonl
+a248dbd1051ad6c434dc5958f1127986e72420d6195365048c099078517c1563  records/part-1-of-3/raw/0001/trials.jsonl
+9c42a0b4843a02d25bb78a29fa38571f04aa63520784370493b341754154a360  records/part-1-of-3/raw/0003/trials.jsonl
+97c2fdd9c8b23d9c78ad8652aaef1c6687d849b6a4cd23821f1a8fdcf5077173  records/part-1-of-3/round/ablation.skills_off.trials.jsonl
+3b42ce43afdb7ad8ac03d0d9117ff04610ca7c7c88b4b1c93fe008434a59a08a  records/part-1-of-3/round/visible.trials.jsonl
+d0bf4d0547ebd50e41ee0f87d4162e8324e6610d2f4e5f0b5cdb83683ec5054f  records/part-2-of-3/raw/0000/trials.jsonl
+b485539b85271d3103d62c57bd28ae4031ac88e752fafd16b017d57075922baf  records/part-2-of-3/raw/0002/trials.jsonl
+d7fb8512cded5d19b09924ff5526888eeeeb70e22c2a9bf79602bcc8362ea4a7  records/part-2-of-3/round/ablation.skills_off.trials.jsonl
+b39ddc4f23aa4b30d5e84aadbc2a476a7b0612e442239c664247c4209816d1ec  records/part-2-of-3/round/visible.trials.jsonl
