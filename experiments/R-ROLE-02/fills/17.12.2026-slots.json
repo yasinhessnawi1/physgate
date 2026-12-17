@@ -1,0 +1,21 @@
+{
+ "experiment": "R-ROLE-02",
+ "fill": "the run commit, the account, and each slot's parameter files and design (CRITERIA 2, 3.3, 7)",
+ "dated": "17.12.2026",
+ "commit": "a67afe37f05b5f1282f755bb712908ef68520607",
+ "shakedown_proof": "PROOF: SHOWN: skills off is real (at a67afe37f05b5f1282f755bb712908ef68520607)",
+ "account": {
+  "authoring_and_first_blind_check": "003a8b76 (registered 15.12.2026)",
+  "second_blind_check_and_slots": "7de695ef",
+  "written_by": "the owner himself, for the authoring user and each slot user, 17.12.2026",
+  "shared_with_while_the_slots_run": "the operator's one session (no agent, no workflow); no other study's runs"
+ },
+ "version": "15c2d5687a5980f9f362188e00e1e476679f4b629412c84f8a4ba51ef179ad80",
+ "design_sha256": "d4668c4ac87a627b3298effc5dfdd7c8c49ca1faa36ea88310805e41243816c3",
+ "slots": [
+  {"part": "0/3", "machine": "second rented server", "harness_params_sha256": "2445602436f0b22882f04f666eb22cf1d318f0205e355995c1e0771c163e88d6", "skills_off_params_sha256": "9b70b5911765c388ed6681cf7ae1dc5d11307b6b2532a3caa2c4f4babf567f29"},
+  {"part": "1/3", "machine": "second rented server", "harness_params_sha256": "c7cc7258f69e6f7c596c0941078eb412470418ccb7f24849eebff6bbf3b39264", "skills_off_params_sha256": "b7f9704cb70033931b57ef6432e1352cf5f0ea806e5f624bc48463c919d452ea"},
+  {"part": "2/3", "machine": "the Windows PC's Linux", "harness_params_sha256": "40594010292ecbc9e9c4bcf672ed9bed498dfe1718eaee0a9a9d4b47484cc011", "skills_off_params_sha256": "724977c02d7ca541ecb85b17cf6998f7bb3c0e261db263d80597b79861f33b90"}
+ ],
+ "blind_check": {"runs": 2, "first": "ended without an answer (16.12.2026)", "second": {"answered": true, "all_yes": 40, "flagged": 0, "record": "52c6f642519e1d90288172f512b5c8f8ad16718953ebe94623520d4b527dafb4"}}
+}
