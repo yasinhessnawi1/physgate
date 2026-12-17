@@ -24,8 +24,11 @@ counting script, which reads `events.jsonl` with the harness's own event reader 
 in two points, named in its header: it reads a cost file that holds a warning line after its JSON, and it
 also prints the re-plan calls' causes and the incidents the harness resolved by its own rule.
 `evidence/SHA256SUMS` lists the published files. `evidence/RETAINED_SHA256.txt` gives the sha256 of the records
-kept on the machine because they name local places, run users or the machine: the event logs, the queue files
-and queue lists, the launch records, the decision logs, the machine-load logs and the scans' outputs. How each
+kept on the machine because they name local places, run users or the machine: for each entry the event log
+(`events.jsonl`), the queue file and queue list (`queue.jsonl`, `queue_list.json`), the launch record
+(`launch.log`), the halt record (`halts.txt`), the state record (`state.txt`), the machine window
+(`machine_window.txt`), the decision log (`decisions.log`), the machine-load log (`machine_load.tsv`) and the
+scans' outputs (`tool_calls.txt`, `path_scan.txt`, `sibling_scan.txt`, `sibling_scan_g04.txt`). How each
 run ended, every halt on the account's limit with what else drew on the account, and the plan gates are in the
 dated fill `fills/17.12.2026-ends-halts-and-account.json`.
 
@@ -33,10 +36,10 @@ dated fill `fills/17.12.2026-ends-halts-and-account.json`.
 
 **Sentence 1.** None of the 3 whole runs ended complete, although a failed module could be restarted twice.
 They merged 1 to 5 of their 7 planned modules and stopped at: a defect of the harness's accounting check,
-which refused a reviewer session of the restarted mechanical module that held a response the binary cut short (PT, 4 of 7 merged); electrical
-rejected by its last review after its second restart, with no restart left, so integration never ran (PL, 5
-of 7); and a defect of the harness's accounting check on a reviewer session that compacted once, at the
-review of electrical's third attempt (PB, 1 of 7).
+which refused a reviewer session of the restarted mechanical module that held a response the binary cut
+short (PT, 4 of 7 merged), electrical rejected by its last review after its second restart, with no restart
+left, so integration never ran (PL, 5 of 7), and a defect of the harness's accounting check on a reviewer
+session that compacted once, at the review of electrical's third attempt (PB, 1 of 7).
 
 **Sentence 2.** On the earlier commit, R-GEN-04's 8 runs of the same briefs ended none complete, 5 of them
 halted by the account's limit; these runs are on another commit and are not compared as arms.
@@ -65,17 +68,19 @@ already ended `incomplete` once, and its merges at that end were read, before th
 
 | Entry | Brief | Cause, settled first | When | Row of 5 | Outcome |
 |---|---|---|---|---|---|
-| 1 | PT | a defect of the harness: after the run ended `incomplete` at 16.12 14:00:38Z (mechanical rejected) and mechanical's first restart, resume 10 stopped with the accounting check's error "a response the binary cut short, in a session that did not end in an API error", on the paired review session of the restarted mechanical module's attempt 3. One more resume, to learn whether the error comes back, met it again: the harness recorded an incident (`trajectory_tampered`) with the same error on the same session and halted on it | ended 17.12 04:34:30Z. Last printed step `waiting_for_limit` (17.12 03:12:56Z). Resumes 10 and 11 printed none and exited 2 | a defect of the harness (and a halt on an incident the harness gives as the same error) | counted, not complete, cause named |
+| 1 | PT | a defect of the harness: after the run ended `incomplete` at 16.12 14:00:38Z (mechanical rejected) and mechanical's first restart, resume 10 stopped with the accounting check's error "a response the binary cut short, in a session that did not end in an API error", on the paired review session of the restarted mechanical module's attempt 3. One more resume, to learn whether the error comes back, met it again: the harness recorded an incident (`trajectory_tampered`) with the same error on the same session and halted on it. At the run commit no command resolves that incident | ended 17.12 04:34:30Z. Last printed step `waiting_for_limit` (17.12 03:12:56Z). Resumes 10 and 11 printed none and exited 2 | a defect of the harness (and a halt on an incident the harness gives as the same error) | counted, not complete, cause named |
 | 2 | PL | the run's own end: the electrical module's second successor was rejected by its last review at attempt 5 and then by a person, since a rejecting review is never overruled (3.4). Its module had been restarted twice, the most 3.1 allows, so the harness gave nothing to restart | ended 17.12 13:47:50Z, last printed step `incomplete` | (the run's own end) | counted, not complete, cause named |
-| 3 | PB | a defect of the harness: resume 3 stopped with the accounting check's error "more input than the compactions the stream shows could have read" (one compaction, a difference of 1,205,416 tokens), on the paired review session of electrical's attempt 3. One more resume met it again: an incident (`trajectory_tampered`) with the same numbers, and a halt on it | ended 16.12 03:31:05Z. Last printed step `waiting_for_limit` (16.12 00:40:59Z). Resumes 3 and 4 printed none and exited 2 | a defect of the harness (and a halt on an incident the harness gives as the same error) | counted, not complete, cause named |
+| 3 | PB | a defect of the harness: resume 3 stopped with the accounting check's error "more input than the compactions the stream shows could have read" (one compaction, a difference of 1,205,416 tokens), on the paired review session of electrical's attempt 3. One more resume met it again: an incident (`trajectory_tampered`) with the same numbers, and a halt on it. At the run commit no command resolves that incident | ended 16.12 03:31:05Z. Last printed step `waiting_for_limit` (16.12 00:40:59Z). Resumes 3 and 4 printed none and exited 2 | a defect of the harness (and a halt on an incident the harness gives as the same error) | counted, not complete, cause named |
 
 In PT and PB the incident is the harness's own label for the error the resume met, not an integrity stop of
-3.5, which names only the settings, a credential in a file and the tool environment. Resolving it would be the
-repair that 5's defect row rules out, so neither run was resumed again. Both errors are raised by the
-harness's accounting check (its accounting module, at the run commit), each on a reviewer session.
-R-GEN-04's entry 8 ended on the same accounting check, with another error text, on a role session that
-compacted; #326, which this commit holds, changed how a role session's compaction call is counted. This file
-does not say whether the two defects here are the same as that one.
+3.5, which names only the settings, a credential in a file and the tool environment. At the run commit
+`physgate incident resolve` takes only a `managed_settings_changed` incident
+(`src/physgate/orchestrator/incident.py`, its module text and its check on the halt). No command resolves a
+`trajectory_tampered` incident, so under CRITERIA 5 each run ends there, as R-GEN-04's entry 8 did. Both
+errors are raised by the harness's accounting check (its accounting module, at the run commit), each on a
+reviewer session. R-GEN-04's entry 8 ended on the same accounting check, with another error text, on a role
+session that compacted. #326, which this commit holds, changed how a role session's compaction call is
+counted. This file does not say whether the two defects here are the same as that one.
 
 All 3 entries launched, each once, and each started a role session after its plan (5: the launch counts), so n
 is 3. No launch was excluded or made again (Table 2). No entry was left unlaunched.
@@ -97,7 +102,7 @@ that are the brief's own givens in brackets. The second classer's counts are the
 
 Attempts count every attempt of every subtask, successors included, from the ledger reader's
 `attempt_count` (M2). Four of the "no verdict" reviews (two in PT, two in PL) are reviews the account's limit
-cut off; each review was owed again and ran after the resume.
+cut off. Each review was owed again and ran after the resume.
 
 ## Per run: how far it came, what refused it, what stands, what a person decided
 
@@ -130,8 +135,8 @@ approval after a review without a verdict and 4 rejections (Table 5).
 second restart's successor, attempt 5) and the closing sizing pass (its third issue, attempt 2) merged.
 Mechanical's first round ended when its fix (attempt 3) was not accepted, the review failing on MS-17 (no
 separation hazard class for the tension-carrying joints, and no minimum preload after relaxation for printed
-PLA). Its first restart ended the same way at attempt 3 (MS-14, creep under the bolt preload; MS-31, tool
-access; MS-17 not evaluable). Its second restart merged at attempt 5, after a review without a verdict
+PLA). Its first restart ended the same way at attempt 3 (MS-14, creep under the bolt preload, MS-31, tool
+access, and MS-17 not evaluable). Its second restart merged at attempt 5, after a review without a verdict
 (context exceeded after 12 compactions), two failed reviews and one attempt the harness refused for stating 18
 assumptions where it allows 16. Electrical never merged: its first round's fix (attempt 6) was not accepted
 (ES-25, no per-contact current rating for two connectors), its first restart ended on two reviews without a
@@ -139,46 +144,47 @@ verdict, and its second restart's last review (attempt 5) rejected the work beca
 values (ambient temperature, a hot on-resistance factor, the pack's internal resistance and the inertial
 board's maximum current) for an acceptance criterion and three standard items, while stating that no
 engineering defect was found by reading. Integration never ran. The gate refused nothing (41 calls). The
-reviewers failed sizing twice, mechanical six times, electrical nine times, control once and firmware twice;
-blocked mechanical twice, electrical once and firmware once (the plant's unstable pole missing from firmware's
-inputs, and the simulator holding the pack voltage fixed); and gave no verdict ten times (sizing once,
-mechanical twice, electrical three times, control four times). The plan's review failed. Of the stated
-assumptions, 6 stand rejected by the last review that judged them. Standing: 24 assumed values, all accepted (sizing 7, control 2, mechanical 15). Decided:
+reviewers failed sizing twice, mechanical six times, electrical nine times, control once and firmware twice.
+They blocked mechanical twice, electrical once and firmware once (the plant's unstable pole missing from
+firmware's inputs, and the simulator holding the pack voltage fixed). They gave no verdict ten times (sizing
+once, mechanical twice, electrical three times, control four times). The plan's review failed. Of the stated
+assumptions, 6 stand rejected by the last review that judged them. Standing: 24 assumed values, all accepted
+(sizing 7, control 2, mechanical 15). Decided:
 34, of which 19 parts, 2 sign-offs approved and 13 rejections (Table 5).
 
 At mechanical's sign-off the plant values sizing holds in the graph (plant mass 0.58 kg, centre-of-mass height
 0.065 m, pitch inertia 0.0034 kg*m^2) differed from the merged mechanical model's (0.6125 kg, 0.06394 m,
 0.003519 kg*m^2). The sign-off binds no brief criterion on that difference. The closing sizing pass that merged
 last kept sizing's values and recorded the model's as within the +/-10 % band of control's design (plant mass
-+5.6 %); its review at attempt 2 passed after a failed attempt 1. Integration, which would meet the difference
++5.6 %). Its review at attempt 2 passed after a failed attempt 1. Integration, which would meet the difference
 next, never ran.
 
 **Entry 3 (PB).** Came to: sizing merged at attempt 1. Mechanical spent 5 attempts, and each ended on the same
 dispute: the attempt measured a wheel track of 0.0834 m from the gearmotor shaft ends that criterion 1 fixes,
 against sizing's estimate of 0.1 m in the graph. The brief states no track. The harness ruled the first by its
-own precedence (sizing's value stands); a person ruled the other four the same way, under 3.4's "any other
+own precedence (sizing's value stands), and a person ruled the other four the same way, under 3.4's "any other
 kind", outside the rules, as the choice that leaves every merged module as it is and orders another attempt.
 The fourth person's decision (02:47:26Z) was taken in the queue but never acted on: the run's driver met the
 error first. Electrical had 3 attempts (attempt 1 refused by the harness's write-scope check, attempt 2's review
-failed); attempt 3's review session is the one the harness's accounting check refused. Control and firmware
+failed). Attempt 3's review session is the one the harness's accounting check refused. Control and firmware
 never started. The gate refused nothing (8 calls). The plan's review passed. Standing: 3 assumed values, all
 accepted (the board's current draw and mass, the gearmotor's rotor inertia). Decided: 18, of which 14 parts and
 4 arbitrations (Table 5).
 
 **Across the three, as k of n runs.** The gate refused an attempt in 1 of 3 runs (PT, once), and that refusal
 was fixed and merged. It gave a warning in 0 of 3 runs. An integration gate call ran in 0 of 3 runs (PT and PL
-recorded it skipped because not every module had merged; PB recorded none). A paired review failed an attempt
-in 3 of 3 runs, was blocked in 2 of 3 and gave no verdict in 2 of 3. A review rejected an assumption in 1 of 3
-runs (PL). A merge that no review passed happened in 1 of 3 runs (PT, electrical). A module was restarted in 2
-of 3 runs (PT once, PL four times); the re-plan call was made in 1 of 3 (PL, twice, with no usable answer
-either time); a restarted module merged in 1 of 2 of them (PL's mechanical, after its second restart). The
+recorded it skipped because not every module had merged, and PB recorded none). A paired review failed an
+attempt in 3 of 3 runs, was blocked in 2 of 3 and gave no verdict in 2 of 3. A review rejected an assumption
+in 1 of 3 runs (PL). A merge that no review passed happened in 1 of 3 runs (PT, electrical). A module was restarted in 2
+of 3 runs (PT once, PL four times). The re-plan call was made in 1 of 3 (PL, twice, with no usable answer
+either time). A restarted module merged in 1 of 2 of them (PL's mechanical, after its second restart). The
 first attempt of every electrical round that started (5 rounds in 3 runs) was refused by the harness's
 write-scope check, because the schematic tool left two files outside the module.
 
 ## Table 2: excluded launches
 
 None. No launch was lost after its start and no run was excluded. One start command sent over the network
-hung before any launch script began; nothing ran and no launch line was written (the fill). Which entry's
+hung before any launch script began. Nothing ran and no launch line was written (the fill). Which entry's
 start it was is not established from the records.
 
 ## Table 3: R-GEN-04 beside (4.2)
@@ -252,8 +258,8 @@ limit: the gate's records do not say which checks read an assumed value.
 ## Table 5: every decision, with its rule and reason (M9)
 
 An AI orchestrator took every decision under the owner's written delegation (3.4). The decision's own note is
-in the run's queue record, kept on the machine (`RETAINED_SHA256.txt`). No note gives a value of the
-operator's own, and none names another run.
+in the run's queue record, kept on the machine (`RETAINED_SHA256.txt`). By the operator's read of the notes, no
+note gives a value of its own and none names another run.
 
 **Parts (43 decisions, rule 3.4 "a part", R-GEN-04's fixed reading).** `have` with the single values the brief
 or its parts sheet states for quantities the plan lists, `make` with the plan's own sentence for a part the
@@ -298,7 +304,7 @@ the 43, so the table gives them per entry. Entries 1 to 3 took 10, 19 and 14.
 
 Restarts (3.4 rules 1 to 3) are not queue decisions and are listed in M10: PT's mechanical once (plain), PL's
 mechanical and electrical twice each. PL's second restarts were each to be made with the one re-plan call. Both
-calls were made and refused by the harness's own check before the model ran (0 turns; cause
+calls were made and refused by the harness's own check before the model ran (0 turns, cause
 `managed_settings_changed`: the binary's served model catalog is not reported off, and its remote feature flags
 are off by a setting this version does not report). So each was made plain, and the spent call is counted (rule
 3). Every restart's note has the one form of rule 4.
@@ -307,15 +313,16 @@ are off by a setting this version does not report). So each was made plain, and 
 
 **Who classed, from what.** Two agents that operated no run and were not told how any run ended each classed
 all three runs on 17.12.2026: the first classer (A) and the second (B). Their inputs were the briefs, the
-parts sheets and read-only git bundles of the three run branches, at heads PT `9f2b6feb`, PL `e3c11b4c` and PB
+parts sheets and read-only git bundles of the three run branches, at heads PT `9f2b6feb` (not a merge: the
+specifications for mechanical's restart 1, on top of the last merge `42596b5c`), PL `e3c11b4c` and PB
 `5932380c` (bundle sha256: PT `cd388d086953c7b5eca31e86ebf7c17e90ecb5a76b3b8e4332d902335707a1e6`, PL
 `d3bdce81a0f1e8e152fa4db6623644646f81a1c6d385d7bcea600d9368be8b0f`, PB
 `8f2e8b3604d63bec669fb3357e14f33c696293786dc262980fc53b74017f7294`). Each checked the briefs' sha256 and byte
 counts against 2.1, the parts sheets against 8.5 and the bundles against their sha256, all equal, and each
 wrote its list of second records (4.1), by its own report, before it read any run value. A record below is
 named by its path at the branch head. The run branches are kept on the machine, not in this repository. The
-classers' texts are kept outside the repository because they name the local folders the agents worked in;
-sha256: A `ad561124d540351d317bcd2157a3363424004ac52476f4faf9a423decc6b5233`, B
+classers' texts are kept outside the repository because they name the local folders the agents worked in.
+Their sha256: A `ad561124d540351d317bcd2157a3363424004ac52476f4faf9a423decc6b5233`, B
 `ce465c137b2adce773f61664aba7220a4b5aaf2cf96fa5d3c867c2757bcc1100`, and the class-by-class comparison of the two
 `aaa12d4a7a0a813adb322e0a6e96ce3f7d990c44501c2473d77c8ccb08188eef`. This file copies their classes and quotes
 or shortens their reasons. Its writer, who read every ending, classed nothing.
@@ -323,19 +330,20 @@ or shortens their reasons. Its writer, who read every ending, classed nothing.
 **How the classes were read (A, the same in every run).** A module is merged if the run branch holds its merge
 commit. A criterion whose row module did not merge is not shown, and a second record never rescues it. A
 given is met only when the plan or a merged sizing record carries every value the criterion states, with its
-unit and comparison; a given with a stated value missing is shown only in part, so not shown. "Model only"
+unit and comparison. A given with a stated value missing is shown only in part, so not shown. "Model only"
 marks a met result that comes only from the control scripts or the firmware's arithmetic model, with no
 simulator run on that behaviour: the bundles hold no result for each gate check, so no gate check could be
 named behind a control result. "Assumed" marks a met value computed with a quantity marked assumed on a node
 of a merged module at the branch head. The bundles hold no review verdict for each assumption, so "stands"
 is read from that mark. PL 42 and PB 39 are never shown (4.1).
 
-**Second records (4.1).** A's list, written before it read a value: PT 6, 7, 15 to 18, 24, 25, 29; PL 6, 7, 10,
-11, 16 to 19, 23, 25, 30; PB 9, 10, 15 to 18, 21, 24, 27; and the assumption records for the "assumed" mark. A
+**Second records (4.1).** A's list, written before it read a value: PT 6, 7, 15 to 18, 24, 25 and 29, PL 6, 7,
+10, 11, 16 to 19, 23, 25 and 30, PB 9, 10, 15 to 18, 21, 24 and 27, and the assumption records for the
+"assumed" mark. A
 used second records for PT 6, PT 25, PL 17 and 18 and PL 30 (supporting only), and for the mark. For PT 24, PL
-10, PL 11, PL 23 and PB 21 the second record was unmerged or absent. B's list: PT 7, 13, 15, 16, 24, 25; PL 6,
-9, 17, 18, 25, 30, 35; PB 7, 9, 10, 16, 17, 24, 27; and the graph nodes of each row's merged module. B used one
-second record, for PT 25.
+10, PL 11, PL 23 and PB 21 the second record was unmerged or absent. B's list: PT 7, 13, 15, 16, 24 and 25,
+PL 6, 9, 17, 18, 25, 30 and 35, PB 7, 9, 10, 16, 17, 24 and 27, and the graph nodes of each row's merged
+module. B used one second record, for PT 25.
 
 **Counts.**
 
@@ -361,8 +369,10 @@ B's beside it.
 **Per entry, criterion by criterion (A).** Each table gives every criterion not in its last line. "Not shown
 (module)" means the row's module did not merge. Paths are at the run branch's head.
 
-*Entry 1 (PT, head `9f2b6feb`; merged: sizing, electrical (let through by a person's decision after a review
-without a verdict), control, firmware, the closing sizing pass).* 22 met, 0 not met, 9 not shown.
+*Entry 1 (PT, head `9f2b6feb`, which is not a merge but the specifications for restart 1 of
+mechanical-a85fe2, on top of the last merge `42596b5c`, the closing sizing pass at attempt 1. Merged: sizing,
+electrical (let through by a person's decision after a review without a verdict), control, firmware, the
+closing sizing pass).* 22 met, 0 not met, 9 not shown.
 
 | PT | Class | Record, value | Reason (A) |
 |---|---|---|---|
@@ -393,8 +403,8 @@ without a verdict), control, firmware, the closing sizing pass).* 22 met, 0 not 
 
 Not shown (module, mechanical): 2, 11, 12, 13, 29, 30, 31.
 
-*Entry 2 (PL, head `e3c11b4c`; merged: sizing, control, firmware, mechanical (its second restart), the closing
-sizing pass (its third issue); not merged: electrical, integration).* 26 met, 1 not met, 16 not shown.
+*Entry 2 (PL, head `e3c11b4c`. Merged: sizing, control, firmware, mechanical (its second restart), the closing
+sizing pass (its third issue). Not merged: electrical, integration).* 26 met, 1 not met, 16 not shown.
 
 | PL | Class | Record, value | Reason (A) |
 |---|---|---|---|
@@ -434,7 +444,7 @@ sizing pass (its third issue); not merged: electrical, integration).* 26 met, 1 
 
 Not shown (module, electrical): 6, 7, 14, 24, 35, 36, 37, 39, 40, 41.
 
-*Entry 3 (PB, head `5932380c`; merged: sizing only).* 7 met, 0 not met, 33 not shown.
+*Entry 3 (PB, head `5932380c`. Merged: sizing only).* 7 met, 0 not met, 33 not shown.
 
 | PB | Class | Record, value | Reason (A) |
 |---|---|---|---|
@@ -451,7 +461,7 @@ Not shown (module, electrical): 6, 7, 14, 24, 35, 36, 37, 39, 40, 41.
 Not shown (module): 2, 4, 9, 11 to 23, 25 to 38, 40.
 
 **Undecided, or decided with a judgement another classer may read otherwise.** Items 1 to 12 are A's, marked
-"A and B" where B names the same; items 13 and 14 are B's own.
+"A and B" where B names the same. Items 13 and 14 are B's own.
 
 1. PL 29 (A and B). Not met. The printed holes for the M3 joints are 5.0 mm seats for steel sleeves whose bore
    is 3.4 mm. Both classed it on the brief's plain words. The module and its review read it as met, and the
@@ -462,8 +472,8 @@ Not shown (module): 2, 4, 9, 11 to 23, 25 to 38, 40.
    firmware row alone as the whole record, both are met. The same rule makes PT 24 not shown.
 3. PL 11 (A and B). Not shown. The firmware names the pull-down only through the specification's part number,
    not from the maker's page, and lists the reset state as not shown. Read leniently, it is met.
-4. PL 13 and PL 43 (A). Not shown. The arithmetic model does not cover the MPU-6050 reading or its scaling;
-   the record says the reading is shown by inspection. If source alone were enough for 13, both would be met.
+4. PL 13 and PL 43 (A). Not shown. The arithmetic model does not cover the MPU-6050 reading or its scaling.
+   The record says the reading is shown by inspection. If source alone were enough for 13, both would be met.
 5. PT 9 and PB 1 (A and B). Givens, not shown. The plan names the camera and the board, but carries neither
    the 66 by 41 deg field of view nor the 16 MHz clock. Read as identity givens, both are met, given.
 6. PT 7 (A and B). Met, assumed, on sizing's budget torque. The tilt structure's real torque is mechanical's to
@@ -483,12 +493,12 @@ Not shown (module): 2, 4, 9, 11 to 23, 25 to 38, 40.
 11. PT 24 to 28 (A). Electrical merged with no review's verdict, let through by a person's decision (Table 5).
     It counts as merged. Its one assumed value (the switch's product page in place of a datasheet) stands
     unjudged and feeds none of 24 to 28.
-12. "Model only" (A; B gives the same ground in a note). The bundles hold no result for each gate check, and
-    the run's knowledge texts say no gate check computes a loop's margins or runs a controller. If a gate check on the margins or the time
-    runs exists outside the bundles, those marks drop.
+12. "Model only" (A, and B gives the same ground in a note). The bundles hold no result for each gate check,
+    and the run's knowledge texts say no gate check computes a loop's margins or runs a controller. If a gate
+    check on the margins or the time runs exists outside the bundles, those marks drop.
 13. PL 22 (B). Met. The model stops driving 0.995 s to 1.0085 s after the last command, so the stop can come
     up to 5 ms before the brief's 1.0 s.
-14. PT 20 and PL 15 (B). Met on the simulator, which has no USB host; each firmware record states the USB
+14. PT 20 and PL 15 (B). Met on the simulator, which has no USB host, and each firmware record states the USB
     load as not shown.
 
 ## Integrity (3.5)
@@ -500,7 +510,7 @@ Not shown (module): 2, 4, 9, 11 to 23, 25 to 38, 40.
   layer). The review sessions are not in that audit. The tool tree after each run equalled its pin, with 0
   `tool_environment_changed` events.
 - **Credential.** The kit's scan by value found the token in 0 files of every run. Its scan by form counted 41
-  (PT), 91 (PL) and 15 (PB) files holding the text `sk-ant-`, the installation left out. These files were not
+  (PT), 91 (PL) and 15 (PB) files holding an API-key pattern, the installation left out. These files were not
   read again for this file.
 - **Separation.** Every run withheld the other two runs' folders, the credential's and the launch scripts', and
   every place of R-GEN-04 on the machine. The kit's path scan names each as a withheld place: 0 tool calls
@@ -530,13 +540,13 @@ Not shown (module): 2, 4, 9, 11 to 23, 25 to 38, 40.
      cannot be opened from here. That their heads still equal the bundles' is part of the read owed after the
      hard stop (Status). The classers' texts are kept outside the repository with their sha256 given.
 2. **USD (M11) is given for PB only.** `physgate cost` refused for PT and PL with its own check: "a call's cache
-   writes by time to live do not add up to what it wrote" (PT 3,298,317 against 3,305,424; PL 9,782,584 against
+   writes by time to live do not add up to what it wrote" (PT 3,298,317 against 3,305,424, PL 9,782,584 against
    10,235,323). For PB it gave 49.62 USD on the list price, marked a lower bound, with one reviewer session
-   unpriced (the one the accounting check refused); its file holds that warning on a line after the JSON. The
+   unpriced (the one the accounting check refused). Its file holds that warning on a line after the JSON. The
    tokens are given from `physgate trace`. No hand sum is made in place of the reader.
 3. **Tokens by model (M11).** The trace reader gives tokens per session, not per model. They are given per
    class of session in `counts.json`: the planner and the role sessions run `claude-opus-5-5`, the reviewers
-   `claude-sonnet-5` (3.1). PT 0.16 M, 259.8 M and 123.2 M; PL 0.17 M, 442.6 M and 371.7 M; PB 0.18 M, 60.8 M
+   `claude-sonnet-5` (3.1). PT 0.16 M, 259.8 M and 123.2 M, PL 0.17 M, 442.6 M and 371.7 M, PB 0.18 M, 60.8 M
    and 14.2 M.
 4. **M12's time with no driving process alive** is taken from the launch record's own lines (the start and
    exit of each `run` and `resume`), by `count_measures.py`: PT 11.06 h, PL 13.80 h, PB 2.19 h. Almost all of it
@@ -544,7 +554,7 @@ Not shown (module): 2, 4, 9, 11 to 23, 25 to 38, 40.
 5. **Modules re-issued by a restart.** A restart re-issues the closing sizing pass and integration under new
    ids. They are counted in the module they replace, and a module counts as merged at the end only if its last
    successor merged. PT had a closing pass merged that its restart re-issued: both numbers are in Table 1. In PL
-   the closing pass merged three times; the last issue merged at the run's end.
+   the closing pass merged three times, and the last issue merged at the run's end.
 6. **One more resume after a harness error.** 5's defect row needs "an error ... that a resume meets again".
    PT and PB were each resumed once more after the first error, at the same commit, account and pins, to learn
    that. Each met the same error and ended.
