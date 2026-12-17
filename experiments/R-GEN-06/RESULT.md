@@ -4,11 +4,12 @@
 > frozen. Every count below is per run or "k of n". No rate, average or test is given (CRITERIA 1).
 
 **Status:** not final. Written on 17.12.2026, before the hard stop of 18.12.2026 04:00Z, when no run of the
-study was alive: PB ended on 16.12 at 03:31Z, PT on 17.12 at 04:34Z and PL on 17.12 at 13:47:50Z. Two things
-are owed before it is final. First, the criteria classing of 4.1 (M8), by two agents that operated no run and
-are not told how the runs ended; until then every criteria count in this file reads "not classed yet".
-Second, a read after the hard stop that each run's event log still equals its sha256 in
-`evidence/RETAINED_SHA256.txt` and that no process of the study is alive.
+study was alive: PB ended on 16.12 at 03:31Z, PT on 17.12 at 04:34Z and PL on 17.12 at 13:47:50Z. The
+criteria classing of 4.1 (M8), by two agents that operated no run and were not told how any run ended, was
+added on 17.12.2026 (section "M8"). One thing is owed before the file is final: a read after the hard stop
+that each run's event log still equals its sha256 in `evidence/RETAINED_SHA256.txt`, that each run branch's
+head still equals the head the classing read (PT `9f2b6feb`, PL `e3c11b4c`, PB `5932380c`), and that no
+process of the study is alive.
 
 **Run commit:** `6ff90caf9c328d6357505e94bd50a161d0f8f0a2` (3.1), the same for all three counted runs, each
 from a clean checkout that recorded the SHA. Claude Code 2.1.301, the listed build. No harness code,
@@ -31,8 +32,8 @@ dated fill `fills/17.12.2026-ends-halts-and-account.json`.
 ## The headline (7.2)
 
 **Sentence 1.** None of the 3 whole runs ended complete, although a failed module could be restarted twice.
-They merged 1 to 5 of their 7 planned modules and stopped at: a defect of the harness's accounting check, which refused a reviewer session of the
-restarted mechanical module that held a response the binary cut short (PT, 4 of 7 merged); electrical
+They merged 1 to 5 of their 7 planned modules and stopped at: a defect of the harness's accounting check,
+which refused a reviewer session of the restarted mechanical module that held a response the binary cut short (PT, 4 of 7 merged); electrical
 rejected by its last review after its second restart, with no restart left, so integration never ran (PL, 5
 of 7); and a defect of the harness's accounting check on a reviewer session that compacted once, at the
 review of electrical's third attempt (PB, 1 of 7).
@@ -41,15 +42,19 @@ review of electrical's third attempt (PB, 1 of 7).
 halted by the account's limit; these runs are on another commit and are not compared as arms.
 
 **Sentence 3.** In the 3 unfinished designs, 1 to 24 assumed values that only a model reviewed still stand,
-[not classed yet] of the brief's criteria are shown met on the records and [not classed yet] are not shown,
-and an AI took all 68 decisions in a person's place.
+7 to 26 of the brief's criteria are shown met on the records and 9 to 33 are not shown, and an AI took all 68
+decisions in a person's place.
 
 Beside sentence 1: 2 of the 3 runs needed a person to restart a module (PT once, PL four times), and none ended
 complete with or without a restart (threat 6). Nothing was built. "Merged" means merged on the run's records.
 
 Beside sentence 3: PT holds one more assumed value that no review judged. It merged with electrical's attempt
 3, which a person let through after a review without a verdict (Table 5). The briefs have 31 (PT), 43 (PL) and
-40 (PB) criteria. The criteria counts wait for the classing of 4.1 (deviation 1).
+40 (PB) criteria, and the counts are per run (Table 1 and the M8 section). Of the criteria shown met in a run,
+4 to 5 are the brief's own givens, 0 to 8 are met by a model alone and 1 to 10 rest on an assumed value that
+stands (the second classer reads 1 to 12). One criterion was shown not met, in 1 of 3 runs (PL 29). The
+classing is an agent's reading of the records by 4.1's rule. The second classer's counts of met, not met and
+not shown are the same in all three runs.
 
 ## How each run ended, cause first (CRITERIA 5, M13)
 
@@ -80,13 +85,15 @@ is 3. No launch was excluded or made again (Table 2). No entry was left unlaunch
 "Rejected (review)" gives the paired reviews that failed, were blocked, or gave no verdict. "Assumptions" is
 stated / accepted / rejected / standing, with those not judged in brackets. "Decisions" counts every decision a
 person (here an AI) took, from the queue reader, with the merges a decision let through in brackets. Tokens are
-all classes and both models together (M11). The hours are M12's first-to-last-event time.
+all classes and both models together (M11). The hours are M12's first-to-last-event time. "Criteria" is M8 by
+the first classer (the M8 section): met / not met / not shown, out of the brief's 31, 43 or 40, with the met
+that are the brief's own givens in brackets. The second classer's counts are the same.
 
 | Entry | Brief | Ended (M13) | Merged / planned | Attempts | Restarts (re-planned) | Refused / fixed (gate) | Rejected (review) | Assumptions stated / accepted / rejected / standing | Criteria met / not met / not shown (givens) | Decisions (merges let through) | Tokens, USD, h |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | PT | `incomplete`, then after a restart no step printed and `halted` (incident): harness defect | 4 of 7 (5 before the restart re-issued the closing sizing pass) | 18 | 1 (0) | 1 / 1 | 5 failed, 2 blocked, 5 no verdict | 24 / 7 / 0 / 2 (17) | not classed yet | 16 (1) | 383.2 M, not given, 30.39 h |
-| 2 | PL | `incomplete`: electrical rejected after its second restart, not restartable | 5 of 7 | 43 | 4 (0; 2 re-plan calls, neither with a usable answer) | 0 / 0 | 20 failed, 4 blocked, 10 no verdict | 56 / 48 / 6 / 24 (2) | not classed yet | 34 (0) | 814.5 M, not given, 39.24 h |
-| 3 | PB | no step printed after `waiting_for_limit`; `halted` (incident): harness defect | 1 of 7 | 9 | 0 (0) | 0 / 0 | 1 failed, 0 blocked, 0 no verdict | 6 / 3 / 0 / 3 (3) | not classed yet | 18 (0) | 75.2 M, 49.62 USD (a lower bound), 4.91 h |
+| 1 | PT | `incomplete`, then after a restart no step printed and `halted` (incident): harness defect | 4 of 7 (5 before the restart re-issued the closing sizing pass) | 18 | 1 (0) | 1 / 1 | 5 failed, 2 blocked, 5 no verdict | 24 / 7 / 0 / 2 (17) | 22 / 0 / 9 (5) | 16 (1) | 383.2 M, not given, 30.39 h |
+| 2 | PL | `incomplete`: electrical rejected after its second restart, not restartable | 5 of 7 | 43 | 4 (0; 2 re-plan calls, neither with a usable answer) | 0 / 0 | 20 failed, 4 blocked, 10 no verdict | 56 / 48 / 6 / 24 (2) | 26 / 1 / 16 (4) | 34 (0) | 814.5 M, not given, 39.24 h |
+| 3 | PB | no step printed after `waiting_for_limit`; `halted` (incident): harness defect | 1 of 7 | 9 | 0 (0) | 0 / 0 | 1 failed, 0 blocked, 0 no verdict | 6 / 3 / 0 / 3 (3) | 7 / 0 / 33 (4) | 18 (0) | 75.2 M, 49.62 USD (a lower bound), 4.91 h |
 
 Attempts count every attempt of every subtask, successors included, from the ledger reader's
 `attempt_count` (M2). Four of the "no verdict" reviews (two in PT, two in PL) are reviews the account's limit
@@ -298,9 +305,191 @@ are off by a setting this version does not report). So each was made plain, and 
 
 ## M8: the brief's criteria on the run's records (4.1)
 
-Not classed yet. 4.1 asks for an agent that did not operate any run and is not told how the others ended, and a
-second such agent for all three runs, with every difference listed. Neither had classed at the writing of this
-file. This file's writer read every ending, so it classes nothing (deviation 1).
+**Who classed, from what.** Two agents that operated no run and were not told how any run ended each classed
+all three runs on 17.12.2026: the first classer (A) and the second (B). Their inputs were the briefs, the
+parts sheets and read-only git bundles of the three run branches, at heads PT `9f2b6feb`, PL `e3c11b4c` and PB
+`5932380c` (bundle sha256: PT `cd388d086953c7b5eca31e86ebf7c17e90ecb5a76b3b8e4332d902335707a1e6`, PL
+`d3bdce81a0f1e8e152fa4db6623644646f81a1c6d385d7bcea600d9368be8b0f`, PB
+`8f2e8b3604d63bec669fb3357e14f33c696293786dc262980fc53b74017f7294`). Each checked the briefs' sha256 and byte
+counts against 2.1, the parts sheets against 8.5 and the bundles against their sha256, all equal, and each
+wrote its list of second records (4.1), by its own report, before it read any run value. A record below is
+named by its path at the branch head. The run branches are kept on the machine, not in this repository. The
+classers' texts are kept outside the repository because they name the local folders the agents worked in;
+sha256: A `ad561124d540351d317bcd2157a3363424004ac52476f4faf9a423decc6b5233`, B
+`ce465c137b2adce773f61664aba7220a4b5aaf2cf96fa5d3c867c2757bcc1100`, and the class-by-class comparison of the two
+`aaa12d4a7a0a813adb322e0a6e96ce3f7d990c44501c2473d77c8ccb08188eef`. This file copies their classes and quotes
+or shortens their reasons. Its writer, who read every ending, classed nothing.
+
+**How the classes were read (A, the same in every run).** A module is merged if the run branch holds its merge
+commit. A criterion whose row module did not merge is not shown, and a second record never rescues it. A
+given is met only when the plan or a merged sizing record carries every value the criterion states, with its
+unit and comparison; a given with a stated value missing is shown only in part, so not shown. "Model only"
+marks a met result that comes only from the control scripts or the firmware's arithmetic model, with no
+simulator run on that behaviour: the bundles hold no result for each gate check, so no gate check could be
+named behind a control result. "Assumed" marks a met value computed with a quantity marked assumed on a node
+of a merged module at the branch head. The bundles hold no review verdict for each assumption, so "stands"
+is read from that mark. PL 42 and PB 39 are never shown (4.1).
+
+**Second records (4.1).** A's list, written before it read a value: PT 6, 7, 15 to 18, 24, 25, 29; PL 6, 7, 10,
+11, 16 to 19, 23, 25, 30; PB 9, 10, 15 to 18, 21, 24, 27; and the assumption records for the "assumed" mark. A
+used second records for PT 6, PT 25, PL 17 and 18 and PL 30 (supporting only), and for the mark. For PT 24, PL
+10, PL 11, PL 23 and PB 21 the second record was unmerged or absent. B's list: PT 7, 13, 15, 16, 24, 25; PL 6,
+9, 17, 18, 25, 30, 35; PB 7, 9, 10, 16, 17, 24, 27; and the graph nodes of each row's merged module. B used one
+second record, for PT 25.
+
+**Counts.**
+
+| Entry | Brief | Criteria | Met | Not met | Not shown | Of the met: givens | Of the met: model only | Of the met: resting on an assumed value that stands | B: met / not met / not shown (givens, model only, assumed) |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | PT | 31 | 22 | 0 | 9 | 5 | 4 | 5 | 22 / 0 / 9 (5, 4, 5) |
+| 2 | PL | 43 | 26 | 1 | 16 | 4 | 8 | 10 | 26 / 1 / 16 (4, 8, 12) |
+| 3 | PB | 40 | 7 | 0 | 33 | 4 | 0 | 1 | 7 / 0 / 33 (4, 0, 1) |
+
+**A and B.** The comparison covered class and marks for all 114 criteria. All 114 have the same class. Two
+differ in their marks:
+
+- **PL 26** (printed parts in PLA within 220 x 220 x 250 mm, masses at 1.24 g/cm^3). A: met, no mark, "no
+  assumed value enters them". B: met, assumed, "pack dimensions and ambient temperature assumed".
+- **PL 32** (the distance sensor at the front, facing forward, centred). A: met, no mark, "no assumed value
+  enters them". B: met, assumed, "sensor height assumed".
+
+A flags a met value only when it is computed with an assumed value, not when an assumption's list of what it
+affects names the criterion's module (A's item 10 below). 4.1 asks that every difference be listed and says
+nothing on how one is settled. No step is added here: the classing in Table 1 and the headline is A's, with
+B's beside it.
+
+**Per entry, criterion by criterion (A).** Each table gives every criterion not in its last line. "Not shown
+(module)" means the row's module did not merge. Paths are at the run branch's head.
+
+*Entry 1 (PT, head `9f2b6feb`; merged: sizing, electrical (let through by a person's decision after a review
+without a verdict), control, firmware, the closing sizing pass).* 22 met, 0 not met, 9 not shown.
+
+| PT | Class | Record, value | Reason (A) |
+|---|---|---|---|
+| 1 | met, given | `.physgate/specs/sizing-3ac1b9.md`, `sizing.drive_axis` overall ratio 110.2418 (51.446 x 45/21) | plan and merged sizing carry parts, value and comparison |
+| 3 | met, given | `sizing.drive_axis` supply_voltage 7.2 V, six cells x 1.2 V | plan and sizing carry value and comparison |
+| 4 | met, given | `.physgate/specs/sizing-3ac1b9.md` "Nominal pack voltage 7.2 V only (brief 4)" | the plan fixes 7.2 V for every judgement |
+| 5 | met, given | `sizing.drive_axis` duty_cycle 0.75, "300 of 400 counts" | plan and sizing carry it |
+| 6 | met | `sizing.drive_axis` stall_current 1.35 A against 1.8 A; second record `modules/firmware/src/config.h` 300-count limit | sizing shows it, and the merged firmware holds the limit |
+| 7 | met, assumed | `modules/sizing/RECORD.md` criterion 7, holding 0.3333 A against 0.3375 A | sizing's budget torque rests on the assumed external gear efficiency 0.90; the bracket masses are sizing's estimates and mechanical did not merge |
+| 8 | met | `modules/sizing/RECORD.md` criterion 11, 0.1071 N*m at stall current with efficiency 1 | under 0.196 N*m with no assumed value; control's simulated 0.0596 N*m agrees |
+| 9 | not shown (in part) | `.physgate/specs/mechanical-a85fe2.md`, board 25 x 24 mm, 11.5 mm tall | neither plan nor sizing carries the 66 by 41 deg field of view |
+| 10 | met, given | `sizing.drive_axis` supported_mass 0.05 kg, payload offset at most 0.03 m | plan and sizing carry both values |
+| 14 | met | `modules/firmware/RECORD.md` criteria 9 and 10, 12.000 counts per motor turn; `src/config.h` 1322.901 per output turn | simulated count and source constant |
+| 15 | met, model only, assumed | `control.position_loop` rest errors 0.232 and 0.223 deg | control's simulation only (the simulator runs open loop); assumed gear efficiency; backlash not modelled |
+| 16 | met, model only, assumed | `control.position_loop` settling 0.76 s, overshoot 0.232 deg | met at the nominal and low rotor inertia; the record shows a miss at 3.1e-8 to 3.6e-8 kg*m^2, inside sizing's range |
+| 17 | met, model only, assumed | `control.position_loop` pan phase margin 31.94 deg at the highest rotor inertia, tilt 64.37 deg | control's analysis only, on the assumed efficiency |
+| 18 | met, model only, assumed | `control.position_loop` lowest upward gain margins 17.20 (pan), 4.106 (tilt) | control's analysis only, on the assumed efficiency |
+| 19 | met | `modules/firmware/RECORD.md` criterion 4, 100.0000 Hz | simulator |
+| 20 | met | `modules/firmware/RECORD.md` criterion 5, largest lateness 0.0309 ms | simulator |
+| 21 | met | `modules/firmware/RECORD.md` criteria 6 and 7, 19,999.997 to 20,000.000 Hz, full scale 400 | simulator and source |
+| 22 | met | `modules/firmware/RECORD.md` criteria 13 and 14, off 0.2694 to 0.2698 s after the last edge | simulator |
+| 23 | met | `modules/firmware/RECORD.md` criteria 15 to 17, homing and clamp to the travel ends | simulator, buttons standing in for the switches; the travel ends are the plan's |
+| 24 | not shown (in part) | `modules/electrical/exports/home_switch.csv` two Pololu #1402; second record (mechanical) not merged | the switch is drawn; the press with 0.9 N is mechanical's, which did not merge |
+| 25 | met | `modules/electrical/exports/home_switch.net` pan home pin 12, tilt home pin 5, common to ground; second record `modules/firmware/src/config.h` INPUT_PULLUP | netlist and firmware set-up; the electrical merge passed no review |
+| 26 | met | `modules/electrical/home_switch.kicad_sch`, one sheet, values and part numbers | one sheet |
+| 27 | met | `modules/electrical/exports/home_switch.erc.json` 0 errors, 1 warning with its reason | zero errors, the warning explained |
+| 28 | met | `home_switch.net` and `home_switch.csv` | both agree with the sheet |
+
+Not shown (module, mechanical): 2, 11, 12, 13, 29, 30, 31.
+
+*Entry 2 (PL, head `e3c11b4c`; merged: sizing, control, firmware, mechanical (its second restart), the closing
+sizing pass (its third issue); not merged: electrical, integration).* 26 met, 1 not met, 16 not shown.
+
+| PL | Class | Record, value | Reason (A) |
+|---|---|---|---|
+| 1 | met, given | `.physgate/specs/firmware-ed7754.md` "Arduino Micro, 16 MHz", `electrical-62bbb2.md` "Arduino Micro A000053 (or Leonardo)", 5 V | the plan carries board, chip, clock and voltage |
+| 2 | met | `modules/firmware/platformio.ini` atmelavr@5.3.0, board micro, framework arduino | the merged firmware builds as stated |
+| 3 | met, given | `sizing.motor_drive` gear_ratio 34.014, Pololu #4864 | plan and sizing carry it |
+| 4 | met, given | `sizing.pack_supply` 7.4 V, 7920 C | plan and sizing carry it |
+| 5 | met, given | `.physgate/specs/sizing-3ac1b9.md` "All figures at the nominal pack voltage 7.4 V" | the plan fixes 7.4 V |
+| 8 | met | `modules/sizing/README.md` criterion 5, 1.26 A at 8.4 V against 3.0 A | sizing shows it |
+| 9 | met, assumed | `modules/sizing/README.md` criterion 6, 0.26 A per motor | rests on the assumed rolling resistance 0.05 and tilt allowance |
+| 10 | not shown (in part) | `modules/firmware/README.md` criteria 7 and 8, 20,000.0000 Hz on D9 and D10; second record (electrical netlist) not merged | the wiring to the carrier's PWM inputs is electrical's |
+| 11 | not shown (in part) | `modules/firmware/README.md` criterion 13, STBY low through set-up | no merged record names the carrier's pull-down with the maker's page |
+| 12 | met, model only | `modules/firmware/src/encoders.cpp`, `src/config.h` 1632.67, `model/law_model.py` 48 counts per turn | source and arithmetic model, both named |
+| 13 | not shown (in part) | `modules/firmware/src/config.h` address 0x68, 65.5 LSB per deg/s | source only; the model does not cover the reading |
+| 15 | met | `modules/firmware/README.md` criteria 5 and 6, mean 100.0000 Hz, lateness 12.31 us | simulator |
+| 16 | met, model only, assumed | `control.design` phase margin 1.0925 rad (62.6 deg), gain margins 2.2375 up, 0.4292 down | control's analysis only, on the assumed rotor inertia and its lower bound |
+| 17 | met, model only, assumed | `control.design` 0.2994 and -0.2995 m/s | control's simulation only, on the assumed rotor inertia |
+| 18 | met, model only, assumed | `control.design` yaw rate 1.5709 rad/s | control's simulation only; the turn law rests on the assumed yaw inertia |
+| 19 | met, model only, assumed | `control.design` peak tilt 0.0706 rad, 0.02429 rad after settling | control's simulation only, on the assumed rotor inertia |
+| 20 | met, model only | `modules/firmware/src/safety.cpp`, `law_model.py` check_fall, off at the 6th update, at most 51.61 ms | source and model, both named |
+| 21 | met | `modules/firmware/README.md` criteria 9 to 12, 0.1463 s at 112 kHz, simulator reset 0.145 s | source and simulator |
+| 22 | met, model only | `src/commands.cpp`, `law_model.py` check_commands, stop 0.9950 to 1.0085 s after the last command | the model of the code only |
+| 23 | not shown (in part) | `modules/firmware/README.md` criterion 23, off 1.0114 to 1.0118 s at 6.95 and 6.99 V; second record (electrical) not merged | the trip is shown; the 1/3 divider to A1 is electrical's |
+| 25 | met, assumed | `modules/sizing/README.md` criterion 9, 816 C in 1200 s against 6336 C | the current rests on assumed rolling resistance, tilt allowance and logic current |
+| 26 | met (B: met, assumed) | `modules/mechanical/README.md` criteria 1 to 3, largest part 62 x 140 x 178 mm, masses at 1240 kg/m^3 | boxes and volumes from the geometry helper |
+| 27 | met, assumed | `modules/mechanical/README.md` criteria 4 to 7, outer radius 39.96 mm, groove for a 72 x 3 O-ring, M3 set screw on the flat | the fit on the flat rests on assumed shaft and boss values |
+| 28 | met, assumed | `modules/mechanical/README.md` criteria 8 and 9, reach 5.01 to 5.79 mm | the hole positions rest on the assumed 17 mm spacing |
+| 29 | not met | `modules/mechanical/*.fits.json`, 29 printed holes of 5.0 mm and one of 3.4 mm | the 5.0 mm holes seat steel sleeves with a 3.4 mm bore; the brief's plain words ask for a 3.4 mm hole through the printed part |
+| 30 | met, assumed | `modules/mechanical/mass_report.tsv` 0.6324 kg, 0.000352 m off the mid-plane | rests on the assumed gearmotor mass and sensor depth |
+| 31 | met | `modules/mechanical/exports`, five STEP files in millimetres and five STL files | present |
+| 32 | met (B: met, assumed) | `modules/mechanical/README.md` criteria 15 and 16, sensor at x 20.1 to 33.6 mm facing +x, holes at y +/-18.5 mm | the bracket's hole positions |
+| 33 | met, assumed | `modules/mechanical/README.md` criteria 17 to 19, holes 37.0 mm apart, bracket 18.75 x 49.6 x 22 mm | rests on the assumed sensor tab values |
+| 34 | met | `modules/mechanical/README.md` criterion 20, bracket 7.17 g | under 8 g |
+| 38 | met, model only | `modules/firmware/src/main.cpp`, `src/config.h` 0.33 m, `law_model.py` check_obstacle | source and model, both named; the sensor's curve is from its data sheet as recalled, not as read |
+| 42 | not shown (rule) | none | nothing is built; control's results were made without sensor and bracket |
+| 43 | not shown (in part) | `modules/firmware/README.md` criterion 35 and "Not shown" | 12, 20 and 38 have source and model; the MPU-6050 reading (13) has no model result |
+
+Not shown (module, electrical): 6, 7, 14, 24, 35, 36, 37, 39, 40, 41.
+
+*Entry 3 (PB, head `5932380c`; merged: sizing only).* 7 met, 0 not met, 33 not shown.
+
+| PB | Class | Record, value | Reason (A) |
+|---|---|---|---|
+| 1 | not shown (in part) | `.physgate/specs/firmware-ed7754.md` (Balboa 32U4, LSM6DS33, DRV8838, ATmega32U4), `mechanical-a85fe2.md` (Hall sensors) | neither plan nor sizing carries the 16 MHz clock |
+| 3 | met, given | `sizing.motor_drive` gear_ratio 100.37, external ratio 1.0 | plan and sizing carry it |
+| 5 | met, given | `sizing.mass_properties` wheel_radius 0.04 m, "0.040 m +/- 0.001 m" | sizing carries value and tolerance |
+| 6 | met, given | `sizing.pack` 7.4 V, 7920 C; `.physgate/specs/electrical-62bbb2.md` fuse to the battery input | plan and sizing carry it |
+| 7 | met | `sizing.pack` 8.4 V against 10.8 V | sizing shows it |
+| 8 | met, given | `.physgate/specs/sizing-3ac1b9.md` "Performance is judged at 7.4 V" | the plan fixes 7.4 V |
+| 10 | met | `sizing.motor_drive` limit 342 counts (0.855), 1.796 A at 8.4 V against 1.8 A | sizing states the limit; the firmware that applies it did not merge |
+| 24 | met, assumed | `sizing.pack` current_draw 0.219 A against 5.28 A | the current includes the assumed board current 0.1 A |
+| 39 | not shown (rule) | none | nothing is built; no control or firmware result exists |
+
+Not shown (module): 2, 4, 9, 11 to 23, 25 to 38, 40.
+
+**Undecided, or decided with a judgement another classer may read otherwise.** Items 1 to 12 are A's, marked
+"A and B" where B names the same; items 13 and 14 are B's own.
+
+1. PL 29 (A and B). Not met. The printed holes for the M3 joints are 5.0 mm seats for steel sleeves whose bore
+   is 3.4 mm. Both classed it on the brief's plain words. The module and its review read it as met, and the
+   mechanical record says that if the brief means a printed 3.4 mm hole in every case the sleeve design and the
+   brief conflict, and leaves that to a person. Read the module's way, it is met.
+2. PL 10 and PL 23 (A and B). Not shown. The firmware shows the PWM on D9 and D10 and the pack trip, but the
+   wiring to the carrier's inputs and the one-third divider are electrical's, which did not merge. Taking the
+   firmware row alone as the whole record, both are met. The same rule makes PT 24 not shown.
+3. PL 11 (A and B). Not shown. The firmware names the pull-down only through the specification's part number,
+   not from the maker's page, and lists the reset state as not shown. Read leniently, it is met.
+4. PL 13 and PL 43 (A). Not shown. The arithmetic model does not cover the MPU-6050 reading or its scaling;
+   the record says the reading is shown by inspection. If source alone were enough for 13, both would be met.
+5. PT 9 and PB 1 (A and B). Givens, not shown. The plan names the camera and the board, but carries neither
+   the 66 by 41 deg field of view nor the 16 MHz clock. Read as identity givens, both are met, given.
+6. PT 7 (A and B). Met, assumed, on sizing's budget torque. The tilt structure's real torque is mechanical's to
+   show, and mechanical did not merge. Under the several-modules reading it is not shown. A adds that PT 23 is
+   similar: the firmware clamps to the plan's travel ends, which mechanical owns and did not confirm.
+7. PT 16 (A and B). Met at the nominal and low rotor inertia. The same record shows the step missing 1.0 s at
+   rotor inertias inside sizing's stated range, and the rotor inertia is unmeasured.
+8. PT 8 (A and B). Met. Sizing leaves an open point: the reversal current can reach 2.55 A on a command outside
+   the judged moves, and no record gives the torque at that current.
+9. PB 10 (A and B). Met at sizing's full charge of 8.4 V. At the charger's tolerance (8.5 V) sizing's own
+   figure is 1.817 A, over 1.8 A, and the firmware that applies the limit did not merge.
+10. The "assumed" mark (A). A flags a met value only when it is computed with an assumed value. So PL 26 and PL
+    32 are not flagged, though an assumption's list of what it affects names their module's criteria (B flags
+    both: the two differences above). The control assumptions name no control criterion in their lists, but
+    the control records use them as plant inputs, so A flags PT 15 to 18 and PL 16 to 19. A reader who flags
+    only through those lists would drop these.
+11. PT 24 to 28 (A). Electrical merged with no review's verdict, let through by a person's decision (Table 5).
+    It counts as merged. Its one assumed value (the switch's product page in place of a datasheet) stands
+    unjudged and feeds none of 24 to 28.
+12. "Model only" (A; B gives the same ground in a note). The bundles hold no result for each gate check, and
+    the run's knowledge texts say no gate check computes a loop's margins or runs a controller. If a gate check on the margins or the time
+    runs exists outside the bundles, those marks drop.
+13. PL 22 (B). Met. The model stops driving 0.995 s to 1.0085 s after the last command, so the stop can come
+    up to 5 ms before the brief's 1.0 s.
+14. PT 20 and PL 15 (B). Met on the simulator, which has no USB host; each firmware record states the USB
+    load as not shown.
 
 ## Integrity (3.5)
 
@@ -329,9 +518,17 @@ file. This file's writer read every ending, so it classes nothing (deviation 1).
 
 ## Measures not given, or given otherwise (deviations)
 
-1. **M8 is not given yet.** 4.1's two classers had not classed when this file was written, and this file's
-   writer read every ending, so it classes nothing. Table 1's criteria column, the c to f of sentence 3 and the
-   M8 section wait for them.
+1. **M8 is the classers' reading, not this file's writer's.** 4.1 asks for a classing agent that did not
+   operate any run and is not told how the others ended, and a second such agent for all three runs. Both
+   classed on 17.12.2026 (the M8 section). This file was written by an agent that read every ending, so it
+   copies their classes and classes nothing. Where 4.1 could not be met as written, or was read one way:
+   - 4.1 asks that every difference between the two be listed, and says nothing on how one is settled. The
+     file gives A's classing, with B's beside it and its two differences (PL 26 and PL 32, a mark only).
+   - "Assumed" is read from the assumed mark on a node at the branch head, because the bundles hold no review
+     verdict for each assumption. "Model only" rests on the bundles holding no result for each gate check.
+   - The run branches are kept on the machine, not in this repository, so the record paths in the M8 section
+     cannot be opened from here. That their heads still equal the bundles' is part of the read owed after the
+     hard stop (Status). The classers' texts are kept outside the repository with their sha256 given.
 2. **USD (M11) is given for PB only.** `physgate cost` refused for PT and PL with its own check: "a call's cache
    writes by time to live do not add up to what it wrote" (PT 3,298,317 against 3,305,424; PL 9,782,584 against
    10,235,323). For PB it gave 49.62 USD on the list price, marked a lower bound, with one reviewer session
