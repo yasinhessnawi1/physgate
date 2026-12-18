@@ -5,7 +5,10 @@ The run's own ``resume`` is driven again and again (:func:`~physgate.orchestrato
 - where it ends waiting for the account's usage limit (exit 75), the command sleeps to the reset
   the run's log names and drives it again: the launch kit's wait, built in, at either level;
 - at level 5, every open item is decided by its rule and every module a rule ended is restarted
-  with a re-plan (:mod:`physgate.orchestrator.autonomy`), and the run is driven again.
+  with a re-plan (:mod:`physgate.orchestrator.autonomy`), and the run is driven again;
+- at level 5, after every drive, every find record on the run branch is read again and the
+  reading written on the run's log (:func:`recheck_finds`), against the run's last reading or,
+  before its first, the last reading of an earlier run of the brief (``--finds-since``).
 
 It stops once a drive ends with nothing left to wait for or decide, and exits as that drive did;
 or once its bound on drives (``--max-drives``) is spent, with
@@ -39,15 +42,17 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import FrameType
 from typing import TypeVar
 
 from physgate.orchestrator import autonomy
 from physgate.orchestrator.common import utc_now
 from physgate.orchestrator.credentials import remove_held_secrets
-from physgate.orchestrator.events import RuleApplied, read_events
-from physgate.orchestrator.exceptions import OrchestratorError
+from physgate.orchestrator.events import FindsRechecked, RuleApplied, read_events
+from physgate.orchestrator.exceptions import GitError, OrchestratorError
+from physgate.orchestrator.find import FIND_DIR, is_find_path, last_readings, rechecked
+from physgate.orchestrator.git import git, git_blob
 from physgate.orchestrator.ports import MaterialCheck
 from physgate.orchestrator.record import RunRecord
 from physgate.orchestrator.replan import Called, Replanned, ReplanStore
@@ -126,6 +131,53 @@ def _run_once(
         return autonomy.Driven(code, datetime.fromisoformat(after) if after else unnamed)
 
     return once
+
+
+def _branch_finds(target: Path, commit: str) -> dict[str, bytes]:
+    """Every find record the run branch holds at ``commit``, by node, as its bytes."""
+    listed = git(
+        target, "ls-tree", "-r", "-z", "--name-only", commit, "--", f"{FIND_DIR}/",
+        objects_only=True, errors="surrogateescape",
+    )  # fmt: skip
+    return {
+        PurePosixPath(path).stem: git_blob(target, f"{commit}:{path}")
+        for path in listed.split("\0")
+        if path and is_find_path(path)
+    }
+
+
+def recheck_finds(run_dir: Path, target: Path, since: Path | None = None) -> FindsRechecked | None:
+    """Read every find record on the run branch again, and write the reading on the run's log.
+
+    Against the run's last reading, or, before its first, the last reading of the run at
+    ``since`` (an earlier evaluation run of the same brief), so each run monitors the finds
+    the last one made. Written where the branch moved since the last reading, or where none was
+    written yet and a record is there to read; ``None`` where nothing was written.
+    """
+    events = read_events(run_dir / "events.jsonl")
+    head = replay(events).run_head
+    if head is None:
+        return None
+    last, before = last_readings(events)
+    since_run: str | None = None
+    if last is not None and last.commit == head:
+        return None
+    if last is None and since is not None:
+        earlier = read_events(since / "events.jsonl")
+        _, before = last_readings(earlier)
+        since_run = load_run_config(since / "run.json").run_id
+    now = _branch_finds(target, head)
+    if not now and not before:
+        return None
+    record = RunRecord(load_run_config(run_dir / "run.json"), run_dir)
+    try:
+        line = FindsRechecked.model_validate(
+            {**record.envelope(), **rechecked(head, before, now, since_run=since_run)}
+        )
+        record.emit(line)
+    finally:
+        record.close()
+    return line
 
 
 def _decide(run_dir: Path) -> Callable[[], list[RuleApplied]]:
@@ -271,6 +323,13 @@ class _Guard:
                 signal.signal(each, before)  # type: ignore[arg-type]
 
 
+def _say_unread(exc: Exception) -> None:
+    line = {"finds_not_read": str(exc)[:500] or type(exc).__name__}
+    with contextlib.suppress(OSError, ValueError):
+        sys.stderr.write(json.dumps(line, sort_keys=True) + "\n")
+        sys.stderr.flush()
+
+
 def _say(reason: str, drives: int, code: int) -> None:
     line = {"autopilot_stopped": reason, "drives": drives, "exit": code}
     with contextlib.suppress(OSError, ValueError):
@@ -315,14 +374,27 @@ def autopilot(
         msg = "a run at level 5 restarts its modules with a re-plan, which is sent the brief"
         raise OrchestratorError(msg, run_dir=str(run_dir))
     rounds = getattr(args, "max_drives", None) or MAX_DRIVES
+    guard = _Guard()
+    since = getattr(args, "finds_since", None)
+    drive_once = _run_once(main, ["--run-dir", str(run_dir), *rest], run_dir)
+
+    def once() -> autonomy.Driven:
+        ended = drive_once()
+        if level5:
+            # Every drive of an evaluation run at level 5 reads its find records again.
+            try:
+                guard.step(lambda: recheck_finds(run_dir, args.target.resolve(), since))()
+            except (GitError, OSError) as exc:
+                _say_unread(exc)
+        return ended
+
     used = ports if ports is not None else default_ports(args.target.resolve(), run_dir)
     said: list[tuple[str, int]] = []
     code = 1
-    guard = _Guard()
     try:
         with guard.installed():
             code = autonomy.drive(
-                run_once=_run_once(main, ["--run-dir", str(run_dir), *rest], run_dir),
+                run_once=once,
                 level5=level5,
                 decide=guard.step(_decide(run_dir)),
                 restart=guard.step(_restart(run_dir, brief=brief, ports=used)),

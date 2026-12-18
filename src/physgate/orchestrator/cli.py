@@ -600,6 +600,12 @@ def _add_autopilot(subparsers: argparse._SubParsersAction[argparse.ArgumentParse
         default=None,
         help="the most drives of resume this command makes before it stops (default 1000)",
     )
+    a.add_argument(
+        "--finds-since",
+        type=Path,
+        default=None,
+        help="an earlier run of the same brief, whose find records the first reading is held to",
+    )
     a.add_argument("rest", nargs=argparse.REMAINDER, help="-- then resume's own arguments")
     a.set_defaults(func=_autopilot)
 

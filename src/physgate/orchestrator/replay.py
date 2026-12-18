@@ -96,6 +96,7 @@ from physgate.orchestrator.events import (
     EscalationDecided,
     Event,
     FindingsRecorded,
+    FindsRechecked,
     Followable,
     FollowUpEnded,
     FollowUpWhy,
@@ -640,6 +641,8 @@ class RunState:
         self.account_resolved: AccountResolved | None = None
         #: Every rule of level 5 the run applied, in order.
         self.rules_applied: list[RuleApplied] = []
+        #: Every reading of the run's find records, in order (level 5).
+        self.finds_rechecked: list[FindsRechecked] = []
         #: ``level5`` where the first line names it: every point a person decides is a rule.
         self.autonomy: Literal["level4", "level5"] = "level4"
         #: The line before the one being taken: a resolution of an account follows its own line.
@@ -777,6 +780,11 @@ class RunState:
             if self.autonomy != "level5":
                 _refuse("a rule of level 5 is applied only in a run whose first line names it")
             self.rules_applied.append(event)
+            return
+        if isinstance(event, FindsRechecked):
+            if self.autonomy != "level5":
+                _refuse("find records are read again only in a run at level 5")
+            self.finds_rechecked.append(event)
             return
         if isinstance(event, Halted):
             listed = self.findings

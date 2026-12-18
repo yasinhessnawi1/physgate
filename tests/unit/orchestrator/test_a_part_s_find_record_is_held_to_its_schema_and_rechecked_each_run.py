@@ -20,6 +20,7 @@ import pytest
 from physgate.orchestrator.dispatch import role_prompt
 from physgate.orchestrator.find import (
     FIND_DIR,
+    NOT_A_QUOTE,
     FindRecordError,
     changes,
     is_find_path,
@@ -43,7 +44,7 @@ def _record(**fields: Any) -> dict[str, Any]:  # noqa: ANN401 - the record's own
         "source": "the maker's datasheet, revision C, read by the session",
         "read_on": "2026-12-18",
     }
-    return {"node": "mech.drive_motor", "candidates": [candidate], **fields}
+    return {"node": "mech.drive_motor", "basis": NOT_A_QUOTE, "candidates": [candidate], **fields}
 
 
 def _bytes(record: dict[str, Any]) -> bytes:

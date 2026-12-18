@@ -9,15 +9,24 @@ through a tool of its own, so a record is the session's own research, its source
 harness holds its form, never its truth.
 
 The change check refuses a record that does not hold to :class:`FindRecord`, by its path and why
-(:func:`parse`). Each evaluation run reads every find record of the run again and records what
-changed since the last (:func:`recheck`), since a part's price and availability move.
+(:func:`parse`). Each record says what it is (``basis``, :data:`NOT_A_QUOTE`): the session's own
+research with its sources named, never a supplier's quote.
+
+Each evaluation run reads every find record on its run branch again and records the reading on its
+log (:func:`recheck_records`, a ``finds_rechecked`` line, written by the run's driver at level 5
+after each drive): per part, its part numbers, ratings, price, availability, source and date, and
+what changed since the last reading (of this run, or of an earlier run named as its baseline). A
+record that changed, went, cannot be read, or names a candidate that is discontinued or of
+unknown availability is surfaced on the line, never kept silently. Since a part's price and
+availability move, the reading is repeated on every run.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import date
 from pathlib import PurePosixPath
 from typing import Annotated, Literal
@@ -25,6 +34,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from physgate.orchestrator.common import first_problem
+from physgate.orchestrator.events import FIND_BASIS, Event, FindReading, FindsRechecked
 
 #: Where a role session writes its find records, one file per part, named by the part's node.
 FIND_DIR = ".physgate/find"
@@ -32,6 +42,10 @@ FIND_DIR = ".physgate/find"
 MAX_FIND_BYTES = 32_000
 #: The most candidates a record may name.
 MAX_CANDIDATES = 5
+#: What every find record says it is, in its own ``basis`` field.
+NOT_A_QUOTE = FIND_BASIS
+#: The availabilities that surface a candidate at every reading: it cannot be had as found.
+UNAVAILABLE = ("discontinued", "unknown")
 
 _NODE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$")
 _Text = Annotated[str, StringConstraints(min_length=1, max_length=200)]
@@ -82,6 +96,8 @@ class FindRecord(_Frozen):
     """A part's find record, as its role session wrote it."""
 
     node: Annotated[str, StringConstraints(pattern=_NODE.pattern)]
+    #: What the record is: the session's own research, never a supplier's quote.
+    basis: Literal["the session's own research, its sources named; not a supplier quote"]
     candidates: Annotated[tuple[Candidate, ...], Field(min_length=1, max_length=MAX_CANDIDATES)]
 
 
@@ -126,6 +142,8 @@ def _said(candidate: Candidate) -> dict[str, str]:
         "price": f"{float(candidate.price.value)} {candidate.price.currency}",
         "maker": candidate.maker,
         "ratings": json.dumps({k: [v.value, v.unit] for k, v in sorted(candidate.ratings.items())}),
+        "source": candidate.source,
+        "read_on": candidate.read_on.isoformat(),
     }
 
 
@@ -168,10 +186,109 @@ FIND_INSTRUCTION = (
     "\nNo person has any of the design's parts: each part you size is both made and found. Make "
     "its files as your specification asks. And for each part, write a find record to "
     f"{FIND_DIR}/<node id>.json whole with the Write tool: "
-    '{"node": "<node id>", "candidates": [...]}, one to five candidates, each with "part", '
+    '{"node": "<node id>", "basis": "' + NOT_A_QUOTE + '", "candidates": [...]}, '
+    'one to five candidates, each with "part", '
     '"part_number", "maker", "ratings" (each a {"value", "unit"} pair), "price" '
     '({"value", "currency"}), "availability" (in_stock, lead_time, unknown or discontinued), '
     '"lead_time" ({"value", "unit": "d" or "week"} or null), "source" (where you read the '
     'facts) and "read_on" (the date, YYYY-MM-DD). You reach no supplier: give what you know, '
-    "and name its source.\n"
+    "and name its source. A find record is never a supplier quote, and says so in its basis.\n"
 )
+
+
+def facts_of(record: FindRecord) -> dict[str, dict[str, str]]:
+    """What a reading keeps of a record: each candidate's facts, by its part number."""
+    return {c.part_number: {"part": c.part, **_said(c)} for c in record.candidates}
+
+
+def facts_changes(
+    before: Mapping[str, Mapping[str, str]], now: Mapping[str, Mapping[str, str]]
+) -> tuple[str, ...]:
+    """What changed between two readings' facts, by part number and fact."""
+    found: list[str] = []
+    for number in sorted(set(before) | set(now)):
+        if number not in now:
+            found.append(f"{number}: no longer a candidate")
+        elif number not in before:
+            found.append(f"{number}: a new candidate")
+        else:
+            found += [
+                f"{number}: {fact} {before[number].get(fact)} -> {now[number].get(fact)}"
+                for fact in sorted(set(before[number]) | set(now[number]))
+                if before[number].get(fact) != now[number].get(fact)
+            ]
+    return tuple(found)
+
+
+def _unavailable(record: FindRecord) -> tuple[str, ...]:
+    return tuple(c.part_number for c in record.candidates if c.availability in UNAVAILABLE)
+
+
+def recheck_records(
+    before: Mapping[str, FindReading], now: Mapping[str, bytes]
+) -> tuple[FindReading, ...]:
+    """Every part's find record read again, against the last reading of each.
+
+    ``now`` is each record's bytes by node; ``before`` the last reading of each. A record that
+    does not hold to its form is ``unreadable``, never dropped; one the last reading had and the
+    branch no longer holds is ``gone``.
+    """
+    found: list[FindReading] = []
+    for node in sorted(set(before) | set(now)):
+        data = now.get(node)
+        if data is None:
+            found.append(FindReading(node=node, status="gone"))
+            continue
+        digest = hashlib.sha256(data).hexdigest()
+        try:
+            record = parse(data, node=node)
+        except FindRecordError as exc:
+            problem = str(exc)[:500] or "not a find record"
+            found.append(
+                FindReading(node=node, status="unreadable", sha256=digest, problem=problem)
+            )
+            continue
+        facts = facts_of(record)
+        last = before.get(node)
+        changed = facts_changes(last.facts, facts) if last is not None else ()
+        status: Literal["first", "same", "changed"] = (
+            "first" if last is None else "changed" if changed else "same"
+        )
+        found.append(
+            FindReading(
+                node=node,
+                status=status,
+                sha256=digest,
+                facts=facts,
+                changes=changed,
+                unavailable=_unavailable(record),
+            )
+        )
+    return tuple(found)
+
+
+def last_readings(events: Iterable[Event]) -> tuple[FindsRechecked | None, dict[str, FindReading]]:
+    """The last reading of a run's find records, and each part's reading in it that still held."""
+    lines = [e for e in events if isinstance(e, FindsRechecked)]
+    if not lines:
+        return None, {}
+    last = lines[-1]
+    return last, {r.node: r for r in last.finds if r.status != "gone"}
+
+
+def rechecked(
+    commit: str,
+    before: Mapping[str, FindReading],
+    now: Mapping[str, bytes],
+    *,
+    since_run: str | None = None,
+) -> dict[str, object]:
+    """The fields of a ``finds_rechecked`` line for the records ``now`` at ``commit``."""
+    readings = recheck_records(before, now)
+    return {
+        "commit": commit,
+        "since_run": since_run,
+        "basis": FIND_BASIS,
+        "finds": readings,
+        "surfaced": tuple(r.node for r in readings if r.surfaced),
+    }

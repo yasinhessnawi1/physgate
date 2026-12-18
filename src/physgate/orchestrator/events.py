@@ -1615,6 +1615,57 @@ def blocked_refused_words(count: int, judged: str) -> str:
     )
 
 
+#: What a find record says it is, on every reading of it: never a supplier's quote.
+FIND_BASIS = "the session's own research, its sources named; not a supplier quote"
+
+
+class FindReading(BaseModel):
+    """One part's find record as one reading found it on the run branch, and what changed.
+
+    ``first``: no earlier reading named it. ``same`` or ``changed`` against the last reading's
+    facts (``changes`` names each fact by part number). ``gone``: the last reading had it and the
+    branch holds none now. ``unreadable``: the file does not hold to the record's form
+    (``problem`` says why). ``unavailable`` names each candidate discontinued or of unknown
+    availability.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    node: NonEmptyStr
+    status: Literal["first", "same", "changed", "gone", "unreadable"]
+    sha256: Sha256 | None = None
+    #: Each candidate's facts, by part number: part, maker, ratings, price, availability, lead
+    #: time, source and the date they were read on.
+    facts: dict[NonEmptyStr, dict[NonEmptyStr, str]] = Field(default_factory=dict)
+    changes: tuple[NonEmptyStr, ...] = ()
+    unavailable: tuple[NonEmptyStr, ...] = ()
+    problem: NonEmptyStr | None = None
+
+    @property
+    def surfaced(self) -> bool:
+        """Whether the reading is one no result may keep silently."""
+        return self.status in ("changed", "gone", "unreadable") or bool(self.unavailable)
+
+
+class FindsRechecked(_Event):
+    """Every find record on the run branch read again, at level 5, after a drive of the run.
+
+    Each part's reading (:class:`FindReading`) against the last reading of this run, or of the
+    earlier run its driver names as the baseline (``since_run``). ``surfaced`` names every part
+    whose record changed, went, cannot be read or names a candidate that cannot be had: a
+    result reports them, never keeps them silently. A find record is the session's own research
+    with its sources named, never a supplier's quote (``basis``).
+    """
+
+    kind: Literal["finds_rechecked"] = "finds_rechecked"
+    #: The run branch's commit the records were read at.
+    commit: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")]
+    since_run: NonEmptyStr | None = Field(default=None, exclude_if=lambda v: v is None)
+    basis: Literal["the session's own research, its sources named; not a supplier quote"]
+    finds: tuple[FindReading, ...]
+    surfaced: tuple[NonEmptyStr, ...] = ()
+
+
 class RuleApplied(_Event):
     """A fixed rule of a run at level 5 applied where a person decides at level 4.
 
@@ -2754,6 +2805,7 @@ Event = Annotated[
     | AccountRecorded
     | AccountResolved
     | RuleApplied
+    | FindsRechecked
     | Resumed
     | Decomposed
     | DecompositionRetried
