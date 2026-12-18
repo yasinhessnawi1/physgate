@@ -44,4 +44,4 @@ scripts/check.sh
 
 `scripts/check.sh` runs the tests, the type checker and the linter, and stops at the first failure.
 
-A real design run or experiment calls a hosted model and costs tokens, so the tests use recorded fixtures. To rerun an experiment, read its `CRITERIA.md` first and then its launch script. Results depend on the model version and client recorded in each `RESULT.md`, so a rerun on another version is a new measurement and does not reproduce the old one.
+A real design run or experiment calls a hosted model and costs tokens. To rerun an experiment, read its `CRITERIA.md` first and then its launch script. Results depend on the model version and client that each run recorded, so a rerun on another version is a new measurement and does not reproduce the old one.
