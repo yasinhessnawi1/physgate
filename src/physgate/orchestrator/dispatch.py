@@ -99,6 +99,7 @@ from physgate.orchestrator.exceptions import (
     UnreconciledError,
     WorktreeMisplacedError,
 )
+from physgate.orchestrator.find import FIND_INSTRUCTION
 from physgate.orchestrator.git import common_dir, named_from, object_format, verified_git_dir
 from physgate.orchestrator.held_records import second_names
 from physgate.orchestrator.install import InstallFacts, build_record_path, install_facts
@@ -819,14 +820,20 @@ def write_issued_state(path: Path, data: bytes) -> None:
 
 
 def role_prompt(
-    request: SessionRequest, state: Path | None = None, merged: Path | None = None
+    request: SessionRequest,
+    state: Path | None = None,
+    merged: Path | None = None,
+    *,
+    finds: bool = False,
 ) -> str:
     """What a role session is told: a template, with the repair instruction if any.
 
     A session handed an issued state (integration's) is told where it is, and where and how it
     declares modules complete; a session handed merged interfaces is told where they are
     (``merged``, their directory) and that each stands in place of its worktree's copy; every
-    other session's prompt is what it always was.
+    other session's prompt is what it always was. With ``finds`` (a run at level 5 that names
+    parts) the session is told to write a find record for each part (:mod:`~physgate.orchestrator.
+    find`).
     """
     text = (
         f"You implement subtask {request.subtask_id} in the {request.assigned_role} role.\n\n"
@@ -910,6 +917,8 @@ def role_prompt(
         )
     if request.repair_instruction:
         text += f"\n{request.repair_instruction}\n"
+    if finds:
+        text += FIND_INSTRUCTION
     return text
 
 
@@ -2543,6 +2552,8 @@ class ClaudeDispatcher:
             told,
             issued_state_path(sdir) if request.issued_state is not None else None,
             handed if told.merged_interfaces else None,
+            # At level 5 a part no person has is found as well as made.
+            finds=self._config.autonomy == "level5" and request.parts_record is not None,
         )
         argv = role_argv(
             self._binary,

@@ -1,0 +1,177 @@
+"""A part's find record: the candidate parts a role session found for it, held to a schema.
+
+At level 5 every part no person has is both made and found (``autonomy``): its files are made and
+gate-checked as any, and the role session writes one find record for it,
+``.physgate/find/<node id>.json``. A record names the candidate parts, each with its part number,
+maker, key ratings (each a value with its unit), price (a value with its currency), availability
+and lead time, where those facts were read and on what date. No session reaches a supplier
+through a tool of its own, so a record is the session's own research, its sources named; the
+harness holds its form, never its truth.
+
+The change check refuses a record that does not hold to :class:`FindRecord`, by its path and why
+(:func:`parse`). Each evaluation run reads every find record of the run again and records what
+changed since the last (:func:`recheck`), since a part's price and availability move.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping
+from datetime import date
+from pathlib import PurePosixPath
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+
+from physgate.orchestrator.common import first_problem
+
+#: Where a role session writes its find records, one file per part, named by the part's node.
+FIND_DIR = ".physgate/find"
+#: The most bytes one find record may hold.
+MAX_FIND_BYTES = 32_000
+#: The most candidates a record may name.
+MAX_CANDIDATES = 5
+
+_NODE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$")
+_Text = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+_Name = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+
+
+class _Frozen(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+
+class Rating(_Frozen):
+    """One key rating of a candidate part, as a value with its unit."""
+
+    value: float | int
+    unit: Annotated[str, StringConstraints(min_length=1, max_length=32)]
+
+
+class Price(_Frozen):
+    """A candidate's unit price, as a value with its ISO currency."""
+
+    value: Annotated[float, Field(ge=0)] | Annotated[int, Field(ge=0)]
+    currency: Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]
+
+
+class LeadTime(_Frozen):
+    """How soon a candidate can be had."""
+
+    value: Annotated[int, Field(ge=0)]
+    unit: Literal["d", "week"]
+
+
+class Candidate(_Frozen):
+    """One part that could be bought for the design's part."""
+
+    part: _Text
+    part_number: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._/+-]{0,63}$")]
+    maker: _Text
+    ratings: Annotated[dict[_Name, Rating], Field(min_length=1, max_length=12)]
+    price: Price
+    availability: Literal["in_stock", "lead_time", "unknown", "discontinued"]
+    lead_time: LeadTime | None = None
+    #: Where the facts were read: a datasheet, a catalogue page, or the session's own research.
+    source: _Text
+    read_on: date
+
+
+class FindRecord(_Frozen):
+    """A part's find record, as its role session wrote it."""
+
+    node: Annotated[str, StringConstraints(pattern=_NODE.pattern)]
+    candidates: Annotated[tuple[Candidate, ...], Field(min_length=1, max_length=MAX_CANDIDATES)]
+
+
+class FindRecordError(ValueError):
+    """A find record that does not hold to :class:`FindRecord`."""
+
+
+def is_find_path(path: str) -> bool:
+    """Whether ``path``, relative to the repository, is a find record's: one file per node."""
+    pure = PurePosixPath(path)
+    return (
+        str(pure.parent) == FIND_DIR
+        and pure.suffix == ".json"
+        and _NODE.fullmatch(pure.stem) is not None
+    )
+
+
+def parse(data: bytes, *, node: str) -> FindRecord:
+    """The find record ``data`` holds for ``node``.
+
+    Raises:
+        FindRecordError: it is too large, not JSON, not of the schema, or names another node.
+    """
+    if len(data) > MAX_FIND_BYTES:
+        msg = f"a find record holds at most {MAX_FIND_BYTES} bytes"
+        raise FindRecordError(msg)
+    try:
+        record = FindRecord.model_validate_json(data)
+    except ValidationError as exc:
+        raise FindRecordError(first_problem(exc)) from None
+    if record.node != node:
+        msg = "a find record names the node its file is named by"
+        raise FindRecordError(msg)
+    return record
+
+
+def _said(candidate: Candidate) -> dict[str, str]:
+    lead = candidate.lead_time
+    return {
+        "availability": candidate.availability,
+        "lead_time": "none" if lead is None else f"{lead.value} {lead.unit}",
+        "price": f"{float(candidate.price.value)} {candidate.price.currency}",
+        "maker": candidate.maker,
+        "ratings": json.dumps({k: [v.value, v.unit] for k, v in sorted(candidate.ratings.items())}),
+    }
+
+
+def changes(before: FindRecord, now: FindRecord) -> tuple[str, ...]:
+    """What changed in a part's find record between two runs, by part number and fact."""
+    was = {c.part_number: _said(c) for c in before.candidates}
+    is_ = {c.part_number: _said(c) for c in now.candidates}
+    found: list[str] = []
+    for number in sorted(set(was) | set(is_)):
+        if number not in is_:
+            found.append(f"{number}: no longer a candidate")
+        elif number not in was:
+            found.append(f"{number}: a new candidate")
+        else:
+            found += [
+                f"{number}: {fact} {was[number][fact]} -> {is_[number][fact]}"
+                for fact in sorted(was[number])
+                if was[number][fact] != is_[number][fact]
+            ]
+    return tuple(found)
+
+
+def recheck(
+    before: Mapping[str, FindRecord], now: Mapping[str, FindRecord]
+) -> dict[str, tuple[str, ...]]:
+    """Every part's find record read again, by node: what changed, for each that did."""
+    found: dict[str, tuple[str, ...]] = {}
+    for node in sorted(set(before) | set(now)):
+        if node not in now:
+            found[node] = ("no record now",)
+        elif node not in before:
+            found[node] = ("a record first now",)
+        elif changed := changes(before[node], now[node]):
+            found[node] = changed
+    return found
+
+
+#: What a session of a run at level 5 with parts is told of its find records.
+FIND_INSTRUCTION = (
+    "\nNo person has any of the design's parts: each part you size is both made and found. Make "
+    "its files as your specification asks. And for each part, write a find record to "
+    f"{FIND_DIR}/<node id>.json whole with the Write tool: "
+    '{"node": "<node id>", "candidates": [...]}, one to five candidates, each with "part", '
+    '"part_number", "maker", "ratings" (each a {"value", "unit"} pair), "price" '
+    '({"value", "currency"}), "availability" (in_stock, lead_time, unknown or discontinued), '
+    '"lead_time" ({"value", "unit": "d" or "week"} or null), "source" (where you read the '
+    'facts) and "read_on" (the date, YYYY-MM-DD). You reach no supplier: give what you know, '
+    "and name its source.\n"
+)

@@ -57,6 +57,7 @@ from physgate.orchestrator.exports import (
     free_text,
     is_export,
 )
+from physgate.orchestrator.find import FindRecordError, is_find_path, parse
 from physgate.orchestrator.git import (
     GitDir,
     add_worktree,
@@ -308,8 +309,13 @@ def write_scope_violations(
     disputes: bool = False,
     git_dir: GitDir | None = None,
     export_scale: int = 1,
+    finds: bool = False,
 ) -> list[str]:
     """Every change from ``base`` to ``commit`` outside the attempt's own scope.
+
+    With ``finds`` (a run at level 5), a find record (:mod:`~physgate.orchestrator.find`) is in
+    scope as a regular file, one per part, and one that does not hold to its schema is named
+    with why.
 
     ``export_scale`` is the run's ``limits.export_scale``: each export cap, the module's total
     and its file count times it, one where the run names none.
@@ -389,6 +395,15 @@ def write_scope_violations(
         if declares and change.path == DECLARATION_PATH and change.new_mode == _REGULAR:
             continue
         if disputes and path.parent == DISPUTES and change.new_mode in (_REGULAR, _ABSENT):
+            continue
+        if finds and is_find_path(change.path) and change.new_mode in (_REGULAR, _ABSENT):
+            if change.new_mode == _REGULAR:
+                try:
+                    parse(
+                        git_blob(repo, f"{commit}:{change.path}", git_dir=git_dir), node=path.stem
+                    )
+                except FindRecordError as exc:
+                    found.append(f"{change.path} (not a find record: {str(exc)[:200]})")
             continue
         found.append(f"{change.path} (outside {module_dir})")
     # Both in the order git lists changes, which is by path.

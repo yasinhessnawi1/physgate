@@ -668,6 +668,7 @@ class GitChangeChecker:
         withheld: Callable[[], Sequence[str]] | None = None,
         assumptions: bool = False,
         limits: RunLimits | None = None,
+        finds: bool = False,
     ) -> None:
         """Check attempts of ``run`` against the canonical store at ``store_root``.
 
@@ -689,6 +690,8 @@ class GitChangeChecker:
         self._regenerate = regenerate or default_runner(withheld=withheld)
         self._assumptions = assumptions
         self._limits = limits or RunLimits()
+        #: Whether the run's role sessions write find records (a run at level 5).
+        self._finds = finds
 
     def check(
         self,
@@ -727,6 +730,7 @@ class GitChangeChecker:
             disputes=disputes,
             git_dir=pinned,
             export_scale=self._limits.export_scale,
+            finds=self._finds,
         )
         scratch = self._run.run_dir / "scratch" / f"{subtask_id}-{attempt_commit[:12]}"
         if outside:
