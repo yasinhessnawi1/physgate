@@ -222,7 +222,12 @@ def _require_sealed_stream(run_dir: Path, account: UnreconciledAccount) -> None:
         RunStateError: no stream of the session's is there, or none is the sealed one.
     """
     for path in _session_streams(run_dir, account):
-        if hashlib.sha256(path.read_bytes()).hexdigest() == account.seal_sha256:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            # In pieces: a stream may be several gigabytes, and is never held whole.
+            for piece in iter(lambda: stream.read(1 << 20), b""):
+                digest.update(piece)
+        if digest.hexdigest() == account.seal_sha256:
             return
     msg = (
         "the session's stream, read again, is not the one its figures were sealed on: nothing "

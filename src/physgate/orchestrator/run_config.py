@@ -412,9 +412,10 @@ def limits_named(params: Mapping[str, object]) -> dict[str, object]:
     }
 
 
-#: The most a run may name for each of the harness's own limits: the values the owner ruled for
-#: the runs that measure real limits rather than the harness's (four times the plan's sizes, the
-#: exports' caps and a tool server's answer; ten attempts; four restarts; two retries).
+#: The most a run may name for each of the harness's own limits: high enough that a run measures
+#: the model's and the machine's limits rather than the harness's (four times the plan's sizes,
+#: the exports' caps and a tool server's answer; ten attempts; four restarts; two retries), and
+#: still bounded, so every schema that holds a run's records stays finite.
 MAX_REPAIR_BUDGET = 10
 MAX_MODULE_RESTARTS = 4
 MAX_DECOMPOSITION_RETRIES = 2
