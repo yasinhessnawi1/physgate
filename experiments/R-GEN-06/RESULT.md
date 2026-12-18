@@ -3,13 +3,14 @@
 > Git-tracked and public. `ARCH-nnn` and experiment IDs only. Read with `CRITERIA.md` beside it, which is
 > frozen. Every count below is per run or "k of n". No rate, average or test is given (CRITERIA 1).
 
-**Status:** not final. Written on 17.12.2026, before the hard stop of 18.12.2026 04:00Z, when no run of the
+**Status:** final. Written on 17.12.2026, before the hard stop of 18.12.2026 04:00Z, when no run of the
 study was alive: PB ended on 16.12 at 03:31Z, PT on 17.12 at 04:34Z and PL on 17.12 at 13:47:50Z. The
 criteria classing of 4.1 (M8), by two agents that operated no run and were not told how any run ended, was
-added on 17.12.2026 (section "M8"). One thing is owed before the file is final: a read after the hard stop
-that each run's event log still equals its sha256 in `evidence/RETAINED_SHA256.txt`, that each run branch's
-head still equals the head the classing read (PT `9f2b6feb`, PL `e3c11b4c`, PB `5932380c`), and that no
-process of the study is alive.
+added on 17.12.2026 (section "M8"). The read after the hard stop was made on 18.12.2026 from 04:05Z: each
+run's event log equals its sha256 in `evidence/RETAINED_SHA256.txt` (3 of 3), each run's queue list equals
+its retained sha256 (3 of 3), the five published readers of each run equal their copies in `evidence/` (15 of
+15), each run branch's head equals the head the classing read (PT `9f2b6feb`, PL `e3c11b4c`, PB `5932380c`),
+and no process of the study is alive (0).
 
 **Run commit:** `6ff90caf9c328d6357505e94bd50a161d0f8f0a2` (3.1), the same for all three counted runs, each
 from a clean checkout that recorded the SHA. Claude Code 2.1.301, the listed build. No harness code,
@@ -559,7 +560,7 @@ Not shown (module): 2, 4, 9, 11 to 23, 25 to 38, 40.
    PT and PB were each resumed once more after the first error, at the same commit, account and pins, to learn
    that. Each met the same error and ended.
 7. **The hard stop.** It had not passed when this file was written. No run was alive, so none is written as
-   stopped at it. The read after it is owed (Status).
+   stopped at it. The read after it was made on 18.12.2026 and found nothing changed (Status).
 8. **Evidence.** As R-GEN-04: the harness's readers, which name no local place, are published whole. The
    event logs, the queue files and lists, the launch records, the decision logs, the machine-load logs and the
    scans' outputs stay on the machine, with their sha256 listed.
