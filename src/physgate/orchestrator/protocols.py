@@ -1167,6 +1167,48 @@ UnavailableCause = Literal[
     "unprepared",
 ]
 
+#: How many bytes of required reading the review's size is estimated to take per token: the
+#: estimate is the bytes divided by this, rounded up. An estimate, never a count.
+BYTES_PER_TOKEN = 3.5
+
+
+def estimated_tokens(size: int) -> int:
+    """The tokens ``size`` bytes of required reading are estimated at, rounded up."""
+    return -(-2 * size // 7)
+
+
+class ReadingSize(_Frozen):
+    """How much a review must read before its verdict, in bytes by kind, and an estimate.
+
+    ``transcript`` is the attempt's own trajectory, in parts, and any excerpts of it the review
+    must read; ``earlier`` the earlier unjudged attempts' streams or the excerpts of their
+    markers, as required; ``diff`` the change; ``knowledge`` the role's library files;
+    ``rest`` everything else required (the file listing, the rubric, the issued specification,
+    the series listing, a person's order, and the rest). Each is the files' sizes on disk.
+    ``sessions`` is how many sessions the transcript holds.
+    """
+
+    transcript: Count
+    earlier: Count
+    diff: Count
+    knowledge: Count
+    rest: Count
+    total: Count
+    sessions: Count
+    estimated_tokens: Count
+
+    @model_validator(mode="after")
+    def _summed(self) -> ReadingSize:
+        parts = self.transcript + self.earlier + self.diff + self.knowledge + self.rest
+        if self.total != parts:
+            msg = "the reading's total is the sum of its kinds"
+            raise ValueError(msg)
+        if self.estimated_tokens != estimated_tokens(self.total):
+            msg = "the reading's tokens are estimated from its total alone"
+            raise ValueError(msg)
+        return self
+
+
 #: A cause logs written before a blocked review became a review line carry: a blocked
 #: review recorded as one with no verdict. It is read as written, never reinterpreted,
 #: and nothing writes it any more.
@@ -1240,6 +1282,9 @@ class ReviewResult(_Frozen):
     #: difference as a line of its own, and the verdict stands. ``None``, and not written,
     #: otherwise, so every other review is recorded byte for byte as before.
     unreconciled: UnreconciledAccount | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: How much the review was required to read, by kind, as its packet measured it. ``None``,
+    #: and not written, on a review whose packet recorded none, so it is recorded as before.
+    reading_size: ReadingSize | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @property
     def owes_assumptions(self) -> bool:

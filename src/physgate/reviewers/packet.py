@@ -151,8 +151,10 @@ from physgate.orchestrator.protocols import (
     IssuedSpec,
     IssuedState,
     PersonOrder,
+    ReadingSize,
     ReturnedPlain,
     StatedAssumption,
+    estimated_tokens,
 )
 from physgate.orchestrator.repair import quoted
 from physgate.orchestrator.trajectory import Seal, read_sealed
@@ -404,6 +406,9 @@ class Packet(BaseModel):
     #: parts and their joined digest. Left out of the record when absent, as the fields above.
     earlier_hit_parts: tuple[Part, ...] = ()
     earlier_hits_sha256: Sha256 | None = None
+    #: How much the review must read before its verdict, by kind, and an estimate in tokens
+    #: (:func:`reading_size`). Left out of a packet recorded before it was measured.
+    reading_size: ReadingSize | None = None
 
     @model_serializer(mode="wrap")
     def _omit_absent_series(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -431,6 +436,8 @@ class Packet(BaseModel):
                 data.pop(empty, None)
         if self.earlier_hits_sha256 is None:
             data.pop("earlier_hits_sha256", None)
+        if self.reading_size is None:
+            data.pop("reading_size", None)
         return data
 
     def sha256(self) -> str:
@@ -1755,8 +1762,39 @@ def build_packet(
         earlier_hit_parts=hit_parts,
         earlier_hits_sha256=_digest(excerpts) if excerpts else None,
     )
+    # Measured on disk once every file is written: what the review must read, by kind.
+    packet = packet.model_copy(
+        update={"reading_size": reading_size(packet, sessions=len(sessions))}
+    )
     (Path(review) / RECORD_NAME).write_text(packet.model_dump_json(indent=1) + "\n")
     return packet
+
+
+def reading_size(packet: Packet, *, sessions: int) -> ReadingSize:
+    """The size of ``packet``'s required reading on disk, by kind, and its estimate in tokens.
+
+    Each required file is counted once, under the first kind that names it: the transcript's
+    parts, the earlier attempts' parts or excerpts, the diff's parts, the library's files, and
+    the rest. ``sessions`` is how many sessions the transcript holds.
+    """
+    read = Path(packet.read_root)
+    named = {
+        **dict.fromkeys((str(read / p.name) for p in packet.diff_parts), "diff"),
+        **dict.fromkeys(
+            (str(read / p.name) for p in (*packet.earlier_parts, *packet.earlier_hit_parts)),
+            "earlier",
+        ),
+        **dict.fromkeys((str(read / p.name) for p in packet.transcript_parts), "transcript"),
+    }
+    knowledge = str(read / KNOWLEDGE_NAME) + "/"
+    sizes = dict.fromkeys(("transcript", "earlier", "diff", "knowledge", "rest"), 0)
+    for path in dict.fromkeys(packet.required_reading):
+        kind = named.get(path) or ("knowledge" if path.startswith(knowledge) else "rest")
+        sizes[kind] += Path(path).stat().st_size
+    total = sum(sizes.values())
+    return ReadingSize(
+        **sizes, total=total, sessions=sessions, estimated_tokens=estimated_tokens(total)
+    )
 
 
 def _series_listing(artefact: Artefact) -> bytes | None:

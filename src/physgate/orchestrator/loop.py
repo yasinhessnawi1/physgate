@@ -3485,6 +3485,7 @@ class Loop:
                         spec_defects=exc.spec_defects,
                         managed=exc.managed,
                         compactions=exc.compactions,
+                        reading_size=exc.reading_size,
                     )
                 )
                 if not retry:
@@ -3671,6 +3672,7 @@ class Loop:
                 spec_defects=exc.spec_defects,
                 managed=exc.managed,
                 compactions=exc.compactions,
+                reading_size=exc.reading_size,
             )
         )
 

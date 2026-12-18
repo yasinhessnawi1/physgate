@@ -738,14 +738,23 @@ class ClaudeReviewer:
         issued = Path(packet.read_root) / SPEC_AS_ISSUED_NAME
         was_issued = issued.is_file()
         criteria = issued_criteria(issued.read_text()) if was_issued else None
-        return self._in_session(
-            review,
-            packet,
-            session_id,
-            criteria=criteria,
-            was_issued=was_issued,
-            prompt=lambda contract: review_prompt(self._role, packet, self._rubric.kind, contract),
-        )
+        # What the review was required to read goes on its end, whatever that end is.
+        size = packet.reading_size
+        try:
+            result = self._in_session(
+                review,
+                packet,
+                session_id,
+                criteria=criteria,
+                was_issued=was_issued,
+                prompt=lambda contract: review_prompt(
+                    self._role, packet, self._rubric.kind, contract
+                ),
+            )
+        except ReviewUnavailableError as exc:
+            exc.reading_size = exc.reading_size or size
+            raise
+        return result if size is None else result.model_copy(update={"reading_size": size})
 
     def review_plan(self, under: PlanUnderReview) -> ReviewResult:
         """Review the plan ``under`` names, with its brief and its whole stream, in a fresh session.

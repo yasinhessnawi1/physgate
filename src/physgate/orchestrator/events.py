@@ -92,6 +92,7 @@ from physgate.orchestrator.plan import (
 from physgate.orchestrator.protocols import (
     GateResult,
     QuantityRef,
+    ReadingSize,
     RecordedUnavailableCause,
     ReviewResult,
     SpecDefect,
@@ -666,6 +667,9 @@ class ReviewUnavailable(_Event):
     compactions: Annotated[int, Field(ge=1)] | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+    #: How much the review was required to read, where its packet was built and measured it.
+    #: Left out where it was not, so every earlier line keeps its bytes.
+    reading_size: ReadingSize | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _only_infrastructure_is_retried(self) -> ReviewUnavailable:

@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from physgate.orchestrator.managed import SessionManaged
     from physgate.orchestrator.protocols import (
         MessageUsage,
+        ReadingSize,
         SpecDefect,
         UnavailableCause,
         UnreconciledAccount,
@@ -218,6 +219,7 @@ class ReviewUnavailableError(OrchestratorError):
         compactions: int | None = None,
         session_cause: str | None = None,
         unreconciled: UnreconciledAccount | None = None,
+        reading_size: ReadingSize | None = None,
         **context: str,
     ) -> None:
         """Store the cause and what the review spent beside the message."""
@@ -244,6 +246,8 @@ class ReviewUnavailableError(OrchestratorError):
         #: In a run that records an unreconciled account, the figures of this session's: the
         #: loop records them beside what the review spent.
         self.unreconciled = unreconciled
+        #: How much the review was required to read, where its packet was built.
+        self.reading_size = reading_size
 
 
 class HeldOutExposedError(OrchestratorError):

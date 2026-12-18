@@ -346,9 +346,7 @@ class CostLine(_Frozen):
     #: every line of the session's stream, which no line of it explains. Priced in this line's
     #: figures, as the totals count it. Left out of a line with none, so such a line keeps its
     #: bytes.
-    unreconciled: dict[NonEmptyStr, Usage] = Field(
-        default_factory=dict, exclude_if=lambda v: not v
-    )
+    unreconciled: dict[NonEmptyStr, Usage] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
     @model_validator(mode="after")
     def _basis_follows_auth(self) -> CostLine:

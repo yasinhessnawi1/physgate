@@ -38,13 +38,15 @@ from physgate.orchestrator.common import Timestamp
 from physgate.orchestrator.events import (
     Event,
     LeftoverRead,
+    ReviewRan,
+    ReviewUnavailable,
     SessionEnded,
     Stage,
     StageEntered,
     TokensUsed,
 )
 from physgate.orchestrator.gate_events import GateEvent, gate_events
-from physgate.orchestrator.protocols import Usage
+from physgate.orchestrator.protocols import ReadingSize, Usage
 
 _ZERO = Usage(
     input_tokens=0, output_tokens=0, cache_read_input_tokens=0, cache_creation_input_tokens=0
@@ -98,6 +100,21 @@ class RunTrace(_Frozen):
     reviewer_tokens: dict[str, Usage]
     routing_tokens: Usage
     gate_checks: tuple[GateEvent, ...]
+    #: How much each review was required to read, by its session, where its line says: the
+    #: bytes by kind, the transcript's sessions and the estimate in tokens. Left out where no
+    #: review's line says, so a trace of an earlier run prints as before.
+    review_reading: dict[str, ReadingSize] = Field(default_factory=dict, exclude_if=lambda v: not v)
+
+
+def _review_reading(events: list[Event]) -> dict[str, ReadingSize]:
+    """Each review's required reading, by its session, as its line records it."""
+    found: dict[str, ReadingSize] = {}
+    for event in events:
+        if isinstance(event, ReviewRan) and event.result.reading_size is not None:
+            found[event.result.session_id] = event.result.reading_size
+        if isinstance(event, ReviewUnavailable) and event.reading_size is not None:
+            found[event.session_id or f"unavailable-{event.seq}"] = event.reading_size
+    return found
 
 
 def _at(ts: str) -> datetime:
@@ -188,4 +205,5 @@ def read_traces(run_dir: Path) -> RunTrace:
         },
         routing_tokens=kinds["routing"],
         gate_checks=tuple(gate_events(events, manifest_id)),
+        review_reading=_review_reading(events),
     )
