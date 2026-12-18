@@ -260,7 +260,11 @@ def test_an_account_the_stream_explains_only_past_the_flat_bound_is_explained() 
         reason="r",
     )
     assert account.explained(output_bound=64_000)
-    assert not account.model_copy(update={"pre_tokens": (None,)}).explained(output_bound=64_000)
+    # A boundary that names no size is held to the window: within it, explained; past it, not.
+    unnamed = account.model_copy(update={"pre_tokens": (None,)})
+    assert unnamed.explained(output_bound=64_000)
+    past = unnamed.model_copy(update={"totals": _usage(0, 1_000, 700_000, 650_000)})
+    assert not past.explained(output_bound=64_000)
 
 
 # --- the dispatcher's reading: a finding of its own, not a tampered stream ----------------------

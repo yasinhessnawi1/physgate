@@ -3,11 +3,12 @@
 The call that writes a compaction's summary reads the conversation it summarises: the size the
 stream's boundary names (``pre_tokens``). The difference the totals leave beyond the lines is
 taken as those calls' usage only where its input classes are within the sum of the sizes the
-boundaries name (a boundary that names none counts nothing), never within a flat window per
-boundary. The two real review sessions' figures still fit: 940,955 against a boundary of
-988,451, and 2,773,886 against three that sum to 3,035,293. What the account's own check accepts
-and what ``explained`` calls explained are one reading: the cut responses' reads count only where
-the totals count them.
+boundaries name, never within a flat window per boundary that names one. A boundary that names
+none is held to the window, as every boundary was before the sizes were read, and the line it
+allows says the account fell back on it. The two real review sessions' figures still fit:
+940,955 against a boundary of 988,451, and 2,773,886 against three that sum to 3,035,293. What
+the account's own check accepts and what ``explained`` calls explained are one reading: the cut
+responses' reads count only where the totals count them.
 """
 
 from __future__ import annotations
@@ -45,9 +46,26 @@ def test_a_difference_past_the_boundary_s_own_size_is_refused() -> None:
     assert not caught.value.account.explained(output_bound=64_000)
 
 
-def test_a_boundary_that_names_no_size_explains_nothing() -> None:
-    totals = _plus(*(m.usage for m in ONE_LINES), _usage(0, 0, 10, 0))
-    with pytest.raises(UnreconciledError):
+def test_a_boundary_that_names_no_size_is_held_to_the_window_and_the_line_says_so() -> None:
+    # The stream's boundary names no context size: the call is held to the window, as every
+    # boundary was before the sizes were read, and the line it allows says it fell back on it.
+    for pre_tokens in ((None,), ()):
+        totals = _plus(*(m.usage for m in ONE_LINES), _usage(0, 0, 900_000, 0))
+        held = reconcile(
+            _result(totals, terminal="completed"),
+            list(ONE_LINES),
+            compactions=1,
+            message_id="compaction-1",
+            pre_tokens=pre_tokens,
+        )
+        (call,) = [m for m in held if m.compaction]
+        assert call.window_bound, pre_tokens
+        assert '"window_bound":true' in call.model_dump_json()
+
+
+def test_past_the_window_a_boundary_that_names_no_size_is_still_refused() -> None:
+    totals = _plus(*(m.usage for m in ONE_LINES), _usage(0, 0, 1_000_001, 0))
+    with pytest.raises(UnreconciledError) as caught:
         reconcile(
             _result(totals, terminal="completed"),
             list(ONE_LINES),
@@ -55,6 +73,21 @@ def test_a_boundary_that_names_no_size_explains_nothing() -> None:
             message_id="compaction-1",
             pre_tokens=(None,),
         )
+    assert not caught.value.account.explained(output_bound=64_000)
+
+
+def test_a_named_size_that_fits_says_nothing_of_the_window() -> None:
+    totals = _plus(*(m.usage for m in ONE_LINES), _usage(0, 0, 100_000, 0))
+    held = reconcile(
+        _result(totals, terminal="completed"),
+        list(ONE_LINES),
+        compactions=2,
+        message_id="compaction-1",
+        pre_tokens=(150_000, None),
+    )
+    (call,) = [m for m in held if m.compaction]
+    assert not call.window_bound
+    assert "window_bound" not in call.model_dump_json()
 
 
 @pytest.mark.parametrize(

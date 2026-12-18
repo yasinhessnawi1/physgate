@@ -32,7 +32,13 @@ session and against any compaction's call (:func:`held_to_totals`). The raw arm 
 per-role trials keep the earlier reading (:func:`settle`, :func:`lines_in_totals`,
 :func:`compaction_line`, :func:`compaction_of`), which reads a cut response the totals
 leave out only at an API error's end and cannot tell it from a compaction's call, so an
-arm's record is what it was.
+arm's record is what it was. :func:`reconcile` accepts a cut response the totals leave out at
+any end of the session, not only an API error's: the totals, not the end, say what they count,
+and either way the account sums exactly to the binary's totals.
+
+A compaction's call is held to the context size its own boundary names (``pre_tokens``). A
+boundary that names none is held to the context window, as every boundary was before the sizes
+were read, and the line the account then allows says so (``window_bound``).
 """
 
 from __future__ import annotations
@@ -47,10 +53,12 @@ from physgate.orchestrator.exceptions import (
     UnreconciledError,
 )
 from physgate.orchestrator.protocols import (
+    COMPACTION_WINDOW,
     MessageUsage,
     UnreconciledAccount,
     Usage,
     compaction_fits,
+    compaction_sizes,
 )
 
 _ZERO = Usage(
@@ -214,7 +222,7 @@ def require_matching_totals(
 #: written together): the context window both pinned binaries report for the reviewer's model
 #: (``modelUsage.contextWindow``, 1,000,000). The call reads the conversation it summarises,
 #: which the window bounds.
-COMPACTION_INPUT_BOUND = 1_000_000
+COMPACTION_INPUT_BOUND = COMPACTION_WINDOW
 #: The most one compaction call may add to the output totals: the output cap both pinned binaries
 #: report for the reviewer's model (``modelUsage.maxOutputTokens``, 64,000).
 COMPACTION_OUTPUT_BOUND = 64_000
@@ -322,8 +330,9 @@ def _within(
     """Whether ``difference`` is what ``compactions`` calls could spend: none where there are none.
 
     Non-negative in every class, its input classes together within the context sizes the stream's
-    own boundaries name (``pre_tokens``; one that names none counts nothing), never a flat window
-    per call, and its output within the output cap per call (:data:`COMPACTION_OUTPUT_BOUND`).
+    own boundaries name (``pre_tokens``), the window only for a boundary that names none (said on
+    the line, :attr:`~physgate.orchestrator.protocols.MessageUsage.window_bound`), and its output
+    within the output cap per call (:data:`COMPACTION_OUTPUT_BOUND`).
     The one reading :meth:`~physgate.orchestrator.protocols.UnreconciledAccount.explained` takes.
     """
     return compaction_fits(
@@ -392,8 +401,17 @@ def reconcile(  # noqa: PLR0913 - one invocation's end, read with what its strea
             if _within(difference, compactions, pre_tokens):
                 if not any(difference.values()):
                     return lines
+                # Where a boundary named no size and the window was needed to fit, the line says
+                # the account fell back on the window for it.
+                named_only = tuple(0 if p is None else p for p in pre_tokens)
+                fell_back = compaction_sizes(compactions, pre_tokens)[1] and not _within(
+                    difference, compactions, named_only + (0,) * (compactions - len(named_only))
+                )
                 call = MessageUsage(
-                    message_id=message_id, usage=Usage(**difference), compaction=True
+                    message_id=message_id,
+                    usage=Usage(**difference),
+                    compaction=True,
+                    window_bound=fell_back,
                 )
                 return (*lines, call)
     reason = (

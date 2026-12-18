@@ -760,6 +760,7 @@ def replan_role(
                         compaction=message.compaction,
                         abandoned=message.abandoned,
                         in_binary_totals=message.in_binary_totals,
+                        window_bound=message.window_bound,
                     )
                 )
             line = RestartReplanned(

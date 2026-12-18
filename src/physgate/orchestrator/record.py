@@ -731,6 +731,7 @@ class RunRecord:
                 compaction=message.compaction,
                 abandoned=message.abandoned,
                 in_binary_totals=message.in_binary_totals,
+                window_bound=message.window_bound,
             )
         for one in proposed:
             yield PlanProposed(
@@ -786,6 +787,7 @@ class RunRecord:
                 compaction=message.compaction,
                 abandoned=message.abandoned,
                 in_binary_totals=message.in_binary_totals,
+                window_bound=message.window_bound,
             )
         account = (
             reviewed.result.unreconciled if reviewed.result is not None else reviewed.unreconciled

@@ -1049,6 +1049,7 @@ class Loop:
                         compaction=message.compaction,
                         abandoned=message.abandoned,
                         in_binary_totals=message.in_binary_totals,
+                        window_bound=message.window_bound,
                     )
                 )
             if left.unreconciled is not None and not self._halts_on(left.kind, left.unreconciled):
@@ -2166,6 +2167,7 @@ class Loop:
                     compaction=message.compaction,
                     abandoned=message.abandoned,
                     in_binary_totals=message.in_binary_totals,
+                    window_bound=message.window_bound,
                 )
             )
         account = report.account_unreconciled
@@ -3185,6 +3187,7 @@ class Loop:
                     compaction=message.compaction,
                     abandoned=message.abandoned,
                     in_binary_totals=message.in_binary_totals,
+                    window_bound=message.window_bound,
                 )
             )
         if review.unreconciled is not None:
@@ -3446,6 +3449,7 @@ class Loop:
                             compaction=message.compaction,
                             abandoned=message.abandoned,
                             in_binary_totals=message.in_binary_totals,
+                            window_bound=message.window_bound,
                         )
                     )
                 self._halt_for(subtask_id, "held_out_read")
@@ -3467,6 +3471,7 @@ class Loop:
                             compaction=message.compaction,
                             abandoned=message.abandoned,
                             in_binary_totals=message.in_binary_totals,
+                            window_bound=message.window_bound,
                         )
                     )
                 if exc.unreconciled is not None:
@@ -3582,6 +3587,7 @@ class Loop:
                     compaction=message.compaction,
                     abandoned=message.abandoned,
                     in_binary_totals=message.in_binary_totals,
+                    window_bound=message.window_bound,
                 )
             )
         words = unreconciled_words(account)
@@ -3716,6 +3722,7 @@ class Loop:
                         compaction=message.compaction,
                         abandoned=message.abandoned,
                         in_binary_totals=message.in_binary_totals,
+                        window_bound=message.window_bound,
                     )
                 )
             if review.unreconciled is not None:

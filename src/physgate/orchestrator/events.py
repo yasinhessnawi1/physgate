@@ -731,11 +731,17 @@ class TokensUsed(_Event):
     #: (:class:`AccountRecorded`, :class:`AccountResolved`): counted, so the account equals the
     #: totals, and listed apart. Left out of every other line.
     unreconciled: bool = Field(default=False, exclude_if=lambda v: not v)
+    #: A compaction's call held to the context window for a boundary that named no context size
+    #: (``protocols.MessageUsage.window_bound``). Left out of every other line.
+    window_bound: bool = Field(default=False, exclude_if=lambda v: not v)
 
     @model_validator(mode="after")
     def _one_kind_of_line(self) -> TokensUsed:
         if self.compaction and self.abandoned:
             msg = "a compaction's call is no response of the stream, so none is cut short"
+            raise ValueError(msg)
+        if self.window_bound and not self.compaction:
+            msg = "only a compaction's call is held to the window"
             raise ValueError(msg)
         if self.unreconciled and (self.compaction or self.abandoned):
             msg = "an unreconciled difference is neither a compaction's call nor a cut response"

@@ -106,11 +106,18 @@ class MessageUsage(_Frozen):
     #: Without it a cut response is in none of them, its billing unknown, as a real run's API
     #: error had it. Set only by the totals check (``accounting``); left out of every other line.
     in_binary_totals: bool = Field(default=False, exclude_if=lambda v: not v)
+    #: A compaction's call held to the context window (:data:`COMPACTION_WINDOW`) for a boundary
+    #: that named no context size: the bound the account fell back on, said on the line it
+    #: allowed. Left out of every other line.
+    window_bound: bool = Field(default=False, exclude_if=lambda v: not v)
 
     @model_validator(mode="after")
     def _one_kind_of_line(self) -> MessageUsage:
         if self.compaction and self.abandoned:
             msg = "a compaction's call is no response of the stream, so none is cut short"
+            raise ValueError(msg)
+        if self.window_bound and not self.compaction:
+            msg = "only a compaction's call is held to the window"
             raise ValueError(msg)
         if self.in_binary_totals and not self.abandoned:
             msg = "only a response cut short is marked as counted in the binary's totals"
@@ -132,6 +139,23 @@ TOKEN_CLASSES: tuple[str, ...] = (
 )
 
 
+#: The most one compaction call may read where its boundary names no context size: the context
+#: window both pinned binaries report for the reviewer's model (``modelUsage.contextWindow``).
+COMPACTION_WINDOW = 1_000_000
+
+
+def compaction_sizes(compactions: int, pre_tokens: Sequence[int | None]) -> tuple[int, bool]:
+    """What ``compactions`` calls could read, and whether a boundary that named none set it.
+
+    Each call reads the conversation it summarises and no more: the size its boundary names. A
+    boundary that names none (no ``pre_tokens``, or fewer sizes than boundaries) is held to the
+    context window, as every boundary was before the sizes were read, and that is said.
+    """
+    named = tuple(pre_tokens)[:compactions]
+    unnamed = sum(1 for p in named if p is None) + compactions - len(named)
+    return sum(p for p in named if p) + unnamed * COMPACTION_WINDOW, unnamed > 0
+
+
 def compaction_fits(
     difference: Mapping[str, int],
     compactions: int,
@@ -141,14 +165,14 @@ def compaction_fits(
 ) -> bool:
     """Whether ``difference`` is what ``compactions`` calls that read ``pre_tokens`` could spend.
 
-    Non-negative in every class; its input classes together within the sum of the context sizes
-    the boundaries name, a boundary that names none counting nothing, since each call reads the
-    conversation it summarises and no more; its output within ``output_bound`` per call.
+    Non-negative in every class; its input classes together within what the calls could read
+    (:func:`compaction_sizes`: each boundary's own context size, the window where it names
+    none); its output within ``output_bound`` per call.
     """
     if any(value < 0 for value in difference.values()):
         return False
     read = sum(v for name, v in difference.items() if name != "output_tokens")
-    sizes = sum(p for p in tuple(pre_tokens)[:compactions] if p)
+    sizes, _ = compaction_sizes(compactions, pre_tokens)
     return read <= sizes and difference.get("output_tokens", 0) <= compactions * output_bound
 
 
