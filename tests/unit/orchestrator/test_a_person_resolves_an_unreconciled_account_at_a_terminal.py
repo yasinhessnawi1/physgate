@@ -26,6 +26,8 @@ from unreconciled_rig import (
     DIFFERENCE,
     REVIEW_LINES,
     ROLE_LINES,
+    STREAM_BYTES,
+    STREAM_SEAL,
     UnreconciledDispatcher,
     UnreconciledReviewer,
     drive,
@@ -54,7 +56,19 @@ class _Stdin(io.StringIO):
         return False
 
 
+def _sealed_stream(tmp_path: Path) -> None:
+    """The halted session's stream as its figures sealed it, where a resolution reads it again."""
+    incidents = [e for e in _events(tmp_path) if isinstance(e, Incident)]
+    if not incidents or incidents[-1].account is None:
+        return
+    session_id = incidents[-1].account.session_id or "none"
+    sdir = tmp_path / "sessions" / session_id
+    sdir.mkdir(parents=True, exist_ok=True)
+    (sdir / "stdout.jsonl").write_bytes(STREAM_BYTES)
+
+
 def _resolve(tmp_path: Path, answer: str = "yes", **given: str) -> tuple[Any, list[str]]:
+    _sealed_stream(tmp_path)
     shown: list[str] = []
     resolved = record_resolution(
         tmp_path,
@@ -91,7 +105,7 @@ def test_a_role_session_s_halt_is_shown_recorded_and_the_resume_goes_on(tmp_path
     account = figures("session:sess-1", ROLE_LINES, boundary=True)
     text = "\n".join(shown)
     assert "session sess-1 (session:sess-1)" in text
-    assert f"stream sealed: {'c' * 64}" in text
+    assert f"stream sealed: {STREAM_SEAL}" in text
     assert f"compaction boundaries: 1 ({BOUNDARY_SIZE})" in text
     assert "input 5, output 3, cache read 900, cache write 40" in text
     assert isinstance(resolved, AccountResolved)

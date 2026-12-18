@@ -7,6 +7,7 @@ says whether that halts it or is recorded.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -84,12 +85,17 @@ def figures(
             update={
                 "session_id": attribution.split(":", 1)[1],
                 "attribution": attribution,
-                "seal_sha256": "c" * 64,
+                "seal_sha256": STREAM_SEAL,
             }
         )
     msg = "the totals were reconciled; the rig's figures are an account the check refuses"
     raise AssertionError(msg)
 
+
+#: The bytes a session's stream holds in the rig, and the seal its figures carry: a resolution
+#: reads the stream again and holds it to the seal.
+STREAM_BYTES = b'{"type":"result"}\n'
+STREAM_SEAL = hashlib.sha256(STREAM_BYTES).hexdigest()
 
 #: A boundary's own context size, smaller than :data:`DIFFERENCE`'s input classes.
 BOUNDARY_SIZE = 500

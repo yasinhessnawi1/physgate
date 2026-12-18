@@ -32,6 +32,7 @@ something else wrote is not an account to settle.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
@@ -53,6 +54,7 @@ from physgate.orchestrator.managed import (
 from physgate.orchestrator.protocols import UnreconciledAccount, Usage
 from physgate.orchestrator.record import RunRecord
 from physgate.orchestrator.replay import RunState
+from physgate.orchestrator.review_root_record import recorded_review_root
 from physgate.orchestrator.run_config import load_run_config
 
 #: What a person types to record the resolution once the change is shown.
@@ -157,6 +159,7 @@ def unreconciled_shown(state: RunState) -> tuple[UnreconciledAccount, list[str]]
     if (
         account is None
         or account.session_id is None
+        or account.seal_sha256 is None
         or incident.detail != unreconciled_words(account)
     ):
         msg = "the incident carries no figures of its own to resolve it by"
@@ -191,6 +194,43 @@ def unreconciled_shown(state: RunState) -> tuple[UnreconciledAccount, list[str]]
     return account, lines
 
 
+def _session_streams(run_dir: Path, account: UnreconciledAccount) -> list[Path]:
+    """Every stream the session whose account it is may have written, where the run keeps them.
+
+    A role session's beneath the run directory; a review's beneath the review root the run
+    recorded, its first invocation's and each repair resume's.
+    """
+    kind, _, session_id = (account.attribution or "").partition(":")
+    if not session_id or "/" in session_id or session_id in {".", ".."}:
+        return []
+    places = [run_dir / "sessions" / session_id]
+    root = recorded_review_root(run_dir) if kind == "reviewer" else None
+    if root is not None:
+        places.append(root / session_id / "session")
+    return [
+        path
+        for place in places
+        for path in sorted(place.glob("stdout*.jsonl"))
+        if path.is_file() and not path.is_symlink()
+    ]
+
+
+def _require_sealed_stream(run_dir: Path, account: UnreconciledAccount) -> None:
+    """Refuse unless the session's stream, read again now, is the one its figures were sealed on.
+
+    Raises:
+        RunStateError: no stream of the session's is there, or none is the sealed one.
+    """
+    for path in _session_streams(run_dir, account):
+        if hashlib.sha256(path.read_bytes()).hexdigest() == account.seal_sha256:
+            return
+    msg = (
+        "the session's stream, read again, is not the one its figures were sealed on: nothing "
+        "is resolved from figures whose stream changed or is gone"
+    )
+    raise RunStateError(msg, seal_sha256=str(account.seal_sha256))
+
+
 def _resolve_account(
     record: RunRecord,
     account: UnreconciledAccount,
@@ -201,7 +241,8 @@ def _resolve_account(
     confirm: Callable[[str], str],
     notice: Callable[[str], None],
 ) -> AccountResolved:
-    """Show the figures, ask, then write the difference's line and the resolution."""
+    """Hold the stream to its seal, show the figures, ask, then write the line and resolution."""
+    _require_sealed_stream(record.run_dir, account)
     for line in shown_lines:
         notice(line)
     if confirm(f"Type {YES} to record this resolution by {by}: ").strip() != YES:

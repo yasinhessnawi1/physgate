@@ -27,7 +27,7 @@ from pydantic import ValidationError
 from physgate.contracts.pairs import ContractPair, recorded_pairs_problem
 from physgate.flags import Assumptions, Reviewers, replans
 from physgate.orchestrator import closing_wait, design_wait, restart_rules
-from physgate.orchestrator.accounting import unreconciled_words
+from physgate.orchestrator.accounting import UNRECONCILED_LINE, unreconciled_words
 from physgate.orchestrator.arbitration import (
     ClauseConflict,
     Held,
@@ -633,6 +633,8 @@ class RunState:
         self.ruled: IncidentResolved | None = None
         #: A person's resolution of the halt on an unreconciled account, if one is recorded since.
         self.account_resolved: AccountResolved | None = None
+        #: The line before the one being taken: a resolution of an account follows its own line.
+        self.last_line: Event | None = None
         #: The version of the sign-off rule table the run's first line names; ``None`` on a run
         #: started before the table existed, which owes no sign-off.
         self.sign_off_rules: SignOffRules | None = None
@@ -709,6 +711,7 @@ class RunState:
             # this name: no session is ever named so, by the record's rule, not a harness's habit.
             _refuse(f"no session is named {DECOMPOSITION_NAME}, the decomposition stream's name")
         self._record(event)
+        self.last_line = event
         if isinstance(event, TokensUsed):
             self.tokens_before.append(event.attribution)
             if event.attribution.startswith("decomposition:"):
@@ -3179,10 +3182,24 @@ class RunState:
             and incident.subtask_id == event.subtask_id
             and incident.account == event.account
             and incident.detail == unreconciled_words(event.account)
+            and event.account.seal_sha256 is not None
             and not self.halt_resumable()
         )
         if not lone:
             _refuse("a person resolves the halt of one unreconciled account, once, by its figures")
+        # Right after the line that settles the difference, as the resolution writes it: under the
+        # incident's attribution, with exactly the usage its figures give. A process killed between
+        # the two leaves the line, and the next resolution writes it again before its own line.
+        line = self.last_line
+        settled = (
+            isinstance(line, TokensUsed)
+            and line.message_id == UNRECONCILED_LINE
+            and line.unreconciled
+            and line.attribution == event.account.attribution
+            and line.usage == event.account.settling()
+        )
+        if not settled:
+            _refuse("a resolution of an account follows the line that settles its difference")
         self.account_resolved = event
 
     def _incident_resolved(self, event: IncidentResolved) -> None:
