@@ -236,8 +236,10 @@ def propose(
     if not note.strip() or not by.strip():
         msg = "a restart is a person's, by name, with the change in words"
         raise RunStateError(msg, by=by)
-    if config.reportable or config.ablation or config.held_out:
-        # The first line says so too; said here in the run's own terms.
+    measured = config.reportable or config.ablation or config.held_out
+    if measured and config.limits.module_restarts is None:
+        # The first line says so too; said here in the run's own terms. A run that names its
+        # restart allowance (``limits.module_restarts``) is restarted, measured or not.
         msg = "a measured run is never restarted: a restarted run is no measured result"
         raise RunStateError(msg, run_id=config.run_id)
     why = restart_rules.refusal(state, subtask_id) or restart_rules.place_refusal(state, subtask_id)
