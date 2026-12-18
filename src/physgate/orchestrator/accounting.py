@@ -21,23 +21,32 @@ and both have been seen: a real run's review, whose network broke mid-response a
 which ended in an API error, had totals of the first response alone (its top-level
 ``usage`` added the cut one); at the scripted endpoint, on both pinned binaries, the
 totals counted the cut response, whether the binary then retried and completed or
-ended in an API error. So the totals decide (:func:`settle`). Where they equal every
-line, the cut responses included, each cut response is counted as they count it and
-marked ``in_binary_totals``. Otherwise it is kept apart from every sum held to the
-totals, its billing unknown, and that is read only at an API error's end, the one
-end it was seen at; a cut response the totals leave out of a session that ended any
-other way is an error. Either way it is recorded under the attribution that spent
-it and listed, so each token the totals count is in exactly one bucket and the cut
+ended in an API error. So the totals decide. Where they count it, each cut response is
+counted and marked ``in_binary_totals``; otherwise it is kept apart from every sum held
+to the totals, its billing unknown. Either way it is recorded under the attribution that
+spent it and listed, so each token the totals count is in exactly one bucket and the cut
 one is visible beside them.
+
+The harness's session ends read the totals with :func:`reconcile`, at any end of the
+session and against any compaction's call (:func:`held_to_totals`). The raw arm and the
+per-role trials keep the earlier reading (:func:`settle`, :func:`lines_in_totals`,
+:func:`compaction_line`, :func:`compaction_of`), which reads a cut response the totals
+leave out only at an API error's end and cannot tell it from a compaction's call, so an
+arm's record is what it was.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable, Mapping
 
 from physgate.orchestrator.events import Event, TokensUsed
-from physgate.orchestrator.exceptions import AccountingError, RoutingTokensError
-from physgate.orchestrator.protocols import MessageUsage, Usage
+from physgate.orchestrator.exceptions import (
+    AccountingError,
+    RoutingTokensError,
+    UnreconciledError,
+)
+from physgate.orchestrator.protocols import MessageUsage, UnreconciledAccount, Usage
 
 _ZERO = Usage(
     input_tokens=0, output_tokens=0, cache_read_input_tokens=0, cache_creation_input_tokens=0
@@ -294,6 +303,130 @@ def compaction_of(
     return line, None
 
 
+def _less(left: Usage, right: Usage) -> dict[str, int]:
+    """``left`` less ``right``, class by class; a class may be negative."""
+    return {
+        field: int(getattr(left, field)) - int(getattr(right, field))
+        for field in _MODEL_USAGE_FIELDS
+    }
+
+
+def _within(difference: Mapping[str, int], compactions: int) -> bool:
+    """Whether ``difference`` is what ``compactions`` calls could spend: none where there are none.
+
+    Non-negative in every class, its input classes together within the window per call and its
+    output within the output cap per call (:data:`COMPACTION_INPUT_BOUND`,
+    :data:`COMPACTION_OUTPUT_BOUND`).
+    """
+    if any(value < 0 for value in difference.values()):
+        return False
+    read = sum(v for f, v in difference.items() if f != "output_tokens")
+    return (
+        read <= compactions * COMPACTION_INPUT_BOUND
+        and difference["output_tokens"] <= compactions * COMPACTION_OUTPUT_BOUND
+    )
+
+
+def reconcile(  # noqa: PLR0913 - one invocation's end, read with what its stream showed
+    # The binary's result object: an untyped boundary, only its totals are read.
+    result: Mapping[str, object] | None,
+    usages: Iterable[MessageUsage],
+    *,
+    compactions: int,
+    message_id: str,
+    pre_tokens: tuple[int | None, ...] = (),
+) -> tuple[MessageUsage, ...]:
+    """One invocation's lines held to the binary's totals, at whatever end the session had.
+
+    The lines not yet settled are of two kinds: ``base``, every line but a cut response no
+    settling has marked (an earlier invocation's compaction line, and a cut response an earlier
+    invocation's totals counted, included), and ``cut``, the unmarked cut responses. The totals
+    less ``base`` and ``cut`` is ``D_in``, the difference if the totals count the cut responses;
+    the totals less ``base`` alone is ``D_out``, if they leave them out. With no boundary the
+    difference must be nothing: ``D_in`` marks every cut response ``in_binary_totals``, ``D_out``
+    keeps them apart (listed, billing unknown), and neither refuses. With ``compactions``
+    boundaries the difference is those calls' usage, one line named ``message_id``: ``D_in`` is
+    taken where it is non-negative and within what the calls could spend, else ``D_out``, else
+    the account is refused. It is all or none over the cut responses. The session's end is not
+    read: a cut response the totals leave out is accepted at any end, since the totals, not the
+    end, say what they count.
+
+    The account's sum then equals the binary's totals either way; what the reading chooses is
+    only which bucket a cut response is in. Removing a real message still leaves a difference
+    that no boundary explains, or one past the same bound as before.
+
+    A result with no totals has nothing to hold the lines against: they are returned as given.
+
+    Raises:
+        UnreconciledError: neither figure fits, with both figures, the cut responses' sum and
+            each boundary's size on its context, and the figures and lines on the error.
+    """
+    usages = tuple(usages)
+    per_model = (result or {}).get("modelUsage")
+    if not isinstance(per_model, dict) or not per_model:
+        return usages
+    totals = _charged(per_model)
+    base = _ZERO
+    cut = _ZERO
+    for message in usages:
+        if message.counted:
+            base = _plus(base, message.usage)
+        else:
+            cut = _plus(cut, message.usage)
+    counted_in = _less(totals, _plus(base, cut))
+    left_out = _less(totals, base)
+    marked = tuple(
+        m.model_copy(update={"in_binary_totals": True}) if not m.counted else m for m in usages
+    )
+    if compactions == 0:
+        if not any(counted_in.values()):
+            return marked
+        if not any(left_out.values()):
+            return usages
+    else:
+        for lines, difference in ((marked, counted_in), (usages, left_out)):
+            if _within(difference, compactions):
+                if not any(difference.values()):
+                    return lines
+                call = MessageUsage(
+                    message_id=message_id, usage=Usage(**difference), compaction=True
+                )
+                return (*lines, call)
+    reason = (
+        "the per-message account differs from the binary's own totals"
+        if compactions == 0
+        else "the binary's totals are not the lines and what the compactions could spend"
+    )
+    account = UnreconciledAccount(
+        totals=totals,
+        lines=base,
+        cut=cut,
+        compactions=compactions,
+        pre_tokens=pre_tokens,
+        reason=reason,
+    )
+    read = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+    # The first class the lines without the cut responses do not bear out, as the check named it.
+    field = next((f for f, v in left_out.items() if v < 0), None) or next(
+        (f for f, v in left_out.items() if v), "input_tokens"
+    )
+    raise UnreconciledError(
+        reason,
+        account=account,
+        lines=usages,
+        field=field,
+        account_sum=str(getattr(base, field)),
+        result=str(getattr(totals, field)),
+        compactions=str(compactions),
+        counted=json.dumps(counted_in),
+        apart=json.dumps(left_out),
+        counted_read=str(sum(counted_in[f] for f in read)),
+        apart_read=str(sum(left_out[f] for f in read)),
+        cut_read=str(sum(int(getattr(cut, f)) for f in read)),
+        pre_tokens=",".join("unnamed" if p is None else str(p) for p in pre_tokens),
+    )
+
+
 def held_to_totals(
     # The binary's result object: an untyped boundary, only its totals are read.
     result: Mapping[str, object] | None,
@@ -301,24 +434,21 @@ def held_to_totals(
     *,
     compactions: int,
     message_id: str,
+    pre_tokens: tuple[int | None, ...] = (),
 ) -> tuple[MessageUsage, ...]:
     """One invocation's lines held to the binary's totals, its compaction calls a line of their own.
 
     The account every session's end keeps, a role session's, the plan call's and a re-plan's as a
-    review's: with no boundary in the stream, exactly :func:`require_matching_totals`, so any
-    difference still refuses. Where the stream shows ``compactions`` boundaries, the lines as the
-    totals settle them (:func:`settle`), and after them the compaction calls' usage as one line
-    (:func:`compaction_line`), named ``message_id``, where the totals exceed the lines.
+    review's: :func:`reconcile`. With no boundary in the stream any difference but the cut
+    responses' still refuses; where the stream shows ``compactions`` boundaries, the compaction
+    calls' usage is one line, named ``message_id``, where the totals exceed the lines.
 
     Raises:
-        AccountingError: as :func:`require_matching_totals` with no boundary, and as
-            :func:`compaction_line` with one or more.
+        UnreconciledError: as :func:`reconcile`.
     """
-    if compactions == 0:
-        return require_matching_totals(result, usages)
-    settled = settle(result, usages)
-    line = compaction_line(result, settled, compactions=compactions, message_id=message_id)
-    return settled if line is None else (*settled, line)
+    return reconcile(
+        result, usages, compactions=compactions, message_id=message_id, pre_tokens=pre_tokens
+    )
 
 
 class TokenAccount:

@@ -12,7 +12,12 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from physgate.orchestrator.managed import SessionManaged
-    from physgate.orchestrator.protocols import MessageUsage, SpecDefect, UnavailableCause
+    from physgate.orchestrator.protocols import (
+        MessageUsage,
+        SpecDefect,
+        UnavailableCause,
+        UnreconciledAccount,
+    )
     from physgate.orchestrator.usage_limit import UsageLimit
 
 
@@ -53,6 +58,28 @@ class GateContractError(OrchestratorError):
 
 class AccountingError(OrchestratorError):
     """The token record contradicts itself: one message, two usages."""
+
+
+class UnreconciledError(AccountingError):
+    """A session's account that the binary's own totals do not bear out, with its figures.
+
+    ``account`` is what the check read; ``lines`` are the session's lines as the account would
+    record them, each cut response no settling marked kept apart, so a caller records what was
+    spent before it stops on the refusal.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        account: UnreconciledAccount,
+        lines: tuple[MessageUsage, ...],
+        **context: str,
+    ) -> None:
+        """Store the figures and the lines beside the message and its context."""
+        super().__init__(message, **context)
+        self.account = account
+        self.lines = lines
 
 
 class RoutingTokensError(OrchestratorError):

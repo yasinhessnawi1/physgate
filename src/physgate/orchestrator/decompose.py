@@ -1502,7 +1502,16 @@ def compact_boundaries(stdout: str) -> int:
     takes it. A boundary after the result, which the runtime never writes, could otherwise pass
     a real difference off as a compaction's call.
     """
-    count = 0
+    return len(boundary_sizes(stdout))
+
+
+def boundary_sizes(stdout: str) -> tuple[int | None, ...]:
+    """Each compaction the stream shows up to its first result, as the context size it names.
+
+    Read as :func:`compact_boundaries` counts them: the boundary's ``compact_metadata``
+    ``pre_tokens``, or ``None`` where it names none. For a refused account's figures only.
+    """
+    sizes: list[int | None] = []
     for line in split_lines(through_first_result(stdout)):
         try:
             event = json.loads(line)
@@ -1513,8 +1522,11 @@ def compact_boundaries(stdout: str) -> int:
             and event.get("type") == "system"
             and event.get("subtype") == COMPACT_BOUNDARY
         ):
-            count += 1
-    return count
+            metadata = event.get("compact_metadata")
+            size = metadata.get("pre_tokens") if isinstance(metadata, dict) else None
+            valid = isinstance(size, int) and not isinstance(size, bool) and size >= 0
+            sizes.append(size if valid else None)
+    return tuple(sizes)
 
 
 #: The result's ``api_error`` when the answer was cut at the output cap and the binary gave up.

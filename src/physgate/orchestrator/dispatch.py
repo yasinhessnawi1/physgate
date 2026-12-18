@@ -56,7 +56,6 @@ from physgate.lines import split_lines
 from physgate.orchestrator.accounting import (
     FIRST_COMPACTION,
     held_to_totals,
-    require_matching_totals,
 )
 from physgate.orchestrator.budget import DISK_FULL_BELOW_BYTES, WRITES_LOST_VERSIONS
 from physgate.orchestrator.canaries import canary_seen, redact_text
@@ -75,6 +74,7 @@ from physgate.orchestrator.decompose import (
     DEBUG_LOG,
     INTERFACES_DIR,
     binary_version,
+    boundary_sizes,
     compact_boundaries,
     interface_contract,
     interface_contracts,
@@ -620,6 +620,8 @@ class Captured:
     #: The compactions the stream shows up to its result (``compact_boundary`` events): each one's
     #: own call is in the result's totals and in no message.
     compactions: int = 0
+    #: Each of those compactions' context size as its boundary names it (``None`` where none).
+    pre_tokens: tuple[int | None, ...] = ()
 
 
 def free_bytes(*places: Path) -> int | None:
@@ -715,6 +717,7 @@ def captured_from(data: bytes, *, own_tail_of: str | None = None) -> Captured:
         answered=answered,
         lost=lost,
         compactions=compact_boundaries(text),
+        pre_tokens=boundary_sizes(text),
     )
 
 
@@ -724,20 +727,19 @@ def session_lines(captured: Captured) -> tuple[MessageUsage, ...]:
     A compaction's own call is in the totals and in no message: where the stream shows a
     boundary, the difference is that call's usage, one line of its own, as a review's
     (:func:`~physgate.orchestrator.accounting.held_to_totals`). With none, the messages are held
-    to the totals exactly, as they always were.
+    to the totals exactly, a cut response counted or kept apart as the totals count it.
 
     Raises:
-        AccountingError: the account differs from the totals with no boundary, or by more than
+        UnreconciledError: the account differs from the totals with no boundary, or by more than
             the boundaries' calls could spend.
     """
-    if captured.compactions:
-        return held_to_totals(
-            captured.result,
-            captured.usage,
-            compactions=captured.compactions,
-            message_id=FIRST_COMPACTION,
-        )
-    return require_matching_totals(captured.result, captured.usage)
+    return held_to_totals(
+        captured.result,
+        captured.usage,
+        compactions=captured.compactions,
+        message_id=FIRST_COMPACTION,
+        pre_tokens=captured.pre_tokens,
+    )
 
 
 def review_material_seen(stream: Path, live: frozenset[str]) -> str | None:
@@ -3158,22 +3160,28 @@ class ClaudeDispatcher:
         # after its result: a tail is a forged one here on every pin.
         # A compaction's own call is read from the totals as the session's end reads it, one
         # line per stream that compacted, named as a review names it: by the boundaries before.
+        # A stream with no result has no totals to read its boundaries' calls from: they are in
+        # the next result's totals, which are the whole session's, and are counted there.
         usage: tuple[MessageUsage, ...] = ()
         tampered: str | None = None
         complete = True
         boundaries = 0
+        uncounted: tuple[int | None, ...] = ()
         for each in read:
             captured = captured_from(each)
             usage = (*usage, *captured.usage)
             complete = complete and captured.result is not None
+            sizes = (*uncounted, *captured.pre_tokens)
+            uncounted = sizes if captured.result is None else ()
             why = captured.tampered
             if why is None:
                 try:
                     usage = held_to_totals(
                         captured.result,
                         usage,
-                        compactions=captured.compactions,
+                        compactions=len(sizes),
                         message_id=f"compaction-{boundaries + 1}",
+                        pre_tokens=sizes,
                     )
                 except AccountingError as exc:
                     why = f"{exc}: {exc.context}"

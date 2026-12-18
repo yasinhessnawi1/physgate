@@ -60,7 +60,7 @@ from typing import Any, Literal
 from physgate.flags import Assumptions, ReviewCompaction, Reviewers
 from physgate.knowledge.promote import KNOWLEDGE_ROOT
 from physgate.lines import split_lines
-from physgate.orchestrator.accounting import compaction_line, settle
+from physgate.orchestrator.accounting import reconcile
 from physgate.orchestrator.budget import (
     PROMPT_TOO_LONG,
     STRUCTURED_OUTPUT_EXHAUSTED,
@@ -619,9 +619,21 @@ class _Ended(Exception):  # noqa: N818 - a session's end, carried to the loop th
         #: Each compaction the review's session showed so far, its invocations before this one
         #: included, as the context size before it (``None`` where its boundary named none).
         self.compacted: tuple[int | None, ...] = ()
+        #: Of those, the boundaries whose calls no totals have counted yet: an invocation with no
+        #: result has none to count them from, and the next invocation's count them.
+        self.uncounted: tuple[int | None, ...] = ()
         #: Whether the check after the session refused the answer for its form alone
         #: (``verdict.Unavailable.form``); never for any other end.
         self.form = False
+
+
+def _has_totals(
+    # The binary's result object: an untyped boundary, only whether it has totals is read.
+    result: dict[str, Any] | None,
+) -> bool:
+    """Whether the result carries the binary's per-model totals the account is held to."""
+    per_model = (result or {}).get("modelUsage")
+    return isinstance(per_model, dict) and bool(per_model)
 
 
 def compaction_fields(compacted: tuple[int | None, ...]) -> dict[str, Any]:
@@ -857,6 +869,7 @@ class ClaudeReviewer:
         prior: tuple[MessageUsage, ...] = ()
         prior_refusals = 0
         prior_compacted: tuple[int | None, ...] = ()
+        prior_uncounted: tuple[int | None, ...] = ()
         resumes = 0
         while True:
             outcome = self._conclude(
@@ -875,6 +888,7 @@ class ClaudeReviewer:
                 prior=prior,
                 prior_refusals=prior_refusals,
                 prior_compacted=prior_compacted,
+                prior_uncounted=prior_uncounted,
             )
             if isinstance(outcome, ReviewResult):
                 return outcome.model_copy(
@@ -908,6 +922,7 @@ class ClaudeReviewer:
             resumes += 1
             prior, prior_refusals = outcome.usage, outcome.refusals
             prior_compacted = outcome.compacted
+            prior_uncounted = outcome.uncounted
             self._credentials(sdir)
             stdout, exit_code, timed_out = self._spawn(
                 packet,
@@ -955,12 +970,15 @@ class ClaudeReviewer:
         prior: tuple[MessageUsage, ...],
         prior_refusals: int,
         prior_compacted: tuple[int | None, ...] = (),
+        prior_uncounted: tuple[int | None, ...] = (),
     ) -> ReviewResult | _Ended:
         """What one session of the review came to: a result, or why it is none.
 
         ``prior`` is the usage of the session's earlier invocations, before a resume: the
         binary's totals on a resumed invocation are the whole session's (measured on
         2.1.301 against the scripted endpoint), so the account is held to them whole.
+        ``prior_uncounted`` are the boundaries of earlier invocations that had no totals to
+        count their calls from, which this invocation's totals count.
         """
         remove_secrets(sdir / "state", sdir / "config")
         canaries = frozenset(self._setup.held_out_canaries)
@@ -994,30 +1012,31 @@ class ClaudeReviewer:
         # The scan and the totals are held to the same bytes.
         captured = read_captured(stdout, data)
         result = captured.result
-        # Each cut response marked as the totals count it, on every invocation's lines alike.
-        usage = settle(result, (*prior, *captured.usage))
+        usage = (*prior, *captured.usage)
         exposed = showed if written is not None else canary_seen(data, canaries) is not None
         text = data.decode(errors="replace")
         here = compactions_in(text)
         # A compaction's own call is in the totals and in no message: where this invocation's
         # stream shows a boundary, the difference is that call's usage, one line of its own
         # (an earlier invocation's line is in ``prior``, so a resume counts only its own). It
-        # was spent whatever the review shows, an exposure included. A boundary with no result
-        # has no totals to read it from, and stays uncounted.
+        # was spent whatever the review shows, an exposure included. A boundary of an earlier
+        # invocation that had no result had no totals to read it from: its call is in these
+        # totals, which are the whole session's, and is counted here with this one's. Each cut
+        # response is marked as the totals count it, on every invocation's lines alike.
+        sizes = (*prior_uncounted, *here)
         try:
-            line = compaction_line(
+            usage = reconcile(
                 result,
                 usage,
-                compactions=len(here),
+                compactions=len(sizes),
                 message_id=f"compaction-{len(prior_compacted) + 1}",
+                pre_tokens=sizes,
             )
         except AccountingError:
             # An exposure is recorded whatever else its end shows, a broken account included.
             if not exposed:
                 raise
-            line = None
-        if line is not None:
-            usage = (*usage, line)
+        uncounted = sizes if not _has_totals(result) else ()
         # Before anything else is concluded from the review. The canary itself is never named.
         if exposed:
             msg = f"held-out material in the stream of review session {session_id}"
@@ -1040,6 +1059,7 @@ class ClaudeReviewer:
         ) -> _Ended:
             stop = _Ended(detail, cause, usage, defects, refusals)
             stop.compacted = compacted
+            stop.uncounted = uncounted
             stop.form = form
             return stop
 

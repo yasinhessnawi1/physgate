@@ -122,6 +122,60 @@ class MessageUsage(_Frozen):
         return not self.abandoned or self.in_binary_totals
 
 
+#: The token classes in the order every figure of an unreconciled account names them.
+TOKEN_CLASSES: tuple[str, ...] = (
+    "input_tokens",
+    "output_tokens",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+)
+
+
+class UnreconciledAccount(_Frozen):
+    """The figures of a session's account that the binary's own totals did not bear out.
+
+    What the harness's check read when it refused the account, so a person can judge it and a
+    result file can disclose it: the binary's per-model totals summed, the lines the account
+    counts (every line but the cut responses no settling marked), the cut responses' sum, and
+    each compaction boundary's context size. Where a session's end names it, the session, its
+    attribution and its stream's seal too.
+    """
+
+    #: The binary's per-model totals, summed over every model.
+    totals: Usage
+    #: Every line the account counts, an earlier invocation's compaction line included.
+    lines: Usage
+    #: The cut responses no settling marked as counted, summed: kept apart from every sum.
+    cut: Usage
+    #: How many compaction boundaries the check held the difference to, and each one's size.
+    compactions: Count
+    pre_tokens: tuple[Count | None, ...] = ()
+    #: The check's own words.
+    reason: NonEmptyStr
+    session_id: NonEmptyStr | None = None
+    attribution: NonEmptyStr | None = None
+    #: The digest of the session's stream as it was sealed, where it was.
+    seal_sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
+
+    def difference(self) -> dict[str, int]:
+        """The totals less the counted lines, class by class; a class may be negative."""
+        return {
+            name: int(getattr(self.totals, name)) - int(getattr(self.lines, name))
+            for name in TOKEN_CLASSES
+        }
+
+    def settling(self) -> Usage | None:
+        """The one line that makes the counted lines equal the totals, or ``None`` if none can.
+
+        ``None`` where the totals are less than the lines in any class: no line of usage
+        removes tokens, so such an account is not settled by a line.
+        """
+        difference = self.difference()
+        if any(value < 0 for value in difference.values()):
+            return None
+        return Usage(**difference)
+
+
 #: A session's captured stream of events, or a written account of a revision.
 TrajectoryForm = Literal["session_stream", "account"]
 
