@@ -1,0 +1,393 @@
+{
+ "entry": 1,
+ "brief": "PT",
+ "run_id": "g06-1-pt-l1",
+ "events": 1951,
+ "first_event": "2026-12-15T22:10:57.665507Z",
+ "last_event": "2026-12-17T04:34:30.133902Z",
+ "counts_in_k_of_n": true,
+ "first_role_session_after_decomposed": "2026-12-15T22:37:32.941808Z",
+ "M1": {
+  "planned_modules": 7,
+  "merged_modules": 5,
+  "merged_at_end": [
+   "control-2e2013",
+   "electrical-62bbb2",
+   "firmware-ed7754",
+   "sizing-3ac1b9"
+  ],
+  "merged_then_reissued_by_a_restart": [
+   "sizing-closing-df0c31"
+  ],
+  "by_role": {
+   "sizing": {
+    "planned": 2,
+    "merged": 1
+   },
+   "mechanical": {
+    "planned": 1,
+    "merged": 0
+   },
+   "electrical": {
+    "planned": 1,
+    "merged": 1
+   },
+   "control": {
+    "planned": 1,
+    "merged": 1
+   },
+   "firmware": {
+    "planned": 1,
+    "merged": 1
+   },
+   "integration": {
+    "planned": 1,
+    "merged": 0
+   }
+  },
+  "roles_merged": [
+   "control",
+   "electrical",
+   "firmware"
+  ],
+  "merged_subtasks": {
+   "sizing-3ac1b9": "2026-12-15T23:29:26.699946Z",
+   "electrical-62bbb2": "2026-12-16T09:34:41.038547Z",
+   "control-2e2013": "2026-12-16T10:05:12.653334Z",
+   "firmware-ed7754": "2026-12-16T13:47:24.795060Z",
+   "sizing-closing-df0c31": "2026-12-16T14:00:37.396472Z"
+  },
+  "completion_declared": 0,
+  "module_completed": 0
+ },
+ "M2": {
+  "attempts_per_module": {
+   "sizing-3ac1b9": {
+    "sizing-3ac1b9": 3
+   },
+   "mechanical-a85fe2": {
+    "mechanical-a85fe2": 2,
+    "mechanical-48e6f6": 3
+   },
+   "electrical-62bbb2": {
+    "electrical-62bbb2": 3
+   },
+   "control-2e2013": {
+    "control-2e2013": 4
+   },
+   "firmware-ed7754": {
+    "firmware-ed7754": 2
+   },
+   "sizing-closing-df0c31": {
+    "sizing-closing-df0c31": 1,
+    "sizing-closing-0891fb": 0
+   },
+   "integration-b2efde": {
+    "integration-b2efde": 0,
+    "integration-40960c": 0
+   }
+  },
+  "total_attempts": 18
+ },
+ "M3": {
+  "gate_calls": 18,
+  "refusals": 1,
+  "refusals_by_check": {
+   "equilibrium": 1
+  },
+  "refusal_calls": [
+   {
+    "subtask": "sizing-3ac1b9",
+    "attempt": 1,
+    "checks": [
+     [
+      "equilibrium",
+      "sizing.drive_axis"
+     ]
+    ]
+   }
+  ],
+  "warnings_by_check": {},
+  "integration_calls": 0,
+  "integration_fail_lines": 0,
+  "integration_skipped": [
+   "not_all_merged"
+  ]
+ },
+ "M4_events_part": {
+  "refusals_not_blocking_again_in_a_later_call_of_the_module": 1
+ },
+ "M5": {
+  "paired_by_role": {
+   "sizing": {
+    "fail": 1,
+    "pass": 2
+   },
+   "mechanical": {
+    "blocked": 1,
+    "unavailable: context_exceeded": 1,
+    "unavailable: invalid_verdict": 1,
+    "unavailable: infrastructure": 2,
+    "fail": 1
+   },
+   "electrical": {
+    "blocked": 1,
+    "unavailable: invalid_verdict": 1
+   },
+   "control": {
+    "fail": 2,
+    "pass": 1
+   },
+   "firmware": {
+    "fail": 1,
+    "pass": 1
+   }
+  },
+  "plan_review": [
+   "fail"
+  ]
+ },
+ "M6": {
+  "stated": 24,
+  "accepted": 7,
+  "not judged": 17
+ },
+ "M7": {
+  "standing": 2,
+  "by_how": {
+   "merged_unjudged": 1,
+   "accepted": 1
+  },
+  "values": [
+   {
+    "assumption": "electrical.home_switch_part:contact_current_rating",
+    "value": 5,
+    "unit": "A",
+    "basis": "source",
+    "how": "merged_unjudged"
+   },
+   {
+    "assumption": "sizing.gear_stage:external_gear_efficiency",
+    "value": 0.9,
+    "unit": "1",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   }
+  ]
+ },
+ "M9": {
+  "decisions": 16,
+  "by_kind": {
+   "parts": 10,
+   "review_blocked": 2,
+   "review_unavailable": 3,
+   "sign_off": 1
+  },
+  "by_verb": {
+   "choose have": 4,
+   "choose find": 4,
+   "choose make": 2,
+   "reject": 4,
+   "approve": 2
+  },
+  "named": [
+   {
+    "item": "g06-1-pt-l1-mechanical-a85fe2",
+    "kind": "resolution",
+    "verb": "reject",
+    "position": "",
+    "ts": "2026-12-15T23:57:30.968754Z"
+   },
+   {
+    "item": "g06-1-pt-l1-mechanical-a85fe2-r2",
+    "kind": "resolution",
+    "verb": "reject",
+    "position": "",
+    "ts": "2026-12-16T05:30:22.461164Z"
+   },
+   {
+    "item": "g06-1-pt-l1-electrical-62bbb2",
+    "kind": "resolution",
+    "verb": "reject",
+    "position": "",
+    "ts": "2026-12-16T07:56:12.709390Z"
+   },
+   {
+    "item": "g06-1-pt-l1-electrical-62bbb2-r2",
+    "kind": "resolution",
+    "verb": "approve",
+    "position": "",
+    "ts": "2026-12-16T09:16:23.777093Z"
+   },
+   {
+    "item": "g06-1-pt-l1-SIGNOFF-control-2e2013",
+    "kind": "resolution",
+    "verb": "approve",
+    "position": "",
+    "ts": "2026-12-16T10:07:31.107282Z"
+   },
+   {
+    "item": "g06-1-pt-l1-mechanical-48e6f6",
+    "kind": "resolution",
+    "verb": "reject",
+    "position": "",
+    "ts": "2026-12-16T21:15:28.591581Z"
+   }
+  ],
+  "open_at_end": []
+ },
+ "M10": {
+  "restarts": [
+   {
+    "module": "mechanical-a85fe2",
+    "successor": "mechanical-48e6f6",
+    "number": 1,
+    "ts": "2026-12-16T14:05:29.599226Z",
+    "reissued": [
+     "sizing-closing-0891fb",
+     "integration-40960c"
+    ]
+   }
+  ],
+  "replan_calls": 0,
+  "replan_answers": []
+ },
+ "M11": {
+  "tokens": {
+   "planner (claude-opus-5-5)": {
+    "input_tokens": 4,
+    "output_tokens": 99971,
+    "cache_read_input_tokens": 6886,
+    "cache_creation_input_tokens": 50508
+   },
+   "role sessions (claude-opus-5-5)": {
+    "input_tokens": 2280,
+    "output_tokens": 2566787,
+    "cache_read_input_tokens": 252311048,
+    "cache_creation_input_tokens": 4948176
+   },
+   "reviewers (claude-sonnet-5)": {
+    "input_tokens": 1921795,
+    "output_tokens": 1668884,
+    "cache_read_input_tokens": 102031802,
+    "cache_creation_input_tokens": 17556530
+   }
+  },
+  "cost_reader": {
+   "error": "a call's cache writes by time to live do not add up to what it wrote",
+   "split": "3298317",
+   "written": "3305424"
+  },
+  "cost_reader_after": []
+ },
+ "M12": {
+  "wall_h": 30.39,
+  "no_driver_alive_h": 11.06,
+  "driver_windows": [
+   [
+    "2026-12-15T22:11:51+00:00",
+    "2026-12-15T22:11:53+00:00"
+   ],
+   [
+    "2026-12-15T22:37:19+00:00",
+    "2026-12-16T00:45:13+00:00"
+   ],
+   [
+    "2026-12-16T02:43:13+00:00",
+    "2026-12-16T05:28:27+00:00"
+   ],
+   [
+    "2026-12-16T07:42:16+00:00",
+    "2026-12-16T10:27:56+00:00"
+   ],
+   [
+    "2026-12-16T12:41:50+00:00",
+    "2026-12-16T14:00:38+00:00"
+   ],
+   [
+    "2026-12-16T14:05:51+00:00",
+    "2026-12-16T15:21:49+00:00"
+   ],
+   [
+    "2026-12-16T17:42:49+00:00",
+    "2026-12-16T21:14:34+00:00"
+   ],
+   [
+    "2026-12-16T21:15:43+00:00",
+    "2026-12-16T21:33:56+00:00"
+   ],
+   [
+    "2026-12-16T22:42:59+00:00",
+    "2026-12-17T03:12:56+00:00"
+   ],
+   [
+    "2026-12-17T03:42:48+00:00",
+    "2026-12-17T04:27:13+00:00"
+   ],
+   [
+    "2026-12-17T04:32:38+00:00",
+    "2026-12-17T04:34:30+00:00"
+   ]
+  ]
+ },
+ "M13": {
+  "halts": [
+   {
+    "ts": "2026-12-16T00:45:13.303320Z",
+    "reason": "usage_limit",
+    "detail": "subtask mechanical-a85fe2 attempt 2: session 522c91f7-0b44-4"
+   },
+   {
+    "ts": "2026-12-16T05:28:26.643004Z",
+    "reason": "usage_limit",
+    "detail": "subtask electrical-62bbb2 attempt 2: session 4ea36303-7c2b-4"
+   },
+   {
+    "ts": "2026-12-16T10:27:55.924555Z",
+    "reason": "usage_limit",
+    "detail": "subtask firmware-ed7754 attempt 1: session bd0e91bc-a876-45c"
+   },
+   {
+    "ts": "2026-12-16T15:21:49.123949Z",
+    "reason": "usage_limit",
+    "detail": "subtask mechanical-48e6f6 attempt 1: session e6d43ba2-c450-4"
+   },
+   {
+    "ts": "2026-12-16T21:33:55.648475Z",
+    "reason": "usage_limit",
+    "detail": "subtask mechanical-48e6f6 attempt 2: review session d25c79f5"
+   },
+   {
+    "ts": "2026-12-17T03:12:56.412960Z",
+    "reason": "usage_limit",
+    "detail": "subtask mechanical-48e6f6 attempt 3: review session 356ebea5"
+   },
+   {
+    "ts": "2026-12-17T04:34:30.133902Z",
+    "reason": "incident",
+    "detail": "trajectory_tampered"
+   }
+  ],
+  "incidents": [
+   {
+    "ts": "2026-12-17T04:34:26.901111Z",
+    "cause": "trajectory_tampered"
+   }
+  ],
+  "incidents_resolved": [
+   {
+    "ts": "2026-12-16T04:52:43.025798Z",
+    "cause": "managed_settings_changed",
+    "by": "rule"
+   }
+  ],
+  "subtasks_rejected": [
+   {
+    "ts": "2026-12-16T07:42:35.136118Z",
+    "subtask": "mechanical-a85fe2",
+    "attempt": 2,
+    "by": "person"
+   }
+  ]
+ }
+}

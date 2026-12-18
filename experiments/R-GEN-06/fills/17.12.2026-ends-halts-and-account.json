@@ -1,0 +1,65 @@
+{
+ "experiment": "R-GEN-06",
+ "fill": "how each counted run ended, each with its cause written before any outcome of that run was read; every halt on the account's limit with what else drew on the account; the plan gates (CRITERIA 2.3, 3.4, 3.6, 5 and threat 8)",
+ "dated": "17.12.2026",
+ "commit": "6ff90caf9c328d6357505e94bd50a161d0f8f0a2",
+ "times": "UTC throughout",
+ "launches": {
+  "what": "Each entry launched once, on the server, in the order of 2.2, and each started a role session after its plan (5: the launch counts). The launch records each hold one launch line.",
+  "runs": [
+   {"entry": 1, "brief": "PT", "launched": "2026-12-15T21:47:03Z", "plan_gate": "22:11:01Z", "go": "22:11:51Z", "first_role_session": "22:37:32Z"},
+   {"entry": 2, "brief": "PL", "launched": "2026-12-15T22:07:39Z", "plan_gate": "22:33:37Z", "go": "22:34:47Z", "first_role_session": "22:40:36Z"},
+   {"entry": 3, "brief": "PB", "launched": "2026-12-15T22:08:25Z", "plan_gate": "22:36:33Z", "go": "22:37:33Z", "first_role_session": "22:42:48Z"}
+  ],
+  "lost_start": "One start command sent over the network hung before any launch script began. Nothing ran and no launch line was written, so which entry it was is not established from the records. The operator's later starts used a detached form. Not a launch under 5."
+ },
+ "account": {
+  "prefix": "003a8b76",
+  "form": "B, as registered in the fill of 15.12.2026",
+  "sharers_as_far_as_known": [
+   {"what": "R-ROLE-02's authoring loop, sessions 1 to 5", "start": "2026-12-16T09:04:36Z", "end": "about 2026-12-16T10:26Z, when the limit stopped it", "tokens": "sessions 1 to 3 about 21.5 M; sessions 4 and 5 wrote nothing"},
+   {"what": "R-ROLE-02's shakedown run", "start": "about 2026-12-16T09:06Z", "end": "2026-12-16T12:40:51Z", "tokens": "not known here"},
+   {"what": "R-ROLE-02's authoring loop, sessions 6 to 12", "start": "2026-12-16T12:42:27Z", "end": "2026-12-16T15:12:26Z", "tokens": "about 56 M"},
+   {"what": "R-ROLE-02's first blind check", "start": "2026-12-16T15:12:28Z", "end": "about 2026-12-16T15:19:43Z", "tokens": "229,915"}
+  ],
+  "after_that": "From 2026-12-16T15:21Z R-ROLE-02 stopped and waited for the owner. On 17.12 it moved to another account of the owner's before it drew again (its second blind check at 08:36Z and its counted slots from 09:44Z). As far as known, nothing but this study's runs drew on 003a8b76 after 2026-12-16T15:21Z.",
+  "not_sharers": "The operator's session that read the runs and took the decisions of 3.4 was on another account throughout."
+ },
+ "halts_on_the_usage_limit": {
+  "rule": "CRITERIA 5, the account's limit: recorded, and resumed after the reset when the reset fell before the hard stop. Every reset did, so every halted run was resumed, on the same account, one start at a time, with no flag.",
+  "halts": [
+   {"at": "2026-12-16T00:40:47Z to 00:45:13Z", "runs": "PL 00:40:47Z, PB 00:40:59Z, PT 00:45:13Z", "window": "five_hour, used 1.02, reset 02:40Z; seven_day used 0.27", "tokens_so_far": {"PT": "44.1 M", "PL": "41.9 M", "PB": "47.5 M"}, "else_on_the_account": "nothing known besides this study's three runs", "resumed": "PT 02:43:13Z, PL 02:43:59Z, PB 02:44:23Z"},
+   {"at": "2026-12-16T05:27:52Z to 05:28:26Z", "runs": "PL 05:27:52Z, PT 05:28:26Z", "window": "five_hour, used 1.0, reset 07:40Z; seven_day used 0.37", "tokens_so_far": {"PT": "113.3 M", "PL": "134.5 M"}, "else_on_the_account": "nothing known besides this study's runs (PB had ended at 03:31Z)", "resumed": "PT 07:42:16Z, PL 07:42:45Z"},
+   {"at": "2026-12-16T10:26:18Z to 10:27:55Z", "runs": "PL 10:26:18Z, PT 10:27:55Z", "window": "five_hour, used 1.0, reset 12:40Z; seven_day used 0.47 to 0.48", "tokens_so_far": {"PT": "176.3 M", "PL": "220.1 M"}, "else_on_the_account": "R-ROLE-02's authoring sessions 1 to 5 and its shakedown, from about 09:04Z", "resumed": "PT 12:41:50Z, PL 12:42:16Z"},
+   {"at": "2026-12-16T15:21:17Z to 15:21:49Z", "runs": "PL 15:21:17Z, PT 15:21:49Z", "window": "five_hour, used 1.0, reset 17:40Z; seven_day used 0.58", "tokens_so_far": {"PT": "224.5 M", "PL": "316.3 M"}, "else_on_the_account": "R-ROLE-02's shakedown to 12:40:51Z, its authoring sessions 6 to 12 (12:42Z to 15:12Z, about 56 M tokens) and its first blind check (15:12Z to about 15:19Z)", "resumed": "PL 17:42:23Z, PT 17:42:49Z"},
+   {"at": "2026-12-16T21:33:55Z to 21:33:56Z", "runs": "PT and PL", "window": "five_hour, used 1.01, reset 22:40Z; seven_day used 0.69", "tokens_so_far": {"PT": "277.9 M", "PL": "462.9 M"}, "else_on_the_account": "nothing known besides this study's runs", "resumed": "PL 22:41:59Z, PT 22:42:59Z"},
+   {"at": "2026-12-17T03:12:56Z to 03:14:14Z", "runs": "PT 03:12:56Z, PL 03:14:14Z", "window": "five_hour, used 1.0, reset 03:40Z; seven_day used 0.79", "tokens_so_far": {"PT": "362.7 M", "PL": "583.7 M"}, "else_on_the_account": "nothing known besides this study's runs", "resumed": "PL 03:41:51Z, PT 03:42:48Z"},
+   {"at": "2026-12-17T06:18:34Z", "runs": "PL", "window": "five_hour, used 1.0, reset 08:40Z; seven_day used 0.89", "tokens_so_far": {"PL": "685.9 M"}, "else_on_the_account": "nothing known besides PL (PT had ended at 04:34Z)", "resumed": "PL 08:41:55Z"}
+  ],
+  "tokens_note": "tokens so far are the run's own, all classes, as its run or resume printed them at the halt"
+ },
+ "entry_3_PB": {
+  "cause_settled_before_any_outcome_was_read": "Resume 3 exited 2 at 2026-12-16T03:28:38Z with no halted event. Its error output, raised by the harness's accounting check: 'more input than the compactions the stream shows could have read', compactions 1, difference 1,205,416. The session was the paired review of electrical's attempt 3, spawned 03:07:23Z. No out-of-memory kill, the same boot.",
+  "rule_applied": "CRITERIA 5's harness-defect row needs an error that a resume meets again, so the run was resumed once more at the same commit, account and pins.",
+  "second_stop": "Resume 4 started 03:30:51Z and exited 2 at 03:31:06Z. Reading the same leftover session the harness recorded an incident (trajectory_tampered, 03:31:05Z) with the same error and numbers, and halted on it at 03:31:05Z.",
+  "ruling": "A defect of the harness: the same error met again. The incident is the harness's own label for that error, not an integrity stop of 3.5, and resolving it would be the repair 5's defect row rules out. The run ends there, counted, not complete, cause named. Written at about 03:35Z on 16.12, before any merge or criterion of the run was counted.",
+  "open_at_the_end": "One decision was taken in the queue at 02:47:26Z (mechanical's fourth arbitration) that the run never acted on: the driver met the error first."
+ },
+ "entry_1_PT": {
+  "first_end": "2026-12-16T14:00:38Z, step incomplete: mechanical rejected by a person at attempt 2 (its review had no verdict, context exceeded, and approving would not have merged). First restart, plain (3.4), at 14:05:29Z.",
+  "cause_settled_before_any_outcome_was_read": "Resume 10 exited 2 at 2026-12-17T04:27:13Z with no halted event and no step printed. Its error output, raised by the harness's accounting check: 'a response the binary cut short, in a session that did not end in an API error' (terminal reason 'completed'). The session was the paired review of the restarted mechanical module's attempt 3, spawned 03:44:55Z. No out-of-memory kill, no reboot, not the account's limit (no exit 75), no halt for the network, the credential or the OS layer.",
+  "rule_applied": "As for PB: one more resume, to learn whether a resume meets the error again.",
+  "second_stop": "Resume 11 started 04:32:38Z and exited 2 at 04:34:30Z. The harness recorded an incident (trajectory_tampered, 04:34:26Z) with the same error on the same session and message, and halted on it at 04:34:30Z.",
+  "ruling": "A defect of the harness, as for PB. The run ends there, counted, not complete, cause named. Written at about 04:40Z on 17.12, before any merge or criterion of the run was counted. No second restart of mechanical was due before it."
+ },
+ "entry_2_PL": {
+  "first_end": "2026-12-16T20:29:57Z, step incomplete: mechanical's fix (attempt 3) and electrical's fix (attempt 6) not accepted by their reviews. First restarts, plain: mechanical at 20:34:40Z, electrical at 20:36:45Z.",
+  "second_end": "2026-12-17T02:22:00Z, step incomplete: the restarted mechanical's fix (attempt 3) not accepted; the restarted electrical rejected by a person at attempt 5 after a review without a verdict and no attempt left.",
+  "replan_calls": "Second restarts are made with the one re-plan call (3.4, R-GEN-04's rule 3). Both calls were made, mechanical's at 02:30:21Z and electrical's at 02:38:53Z. Each was refused by the harness's own check before the model ran (0 turns; cause managed_settings_changed: the binary's served model catalog is not reported off, and its remote feature flags are off by a setting this version does not report). No specification came back, so each restart was made plain and the spent call is counted: mechanical at 02:34:39Z, electrical at 02:44:44Z.",
+  "end": "2026-12-17T13:47:50Z, step incomplete: the electrical module's second successor rejected by its last review at attempt 5 and by a person under 3.4 (a rejecting review is never overruled). The harness marks it not restartable: its module had been restarted twice, the run's allowance. Integration never ran. No open item.",
+  "cause": "the run's own end under the study's rules (3.4 and the restart allowance of 3.1), not a defect and not a stop"
+ },
+ "incidents_resolved_by_rule": "Each run holds one incident the harness resolved by its own rule, with no person: cause managed_settings_changed, at PB 2026-12-16T02:46:09Z, PL 02:48:19Z and PT 04:52:43Z, the first resume after the 02:40Z reset. The change added one restriction (allow_mcp_events set to false). The harness's rule resolves a change that only adds restrictions on the record. None of the runs halted on it.",
+ "hard_stop": "2026-12-18T04:00Z. No run was alive at the writing of this fill: PB ended 2026-12-16T03:31Z, PT 2026-12-17T04:34Z and PL 2026-12-17T13:47:50Z. The last launch (17.12 12:00Z) and the last restart (17.12 22:00Z) bound nothing: every restart was made before 2026-12-17T02:45Z.",
+ "not_launched": "none: all three entries launched, each once (no launch was excluded or made again)"
+}
