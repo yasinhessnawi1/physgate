@@ -519,6 +519,16 @@ class GraphPort(Protocol):
         """
         ...
 
+    def withdraw(self, payload: Payload) -> int:
+        """Take a part's declared values off its node through the store's ``withdraw``.
+
+        Its revision. At level 5 only, for a part a rule had whose values the release blocked.
+        Raises ``StoreRefusalError`` for a node the store does not hold to be that node with only
+        declared quantities dropped, and ``StoreStaleError`` when the journal moved underneath
+        the handle.
+        """
+        ...
+
     def divergences(
         self, since: int, acting_role: str, admitted: frozenset[int] = frozenset()
     ) -> tuple[Divergence, ...]:

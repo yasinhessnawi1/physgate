@@ -1186,6 +1186,14 @@ class StoreKeeper:
             raise StoreRefusalError(msg, node=str(payload.get("id")), reason=str(result.reason))
         return result.revision
 
+    def withdraw(self, payload: Payload) -> int:
+        """Take a part's declared values off its node; a node the store refuses raises."""
+        result = self._handle().withdraw(payload)
+        if not result.accepted or result.revision is None:
+            msg = "the store refused to take a part's declared values off its node"
+            raise StoreRefusalError(msg, node=str(payload.get("id")), reason=str(result.reason))
+        return result.revision
+
     def divergences(
         self, since: int, acting_role: str, admitted: frozenset[int] = frozenset()
     ) -> tuple[Divergence, ...]:

@@ -22,9 +22,10 @@ The rules, by the item's kind:
 - a part the run's parts sheet lists as on hand (:class:`PartsSheet`): had, with the values the
   sheet states for the quantities the plan lists for it, as a person choosing have states them;
 - every other part: found as well as made; the role session makes its files and writes its find
-  record (:mod:`physgate.orchestrator.find`). A part raised again at the release (the gate
-  blocked the values the sheet states) is left: no rule states other values, and finding it is
-  refused once its values are on its nodes;
+  record (:mod:`physgate.orchestrator.find`);
+- a part raised again at the release (its gate, or an interface, refused the values the sheet
+  states): made and found after all, its values taken off its nodes at the release, the line
+  naming why it was raised;
 - a plan its review did not pass: released, every module's review judging its own work;
 - an arbitration the precedence left open: sizing's value (the graph's) stands;
 - a failed contract: the producer's merged work stands, and the consumer reopens;
@@ -213,8 +214,10 @@ def rule_for(
     if source == "sign_off":
         return RuleDecision("sign_off_auto", "approve")
     if source == "parts":
-        if item.item_id in state.parts_again:
-            return None
+        raised = state.parts_again.get(item.item_id)
+        if raised is not None:
+            why = f"the release raised it again: {raised[0]}"
+            return RuleDecision("part_blocked_make_and_find", "choose", "find", said=why)
         owned = None if sheet is None else _owned(item, state, sheet)
         return owned or RuleDecision("part_make_and_find", "choose", "find")
     if source == "plan_review":

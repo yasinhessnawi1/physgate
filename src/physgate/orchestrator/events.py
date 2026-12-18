@@ -1600,6 +1600,9 @@ RuleName = Literal[
     "part_make_and_find",
     # A part the run's parts sheet lists as on hand: had, with the values the sheet states.
     "part_have_from_sheet",
+    # A had part the release raised again (its gate, or an interface, refused its values): its
+    # values are taken off its nodes, and it is made and found.
+    "part_blocked_make_and_find",
     # A plan its review did not pass: released, every module's own review judging the work.
     "plan_released",
     # A dispute the precedence left open: the graph's value (sizing's) stands.
@@ -2475,13 +2478,14 @@ class PartsWriteIntended(_Event):
     Synced before the write, as :class:`WriteIntended` is, and belonging to no subtask: it names
     the node, the part's item, what the decision stated, the role that owns the node, the payload's
     digest and the revision it expects. Replay derives the payload from the plan and the decision
-    and refuses a line that is not that derivation.
+    and refuses a line that is not that derivation. ``parts`` is absent only for a withdrawal at
+    level 5: a part now to be found, its declared values taken off a node an earlier round wrote.
     """
 
     kind: Literal["parts_write_intended"] = "parts_write_intended"
     node_id: NonEmptyStr
     item_id: NonEmptyStr
-    parts: StatedPart
+    parts: StatedPart | None = Field(default=None, exclude_if=lambda v: v is None)
     actor_role: NonEmptyStr
     payload_sha256: Sha256
     expected_revision: Annotated[int, Field(ge=1)]

@@ -2723,6 +2723,7 @@ class Loop:
             state.parts_ids,
             {part.item_id: part for part in taken},
             owners[0] if len(owners) == 1 else None,
+            frozenset(node for node, _, _ in state.parts_landed),
         )
         # A write is owed again where the node's last landed payload is not this round's.
         latest = {node: digest for node, digest, _ in state.parts_landed}
@@ -2735,14 +2736,20 @@ class Loop:
                     **self._env(),
                     node_id=write.node_id,
                     item_id=write.item_id,
-                    parts=StatedPart.model_validate(write.body.model_dump()),
+                    parts=None
+                    if write.body is None
+                    else StatedPart.model_validate(write.body.model_dump()),
                     actor_role=write.owner_role,
                     payload_sha256=write.payload_sha256,
                     expected_revision=expected,
                 )
             )
             try:
-                revision = self._graph.declare(write.payload, (write.item_id,))
+                revision = (
+                    self._graph.withdraw(write.payload)
+                    if write.withdraws
+                    else self._graph.declare(write.payload, (write.item_id,))
+                )
             except StoreStaleError:
                 if self._journal_clean():
                     detail = "the store handle went stale"

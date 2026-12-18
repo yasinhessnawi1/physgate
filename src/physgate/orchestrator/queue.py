@@ -84,7 +84,12 @@ from physgate.orchestrator.events import (
     parse_events,
     read_jsonl,
 )
-from physgate.orchestrator.exceptions import CorruptEventLogError, QueueError, StaleViewError
+from physgate.orchestrator.exceptions import (
+    CorruptEventLogError,
+    OrchestratorError,
+    QueueError,
+    StaleViewError,
+)
 from physgate.orchestrator.plan import Component, PartNumber, PieceCount, QuantityName
 from physgate.orchestrator.protocols import (
     MAX_STATED,
@@ -2859,6 +2864,16 @@ def _not_open(item_id: str, queue_path: Path) -> QueueError:
     return QueueError(msg, queue=str(queue_path))
 
 
+def _at_level5(run_dir: Path) -> bool:
+    """Whether the run at ``run_dir`` is at level 5, by its parameters; ``False`` if unreadable."""
+    from physgate.orchestrator.run_config import load_run_config  # noqa: PLC0415 - a cycle
+
+    try:
+        return load_run_config(run_dir / "run.json").autonomy == "level5"
+    except (OSError, ValueError, OrchestratorError):
+        return False
+
+
 def _decide(dir_fd: int, run_dir: Path, record: QueueResolution, shown: ShownItem | None) -> None:
     queue_path, decisions_path = run_dir / QUEUE_NAME, run_dir / DECISIONS_NAME
     try:
@@ -2942,6 +2957,10 @@ def _decide(dir_fd: int, run_dir: Path, record: QueueResolution, shown: ShownIte
                 record.position,
                 record.parts,
             )
+            if problem is not None and record.position == "find" and _at_level5(run_dir):
+                # At level 5 nothing waits for a person: the part's values are taken off its
+                # nodes at the release, and it is made and found.
+                problem = None
             if problem is not None:
                 raise QueueError(problem, item=record.item_id)
         if record.verb is not None and shown is not None:

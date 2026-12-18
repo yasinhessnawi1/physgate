@@ -170,6 +170,7 @@ from physgate.orchestrator.parts_write import (
     parts_payload,
     parts_record,
     parts_writes,
+    withdrawal_payload,
 )
 from physgate.orchestrator.plan import (
     INTEGRATION_MODULE_DIR,
@@ -1475,7 +1476,12 @@ class RunState:
             self.parts_pending = None
             quantities = (self._parts_payload or {}).get("quantities") or {}
             self.parts_declared[event.node_id] = frozenset(quantities)
-            self.parts_holder[event.node_id] = components[self._parts_place[0]].node
+            if quantities:
+                self.parts_holder[event.node_id] = components[self._parts_place[0]].node
+            else:
+                # Withdrawn: the node holds no declared value, so no gate or interface raises
+                # its part again.
+                self.parts_holder.pop(event.node_id, None)
             self.parts_gate = None
             return
         if isinstance(event, PartsGateRan):
@@ -1503,18 +1509,31 @@ class RunState:
             index = self.parts_ids.index(event.item_id)
             component = components[index]
             shared = event.node_id != component.node
-            if body is None or (shared and self._cross_owner() != event.actor_role):
+            if shared and self._cross_owner() != event.actor_role:
                 _refuse("a parts write is the part's own node, or its cross node by sizing's role")
             decided = self.taken[event.item_id]
-            payload = parts_payload(
-                component,
-                shared=shared,
-                owner_role=event.actor_role,
-                item_id=event.item_id,
-                body=body,
-                operator=decided.resolved_by,
-                decided_ts=decided.decided_ts,
-            )
+            payload: dict[str, Any] | None
+            if body is None:
+                # A part to find writes nothing, but at level 5 a node an earlier round's write
+                # landed on: its declared values are taken off it.
+                if self.autonomy != "level5" or event.node_id not in self._landed_nodes():
+                    _refuse("a part to be found owes no write but a withdrawal, at level 5")
+                payload = withdrawal_payload(
+                    component,
+                    shared=shared,
+                    owner_role=event.actor_role,
+                    decided_ts=decided.decided_ts,
+                )
+            else:
+                payload = parts_payload(
+                    component,
+                    shared=shared,
+                    owner_role=event.actor_role,
+                    item_id=event.item_id,
+                    body=body,
+                    operator=decided.resolved_by,
+                    decided_ts=decided.decided_ts,
+                )
             if (
                 payload is None
                 or payload["id"] != event.node_id
@@ -1562,7 +1581,11 @@ class RunState:
         owed: tuple[PartsWrite, ...]
         try:
             owed = parts_writes(
-                components, self.parts_ids, {t.item_id: t for t in stated}, self._cross_owner()
+                components,
+                self.parts_ids,
+                {t.item_id: t for t in stated},
+                self._cross_owner(),
+                self._landed_nodes(),
             )
         except ValueError as exc:
             _refuse(str(exc))
@@ -1582,6 +1605,10 @@ class RunState:
         ):
             _refuse("the release's record is not the record the decisions give")
         self.parts_released = event
+
+    def _landed_nodes(self) -> frozenset[str]:
+        """Every node a parts write of this run landed on."""
+        return frozenset(node for node, _, _ in self.parts_landed)
 
     @staticmethod
     def _parts_blocked(ran: PartsGateRan) -> bool:
@@ -2546,6 +2573,13 @@ class RunState:
             require_taken(self, event)
         except ValueError as exc:
             _refuse(str(exc))
+        if (
+            event.item_id in self.parts_again
+            and event.position == "find"
+            and self.autonomy != "level5"
+        ):
+            # Its values are on its nodes: only at level 5 are they taken off for a find.
+            _refuse("a part raised again after its values were written is found only at level 5")
         if event.confirmed_by is not None:
             self.confirmed.add(event.item_id)
             self.confirmed_at[event.item_id] = event.seq

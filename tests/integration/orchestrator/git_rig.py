@@ -317,6 +317,9 @@ class EmptyGraph:
     def declare(self, payload: dict[str, Any], item_ids: tuple[str, ...]) -> int:
         raise AssertionError("no part is decided, so nothing is declared")
 
+    def withdraw(self, payload: dict[str, Any]) -> int:
+        raise AssertionError("no part is decided, so nothing is withdrawn")
+
     def divergences(
         self, since: int, acting_role: str, admitted: frozenset[int] = frozenset()
     ) -> tuple[Divergence, ...]:

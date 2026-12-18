@@ -481,6 +481,9 @@ class FakeGraph:
             handle.write(json.dumps(line) + "\n")
         return revision
 
+    def withdraw(self, payload: dict[str, Any]) -> int:
+        return self.declare(payload, ())
+
     def divergences(
         self, since: int, acting_role: str, admitted: frozenset[int] = frozenset()
     ) -> tuple[Divergence, ...]:
