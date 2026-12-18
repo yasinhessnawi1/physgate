@@ -210,7 +210,7 @@ accounts and machines. Nothing is pooled, and no difference is called an effect 
 
 ## The account (3.6, threat 8)
 
-All three runs ran on the registered account, prefix `003a8b76`, under form B, and each kept it to its end.
+All three runs ran on the registered account (its prefix is in the dated fill of 15.12.2026), under form B, and each kept it to its end.
 The runs halted on the account's five-hour limit 7 times (PT 6, PL 7, PB 1, counted per run as 14 halts). Every
 reset fell before the hard stop, so each halted run was resumed after it on the same account, one start at a
 time. No halt was on the seven-day limit, whose use rose from 0.27 at the first halt to 0.89 at the last. Under
