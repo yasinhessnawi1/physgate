@@ -44,7 +44,13 @@ from physgate.orchestrator.decompose import (
 from physgate.orchestrator.events import Decomposed, SubtaskPlanned, read_events
 from physgate.orchestrator.exceptions import CorruptEventLogError, DecompositionError
 from physgate.orchestrator.git import head_of
-from physgate.orchestrator.run_config import ModelStrings, RunBounds, RunConfig, RunLimits, endpoint_of
+from physgate.orchestrator.run_config import (
+    ModelStrings,
+    RunBounds,
+    RunConfig,
+    RunLimits,
+    endpoint_of,
+)
 from physgate.reviewers.contract import issued_criteria
 from physgate.roles import CrossCuttingRole
 

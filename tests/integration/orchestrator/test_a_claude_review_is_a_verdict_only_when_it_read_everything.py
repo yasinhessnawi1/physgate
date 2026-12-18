@@ -48,7 +48,13 @@ from physgate.orchestrator.decompose import binary_version
 from physgate.orchestrator.exceptions import InvocationError, ReviewUnavailableError
 from physgate.orchestrator.install import prepare_install
 from physgate.orchestrator.protocols import Artefact, IssuedSpec, ReviewResult
-from physgate.orchestrator.run_config import HarnessState, ModelStrings, RunBounds, RunConfig, RunLimits
+from physgate.orchestrator.run_config import (
+    HarnessState,
+    ModelStrings,
+    RunBounds,
+    RunConfig,
+    RunLimits,
+)
 from physgate.orchestrator.trajectory import seal
 from physgate.reviewers.claude import COMPACT_BOUNDARY, ClaudeReviewer, ReviewerSetup
 from physgate.reviewers.contract import verdict_schema

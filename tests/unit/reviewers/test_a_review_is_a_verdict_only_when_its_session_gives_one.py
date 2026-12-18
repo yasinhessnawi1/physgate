@@ -30,7 +30,13 @@ from rubric_fixture import PLACEHOLDER
 from physgate.orchestrator.credentials import Credential
 from physgate.orchestrator.exceptions import ReviewUnavailableError
 from physgate.orchestrator.protocols import IssuedSpec, MessageUsage, Usage
-from physgate.orchestrator.run_config import HarnessState, ModelStrings, RunBounds, RunConfig, RunLimits
+from physgate.orchestrator.run_config import (
+    HarnessState,
+    ModelStrings,
+    RunBounds,
+    RunConfig,
+    RunLimits,
+)
 from physgate.reviewers.claude import (
     NO_SCAN_RUN,
     SCAN_FOUND_NONE,
