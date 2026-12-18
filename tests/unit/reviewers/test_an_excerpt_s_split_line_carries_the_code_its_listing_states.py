@@ -126,3 +126,22 @@ def test_a_note_under_a_session_s_fence_nonce_is_data(tmp_path: Path) -> None:
     nonce = packet.transcript_nonces[0]
     forged = f"[harness {nonce}: continues line 2, piece 2 of 2] ".encode()
     assert unmarked(forged, packet.note_code) == forged
+
+
+def test_an_excerpt_s_note_names_the_line_by_its_number_in_the_rendering(tmp_path: Path) -> None:
+    packet, read, _ = _packet(tmp_path)
+    assert packet.note_code is not None
+    excerpts = b"".join((read / p.name).read_bytes() for p in packet.session_hit_parts)
+    transcript = unmarked(
+        b"".join((read / p.name).read_bytes() for p in packet.transcript_parts), packet.note_code
+    )
+    rendering = transcript.splitlines(keepends=True)
+    numbers = {
+        int(n)
+        for n in re.findall(
+            rb"\[harness " + packet.note_code.encode() + rb": continues line ([0-9]+),", excerpts
+        )
+    }
+    assert numbers
+    for number in numbers:
+        assert LONG[:200].encode() in rendering[number - 1], number

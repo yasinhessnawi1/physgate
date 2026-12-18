@@ -906,13 +906,48 @@ def _hit_span(units: list[_Unit], hit: ScanHit) -> tuple[int, int] | None:
     return None if first is None or last is None else (first, last)
 
 
-def _where(starts: list[tuple[int, str]], index: int) -> tuple[str, int]:
-    """The part holding the rendering's line ``index``, and the line's number in it."""
-    begun, name = next((s, n) for s, n in reversed(starts) if s <= index)
-    return name, index - begun + 1
+#: Where each part of a rendering as issued begins: the index of the first line that begins in
+#: it, its name, and how many lines of the part come before that one (one where the part opens
+#: with the rest of a line split for display, else none).
+_Starts = list[tuple[int, str, int]]
 
 
-def _lines_named(starts: list[tuple[int, str]], start: int, end: int) -> str:
+def _terminated(line: bytes) -> bool:
+    """Whether ``line`` (one of ``splitlines(keepends=True)``) ends in a line break."""
+    return line.splitlines()[0] != line if line else False
+
+
+def _breaks(body: bytes) -> int:
+    """How many lines end in ``body``, by the one rule every span is read by (``splitlines``).
+
+    A piece of a line split for display ends in no break, so the line is counted once, in the
+    part where it ends, however many parts its pieces fill.
+    """
+    lines = body.splitlines(keepends=True)
+    return len(lines) - (1 if lines and not _terminated(lines[-1]) else 0)
+
+
+def part_starts(parts: list[tuple[str, bytes]]) -> _Starts:
+    """Where each of ``parts`` begins, by the rendering's own lines, never by pieces."""
+    starts: _Starts = []
+    at = 0
+    open_ = False
+    for name, body in parts:
+        starts.append((at + 1 if open_ else at, name, 1 if open_ else 0))
+        at += _breaks(body)
+        lines = body.splitlines(keepends=True)
+        if lines:
+            open_ = not _terminated(lines[-1])
+    return starts
+
+
+def _where(starts: _Starts, index: int) -> tuple[str, int]:
+    """The part holding the rendering's line ``index`` (where it begins), and its number in it."""
+    begun, name, before = next((s, n, b) for s, n, b in reversed(starts) if s <= index)
+    return name, index - begun + 1 + before
+
+
+def _lines_named(starts: _Starts, start: int, end: int) -> str:
     """The rendering's lines ``start`` to ``end`` named by the part and lines that hold them."""
     first_part, first_line = _where(starts, start)
     last_part, last_line = _where(starts, end)
@@ -1023,12 +1058,8 @@ def hit_excerpts(
                 end += 1
             found.append(_Window(start, end, [hit], units, session))
         windows += _merged([_fenced(window) for window in _merged(found)])
-    starts: list[tuple[int, str]] = []
-    at = 0
-    for name, body in parts:
-        starts.append((at, name))
-        at += len(body.splitlines())
-    blocks: list[tuple[EarlierSession, list[bytes]]] = []
+    starts = part_starts(parts)
+    blocks: list[tuple[EarlierSession, list[_Shown]]] = []
     for window in windows:
         start, end = window.start, window.end
         markers = " | ".join(
@@ -1036,19 +1067,36 @@ def hit_excerpts(
             for hit in window.hits
         )
         heading = "\n".join(cut_line(f"## {_lines_named(starts, start, end)} | {markers}")) + "\n"
-        shown = [heading.encode("utf-8")]
+        # Each line shown with its number in the rendering, a harness line with none, so a note
+        # on a split line names the line as the rendering's parts number it.
+        shown = _harness(heading.encode("utf-8"))
         if window.cut_start:
             block = window.cut_start
-            shown += [_cut(_lines_named(starts, block.first, start - 1)), lines[block.first]]
+            shown += _harness(_cut(_lines_named(starts, block.first, start - 1)))
+            shown += _source(lines, block.first, block.first + 1)
         if window.cut_end:
             block = window.cut_end
-            shown += lines[start : block.first]
-            shown += [_cut(_lines_named(starts, end + 1, block.last))]
-            shown += [*lines[block.first : end + 1], lines[block.last]]
+            shown += _source(lines, start, block.first)
+            shown += _harness(_cut(_lines_named(starts, end + 1, block.last)))
+            shown += [*_source(lines, block.first, end + 1), *_source(lines, block.last)]
         else:
-            shown += lines[start : end + 1]
-        blocks.append((window.session, b"".join(shown).splitlines(keepends=True)))
+            shown += _source(lines, start, end + 1)
+        blocks.append((window.session, shown))
     return _excerpt_parts(blocks, lines, pattern, code)
+
+
+#: A line an excerpt shows, with its number in the rendering (from 1), or ``None`` for one the
+#: harness wrote.
+_Shown = tuple[int | None, bytes]
+
+
+def _harness(text: bytes) -> list[_Shown]:
+    return [(None, line) for line in text.splitlines(keepends=True)]
+
+
+def _source(lines: list[bytes], start: int, end: int | None = None) -> list[_Shown]:
+    stop = start + 1 if end is None else end
+    return [(index + 1, lines[index]) for index in range(start, stop)]
 
 
 def _preamble(lines: list[bytes], session: EarlierSession) -> list[bytes]:
@@ -1081,7 +1129,7 @@ def _fits(filling: _Filling, more: list[bytes]) -> bool:
 
 
 def _excerpt_parts(
-    blocks: list[tuple[EarlierSession, list[bytes]]],
+    blocks: list[tuple[EarlierSession, list[_Shown]]],
     lines: list[bytes],
     pattern: str = EARLIER_HITS_PART,
     code: str | None = None,
@@ -1109,13 +1157,13 @@ def _excerpt_parts(
         # A line longer than half a part is shown in pieces, so each fits a part with what
         # it must hold before it; a fence line is short and is never cut. The packet's note code
         # marks a split, as it does in every other part: the listing states that one code.
-        if code is None and any(len(line) > PART_MAX_BYTES // 2 for line in shown):
+        if code is None and any(len(line) > PART_MAX_BYTES // 2 for _, line in shown):
             msg = "a line longer than half a part is split only under the packet's note code"
             raise PacketError(msg, nonce=session.nonce)
         cut_shown = [
             piece
-            for number, line in enumerate(shown, start=1)
-            for piece in marked_pieces(line, number, code or "", PART_MAX_BYTES // 2)
+            for number, line in shown
+            for piece in marked_pieces(line, number or 0, code or "", PART_MAX_BYTES // 2)
         ]
         for index, line in enumerate(cut_shown):
             after = inside
@@ -1165,8 +1213,11 @@ def pieces(line: bytes, limit: int = PART_MAX_BYTES) -> list[bytes]:
     start = 0
     while len(line) - start > limit:
         end = start + limit
-        # Back off from a continuation byte (0b10xxxxxx) to the start of its sequence.
-        while end > start + 1 and line[end] & 0xC0 == 0x80:
+        # Back off from a continuation byte (0b10xxxxxx) to the start of its sequence, and from
+        # between a carriage return and its line feed, which end the line as one break.
+        while end > start + 1 and (
+            line[end] & 0xC0 == 0x80 or (line[end - 1 : end + 1] == b"\r\n")
+        ):
             end -= 1
         found.append(line[start:end])
         start = end
@@ -2026,10 +2077,12 @@ def last_session_parts(
     names: list[str] = []
     at = 0
     for name, body in cut:
-        # Lines are counted by their breaks: a part that ends inside a line split for display
+        # Lines are counted by their breaks, by the rule the spans are read by (``splitlines``,
+        # a lone carriage return a break too): a part that ends inside a line split for display
         # holds that line's start, and the next part goes on with the same line.
-        end = at + body.count(b"\n")
-        last = end if body and not body.endswith(b"\n") else end - 1
+        end = at + _breaks(body)
+        lines = body.splitlines(keepends=True)
+        last = end if lines and not _terminated(lines[-1]) else end - 1
         if last >= first:
             names.append(name)
         at = end

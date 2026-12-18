@@ -134,3 +134,51 @@ def test_data_with_no_overlong_line_has_no_marker() -> None:
     data = b"".join(f"line {n}\n".encode() for n in range(3_000))
     joined = b"".join(body for _, body in _cut(data))
     assert joined == data and b"[harness " not in joined
+
+
+# --- every count of lines reads breaks as the spans do, and counts a split line once ---
+
+
+def _spans(data: bytes, second_at: int) -> tuple[EarlierSession, EarlierSession]:
+    total = len(data.splitlines())
+    return (EarlierSession(0, second_at, "aa", ()), EarlierSession(second_at, total, "bb", ()))
+
+
+def test_the_last_session_s_parts_are_found_past_lone_carriage_returns() -> None:
+    for first in (b"a\rb\n", b"a\r\nb\r\n", b"a\rb\r", b"a\r\rb\n"):
+        session = first * 3_000
+        data = session + b"# Session 2 of 2\nc\n"
+        at = len(session.splitlines())
+        cut = split_parts(data, "t-{n:02d}-of-{total:02d}", CODE)
+        names = last_session_parts(cut, _spans(data, at))
+        holding = [n for n, body in cut if b"# Session 2 of 2" in body]
+        assert names and names[0] == holding[0], first
+        assert names == [n for n, _ in cut][[n for n, _ in cut].index(holding[0]) :], first
+
+
+def test_a_split_line_s_pieces_never_part_a_carriage_return_from_its_line_feed() -> None:
+    # Each piece is cut ``limit`` bytes in, so put a CRLF across that cut.
+    from physgate.reviewers.packet import _NOTE_ROOM
+
+    limit = PART_MAX_BYTES - _NOTE_ROOM
+    line = b"x" * (limit - 1) + b"\r\n"
+    cut = pieces(line + b"y" * 10 + b"\n", limit)
+    assert not any(piece.endswith(b"\r") for piece in cut[:-1])
+
+
+def test_each_line_is_named_by_the_part_and_line_it_begins_in_past_a_split_line() -> None:
+    from physgate.reviewers.packet import _where, part_starts
+
+    data = (
+        b"".join(f"before {n}\r\n".encode() for n in range(30))
+        + b"z" * (PART_MAX_BYTES * 3)
+        + b"\n"
+        + b"".join(f"after {n}\n".encode() for n in range(30))
+    )
+    cut = split_parts(data, "t-{n:02d}-of-{total:02d}", CODE)
+    bodies = dict(cut)
+    starts = part_starts(cut)
+    for index, line in enumerate(data.splitlines(keepends=True)):
+        name, number = _where(starts, index)
+        shown = bodies[name].splitlines(keepends=True)[number - 1]
+        assert line.startswith(unmarked(shown, CODE)), index
