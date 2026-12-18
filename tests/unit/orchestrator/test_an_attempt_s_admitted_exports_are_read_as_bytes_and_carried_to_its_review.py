@@ -432,3 +432,21 @@ def test_an_attempt_with_a_few_thousand_exports_is_refused_and_the_run_goes_on_a
     assert all(said in e.finding.text for e in rejected), [
         (e.finding.source, e.finding.text[:200]) for e in rejected
     ]
+
+
+def test_under_split_a_line_longer_than_a_part_never_refuses_the_attempt(tmp_path: Path) -> None:
+    from physgate.orchestrator.run_config import RunLimits
+    from physgate.reviewers.packet import PART_MAX_BYTES
+
+    long = {f"{MODULE}/table.py": b"x = '" + b"y" * (PART_MAX_BYTES + 10) + b"'\n"}
+    checker, commit = _attempt(tmp_path / "refuse", long)
+    assert checker.check("chassis-1", commit, "control").refused_by == "long_line"
+    checker, commit = _attempt(tmp_path / "split", long)
+    split = GitChangeChecker(
+        checker._run,  # noqa: SLF001 - the same run, under the run's own limits
+        checker._store_root,  # noqa: SLF001
+        {"chassis-1": MODULE},
+        limits=RunLimits(long_lines="split"),
+    )
+    found = split.check("chassis-1", commit, "control")
+    assert found.refused_by != "long_line", (found.refused_by, found.reason)

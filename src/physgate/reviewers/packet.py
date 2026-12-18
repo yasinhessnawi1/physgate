@@ -1091,7 +1091,10 @@ def _excerpt_parts(
         opening = f"<<<DATA {session.nonce} ".encode()
         closing = f"DATA {session.nonce}>>>\n".encode()
         inside: bytes | None = None
-        for index, line in enumerate(shown):
+        # A line longer than half a part is shown in pieces, so each fits a part with what
+        # it must hold before it; a fence line is short and is never cut.
+        cut_shown = [piece for line in shown for piece in pieces(line, PART_MAX_BYTES // 2)]
+        for index, line in enumerate(cut_shown):
             after = inside
             if line.startswith(opening):
                 after = line
@@ -1126,23 +1129,47 @@ def _cut(rest: str) -> bytes:
     return ("\n".join(cut_line(EARLIER_HIT_CUT.format(lines=rest))) + "\n").encode("utf-8")
 
 
+def pieces(line: bytes, limit: int = PART_MAX_BYTES) -> list[bytes]:
+    """``line`` as pieces of at most ``limit`` bytes, for display: its own bytes, nothing added.
+
+    A line no longer than ``limit`` is one piece. A longer one is cut where no UTF-8 sequence is
+    cut (never before a continuation byte), so the pieces joined are the line byte for byte and
+    each piece reads as text where the line does.
+    """
+    if len(line) <= limit:
+        return [line]
+    found: list[bytes] = []
+    start = 0
+    while len(line) - start > limit:
+        end = start + limit
+        # Back off from a continuation byte (0b10xxxxxx) to the start of its sequence.
+        while end > start + 1 and line[end] & 0xC0 == 0x80:
+            end -= 1
+        found.append(line[start:end])
+        start = end
+    found.append(line[start:])
+    return found
+
+
 def split_parts(data: bytes, pattern: str) -> list[tuple[str, bytes]]:
     """``data`` cut at line boundaries into parts one read can show whole, named by ``pattern``.
 
-    Raises:
-        PacketError: a single line is longer than one part may be.
+    A line longer than one part is cut into pieces (:func:`pieces`), each in a part of its own:
+    split for display, never refused, the parts joined still ``data`` byte for byte. Data with no
+    such line is cut exactly as before.
     """
     parts: list[list[bytes]] = []
     size = 0
     for line in data.splitlines(keepends=True):
-        if len(line) > PART_MAX_BYTES:
-            msg = "a line is longer than one read can show whole, so it cannot be issued"
-            raise PacketError(msg, bytes=str(len(line)), limit=str(PART_MAX_BYTES))
-        if not parts or size + len(line) > PART_MAX_BYTES or len(parts[-1]) >= PART_MAX_LINES:
-            parts.append([])
-            size = 0
-        parts[-1].append(line)
-        size += len(line)
+        for piece in pieces(line):
+            full = size + len(piece) > PART_MAX_BYTES or (
+                parts and len(parts[-1]) >= PART_MAX_LINES
+            )
+            if not parts or full:
+                parts.append([])
+                size = 0
+            parts[-1].append(piece)
+            size += len(piece)
     if not parts:
         parts.append([])
     total = len(parts)
@@ -1864,8 +1891,11 @@ def last_session_parts(
     names: list[str] = []
     at = 0
     for name, body in cut:
-        end = at + len(body.splitlines())
-        if end > first:
+        # Lines are counted by their breaks: a part that ends inside a line split for display
+        # holds that line's start, and the next part goes on with the same line.
+        end = at + body.count(b"\n")
+        last = end if body and not body.endswith(b"\n") else end - 1
+        if last >= first:
             names.append(name)
         at = end
     return names

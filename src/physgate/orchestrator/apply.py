@@ -898,7 +898,10 @@ class GitChangeChecker:
         # Last: the diff the review is issued, held to what one part of it can show.
         admitted = frozenset((export.path, export.sha256) for export in exported)
         try:
-            long = long_line(pinned, base, attempt_commit, admitted)
+            # Under ``split`` a line longer than a review packet's part is shown in pieces, and
+            # never refuses the attempt; under ``refuse``, the run's default, it does as before.
+            refuse = self._limits.long_lines == "refuse"
+            long = long_line(pinned, base, attempt_commit, admitted) if refuse else None
         except (OSError, PacketError) as exc:
             # The machine could not prepare the diff (a git that does not start, a command line
             # the system refuses): a refusal of the attempt, never an error out of the check, which

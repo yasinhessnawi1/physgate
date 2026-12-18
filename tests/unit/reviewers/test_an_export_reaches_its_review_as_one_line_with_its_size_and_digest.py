@@ -406,8 +406,9 @@ def test_an_export_the_admission_does_not_hold_for_stays_in_the_diff(
         body = _step(end="")
         admitted = _admit((STEP_PATH, body))
     else:
-        body = _step(60_000)
-        assert len(body) > exports.MAX_EXPORT_BYTES
+        # Past the cap at the largest export scale a run may name: no run admits it.
+        body = _step(240_000)
+        assert len(body) > exports.MAX_EXPORT_BYTES * 4
         assert exports.summary(STEP_PATH, body) is not None
         admitted = _admit((STEP_PATH, body))
     repo, base, commit = _change(tmp_path, {}, {STEP_PATH: body})
