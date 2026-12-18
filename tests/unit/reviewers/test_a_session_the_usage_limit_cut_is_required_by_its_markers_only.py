@@ -220,3 +220,43 @@ def test_one_session_under_markers_and_any_attempt_without_it_are_built_as_befor
         for record, files in (off, on)
     ]
     assert relative[0] == relative[1]
+
+
+def test_a_part_that_straddles_the_two_sessions_is_required_whole(tmp_path: Path) -> None:
+    packet, read, _ = _two_sessions(tmp_path, checks_off=True)
+    names = [p.name for p in packet.transcript_parts]
+    required = _required(packet)
+    (straddling,) = [
+        n
+        for n in names
+        if "# Session 2 of 2" in (text := (read / n).read_text())
+        and "the first session tuned the loop" in text
+    ]
+    # It holds the earlier session's last lines and the last session's first: required, as a part
+    # of the last session, and so is every part after it.
+    assert straddling in required
+    assert all(n in required for n in names[names.index(straddling) :])
+
+
+@pytest.mark.parametrize(
+    ("first", "expected"),
+    [
+        # The last session's heading is the first part's last line: both parts hold it.
+        (2, ["t-01", "t-02"]),
+        # It opens the second part: the first holds none of it.
+        (3, ["t-02"]),
+        # It is the very first line: every part holds it.
+        (0, ["t-01", "t-02"]),
+    ],
+)
+def test_the_parts_of_the_last_session_are_those_its_lines_reach(
+    first: int, expected: list[str]
+) -> None:
+    from physgate.reviewers.packet import EarlierSession, last_session_parts
+
+    cut = [("t-01", b"a\nb\nc\n"), ("t-02", b"d\ne\n")]
+    spans = (
+        EarlierSession(0, first, "aa", ()),
+        EarlierSession(first, 5, "bb", ()),
+    )
+    assert last_session_parts(cut, spans) == expected

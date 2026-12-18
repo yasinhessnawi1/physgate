@@ -380,6 +380,36 @@ def test_with_the_allowance_spent_the_hold_lifts_and_drive_is_dispatched(tmp_pat
     assert (step.kind, step.subtask_id) == ("attempt", DRIVE)
 
 
+def test_with_the_allowance_spent_after_the_hold_no_restart_is_owed(tmp_path: Path) -> None:
+    # The hold owed each restart while the allowance lasted; the last successor rejected with
+    # the allowance spent owes none, and holds no dispatch, though nothing after it has run.
+    run = rig(tmp_path / "run", hold=True, reviewer=FakeReviewer(verdicts=FAILS * 3))
+    assert first_pass_rejected(run, decomposed=DECOMPOSED).kind == "restart_owed"
+    store = _store(run)
+    first = _restart(run, store)
+    owed = first_pass_rejected(run, start=False)
+    assert owed.kind == "restart_owed"
+    assert restart_rules.restart_owed(_state(run)) == first.successor
+    second = _restart(run, store)
+    loop = run.open()
+    layer(loop)
+    stopped_before(loop, DRIVE)
+    with pytest.raises(KilledError):
+        loop.resume()
+    loop.close()
+    reject_open_item(run.run_dir)
+    loop = run.open()
+    layer(loop)
+    stopped_before(loop, DRIVE)
+    with pytest.raises(KilledError):  # the decision is taken, and drive's dispatch is next
+        loop.resume()
+    loop.close()
+    state = _state(run)
+    assert state.subtasks[second.successor].status == "rejected"
+    assert restart_rules.restart_owed(state) is None
+    assert restart_rules.held_dispatch(state, DRIVE) is None
+
+
 def test_once_another_module_ran_the_hold_does_not_apply(tmp_path: Path) -> None:
     # Nothing stops the process before drive: drive is dispatched while the first pass waits on
     # a person, and its rejection comes after drive ran.
