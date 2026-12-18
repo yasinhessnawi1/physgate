@@ -610,6 +610,15 @@ def _add_autopilot(
         default=None,
         help="an earlier run of the same brief, whose find records the first reading is held to",
     )
+    a.add_argument(
+        "--parts-sheet",
+        type=Path,
+        default=None,
+        help=(
+            "the run's parts sheet (level 5): a part an entry lists as on hand is had, with the "
+            "values the entry states; every other part is made and found"
+        ),
+    )
     a.add_argument("rest", nargs=argparse.REMAINDER, help="-- then resume's own arguments")
     a.set_defaults(func=functools.partial(_autopilot, registrations=registrations))
 

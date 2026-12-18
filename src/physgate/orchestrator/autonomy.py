@@ -19,8 +19,12 @@ The rules, by the item's kind:
   without a merge and the run goes on;
 - a subtask a backend routed to a person with attempts left: its next attempt follows;
 - a sign-off: signed, by no person;
-- a part: found as well as made (every part no person has: a run at level 5 has no person to
-  have one); the role session writes its find record (:mod:`physgate.orchestrator.find`);
+- a part the run's parts sheet lists as on hand (:class:`PartsSheet`): had, with the values the
+  sheet states for the quantities the plan lists for it, as a person choosing have states them;
+- every other part: found as well as made; the role session makes its files and writes its find
+  record (:mod:`physgate.orchestrator.find`). A part raised again at the release (the gate
+  blocked the values the sheet states) is left: no rule states other values, and finding it is
+  refused once its values are on its nodes;
 - a plan its review did not pass: released, every module's review judging its own work;
 - an arbitration the precedence left open: sizing's value (the graph's) stands;
 - a failed contract: the producer's merged work stands, and the consumer reopens;
@@ -36,6 +40,7 @@ nothing left to decide.
 from __future__ import annotations
 
 import copy
+import hashlib
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
@@ -44,10 +49,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
+from pydantic import ValidationError
+
+from physgate.build.bom.sheet import Entry, Sheet, sheet_bytes, sheet_of
 from physgate.orchestrator import restart_rules
 from physgate.orchestrator.events import DecisionTaken, Event, Merged, RuleApplied, RuleName
 from physgate.orchestrator.exceptions import QueueError
+from physgate.orchestrator.plan import Component
 from physgate.orchestrator.queue import (
+    PartsBody,
     PersonDecision,
     QueueItem,
     ShownItem,
@@ -66,15 +76,99 @@ Verdict = Literal["pass", "fail", "blocked"]
 
 @dataclass(frozen=True)
 class RuleDecision:
-    """What one rule decides on one item."""
+    """What one rule decides on one item.
+
+    ``parts`` is what a choice of have states of the part, as a person's would; ``said`` what
+    the rule's line says of where that came from, or why the sheet gave nothing to have.
+    """
 
     rule: RuleName
     verb: Literal["approve", "reject", "choose"]
-    position: Literal["sizing", "producer", "find"] | None = None
+    position: Literal["sizing", "producer", "find", "have"] | None = None
+    parts: PartsBody | None = None
+    said: str | None = None
 
     def note(self) -> str | None:
         """The decision's note: a reject says why, as every reject does."""
         return f"level 5 rule: {self.rule}" if self.verb == "reject" else None
+
+
+@dataclass(frozen=True)
+class PartsSheet:
+    """The run's parts sheet, as read: its entries, and the sha256 of its bytes."""
+
+    sheet: Sheet
+    sha256: str
+
+
+def read_parts_sheet(path: Path) -> PartsSheet:
+    """The parts sheet at ``path``, read as the price check reads it.
+
+    Raises:
+        SheetError: the file cannot be read, or is not a sheet.
+    """
+    raw = sheet_bytes(path)
+    return PartsSheet(sheet=sheet_of(raw), sha256=hashlib.sha256(raw).hexdigest())
+
+
+def _entry_of(sheet: Sheet, component: Component) -> Entry | None:
+    """The sheet's entry for the plan's ``component``, or ``None``.
+
+    By its node id, exactly, as the price check finds a line's entry, unless the entry states
+    another part number than the plan's (the price check's "another part"); otherwise the one
+    entry that states the plan's part number, exactly.
+    """
+    number = component.part_number
+    entry = sheet.entry_for(component.node)
+    if entry is not None:
+        held = entry.maker_part_number
+        if number is None or held is None or held.value == number:
+            return entry
+    if number is None:
+        return None
+    same = [
+        one
+        for one in sheet.entries
+        if one.maker_part_number is not None and one.maker_part_number.value == number
+    ]
+    return same[0] if len(same) == 1 else None
+
+
+def _owned(item: QueueItem, state: RunState, sheet: PartsSheet) -> RuleDecision | None:
+    """The rule's have on a part the sheet lists as on hand; else ``None``, with why if it does.
+
+    What is declared is every value the sheet states for a quantity the plan lists for the
+    part, as a person choosing have states the part's values; a part none of whose listed
+    quantities the sheet states is not had. ``None`` where the sheet names nothing of the part.
+    """
+    components = state.components or ()
+    if item.item_id not in state.parts_ids:
+        return None
+    component = components[state.parts_ids.index(item.item_id)]
+    entry = _entry_of(sheet.sheet, component)
+    if entry is None or entry.on_hand is None:
+        return None
+    named = ", ".join(entry.answers)
+    where = f"parts sheet {sheet.sha256}, the entry answering {named}"
+    stated = entry.on_hand.declared
+    listed = (*component.own, *component.shared)
+    declared = {
+        name: {"value": stated[name].value, "unit": stated[name].unit}
+        for name in listed
+        if name in stated
+    }
+    if not declared:
+        why = f"{where} states none of the quantities the plan lists for {component.node}"
+        return RuleDecision("part_make_and_find", "choose", "find", said=why)
+    try:
+        body = PartsBody.model_validate({"declared": declared, "texts": ()})
+    except ValidationError as exc:
+        problem = exc.errors()[0]["msg"]
+        why = f"{where} states a value a person could not declare: {problem}"
+        return RuleDecision("part_make_and_find", "choose", "find", said=why)
+    values = "; ".join(f"{name} = {one['value']} {one['unit']}" for name, one in declared.items())
+    said = f"{where}: on hand, declared {values}"
+    return RuleDecision("part_have_from_sheet", "choose", "have", parts=body, said=said)
 
 
 def may_restart(state: RunState, subtask_id: str) -> bool:
@@ -92,8 +186,13 @@ def may_restart(state: RunState, subtask_id: str) -> bool:
     return restart_rules.refusal(ended, subtask_id) is None
 
 
-def rule_for(item: QueueItem, state: RunState) -> RuleDecision | None:
-    """The rule's decision on ``item``, or ``None`` for an item no run decides (after its end)."""
+def rule_for(
+    item: QueueItem, state: RunState, sheet: PartsSheet | None = None
+) -> RuleDecision | None:
+    """The rule's decision on ``item``, or ``None`` for an item no run decides (after its end).
+
+    ``sheet`` is the run's parts sheet, where it names one: a part it lists as on hand is had.
+    """
     source = item.source
     consequence = item.consequence
     ending = consequence is not None and consequence.on_reject == "end_subtask"
@@ -114,7 +213,10 @@ def rule_for(item: QueueItem, state: RunState) -> RuleDecision | None:
     if source == "sign_off":
         return RuleDecision("sign_off_auto", "approve")
     if source == "parts":
-        return RuleDecision("part_make_and_find", "choose", "find")
+        if item.item_id in state.parts_again:
+            return None
+        owned = None if sheet is None else _owned(item, state, sheet)
+        return owned or RuleDecision("part_make_and_find", "choose", "find")
     if source == "plan_review":
         return RuleDecision("plan_released", "approve")
     if source == "arbitration":
@@ -146,9 +248,11 @@ def _fallbacks(decided: RuleDecision, item: QueueItem) -> list[RuleDecision]:
     """``decided``, then the rules that follow it where the queue refuses it.
 
     An item that ends a module merges unapproved where an approve may merge it, else ends
-    unmerged; any other item has none.
+    unmerged; a part the sheet has is made and found; any other item has none.
     """
     chain = [decided]
+    if decided.rule == "part_have_from_sheet":
+        return [*chain, RuleDecision("part_make_and_find", "choose", "find")]
     ending = decided.rule in ("ended_to_restart", "merge_unapproved")
     if not ending:
         return chain
@@ -162,7 +266,10 @@ def _fallbacks(decided: RuleDecision, item: QueueItem) -> list[RuleDecision]:
 
 
 def decide_open_items(
-    run_dir: Path, state: RunState, emit: Callable[[dict[str, object]], RuleApplied]
+    run_dir: Path,
+    state: RunState,
+    emit: Callable[[dict[str, object]], RuleApplied],
+    sheet: PartsSheet | None = None,
 ) -> list[RuleApplied]:
     """Decide every open item by its rule: its line, then its decision, written as the rule's.
 
@@ -172,29 +279,35 @@ def decide_open_items(
     decision under the line already there. Where the queue refuses a decision (a merge whose
     trajectories no longer hold their seals, a view gone stale), the item's next rule follows
     (:func:`_fallbacks`), its line saying why the one before was refused; an item no rule can
-    decide is left, and the driver goes on. Returns the line of every decision written now.
+    decide is left, and the driver goes on. ``sheet`` is the run's parts sheet, where it names
+    one (:func:`rule_for`). Returns the line of every decision written now.
     """
     applied: list[RuleApplied] = []
     view = read_queue(run_dir)
     written = {(e.item_id, e.rule): e for e in state.rules_applied if e.item_id is not None}
     for item in view.open_items():
-        first = rule_for(item, state)
+        first = rule_for(item, state, sheet)
         if first is None:
             continue
         why: str | None = None
         for decided in _fallbacks(first, item):
             line = written.get((item.item_id, decided.rule))
             if line is None:
+                # An item of the whole run (a part, the plan) names no planned subtask, and the
+                # log refuses one it never planned: the line names none there.
+                planned = item.subtask_id if item.subtask_id in state.subtasks else None
                 shown = f" {decided.position}" if decided.position else ""
                 said = f"{item.source}: {decided.verb}{shown}"
+                if decided.said:
+                    said = f"{said}; {decided.said}"
                 line = emit(
                     {
                         "rule": decided.rule,
-                        "subtask_id": item.subtask_id,
+                        "subtask_id": planned,
                         "item_id": item.item_id,
                         "verb": decided.verb,
                         "position": decided.position,
-                        "detail": f"{said}; {why}"[:900] if why else said,
+                        "detail": (f"{said}; {why}" if why else said)[:900],
                     }
                 )
                 written[(item.item_id, decided.rule)] = line
@@ -203,7 +316,10 @@ def decide_open_items(
                     run_dir,
                     item.item_id,
                     person=PersonDecision(
-                        verb=decided.verb, note=decided.note(), position=decided.position
+                        verb=decided.verb,
+                        note=decided.note(),
+                        position=decided.position,
+                        parts=decided.parts,
                     ),
                     resolved_by=LEVEL5_BY,
                     shown=ShownItem(

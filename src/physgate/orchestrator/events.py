@@ -1598,6 +1598,8 @@ RuleName = Literal[
     "sign_off_auto",
     # A part: every part no person has is both made and found.
     "part_make_and_find",
+    # A part the run's parts sheet lists as on hand: had, with the values the sheet states.
+    "part_have_from_sheet",
     # A plan its review did not pass: released, every module's own review judging the work.
     "plan_released",
     # A dispute the precedence left open: the graph's value (sizing's) stands.

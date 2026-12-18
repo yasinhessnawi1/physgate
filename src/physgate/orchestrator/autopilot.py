@@ -5,7 +5,9 @@ The run's own ``resume`` is driven again and again (:func:`~physgate.orchestrato
 - where it ends waiting for the account's usage limit (exit 75), the command sleeps to the reset
   the run's log names and drives it again: the launch kit's wait, built in, at either level;
 - at level 5, every open item is decided by its rule and every module a rule ended is restarted
-  with a re-plan (:mod:`physgate.orchestrator.autonomy`), and the run is driven again;
+  with a re-plan (:mod:`physgate.orchestrator.autonomy`), and the run is driven again; a part
+  the run's parts sheet (``--parts-sheet``) lists as on hand is had, every other part is made
+  and found;
 - at level 5, after every drive, every find record on the run branch is read again and the
   reading written on the run's log (:func:`recheck_finds`), against the run's last reading or,
   before its first, the last reading of an earlier run of the brief (``--finds-since``).
@@ -48,6 +50,7 @@ from pathlib import Path, PurePosixPath
 from types import FrameType
 from typing import TypeVar
 
+from physgate.build.bom.sheet import SheetError
 from physgate.orchestrator import autonomy
 from physgate.orchestrator.common import utc_now
 from physgate.orchestrator.credentials import remove_held_secrets
@@ -194,10 +197,32 @@ def recheck_finds(run_dir: Path, target: Path, since: Path | None = None) -> Fin
     return line
 
 
-def _decide(run_dir: Path) -> Callable[[], list[RuleApplied]]:
+def _parts_sheet(path: Path | None, *, level5: bool, run_dir: Path) -> autonomy.PartsSheet | None:
+    """The run's parts sheet, read once before the first drive; ``None`` where none is named.
+
+    Read only at level 5, where its parts on hand are had by rule; at level 4 a person decides
+    each part, so naming one is refused rather than ignored.
+
+    Raises:
+        OrchestratorError: a sheet is named at level 4, or cannot be read as one.
+    """
+    if path is None:
+        return None
+    if not level5:
+        msg = "a parts sheet is read only at level 5: at level 4 a person decides each part"
+        raise OrchestratorError(msg, run_dir=str(run_dir))
+    try:
+        return autonomy.read_parts_sheet(path)
+    except SheetError as exc:
+        raise OrchestratorError(str(exc), parts_sheet=str(path)) from None
+
+
+def _decide(
+    run_dir: Path, sheet: autonomy.PartsSheet | None = None
+) -> Callable[[], list[RuleApplied]]:
     def decide() -> list[RuleApplied]:
         state = replay(read_events(run_dir / "events.jsonl"))
-        return autonomy.decide_open_items(run_dir, state, _emit(run_dir))
+        return autonomy.decide_open_items(run_dir, state, _emit(run_dir), sheet)
 
     return decide
 
@@ -396,6 +421,7 @@ def autopilot(
     if level5 and args.brief is None:
         msg = "a run at level 5 restarts its modules with a re-plan, which is sent the brief"
         raise OrchestratorError(msg, run_dir=str(run_dir))
+    sheet = _parts_sheet(getattr(args, "parts_sheet", None), level5=level5, run_dir=run_dir)
     rounds = getattr(args, "max_drives", None) or MAX_DRIVES
     guard = _Guard()
     since = getattr(args, "finds_since", None)
@@ -419,7 +445,7 @@ def autopilot(
             code = autonomy.drive(
                 run_once=once,
                 level5=level5,
-                decide=guard.step(_decide(run_dir)),
+                decide=guard.step(_decide(run_dir, sheet)),
                 restart=guard.step(_restart(run_dir, brief=brief, ports=used)),
                 now=now,
                 sleep=sleep,

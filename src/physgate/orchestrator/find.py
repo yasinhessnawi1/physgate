@@ -183,8 +183,10 @@ def recheck(
 
 #: What a session of a run at level 5 with parts is told of its find records.
 FIND_INSTRUCTION = (
-    "\nNo person has any of the design's parts: each part you size is both made and found. Make "
-    "its files as your specification asks. And for each part, write a find record to "
+    "\nEach part you size is both made and found, but one the parts record says the person has: "
+    "that part is neither made nor found, its values are fixed, and it gets no find record. Make "
+    "each other part's files as your specification asks. And for each other part, write a find "
+    "record to "
     f"{FIND_DIR}/<node id>.json whole with the Write tool: "
     '{"node": "<node id>", "basis": "' + NOT_A_QUOTE + '", "candidates": [...]}, '
     'one to five candidates, each with "part", '
