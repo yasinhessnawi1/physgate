@@ -160,6 +160,7 @@ from physgate.reviewers.rubric import (
     Rubric,
     RubricItem,
     RubricKind,
+    at_level5,
     generalist_of,
     load_rubric,
     not_evaluable_needs,
@@ -1187,6 +1188,7 @@ class ClaudeReviewer:
             issued=was_issued,
             assumptions=stated is not None,
             stated=stated or (),
+            level5=self._setup.autonomy == "level5",
         )
         if isinstance(judged, Unavailable):
             return ended(judged.cause, judged.detail, judged.spec_defects, form=judged.form)
@@ -1556,6 +1558,9 @@ class ReviewerSetup:
     #: The bound on one tool server's answer every review session is told (the run's
     #: ``limits.tool_answer_tokens``).
     tool_answer_tokens: int = MAX_SERVER_OUTPUT_TOKENS
+    #: ``level5``: no person reads a verdict, so the rubric says a reviewer may not block and a
+    #: ``blocked`` verdict is refused for its form (the run's ``autonomy``).
+    autonomy: Literal["level4", "level5"] = "level4"
 
     @classmethod
     def of_run(
@@ -1607,6 +1612,7 @@ class ReviewerSetup:
             review_input_bound=config.review_input_bound,
             review_earlier_sessions=config.review_earlier_sessions,
             tool_answer_tokens=config.limits.tool_answer_tokens,
+            autonomy=config.autonomy,
         )
 
 
@@ -1648,6 +1654,8 @@ def claude_reviewers(setup: ReviewerSetup) -> dict[str, Reviewer]:
             rubric = load_rubric(setup.library / KNOWLEDGE_ROOT, role)
             if setup.assumptions == "on":
                 rubric = with_assumptions(rubric)
+            if setup.autonomy == "level5":
+                rubric = at_level5(rubric)
             if setup.reviewers == "generalist":
                 rubric = generalist_of(rubric)
         except ReviewError as exc:

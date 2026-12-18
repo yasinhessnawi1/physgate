@@ -335,6 +335,32 @@ check.
 """
 
 
+#: What a reviewer of a run at level 5 is told before the rubric's first required section: no
+#: person reads its verdict, so it may not hand the work to one. Set by code, as
+#: :data:`ASSUMPTIONS_SECTION` is, so the promoted rubric's bytes stay its own.
+LEVEL5_SECTION = """\
+## Level 5: no person decides
+
+This work has no person to hand it to. Do not give the verdict `blocked`. Where the issued \
+specification lacks an input the work needs, take the input as assumed at a defensible value, say \
+which value and why in your finding, and judge the work against it: accept or reject. A `blocked` \
+verdict is refused, and you are asked again for an accept or a reject.
+
+"""
+
+
+def at_level5(rubric: Rubric) -> Rubric:
+    """``rubric`` as a reviewer of a run at level 5 is given it: :data:`LEVEL5_SECTION` first.
+
+    Set before the first required section's heading; every other byte is ``rubric``'s, so its
+    items and kind are its own. The digest is of the text given.
+
+    Raises:
+        RubricError: the text has no required section to set it before.
+    """
+    return _set_before_first(rubric, LEVEL5_SECTION)
+
+
 def with_assumptions(rubric: Rubric) -> Rubric:
     """``rubric`` as a reviewer of a run that admits assumptions is given it.
 
@@ -345,11 +371,16 @@ def with_assumptions(rubric: Rubric) -> Rubric:
         RubricError: the text has no required section to set it before, or what results is not
             a rubric of its kind.
     """
+    return _set_before_first(rubric, ASSUMPTIONS_SECTION)
+
+
+def _set_before_first(rubric: Rubric, section: str) -> Rubric:
+    """``rubric`` with ``section`` set before its first required section's heading."""
     first = SECTIONS[0][0]
     lines = rubric.text.splitlines(keepends=True)
     for index, line in enumerate(lines):
         if line.startswith("## ") and _NUMBERED.sub("", line[3:].strip()) == first:
-            text = "".join([*lines[:index], ASSUMPTIONS_SECTION, *lines[index:]])
+            text = "".join([*lines[:index], section, *lines[index:]])
             break
     else:
         msg = "a rubric has a required section to set the assumptions before"
