@@ -1220,8 +1220,13 @@ def _decompose_run(
         _print(printed | limit_words(halt.ts, halt.usage_limit))
         return EXIT_WAITING_FOR_LIMIT
     _print(printed)
-    # A review whose stream showed held-out material halted the run: nothing will be dispatched.
-    return 0 if made.ok and not (reviewed is not None and reviewed.exposed) else 1
+    # A review whose stream showed held-out material, or whose account halts the run, halted it:
+    # nothing will be dispatched.
+    halted_on_review = reviewed is not None and (
+        reviewed.exposed
+        or (reviewed.unreconciled is not None and config.accounting_mismatch == "halt")
+    )
+    return 0 if made.ok and not halted_on_review else 1
 
 
 def _project_root() -> Path:

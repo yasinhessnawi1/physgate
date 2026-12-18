@@ -14,10 +14,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from physgate.contracts.pairs import ContractPair
-from physgate.orchestrator.accounting import UNRECONCILED_LINE
+from physgate.orchestrator.accounting import UNRECONCILED_LINE, unreconciled_words
 from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, REPAIR_BUDGET
 from physgate.orchestrator.common import NonEmptyStr, Timestamp, utc_now, utc_stamp
 from physgate.orchestrator.design_pairs import DesignPair
@@ -59,7 +66,7 @@ from physgate.orchestrator.plan import (
     InterfaceConsumers,
     SystemRequirement,
 )
-from physgate.orchestrator.protocols import MessageUsage, ReviewResult
+from physgate.orchestrator.protocols import MessageUsage, ReviewResult, UnreconciledAccount
 from physgate.orchestrator.queue import (
     PLAN,
     ApprovalQueue,
@@ -187,6 +194,18 @@ class RoundReview(BaseModel):
     unavailable: DesignUnavailable | None = None
     #: The review's stream showed one of the run's held-out canaries (ARCH-141).
     exposed: bool = False
+    #: The review session's account its binary's totals do not bear out, where the review came to
+    #: no verdict: under ``halt`` its end is no verdict and the run halts on the figures, under
+    #: ``record`` they are recorded beside why there is none. A verdict carries its own. Left out
+    #: of every other round's record, which keeps its bytes.
+    unreconciled: UnreconciledAccount | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_no_account(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        data: dict[str, object] = handler(self)
+        if self.unreconciled is None:
+            data.pop("unreconciled", None)
+        return data
 
     @model_validator(mode="after")
     def _one_ending(self) -> RoundReview:
@@ -759,7 +778,21 @@ class RunRecord:
                 abandoned=message.abandoned,
                 in_binary_totals=message.in_binary_totals,
             )
-        account = reviewed.result.unreconciled if reviewed.result is not None else None
+        account = (
+            reviewed.result.unreconciled if reviewed.result is not None else reviewed.unreconciled
+        )
+        if account is not None and self.config.accounting_mismatch == "halt":
+            # A run that halts on an account its totals do not bear out: what it spent above, then
+            # the incident with the figures a person's resolution is bound to, and one halt.
+            yield Incident(
+                **envelope(),
+                subtask_id=None,
+                cause="account_unreconciled",
+                detail=unreconciled_words(account),
+                account=account,
+            )
+            yield Halted(**envelope(), reason="incident", detail="account_unreconciled")
+            return
         if account is not None:
             # A run that records an account its totals do not bear out: the difference as its
             # own line, then the figures, and the verdict stands.

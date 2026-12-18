@@ -33,6 +33,7 @@ from typing import Annotated, Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from physgate.flags import DesignReview, replans
+from physgate.orchestrator.accounting import unreconciled_words
 from physgate.orchestrator.canaries import CanaryCheck
 from physgate.orchestrator.common import NonEmptyStr, Timestamp, utc_now, utc_stamp
 from physgate.orchestrator.decompose import (
@@ -86,6 +87,7 @@ from physgate.orchestrator.exceptions import (
     PlanRefusedError,
     ReviewUnavailableError,
     RunStateError,
+    UnreconciledError,
 )
 from physgate.orchestrator.plan import plan_bytes, plan_sha256
 from physgate.orchestrator.ports import RecordsShown, RecordsSpawns
@@ -572,6 +574,26 @@ def review_round(
             ),
         )
         ending = {"session_id": exc.session_id, "usage": exc.usage, "unavailable": why}
+        if exc.unreconciled is not None:
+            # A run that records an account its totals do not bear out: recorded beside why there
+            # is no verdict, as an attempt's review's is.
+            ending["unreconciled"] = exc.unreconciled
+    except UnreconciledError as exc:
+        # A run that halts on it: no verdict, what the session spent kept, and the figures the
+        # run halts on, as an attempt's review halts the run on its own.
+        account = exc.account
+        why = DesignUnavailable(
+            cause="infrastructure",
+            detail=f"{unreconciled_words(account)}; the run halts account_unreconciled"[:900],
+            session_id=account.session_id,
+            reviewer_model=reviewer.model,
+        )
+        ending = {
+            "session_id": account.session_id,
+            "usage": exc.lines,
+            "unavailable": why,
+            "unreconciled": account,
+        }
     except HeldOutExposedError as exc:
         ending = {"session_id": exc.session_id, "usage": exc.usage, "exposed": True}
     return PlanReviewed.model_validate(
