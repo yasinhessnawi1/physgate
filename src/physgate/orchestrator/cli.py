@@ -428,7 +428,7 @@ def add_parsers(
     settle.add_argument("--reason", required=True, help="why the new limits are accepted")
     settle.set_defaults(func=_incident_resolve)
     _add_restart_role(subparsers)
-    _add_autopilot(subparsers)
+    _add_autopilot(subparsers, registrations)
 
     g = subparsers.add_parser(
         "gate-events",
@@ -580,7 +580,10 @@ def _replan_caller(
     return caller
 
 
-def _add_autopilot(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+def _add_autopilot(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+    registrations: Registrations | None = None,
+) -> None:
     """Register ``autopilot``: its body is :mod:`physgate.orchestrator.autopilot`."""
     a = subparsers.add_parser(
         "autopilot",
@@ -608,15 +611,31 @@ def _add_autopilot(subparsers: argparse._SubParsersAction[argparse.ArgumentParse
         help="an earlier run of the same brief, whose find records the first reading is held to",
     )
     a.add_argument("rest", nargs=argparse.REMAINDER, help="-- then resume's own arguments")
-    a.set_defaults(func=_autopilot)
+    a.set_defaults(func=functools.partial(_autopilot, registrations=registrations))
 
 
-def _autopilot(args: argparse.Namespace) -> int:
-    from physgate.cli import main  # noqa: PLC0415 - the command's own entry, for each drive
+def _own_commands(registrations: Registrations | None) -> Callable[[Sequence[str]], int]:
+    """The orchestrator's own commands as one entry: each drive's ``resume`` goes through it.
+
+    Built from this module's parsers alone, so the driver reaches nothing the top-level command
+    also wires (the evaluation's tiers among them).
+    """
+
+    def main(argv: Sequence[str]) -> int:
+        parser = argparse.ArgumentParser(prog="physgate")
+        add_parsers(parser.add_subparsers(dest="command", required=True), registrations)
+        args = parser.parse_args(list(argv))
+        result: int = args.func(args)
+        return result
+
+    return main
+
+
+def _autopilot(args: argparse.Namespace, registrations: Registrations | None = None) -> int:
     from physgate.orchestrator.autopilot import autopilot  # noqa: PLC0415
 
     try:
-        return autopilot(args, main)
+        return autopilot(args, _own_commands(registrations))
     except OrchestratorError as exc:
         return _fail(str(exc), **exc.context)
 
