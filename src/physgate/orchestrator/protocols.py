@@ -392,9 +392,11 @@ class InterfacesIssued(_Frozen):
 UNIT_PATTERN = r"^[A-Za-z0-9%/*^.()+\-_\u00b0\u00b5\u03bc\u03a9\u00b7]{1,32}$"
 
 
-#: The most assumptions one attempt may state. More is refused before the gate, so every place
-#: that shows an attempt's assumptions (its reviewer's packet, a person's item) shows them all.
-MAX_STATED = 16
+#: The most assumptions one attempt of any run may state: the largest number a run may name
+#: (``limits.assumptions_per_change``). A run's own number is enforced before the gate
+#: (``assumptions.too_many``), so every place that shows an attempt's assumptions (its reviewer's
+#: packet, a person's item) shows them all.
+MAX_STATED = 64
 
 
 class StatedAssumption(_Frozen):

@@ -4149,7 +4149,9 @@ class Loop:
             },
         )
         if not refused:
-            refused = assumed.too_many(assumed.stated(proposals))
+            refused = assumed.too_many(
+                assumed.stated(proposals), limit=self.config.limits.assumptions_per_change
+            )
         if not refused:
             refused = assumed.repeats(assumed.stated(proposals), self._rejected_before(subtask_id))
         if not refused:
