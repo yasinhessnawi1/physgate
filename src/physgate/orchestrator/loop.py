@@ -2169,7 +2169,12 @@ class Loop:
                 )
             )
         account = report.account_unreconciled
-        if account is not None and not self._halts_on("session", account):
+        # A tampered stream wins: its account is neither recorded nor halted on, as a review's.
+        if (
+            account is not None
+            and report.trajectory_tampered is None
+            and not self._halts_on("session", account)
+        ):
             self._record_account(subtask_id, account)
         env = self._env()
         self._emit(
@@ -2215,13 +2220,6 @@ class Loop:
             # Something other than the runtime wrote the stream after its result:
             # nothing the session did is taken, and a person looks first.
             return "trajectory_tampered", report.trajectory_tampered
-        account = report.account_unreconciled
-        if account is not None and self._halts_on("session", account):
-            # The binary's totals do not bear out the session's account, on a stream the runtime
-            # alone wrote: a person looks first, and may resolve it at a terminal.
-            words = unreconciled_words(account)
-            self._figures[words] = account
-            return "account_unreconciled", words
         if report.review_material_seen is not None:
             # The session read what only its reviewer reads, by a path no hook could
             # judge: its work is not taken, and a person looks first.
@@ -2275,6 +2273,19 @@ class Loop:
             # The canary is not recorded.
             found.append(("held_out_read", f"held-out material in the stream of session "
                           f"{report.session_id}"))  # fmt: skip
+        account = report.account_unreconciled
+        if (
+            account is not None
+            and report.trajectory_tampered is None
+            and self._halts_on("session", account)
+        ):
+            # The binary's totals do not bear out the session's account, on a stream the runtime
+            # alone wrote: a person looks first. Alone, it is resolvable at a terminal; beside any
+            # other finding the session's end is a findings line, neither lone nor resolvable, so
+            # it never hides another incident.
+            words = unreconciled_words(account)
+            self._figures[words] = account
+            found.append(("account_unreconciled", words))
         other = self._other_incident(report)
         if other is not None:
             found.append(other)
