@@ -236,23 +236,30 @@ def owed_restarts(state: RunState, events: Iterable[Event] = ()) -> list[str]:
     ]
 
 
+def _decided_by(line: RuleApplied, taken: DecisionTaken) -> bool:
+    """Whether the decision ``taken`` is the one the rule of ``line`` wrote."""
+    if taken.resolved_by != LEVEL5_BY or taken.verb != line.verb:
+        return False
+    if (taken.position or None) != (line.position or None):
+        return False
+    return taken.verb != "reject" or taken.note == f"level 5 rule: {line.rule}"
+
+
 def _applied(events: Iterable[Event]) -> list[RuleApplied]:
     """Every rule line that took effect: one on an item only once its decision was taken.
 
     A rule's line is written before its decision, so a process killed between the two leaves a
     line the next round writes the decision under; a decision the queue refused leaves a line
-    the item's next rule follows, and only an item's last line counts.
+    the item's next rule follows. Of an item's lines, only the one whose rule wrote the decision
+    taken counts: its verb, its position and, for a reject, the note naming the rule.
     """
     lines = list(events)
-    taken = {e.item_id for e in lines if isinstance(e, DecisionTaken)}
-    # An item's last rule line is the one its decision was written under: one before it is a
-    # rule the queue refused, which the next one followed.
-    last = {e.item_id: e for e in lines if isinstance(e, RuleApplied) and e.item_id is not None}
+    taken = {e.item_id: e for e in lines if isinstance(e, DecisionTaken)}
     return [
         e
         for e in lines
         if isinstance(e, RuleApplied)
-        and (e.item_id is None or (e.item_id in taken and last[e.item_id] is e))
+        and (e.item_id is None or (e.item_id in taken and _decided_by(e, taken[e.item_id])))
     ]
 
 

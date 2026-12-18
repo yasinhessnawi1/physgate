@@ -300,3 +300,36 @@ def test_a_refused_decision_falls_back_to_the_next_rule_and_says_why(
         applied.rule,
     ]
     assert rule_counts(events) == {applied.rule: 1}
+
+
+def test_a_rule_taken_in_a_later_round_is_the_one_counted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from physgate.orchestrator import autonomy
+    from physgate.orchestrator.exceptions import QueueError
+
+    rig = _exhausted(tmp_path)
+    real = autonomy.record_decision
+
+    def refuse(_run_dir: Path, item_id: str, **_: Any) -> object:  # noqa: ANN401
+        msg = "the view is stale"
+        raise QueueError(msg, item=item_id)
+
+    monkeypatch.setattr(autonomy, "record_decision", refuse)
+    loop = rig.open()
+    assert decide_open_items(tmp_path, loop.state, _emitter(loop)) == []
+    loop.close()
+    written = [e.rule for e in read_events(tmp_path / "events.jsonl") if isinstance(e, RuleApplied)]
+    assert written[0] == "ended_to_restart" and len(written) >= 2
+    # The next round takes the first rule after all: its line is reused, and it is the one counted.
+    monkeypatch.setattr(autonomy, "record_decision", real)
+    loop = rig.open()
+    (applied,) = decide_open_items(tmp_path, loop.state, _emitter(loop))
+    loop.close()
+    assert applied.rule == "ended_to_restart"
+    loop = rig.open()
+    layer(loop)
+    loop.resume()
+    loop.close()
+    events = read_events(tmp_path / "events.jsonl")
+    assert rule_counts(events) == {"ended_to_restart": 1}
