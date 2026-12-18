@@ -129,6 +129,21 @@ RUN_FIELDS: dict[str, RunFieldClass] = {
     # The bound on a review's reading and how it reads earlier sessions: the raw arm has no review.
     "review_input_bound": "harness",
     "review_earlier_sessions": "harness",
+    # The harness's own limits and its autonomy level: the raw arm has neither.
+    "limits": "harness",
+    "limits.repair_budget": "harness",
+    "limits.module_restarts": "harness",
+    "limits.decomposition_retries": "harness",
+    "limits.decomposition_retry_on": "harness",
+    "limits.plan_scale": "harness",
+    "limits.assumptions_per_change": "harness",
+    "limits.long_lines": "harness",
+    "limits.export_scale": "harness",
+    "limits.regeneration_timeout_s": "harness",
+    "limits.regeneration_total_s": "harness",
+    "limits.regeneration_sets": "harness",
+    "limits.tool_answer_tokens": "harness",
+    "autonomy": "harness",
     # The binary's retries must be equal: retries in the binary hide requests from the raw
     # arm's cap. The turn and wall-clock bounds are compared at the harness's times its
     # repair budget, the raw arm's intended difference (its own module says why, and that

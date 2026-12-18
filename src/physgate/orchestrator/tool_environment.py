@@ -231,16 +231,16 @@ def changed_while_running(recorded: ToolEnvironment, at_start: str) -> str | Non
     return None
 
 
-def recorded_servers() -> ToolServers:
+def recorded_servers(max_output_tokens: int = MAX_SERVER_OUTPUT_TOKENS) -> ToolServers:
     """The tool servers a run naming a tool environment records, from the register now.
 
     Every server of the register, for the role profile and the raw agent alike; the bound on one
-    answer every session is told; the register's digest.
+    answer every session is told, the run's ``limits.tool_answer_tokens``; the register's digest.
     """
     every = tuple(sorted(load_register().servers))
     return ToolServers(
         profiles={"role": every, "baseline": every},
-        max_output_tokens=MAX_SERVER_OUTPUT_TOKENS,
+        max_output_tokens=max_output_tokens,
         register_sha256=register_sha256(),
     )
 

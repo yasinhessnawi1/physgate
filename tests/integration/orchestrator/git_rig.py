@@ -37,7 +37,7 @@ from physgate.orchestrator.protocols import (
     Usage,
 )
 from physgate.orchestrator.record import PlanEntry
-from physgate.orchestrator.run_config import ModelStrings, RunBounds, RunConfig, harness_state
+from physgate.orchestrator.run_config import ModelStrings, RunBounds, RunConfig, RunLimits, harness_state
 from physgate.series.seal import SessionSeries
 from physgate.state.divergence import Divergence
 
@@ -350,6 +350,8 @@ PARAMS = {
     "accounting_mismatch",
     "review_input_bound",
     "review_earlier_sessions",
+    "limits",
+    "autonomy",
     "reviewers",
     "skills",
     "hooks",
@@ -435,6 +437,8 @@ def config(run_id: str = "run-1") -> RunConfig:
         accounting_mismatch="halt",
         review_input_bound=None,
         review_earlier_sessions=None,
+        limits=RunLimits(),
+        autonomy="level4",
         held_out=(),
         held_out_canaries=(),
         held_out_sha256=(),

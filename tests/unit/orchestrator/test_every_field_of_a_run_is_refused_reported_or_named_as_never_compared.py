@@ -73,6 +73,8 @@ REPORTED = {
     "accounting_mismatch",
     "review_input_bound",
     "review_earlier_sessions",
+    "limits",
+    "autonomy",
 }
 NEVER_COMPARED = {
     "run_id",

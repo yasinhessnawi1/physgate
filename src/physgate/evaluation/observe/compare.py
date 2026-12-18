@@ -135,6 +135,9 @@ REPORTED: tuple[str, ...] = (
     # The bound on a review's required reading, and how an attempt's earlier sessions are read.
     "review_input_bound",
     "review_earlier_sessions",
+    # The harness's own limits, and whether a person or a rule of the harness decides.
+    "limits",
+    "autonomy",
 )
 
 #: Never compared: what names one run (its id and seed), where its held-out tier was and the

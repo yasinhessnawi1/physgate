@@ -130,7 +130,9 @@ from physgate.orchestrator.role_python import measure as measure_role_python
 from physgate.orchestrator.run_config import (
     Network,
     RunConfig,
+    RunLimits,
     account_in_effect,
+    autonomy_named,
     endpoint_of,
     harness_root,
     harness_state,
@@ -872,9 +874,11 @@ def _fail(message: str, **context: str) -> int:
 def _config(args: argparse.Namespace, credential: Credential | None) -> RunConfig:
     # A plan-review bound the file does not name is the run's own, and so are repair resumes; a
     # file that names no sizing hold holds nothing, and one that names no accounting rule halts.
-    params = limits_named(
-        sizing_restart_named(
-            review_repairs_named(plan_review_bounds_named(json.loads(args.params.read_text())))
+    params = autonomy_named(
+        limits_named(
+            sizing_restart_named(
+                review_repairs_named(plan_review_bounds_named(json.loads(args.params.read_text())))
+            )
         )
     )
     # The git every harness git command will run, first: below 2.42 git ignores the attribute
@@ -926,7 +930,9 @@ def _config(args: argparse.Namespace, credential: Credential | None) -> RunConfi
         # Taken from the register, never from the parameters: the servers a run naming a tool
         # environment offers its sessions, the bound on one answer, and the register's digest.
         "tool_servers": (
-            recorded_servers().model_dump(mode="json")
+            recorded_servers(
+                RunLimits.model_validate(params["limits"]).tool_answer_tokens
+            ).model_dump(mode="json")
             if params.get("tool_environment") is not None
             else None
         ),

@@ -144,6 +144,8 @@ def config(run_id: str, repo: Path, role: str = "electrical", **overrides: Any) 
         "accounting_mismatch": "halt",
         "review_input_bound": None,
         "review_earlier_sessions": None,
+        "limits": {},
+        "autonomy": "level4",
         "held_out": (),
         "held_out_canaries": (),
         "held_out_sha256": (),

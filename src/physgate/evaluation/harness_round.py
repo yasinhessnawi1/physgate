@@ -245,6 +245,8 @@ from physgate.orchestrator.run_config import (
     BEFORE_THE_SWITCH,
     BUILT,
     RunConfig,
+    RunLimits,
+    autonomy_named,
     limits_named,
     load_run_config,
     plan_review_bounds_named,
@@ -459,7 +461,10 @@ class CommandDriver:
         def servers() -> Any:  # noqa: ANN401 - a record's dump
             if params.get("tool_environment") is None:
                 return None
-            return tool_environment.recorded_servers().model_dump(mode="json")
+            limits = RunLimits.model_validate(params.get("limits") or {})
+            return tool_environment.recorded_servers(limits.tool_answer_tokens).model_dump(
+                mode="json"
+            )
 
         measures: dict[str, Callable[[], Any]] = {
             "claude_version": lambda: binary_version(binary),
@@ -1150,11 +1155,13 @@ def _require_arm(inputs: Inputs) -> None:
     # repair resumes, the sizing hold, the accounting rule and the review's input bound and
     # reading: the two are the same configuration, so neither differs from the other.
     # Every other field is compared as it is written.
-    reportable = limits_named(
-        sizing_restart_named(review_repairs_named(plan_review_bounds_named(reportable)))
+    reportable = autonomy_named(
+        limits_named(
+            sizing_restart_named(review_repairs_named(plan_review_bounds_named(reportable)))
+        )
     )
-    given = limits_named(
-        sizing_restart_named(review_repairs_named(plan_review_bounds_named(given)))
+    given = autonomy_named(
+        limits_named(sizing_restart_named(review_repairs_named(plan_review_bounds_named(given))))
     )
     for name in sorted(set(reportable) | set(given)):
         if name in ABLATION_ONLY or name in ARM_KINDS:
