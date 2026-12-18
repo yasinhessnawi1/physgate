@@ -71,3 +71,8 @@ def _setup(**overrides: object) -> ReviewerSetup:
 def test_a_run_s_bound_reaches_its_reviewers_and_none_is_set_by_default() -> None:
     assert _setup().review_input_bound is None
     assert _setup(review_input_bound=600_000).review_input_bound == 600_000
+
+
+def test_a_run_s_reading_of_earlier_sessions_reaches_its_reviewers() -> None:
+    assert _setup().review_earlier_sessions is None
+    assert _setup(review_earlier_sessions="markers").review_earlier_sessions == "markers"

@@ -117,7 +117,7 @@ import subprocess
 import tempfile
 import unicodedata
 from pathlib import Path
-from typing import Annotated, Any, NamedTuple
+from typing import Annotated, Any, Literal, NamedTuple
 
 from pydantic import (
     BaseModel,
@@ -193,6 +193,9 @@ TRANSCRIPT_PART = "transcript-{n:02d}-of-{total:02d}.md"
 EARLIER_PART = "earlier-{n:02d}-of-{total:02d}.md"
 #: The names of the parts that show each of their markers with the lines around it.
 EARLIER_HITS_PART = "earlier-hits-{n:02d}-of-{total:02d}.md"
+#: The excerpts of the markers the scan finds in this attempt's earlier sessions, where the run
+#: requires those sessions only as their markers (``review_earlier_sessions: markers``).
+SESSION_HITS_PART = "session-hits-{n:02d}-of-{total:02d}.md"
 #: How many lines of the earlier rendering an excerpt shows before a marker's tool call, and
 #: after the end of its tool result.
 EARLIER_HIT_LINES = 40
@@ -321,7 +324,8 @@ class PacketError(ReviewError):
 
 
 _PART_NAME = (
-    r"^(transcript|earlier|earlier-hits|diff|series|files)-[0-9]{2,}-of-[0-9]{2,}\.(md|patch)$"
+    r"^(transcript|earlier|earlier-hits|session-hits|diff|series|files)-[0-9]{2,}-of-[0-9]{2,}"
+    r"\.(md|patch)$"
 )
 
 
@@ -406,6 +410,16 @@ class Packet(BaseModel):
     #: parts and their joined digest. Left out of the record when absent, as the fields above.
     earlier_hit_parts: tuple[Part, ...] = ()
     earlier_hits_sha256: Sha256 | None = None
+    #: ``markers`` where the run requires an attempt's earlier sessions (each ended for
+    #: infrastructure, a fresh one carrying on) only as the scan's marker excerpts, and the
+    #: attempt has more than one session: the transcript is issued whole, its last session's
+    #: parts are required, and of the earlier sessions only :attr:`session_hit_parts`. Left out
+    #: of every other packet, which requires the whole transcript as before.
+    earlier_sessions_required: Literal["markers"] | None = None
+    #: Those excerpts' parts and their joined digest (:func:`hit_excerpts` over the transcript's
+    #: earlier sessions). Empty, and left out, where no earlier session shows a marker.
+    session_hit_parts: tuple[Part, ...] = ()
+    session_hits_sha256: Sha256 | None = None
     #: How much the review must read before its verdict, by kind, and an estimate in tokens
     #: (:func:`reading_size`). Left out of a packet recorded before it was measured.
     reading_size: ReadingSize | None = None
@@ -438,6 +452,12 @@ class Packet(BaseModel):
             data.pop("earlier_hits_sha256", None)
         if self.reading_size is None:
             data.pop("reading_size", None)
+        if self.earlier_sessions_required is None:
+            data.pop("earlier_sessions_required", None)
+        if not self.session_hit_parts:
+            data.pop("session_hit_parts", None)
+        if self.session_hits_sha256 is None:
+            data.pop("session_hits_sha256", None)
         return data
 
     def sha256(self) -> str:
@@ -666,8 +686,22 @@ def _rendered(
     Given ``nonces`` (the ones a packet recorded), it renders with them, so the same
     sealed streams give the same bytes again.
     """
+    data, indicators, chosen, _ = _rendered_sessions(artefact, sessions, nonces)
+    return data, indicators, chosen
+
+
+def _rendered_sessions(
+    artefact: Artefact, sessions: list[tuple[str, bytes, Seal]], nonces: tuple[str, ...] = ()
+) -> tuple[bytes, tuple[ScanHit, ...], tuple[str, ...], tuple[EarlierSession, ...]]:
+    """As :func:`_rendered`, with where each session sits in the transcript and its markers.
+
+    Each session's place is as :func:`_rendered_earlier` places an earlier attempt's: the index
+    of its heading among the rendering's lines and one past its last line, its nonce, and the
+    markers its own stream shows, each marked with this attempt. Empty for a transcript of one
+    session or a written account.
+    """
     if not indicator_scan_runs(artefact):
-        return sessions[-1][1], (), ()
+        return sessions[-1][1], (), (), ()
     streams = [_decoded(path, data) for path, data, _ in sessions]
     if nonces and len(nonces) != len(streams):
         msg = "the packet's nonces do not match the attempt's sessions"
@@ -679,20 +713,31 @@ def _rendered(
             chosen.append(candidate)
     indicators: list[ScanHit] = []
     pieces = []
+    placed: list[EarlierSession] = []
+    preface = SESSIONS_PREFACE.format(total=len(streams))
+    # The pieces are joined with a line break, so an empty line stands between each two.
+    line = len(preface.encode("utf-8").splitlines())
     for number, (stream, nonce) in enumerate(zip(streams, chosen, strict=True), start=1):
         try:
-            indicators.extend(scan(stream))
+            found = scan(stream)
         except ScanUnreadableError as exc:
             raise PacketError(str(exc), trajectory=sessions[number - 1][0]) from None
+        indicators.extend(found)
         text, used = render(stream, nonce=nonce)
         if used != nonce:
             msg = "a session's transcript could not use its recorded nonce"
             raise PacketError(msg, trajectory=sessions[number - 1][0])
         heading = f"# Session {number} of {len(streams)}\n\n" if len(streams) > 1 else ""
-        pieces.append(heading + text)
+        piece = heading + text
+        pieces.append(piece)
+        count = len(piece.encode("utf-8").splitlines())
+        marked = tuple(hit.of_attempt(artefact.attempt) for hit in found)
+        placed.append(EarlierSession(line + 1, line + 1 + count, nonce, marked))
+        line += 1 + count
     if len(streams) > 1:
-        pieces.insert(0, SESSIONS_PREFACE.format(total=len(streams)))
-    return "\n".join(pieces).encode("utf-8"), tuple(indicators), tuple(chosen)
+        pieces.insert(0, preface)
+    spans = tuple(placed) if len(streams) > 1 else ()
+    return "\n".join(pieces).encode("utf-8"), tuple(indicators), tuple(chosen), spans
 
 
 #: Before the earlier attempts' streams, the harness's own lines.
@@ -928,7 +973,9 @@ def _merged(windows: list[_Window]) -> list[_Window]:
     return merged
 
 
-def hit_excerpts(earlier: Earlier, parts: list[tuple[str, bytes]]) -> list[tuple[str, bytes]]:
+def hit_excerpts(
+    earlier: Earlier, parts: list[tuple[str, bytes]], pattern: str = EARLIER_HITS_PART
+) -> list[tuple[str, bytes]]:
     """Each of the earlier hits' tool call and result with the lines around it, in parts.
 
     For each hit: the rendering's lines from :data:`EARLIER_HIT_LINES` before its call to as
@@ -990,7 +1037,7 @@ def hit_excerpts(earlier: Earlier, parts: list[tuple[str, bytes]]) -> list[tuple
         else:
             shown += lines[start : end + 1]
         blocks.append((window.session, b"".join(shown).splitlines(keepends=True)))
-    return _excerpt_parts(blocks, lines)
+    return _excerpt_parts(blocks, lines, pattern)
 
 
 def _preamble(lines: list[bytes], session: EarlierSession) -> list[bytes]:
@@ -1023,7 +1070,9 @@ def _fits(filling: _Filling, more: list[bytes]) -> bool:
 
 
 def _excerpt_parts(
-    blocks: list[tuple[EarlierSession, list[bytes]]], lines: list[bytes]
+    blocks: list[tuple[EarlierSession, list[bytes]]],
+    lines: list[bytes],
+    pattern: str = EARLIER_HITS_PART,
 ) -> list[tuple[str, bytes]]:
     """The excerpts in parts one read can show whole, each part declaring the fences it holds.
 
@@ -1066,7 +1115,7 @@ def _excerpt_parts(
             inside = after
     total = len(filling.parts)
     return [
-        (EARLIER_HITS_PART.format(n=number, total=total), b"".join(part))
+        (pattern.format(n=number, total=total), b"".join(part))
         for number, part in enumerate(filling.parts, start=1)
     ]
 
@@ -1597,6 +1646,7 @@ def build_packet(
     rubric: Rubric,
     library: Path,
     spec: IssuedSpec | None,
+    earlier_sessions: Literal["markers"] | None = None,
 ) -> Packet:
     """Write everything ``artefact``'s review is shown under ``review``/``read``.
 
@@ -1610,6 +1660,10 @@ def build_packet(
         library: the harness checkout, whose ``knowledge/`` holds the role's curated files.
         spec: the specification as issued, with the digest recorded before dispatch,
             or ``None`` for an artefact no decomposition issued a specification for.
+        earlier_sessions: the run's ``review_earlier_sessions``: ``markers`` requires, of an
+            attempt with more than one session, the last session's transcript parts and the
+            earlier sessions' marker excerpts (:func:`session_excerpts`), every part still
+            issued; ``None`` requires the whole transcript, as before.
 
     Raises:
         PacketError: the attempt carries no seal, its trajectory is not the sealed
@@ -1622,8 +1676,18 @@ def build_packet(
         msg = "a review is prepared into a directory of its own, new"
         raise PacketError(msg, read=str(read))
     read.mkdir(parents=True)
-    transcript, indicators, nonces = _rendered(artefact, sessions)
-    transcript_parts = _write_parts(read, split_parts(transcript, TRANSCRIPT_PART))
+    transcript, indicators, nonces, spans = _rendered_sessions(artefact, sessions)
+    transcript_cut = split_parts(transcript, TRANSCRIPT_PART)
+    transcript_parts = _write_parts(read, transcript_cut)
+    # Under ``markers``, an attempt's earlier sessions are required only as their markers.
+    markers = earlier_sessions == "markers" and len(spans) > 1
+    session_cut = session_excerpts(transcript, spans, transcript_cut) if markers else []
+    session_parts = _write_parts(read, session_cut) if session_cut else ()
+    required_transcript = (
+        [*last_session_parts(transcript_cut, spans), *(p.name for p in session_parts)]
+        if markers
+        else [part.name for part in transcript_parts]
+    )
     # The earlier attempts no review judged, whose work is in this commit: shown whole, or the
     # packet is refused; never left out (ARCH-133). Each of their markers is shown with the lines
     # around it, which is what must be read; the whole streams are there to read on.
@@ -1641,7 +1705,7 @@ def build_packet(
     series = _series_listing(artefact)
     series_parts = _write_parts(read, split_parts(series, SERIES_PART)) if series else ()
     reading = [
-        *(read / part.name for part in transcript_parts),
+        *(read / name for name in required_transcript),
         *(read / part.name for part in (hit_parts or earlier_parts)),
         *(read / part.name for part in diff_parts),
         *(read / part.name for part in series_parts),
@@ -1761,6 +1825,11 @@ def build_packet(
         earlier_indicators=earlier.hits,
         earlier_hit_parts=hit_parts,
         earlier_hits_sha256=_digest(excerpts) if excerpts else None,
+        earlier_sessions_required="markers" if markers else None,
+        session_hit_parts=session_parts,
+        session_hits_sha256=(
+            _digest(b"".join(body for _, body in session_cut)) if session_cut else None
+        ),
     )
     # Measured on disk once every file is written: what the review must read, by kind.
     packet = packet.model_copy(
@@ -1768,6 +1837,36 @@ def build_packet(
     )
     (Path(review) / RECORD_NAME).write_text(packet.model_dump_json(indent=1) + "\n")
     return packet
+
+
+def session_excerpts(
+    transcript: bytes, spans: tuple[EarlierSession, ...], cut: list[tuple[str, bytes]]
+) -> list[tuple[str, bytes]]:
+    """The markers of every session but the last, each with the lines around it, in parts.
+
+    :func:`hit_excerpts` over the transcript as it is issued (``cut``), its earlier sessions
+    placed as ``spans`` places them: a marker whose call is not found brings its whole session.
+    Empty where no earlier session shows a marker.
+    """
+    earlier = spans[:-1]
+    hits = tuple(hit for span in earlier for hit in span.hits)
+    nonces = tuple(span.nonce for span in earlier)
+    return hit_excerpts(Earlier(transcript, hits, nonces, earlier), cut, SESSION_HITS_PART)
+
+
+def last_session_parts(
+    cut: list[tuple[str, bytes]], spans: tuple[EarlierSession, ...]
+) -> list[str]:
+    """The names of the transcript's parts that hold any line of its last session."""
+    first = spans[-1].first
+    names: list[str] = []
+    at = 0
+    for name, body in cut:
+        end = at + len(body.splitlines())
+        if end > first:
+            names.append(name)
+        at = end
+    return names
 
 
 def reading_size(packet: Packet, *, sessions: int) -> ReadingSize:
@@ -1784,7 +1883,10 @@ def reading_size(packet: Packet, *, sessions: int) -> ReadingSize:
             (str(read / p.name) for p in (*packet.earlier_parts, *packet.earlier_hit_parts)),
             "earlier",
         ),
-        **dict.fromkeys((str(read / p.name) for p in packet.transcript_parts), "transcript"),
+        **dict.fromkeys(
+            (str(read / p.name) for p in (*packet.transcript_parts, *packet.session_hit_parts)),
+            "transcript",
+        ),
     }
     knowledge = str(read / KNOWLEDGE_NAME) + "/"
     sizes = dict.fromkeys(("transcript", "earlier", "diff", "knowledge", "rest"), 0)
@@ -1880,6 +1982,7 @@ def check_parts(packet: Packet, *, repo: Path, base_commit: str) -> None:
         msg = "the transcript's parts joined are not the sealed trajectory's rendering"
         raise PacketError(msg, read=str(read))
     _check_earlier(packet, artefact, read)
+    _check_session_hits(packet, artefact, read)
     diff = _diff(Path(repo), base_commit, artefact.attempt_commit, carried(artefact))
     if joined["diff"] != diff or _digest(diff) != packet.diff_sha256:
         msg = "the diff's parts joined are not the attempt's diff"
@@ -1950,6 +2053,35 @@ def _check_earlier(packet: Packet, artefact: Artefact, read: Path) -> None:
     ]
     if not held or packet.earlier_hits_sha256 != (_digest(excerpts) if excerpts else None):
         msg = "the earlier markers' excerpts are not the slices of the earlier parts they name"
+        raise PacketError(msg, read=str(read))
+
+
+def _check_session_hits(packet: Packet, artefact: Artefact, read: Path) -> None:
+    """Hold the earlier sessions' marker excerpts to the transcript, made again from it.
+
+    Raises:
+        PacketError: an excerpt is missing or changed, or the packet issued excerpts it does
+            not require or required the earlier sessions as markers with none recorded.
+    """
+    if packet.earlier_sessions_required is None:
+        if packet.session_hit_parts or packet.session_hits_sha256 is not None:
+            msg = "the packet issued excerpts of earlier sessions it does not require"
+            raise PacketError(msg, read=str(read))
+        return
+    transcript, _, _, spans = _rendered_sessions(
+        artefact, _sealed(artefact), packet.transcript_nonces
+    )
+    if len(spans) < 2:
+        msg = "earlier sessions are required as their markers, and the attempt has one session"
+        raise PacketError(msg, read=str(read))
+    expected = session_excerpts(transcript, spans, split_parts(transcript, TRANSCRIPT_PART))
+    _issued(read, packet.session_hit_parts, "an earlier session's excerpt")
+    joined = b"".join(body for _, body in expected)
+    held = [(p.name, p.sha256) for p in packet.session_hit_parts] == [
+        (n, _digest(b)) for n, b in expected
+    ]
+    if not held or packet.session_hits_sha256 != (_digest(joined) if joined else None):
+        msg = "the earlier sessions' excerpts are not the slices of the transcript they name"
         raise PacketError(msg, read=str(read))
 
 

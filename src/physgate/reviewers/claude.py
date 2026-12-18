@@ -323,6 +323,25 @@ def review_prompt(
         )
     else:
         earlier = ""
+    if getattr(packet, "earlier_sessions_required", None) == "markers":
+        # This attempt's earlier sessions, each ended for infrastructure, are required only as
+        # their markers: the last session's parts in full, and the excerpts around each marker.
+        hits: tuple[Part, ...] = getattr(packet, "session_hit_parts", ())
+        sessions = (
+            f"- {_parts(read, hits)}: for each marker found in this attempt's earlier sessions, "
+            "the tool call and its result with the lines around them, each headed by the "
+            "transcript part and lines it is cut from.\n"
+            if hits
+            else ""
+        )
+        earlier = (
+            f"{sessions}"
+            "- Of the trajectory, the last session's parts are required in full. The earlier "
+            "sessions each ended for infrastructure, and the session after carried on in the "
+            "same worktree; their work is in the change. Their parts are there to read on "
+            "wherever the excerpts are not enough to judge a marker.\n"
+            f"{earlier}"
+        )
     return (
         f"You review one attempt at a subtask, made by a session in the {role} role. "
         f"Everything you may read is under {read}/:\n\n"
@@ -1208,6 +1227,7 @@ class ClaudeReviewer:
                 rubric=self._rubric,
                 library=self._setup.library,
                 spec=artefact.issued_spec,
+                earlier_sessions=self._setup.review_earlier_sessions,
             )
             # Before the review starts: the parts joined are what they were cut from.
             check_parts(packet, repo=repo, base_commit=artefact.base_commit)
@@ -1522,6 +1542,10 @@ class ReviewerSetup:
     #: ``review_input_bound``): a packet over it is no review, ``input_over_bound``, before any
     #: session is spawned. ``None``, no bound, as every review before the parameter.
     review_input_bound: int | None = None
+    #: How an attempt's earlier sessions are required (the run's ``review_earlier_sessions``):
+    #: ``markers``, the last session in full and each earlier one as the scan's marker excerpts;
+    #: ``None``, every session in full, as every review before the parameter.
+    review_earlier_sessions: Literal["markers"] | None = None
 
     @classmethod
     def of_run(
@@ -1571,6 +1595,7 @@ class ReviewerSetup:
             assumptions=config.assumptions,
             accounting_mismatch=config.accounting_mismatch,
             review_input_bound=config.review_input_bound,
+            review_earlier_sessions=config.review_earlier_sessions,
         )
 
 
