@@ -16,7 +16,7 @@ from typing import get_args
 import pytest
 from escalation_states import ended
 
-from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, REPAIR_BUDGET
+from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, MAX_REPAIR_BUDGET, REPAIR_BUDGET
 from physgate.orchestrator.escalation import (
     TO_THE_QUEUE,
     RulesBackend,
@@ -76,7 +76,7 @@ def test_a_state_carries_the_budget_only_where_the_run_records_one() -> None:
     assert ended("rejected", 1, 5).model_dump(mode="json")["repair_budget"] == 5
     assert "repair_budget" not in ended("rejected", 1).model_dump(mode="json")
     assert ended("rejected", 1).budget == BUDGET_BEFORE_RECORDED
-    # Only the budget this code writes may be carried; three is the reading of none.
-    for refused in (BUDGET_BEFORE_RECORDED, 4, 6):
+    # Only a budget a run may name may be carried (one to ten); none reads as three.
+    for refused in (0, MAX_REPAIR_BUDGET + 1):
         with pytest.raises(ValueError, match="repair_budget"):
             ended("rejected", 1, refused)

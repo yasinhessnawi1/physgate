@@ -213,10 +213,14 @@ def test_a_release_of_as_many_components_as_a_plan_may_hold_is_read() -> None:
 
 
 def test_a_release_of_more_components_than_a_plan_may_hold_is_refused() -> None:
+    from physgate.orchestrator.plan import PLAN_MAX_SCALE
+
+    # The records hold the largest plan a run may name: four times the code's own size.
+    most = MAX_COMPONENTS * PLAN_MAX_SCALE
     refused = named("PartsChoiceError")
     with pytest.raises(refused) as caught:
-        named("parts_choices")(_many(MAX_COMPONENTS + 1))
-    assert str(MAX_COMPONENTS) in str(caught.value)
+        named("parts_choices")(_many(most + 1))
+    assert str(most) in str(caught.value)
 
 
 # --- the stub sourcing consumer ---------------------------------------------------------------
