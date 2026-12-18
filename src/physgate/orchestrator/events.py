@@ -644,6 +644,11 @@ class ReviewRan(_Event):
         return self
 
 
+#: How many times, at level 5, a review that came to no verdict for the reviewer's own reasons,
+#: its repair resumes spent, is run again fresh before the attempt counts as rejected.
+LEVEL5_FRESH_REVIEWS = 2
+
+
 class ReviewUnavailable(_Event):
     """A review that is not a verdict, and why.
 
@@ -677,11 +682,18 @@ class ReviewUnavailable(_Event):
     #: How much the review was required to read, where its packet was built and measured it.
     #: Left out where it was not, so every earlier line keeps its bytes.
     reading_size: ReadingSize | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: In a run at level 5, a review with no verdict for the reviewer's own reasons, its repair
+    #: resumes spent, that is run again fresh (at most :data:`LEVEL5_FRESH_REVIEWS` times per
+    #: attempt): the attempt goes to no item yet. Left out of every other line.
+    fresh: Literal[True] | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _only_infrastructure_is_retried(self) -> ReviewUnavailable:
         if self.retry and self.cause != "infrastructure":
             msg = "only an infrastructure failure of a review is retried"
+            raise ValueError(msg)
+        if self.fresh and (self.retry or self.cause == "infrastructure"):
+            msg = "a fresh review follows a review with no verdict for the reviewer's own reasons"
             raise ValueError(msg)
         return self
 

@@ -63,6 +63,7 @@ from physgate.orchestrator.escalation import (
 )
 from physgate.orchestrator.escalation_state import EscalationState, escalation_state
 from physgate.orchestrator.events import (
+    LEVEL5_FRESH_REVIEWS,
     RESUMABLE_HALTS,
     RETRIED_CAUSE,
     AccountRecorded,
@@ -233,6 +234,9 @@ class AttemptState:
     #: A review that was not a verdict: retried for infrastructure (at once, then along the run's
     #: ladder, then the run halts), otherwise final.
     unavailable: list[ReviewUnavailable] = field(default_factory=list)
+    #: At level 5, how many times the attempt's review was run again fresh. Kept across a
+    #: resume, as the ladder is the attempt's: a kill between tries never resets it.
+    fresh_reviews: int = 0
     rejected: AttemptRejected | None = None
     merged: Merged | None = None
     diff: DiffChecked | None = None
@@ -288,7 +292,7 @@ class AttemptState:
     def unavailable_final(self) -> ReviewUnavailable | None:
         """The review outcome that sends the attempt to a person, if there is one."""
         last = self.unavailable[-1] if self.unavailable else None
-        return last if last is not None and not last.retry else None
+        return last if last is not None and not last.retry and not last.fresh else None
 
 
 @dataclass
@@ -1109,6 +1113,13 @@ class RunState:
             self._expect(
                 not (event.retry and retried and not machine), "a second retry of a review"
             )
+            if event.fresh:
+                # Level 5's ladder: a review with no verdict run again fresh, twice at most.
+                self._expect(
+                    self.autonomy == "level5" and now.fresh_reviews < LEVEL5_FRESH_REVIEWS,
+                    "a fresh review past level 5's ladder",
+                )
+                now.fresh_reviews += 1
             now.unavailable.append(event)
             if now.unavailable_final is not None:
                 self._ended(sub, now)

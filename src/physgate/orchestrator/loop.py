@@ -79,6 +79,7 @@ from physgate.orchestrator.dispute import DISPUTES_DIR, UNRECORDABLE, disputer_p
 from physgate.orchestrator.escalation import TO_THE_QUEUE, EscalationInterface, bind
 from physgate.orchestrator.escalation_state import RUBRIC_ITEM, escalation_state
 from physgate.orchestrator.events import (
+    LEVEL5_FRESH_REVIEWS,
     RULE,
     RULE_REASON,
     AccountRecorded,
@@ -3509,6 +3510,9 @@ class Loop:
                 ):
                     return None
                 retry = exc.cause == "infrastructure"
+                # Level 5's ladder: a review with no verdict for the reviewer's own reasons, its
+                # repair resumes spent, is run again fresh before the attempt is decided.
+                fresh = not retry and self._fresh_left(subtask_id)
                 self._blocked_refused(subtask_id, attempt, exc.blocked_refused)
                 self._emit(
                     ReviewUnavailable(
@@ -3524,8 +3528,11 @@ class Loop:
                         managed=exc.managed,
                         compactions=exc.compactions,
                         reading_size=exc.reading_size,
+                        fresh=True if fresh else None,
                     )
                 )
+                if fresh:
+                    continue
                 if not retry:
                     return None
                 if retried:
@@ -3540,6 +3547,12 @@ class Loop:
             if self._review_held(subtask_id, review.session_id, review.managed, review):
                 return None
             return review
+
+    def _fresh_left(self, subtask_id: str) -> bool:
+        """Whether, at level 5, the attempt's review may be run again fresh: twice at most."""
+        if self.config.autonomy != "level5":
+            return False
+        return self.state.subtasks[subtask_id].attempts[-1].fresh_reviews < LEVEL5_FRESH_REVIEWS
 
     def _blocked_refused(self, subtask_id: str, attempt: int, count: int | None) -> None:
         """At level 5, the rule line for each review that had a ``blocked`` verdict refused.
