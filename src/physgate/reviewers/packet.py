@@ -980,7 +980,10 @@ def _merged(windows: list[_Window]) -> list[_Window]:
 
 
 def hit_excerpts(
-    earlier: Earlier, parts: list[tuple[str, bytes]], pattern: str = EARLIER_HITS_PART
+    earlier: Earlier,
+    parts: list[tuple[str, bytes]],
+    pattern: str = EARLIER_HITS_PART,
+    code: str | None = None,
 ) -> list[tuple[str, bytes]]:
     """Each of the earlier hits' tool call and result with the lines around it, in parts.
 
@@ -998,6 +1001,8 @@ def hit_excerpts(
     each, so the fence on its cut side is a copy of that line; :data:`EARLIER_HIT_CUT` before
     the block names its other lines. The nonce is the one the session's rendering is fenced
     with, held apart from every earlier stream when it was drawn (:func:`_rendered_earlier`).
+    A line split for display carries the packet's note ``code`` (:func:`note_code`), the one
+    code the listing states; a fence keeps its session's nonce.
     """
     lines = earlier.data.splitlines(keepends=True)
     windows: list[_Window] = []
@@ -1043,7 +1048,7 @@ def hit_excerpts(
         else:
             shown += lines[start : end + 1]
         blocks.append((window.session, b"".join(shown).splitlines(keepends=True)))
-    return _excerpt_parts(blocks, lines, pattern)
+    return _excerpt_parts(blocks, lines, pattern, code)
 
 
 def _preamble(lines: list[bytes], session: EarlierSession) -> list[bytes]:
@@ -1079,6 +1084,7 @@ def _excerpt_parts(
     blocks: list[tuple[EarlierSession, list[bytes]]],
     lines: list[bytes],
     pattern: str = EARLIER_HITS_PART,
+    code: str | None = None,
 ) -> list[tuple[str, bytes]]:
     """The excerpts in parts one read can show whole, each part declaring the fences it holds.
 
@@ -1087,8 +1093,12 @@ def _excerpt_parts(
     that ends inside a data block closes it with a copy of the block's closing fence line, and
     the next part reopens it, after the preamble, with a copy of its opening fence line.
 
+    A line longer than half a part is shown in pieces whose notes carry the packet's ``code``,
+    the code its listing states, never a session's fence nonce: one code marks every note.
+
     Raises:
-        PacketError: a line, with what a part must hold before it, is longer than one part may be.
+        PacketError: a line, with what a part must hold before it, is longer than one part may be,
+            or a line is to be split and no code is given.
     """
     filling = _Filling([], set())
     for session, shown in blocks:
@@ -1097,12 +1107,15 @@ def _excerpt_parts(
         closing = f"DATA {session.nonce}>>>\n".encode()
         inside: bytes | None = None
         # A line longer than half a part is shown in pieces, so each fits a part with what
-        # it must hold before it; a fence line is short and is never cut.
-        # The session's own data fence code marks a split: drawn after the work ended.
+        # it must hold before it; a fence line is short and is never cut. The packet's note code
+        # marks a split, as it does in every other part: the listing states that one code.
+        if code is None and any(len(line) > PART_MAX_BYTES // 2 for line in shown):
+            msg = "a line longer than half a part is split only under the packet's note code"
+            raise PacketError(msg, nonce=session.nonce)
         cut_shown = [
             piece
             for number, line in enumerate(shown, start=1)
-            for piece in marked_pieces(line, number, session.nonce, PART_MAX_BYTES // 2)
+            for piece in marked_pieces(line, number, code or "", PART_MAX_BYTES // 2)
         ]
         for index, line in enumerate(cut_shown):
             after = inside
@@ -1813,39 +1826,41 @@ def build_packet(
         raise PacketError(msg, read=str(read))
     read.mkdir(parents=True)
     transcript, indicators, nonces, spans = _rendered_sessions(artefact, sessions)
-    # The code of the notes on a split line, drawn after the work ended and in none of what is
-    # shown: recorded only where a line is split, so every other packet hashes as before.
-    code = note_code(transcript)
-    split = has_long_line(transcript)
+    # The earlier attempts no review judged, whose work is in this commit: shown whole, or the
+    # packet is refused; never left out (ARCH-133). Each of their markers is shown with the lines
+    # around it, which is what must be read; the whole streams are there to read on.
+    earlier = _rendered_earlier(artefact, nonces)
+    # Verified once, and every read below goes through the directory that check confirmed.
+    where = _git_dir(Path(repo))
+    files = _export(where, artefact.attempt_commit, read / WORKTREE_NAME)
+    diff = _diff(where, base_commit, artefact.attempt_commit, carried(artefact))
+    series = _series_listing(artefact)
+    # The code of the notes on a split line, drawn after the work ended, once every fence nonce
+    # is drawn, and in none of what is shown: recorded only where a line is split, so every
+    # other packet hashes as before.
+    shown = (transcript, earlier.data, diff, series or b"")
+    code = note_code(*shown)
+    split = any(has_long_line(data) for data in shown)
     transcript_cut = split_parts(transcript, TRANSCRIPT_PART, code)
     transcript_parts = _write_parts(read, transcript_cut)
     # Under ``markers``, an attempt's earlier sessions are required only as their markers.
     markers = earlier_sessions == "markers" and len(spans) > 1
-    session_cut = session_excerpts(transcript, spans, transcript_cut) if markers else []
+    session_cut = session_excerpts(transcript, spans, transcript_cut, code) if markers else []
     session_parts = _write_parts(read, session_cut) if session_cut else ()
     required_transcript = (
         [*last_session_parts(transcript_cut, spans), *(p.name for p in session_parts)]
         if markers
         else [part.name for part in transcript_parts]
     )
-    # The earlier attempts no review judged, whose work is in this commit: shown whole, or the
-    # packet is refused; never left out (ARCH-133). Each of their markers is shown with the lines
-    # around it, which is what must be read; the whole streams are there to read on.
-    earlier = _rendered_earlier(artefact, nonces)
     earlier_cut = split_parts(earlier.data, EARLIER_PART, code) if earlier.data else []
     earlier_parts = _write_parts(read, earlier_cut)
-    excerpt_cut = hit_excerpts(earlier, earlier_cut)
+    excerpt_cut = hit_excerpts(earlier, earlier_cut, code=code)
     excerpts = b"".join(body for _, body in excerpt_cut)
     hit_parts = _write_parts(read, excerpt_cut) if excerpt_cut else ()
-    # Verified once, and every read below goes through the directory that check confirmed.
-    where = _git_dir(Path(repo))
-    files = _export(where, artefact.attempt_commit, read / WORKTREE_NAME)
-    diff = _diff(where, base_commit, artefact.attempt_commit, carried(artefact))
-    series = _series_listing(artefact)
-    if any(code.encode() in data for data in (earlier.data, diff, series or b"")):
-        msg = "the drawn note code is in the work shown; draw the packet again"
-        raise PacketError(msg, read=str(read))
-    split = split or any(has_long_line(data) for data in (earlier.data, diff, series or b""))
+    # An excerpt splits a line longer than half a part; its notes carry the same code, so the
+    # listing states it there too. The code is in nothing shown, so where it stands it is a note.
+    mark = f"[harness {code}: ".encode()
+    split = split or any(mark in body for _, body in (*session_cut, *excerpt_cut))
     diff_parts = _write_parts(read, split_parts(diff, DIFF_PART, code))
     series_parts = _write_parts(read, split_parts(series, SERIES_PART, code)) if series else ()
     reading = [
@@ -1986,7 +2001,10 @@ def build_packet(
 
 
 def session_excerpts(
-    transcript: bytes, spans: tuple[EarlierSession, ...], cut: list[tuple[str, bytes]]
+    transcript: bytes,
+    spans: tuple[EarlierSession, ...],
+    cut: list[tuple[str, bytes]],
+    code: str | None = None,
 ) -> list[tuple[str, bytes]]:
     """The markers of every session but the last, each with the lines around it, in parts.
 
@@ -1997,7 +2015,7 @@ def session_excerpts(
     earlier = spans[:-1]
     hits = tuple(hit for span in earlier for hit in span.hits)
     nonces = tuple(span.nonce for span in earlier)
-    return hit_excerpts(Earlier(transcript, hits, nonces, earlier), cut, SESSION_HITS_PART)
+    return hit_excerpts(Earlier(transcript, hits, nonces, earlier), cut, SESSION_HITS_PART, code)
 
 
 def last_session_parts(
@@ -2196,7 +2214,7 @@ def _check_earlier(packet: Packet, artefact: Artefact, read: Path) -> None:
         raise PacketError(msg, read=str(read))
     # Each excerpt made again from the rendering: the slice it names, under the heading it has,
     # each cut block between its session's own fence lines.
-    expected = hit_excerpts(earlier, cut)
+    expected = hit_excerpts(earlier, cut, code=packet.note_code)
     excerpts = b"".join(body for _, body in expected)
     _issued(read, packet.earlier_hit_parts, "an earlier marker's excerpt")
     held = [(p.name, p.sha256) for p in packet.earlier_hit_parts] == [
@@ -2226,7 +2244,10 @@ def _check_session_hits(packet: Packet, artefact: Artefact, read: Path) -> None:
         msg = "earlier sessions are required as their markers, and the attempt has one session"
         raise PacketError(msg, read=str(read))
     expected = session_excerpts(
-        transcript, spans, split_parts(transcript, TRANSCRIPT_PART, packet.note_code)
+        transcript,
+        spans,
+        split_parts(transcript, TRANSCRIPT_PART, packet.note_code),
+        packet.note_code,
     )
     _issued(read, packet.session_hit_parts, "an earlier session's excerpt")
     joined = b"".join(body for _, body in expected)
