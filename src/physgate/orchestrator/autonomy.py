@@ -256,9 +256,13 @@ def _applied(events: Iterable[Event]) -> list[RuleApplied]:
     ]
 
 
+#: Lines that say a rule could not be applied: written, and never counted as a rule applied.
+NOT_APPLIED: frozenset[str] = frozenset({"restart_refused"})
+
+
 def rule_counts(events: Iterable[Event]) -> dict[str, int]:
     """How often each rule of level 5 took effect in the run, by its name."""
-    return dict(Counter(e.rule for e in _applied(events)))
+    return dict(Counter(e.rule for e in _applied(events) if e.rule not in NOT_APPLIED))
 
 
 def unapproved_modules(events: Iterable[Event]) -> tuple[str, ...]:
@@ -283,6 +287,11 @@ class Driven:
     resume_after: datetime | None = None
 
 
+#: The exit code of a drive whose bound on drives was spent with something still to do: the
+#: driver stops rather than loop for good, and says so.
+EXIT_DRIVES_SPENT = 70
+
+
 def drive(  # noqa: PLR0913 - the driver's ports, each a test's to replace
     *,
     run_once: Callable[[], Driven],
@@ -293,16 +302,19 @@ def drive(  # noqa: PLR0913 - the driver's ports, each a test's to replace
     sleep: Callable[[float], None] = time.sleep,
     limit_resumed: Callable[[], None] = lambda: None,
     rounds: int = 1_000,
+    stopped: Callable[[str, int], None] = lambda _reason, _drives: None,
 ) -> int:
     """Drive the run until it ends with nothing left to decide; the last drive's exit code.
 
     After each drive: where it waits for the account's usage limit, sleep to the reset and drive
     again (at either level: the kit's wait, built in); at level 5, decide every open item by its
     rule and restart every module a rule ended to restart, and drive again if anything was done.
-    ``rounds`` bounds the drives, a guard against a loop no rule ends.
+    ``rounds`` bounds the drives, a guard against a loop no rule ends: once spent with something
+    still to do, the driver stops with :data:`EXIT_DRIVES_SPENT`. ``stopped`` is told why it
+    stopped (``ended``, or ``drives_spent``) and after how many drives.
     """
     code = 0
-    for _ in range(rounds):
+    for done in range(1, rounds + 1):
         ended = run_once()
         code = ended.code
         if ended.resume_after is not None:
@@ -313,8 +325,11 @@ def drive(  # noqa: PLR0913 - the driver's ports, each a test's to replace
                 limit_resumed()
             continue
         if not level5:
+            stopped("ended", done)
             return code
         if decide() or restart():
             continue
+        stopped("ended", done)
         return code
-    return code
+    stopped("drives_spent", rounds)
+    return EXIT_DRIVES_SPENT

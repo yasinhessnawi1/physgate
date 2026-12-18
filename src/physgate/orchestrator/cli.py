@@ -594,6 +594,12 @@ def _add_autopilot(subparsers: argparse._SubParsersAction[argparse.ArgumentParse
     a.add_argument("--run-dir", required=True, type=Path)
     a.add_argument("--target", required=True, type=Path, help="the target repository")
     a.add_argument("--brief", type=Path, help="the run's brief, for a re-plan's call (level 5)")
+    a.add_argument(
+        "--max-drives",
+        type=int,
+        default=None,
+        help="the most drives of resume this command makes before it stops (default 1000)",
+    )
     a.add_argument("rest", nargs=argparse.REMAINDER, help="-- then resume's own arguments")
     a.set_defaults(func=_autopilot)
 

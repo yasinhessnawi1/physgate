@@ -1567,6 +1567,8 @@ RuleName = Literal[
     "ended_to_restart",
     # A module restarted by the rule, its specification re-planned where the call answered.
     "restart_replan",
+    # A restart the rule owed that the harness refused: said, and never counted as applied.
+    "restart_refused",
     # Restarts spent and the review still rejects: the attempt merges, marked unapproved.
     "merge_unapproved",
     # Restarts spent and nothing an approve may merge: the module ends without a merge.
