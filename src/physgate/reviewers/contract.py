@@ -674,7 +674,8 @@ def _assumptions_text(stated: tuple[str, ...]) -> str:
     return (
         "- This run admits assumptions. A gap a defensible assumption closes is a defect with "
         '`"resolve": "assume"` and `"blocking": false`, in `spec_defects` naming its item or '
-        "criterion, or as a criterion line's own `defect`; it rejects.\n"
+        "criterion, or as a criterion line's own `defect`; it rejects. Not for an input the "
+        "work already states as an assumption: judge that assumption instead.\n"
         f"- `assumptions`: {lines}. A rejected one rejects and may be the failing item. An "
         "accept or a blocked carries no gap to assume and no rejected assumption.\n"
     )

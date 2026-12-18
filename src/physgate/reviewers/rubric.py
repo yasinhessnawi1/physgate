@@ -294,7 +294,8 @@ precedence; every other rule stands.
 - **A gap an assumption closes.** Where the issued specification lacks an input a check needs \
 and a defensible value for it exists, do not block. Record a specification defect with \
 `"resolve": "assume"` and `"blocking": false`, naming the item or criterion it holds up, and give \
-`reject`. The repair instruction then tells the implementer to state an assumption for that \
+`reject`. Not for an input the work already states as an assumption: judge that assumption \
+instead. The repair instruction then tells the implementer to state an assumption for that \
 input, in place of telling it not to supply the input.
 - **What still blocks.** Record a blocking specification defect, as this rubric says, only where:
   - no defensible value exists for the input;
