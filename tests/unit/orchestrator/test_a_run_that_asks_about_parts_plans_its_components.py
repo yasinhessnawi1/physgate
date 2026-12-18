@@ -823,9 +823,18 @@ def test_a_plan_past_the_run_s_own_sizes_is_not_started() -> None:
     def many(n: int) -> list[dict[str, Any]]:
         return [component(f"control.part_{i}", shared=[]) for i in range(n)]
 
+    from physgate.orchestrator.plan import plan_scale
+
     listed = answer(PLAIN, components=many(21))
-    refused = _planned(listed, DOMAIN_ONLY, parts=True, on=True)
+    # A run that names no scale refuses the answer as it always did: past twenty components.
+    cause, detail, plan, _, _ = judged(listed, DOMAIN_ONLY, parts=True)
+    assert (cause, plan) == ("invalid_plan", None) and "components" in detail
+    # A run that names four reads it, and starts it.
+    with plan_scale(4):
+        raised = _planned(listed, DOMAIN_ONLY, parts=True, on=True, limits=RunLimits(plan_scale=4))
+    assert isinstance(raised, list), raised
+    # Its own start check still holds the plan to the run's sizes, past the records' reading.
+    with plan_scale(4):
+        refused = _planned(listed, DOMAIN_ONLY, parts=True, on=True)
     assert isinstance(refused, Exception), "a plan past the run's twenty components started"
     assert "more system requirements or components than the run's sizes allow" in str(refused)
-    raised = _planned(listed, DOMAIN_ONLY, parts=True, on=True, limits=RunLimits(plan_scale=4))
-    assert isinstance(raised, list), raised

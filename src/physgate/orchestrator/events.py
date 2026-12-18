@@ -81,14 +81,14 @@ from physgate.orchestrator.managed import (
     stricter_only,
 )
 from physgate.orchestrator.plan import (
-    MAX_COMPONENTS,
     PLAN_MAX_SCALE,
-    Component,
+    Components,
     CriterionWords,
     InterfaceConsumers,
     SystemRequirements,
     component_list_problems,
     list_problems,
+    plan_scale,
     words_problems,
 )
 from physgate.orchestrator.protocols import (
@@ -315,6 +315,10 @@ class RunStarted(_Event):
     #: no queue item waits; replay admits the lines only such a run writes. Left out of every
     #: other run, so a line written before the level existed keeps its bytes.
     autonomy: Literal["level5"] | None = None
+    #: The run's own plan sizes as a multiple of the code's (``limits.plan_scale``), where the run
+    #: names more than one: every later line of the log is read back held to them. Left out of
+    #: every other run, so its lines are held to the code's sizes and keep their bytes.
+    plan_scale: Annotated[int, Field(ge=2, le=PLAN_MAX_SCALE)] | None = None
 
     @property
     def budget(self) -> int:
@@ -325,6 +329,7 @@ class RunStarted(_Event):
     def _omit_record(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
         for absent in (
+            "plan_scale",
             "repair_budget",
             "queue_decisions",
             "design_review",
@@ -1844,9 +1849,7 @@ class Decomposed(_Event):
     #: asks which parts they have lists them, none included; left out of a run that does not
     #: ask, so its line keeps its bytes. Typed with the plan's own model and bound, and held to
     #: the plan's rules for the list and the line's own interface nodes.
-    components: (
-        Annotated[tuple[Component, ...], Field(max_length=MAX_COMPONENTS * PLAN_MAX_SCALE)] | None
-    ) = None
+    components: Components | None = None
     #: The files the planner read before it planned, each by path, size and sha256, in the order
     #: they were sent; left out of a line written before they were sent, or by a run with no
     #: library.
@@ -2886,6 +2889,8 @@ class _Context:
     def __init__(self) -> None:
         self.count = 0
         self.run: tuple[str, str] | None = None
+        #: The run's own plan sizes, as its first line names them: every later line is read so.
+        self.scale = 1
         #: Each planned subtask's role, by subtask.
         self.planned: dict[str, str] = {}
 
@@ -2947,6 +2952,8 @@ class _Context:
         """Take ``event`` as the next line. Call only after :meth:`check` passed."""
         if self.run is None:
             self.run = (event.run_id, event.gate_mode)
+            if isinstance(event, RunStarted):
+                self.scale = event.plan_scale or 1
         if isinstance(event, SubtaskPlanned):
             self.planned[event.subtask_id] = event.assigned_role
         if isinstance(event, SubtaskRestarted):
@@ -3081,7 +3088,9 @@ def require_writable(lines: Iterable[Event], state: RecordState) -> None:
 
 def _parse_in(context: _Context, state: RecordState | None) -> Callable[[bytes], Event]:
     def parse(raw: bytes) -> Event:
-        event = _EVENT.validate_json(raw)
+        # Held to the run's own plan sizes, as its first line names them.
+        with plan_scale(context.scale):
+            event = _EVENT.validate_json(raw)
         context.check(event)
         if state is not None:
             state.check(event)

@@ -54,6 +54,7 @@ from physgate.orchestrator.credentials import Credential, fingerprint
 from physgate.orchestrator.escalation import REGISTER, BackendName
 from physgate.orchestrator.exceptions import EscalationBackendError, GitError, RunConfigError
 from physgate.orchestrator.git import GitBinary, git
+from physgate.orchestrator.plan import set_plan_scale
 from physgate.orchestrator.role_python import RolePython
 from physgate.oslayer.probe import Absent, OsLayerState, Present
 from physgate.toolenv.record import ToolEnvironment
@@ -1274,10 +1275,13 @@ def load_run_config(path: Path) -> RunConfig:
             recorded = {**recorded, name: before}
             raw = json.dumps(recorded).encode()
     try:
-        return RunConfig.model_validate_json(raw)
+        config = RunConfig.model_validate_json(raw)
     except ValidationError as exc:
         msg = "the recorded run configuration is not valid"
         raise RunConfigError(msg, path=str(path), reason=first_problem(exc)) from None
+    # Every plan this process reads or writes for the run from now is held to the run's own sizes.
+    set_plan_scale(config.limits.plan_scale)
+    return config
 
 
 def require_recorded(path: Path, config: RunConfig) -> RunConfig:

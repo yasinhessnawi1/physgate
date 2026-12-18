@@ -104,6 +104,7 @@ from physgate.orchestrator.invocation import (
 )
 from physgate.orchestrator.loop import Loop, escalation_for, refuse_unregistered, require_gate
 from physgate.orchestrator.merge import GitMerger, RunGit
+from physgate.orchestrator.plan import set_plan_scale
 from physgate.orchestrator.protocols import Gate, PlanReviewer, Reviewer
 from physgate.orchestrator.queue import (
     POSITIONS,
@@ -1007,6 +1008,8 @@ def _config(args: argparse.Namespace, credential: Credential | None) -> RunConfi
     if isinstance(fields.get("role_python"), RolePython):
         fields["role_python"] = fields["role_python"].model_dump()
     config = RunConfig.model_validate_json(json.dumps(fields))
+    # The plan this run asks for, and every record of it, is held to the run's own sizes.
+    set_plan_scale(config.limits.plan_scale)
     if config.escalation_backend is None:
         # A null binding is how a run recorded before the binding existed reads back; a new
         # run names one, or it would be recorded as a run no loop drives.

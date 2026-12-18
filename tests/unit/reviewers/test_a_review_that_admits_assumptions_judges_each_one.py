@@ -183,12 +183,9 @@ BEFORE = {
         "f33f0547523c4a0cdd6948c3085b46fe68a49fb3869e63dab2deed6549308517",
     ),
 }
-#: The plan's record forms hold the largest sizes a run may name (``limits.plan_scale``), so
-#: their own schemas widened; what the decomposition is sent at a run's own scale of one is
-#: byte for byte as before (test_the_plan_s_sizes_are_the_run_s_own).
 BEFORE_MODELS = {
-    "Plan": "9cc5f316a69846c4cb1dcff0e82f7c2d552b2c39f1bb60800c765a8e2f474f75",
-    "IntegratedPlan": "0ddd7e44893989d1f7fd9505681c352d363082de8d19596facd01bcaa9cb3342",
+    "Plan": "37d5b4a32c9fe9d1d7af479ecedd7f468dda3fd5f34c1d349f78d0e8562f35cf",
+    "IntegratedPlan": "97c52476da6150e2ddb7b244aeeefd983a3691149e81b62b56883e177caa91ab",
     "Node": "8d98502d40202705e63f60b97a4099abef5272ffb7bd265832341ce507a2a26a",
     "Quantity": "17b88dbf3fcda4d006b8f8052ec3e06bc19aa7101469e00b97d39eb6c814bd44",
 }

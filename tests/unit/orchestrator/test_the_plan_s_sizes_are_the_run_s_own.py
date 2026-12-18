@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 
@@ -60,8 +61,37 @@ def test_a_run_that_names_four_sends_four_times_each() -> None:
     assert raised == (4 * SPEC_MAX_CHARS, 4 * MAX_SYSTEM_REQUIREMENTS, 4 * MAX_COMPONENTS)
 
 
-def test_the_records_hold_the_largest_scale_and_the_run_s_sizes_are_its_own() -> None:
-    long = PlannedModule(name="a", role="electrical", module_dir="modules/a", spec="x" * 40_000)
+def test_the_records_hold_the_run_s_own_sizes_and_the_code_s_where_it_names_none() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    from physgate.orchestrator.plan import plan_scale
+
+    with pytest.raises(ValidationError, match="32768"):
+        PlannedModule(name="a", role="electrical", module_dir="modules/a", spec="x" * 40_000)
+    with plan_scale(4):
+        long = PlannedModule(name="a", role="electrical", module_dir="modules/a", spec="x" * 40_000)
     assert len(long.spec) == 40_000
     assert plan_sizes(1) == (SPEC_MAX_CHARS, MAX_SYSTEM_REQUIREMENTS, MAX_COMPONENTS)
     assert plan_sizes(4) == (4 * SPEC_MAX_CHARS, 4 * MAX_SYSTEM_REQUIREMENTS, 4 * MAX_COMPONENTS)
+
+
+def test_a_run_that_names_four_reads_its_own_line_back_and_its_first_line_says_so(
+    tmp_path: Path,
+) -> None:
+    from pydantic import ValidationError
+    from test_the_components_are_on_the_decomposition_s_line_and_in_the_plan_s_packet import (
+        _entry,
+        _line,
+        _with,
+    )
+
+    from physgate.orchestrator.events import Decomposed, RunStarted
+    from physgate.orchestrator.plan import plan_scale
+
+    line = _with(_line(tmp_path), *(_entry(node=f"control.part_{k}") for k in range(21)))
+    with pytest.raises(ValidationError):
+        Decomposed.model_validate_json(json.dumps(line))
+    with plan_scale(4):
+        assert len(Decomposed.model_validate_json(json.dumps(line)).components or ()) == 21
+    assert "plan_scale" in RunStarted.model_fields

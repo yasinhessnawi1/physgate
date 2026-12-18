@@ -675,6 +675,8 @@ class RunRecord:
             sizing_restart=self.config.sizing_restart,
             # Named only at level 5, so every other line keeps its bytes.
             autonomy="level5" if self.config.autonomy == "level5" else None,
+            # Named only where the run names more than the code's plan sizes.
+            plan_scale=self.config.limits.plan_scale if self.config.limits.plan_scale > 1 else None,
         )
         calls = [*(one.call for one in earlier), *((call,) if call is not None else ())]
         if calls:

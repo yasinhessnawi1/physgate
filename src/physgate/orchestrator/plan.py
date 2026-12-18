@@ -12,10 +12,13 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Collection, Sequence
-from typing import Annotated, Any, Literal
+from collections.abc import Callable, Collection, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Annotated, Any, Literal, TypeVar
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -24,10 +27,13 @@ from pydantic import (
     field_validator,
     model_serializer,
 )
+from pydantic_core import PydanticCustomError
 
 from physgate.orchestrator.common import NonEmptyStr
 from physgate.state.schema import NODE_ID_MAX_LENGTH, Node, NodeIdKey
 from physgate.state.vocabulary import shadowing_quantity_names
+
+_T = TypeVar("_T")
 
 
 class _Frozen(BaseModel):
@@ -43,9 +49,68 @@ INTEGRATION_MODULE_DIR = "modules/integration"
 #: The longest specification the decomposition may issue a module, in characters, where the run
 #: names no ``limits.plan_scale``; a run's own sizes are :func:`plan_sizes` of its scale.
 SPEC_MAX_CHARS = 32_768
-#: The largest multiple of the plan's sizes a run may name. Every record that holds a plan holds
-#: the largest; the schema the decomposition is sent and the plan's start check hold the run's own.
+#: The largest multiple of the plan's sizes a run may name (``limits.plan_scale``).
 PLAN_MAX_SCALE = 4
+
+#: The plan's sizes every model here holds a value to, as a multiple of the code's: the run's
+#: own ``limits.plan_scale``, set where a run's configuration or its first line is read
+#: (:func:`plan_scale`). One where nothing set it, so a run that names none, and every record
+#: read outside a run, is held to the code's sizes exactly as before.
+_SCALE: ContextVar[int] = ContextVar("plan_scale", default=1)
+
+
+@contextmanager
+def plan_scale(scale: int) -> Iterator[None]:
+    """Inside, the plan's sizes are ``scale`` times the code's: a run's own."""
+    token = _SCALE.set(scale)
+    try:
+        yield
+    finally:
+        _SCALE.reset(token)
+
+
+def set_plan_scale(scale: int) -> None:
+    """Hold this process's plans to ``scale`` times the code's sizes from now: a run's own."""
+    _SCALE.set(scale)
+
+
+def scale_now() -> int:
+    """The multiple of the code's plan sizes values are held to now."""
+    return _SCALE.get()
+
+
+def _chars_within(base: int) -> Callable[[str], str]:
+    """A text held to ``base`` characters times the run's scale, refused as pydantic refuses."""
+
+    def check(value: str) -> str:
+        most = base * _SCALE.get()
+        if len(value) > most:
+            raise PydanticCustomError(
+                "string_too_long",
+                "String should have at most {max_length} characters",
+                {"max_length": most},
+            )
+        return value
+
+    return check
+
+
+def _items_within(base: int) -> Callable[[tuple[_T, ...]], tuple[_T, ...]]:
+    """A list held to ``base`` items times the run's scale, refused as pydantic refuses."""
+
+    def check(value: tuple[_T, ...]) -> tuple[_T, ...]:
+        most = base * _SCALE.get()
+        if len(value) > most:
+            raise PydanticCustomError(
+                "too_long",
+                "{field_type} should have at most {max_length} items after validation, not "
+                "{actual_length}",
+                {"field_type": "Tuple", "max_length": most, "actual_length": len(value)},
+            )
+        return value
+
+    return check
+
 
 #: A module's name in the plan.
 ModuleName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,31}$")]
@@ -60,7 +125,10 @@ class PlannedModule(_Frozen):
     #: Long enough for a specification that states its plant, sensors, timing and numbered
     #: criteria in full (a reviewable one runs past 20,000 characters), and still bounded.
     spec: Annotated[
-        str, StringConstraints(min_length=1, max_length=SPEC_MAX_CHARS * PLAN_MAX_SCALE)
+        str,
+        StringConstraints(min_length=1),
+        Field(json_schema_extra={"maxLength": SPEC_MAX_CHARS}),
+        AfterValidator(_chars_within(SPEC_MAX_CHARS)),
     ]
 
 
@@ -110,7 +178,9 @@ MAX_SYSTEM_REQUIREMENTS = 50
 
 #: The system requirements, bounded in number; the run-event log reads them back with the bound.
 SystemRequirements = Annotated[
-    tuple[SystemRequirement, ...], Field(max_length=MAX_SYSTEM_REQUIREMENTS * PLAN_MAX_SCALE)
+    tuple[SystemRequirement, ...],
+    Field(json_schema_extra={"maxItems": MAX_SYSTEM_REQUIREMENTS}),
+    AfterValidator(_items_within(MAX_SYSTEM_REQUIREMENTS)),
 ]
 
 
@@ -233,6 +303,14 @@ class Component(_Frozen):
         return data
 
 
+#: A plan's component list, bounded in number by the run's own sizes; a record reads it back so.
+Components = Annotated[
+    tuple[Component, ...],
+    Field(json_schema_extra={"maxItems": MAX_COMPONENTS}),
+    AfterValidator(_items_within(MAX_COMPONENTS)),
+]
+
+
 class PartsPlan(Plan):
     """The plan of a run that asks which parts a person has or can make (ARCH-122).
 
@@ -241,7 +319,7 @@ class PartsPlan(Plan):
     state of a part they have is written onto its node before any role reads it.
     """
 
-    components: Annotated[tuple[Component, ...], Field(max_length=MAX_COMPONENTS * PLAN_MAX_SCALE)]
+    components: Components
 
 
 class IntegratedPartsPlan(IntegratedPlan, PartsPlan):
