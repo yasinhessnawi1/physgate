@@ -760,7 +760,7 @@ class ClaudeReviewer:
         was_issued = issued.is_file()
         criteria = issued_criteria(issued.read_text()) if was_issued else None
         # What the review was required to read goes on its end, whatever that end is.
-        size = packet.reading_size
+        size = getattr(packet, "reading_size", None)
         try:
             result = self._in_session(
                 review,
@@ -1246,7 +1246,7 @@ class ClaudeReviewer:
         Raises:
             ReviewUnavailableError: the packet's estimate is over the bound.
         """
-        bound, size = self._setup.review_input_bound, packet.reading_size
+        bound, size = self._setup.review_input_bound, getattr(packet, "reading_size", None)
         if bound is None or size is None or size.estimated_tokens <= bound:
             return
         msg = (
