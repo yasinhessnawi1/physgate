@@ -1551,6 +1551,57 @@ class AccountRecorded(_Event):
         return self
 
 
+#: The fixed rules of a run at level 5, one for each point where a person decides at level 4.
+RuleName = Literal[
+    # A review with no verdict, its ladder spent: the attempt counts as rejected.
+    "no_verdict_rejected",
+    # A blocked review that still stood: no person to hand it to, so it is rejected.
+    "blocked_rejected",
+    # The last attempt rejected with a restart left: the module ends, to restart with a re-plan.
+    "ended_to_restart",
+    # A module restarted by the rule, its specification re-planned where the call answered.
+    "restart_replan",
+    # Restarts spent and the review still rejects: the attempt merges, marked unapproved.
+    "merge_unapproved",
+    # Restarts spent and nothing an approve may merge: the module ends without a merge.
+    "ended_unmerged",
+    # A subtask a backend routed to a person with attempts left: its next attempt follows.
+    "routed_back",
+    # A sign-off: signed, no person signed (level 5).
+    "sign_off_auto",
+    # A part: every part no person has is both made and found.
+    "part_make_and_find",
+    # A plan its review did not pass: released, every module's own review judging the work.
+    "plan_released",
+    # A dispute the precedence left open: the graph's value (sizing's) stands.
+    "arbitration_sizing",
+    # A failed contract: the producer's merged work stands, the consumer reopens.
+    "contract_producer",
+    # An integration failure: recorded, as a person's decision on it would be.
+    "integration_recorded",
+    # The account's usage limit: the run resumed at the reset.
+    "limit_resumed",
+]
+
+
+class RuleApplied(_Event):
+    """A fixed rule of a run at level 5 applied where a person decides at level 4.
+
+    Written before what the rule does (a decision on the item it names, written as the rule's,
+    or a restart), so a result counts every application. Only a run whose first line names
+    ``level5`` writes one; replay refuses it in any other.
+    """
+
+    kind: Literal["rule_applied"] = "rule_applied"
+    rule: RuleName
+    subtask_id: NonEmptyStr | None = None
+    item_id: NonEmptyStr | None = None
+    #: What the rule decided on the item, where it decided one.
+    verb: Literal["approve", "reject", "choose"] | None = None
+    position: NonEmptyStr | None = None
+    detail: NonEmptyStr
+
+
 class AccountResolved(_Event):
     """A person's resolution of a lone ``account_unreconciled`` halt, at a terminal.
 
@@ -2666,6 +2717,7 @@ Event = Annotated[
     | IncidentResolved
     | AccountRecorded
     | AccountResolved
+    | RuleApplied
     | Resumed
     | Decomposed
     | DecompositionRetried

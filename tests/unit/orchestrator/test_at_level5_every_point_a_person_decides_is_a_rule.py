@@ -1,0 +1,185 @@
+"""At level 5 every point a person decides is a fixed rule, each application a line on the log.
+
+A run at level 5 keeps the person's queue, and no item in it waits: each open item is decided
+by its rule, written as the rule's decision (no person signed), and taken by the loop as any
+decision is. Each application is a ``rule_applied`` line written before the decision. A run at
+level 4 refuses such a line. The driver waits out the account's limit to its reset, applies the
+rules and restarts between drives, and stops once nothing is left to decide.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from loop_fakes import FakeDispatcher, FakeGate, Rig, plan
+from sizing_restart_rig import layer
+
+from physgate.orchestrator.autonomy import (
+    LEVEL5_BY,
+    Driven,
+    combined_verdict,
+    decide_open_items,
+    drive,
+    owed_restarts,
+    rule_counts,
+    unapproved_modules,
+)
+from physgate.orchestrator.events import DecisionTaken, RuleApplied, read_events
+from physgate.orchestrator.exceptions import CorruptEventLogError
+from physgate.orchestrator.loop import Loop
+from physgate.orchestrator.queue import read_queue
+from physgate.orchestrator.replay import replay
+from physgate.oslayer.probe import Present
+
+PRESENT = Present(mechanism="seatbelt", claude_version="2.1.301")
+
+
+def _emitter(loop: Loop) -> Any:  # noqa: ANN401 - the rule line's writer
+    def emit(fields: dict[str, object]) -> RuleApplied:
+        line = RuleApplied.model_validate({**loop.record.envelope(), **fields})
+        loop.record.emit(line)
+        return line
+
+    return emit
+
+
+def _exhausted(tmp_path: Path, **overrides: object) -> Rig:
+    fields = {"autonomy": "level5", "queue_decisions": "act", "os_layer": PRESENT, **overrides}
+    rig = Rig(
+        tmp_path,
+        gate=FakeGate(verdicts=["fail"] * 5),
+        config_overrides=fields,
+        dispatcher=FakeDispatcher(trajectories=tmp_path / "sessions"),
+    )
+    loop = rig.open()
+    loop.start(plan("s1"))
+    layer(loop)
+    loop.run()
+    loop.close()
+    return rig
+
+
+def test_the_last_attempt_rejected_with_a_restart_left_ends_the_module_by_the_rule(
+    tmp_path: Path,
+) -> None:
+    rig = _exhausted(tmp_path)
+    loop = rig.open()
+    (item,) = loop.queue.open_items()
+    assert item.source == "repair_budget_exhausted"
+    applied = decide_open_items(tmp_path, loop.state, _emitter(loop))
+    assert [(a.rule, a.verb, a.item_id) for a in applied] == [
+        ("ended_to_restart", "reject", item.item_id)
+    ]
+    loop.close()
+    loop = rig.open()
+    layer(loop)
+    loop.resume()
+    loop.close()
+    events = read_events(tmp_path / "events.jsonl")
+    taken = [e for e in events if isinstance(e, DecisionTaken)]
+    assert len(taken) == 1 and taken[0].item_id == item.item_id
+    (decision,) = read_queue(tmp_path).decisions
+    assert decision[1].resolved_by == LEVEL5_BY
+    state = replay(events)
+    assert state.subtasks["s1"].status == "rejected"
+    assert owed_restarts(state, events) == ["s1"]
+    assert rule_counts(events) == {"ended_to_restart": 1}
+    assert unapproved_modules(events) == ()
+
+
+def test_with_no_restart_left_and_a_gate_that_failed_the_module_ends_unmerged(
+    tmp_path: Path,
+) -> None:
+    # No restart allowance (none named, and the run is measured): and the gate failed, so no
+    # approve may merge the attempt: the module ends without a merge, and the run goes on.
+    rig = _exhausted(tmp_path, held_out=("/held",))
+    loop = rig.open()
+    (applied,) = decide_open_items(tmp_path, loop.state, _emitter(loop))
+    loop.close()
+    assert (applied.rule, applied.verb) == ("ended_unmerged", "reject")
+
+
+def test_a_level4_run_refuses_a_rule_line(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    loop = rig.open()
+    loop.start(plan("s1"))
+    with pytest.raises((ValueError, CorruptEventLogError)):
+        loop.log.emit(RuleApplied, rule="sign_off_auto", detail="sign_off: approve")
+    loop.close()
+
+
+def test_reject_wins_when_reviewers_disagree() -> None:
+    assert combined_verdict(["pass", "fail"]) == "fail"
+    assert combined_verdict(["blocked", "fail"]) == "fail"
+    assert combined_verdict(["pass", "blocked"]) == "blocked"
+    assert combined_verdict(["pass", "pass"]) == "pass"
+
+
+def test_the_driver_waits_out_the_limit_then_applies_the_rules_until_nothing_is_left() -> None:
+    start = datetime(2026, 12, 18, 12, tzinfo=UTC)
+    clock = [start]
+    slept: list[float] = []
+    ends = iter(
+        [
+            Driven(75, resume_after=start + timedelta(hours=2)),
+            Driven(0),
+            Driven(0),
+        ]
+    )
+    decided = iter([["one rule"], []])
+    resumed: list[int] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        clock[0] += timedelta(seconds=seconds)
+
+    code = drive(
+        run_once=lambda: next(ends),
+        level5=True,
+        decide=lambda: next(decided),  # type: ignore[arg-type,return-value]
+        restart=lambda: [],
+        now=lambda: clock[0],
+        sleep=sleep,
+        limit_resumed=lambda: resumed.append(1),
+    )
+    assert code == 0
+    assert slept == [7_200.0]
+    assert resumed == [1]
+
+
+def test_at_level4_the_driver_only_waits_out_the_limit() -> None:
+    ends = iter([Driven(75, resume_after=datetime(2000, 1, 1, tzinfo=UTC)), Driven(3)])
+    code = drive(
+        run_once=lambda: next(ends),
+        level5=False,
+        decide=lambda: pytest.fail("a level 4 run decides nothing"),  # type: ignore[arg-type,return-value]
+        restart=lambda: [],
+        now=lambda: datetime(2026, 1, 1, tzinfo=UTC),
+        sleep=lambda _: pytest.fail("a reset already past is not waited for"),
+    )
+    assert code == 3
+
+
+def test_the_command_drives_resume_with_the_run_s_own_arguments(tmp_path: Path) -> None:
+    import argparse
+
+    from orch_helpers import make_config
+
+    from physgate.orchestrator.autopilot import autopilot
+    from physgate.orchestrator.run_config import write_run_config
+
+    write_run_config(tmp_path / "run.json", make_config())
+    seen: list[list[str]] = []
+
+    def main(argv: list[str]) -> int:
+        seen.append(list(argv))
+        return 0
+
+    args = argparse.Namespace(
+        run_dir=tmp_path, target=tmp_path, brief=None, rest=["--", "--install", "x"]
+    )
+    assert autopilot(args, main) == 0
+    assert seen == [["resume", "--run-dir", str(tmp_path.resolve()), "--install", "x"]]

@@ -1,0 +1,253 @@
+"""Level 5: every point where a person decides at level 4 is a fixed rule of the harness.
+
+A run at level 5 (``autonomy: level5``) keeps the person's queue as it is, and no item in it
+waits: each open item is decided at once by the rule for its kind (:func:`rule_for`), written as
+a decision by :data:`LEVEL5_BY` through the one function every decision is written by, and taken
+by the loop at its next boundary as any decision is. Each application is a ``rule_applied`` line
+on the run's log, written before what the rule does, so a result counts them
+(:func:`rule_counts`, :func:`unapproved_modules`).
+
+The rules, by the item's kind:
+
+- a review with no verdict, once the review's repair resumes and fresh runs are spent, and a
+  blocked review that still stood: rejected, so the attempt counts as rejected and the next
+  attempt follows while the budget lasts;
+- the last attempt rejected: where the module may still be restarted, it ends, and the driver
+  restarts it with a re-plan (:func:`restart_with_replan`); where its restarts are spent, the
+  attempt merges, marked ``unapproved``, with its rejection on record, if an approve may merge it
+  (every automated check let it through; only the reviewer is overridden); otherwise it ends
+  without a merge and the run goes on;
+- a subtask a backend routed to a person with attempts left: its next attempt follows;
+- a sign-off: signed, by no person;
+- a part: found as well as made (every part no person has: a run at level 5 has no person to
+  have one); the role session writes its find record (:mod:`physgate.orchestrator.find`);
+- a plan its review did not pass: released, every module's review judging its own work;
+- an arbitration the precedence left open: sizing's value (the graph's) stands;
+- a failed contract: the producer's merged work stands, and the consumer reopens;
+- an integration failure: recorded, as any decision on one is.
+
+Incidents (seals, tamper, hooks) still halt: they are not decisions.
+
+The driver (:func:`drive`) runs the run, and between drives applies the rules, restarts the
+modules owed one, and waits out the account's usage limit to its reset, until the run ends with
+nothing left to decide.
+"""
+
+from __future__ import annotations
+
+import copy
+import time
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Literal
+
+from physgate.orchestrator import restart_rules
+from physgate.orchestrator.events import Event, RuleApplied, RuleName
+from physgate.orchestrator.queue import (
+    PersonDecision,
+    QueueItem,
+    ShownItem,
+    read_queue,
+    record_decision,
+    statuses_now,
+)
+from physgate.orchestrator.replay import RunState
+
+#: Who decides at level 5: the name every rule's decision is written under.
+LEVEL5_BY = "no person signed (level 5)"
+
+#: Verdicts two reviewers of one attempt may give, for :func:`combined_verdict`.
+Verdict = Literal["pass", "fail", "blocked"]
+
+
+@dataclass(frozen=True)
+class RuleDecision:
+    """What one rule decides on one item."""
+
+    rule: RuleName
+    verb: Literal["approve", "reject", "choose"]
+    position: Literal["sizing", "producer", "find"] | None = None
+
+    def note(self) -> str | None:
+        """The decision's note: a reject says why, as every reject does."""
+        return f"level 5 rule: {self.rule}" if self.verb == "reject" else None
+
+
+def may_restart(state: RunState, subtask_id: str) -> bool:
+    """Whether the module of ``subtask_id`` could be restarted once it ends without a merge."""
+    ended = copy.deepcopy(state)
+    sub = ended.subtasks.get(subtask_id)
+    if sub is None:
+        return False
+    sub.status = "rejected"
+    return restart_rules.refusal(ended, subtask_id) is None
+
+
+def rule_for(item: QueueItem, state: RunState) -> RuleDecision | None:
+    """The rule's decision on ``item``, or ``None`` for an item no run decides (after its end)."""
+    source = item.source
+    consequence = item.consequence
+    if source == "review_unavailable":
+        return RuleDecision("no_verdict_rejected", "reject")
+    if source == "review_blocked":
+        return RuleDecision("blocked_rejected", "reject")
+    if source == "repair_budget_exhausted":
+        if may_restart(state, item.subtask_id):
+            return RuleDecision("ended_to_restart", "reject")
+        if consequence is not None and consequence.on_approve == "merge_attempt":
+            return RuleDecision("merge_unapproved", "approve")
+        return RuleDecision("ended_unmerged", "reject")
+    if source == "escalation_decision":
+        return RuleDecision("routed_back", "reject")
+    if source == "sign_off":
+        return RuleDecision("sign_off_auto", "approve")
+    if source == "parts":
+        return RuleDecision("part_make_and_find", "choose", "find")
+    if source == "plan_review":
+        return RuleDecision("plan_released", "approve")
+    if source == "arbitration":
+        return RuleDecision("arbitration_sizing", "choose", "sizing")
+    if source == "contract":
+        return RuleDecision("contract_producer", "choose", "producer")
+    if source == "gate_escalation":
+        return RuleDecision("integration_recorded", "reject")
+    return None
+
+
+def combined_verdict(verdicts: Sequence[Verdict]) -> Verdict:
+    """The one verdict of reviewers who disagree, at level 5: a reject wins, and is a verdict.
+
+    Any ``fail`` makes the whole a ``fail``; with none, any ``blocked`` stands as blocked (which
+    level 5 refuses for its form); only every reviewer's ``pass`` is a pass.
+    """
+    if not verdicts:
+        msg = "no verdict to combine"
+        raise ValueError(msg)
+    if "fail" in verdicts:
+        return "fail"
+    if "blocked" in verdicts:
+        return "blocked"
+    return "pass"
+
+
+def decide_open_items(
+    run_dir: Path, state: RunState, emit: Callable[[dict[str, object]], RuleApplied]
+) -> list[RuleApplied]:
+    """Decide every open item by its rule: its line, then its decision, written as the rule's.
+
+    The loop takes each decision at its next boundary, as it takes any. An item no rule decides
+    (one only a command lists after a run's end) is left.
+    """
+    applied: list[RuleApplied] = []
+    view = read_queue(run_dir)
+    for item in view.open_items():
+        decided = rule_for(item, state)
+        if decided is None:
+            continue
+        shown = f" {decided.position}" if decided.position else ""
+        line = emit(
+            {
+                "rule": decided.rule,
+                "subtask_id": item.subtask_id,
+                "item_id": item.item_id,
+                "verb": decided.verb,
+                "position": decided.position,
+                "detail": f"{item.source}: {decided.verb}{shown}",
+            }
+        )
+        applied.append(line)
+        record_decision(
+            run_dir,
+            item.item_id,
+            person=PersonDecision(
+                verb=decided.verb, note=decided.note(), position=decided.position
+            ),
+            resolved_by=LEVEL5_BY,
+            shown=ShownItem(
+                item_sha256=view.digests[item.item_id],
+                trajectories=statuses_now(run_dir, item.item_id),
+            ),
+        )
+    return applied
+
+
+def owed_restarts(state: RunState, events: Iterable[Event]) -> list[str]:
+    """The modules the rules ended to restart and that may be restarted now, oldest first."""
+    ended = [
+        e.subtask_id
+        for e in events
+        if isinstance(e, RuleApplied) and e.rule == "ended_to_restart" and e.subtask_id
+    ]
+    owed: list[str] = []
+    for subtask_id in dict.fromkeys(ended):
+        sub = state.subtasks.get(subtask_id)
+        if sub is None or sub.successor is not None:
+            continue
+        if restart_rules.refusal(state, subtask_id) is None:
+            owed.append(subtask_id)
+    return owed
+
+
+def rule_counts(events: Iterable[Event]) -> dict[str, int]:
+    """How often each rule of level 5 was applied in the run, by its name."""
+    return dict(Counter(e.rule for e in events if isinstance(e, RuleApplied)))
+
+
+def unapproved_modules(events: Iterable[Event]) -> tuple[str, ...]:
+    """The subtasks merged marked ``unapproved``: their review rejected them, and no person read it.
+
+    A result reports ``complete`` and ``complete with N unapproved modules`` apart.
+    """
+    return tuple(
+        e.subtask_id
+        for e in events
+        if isinstance(e, RuleApplied) and e.rule == "merge_unapproved" and e.subtask_id
+    )
+
+
+@dataclass(frozen=True)
+class Driven:
+    """How a drive of the run ended: the command's exit code, and when to come back, if waiting."""
+
+    code: int
+    resume_after: datetime | None = None
+
+
+def drive(  # noqa: PLR0913 - the driver's ports, each a test's to replace
+    *,
+    run_once: Callable[[], Driven],
+    level5: bool,
+    decide: Callable[[], list[RuleApplied]],
+    restart: Callable[[], list[str]],
+    now: Callable[[], datetime],
+    sleep: Callable[[float], None] = time.sleep,
+    limit_resumed: Callable[[], None] = lambda: None,
+    rounds: int = 1_000,
+) -> int:
+    """Drive the run until it ends with nothing left to decide; the last drive's exit code.
+
+    After each drive: where it waits for the account's usage limit, sleep to the reset and drive
+    again (at either level: the kit's wait, built in); at level 5, decide every open item by its
+    rule and restart every module a rule ended to restart, and drive again if anything was done.
+    ``rounds`` bounds the drives, a guard against a loop no rule ends.
+    """
+    code = 0
+    for _ in range(rounds):
+        ended = run_once()
+        code = ended.code
+        if ended.resume_after is not None:
+            left = (ended.resume_after - now()).total_seconds()
+            if left > 0:
+                sleep(left)
+            if level5:
+                limit_resumed()
+            continue
+        if not level5:
+            return code
+        if decide() or restart():
+            continue
+        return code
+    return code

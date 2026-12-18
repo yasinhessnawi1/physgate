@@ -427,6 +427,7 @@ def add_parsers(
     settle.add_argument("--reason", required=True, help="why the new limits are accepted")
     settle.set_defaults(func=_incident_resolve)
     _add_restart_role(subparsers)
+    _add_autopilot(subparsers)
 
     g = subparsers.add_parser(
         "gate-events",
@@ -557,17 +558,15 @@ def _restart_role(args: argparse.Namespace) -> int:
     return 0
 
 
-def _replan_role(args: argparse.Namespace, run_dir: Path, note: str) -> int:
-    """``restart-role --replan --brief``: show the re-plan, or make its one call and print it."""
-    try:
-        brief = args.brief.read_bytes()
-    except OSError as exc:
-        return _fail("the brief cannot be read", error=str(exc))
+def _replan_caller(
+    environ: Mapping[str, str],
+) -> Callable[[RunConfig], Callable[[str, Path, str], Called]]:
+    """What makes a re-plan's one call, its credential read only once every check passed."""
 
     def caller(config: RunConfig) -> Callable[[str, Path, str], Called]:
         # Read only here, once every check before the call passed: a dry run reads none.
-        credential = credential_for(config.auth, os.environ)
-        base_url = os.environ.get("ANTHROPIC_BASE_URL")
+        credential = credential_for(config.auth, environ)
+        base_url = environ.get("ANTHROPIC_BASE_URL")
         return lambda prompt, workdir, session_id: invoke(
             prompt,
             config=config,
@@ -576,6 +575,47 @@ def _replan_role(args: argparse.Namespace, run_dir: Path, note: str) -> int:
             credential=credential,
             session_id=session_id,
         )
+
+    return caller
+
+
+def _add_autopilot(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Register ``autopilot``: its body is :mod:`physgate.orchestrator.autopilot`."""
+    a = subparsers.add_parser(
+        "autopilot",
+        help="drive a run to its end: wait out the usage limit, and at level 5 apply the rules",
+        description=(
+            "Drive a run with resume until nothing is left to wait for or decide. Where a drive "
+            "waits for the account's usage limit, sleep to its reset and drive again. At level 5, "
+            "decide every open item by its rule and restart, with a re-plan, every module a rule "
+            "ended, then drive again. The arguments after -- are resume's."
+        ),
+    )
+    a.add_argument("--run-dir", required=True, type=Path)
+    a.add_argument("--target", required=True, type=Path, help="the target repository")
+    a.add_argument("--brief", type=Path, help="the run's brief, for a re-plan's call (level 5)")
+    a.add_argument("rest", nargs=argparse.REMAINDER, help="-- then resume's own arguments")
+    a.set_defaults(func=_autopilot)
+
+
+def _autopilot(args: argparse.Namespace) -> int:
+    from physgate.cli import main  # noqa: PLC0415 - the command's own entry, for each drive
+    from physgate.orchestrator.autopilot import autopilot  # noqa: PLC0415
+
+    try:
+        return autopilot(args, main)
+    except OrchestratorError as exc:
+        return _fail(str(exc), **exc.context)
+
+
+def _replan_role(args: argparse.Namespace, run_dir: Path, note: str) -> int:
+    """``restart-role --replan --brief``: show the re-plan, or make its one call and print it."""
+    try:
+        brief = args.brief.read_bytes()
+    except OSError as exc:
+        return _fail("the brief cannot be read", error=str(exc))
+
+    caller = _replan_caller(os.environ)
 
     try:
         if not args.dry_run:

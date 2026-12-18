@@ -130,6 +130,7 @@ from physgate.orchestrator.events import (
     ReviewRan,
     ReviewSkipped,
     ReviewUnavailable,
+    RuleApplied,
     RunStarted,
     SessionEnded,
     SessionSpawned,
@@ -633,6 +634,8 @@ class RunState:
         self.ruled: IncidentResolved | None = None
         #: A person's resolution of the halt on an unreconciled account, if one is recorded since.
         self.account_resolved: AccountResolved | None = None
+        #: Every rule of level 5 the run applied, in order.
+        self.rules_applied: list[RuleApplied] = []
         #: ``level5`` where the first line names it: every point a person decides is a rule.
         self.autonomy: Literal["level4", "level5"] = "level4"
         #: The line before the one being taken: a resolution of an account follows its own line.
@@ -699,6 +702,7 @@ class RunState:
                 event,
                 WorktreeRemoved
                 | DecisionTaken
+                | RuleApplied
                 | ModuleCompleted
                 | SubtaskRestarted
                 | RestartReplanned,
@@ -764,6 +768,11 @@ class RunState:
             return
         if isinstance(event, AccountResolved):
             self._account_resolved(event)
+            return
+        if isinstance(event, RuleApplied):
+            if self.autonomy != "level5":
+                _refuse("a rule of level 5 is applied only in a run whose first line names it")
+            self.rules_applied.append(event)
             return
         if isinstance(event, Halted):
             listed = self.findings
