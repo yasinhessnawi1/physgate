@@ -60,6 +60,7 @@ def _review(
     *,
     repairs: int = 0,
     mismatch: str = "halt",
+    tampered: str | None = None,
 ) -> ReviewResult | ReviewUnavailableError:
     """A review whose invocations' boundaries, results and lines are scripted in order."""
     setup = replace(_setup(tmp_path, "on", repairs), accounting_mismatch=mismatch)
@@ -77,7 +78,7 @@ def _review(
 
     def captured(path: Path, data: bytes | None = None) -> object:
         _, result, usage = sessions[spawned.index(path)]
-        return SimpleNamespace(result=result, usage=usage, answered={MODEL}, tampered=None)
+        return SimpleNamespace(result=result, usage=usage, answered={MODEL}, tampered=tampered)
 
     def shown() -> int:
         return sum(
@@ -203,3 +204,14 @@ def test_under_record_an_unreconciled_review_keeps_its_verdict_and_carries_its_f
     assert reviewed.unreconciled is not None
     assert reviewed.unreconciled.settling() == _plus(ONE_CALL, ONE_CALL)
     assert not any(m.compaction for m in reviewed.usage)
+
+
+def test_a_tampered_stream_wins_over_its_unreconciled_account_under_halt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A stream something else wrote is no account at all: the review ends as a tampered one's
+    # does, never as an unreconciled account a person may resolve.
+    ended = _review(tmp_path, monkeypatch, [_past_the_bound()], tampered="a line after its result")
+    assert isinstance(ended, ReviewUnavailableError), ended
+    assert ended.cause == "infrastructure"
+    assert "not the runtime's alone" in str(ended)

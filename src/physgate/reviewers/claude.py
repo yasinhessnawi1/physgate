@@ -1073,7 +1073,9 @@ class ClaudeReviewer:
         except UnreconciledError as exc:
             # Arithmetic on a stream the runtime alone wrote: named by the session and its seal,
             # then halted on or recorded as the run says. An exposure is recorded whatever else
-            # its end shows, a broken account included.
+            # its end shows, a broken account included. A stream something else wrote is no
+            # account at all: tamper wins, and the review ends below as a tampered stream's does,
+            # whatever the run says of an account.
             exc.account = exc.account.model_copy(
                 update={
                     "session_id": session_id,
@@ -1081,9 +1083,12 @@ class ClaudeReviewer:
                     "seal_sha256": seal(data).sha256,
                 }
             )
-            if not exposed and self._setup.accounting_mismatch == "halt":
+            tampered = captured.tampered is not None
+            if not exposed and not tampered and self._setup.accounting_mismatch == "halt":
                 raise
-            if not exposed:
+            if tampered:
+                usage = exc.lines
+            elif not exposed:
                 usage, unreconciled = exc.lines, exc.account
         except AccountingError:
             if not exposed:
