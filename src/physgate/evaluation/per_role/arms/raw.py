@@ -89,6 +89,7 @@ from physgate.orchestrator.dispatch import (
 )
 from physgate.orchestrator.exceptions import InvocationError, RunConfigError
 from physgate.orchestrator.invocation import (
+    MAX_SERVER_OUTPUT_TOKENS,
     NO_TOOL_SERVERS,
     isolated_env,
     role_argv,
@@ -1173,6 +1174,12 @@ def _session(
         max_output_tokens=setup.max_output_tokens,
         base_url=setup.base_url,
         api_key=None,
+        # The bound the harness run recorded with its servers, as its sessions were told.
+        tool_answer_tokens=(
+            setup.tool_servers.max_output_tokens
+            if setup.tool_servers is not None
+            else MAX_SERVER_OUTPUT_TOKENS
+        ),
     )
     recorded_tools = setup.tool_environment
     wired: dict[str, str] = {}

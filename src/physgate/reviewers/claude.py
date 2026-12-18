@@ -104,6 +104,7 @@ from physgate.orchestrator.exceptions import (
     UnreconciledError,
 )
 from physgate.orchestrator.invocation import (
+    MAX_SERVER_OUTPUT_TOKENS,
     TRAFFIC_ALLOWED_VERSIONS,
     isolated_env,
     reviewer_argv,
@@ -1369,6 +1370,7 @@ class ClaudeReviewer:
             max_output_tokens=self._setup.max_output_tokens,
             base_url=self._setup.base_url,
             api_key=None,
+            tool_answer_tokens=self._setup.tool_answer_tokens,
         )
         env.update(installed.spawn_env)
         added = reviewer_env(self._setup.review_compaction)
@@ -1551,6 +1553,9 @@ class ReviewerSetup:
     #: ``markers``, the last session in full and each earlier one as the scan's marker excerpts;
     #: ``None``, every session in full, as every review before the parameter.
     review_earlier_sessions: Literal["markers"] | None = None
+    #: The bound on one tool server's answer every review session is told (the run's
+    #: ``limits.tool_answer_tokens``).
+    tool_answer_tokens: int = MAX_SERVER_OUTPUT_TOKENS
 
     @classmethod
     def of_run(
@@ -1601,6 +1606,7 @@ class ReviewerSetup:
             accounting_mismatch=config.accounting_mismatch,
             review_input_bound=config.review_input_bound,
             review_earlier_sessions=config.review_earlier_sessions,
+            tool_answer_tokens=config.limits.tool_answer_tokens,
         )
 
 

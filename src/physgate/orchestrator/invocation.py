@@ -214,8 +214,12 @@ def isolated_env(
     max_output_tokens: int,
     base_url: str | None,
     api_key: str | None,
+    tool_answer_tokens: int = MAX_SERVER_OUTPUT_TOKENS,
 ) -> dict[str, str]:
     """An environment built from nothing for one session.
+
+    ``tool_answer_tokens`` is the run's bound on one tool server's answer
+    (``limits.tool_answer_tokens``), at the binary's own default where the run names none.
 
     The output-token limit is the run's: left unset, the binary takes the
     request's ``max_tokens`` from its model catalog, like the effort level. The
@@ -232,9 +236,10 @@ def isolated_env(
         "CLAUDE_CODE_MAX_RETRIES": str(max_retries),
         "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(max_output_tokens),
         **session_env_settings(claude_version),
-        # Set on every pin, at the binary's own default, so a remote flag cannot move the
-        # bound on one tool server's answer; recorded with the run's tool servers.
-        "MAX_MCP_OUTPUT_TOKENS": str(MAX_SERVER_OUTPUT_TOKENS),
+        # Set on every pin, at the run's own bound (the binary's default where it names none), so
+        # a remote flag cannot move the bound on one tool server's answer; recorded with the
+        # run's tool servers.
+        "MAX_MCP_OUTPUT_TOKENS": str(tool_answer_tokens),
         # On every pin: the session's Python writes no bytecode; recorded as the run's own field.
         **dict(SESSION_PYTHON),
     }

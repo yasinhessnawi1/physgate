@@ -2482,6 +2482,7 @@ class ClaudeDispatcher:
             max_output_tokens=self._config.max_output_tokens,
             base_url=self._base_url,
             api_key=None,
+            tool_answer_tokens=self._config.limits.tool_answer_tokens,
         )
         recorded_tools = self._config.tool_environment
         wired: dict[str, str] = {}

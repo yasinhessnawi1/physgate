@@ -1838,6 +1838,7 @@ def call(
         max_output_tokens=config.max_output_tokens,
         base_url=base_url,
         api_key=credential.secret if credential.mode == "api_key" else None,
+        tool_answer_tokens=config.limits.tool_answer_tokens,
     )
     system_before = system_managed_facts()
     if credential.mode == "subscription":
