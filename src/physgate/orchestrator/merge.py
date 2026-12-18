@@ -309,13 +309,15 @@ def write_scope_violations(
     disputes: bool = False,
     git_dir: GitDir | None = None,
     export_scale: int = 1,
-    finds: bool = False,
+    finds: frozenset[str] = frozenset(),
 ) -> list[str]:
     """Every change from ``base`` to ``commit`` outside the attempt's own scope.
 
-    With ``finds`` (a run at level 5), a find record (:mod:`~physgate.orchestrator.find`) is in
-    scope as a regular file, one per part, and one that does not hold to its schema is named
-    with why.
+    ``finds``: the nodes whose find record (:mod:`~physgate.orchestrator.find`) the session was
+    told to write (a run at level 5 with parts, the session's own parts). Such a record is in
+    scope, written as a regular file or removed, and one that does not hold to its schema is
+    named with why. A find record of any other node, written or removed, is out of scope, as is
+    every find record of a session told of none.
 
     ``export_scale`` is the run's ``limits.export_scale``: each export cap, the module's total
     and its file count times it, one where the run names none.
@@ -396,7 +398,8 @@ def write_scope_violations(
             continue
         if disputes and path.parent == DISPUTES and change.new_mode in (_REGULAR, _ABSENT):
             continue
-        if finds and is_find_path(change.path) and change.new_mode in (_REGULAR, _ABSENT):
+        own_find = is_find_path(change.path) and path.stem in finds
+        if own_find and change.new_mode in (_REGULAR, _ABSENT):
             if change.new_mode == _REGULAR:
                 try:
                     parse(

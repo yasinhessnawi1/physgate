@@ -380,11 +380,14 @@ class ChangeChecker(Protocol):
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         """Check the attempt commit's changes and the session's series records.
 
         ``follows`` is the attempt's number when it is due to follow its role's interfaces
-        (``RunState.follows``), and ``None`` otherwise. Never writes the canonical store.
+        (``RunState.follows``), and ``None`` otherwise. ``find_nodes``: the parts the session
+        was told to write a find record for (a run at level 5): only theirs are in scope. Never
+        writes the canonical store.
         """
         ...
 

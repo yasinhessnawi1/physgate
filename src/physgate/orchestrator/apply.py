@@ -701,8 +701,12 @@ class GitChangeChecker:
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         """Refuse an attempt out of scope, with a refused series record, or a refused proposal.
+
+        ``find_nodes``: in a run at level 5, the parts the session was told to write a find
+        record for; a find record of any other node, or in any other run, is out of scope.
 
         The order: what the attempt committed outside its scope; then, for an attempt of the role
         that owns completion, its declaration, read from the commit; then its series records (one
@@ -730,7 +734,7 @@ class GitChangeChecker:
             disputes=disputes,
             git_dir=pinned,
             export_scale=self._limits.export_scale,
-            finds=self._finds,
+            finds=find_nodes if self._finds else frozenset(),
         )
         scratch = self._run.run_dir / "scratch" / f"{subtask_id}-{attempt_commit[:12]}"
         if outside:

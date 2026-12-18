@@ -2364,6 +2364,23 @@ class Loop:
         if owed is not None:
             self._halt_for(owed.subtask_id, owed.cause)
 
+    def _find_nodes(self, role: str) -> dict[str, frozenset[str]]:
+        """The parts a session of ``role`` was told to write a find record for, as the check's.
+
+        At level 5 with a parts record released, each part of the role no person has (every part
+        not ``have``); empty, and not passed, otherwise, so every other check is as before.
+        """
+        released = self.state.parts_released
+        if self.config.autonomy != "level5" or released is None:
+            return {}
+        roles = {c.node: c.role for c in self.state.components or ()}
+        nodes = frozenset(
+            part.node
+            for part in released.components
+            if part.choice != "have" and roles.get(part.node) == role
+        )
+        return {"find_nodes": nodes} if nodes else {}
+
     def _parts_record_holds(self, subtask_id: str) -> tuple[bool, IssuedState | None]:
         """The parts record a session reads, built again and held to the line that released it.
 
@@ -2999,6 +3016,7 @@ class Loop:
                         role,
                         series=session.series,
                         follows=follows,
+                        **self._find_nodes(role),
                     ),
                 )
             ),

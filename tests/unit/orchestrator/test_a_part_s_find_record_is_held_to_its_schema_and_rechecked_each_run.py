@@ -120,10 +120,63 @@ def test_the_change_check_admits_a_find_record_only_at_level5_and_names_a_broken
 
     from physgate.orchestrator.merge import write_scope_violations
 
+    own = frozenset({"mech.drive_motor"})
     path = f"{FIND_DIR}/mech.drive_motor.json"
     repo, base, commit = _commit(tmp_path / "good", {path: _bytes(_record())})
-    assert write_scope_violations(repo, base, commit, MODULE, finds=True) == []
+    assert write_scope_violations(repo, base, commit, MODULE, finds=own) == []
     assert write_scope_violations(repo, base, commit, MODULE) != []
     repo, base, commit = _commit(tmp_path / "bad", {path: b"{}"})
-    (named,) = write_scope_violations(repo, base, commit, MODULE, finds=True)
+    (named,) = write_scope_violations(repo, base, commit, MODULE, finds=own)
     assert named.startswith(f"{path} (not a find record:")
+
+
+def test_a_find_record_of_a_part_the_session_was_not_given_is_out_of_scope(
+    tmp_path: Path,
+) -> None:
+    from test_the_export_and_regeneration_caps_are_the_run_s_own import MODULE, _commit, _git
+
+    from physgate.orchestrator.merge import write_scope_violations
+
+    other = f"{FIND_DIR}/elec.driver.json"
+    record = _bytes(_record(node="elec.driver"))
+    repo, base, commit = _commit(tmp_path / "written", {other: record})
+    own = frozenset({"mech.drive_motor"})
+    (named,) = write_scope_violations(repo, base, commit, MODULE, finds=own)
+    assert named.startswith(f"{other} (outside")
+    # Removing another role's find record is out of scope too.
+    _git(repo, "rm", "-q", other)
+    _git(repo, "commit", "-q", "-m", "remove")
+    removed = _git(repo, "rev-parse", "HEAD")
+    (named,) = write_scope_violations(repo, commit, removed, MODULE, finds=own)
+    assert named.startswith(f"{other} (outside")
+    # The session's own record may be removed.
+    mine = frozenset({"elec.driver"})
+    assert write_scope_violations(repo, commit, removed, MODULE, finds=mine) == []
+
+
+def test_the_loop_tells_the_check_the_role_s_own_parts_at_level5_only() -> None:
+    from types import SimpleNamespace
+
+    from physgate.orchestrator.loop import Loop
+
+    def nodes(autonomy: str) -> dict[str, frozenset[str]]:
+        released = SimpleNamespace(
+            components=(
+                SimpleNamespace(node="mech.drive_motor", choice="find"),
+                SimpleNamespace(node="mech.frame", choice="have"),
+                SimpleNamespace(node="elec.driver", choice="find"),
+            )
+        )
+        components = (
+            SimpleNamespace(node="mech.drive_motor", role="mechanical"),
+            SimpleNamespace(node="mech.frame", role="mechanical"),
+            SimpleNamespace(node="elec.driver", role="electrical"),
+        )
+        loop = SimpleNamespace(
+            state=SimpleNamespace(parts_released=released, components=components),
+            config=SimpleNamespace(autonomy=autonomy),
+        )
+        return Loop._find_nodes(loop, "mechanical")  # type: ignore[arg-type]  # noqa: SLF001
+
+    assert nodes("level5") == {"find_nodes": frozenset({"mech.drive_motor"})}
+    assert nodes("level4") == {}
