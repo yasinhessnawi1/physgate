@@ -67,7 +67,7 @@ from physgate.orchestrator.git import (
     verified_git_dir,
 )
 from physgate.orchestrator.merge import RunGit
-from physgate.orchestrator.plan import SPEC_MAX_CHARS
+from physgate.orchestrator.plan import SPEC_MAX_CHARS, plan_sizes
 from physgate.orchestrator.ports import MaterialCheck
 from physgate.orchestrator.queue import _undriven
 from physgate.orchestrator.record import PlanEntry, RunRecord
@@ -337,6 +337,7 @@ def specifications(
     note: str,
     at: str,
     replanned: str | None = None,
+    limit: int = SPEC_MAX_CHARS,
 ) -> dict[str, str]:
     """Every specification the restart issues, by path: the successor's, then each pass's.
 
@@ -373,9 +374,9 @@ def specifications(
         # Integration's list names the closing pass too, which is superseded before it.
         renamed[one] = (_entry(state, one), _entry(state, one, new=new, path=path))
     for path, text in files.items():
-        if len(text) > SPEC_MAX_CHARS:
+        if len(text) > limit:
             msg = "the specification with the change is longer than a module's may be"
-            raise RunStateError(msg, path=path, length=str(len(text)), limit=str(SPEC_MAX_CHARS))
+            raise RunStateError(msg, path=path, length=str(len(text)), limit=str(limit))
     return files
 
 
@@ -460,7 +461,14 @@ def restart_role(
                 raise RunStateError(msg, subtask=subtask_id)
             at = utc_stamp(clock())
             files = specifications(
-                state, events, proposal, store, note=note, at=at, replanned=answer
+                state,
+                events,
+                proposal,
+                store,
+                note=note,
+                at=at,
+                replanned=answer,
+                limit=plan_sizes(config.limits.plan_scale)[0],
             )
             commit = store.commit(
                 proposal.parent,

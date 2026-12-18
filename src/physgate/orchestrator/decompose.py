@@ -117,6 +117,7 @@ from physgate.orchestrator.plan import (
     component_quantity_problems,
     duplicate_id_problems,
     plan_bytes,
+    plan_sizes,
 )
 from physgate.orchestrator.plan import IntegratedPartsPlan as IntegratedPartsPlan
 from physgate.orchestrator.plan import IntegratedPlan as IntegratedPlan
@@ -288,7 +289,9 @@ def plan_model(roles: Sequence[str], *, parts: bool = False) -> type[Plan]:
 _ROOT_NAMING = ("title", "description", "$id", "$comment")
 
 
-def plan_schema(roles: Sequence[str], brief: str | None = None, *, parts: bool = False) -> str:
+def plan_schema(
+    roles: Sequence[str], brief: str | None = None, *, parts: bool = False, scale: int = 1
+) -> str:
     """The JSON schema the structured answer is held to by the binary, unnamed at its root.
 
     The schema of the plan's form for a run of ``roles`` (:func:`plan_model`). A run
@@ -297,10 +300,13 @@ def plan_schema(roles: Sequence[str], brief: str | None = None, *, parts: bool =
     criteria, a system requirement carries the pattern of those numbers
     (:func:`requirement_pattern`); with any other brief, or none, the schema is as before.
     With ``parts`` it holds the component list as well, each component required to say how
-    many the design needs, and without it not a byte of one.
+    many the design needs, and without it not a byte of one. Its sizes are the run's own
+    (``limits.plan_scale``, :func:`~physgate.orchestrator.plan.plan_sizes`): at ``1``, the schema
+    every run that names none was sent, byte for byte.
     """
     model = plan_model(roles, parts=parts)
     schema = {k: v for k, v in model.model_json_schema().items() if k not in _ROOT_NAMING}
+    _sized(schema, scale)
     pattern = requirement_pattern(brief) if issubclass(model, IntegratedPlan) else None
     if pattern is not None:
         schema["$defs"]["SystemRequirement"]["properties"]["requirement"]["pattern"] = pattern
@@ -317,6 +323,19 @@ def plan_schema(roles: Sequence[str], brief: str | None = None, *, parts: bool =
         count["value"] = {"title": "Value", "type": "integer"}
         count["unit"] = {"enum": ["1"], "title": "Unit", "type": "string"}
     return json.dumps(schema, sort_keys=True, separators=(",", ":"))
+
+
+def _sized(schema: dict[str, Any], scale: int) -> None:
+    """Hold the schema's plan sizes to the run's own; the records hold the largest a run names."""
+    spec_chars, requirements, components = plan_sizes(scale)
+    for definition in (schema, *schema.get("$defs", {}).values()):
+        properties = definition.get("properties", {})
+        if "maxLength" in properties.get("spec", {}) and "module_dir" in properties:
+            properties["spec"]["maxLength"] = spec_chars
+        if "maxItems" in properties.get("system_requirements", {}):
+            properties["system_requirements"]["maxItems"] = requirements
+        if "maxItems" in properties.get("components", {}):
+            properties["components"]["maxItems"] = components
 
 
 #: How the binary reports a structured answer its schema check refused.
@@ -1822,7 +1841,7 @@ def call(
     sent_bytes = sent.encode("utf-8")
     argv = decomposition_argv(
         binary,
-        schema=plan_schema(roles, brief, parts=parts),
+        schema=plan_schema(roles, brief, parts=parts, scale=config.limits.plan_scale),
         model=config.models.decomposition,
         session_id=session_id,
         settings=settings,
@@ -2603,8 +2622,16 @@ def _quoted(text: str) -> str:
     return json.dumps(text)
 
 
-def _issued(
-    seed: int, index: int, *, minted: str, module: str, role: str, module_dir: str, spec: str
+def _issued(  # noqa: PLR0913 - one subtask's parts and the run's bound on its specification
+    seed: int,
+    index: int,
+    *,
+    minted: str,
+    module: str,
+    role: str,
+    module_dir: str,
+    spec: str,
+    limit: int = SPEC_MAX_CHARS,
 ) -> _Issued:
     """The subtask whose id is minted from ``minted`` at ``index``, working on ``module``.
 
@@ -2614,11 +2641,9 @@ def _issued(
             plan's words are quoted into it and can make it longer than they are.
     """
     subtask_id = mint_id(seed, index, minted)
-    if len(spec) > SPEC_MAX_CHARS:
+    if len(spec) > limit:
         msg = "the specification of a subtask is longer than a module's may be"
-        raise DecompositionError(
-            msg, subtask=subtask_id, length=str(len(spec)), limit=str(SPEC_MAX_CHARS)
-        )
+        raise DecompositionError(msg, subtask=subtask_id, length=str(len(spec)), limit=str(limit))
     entry = PlanEntry(
         subtask_id=subtask_id,
         spec_path=f".physgate/specs/{subtask_id}.md",
@@ -2856,6 +2881,20 @@ def _planned_subtasks(plan: Plan, config: RunConfig) -> list[_Issued]:
                 problems
             )
             raise DecompositionError(msg)
+    # The run's own sizes (``limits.plan_scale``): the records hold the largest a run may name.
+    spec_chars, requirements, components = plan_sizes(config.limits.plan_scale)
+    held = (
+        len(plan.system_requirements) if isinstance(plan, IntegratedPlan) else 0,
+        len(plan.components) if isinstance(plan, PartsPlan | IntegratedPartsPlan) else 0,
+    )
+    if held[0] > requirements or held[1] > components:
+        msg = "the plan lists more system requirements or components than the run's sizes allow"
+        raise DecompositionError(
+            msg,
+            requirements=str(held[0]),
+            components=str(held[1]),
+            allowed=f"{requirements},{components}",
+        )
     ordered = sorted(enumerate(plan.modules), key=lambda pair: pair[1].role not in sizing)
     planned = [
         _issued(
@@ -2866,6 +2905,7 @@ def _planned_subtasks(plan: Plan, config: RunConfig) -> list[_Issued]:
             role=m.role,
             module_dir=m.module_dir,
             spec=m.spec,
+            limit=spec_chars,
         )
         for i, m in ordered
     ]
@@ -2882,6 +2922,7 @@ def _planned_subtasks(plan: Plan, config: RunConfig) -> list[_Issued]:
                 role=opening.entry.assigned_role,
                 module_dir=opening.entry.module_dir,
                 spec=_closing_spec(opening, domains),
+                limit=spec_chars,
             )
         )
         index += 1
@@ -2897,6 +2938,7 @@ def _planned_subtasks(plan: Plan, config: RunConfig) -> list[_Issued]:
                     role=role,
                     module_dir=INTEGRATION_MODULE_DIR,
                     spec=spec,
+                    limit=spec_chars,
                 )
             )
             index += 1

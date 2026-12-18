@@ -317,7 +317,13 @@ def test_the_bounds_are_crossed_by_one() -> None:
         return [component(f"control.part_{i}", shared=[]) for i in range(n)]
 
     assert problems(answer(components=many(20))) == []
-    assert "schema: components:" in _schema_refusal(answer(components=many(21)))
+    # The record holds the largest a run may name (four times twenty); the schema a run that
+    # names no plan scale is sent holds twenty, and its start check holds the run to them.
+    assert "schema: components:" in _schema_refusal(answer(components=many(81)))
+    from physgate.orchestrator.decompose import plan_schema
+
+    sent = json.loads(plan_schema(list(ROLES), None, parts=True))
+    assert sent["properties"]["components"]["maxItems"] == 20
     twelve = [f"q{i}" for i in range(12)]
     assert problems(answer(components=[component(own=twelve, shared=[])])) == []
     assert problems(answer(components=[component(label="x" * 80)])) == []
@@ -767,7 +773,12 @@ def test_a_unit_respelt_as_its_product_leaves_the_components_in_the_plan() -> No
 
 
 def _planned(
-    structured: dict[str, Any], run_roles: tuple[str, ...], *, parts: bool, on: bool
+    structured: dict[str, Any],
+    run_roles: tuple[str, ...],
+    *,
+    parts: bool,
+    on: bool,
+    **more: Any,  # noqa: ANN401 - other fields of the run's configuration
 ) -> Any:  # noqa: ANN401
     _, _, plan, _, _ = judged(structured, run_roles, parts=parts)
     assert plan is not None
@@ -788,7 +799,7 @@ def _planned(
         if on
         else {}
     )
-    config = outcome_of(lambda: make_config(models=models, **switch))
+    config = outcome_of(lambda: make_config(models=models, **switch, **more))
     assert not isinstance(config, Exception), config
     return outcome_of(lambda: decompose._planned_subtasks(plan, config))
 
@@ -804,3 +815,17 @@ def test_a_plan_of_another_form_than_the_run_s_switch_is_not_started() -> None:
     assert isinstance(unanswered, Exception), "a plan with no parts list started a run that asks"
     assert "the plan is not of the form" in str(unanswered)
     assert isinstance(_planned(bare, DOMAIN_ONLY, parts=False, on=False), list)
+
+
+def test_a_plan_past_the_run_s_own_sizes_is_not_started() -> None:
+    from physgate.orchestrator.run_config import RunLimits
+
+    def many(n: int) -> list[dict[str, Any]]:
+        return [component(f"control.part_{i}", shared=[]) for i in range(n)]
+
+    listed = answer(PLAIN, components=many(21))
+    refused = _planned(listed, DOMAIN_ONLY, parts=True, on=True)
+    assert isinstance(refused, Exception), "a plan past the run's twenty components started"
+    assert "more system requirements or components than the run's sizes allow" in str(refused)
+    raised = _planned(listed, DOMAIN_ONLY, parts=True, on=True, limits=RunLimits(plan_scale=4))
+    assert isinstance(raised, list), raised

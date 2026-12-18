@@ -82,6 +82,7 @@ from physgate.orchestrator.managed import (
 )
 from physgate.orchestrator.plan import (
     MAX_COMPONENTS,
+    PLAN_MAX_SCALE,
     Component,
     CriterionWords,
     InterfaceConsumers,
@@ -1709,7 +1710,9 @@ class Decomposed(_Event):
     #: asks which parts they have lists them, none included; left out of a run that does not
     #: ask, so its line keeps its bytes. Typed with the plan's own model and bound, and held to
     #: the plan's rules for the list and the line's own interface nodes.
-    components: Annotated[tuple[Component, ...], Field(max_length=MAX_COMPONENTS)] | None = None
+    components: (
+        Annotated[tuple[Component, ...], Field(max_length=MAX_COMPONENTS * PLAN_MAX_SCALE)] | None
+    ) = None
     #: The files the planner read before it planned, each by path, size and sha256, in the order
     #: they were sent; left out of a line written before they were sent, or by a run with no
     #: library.

@@ -40,8 +40,12 @@ class _Frozen(BaseModel):
 #: owner's subtask in no other directory.
 INTEGRATION_MODULE_DIR = "modules/integration"
 
-#: The longest specification the decomposition may issue a module, in characters.
+#: The longest specification the decomposition may issue a module, in characters, where the run
+#: names no ``limits.plan_scale``; a run's own sizes are :func:`plan_sizes` of its scale.
 SPEC_MAX_CHARS = 32_768
+#: The largest multiple of the plan's sizes a run may name. Every record that holds a plan holds
+#: the largest; the schema the decomposition is sent and the plan's start check hold the run's own.
+PLAN_MAX_SCALE = 4
 
 #: A module's name in the plan.
 ModuleName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,31}$")]
@@ -55,7 +59,9 @@ class PlannedModule(_Frozen):
     module_dir: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_][A-Za-z0-9_./-]{0,127}$")]
     #: Long enough for a specification that states its plant, sensors, timing and numbered
     #: criteria in full (a reviewable one runs past 20,000 characters), and still bounded.
-    spec: Annotated[str, StringConstraints(min_length=1, max_length=SPEC_MAX_CHARS)]
+    spec: Annotated[
+        str, StringConstraints(min_length=1, max_length=SPEC_MAX_CHARS * PLAN_MAX_SCALE)
+    ]
 
 
 class Plan(_Frozen):
@@ -104,7 +110,7 @@ MAX_SYSTEM_REQUIREMENTS = 50
 
 #: The system requirements, bounded in number; the run-event log reads them back with the bound.
 SystemRequirements = Annotated[
-    tuple[SystemRequirement, ...], Field(max_length=MAX_SYSTEM_REQUIREMENTS)
+    tuple[SystemRequirement, ...], Field(max_length=MAX_SYSTEM_REQUIREMENTS * PLAN_MAX_SCALE)
 ]
 
 
@@ -129,6 +135,11 @@ class IntegratedPlan(Plan):
 
     interface_consumers: tuple[InterfaceConsumers, ...]
     system_requirements: SystemRequirements
+
+
+def plan_sizes(scale: int = 1) -> tuple[int, int, int]:
+    """A run's plan sizes at ``scale``: a specification's characters, system requirements, parts."""
+    return SPEC_MAX_CHARS * scale, MAX_SYSTEM_REQUIREMENTS * scale, MAX_COMPONENTS * scale
 
 
 #: The most components a plan may list: a person decides each one before anything is
@@ -230,7 +241,7 @@ class PartsPlan(Plan):
     state of a part they have is written onto its node before any role reads it.
     """
 
-    components: Annotated[tuple[Component, ...], Field(max_length=MAX_COMPONENTS)]
+    components: Annotated[tuple[Component, ...], Field(max_length=MAX_COMPONENTS * PLAN_MAX_SCALE)]
 
 
 class IntegratedPartsPlan(IntegratedPlan, PartsPlan):
