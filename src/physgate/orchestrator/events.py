@@ -1518,7 +1518,9 @@ class AccountRecorded(_Event):
     the check read, the session, its attribution and its stream's seal, after the token line of
     the difference (``unreconciled``), so the account still equals the binary's totals. Where the
     totals are less than the lines in a class, no line settles it, and :attr:`settled` is false.
-    A review keeps its verdict; a role session's work is taken as any other.
+    A review keeps its verdict; a role session's work is taken as any other. A role session's
+    account is recorded so only where its own stream explains the difference
+    (``UnreconciledAccount.explained``); any other halts as under ``halt``.
     """
 
     kind: Literal["account_recorded"] = "account_recorded"

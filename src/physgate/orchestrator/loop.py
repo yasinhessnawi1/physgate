@@ -33,7 +33,11 @@ from physgate.gate.exceptions import GateError
 from physgate.orchestrator import assumptions as assumed
 from physgate.orchestrator import integration_state as render
 from physgate.orchestrator import merged_values
-from physgate.orchestrator.accounting import UNRECONCILED_LINE, unreconciled_words
+from physgate.orchestrator.accounting import (
+    COMPACTION_OUTPUT_BOUND,
+    UNRECONCILED_LINE,
+    unreconciled_words,
+)
 from physgate.orchestrator.apply import ProposalRefusedError
 from physgate.orchestrator.arbitration import (
     ContractConflict,
@@ -210,6 +214,7 @@ from physgate.orchestrator.ports import (
     MaterialCheck,
     Merger,
     RecordsSpawns,
+    SessionKind,
     SessionReport,
     SessionRequest,
     TellsPromptsSent,
@@ -982,9 +987,8 @@ class Loop:
         # An account the binary's totals do not bear out, on a stream the runtime alone wrote:
         # an incident a person may resolve, or, in a run that records it, a line beside the
         # leftover's own.
-        halting = self.config.accounting_mismatch == "halt"
         for left in leftovers:
-            if left.unreconciled is not None and halting:
+            if left.unreconciled is not None and self._halts_on(left.kind, left.unreconciled):
                 words = unreconciled_words(left.unreconciled)
                 self._figures[words] = left.unreconciled
                 found.append(("account_unreconciled", words))
@@ -1047,7 +1051,7 @@ class Loop:
                         in_binary_totals=message.in_binary_totals,
                     )
                 )
-            if left.unreconciled is not None and not halting:
+            if left.unreconciled is not None and not self._halts_on(left.kind, left.unreconciled):
                 self._record_account(None, left.unreconciled)
         for cause, detail in found if len(found) > 1 else ():
             self._emit(Incident(**self._env(), subtask_id=None, cause=cause, detail=detail))
@@ -2164,8 +2168,9 @@ class Loop:
                     in_binary_totals=message.in_binary_totals,
                 )
             )
-        if report.account_unreconciled is not None and self.config.accounting_mismatch == "record":
-            self._record_account(subtask_id, report.account_unreconciled)
+        account = report.account_unreconciled
+        if account is not None and not self._halts_on("session", account):
+            self._record_account(subtask_id, account)
         env = self._env()
         self._emit(
             SessionEnded(
@@ -2211,7 +2216,7 @@ class Loop:
             # nothing the session did is taken, and a person looks first.
             return "trajectory_tampered", report.trajectory_tampered
         account = report.account_unreconciled
-        if account is not None and self.config.accounting_mismatch == "halt":
+        if account is not None and self._halts_on("session", account):
             # The binary's totals do not bear out the session's account, on a stream the runtime
             # alone wrote: a person looks first, and may resolve it at a terminal.
             words = unreconciled_words(account)
@@ -3620,6 +3625,19 @@ class Loop:
                 settled=settling is not None,
             )
         )
+
+    def _halts_on(self, kind: SessionKind, account: UnreconciledAccount) -> bool:
+        """Whether an account its totals do not bear out halts the run, or is recorded.
+
+        Under ``halt`` every one halts. Under ``record`` a review's is recorded: its session has
+        no tool that writes, so it cannot have changed its own stream. A role session's shell
+        could, so its account is recorded only where its own stream explains the difference
+        (:meth:`~physgate.orchestrator.protocols.UnreconciledAccount.explained`: the boundaries'
+        own context sizes and the cut responses); any other still halts, for a person.
+        """
+        if self.config.accounting_mismatch == "halt":
+            return True
+        return kind == "session" and not account.explained(output_bound=COMPACTION_OUTPUT_BOUND)
 
     def _figures_of(self, cause: IncidentCause, detail: str) -> UnreconciledAccount | None:
         """The figures an ``account_unreconciled`` incident in ``detail``'s words carries."""

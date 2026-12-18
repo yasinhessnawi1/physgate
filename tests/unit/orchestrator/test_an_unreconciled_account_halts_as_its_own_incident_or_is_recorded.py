@@ -10,6 +10,10 @@ what it does:
   it at a terminal;
 - ``record``: the difference as a token line of its own, so the account still equals the
   binary's totals, then a line with the figures, and the run goes on; a review keeps its verdict.
+  A review's session has no tool that writes, so any difference of its is recorded. A role
+  session's shell could write its own stream, so its difference is recorded only where the
+  stream explains it (its boundaries' own context sizes and its cut responses); any other still
+  halts as under ``halt``, for a person to resolve.
 
 A stream something else wrote still halts as ``trajectory_tampered`` in both.
 """
@@ -181,13 +185,77 @@ def test_under_record_a_leftover_s_account_is_recorded_beside_its_lines(tmp_path
     _held_to_totals(tmp_path, "session:left-1", ROLE_LINES)
 
 
-def test_under_record_totals_short_of_the_lines_are_recorded_unsettled(tmp_path: Path) -> None:
-    made = rig(tmp_path, "record", dispatcher=UnreconciledDispatcher(short=True))
+def test_under_record_a_role_session_s_explained_difference_is_recorded(tmp_path: Path) -> None:
+    assert figures("session:sess-1", ROLE_LINES).explained(output_bound=64_000)
+    made = rig(tmp_path, "record")
     assert drive(made) == "done"
+    _held_to_totals(tmp_path, "session:sess-1", ROLE_LINES)
+
+
+def test_under_record_a_role_session_s_unexplained_difference_still_halts(tmp_path: Path) -> None:
+    unexplained = figures("session:sess-1", ROLE_LINES, explained=False)
+    assert not unexplained.explained(output_bound=64_000)
+    made = rig(tmp_path, "record", dispatcher=UnreconciledDispatcher(explained=False))
+    assert drive(made) == "halted"
     events = _events(tmp_path)
-    (recorded,) = [e for e in events if isinstance(e, AccountRecorded)]
-    assert not recorded.settled
-    assert not any(isinstance(e, TokensUsed) and e.unreconciled for e in events)
+    (incident,) = [e for e in events if isinstance(e, Incident)]
+    assert (incident.cause, incident.account) == ("account_unreconciled", unexplained)
+    assert not any(isinstance(e, AccountRecorded) for e in events)
+
+
+def test_under_record_a_role_session_s_totals_short_of_its_lines_still_halt(
+    tmp_path: Path,
+) -> None:
+    made = rig(tmp_path, "record", dispatcher=UnreconciledDispatcher(short=True))
+    assert drive(made) == "halted"
+    (incident,) = [e for e in _events(tmp_path) if isinstance(e, Incident)]
+    assert incident.cause == "account_unreconciled"
+
+
+def test_under_record_a_review_s_unexplained_difference_is_recorded_and_its_verdict_stands(
+    tmp_path: Path,
+) -> None:
+    reviewer = UnreconciledReviewer(record=True, explained=False)
+    made = rig(tmp_path, "record", dispatcher=FakeDispatcher(), reviewer=reviewer)
+    assert drive(made) == "done"
+    assert reviewer.calls == [1]
+    _held_to_totals(tmp_path, "reviewer:rev-1", REVIEW_LINES)
+
+
+def test_under_record_an_unexplained_leftover_role_session_still_halts(tmp_path: Path) -> None:
+    leftover = Leftover(
+        session_id="left-1",
+        pid=1,
+        killed=0,
+        stopped=False,
+        kind="session",
+        usage=ROLE_LINES,
+        complete=True,
+        unreconciled=figures("session:left-1", ROLE_LINES, explained=False),
+    )
+    made = rig(tmp_path, "record", dispatcher=UnreconciledDispatcher(unreconciled_on=0))
+    made.dispatcher.leftover = leftover  # type: ignore[attr-defined]
+    assert drive(made) == "halted"
+    (incident,) = [e for e in _events(tmp_path) if isinstance(e, Incident)]
+    assert incident.cause == "account_unreconciled"
+
+
+def test_an_account_the_stream_explains_only_past_the_flat_bound_is_explained() -> None:
+    from account_shapes import _usage
+
+    from physgate.orchestrator.protocols import UnreconciledAccount
+
+    # Past one call's flat window, within the boundary's own size and the cut response's read.
+    account = UnreconciledAccount(
+        totals=_usage(0, 1_000, 50_000, 1_050_000),
+        lines=_usage(0, 0, 0, 0),
+        cut=_usage(0, 0, 300_000, 0),
+        compactions=1,
+        pre_tokens=(990_000,),
+        reason="r",
+    )
+    assert account.explained(output_bound=64_000)
+    assert not account.model_copy(update={"pre_tokens": (None,)}).explained(output_bound=64_000)
 
 
 # --- the dispatcher's reading: a finding of its own, not a tampered stream ----------------------

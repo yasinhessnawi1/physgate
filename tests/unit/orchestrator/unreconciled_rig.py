@@ -42,11 +42,16 @@ def plus(*usages: Usage) -> Usage:
 
 
 def figures(
-    attribution: str, lines: tuple[MessageUsage, ...], *, short: bool = False
+    attribution: str,
+    lines: tuple[MessageUsage, ...],
+    *,
+    short: bool = False,
+    explained: bool = True,
 ) -> UnreconciledAccount:
     """The figures of an account whose totals exceed its lines by :data:`DIFFERENCE`.
 
-    ``short``: totals less than the lines in a class, which no line settles.
+    ``short``: totals less than the lines in a class, which no line settles. ``explained``: the
+    stream shows a boundary whose own context size covers the difference; else none at all.
     """
     counted = plus(*(m.usage for m in lines))
     totals = plus(counted, DIFFERENCE)
@@ -56,8 +61,8 @@ def figures(
         totals=totals,
         lines=counted,
         cut=ZERO,
-        compactions=1,
-        pre_tokens=(990_000,),
+        compactions=1 if explained else 0,
+        pre_tokens=(990_000,) if explained else (),
         reason=REASON,
         session_id=attribution.split(":", 1)[1],
         attribution=attribution,
@@ -77,6 +82,7 @@ class UnreconciledDispatcher(FakeDispatcher):
     """The first session's account is unreconciled; ``leftover`` is found by the next resume."""
 
     short: bool = False
+    explained: bool = True
     leftover: Leftover | None = None
     unreconciled_on: int = 1
 
@@ -84,7 +90,9 @@ class UnreconciledDispatcher(FakeDispatcher):
         report = super().run(request, on_spawn)
         if len(self.requests) != self.unreconciled_on:
             return report
-        account = figures(f"session:{report.session_id}", ROLE_LINES, short=self.short)
+        account = figures(
+            f"session:{report.session_id}", ROLE_LINES, short=self.short, explained=self.explained
+        )
         return report.model_copy(update={"account_unreconciled": account})
 
     def stop_leftovers(self) -> list[Leftover]:
@@ -100,6 +108,7 @@ class UnreconciledReviewer(FakeReviewer):
     """The first review's account is unreconciled: raised under halt, carried under record."""
 
     record: bool = False
+    explained: bool = True
     calls: list[int] = field(default_factory=list)
 
     def review(self, artefact: Any) -> ReviewResult:  # noqa: ANN401
@@ -107,7 +116,7 @@ class UnreconciledReviewer(FakeReviewer):
         self.calls.append(len(self.seen))
         if len(self.seen) != 1:
             return result
-        account = figures(f"reviewer:{result.session_id}", REVIEW_LINES)
+        account = figures(f"reviewer:{result.session_id}", REVIEW_LINES, explained=self.explained)
         if self.record:
             return result.model_copy(update={"usage": REVIEW_LINES, "unreconciled": account})
         raise UnreconciledError(REASON, account=account, lines=REVIEW_LINES)

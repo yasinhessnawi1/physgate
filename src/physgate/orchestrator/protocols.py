@@ -164,6 +164,29 @@ class UnreconciledAccount(_Frozen):
             for name in TOKEN_CLASSES
         }
 
+    def explained(self, *, output_bound: int) -> bool:
+        """Whether the session's own stream explains the difference, the cut responses counted.
+
+        The difference (the totals less the counted lines) must be non-negative in every class,
+        its input classes within what the boundaries' calls read by their own context sizes
+        (``pre_tokens``; a boundary that names none counts nothing) plus what the cut responses
+        read, and its output within ``output_bound`` per boundary. With no boundary nothing is
+        explained.
+        """
+        if not self.compactions:
+            return False
+        difference = self.difference()
+        if any(value < 0 for value in difference.values()):
+            return False
+        read = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+        allowed = sum(p for p in self.pre_tokens if p) + sum(
+            int(getattr(self.cut, name)) for name in read
+        )
+        return (
+            sum(difference[name] for name in read) <= allowed
+            and difference["output_tokens"] <= self.compactions * output_bound
+        )
+
     def settling(self) -> Usage | None:
         """The one line that makes the counted lines equal the totals, or ``None`` if none can.
 

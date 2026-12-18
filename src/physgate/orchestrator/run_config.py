@@ -490,8 +490,10 @@ class RunConfig(_Frozen):
     #: A session's account that the binary's totals do not bear out, after every reading the
     #: account takes (``accounting.reconcile``): ``halt``, an ``account_unreconciled`` incident a
     #: person resolves at a terminal; ``record``, a line with the figures, the difference counted
-    #: as a token line of its own, and the run goes on, a review keeping its verdict. A stream
-    #: something else wrote halts in both. ``halt`` is what a parameters file that names none
+    #: as a token line of its own, and the run goes on, a review keeping its verdict. A role
+    #: session, whose shell could write its own stream, is recorded only where its stream
+    #: explains the difference; any other still halts. A stream something else wrote halts in
+    #: both. ``halt`` is what a parameters file that names none
     #: reads as, and what a run recorded before the field existed ran with.
     accounting_mismatch: Literal["halt", "record"]
     #: The most a review's required reading may be, in tokens estimated from its bytes, before
