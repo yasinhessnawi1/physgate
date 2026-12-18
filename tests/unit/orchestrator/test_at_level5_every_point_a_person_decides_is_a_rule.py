@@ -9,6 +9,7 @@ rules and restarts between drives, and stops once nothing is left to decide.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -30,7 +31,7 @@ from physgate.orchestrator.autonomy import (
 from physgate.orchestrator.events import DecisionTaken, RuleApplied, read_events
 from physgate.orchestrator.exceptions import CorruptEventLogError
 from physgate.orchestrator.loop import Loop
-from physgate.orchestrator.queue import read_queue
+from physgate.orchestrator.queue import read_queue, record_decision
 from physgate.orchestrator.replay import replay
 from physgate.oslayer.probe import Present
 
@@ -139,7 +140,7 @@ def test_the_driver_waits_out_the_limit_then_applies_the_rules_until_nothing_is_
     code = drive(
         run_once=lambda: next(ends),
         level5=True,
-        decide=lambda: next(decided),  # type: ignore[arg-type,return-value]
+        decide=lambda: next(decided),  # type: ignore[arg-type]
         restart=lambda: [],
         now=lambda: clock[0],
         sleep=sleep,
@@ -155,7 +156,7 @@ def test_at_level4_the_driver_only_waits_out_the_limit() -> None:
     code = drive(
         run_once=lambda: next(ends),
         level5=False,
-        decide=lambda: pytest.fail("a level 4 run decides nothing"),  # type: ignore[arg-type,return-value]
+        decide=lambda: pytest.fail("a level 4 run decides nothing"),
         restart=lambda: [],
         now=lambda: datetime(2026, 1, 1, tzinfo=UTC),
         sleep=lambda _: pytest.fail("a reset already past is not waited for"),
@@ -174,7 +175,7 @@ def test_the_command_drives_resume_with_the_run_s_own_arguments(tmp_path: Path) 
     write_run_config(tmp_path / "run.json", make_config())
     seen: list[list[str]] = []
 
-    def main(argv: list[str]) -> int:
+    def main(argv: Sequence[str]) -> int:
         seen.append(list(argv))
         return 0
 
@@ -248,7 +249,7 @@ def test_a_rule_line_is_written_once_per_item_however_often_the_rules_run(
 
     rig = _exhausted(tmp_path)
     loop = rig.open()
-    real = autonomy.record_decision
+    real = record_decision
 
     def killed(*_: object, **__: object) -> None:
         raise KeyboardInterrupt
@@ -274,7 +275,7 @@ def test_a_refused_decision_falls_back_to_the_next_rule_and_says_why(
 
     rig = _exhausted(tmp_path)
     loop = rig.open()
-    real = autonomy.record_decision
+    real = record_decision
     refused: list[str] = []
 
     def refuse_first(run_dir: Path, item_id: str, **kwargs: Any) -> object:  # noqa: ANN401
@@ -309,7 +310,7 @@ def test_a_rule_taken_in_a_later_round_is_the_one_counted(
     from physgate.orchestrator.exceptions import QueueError
 
     rig = _exhausted(tmp_path)
-    real = autonomy.record_decision
+    real = record_decision
 
     def refuse(_run_dir: Path, item_id: str, **_: Any) -> object:  # noqa: ANN401
         msg = "the view is stale"

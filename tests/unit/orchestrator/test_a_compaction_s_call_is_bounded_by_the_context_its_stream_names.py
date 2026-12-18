@@ -102,7 +102,7 @@ def test_the_real_sessions_figures_still_fit_their_own_sizes(
 ) -> None:
     held = reconcile(
         _result(totals, terminal="completed"),  # type: ignore[arg-type]
-        [*lines, cut],  # type: ignore[misc]
+        [*lines, cut],  # type: ignore[misc,list-item]
         compactions=len(sizes),
         message_id="compaction-1",
         pre_tokens=sizes,

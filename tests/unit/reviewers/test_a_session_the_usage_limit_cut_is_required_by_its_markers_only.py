@@ -150,7 +150,9 @@ def test_an_earlier_session_with_no_marker_requires_nothing_of_it(tmp_path: Path
 def test_a_marker_whose_call_is_not_found_brings_its_whole_session(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    real = packet_module.scan
+    import physgate.reviewers.scan as scan_module
+
+    real = scan_module.scan
 
     def scan(text: str) -> list[ScanHit]:
         found = list(real(text))

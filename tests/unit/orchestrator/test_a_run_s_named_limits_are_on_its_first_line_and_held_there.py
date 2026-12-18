@@ -17,10 +17,10 @@ from loop_fakes import FakeGate, Rig, plan
 from pydantic import ValidationError
 from sizing_restart_rig import layer
 
-from physgate.orchestrator.budget import ATTEMPT_LIMIT
+from physgate.orchestrator.budget import ATTEMPT_LIMIT, MAX_REPAIR_BUDGET
 from physgate.orchestrator.events import AttemptRejected, EscalationDecided, RunStarted, read_events
 from physgate.orchestrator.replay import replay
-from physgate.orchestrator.run_config import MAX_REPAIR_BUDGET, RunLimits
+from physgate.orchestrator.run_config import RunLimits
 from physgate.oslayer.probe import Present
 
 PRESENT = Present(mechanism="seatbelt", claude_version="2.1.301")

@@ -1075,6 +1075,7 @@ class Given(FakeChanges):
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ports.ChangeCheck:
         super().check(subtask_id, attempt_commit, role, series=series, follows=follows)
         return self.given[self.calls - 1]

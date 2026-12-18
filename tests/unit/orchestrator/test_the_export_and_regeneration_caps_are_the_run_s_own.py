@@ -9,6 +9,7 @@ given them, up to 1,800 s, 3,600 s and 16 sets.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from test_an_export_is_committed_only_in_its_module_s_exports_folder_within_its_caps import (
     EXPORTS,
@@ -79,7 +80,7 @@ def test_a_check_out_of_time_says_the_run_s_own_deadline() -> None:
     assert "deadline of 900 s" in derived._out_of_time("m/board.kicad_sch").reason  # noqa: SLF001
 
 
-def _record(tmp_path: Path, timeout_s: int) -> object:
+def _record(tmp_path: Path, timeout_s: int) -> Any:  # noqa: ANN401 - a stand-in environment
     import json
     from types import SimpleNamespace
 
@@ -98,13 +99,13 @@ def _record(tmp_path: Path, timeout_s: int) -> object:
 def test_a_recipe_past_the_run_s_own_timeout_is_refused_as_before(tmp_path: Path) -> None:
     import pytest
 
-    at_600 = derived.read_derivations(_record(tmp_path, 600))  # type: ignore[arg-type]
+    at_600 = derived.read_derivations(_record(tmp_path, 600))
     assert at_600[0].derivation.timeout_s == 600
     # A run that names no bound refuses 601 with the words it always had.
     with pytest.raises(derived.DerivedError, match="less than or equal to 600"):
-        derived.read_derivations(_record(tmp_path, 601))  # type: ignore[arg-type]
+        derived.read_derivations(_record(tmp_path, 601))
     # A run that names 1,800 takes it, and refuses past it.
-    named = derived.read_derivations(_record(tmp_path, 1_800), timeout_s=1_800)  # type: ignore[arg-type]
+    named = derived.read_derivations(_record(tmp_path, 1_800), timeout_s=1_800)
     assert named[0].derivation.timeout_s == 1_800
     with pytest.raises(derived.DerivedError, match="less than or equal to 1200"):
-        derived.read_derivations(_record(tmp_path, 1_201), timeout_s=1_200)  # type: ignore[arg-type]
+        derived.read_derivations(_record(tmp_path, 1_201), timeout_s=1_200)

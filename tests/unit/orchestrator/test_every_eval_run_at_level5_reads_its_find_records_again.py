@@ -191,11 +191,11 @@ def test_a_run_whose_released_part_has_no_record_writes_a_reading_that_says_so(
 
     rig = _rig(tmp_path / "run")
     monkeypatch.setattr(autopilot_module, "_branch_finds", lambda _t, _c: {})
-    real = autopilot_module.replay
+    from physgate.orchestrator.replay import replay as real
 
     def with_parts(events: Any) -> Any:  # noqa: ANN401 - a replayed state
         state = real(events)
-        state.parts_released = SimpleNamespace(
+        state.parts_released = SimpleNamespace(  # type: ignore[assignment]
             components=(
                 SimpleNamespace(node=NODE, choice="find"),
                 SimpleNamespace(node="mech.frame", choice="have"),

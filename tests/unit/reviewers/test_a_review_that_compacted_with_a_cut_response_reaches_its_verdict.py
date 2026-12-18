@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from account_shapes import (
@@ -35,14 +35,16 @@ from account_shapes import (
 from test_a_reviewer_that_compacts_carries_on_to_a_verdict import (
     COMPLETED,
     INVALID,
-    MODEL,
-    REPO,
-    ROLE,
     VALID,
     _lines,
     _setup,
     _verdict,
     boundary,
+)
+from test_the_reviewer_judges_an_unissued_revision_by_the_one_line_contract import (
+    MODEL,
+    REPO,
+    ROLE,
 )
 
 import physgate.reviewers.claude as claude
@@ -59,7 +61,7 @@ def _review(
     sessions: list[tuple[list[dict[str, Any]], dict[str, Any] | None, tuple[MessageUsage, ...]]],
     *,
     repairs: int = 0,
-    mismatch: str = "halt",
+    mismatch: Literal["halt", "record"] = "halt",
     tampered: str | None = None,
 ) -> ReviewResult | ReviewUnavailableError:
     """A review whose invocations' boundaries, results and lines are scripted in order."""

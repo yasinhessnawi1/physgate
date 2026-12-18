@@ -117,7 +117,10 @@ def test_only_a_level5_session_with_parts_is_told_to_write_find_records() -> Non
 def test_the_change_check_admits_a_find_record_only_at_level5_and_names_a_broken_one(
     tmp_path: Path,
 ) -> None:
-    from test_the_export_and_regeneration_caps_are_the_run_s_own import MODULE, _commit
+    from test_an_export_is_committed_only_in_its_module_s_exports_folder_within_its_caps import (
+        MODULE,
+    )
+    from test_the_export_and_regeneration_caps_are_the_run_s_own import _commit
 
     from physgate.orchestrator.merge import write_scope_violations
 
@@ -134,7 +137,11 @@ def test_the_change_check_admits_a_find_record_only_at_level5_and_names_a_broken
 def test_a_find_record_of_a_part_the_session_was_not_given_is_out_of_scope(
     tmp_path: Path,
 ) -> None:
-    from test_the_export_and_regeneration_caps_are_the_run_s_own import MODULE, _commit, _git
+    from test_an_export_is_committed_only_in_its_module_s_exports_folder_within_its_caps import (
+        MODULE,
+        _git,
+    )
+    from test_the_export_and_regeneration_caps_are_the_run_s_own import _commit
 
     from physgate.orchestrator.merge import write_scope_violations
 

@@ -181,6 +181,7 @@ class ScopeChecker:
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         base = sh(self.run.repo, "merge-base", self.run.run_branch, attempt_commit).strip()
         found = write_scope_violations(

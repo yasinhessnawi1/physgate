@@ -30,7 +30,7 @@ SIZE = ReadingSize(
 
 
 class _Measured(FakeReviewer):
-    def review(self, artefact: object) -> ReviewResult:  # type: ignore[override]
+    def review(self, artefact: object) -> ReviewResult:
         n = len(self.seen) + 1
         if n == 1:
             self.seen.append(artefact)  # type: ignore[arg-type]

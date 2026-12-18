@@ -84,7 +84,7 @@ def test_each_refused_blocked_verdict_is_counted_on_the_review(
     config = _config(
         review_repair_resumes=3, autonomy="level5", queue_decisions="act", os_layer=present
     )
-    real = claude.judge
+    real = judge
     calls: list[int] = []
 
     def blocked_twice(*args: object, **kwargs: object) -> object:

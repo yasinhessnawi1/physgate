@@ -1052,6 +1052,7 @@ class _Disputed(Scripted):
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         if subtask_id == BUS:
             self.disputes[BUS] = self.script[min(self.checked, len(self.script) - 1)]

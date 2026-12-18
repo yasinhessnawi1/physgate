@@ -17,6 +17,7 @@ from unreconciled_rig import UnreconciledDispatcher, drive, rig
 
 from physgate.orchestrator.events import (
     AccountRecorded,
+    Event,
     FindingsRecorded,
     Incident,
     read_events,
@@ -24,7 +25,7 @@ from physgate.orchestrator.events import (
 from physgate.orchestrator.protocols import UnreconciledAccount
 
 
-def _events(tmp_path: Path) -> list[object]:
+def _events(tmp_path: Path) -> list[Event]:
     return list(read_events(tmp_path / "events.jsonl"))
 
 

@@ -12,6 +12,7 @@ resolution whose figures are not the incident's. A tampered stream is never reso
 
 from __future__ import annotations
 
+import functools
 import io
 import json
 import sys
@@ -184,7 +185,7 @@ def test_a_resolution_not_confirmed_or_without_a_name_records_nothing(tmp_path: 
         ("yes", {"reason": " "}, "by name and with a reason"),
         ("yes", {"by": "rule"}, "is the rule's"),
     ):
-        got = outcome_of(lambda a=answer, g=given: _resolve(tmp_path, a, **g))
+        got = outcome_of(functools.partial(_resolve, tmp_path, answer, **given))
         assert isinstance(got, RunStateError), (answer, given, got)
         assert words in str(got)
         assert log.read_bytes() == before

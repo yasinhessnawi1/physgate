@@ -12,12 +12,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loop_fakes import FakeDispatcher, FakeReviewer, MessageUsage, Rig, plan, usage
+from loop_fakes import FakeDispatcher, FakeReviewer, Rig, plan, usage
 from orch_helpers import make_config
 
 from physgate.orchestrator.events import ReviewRan, ReviewUnavailable, RuleApplied, read_events
 from physgate.orchestrator.exceptions import ReviewUnavailableError
-from physgate.orchestrator.protocols import ReviewResult
+from physgate.orchestrator.protocols import MessageUsage, ReviewResult
 from physgate.orchestrator.run_config import ModelStrings
 from physgate.oslayer.probe import Present
 from physgate.reviewers.claude import ReviewerSetup, design_reviewer

@@ -21,6 +21,7 @@ from knowledge_fixture import write_fixture
 from packet_fixture import (
     ISSUED,
     SPEC,
+    Attempt,
     artefact_of,
     event,
     make_attempt,
@@ -78,7 +79,7 @@ def _earlier(tmp_path: Path) -> SessionTrajectory:
     )
 
 
-def _packet(tmp_path: Path) -> tuple[Packet, Path, object]:
+def _packet(tmp_path: Path) -> tuple[Packet, Path, Attempt]:
     attempt = make_attempt(tmp_path, stream(with_checks_off=False))
     artefact = artefact_of(attempt, earlier_sessions=(_earlier(tmp_path),))
     library = tmp_path / "harness"

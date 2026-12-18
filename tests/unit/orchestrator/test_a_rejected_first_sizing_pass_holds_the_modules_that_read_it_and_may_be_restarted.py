@@ -317,6 +317,7 @@ class Following(FakeChanges):
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         self.told.append((subtask_id, follows))
         return super().check(subtask_id, attempt_commit, role, series=series, follows=follows)

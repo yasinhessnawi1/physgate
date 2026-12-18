@@ -104,6 +104,7 @@ class Following(FakeChanges):
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         found = super().check(subtask_id, attempt_commit, role, series=series)
         if follows is None:

@@ -46,6 +46,7 @@ from physgate.orchestrator.credentials import Credential
 from physgate.orchestrator.dispatch import ClaudeDispatcher
 from physgate.orchestrator.events import (
     AccountRecorded,
+    Event,
     Halted,
     Incident,
     ReviewUnavailable,
@@ -56,7 +57,7 @@ from physgate.orchestrator.merge import RunGit
 from physgate.orchestrator.ports import Leftover
 
 
-def _events(tmp_path: Path) -> list[object]:
+def _events(tmp_path: Path) -> list[Event]:
     return list(read_events(tmp_path / "events.jsonl"))
 
 

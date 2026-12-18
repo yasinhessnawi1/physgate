@@ -79,7 +79,7 @@ def _ports(rig: Rig, endpoint: Endpoint) -> Ports:
 
     stores: dict[str, ReplanStore] = {}
     return Ports(
-        store_for=store_for,  # type: ignore[arg-type]
+        store_for=store_for,
         caller=endpoint.caller,
         material=lambda _config: FakeMaterial(),
     )
@@ -224,7 +224,7 @@ def test_the_driver_stops_once_its_drives_are_spent_and_says_so() -> None:
     code = drive(
         run_once=lambda: Driven(0),
         level5=True,
-        decide=lambda: ["always more"],  # type: ignore[list-item,return-value]
+        decide=lambda: ["always more"],  # type: ignore[list-item]
         restart=lambda: [],
         now=lambda: datetime(2026, 12, 18, tzinfo=UTC),
         sleep=lambda _s: None,

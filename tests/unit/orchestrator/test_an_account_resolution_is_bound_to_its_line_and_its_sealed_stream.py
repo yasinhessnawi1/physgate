@@ -71,6 +71,7 @@ def test_a_resolution_killed_after_its_line_is_written_again_and_counted_once(
     assert isinstance(_resolve(tmp_path), AccountResolved)
     events = list(read_events(tmp_path / "events.jsonl"))
     line, resolved = events[-2], events[-1]
+    assert isinstance(line, TokensUsed) and isinstance(resolved, AccountResolved)
     # The process was killed after the line: the log ends on it, and the run is still halted.
     log = tmp_path / "events.jsonl"
     log.write_bytes(b"".join(raw + b"\n" for raw in log.read_bytes().splitlines()[:-1]))
@@ -78,7 +79,9 @@ def test_a_resolution_killed_after_its_line_is_written_again_and_counted_once(
     assert isinstance(again, AccountResolved)
     events = list(read_events(log))
     assert [e.kind for e in events][-3:] == ["tokens_used", "tokens_used", "account_resolved"]
-    assert events[-3].usage == events[-2].usage == line.usage
+    first, second = events[-3], events[-2]
+    assert isinstance(first, TokensUsed) and isinstance(second, TokensUsed)
+    assert first.usage == second.usage == line.usage
     assert again.account == resolved.account
     replay(events)
     spent = TokenAccount.from_events(events).by_attribution()["session:sess-1"]
