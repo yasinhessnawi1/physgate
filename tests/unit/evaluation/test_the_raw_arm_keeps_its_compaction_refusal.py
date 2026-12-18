@@ -31,7 +31,13 @@ def test_a_cut_response_at_a_completed_end_that_compacted_is_still_refused_by_th
     )
     assert "msg_cut" in refused and "completed" in refused
     # The harness's own path reads the same session.
-    held_to_totals(result, [*THREE_LINES, THREE_CUT_LINE], compactions=3, message_id="compaction-1")
+    held_to_totals(
+        result,
+        [*THREE_LINES, THREE_CUT_LINE],
+        compactions=3,
+        message_id="compaction-1",
+        pre_tokens=(942_153, 1_078_589, 1_014_551),
+    )
 
 
 def test_a_difference_past_one_call_at_an_api_error_is_still_refused_by_the_arm() -> None:
@@ -41,4 +47,10 @@ def test_a_difference_past_one_call_at_an_api_error_is_still_refused_by_the_arm(
     assert refused is not None
     assert refused.startswith("more input than the compactions the stream shows could have read")
     assert "'difference': '1205416'" in refused
-    held_to_totals(result, [*ONE_LINES, ONE_CUT_LINE], compactions=1, message_id="compaction-1")
+    held_to_totals(
+        result,
+        [*ONE_LINES, ONE_CUT_LINE],
+        compactions=1,
+        message_id="compaction-1",
+        pre_tokens=(988_451,),
+    )

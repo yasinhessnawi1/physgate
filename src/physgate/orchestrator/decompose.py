@@ -1891,7 +1891,11 @@ def call(
     # A compaction's own call is in the totals and in no message: one line of its own, as a
     # review's; with no boundary, any difference refuses as before.
     usage = held_to_totals(
-        result, usage, compactions=compact_boundaries(stdout), message_id=FIRST_COMPACTION
+        result,
+        usage,
+        compactions=compact_boundaries(stdout),
+        message_id=FIRST_COMPACTION,
+        pre_tokens=boundary_sizes(stdout),
     )
     cause, detail, plan, model, turns = judge(
         result,

@@ -22,6 +22,7 @@ import pytest
 from design_review_rig import outcome_of
 from loop_fakes import FakeDispatcher, KilledError
 from unreconciled_rig import (
+    BOUNDARY_SIZE,
     DIFFERENCE,
     REVIEW_LINES,
     ROLE_LINES,
@@ -82,16 +83,16 @@ def test_the_command_refuses_unless_a_person_is_at_a_terminal_and_records_nothin
 
 
 def test_a_role_session_s_halt_is_shown_recorded_and_the_resume_goes_on(tmp_path: Path) -> None:
-    made = rig(tmp_path, "halt")
+    made = rig(tmp_path, "halt", dispatcher=UnreconciledDispatcher(boundary=True))
     assert drive(made) == "halted"
     early = outcome_of(lambda: drive(made, resume=True))
     assert isinstance(early, RunStateError), early
     resolved, shown = _resolve(tmp_path)
-    account = figures("session:sess-1", ROLE_LINES)
+    account = figures("session:sess-1", ROLE_LINES, boundary=True)
     text = "\n".join(shown)
     assert "session sess-1 (session:sess-1)" in text
     assert f"stream sealed: {'c' * 64}" in text
-    assert "compaction boundaries: 1 (990000)" in text
+    assert f"compaction boundaries: 1 ({BOUNDARY_SIZE})" in text
     assert "input 5, output 3, cache read 900, cache write 40" in text
     assert isinstance(resolved, AccountResolved)
     assert resolved.account == account and resolved.by == "a person"

@@ -60,24 +60,35 @@ def test_the_three_boundary_fixture_has_the_binary_s_figures() -> None:
     assert _read(THREE_TOTALS) - _read(_plus(*(m.usage for m in THREE_LINES))) == 3_455_233
 
 
+#: The context size each boundary of the two sessions' streams names (``pre_tokens``).
+ONE_SIZES = (988_451,)
+THREE_SIZES = (942_153, 1_078_589, 1_014_551)
 SHAPES = [
-    pytest.param(ONE_TOTALS, ONE_LINES, ONE_CUT_LINE, ONE_CALL, 1, id="one boundary"),
-    pytest.param(THREE_TOTALS, THREE_LINES, THREE_CUT_LINE, THREE_CALLS, 3, id="three boundaries"),
+    pytest.param(ONE_TOTALS, ONE_LINES, ONE_CUT_LINE, ONE_CALL, ONE_SIZES, id="one boundary"),
+    pytest.param(
+        THREE_TOTALS, THREE_LINES, THREE_CUT_LINE, THREE_CALLS, THREE_SIZES, id="three boundaries"
+    ),
 ]
 
 
 @pytest.mark.parametrize("terminal", ["api_error", "completed"])
-@pytest.mark.parametrize(("totals", "lines", "cut", "call", "boundaries"), SHAPES)
+@pytest.mark.parametrize(("totals", "lines", "cut", "call", "sizes"), SHAPES)
 def test_the_cut_response_is_counted_and_the_rest_is_the_compaction_s_call(  # noqa: PLR0913
     totals: Usage,
     lines: list[MessageUsage],
     cut: MessageUsage,
     call: Usage,
-    boundaries: int,
+    sizes: tuple[int, ...],
     terminal: str,
 ) -> None:
     result = _result(totals, terminal=terminal)
-    held = held_to_totals(result, [*lines, cut], compactions=boundaries, message_id="compaction-1")
+    held = held_to_totals(
+        result,
+        [*lines, cut],
+        compactions=len(sizes),
+        message_id="compaction-1",
+        pre_tokens=sizes,
+    )
     by_id = {m.message_id: m for m in held}
     assert by_id["msg_cut"].abandoned and by_id["msg_cut"].in_binary_totals
     assert by_id["compaction-1"].compaction and by_id["compaction-1"].usage == call
@@ -94,6 +105,7 @@ def test_totals_that_leave_the_cut_response_out_make_the_rest_the_call_and_keep_
         [*ONE_LINES, cut],
         compactions=1,
         message_id="compaction-1",
+        pre_tokens=ONE_SIZES,
     )
     by_id = {m.message_id: m for m in held}
     assert by_id["msg_cut"].abandoned and not by_id["msg_cut"].in_binary_totals
@@ -165,6 +177,7 @@ def test_a_cut_response_an_earlier_invocation_counted_stays_counted() -> None:
         [*ONE_LINES, earlier],
         compactions=1,
         message_id="compaction-2",
+        pre_tokens=ONE_SIZES,
     )
     assert {m.message_id: m for m in held}["msg_cut"].in_binary_totals
     assert _plus(*(m.usage for m in held if m.counted)) == totals

@@ -13,6 +13,7 @@ from typing import Any
 
 from loop_fakes import FakeDispatcher, FakeReviewer, Rig, plan, usage
 
+from physgate.orchestrator.accounting import reconcile
 from physgate.orchestrator.events import read_events
 from physgate.orchestrator.exceptions import UnreconciledError
 from physgate.orchestrator.ports import Leftover, SessionReport
@@ -29,7 +30,7 @@ ZERO = Usage(
 DIFFERENCE = Usage(
     input_tokens=5, output_tokens=3, cache_read_input_tokens=900, cache_creation_input_tokens=40
 )
-REASON = "the binary's totals are not the lines and what the compactions could spend"
+REASON = "the per-message account differs from the binary's own totals"
 
 
 def plus(*usages: Usage) -> Usage:
@@ -46,28 +47,52 @@ def figures(
     lines: tuple[MessageUsage, ...],
     *,
     short: bool = False,
-    explained: bool = True,
+    boundary: bool = False,
 ) -> UnreconciledAccount:
-    """The figures of an account whose totals exceed its lines by :data:`DIFFERENCE`.
+    """The figures the account's own check refuses for totals past ``lines`` by a difference.
 
-    ``short``: totals less than the lines in a class, which no line settles. ``explained``: the
-    stream shows a boundary whose own context size covers the difference; else none at all.
+    Read through the real check (``accounting.reconcile``), never written by hand, so every
+    figure here is one a run can meet. ``short``: totals less than the lines in a class, which no
+    line settles. ``boundary``: the stream shows a boundary whose own context size is smaller than
+    the difference; else none at all. Neither is explained by the session's own stream.
     """
     counted = plus(*(m.usage for m in lines))
     totals = plus(counted, DIFFERENCE)
     if short:
         totals = totals.model_copy(update={"output_tokens": 0})
-    return UnreconciledAccount(
-        totals=totals,
-        lines=counted,
-        cut=ZERO,
-        compactions=1 if explained else 0,
-        pre_tokens=(990_000,) if explained else (),
-        reason=REASON,
-        session_id=attribution.split(":", 1)[1],
-        attribution=attribution,
-        seal_sha256="c" * 64,
-    )
+    result = {
+        "type": "result",
+        "modelUsage": {
+            "claude-sonnet-5": {
+                "inputTokens": totals.input_tokens,
+                "outputTokens": totals.output_tokens,
+                "cacheReadInputTokens": totals.cache_read_input_tokens,
+                "cacheCreationInputTokens": totals.cache_creation_input_tokens,
+            }
+        },
+    }
+    try:
+        reconcile(
+            result,
+            lines,
+            compactions=1 if boundary else 0,
+            message_id="compaction-1",
+            pre_tokens=(BOUNDARY_SIZE,) if boundary else (),
+        )
+    except UnreconciledError as exc:
+        return exc.account.model_copy(
+            update={
+                "session_id": attribution.split(":", 1)[1],
+                "attribution": attribution,
+                "seal_sha256": "c" * 64,
+            }
+        )
+    msg = "the totals were reconciled; the rig's figures are an account the check refuses"
+    raise AssertionError(msg)
+
+
+#: A boundary's own context size, smaller than :data:`DIFFERENCE`'s input classes.
+BOUNDARY_SIZE = 500
 
 
 #: A role session's lines, as the fake dispatcher reports them for its first call.
@@ -82,7 +107,7 @@ class UnreconciledDispatcher(FakeDispatcher):
     """The first session's account is unreconciled; ``leftover`` is found by the next resume."""
 
     short: bool = False
-    explained: bool = True
+    boundary: bool = False
     leftover: Leftover | None = None
     unreconciled_on: int = 1
 
@@ -91,7 +116,7 @@ class UnreconciledDispatcher(FakeDispatcher):
         if len(self.requests) != self.unreconciled_on:
             return report
         account = figures(
-            f"session:{report.session_id}", ROLE_LINES, short=self.short, explained=self.explained
+            f"session:{report.session_id}", ROLE_LINES, short=self.short, boundary=self.boundary
         )
         return report.model_copy(update={"account_unreconciled": account})
 
@@ -108,7 +133,7 @@ class UnreconciledReviewer(FakeReviewer):
     """The first review's account is unreconciled: raised under halt, carried under record."""
 
     record: bool = False
-    explained: bool = True
+    boundary: bool = False
     calls: list[int] = field(default_factory=list)
 
     def review(self, artefact: Any) -> ReviewResult:  # noqa: ANN401
@@ -116,7 +141,7 @@ class UnreconciledReviewer(FakeReviewer):
         self.calls.append(len(self.seen))
         if len(self.seen) != 1:
             return result
-        account = figures(f"reviewer:{result.session_id}", REVIEW_LINES, explained=self.explained)
+        account = figures(f"reviewer:{result.session_id}", REVIEW_LINES, boundary=self.boundary)
         if self.record:
             return result.model_copy(update={"usage": REVIEW_LINES, "unreconciled": account})
         raise UnreconciledError(REASON, account=account, lines=REVIEW_LINES)

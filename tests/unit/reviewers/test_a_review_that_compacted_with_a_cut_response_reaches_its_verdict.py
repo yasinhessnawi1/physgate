@@ -163,8 +163,8 @@ def test_a_boundary_of_an_invocation_with_no_result_is_counted_once_by_the_next(
     sessions: list[tuple[list[dict[str, Any]], dict[str, Any] | None, tuple[MessageUsage, ...]]]
     sessions = [
         # A refused answer with no totals: its boundary's call is in no figure yet.
-        ([boundary(900_000), COMPLETED], {**_verdict(INVALID), "modelUsage": {}}, first),
-        ([boundary(950_000), COMPLETED], _with_totals(VALID, totals, "completed"), resumed),
+        ([boundary(988_451), COMPLETED], {**_verdict(INVALID), "modelUsage": {}}, first),
+        ([boundary(988_451), COMPLETED], _with_totals(VALID, totals, "completed"), resumed),
     ]
     reviewed = _review(tmp_path, monkeypatch, sessions, repairs=1)
     assert isinstance(reviewed, ReviewResult), reviewed

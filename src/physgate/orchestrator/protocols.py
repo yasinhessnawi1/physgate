@@ -15,6 +15,7 @@ their fields by code, never phrased by a model.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, Literal, Protocol, runtime_checkable
 
 from pydantic import (
@@ -131,6 +132,26 @@ TOKEN_CLASSES: tuple[str, ...] = (
 )
 
 
+def compaction_fits(
+    difference: Mapping[str, int],
+    compactions: int,
+    pre_tokens: Sequence[int | None],
+    *,
+    output_bound: int,
+) -> bool:
+    """Whether ``difference`` is what ``compactions`` calls that read ``pre_tokens`` could spend.
+
+    Non-negative in every class; its input classes together within the sum of the context sizes
+    the boundaries name, a boundary that names none counting nothing, since each call reads the
+    conversation it summarises and no more; its output within ``output_bound`` per call.
+    """
+    if any(value < 0 for value in difference.values()):
+        return False
+    read = sum(v for name, v in difference.items() if name != "output_tokens")
+    sizes = sum(p for p in tuple(pre_tokens)[:compactions] if p)
+    return read <= sizes and difference.get("output_tokens", 0) <= compactions * output_bound
+
+
 class UnreconciledAccount(_Frozen):
     """The figures of a session's account that the binary's own totals did not bear out.
 
@@ -165,26 +186,23 @@ class UnreconciledAccount(_Frozen):
         }
 
     def explained(self, *, output_bound: int) -> bool:
-        """Whether the session's own stream explains the difference, the cut responses counted.
+        """Whether the session's own stream explains the difference, read as the account reads it.
 
-        The difference (the totals less the counted lines) must be non-negative in every class,
-        its input classes within what the boundaries' calls read by their own context sizes
-        (``pre_tokens``; a boundary that names none counts nothing) plus what the cut responses
-        read, and its output within ``output_bound`` per boundary. With no boundary nothing is
-        explained.
+        The account's own reading (``accounting.reconcile``): the difference with the cut
+        responses counted in the totals (the totals less the counted lines and the cut ones), or
+        with them left out (less the counted lines alone), must fit what the boundaries' calls
+        could spend (:func:`compaction_fits`): non-negative in every class, its input classes
+        within the sum of the boundaries' own context sizes and its output within
+        ``output_bound`` per boundary. A cut response's read explains a difference only where the
+        totals count it. With no boundary nothing is explained.
         """
         if not self.compactions:
             return False
-        difference = self.difference()
-        if any(value < 0 for value in difference.values()):
-            return False
-        read = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
-        allowed = sum(p for p in self.pre_tokens if p) + sum(
-            int(getattr(self.cut, name)) for name in read
-        )
-        return (
-            sum(difference[name] for name in read) <= allowed
-            and difference["output_tokens"] <= self.compactions * output_bound
+        left_out = self.difference()
+        counted = {name: left_out[name] - int(getattr(self.cut, name)) for name in TOKEN_CLASSES}
+        return any(
+            compaction_fits(d, self.compactions, self.pre_tokens, output_bound=output_bound)
+            for d in (counted, left_out)
         )
 
     def settling(self) -> Usage | None:

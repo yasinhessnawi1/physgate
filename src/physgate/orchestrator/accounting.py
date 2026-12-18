@@ -46,7 +46,12 @@ from physgate.orchestrator.exceptions import (
     RoutingTokensError,
     UnreconciledError,
 )
-from physgate.orchestrator.protocols import MessageUsage, UnreconciledAccount, Usage
+from physgate.orchestrator.protocols import (
+    MessageUsage,
+    UnreconciledAccount,
+    Usage,
+    compaction_fits,
+)
 
 _ZERO = Usage(
     input_tokens=0, output_tokens=0, cache_read_input_tokens=0, cache_creation_input_tokens=0
@@ -311,19 +316,18 @@ def _less(left: Usage, right: Usage) -> dict[str, int]:
     }
 
 
-def _within(difference: Mapping[str, int], compactions: int) -> bool:
+def _within(
+    difference: Mapping[str, int], compactions: int, pre_tokens: tuple[int | None, ...]
+) -> bool:
     """Whether ``difference`` is what ``compactions`` calls could spend: none where there are none.
 
-    Non-negative in every class, its input classes together within the window per call and its
-    output within the output cap per call (:data:`COMPACTION_INPUT_BOUND`,
-    :data:`COMPACTION_OUTPUT_BOUND`).
+    Non-negative in every class, its input classes together within the context sizes the stream's
+    own boundaries name (``pre_tokens``; one that names none counts nothing), never a flat window
+    per call, and its output within the output cap per call (:data:`COMPACTION_OUTPUT_BOUND`).
+    The one reading :meth:`~physgate.orchestrator.protocols.UnreconciledAccount.explained` takes.
     """
-    if any(value < 0 for value in difference.values()):
-        return False
-    read = sum(v for f, v in difference.items() if f != "output_tokens")
-    return (
-        read <= compactions * COMPACTION_INPUT_BOUND
-        and difference["output_tokens"] <= compactions * COMPACTION_OUTPUT_BOUND
+    return compaction_fits(
+        difference, compactions, pre_tokens, output_bound=COMPACTION_OUTPUT_BOUND
     )
 
 
@@ -385,7 +389,7 @@ def reconcile(  # noqa: PLR0913 - one invocation's end, read with what its strea
             return usages
     else:
         for lines, difference in ((marked, counted_in), (usages, left_out)):
-            if _within(difference, compactions):
+            if _within(difference, compactions, pre_tokens):
                 if not any(difference.values()):
                     return lines
                 call = MessageUsage(

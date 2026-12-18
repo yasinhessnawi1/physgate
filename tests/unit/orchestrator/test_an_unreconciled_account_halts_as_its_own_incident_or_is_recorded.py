@@ -150,12 +150,15 @@ def _held_to_totals(tmp_path: Path, attribution: str, lines: tuple[object, ...])
     assert not any(isinstance(e, Incident) for e in events)
 
 
-def test_under_record_a_role_session_s_account_is_recorded_and_the_run_goes_on(
+def test_under_record_a_role_session_s_account_the_check_refused_still_halts(
     tmp_path: Path,
 ) -> None:
+    # The account's check and ``explained`` are one reading: an account the check refused is one
+    # the session's own stream does not explain, so a role session's halts under either rule.
     made = rig(tmp_path, "record")
-    assert drive(made) == "done"
-    _held_to_totals(tmp_path, "session:sess-1", ROLE_LINES)
+    assert drive(made) == "halted"
+    (incident,) = [e for e in _events(tmp_path) if isinstance(e, Incident)]
+    assert incident.cause == "account_unreconciled"
 
 
 def test_under_record_a_review_keeps_its_verdict_and_its_account_is_recorded(
@@ -168,34 +171,35 @@ def test_under_record_a_review_keeps_its_verdict_and_its_account_is_recorded(
     _held_to_totals(tmp_path, "reviewer:rev-1", REVIEW_LINES)
 
 
-def test_under_record_a_leftover_s_account_is_recorded_beside_its_lines(tmp_path: Path) -> None:
+def test_under_record_a_leftover_review_s_account_is_recorded_beside_its_lines(
+    tmp_path: Path,
+) -> None:
     leftover = Leftover(
         session_id="left-1",
         pid=1,
         killed=0,
         stopped=False,
-        kind="session",
-        usage=ROLE_LINES,
+        kind="reviewer",
+        usage=REVIEW_LINES,
         complete=True,
-        unreconciled=figures("session:left-1", ROLE_LINES),
+        unreconciled=figures("reviewer:left-1", REVIEW_LINES),
     )
     made = rig(tmp_path, "record", dispatcher=UnreconciledDispatcher(unreconciled_on=0))
     made.dispatcher.leftover = leftover  # type: ignore[attr-defined]
     assert drive(made) == "done"
-    _held_to_totals(tmp_path, "session:left-1", ROLE_LINES)
+    _held_to_totals(tmp_path, "reviewer:left-1", REVIEW_LINES)
 
 
-def test_under_record_a_role_session_s_explained_difference_is_recorded(tmp_path: Path) -> None:
-    assert figures("session:sess-1", ROLE_LINES).explained(output_bound=64_000)
-    made = rig(tmp_path, "record")
-    assert drive(made) == "done"
-    _held_to_totals(tmp_path, "session:sess-1", ROLE_LINES)
+def test_no_account_the_check_refuses_is_one_its_stream_explains() -> None:
+    for boundary in (False, True):
+        account = figures("session:sess-1", ROLE_LINES, boundary=boundary)
+        assert not account.explained(output_bound=64_000)
 
 
 def test_under_record_a_role_session_s_unexplained_difference_still_halts(tmp_path: Path) -> None:
-    unexplained = figures("session:sess-1", ROLE_LINES, explained=False)
+    unexplained = figures("session:sess-1", ROLE_LINES, boundary=True)
     assert not unexplained.explained(output_bound=64_000)
-    made = rig(tmp_path, "record", dispatcher=UnreconciledDispatcher(explained=False))
+    made = rig(tmp_path, "record", dispatcher=UnreconciledDispatcher(boundary=True))
     assert drive(made) == "halted"
     events = _events(tmp_path)
     (incident,) = [e for e in events if isinstance(e, Incident)]
@@ -215,7 +219,7 @@ def test_under_record_a_role_session_s_totals_short_of_its_lines_still_halt(
 def test_under_record_a_review_s_unexplained_difference_is_recorded_and_its_verdict_stands(
     tmp_path: Path,
 ) -> None:
-    reviewer = UnreconciledReviewer(record=True, explained=False)
+    reviewer = UnreconciledReviewer(record=True, boundary=True)
     made = rig(tmp_path, "record", dispatcher=FakeDispatcher(), reviewer=reviewer)
     assert drive(made) == "done"
     assert reviewer.calls == [1]
@@ -231,7 +235,7 @@ def test_under_record_an_unexplained_leftover_role_session_still_halts(tmp_path:
         kind="session",
         usage=ROLE_LINES,
         complete=True,
-        unreconciled=figures("session:left-1", ROLE_LINES, explained=False),
+        unreconciled=figures("session:left-1", ROLE_LINES, boundary=True),
     )
     made = rig(tmp_path, "record", dispatcher=UnreconciledDispatcher(unreconciled_on=0))
     made.dispatcher.leftover = leftover  # type: ignore[attr-defined]
@@ -245,9 +249,10 @@ def test_an_account_the_stream_explains_only_past_the_flat_bound_is_explained() 
 
     from physgate.orchestrator.protocols import UnreconciledAccount
 
-    # Past one call's flat window, within the boundary's own size and the cut response's read.
+    # Past one call's flat window with the cut response left out; within the boundary's own size
+    # with it counted, which the totals can: no class is left negative.
     account = UnreconciledAccount(
-        totals=_usage(0, 1_000, 50_000, 1_050_000),
+        totals=_usage(0, 1_000, 400_000, 650_000),
         lines=_usage(0, 0, 0, 0),
         cut=_usage(0, 0, 300_000, 0),
         compactions=1,
@@ -294,8 +299,9 @@ def test_the_leftover_reader_names_an_unreconciled_account_and_not_a_tampered_st
 def test_the_cost_reader_lists_the_recorded_difference_apart(tmp_path: Path) -> None:
     from physgate.evaluation.observe import cost
 
-    made = rig(tmp_path, "record")
+    reviewer = UnreconciledReviewer(record=True)
+    made = rig(tmp_path, "record", dispatcher=FakeDispatcher(), reviewer=reviewer)
     assert drive(made) == "done"
     assert "unreconciled" in cost.CostLine.model_fields
     account = TokenAccount.from_events(_events(tmp_path))
-    assert account.unreconciled() == {"session:sess-1": DIFFERENCE}
+    assert account.unreconciled() == {"reviewer:rev-1": DIFFERENCE}

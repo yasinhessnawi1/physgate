@@ -85,6 +85,7 @@ def test_the_leftover_reader_gives_the_live_end_s_lines_and_finds_nothing(  # no
         [*lines, cut],  # type: ignore[list-item]
         compactions=len(sizes),
         message_id="compaction-1",
+        pre_tokens=sizes,
     )
     assert left.usage == live
     assert _plus(*(m.usage for m in left.usage if m.counted)) == totals
@@ -94,8 +95,8 @@ def test_a_stream_with_no_result_has_its_boundary_counted_by_the_next_once(
     tmp_path: Path,
 ) -> None:
     totals = _plus(*(m.usage for m in ONE_LINES), ONE_CALL, ONE_CALL)
-    first = stream_of(ONE_LINES[:10], (900_000,), None)
-    resumed = stream_of(ONE_LINES[10:], (950_000,), _result(totals, terminal="completed"))
+    first = stream_of(ONE_LINES[:10], (988_451,), None)
+    resumed = stream_of(ONE_LINES[10:], (988_451,), _result(totals, terminal="completed"))
     left = _read(tmp_path, [first, resumed])
     assert left.tampered is None, left.tampered
     calls = [m for m in left.usage if m.compaction]
