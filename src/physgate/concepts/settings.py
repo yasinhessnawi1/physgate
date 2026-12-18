@@ -41,6 +41,7 @@ from physgate.orchestrator.run_config import (
     endpoint_of,
     harness_root,
     harness_state,
+    limits_named,
     network_enforced,
     plan_review_bounds_named,
     require_reportable,
@@ -80,7 +81,9 @@ def call_config(
     fields: dict[str, Any] = {
         # A plan-review bound the file does not name is the run's own, as a run's is read, and so
         # are repair resumes.
-        **sizing_restart_named(review_repairs_named(plan_review_bounds_named(dict(params)))),
+        **limits_named(
+            sizing_restart_named(review_repairs_named(plan_review_bounds_named(dict(params))))
+        ),
         "run_id": set_id,
         "seed": seed,
         "brief_sha256": brief_sha256,

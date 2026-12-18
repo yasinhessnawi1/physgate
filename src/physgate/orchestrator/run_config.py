@@ -379,6 +379,39 @@ def sizing_restart_named(params: Mapping[str, object]) -> dict[str, object]:
     return {SIZING_RESTART: None, **params}
 
 
+#: What a session's account the binary's totals do not bear out does to the run: ``halt``, an
+#: incident a person resolves at a terminal, or ``record``, a line with the figures and the
+#: difference counted as its own token line, and the run goes on. ``halt`` is what a parameters
+#: file that names none and a run recorded before the field existed read as, and what a run at
+#: that value leaves out of its recorded form.
+ACCOUNTING_MISMATCH = "accounting_mismatch"
+#: The most a review's required reading may be, in estimated tokens, before its session is
+#: spawned: ``None`` for no bound. A parameters file that names none and a run recorded before
+#: the field existed read as ``None``, which a run leaves out of its recorded form.
+REVIEW_INPUT_BOUND = "review_input_bound"
+#: How a review requires the earlier sessions of an attempt that a session ended for
+#: infrastructure: ``markers``, each earlier session shown whole and required only as the scan's
+#: marker excerpts, the last session in full; or ``None``, every session required in full. A
+#: parameters file that names none and a run recorded before the field existed read as ``None``,
+#: which a run leaves out of its recorded form.
+REVIEW_EARLIER_SESSIONS = "review_earlier_sessions"
+
+
+def limits_named(params: Mapping[str, object]) -> dict[str, object]:
+    """``params`` with the accounting rule, the review's input bound and its reading named.
+
+    Where a file names none of them: ``halt``, no bound, and every session required in full, as
+    every run before the fields existed. Any value a file does name is left for the
+    configuration's validation to judge.
+    """
+    return {
+        ACCOUNTING_MISMATCH: "halt",
+        REVIEW_INPUT_BOUND: None,
+        REVIEW_EARLIER_SESSIONS: None,
+        **params,
+    }
+
+
 def allows_restarts(config: RunConfig) -> bool:
     """Whether a run under ``config`` allows a person to restart a module that did not merge.
 
@@ -454,6 +487,24 @@ class RunConfig(_Frozen):
     #: is what a parameters file that names none reads as, and what a run recorded before the
     #: field existed ran with.
     sizing_restart: Literal["hold"] | None
+    #: A session's account that the binary's totals do not bear out, after every reading the
+    #: account takes (``accounting.reconcile``): ``halt``, an ``account_unreconciled`` incident a
+    #: person resolves at a terminal; ``record``, a line with the figures, the difference counted
+    #: as a token line of its own, and the run goes on, a review keeping its verdict. A stream
+    #: something else wrote halts in both. ``halt`` is what a parameters file that names none
+    #: reads as, and what a run recorded before the field existed ran with.
+    accounting_mismatch: Literal["halt", "record"]
+    #: The most a review's required reading may be, in tokens estimated from its bytes, before
+    #: its session is spawned: a packet over it is no review, ``input_over_bound``, and spends
+    #: nothing. ``None`` for no bound, which a parameters file that names none reads as, and
+    #: which a run recorded before the field existed ran with.
+    review_input_bound: Annotated[int, Field(gt=0)] | None
+    #: ``markers``: where a session of an attempt ended for infrastructure and a fresh one
+    #: carried on in the same worktree, the review requires the last session in full and each
+    #: earlier one only as the scan's marker excerpts, every session still shown whole. ``None``
+    #: requires every session in full, which a parameters file that names none reads as, and
+    #: which a run recorded before the field existed ran with.
+    review_earlier_sessions: Literal["markers"] | None
     #: Passed to every role session as ``--thinking-display``. ``summarized`` puts a
     #: summary of the session's reasoning into its trajectory, which its reviewer reads;
     #: the binary's own default leaves the reasoning out. A run recorded before this
@@ -812,9 +863,10 @@ class RunConfig(_Frozen):
         ``tool_servers`` when ``None``,
         ``tool_search`` when ``offered``, ``python_bytecode`` when ``written``, ``binary`` and
         ``account`` when ``None``, and ``plan_review_effort`` and ``plan_review_max_output_tokens``
-        when ``None`` (the run's own values), and ``review_repair_resumes`` and ``sizing_restart``
-        when ``None``, so their recorded digests still name them. A run that names a binding
-        always records it, so the binding is part of its manifest id.
+        when ``None`` (the run's own values), ``review_repair_resumes``, ``sizing_restart``,
+        ``review_input_bound`` and ``review_earlier_sessions`` when ``None``, and
+        ``accounting_mismatch`` when ``halt``, so their recorded digests still name them. A run
+        that names a binding always records it, so the binding is part of its manifest id.
         """
         exclude = set()
         if self.thinking_display == "omitted":
@@ -871,6 +923,12 @@ class RunConfig(_Frozen):
             exclude.add(REVIEW_REPAIR_RESUMES)
         if self.sizing_restart is None:
             exclude.add(SIZING_RESTART)
+        if self.accounting_mismatch == "halt":
+            exclude.add(ACCOUNTING_MISMATCH)
+        if self.review_input_bound is None:
+            exclude.add(REVIEW_INPUT_BOUND)
+        if self.review_earlier_sessions is None:
+            exclude.add(REVIEW_EARLIER_SESSIONS)
         return self.model_dump_json(indent=None, exclude=exclude or None).encode() + b"\n"
 
     def sha256(self) -> str:
@@ -1041,6 +1099,11 @@ def load_run_config(path: Path) -> RunConfig:
         (REVIEW_REPAIR_RESUMES, None),
         # Recorded before the field existed: no first sizing pass held the run for its restart.
         (SIZING_RESTART, None),
+        # Recorded before the fields existed: an unreconciled account halted, no review's reading
+        # was bounded, and every session of an attempt was required in full.
+        (ACCOUNTING_MISMATCH, "halt"),
+        (REVIEW_INPUT_BOUND, None),
+        (REVIEW_EARLIER_SESSIONS, None),
         # Recorded before the switches existed: paired reviewers, the skill file and the design
         # discipline were all there, and no run was an ablation.
         *BEFORE_THE_SWITCH.items(),

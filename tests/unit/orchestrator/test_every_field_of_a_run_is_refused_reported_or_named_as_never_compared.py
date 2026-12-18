@@ -70,6 +70,9 @@ REPORTED = {
     "plan_review_max_output_tokens",
     "review_repair_resumes",
     "sizing_restart",
+    "accounting_mismatch",
+    "review_input_bound",
+    "review_earlier_sessions",
 }
 NEVER_COMPARED = {
     "run_id",

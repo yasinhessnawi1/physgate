@@ -132,6 +132,9 @@ def test_a_configuration_that_names_none_records_what_it_did_before() -> None:
         "plan_review_max_output_tokens": None,
         "review_repair_resumes": None,
         "sizing_restart": None,
+        "accounting_mismatch": "halt",
+        "review_input_bound": None,
+        "review_earlier_sessions": None,
     }
     assert RunConfig.model_validate_json(json.dumps(recorded)).role_python == named.role_python
     assert isinstance(named.role_python, RolePython)

@@ -134,6 +134,7 @@ from physgate.orchestrator.run_config import (
     endpoint_of,
     harness_root,
     harness_state,
+    limits_named,
     load_run_config,
     network_enforced,
     os_layer_refusal,
@@ -864,9 +865,11 @@ def _fail(message: str, **context: str) -> int:
 
 def _config(args: argparse.Namespace, credential: Credential | None) -> RunConfig:
     # A plan-review bound the file does not name is the run's own, and so are repair resumes; a
-    # file that names no sizing hold holds nothing.
-    params = sizing_restart_named(
-        review_repairs_named(plan_review_bounds_named(json.loads(args.params.read_text())))
+    # file that names no sizing hold holds nothing, and one that names no accounting rule halts.
+    params = limits_named(
+        sizing_restart_named(
+            review_repairs_named(plan_review_bounds_named(json.loads(args.params.read_text())))
+        )
     )
     # The git every harness git command will run, first: below 2.42 git ignores the attribute
     # source the harness sets, and the run is refused here. Measured, never chosen.
