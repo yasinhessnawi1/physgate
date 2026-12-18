@@ -151,6 +151,7 @@ class Scripted(FakeChanges):
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         if subtask_id == "s1":
             self.disputes["s1"] = self.script[min(self.checked, len(self.script) - 1)]

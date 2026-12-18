@@ -86,11 +86,11 @@ def _review(
         stdout.write_bytes((json.dumps(tool_output) + "\n").encode() + after)
     captured = SimpleNamespace(result=None, usage=(), answered={MODEL}, tampered=tampered)
 
-    def totals(*_a: Any, **_k: Any) -> MessageUsage | None:  # noqa: ANN401
+    def totals(_result: Any, usage: Any, **_k: Any) -> tuple[MessageUsage, ...]:  # noqa: ANN401
         if not totals_hold:
             msg = "the result's totals are not the messages'"
             raise AccountingError(msg)
-        return line
+        return (*usage, line) if line is not None else tuple(usage)
 
     monkeypatch.setattr(claude, "binary_version", lambda binary: VERSION)
     monkeypatch.setattr(claude, "review_dir", lambda root, sid: tmp_path / "rs" / "review")
@@ -119,7 +119,7 @@ def _review(
             return real_read(path)
 
         monkeypatch.setattr(claude, "read_stream_file", once_refused)
-    monkeypatch.setattr(claude, "compaction_line", totals)
+    monkeypatch.setattr(claude, "reconcile", totals)
     monkeypatch.setattr(claude, "verdict_schema", lambda *a, **k: {})
     monkeypatch.setattr(claude, "contract_text", lambda *a, **k: "c")
     rubric = Rubric(role="control", text="r", sha256="0" * 64)

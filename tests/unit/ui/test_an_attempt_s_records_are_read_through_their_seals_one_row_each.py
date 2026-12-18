@@ -133,8 +133,10 @@ def test_the_route_types_are_the_reader_s_own_spelling_and_refuse_every_hostile_
     for bad in HOSTILE:
         assert subtask.fullmatch(unquote(bad)) is None, bad
         assert attempt.fullmatch(unquote(bad)) is None, bad
-    assert [n for n in ("0", "10", "-1", "1.0", "", "１") if attempt.fullmatch(n)] == []
-    assert [n for n in "123456789" if attempt.fullmatch(n)] == list("123456789")
+    assert [n for n in ("0", "01", "100", "-1", "1.0", "", "１") if attempt.fullmatch(n)] == []
+    # Every attempt a subtask of any run can reach: the largest budget a run may name and its fix.
+    reached = [str(n) for n in range(1, ATTEMPT_LIMIT + 1)]
+    assert [n for n in reached if attempt.fullmatch(n)] == reached
     assert subtask.fullmatch("-x") is None and subtask.fullmatch("a" * 65) is None
     assert subtask.fullmatch("a" * 64) is not None
     # The reader's own pattern object, not a copy that could drift from it.
@@ -444,7 +446,7 @@ def test_a_record_that_points_where_nothing_may_be_read_is_refused_with_none_of_
     [
         "a session id with a separator",
         "a record id that climbs",
-        "a ninth attempt",
+        "an attempt past the largest budget's fix",
         "a subtask named refused",
     ],
 )
@@ -461,8 +463,8 @@ def test_a_forged_end_line_is_refused_before_any_record_is_opened(
         line["session_id"] = "a/b"
     elif forgery == "a record id that climbs":
         line["series"]["records"][0]["record_id"] = ".."
-    elif forgery == "a ninth attempt":
-        line["attempt"] = 9
+    elif forgery == "an attempt past the largest budget's fix":
+        line["attempt"] = ATTEMPT_LIMIT + 1
     else:
         line["subtask_id"] = "refused"
     lines[at] = (json.dumps(line) + "\n").encode()

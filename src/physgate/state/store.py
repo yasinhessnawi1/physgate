@@ -1054,6 +1054,49 @@ class Store:
         self._materialise(node_id, rev, version, node)
         return WriteResult(True, rev, None)
 
+    def withdraw(self, node: Payload) -> WriteResult:
+        """Take a part's declared quantities off its node: the one remover of a declared value.
+
+        For a run at level 5 only, where a part a rule had is made and found instead once the
+        release blocked its values. Not on the frozen interface, as ``declare`` is not. ``node`` is
+        the whole node as it will stand: the store holds it already, nothing but its quantities and
+        its ``updated`` stamp differs from the held node, at least one declared quantity is
+        dropped, no quantity is added or changed, and every quantity dropped is declared. A role's
+        own quantity is never taken. Anything else is refused with ``declare_refused`` and writes
+        nothing. The line it appends is an ordinary ``write``.
+
+        Raises:
+            StoreStaleError: the journal moved underneath this handle.
+            MalformedNodeIdError: the node id is not a legal identifier.
+        """
+        self._assert_current()
+        node_id = validate_node_id(node.get("id"))
+        refused = WriteResult(False, None, REJECT_DECLARE_REFUSED)
+        try:
+            validate_node(node)
+        except (MissingUnitError, ValueError):
+            return refused
+        known = self._head.get(node_id)
+        if known is None or node["kind"] == "interface":
+            return refused
+        current = self._read_node(node_id)
+        fixed = {k for k in node if k not in ("quantities", "updated")}
+        if any(node[k] != current.get(k) for k in fixed) or fixed != (
+            set(current) - {"quantities", "updated"}
+        ):
+            return refused
+        held: Mapping[str, Any] = current["quantities"]
+        kept: Mapping[str, Any] = node["quantities"]
+        if any(held.get(name) != q for name, q in kept.items()):
+            return refused
+        dropped = [name for name in held if name not in kept]
+        if not dropped or any(held[name].get("declared") is None for name in dropped):
+            return refused
+        version = known[1] + 1
+        rev = self._append("write", node_id, version, node)
+        self._materialise(node_id, rev, version, node)
+        return WriteResult(True, rev, None)
+
     def rollback(self, node_id: str, to: Revision) -> None:
         """Append a new head whose payload equals the payload at ``to``.
 

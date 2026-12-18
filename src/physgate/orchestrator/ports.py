@@ -29,6 +29,7 @@ from physgate.orchestrator.protocols import (
     IssuedState,
     MergedInterface,
     MessageUsage,
+    UnreconciledAccount,
 )
 from physgate.orchestrator.run_config import RunBounds
 from physgate.orchestrator.trajectory import Seal
@@ -112,6 +113,11 @@ class SessionReport(_Frozen):
     trajectory_seal: Seal | None = None
     #: Why the stream is not one the runtime alone wrote (a forged tail), if it is not.
     trajectory_tampered: NonEmptyStr | None = None
+    #: The figures of the session's account where the binary's totals do not bear it out, with
+    #: the session, its attribution and its stream's seal: the run's ``accounting_mismatch``
+    #: says whether that halts it or is recorded. ``usage`` is then the lines as read, each cut
+    #: response no settling marked kept apart.
+    account_unreconciled: UnreconciledAccount | None = None
     #: The digest of the policy limits the invocation received, if it received any.
     policy_limits_sha256: NonEmptyStr | None = None
     #: The served catalog and feature flags the session's own debug log showed, on a pin whose
@@ -203,6 +209,9 @@ class Leftover(_Frozen):
     #: Why the stream is not the runtime's alone (a tail, or an account the result
     #: does not bear out), if it is not. Then its usage ends at the runtime's result.
     tampered: NonEmptyStr | None = None
+    #: The figures of its account where the binary's totals do not bear it out, read as its
+    #: session's end reads them: halted on or recorded as the run's ``accounting_mismatch`` says.
+    unreconciled: UnreconciledAccount | None = None
     #: Whose session it was: a role's, or a reviewer's, which its tokens are put to.
     kind: SessionKind = "session"
     #: A held-out task's canary found in its stream, if one was, as at a normal session
@@ -371,11 +380,14 @@ class ChangeChecker(Protocol):
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         """Check the attempt commit's changes and the session's series records.
 
         ``follows`` is the attempt's number when it is due to follow its role's interfaces
-        (``RunState.follows``), and ``None`` otherwise. Never writes the canonical store.
+        (``RunState.follows``), and ``None`` otherwise. ``find_nodes``: the parts the session
+        was told to write a find record for (a run at level 5): only theirs are in scope. Never
+        writes the canonical store.
         """
         ...
 
@@ -504,6 +516,16 @@ class GraphPort(Protocol):
         Raises ``StoreRefusalError`` for a node the store does not hold to be the declared
         revision of ``item_ids``, and ``StoreStaleError`` when the journal moved underneath the
         handle.
+        """
+        ...
+
+    def withdraw(self, payload: Payload) -> int:
+        """Take a part's declared values off its node through the store's ``withdraw``.
+
+        Its revision. At level 5 only, for a part a rule had whose values the release blocked.
+        Raises ``StoreRefusalError`` for a node the store does not hold to be that node with only
+        declared quantities dropped, and ``StoreStaleError`` when the journal moved underneath
+        the handle.
         """
         ...
 

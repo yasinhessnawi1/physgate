@@ -525,7 +525,7 @@ def test_a_role_session_s_end_is_read_as_its_api_error_after_its_account_holds()
 
 
 @pytest.mark.parametrize("ending", ["api_error", "completed"])
-def test_a_leftover_cut_at_an_api_error_is_whole_and_one_cut_otherwise_is_reported(
+def test_a_leftover_cut_at_an_api_error_or_at_a_completed_end_is_whole(
     tmp_path: Path, ending: str
 ) -> None:
     from left_session import INSTALL_BIN, sentinel_installed, spawn_logged
@@ -555,10 +555,8 @@ def test_a_leftover_cut_at_an_api_error_is_whole_and_one_cut_otherwise_is_report
     (left,) = dispatcher.stop_leftovers()
     assert left.complete is True
     assert [u.message_id for u in left.usage if _abandoned(u)] == ["msg_02"]
-    if ending == "api_error":
-        assert left.tampered is None, left.tampered
-    else:
-        assert left.tampered is not None and "msg_02" in left.tampered
+    # At any end: the totals leave the cut response out, and it is kept apart, not refused.
+    assert left.tampered is None, left.tampered
 
 
 def _review_setup(tmp_path: Path) -> ReviewerSetup:

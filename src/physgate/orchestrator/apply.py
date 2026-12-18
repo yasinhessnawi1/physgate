@@ -82,7 +82,7 @@ from physgate.orchestrator.declaration import (
     DeclarationError,
     parse,
 )
-from physgate.orchestrator.derived import ExportRefusal, Runner, held_exports
+from physgate.orchestrator.derived import ExportRefusal, Regeneration, Runner, held_exports
 from physgate.orchestrator.dispatch import place_apart
 from physgate.orchestrator.dispute import DISPUTES_DIR, Dispute, DisputeError, disputer_problem
 from physgate.orchestrator.events import SessionEnded, read_events
@@ -106,6 +106,7 @@ from physgate.orchestrator.git import (
 )
 from physgate.orchestrator.merge import RunGit, admitted_exports, write_scope_violations
 from physgate.orchestrator.ports import ChangeCheck
+from physgate.orchestrator.run_config import RunLimits
 from physgate.oslayer.regeneration import default_runner
 from physgate.reviewers.packet import (
     LINE_MAX_BYTES,
@@ -666,10 +667,14 @@ class GitChangeChecker:
         regenerate: Runner | None = None,
         withheld: Callable[[], Sequence[str]] | None = None,
         assumptions: bool = False,
+        limits: RunLimits | None = None,
+        finds: bool = False,
     ) -> None:
         """Check attempts of ``run`` against the canonical store at ``store_root``.
 
         ``assumptions`` is whether the run admits assumptions (:func:`read_proposals`).
+        ``limits`` are the run's own (the export caps' scale, the regeneration bounds, and what a
+        line longer than a review packet's part does), the code's where it names none.
 
         ``environment`` holds the run's tool environment to its record and gives it (the
         dispatcher's, which holds it before every session), and ``regenerate`` runs the command
@@ -684,6 +689,9 @@ class GitChangeChecker:
         self._environment = environment or (lambda: None)
         self._regenerate = regenerate or default_runner(withheld=withheld)
         self._assumptions = assumptions
+        self._limits = limits or RunLimits()
+        #: Whether the run's role sessions write find records (a run at level 5).
+        self._finds = finds
 
     def check(
         self,
@@ -693,8 +701,12 @@ class GitChangeChecker:
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         """Refuse an attempt out of scope, with a refused series record, or a refused proposal.
+
+        ``find_nodes``: in a run at level 5, the parts the session was told to write a find
+        record for; a find record of any other node, or in any other run, is out of scope.
 
         The order: what the attempt committed outside its scope; then, for an attempt of the role
         that owns completion, its declaration, read from the commit; then its series records (one
@@ -721,6 +733,8 @@ class GitChangeChecker:
             declares=declares,
             disputes=disputes,
             git_dir=pinned,
+            export_scale=self._limits.export_scale,
+            finds=find_nodes if self._finds else frozenset(),
         )
         scratch = self._run.run_dir / "scratch" / f"{subtask_id}-{attempt_commit[:12]}"
         if outside:
@@ -738,6 +752,8 @@ class GitChangeChecker:
             environment=self._environment,
             runner=self._regenerate,
             git_dir=pinned,
+            bounds=self._regeneration(),
+            export_scale=self._limits.export_scale,
         )
         if held.refusal is not None:
             if held.refusal.exit_code is not None:
@@ -754,6 +770,21 @@ class GitChangeChecker:
         )
         # Whatever is decided past the exports, the check says how many sets it made again.
         return found.model_copy(update={"exports_regenerated": held.regenerated})
+
+    def _regeneration(self) -> Regeneration:
+        """The run's bounds on making exports again: each named only where the run names one."""
+        named, today = self._limits, RunLimits()
+        return Regeneration(
+            timeout_s=named.regeneration_timeout_s
+            if named.regeneration_timeout_s != today.regeneration_timeout_s
+            else None,
+            total_s=float(named.regeneration_total_s)
+            if named.regeneration_total_s != today.regeneration_total_s
+            else None,
+            sets=named.regeneration_sets
+            if named.regeneration_sets != today.regeneration_sets
+            else None,
+        )
 
     def _past_exports(  # noqa: PLR0913 - the attempt and where the check stands
         self,
@@ -773,7 +804,14 @@ class GitChangeChecker:
         declares = declares_completion(role)
         disputes = disputer_problem(role) is None
         # What the review may show of the attempt's exports by line, by the rule just passed.
-        exported = admitted_exports(repo, base, attempt_commit, module_dir, git_dir=pinned)
+        exported = admitted_exports(
+            repo,
+            base,
+            attempt_commit,
+            module_dir,
+            git_dir=pinned,
+            export_scale=self._limits.export_scale,
+        )
         try:
             declared = self._declaration(attempt_commit, subtask_id, pinned) if declares else None
         except DeclarationError as exc:
@@ -868,7 +906,10 @@ class GitChangeChecker:
         # Last: the diff the review is issued, held to what one part of it can show.
         admitted = frozenset((export.path, export.sha256) for export in exported)
         try:
-            long = long_line(pinned, base, attempt_commit, admitted)
+            # Under ``split`` a line longer than a review packet's part is shown in pieces, and
+            # never refuses the attempt; under ``refuse``, the run's default, it does as before.
+            refuse = self._limits.long_lines == "refuse"
+            long = long_line(pinned, base, attempt_commit, admitted) if refuse else None
         except (OSError, PacketError) as exc:
             # The machine could not prepare the diff (a git that does not start, a command line
             # the system refuses): a refusal of the attempt, never an error out of the check, which
@@ -1142,6 +1183,14 @@ class StoreKeeper:
         result = self._handle().declare(payload, item_ids)
         if not result.accepted or result.revision is None:
             msg = "the store refused a declared node the decisions owed"
+            raise StoreRefusalError(msg, node=str(payload.get("id")), reason=str(result.reason))
+        return result.revision
+
+    def withdraw(self, payload: Payload) -> int:
+        """Take a part's declared values off its node; a node the store refuses raises."""
+        result = self._handle().withdraw(payload)
+        if not result.accepted or result.revision is None:
+            msg = "the store refused to take a part's declared values off its node"
             raise StoreRefusalError(msg, node=str(payload.get("id")), reason=str(result.reason))
         return result.revision
 

@@ -113,7 +113,10 @@ def test_a_leftover_whose_result_does_not_bear_out_its_messages_is_reported(
     run_dir = tmp_path / "run"
     _left(run_dir, "short", [*_message("msg_real", 10), _result(999_999)])
     (left,) = _dispatcher(run_dir).stop_leftovers()
-    assert left.tampered is not None and "differs from the binary's own totals" in left.tampered
+    # Arithmetic on a stream the runtime alone wrote: its own finding, never a tampered stream.
+    assert left.tampered is None
+    assert left.unreconciled is not None
+    assert "differs from the binary's own totals" in left.unreconciled.reason
 
 
 def test_a_clean_finished_leftover_is_complete_and_untouched(tmp_path: Path) -> None:
@@ -313,7 +316,9 @@ def test_a_leftover_with_the_same_difference_and_no_boundary_is_still_reported(
     lines = [*_message("msg_a", 200), *_message("msg_b", 192), TOTALS]
     _left(run_dir, "uncompacted", lines)
     (left,) = _dispatcher(run_dir).stop_leftovers()
-    assert left.tampered is not None and "differs from the binary's own totals" in left.tampered
+    assert left.tampered is None
+    assert left.unreconciled is not None
+    assert "differs from the binary's own totals" in left.unreconciled.reason
     assert not any(u.compaction for u in left.usage)
 
 
@@ -347,3 +352,34 @@ def test_a_leftover_that_compacted_read_at_a_resume_is_no_incident_and_its_line_
     ]
     spent = TokenAccount.from_events(events).by_attribution()["session:compacted"]
     assert spent.input_tokens == 2_501
+
+
+def test_a_leftover_review_s_unreconciled_account_is_its_last_stream_s(tmp_path: Path) -> None:
+    # A review resumed to repair its verdict wrote one stream per invocation, each result's totals
+    # the whole session's so far: the account that stands is the last one's, never the first's.
+    from orch_helpers import make_config
+
+    run_dir, root = tmp_path / "run", tmp_path / "rs"
+    (run_dir / "sessions").mkdir(parents=True)
+    review = "33333333-3333-4333-8333-333333333333"
+    sdir = _left_review(root, review, "run-1", [*_message("msg_one", 10), _result(999)])
+    repair = [*_message("msg_two", 10), _result(5_000)]
+    (sdir / "stdout-repair-1.jsonl").write_text("\n".join(repair) + "\n")
+    # Spawned twice on the log: its first invocation, then the repair resume.
+    spawn_logged(run_dir, [(review, 999_999, "Mon Jan  1 00:00:00 2001")] * 2)
+    dispatcher = ClaudeDispatcher(
+        config=make_config(),
+        run=RunGit(repo=run_dir, run_dir=run_dir, run_id="run-1"),
+        store_root=run_dir / "store",
+        install_bin=run_dir / "bin" / "physgate",
+        binary="/nonexistent/claude",
+        base_url=None,
+        credential=Credential("api_key", "sk-ant-test-dummy-not-a-credential"),
+        review_root=root,
+    )
+    (left,) = dispatcher.stop_leftovers()
+    assert left.unreconciled is not None
+    assert left.unreconciled.totals.input_tokens == 5_000
+    assert (
+        left.unreconciled.seal_sha256 == seal((sdir / "stdout-repair-1.jsonl").read_bytes()).sha256
+    )

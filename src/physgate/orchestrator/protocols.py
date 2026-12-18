@@ -15,6 +15,7 @@ their fields by code, never phrased by a model.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, Literal, Protocol, runtime_checkable
 
 from pydantic import (
@@ -105,11 +106,18 @@ class MessageUsage(_Frozen):
     #: Without it a cut response is in none of them, its billing unknown, as a real run's API
     #: error had it. Set only by the totals check (``accounting``); left out of every other line.
     in_binary_totals: bool = Field(default=False, exclude_if=lambda v: not v)
+    #: A compaction's call held to the context window (:data:`COMPACTION_WINDOW`) for a boundary
+    #: that named no context size: the bound the account fell back on, said on the line it
+    #: allowed. Left out of every other line.
+    window_bound: bool = Field(default=False, exclude_if=lambda v: not v)
 
     @model_validator(mode="after")
     def _one_kind_of_line(self) -> MessageUsage:
         if self.compaction and self.abandoned:
             msg = "a compaction's call is no response of the stream, so none is cut short"
+            raise ValueError(msg)
+        if self.window_bound and not self.compaction:
+            msg = "only a compaction's call is held to the window"
             raise ValueError(msg)
         if self.in_binary_totals and not self.abandoned:
             msg = "only a response cut short is marked as counted in the binary's totals"
@@ -120,6 +128,117 @@ class MessageUsage(_Frozen):
     def counted(self) -> bool:
         """Whether the account counts this line: every line but a cut response the totals omit."""
         return not self.abandoned or self.in_binary_totals
+
+
+#: The token classes in the order every figure of an unreconciled account names them.
+TOKEN_CLASSES: tuple[str, ...] = (
+    "input_tokens",
+    "output_tokens",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+)
+
+
+#: The most one compaction call may read where its boundary names no context size: the context
+#: window both pinned binaries report for the reviewer's model (``modelUsage.contextWindow``).
+COMPACTION_WINDOW = 1_000_000
+
+
+def compaction_sizes(compactions: int, pre_tokens: Sequence[int | None]) -> tuple[int, bool]:
+    """What ``compactions`` calls could read, and whether a boundary that named none set it.
+
+    Each call reads the conversation it summarises and no more: the size its boundary names. A
+    boundary that names none (no ``pre_tokens``, or fewer sizes than boundaries) is held to the
+    context window, as every boundary was before the sizes were read, and that is said.
+    """
+    named = tuple(pre_tokens)[:compactions]
+    unnamed = sum(1 for p in named if p is None) + compactions - len(named)
+    return sum(p for p in named if p) + unnamed * COMPACTION_WINDOW, unnamed > 0
+
+
+def compaction_fits(
+    difference: Mapping[str, int],
+    compactions: int,
+    pre_tokens: Sequence[int | None],
+    *,
+    output_bound: int,
+) -> bool:
+    """Whether ``difference`` is what ``compactions`` calls that read ``pre_tokens`` could spend.
+
+    Non-negative in every class; its input classes together within what the calls could read
+    (:func:`compaction_sizes`: each boundary's own context size, the window where it names
+    none); its output within ``output_bound`` per call.
+    """
+    if any(value < 0 for value in difference.values()):
+        return False
+    read = sum(v for name, v in difference.items() if name != "output_tokens")
+    sizes, _ = compaction_sizes(compactions, pre_tokens)
+    return read <= sizes and difference.get("output_tokens", 0) <= compactions * output_bound
+
+
+class UnreconciledAccount(_Frozen):
+    """The figures of a session's account that the binary's own totals did not bear out.
+
+    What the harness's check read when it refused the account, so a person can judge it and a
+    result file can disclose it: the binary's per-model totals summed, the lines the account
+    counts (every line but the cut responses no settling marked), the cut responses' sum, and
+    each compaction boundary's context size. Where a session's end names it, the session, its
+    attribution and its stream's seal too.
+    """
+
+    #: The binary's per-model totals, summed over every model.
+    totals: Usage
+    #: Every line the account counts, an earlier invocation's compaction line included.
+    lines: Usage
+    #: The cut responses no settling marked as counted, summed: kept apart from every sum.
+    cut: Usage
+    #: How many compaction boundaries the check held the difference to, and each one's size.
+    compactions: Count
+    pre_tokens: tuple[Count | None, ...] = ()
+    #: The check's own words.
+    reason: NonEmptyStr
+    session_id: NonEmptyStr | None = None
+    attribution: NonEmptyStr | None = None
+    #: The digest of the session's stream as it was sealed, where it was.
+    seal_sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
+
+    def difference(self) -> dict[str, int]:
+        """The totals less the counted lines, class by class; a class may be negative."""
+        return {
+            name: int(getattr(self.totals, name)) - int(getattr(self.lines, name))
+            for name in TOKEN_CLASSES
+        }
+
+    def explained(self, *, output_bound: int) -> bool:
+        """Whether the session's own stream explains the difference, read as the account reads it.
+
+        The account's own reading (``accounting.reconcile``): the difference with the cut
+        responses counted in the totals (the totals less the counted lines and the cut ones), or
+        with them left out (less the counted lines alone), must fit what the boundaries' calls
+        could spend (:func:`compaction_fits`): non-negative in every class, its input classes
+        within the sum of the boundaries' own context sizes and its output within
+        ``output_bound`` per boundary. A cut response's read explains a difference only where the
+        totals count it. With no boundary nothing is explained.
+        """
+        if not self.compactions:
+            return False
+        left_out = self.difference()
+        counted = {name: left_out[name] - int(getattr(self.cut, name)) for name in TOKEN_CLASSES}
+        return any(
+            compaction_fits(d, self.compactions, self.pre_tokens, output_bound=output_bound)
+            for d in (counted, left_out)
+        )
+
+    def settling(self) -> Usage | None:
+        """The one line that makes the counted lines equal the totals, or ``None`` if none can.
+
+        ``None`` where the totals are less than the lines in any class: no line of usage
+        removes tokens, so such an account is not settled by a line.
+        """
+        difference = self.difference()
+        if any(value < 0 for value in difference.values()):
+            return None
+        return Usage(**difference)
 
 
 #: A session's captured stream of events, or a written account of a revision.
@@ -297,9 +416,11 @@ class InterfacesIssued(_Frozen):
 UNIT_PATTERN = r"^[A-Za-z0-9%/*^.()+\-_\u00b0\u00b5\u03bc\u03a9\u00b7]{1,32}$"
 
 
-#: The most assumptions one attempt may state. More is refused before the gate, so every place
-#: that shows an attempt's assumptions (its reviewer's packet, a person's item) shows them all.
-MAX_STATED = 16
+#: The most assumptions one attempt of any run may state: the largest number a run may name
+#: (``limits.assumptions_per_change``). A run's own number is enforced before the gate
+#: (``assumptions.too_many``), so every place that shows an attempt's assumptions (its reviewer's
+#: packet, a person's item) shows them all.
+MAX_STATED = 64
 
 
 class StatedAssumption(_Frozen):
@@ -1088,7 +1209,50 @@ UnavailableCause = Literal[
     "compacted",
     "context_exceeded",
     "unprepared",
+    "input_over_bound",
 ]
+
+#: How many bytes of required reading the review's size is estimated to take per token: the
+#: estimate is the bytes divided by this, rounded up. An estimate, never a count.
+BYTES_PER_TOKEN = 3.5
+
+
+def estimated_tokens(size: int) -> int:
+    """The tokens ``size`` bytes of required reading are estimated at, rounded up."""
+    return -(-2 * size // 7)
+
+
+class ReadingSize(_Frozen):
+    """How much a review must read before its verdict, in bytes by kind, and an estimate.
+
+    ``transcript`` is the attempt's own trajectory, in parts, and any excerpts of it the review
+    must read; ``earlier`` the earlier unjudged attempts' streams or the excerpts of their
+    markers, as required; ``diff`` the change; ``knowledge`` the role's library files;
+    ``rest`` everything else required (the file listing, the rubric, the issued specification,
+    the series listing, a person's order, and the rest). Each is the files' sizes on disk.
+    ``sessions`` is how many sessions the transcript holds.
+    """
+
+    transcript: Count
+    earlier: Count
+    diff: Count
+    knowledge: Count
+    rest: Count
+    total: Count
+    sessions: Count
+    estimated_tokens: Count
+
+    @model_validator(mode="after")
+    def _summed(self) -> ReadingSize:
+        parts = self.transcript + self.earlier + self.diff + self.knowledge + self.rest
+        if self.total != parts:
+            msg = "the reading's total is the sum of its kinds"
+            raise ValueError(msg)
+        if self.estimated_tokens != estimated_tokens(self.total):
+            msg = "the reading's tokens are estimated from its total alone"
+            raise ValueError(msg)
+        return self
+
 
 #: A cause logs written before a blocked review became a review line carry: a blocked
 #: review recorded as one with no verdict. It is read as written, never reinterpreted,
@@ -1158,6 +1322,20 @@ class ReviewResult(_Frozen):
     #: One line per assumption the attempt stated, in a run that admits assumptions; empty, and
     #: not written, otherwise, so every other review is recorded byte for byte as before.
     assumptions: tuple[AssumptionVerdict, ...] = Field(default=(), exclude_if=lambda v: not v)
+    #: In a run at level 5, how many ``blocked`` verdicts the review gave and had refused for
+    #: their form before this one (each asked again for an accept or a reject); ``None``, and
+    #: not written, where it gave none, so every other review is recorded as before.
+    blocked_refused: Annotated[int, Field(ge=1)] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    #: In a run under ``accounting_mismatch: record``, the figures of the review session's
+    #: account that the binary's totals did not bear out: the loop records them, and the
+    #: difference as a line of its own, and the verdict stands. ``None``, and not written,
+    #: otherwise, so every other review is recorded byte for byte as before.
+    unreconciled: UnreconciledAccount | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: How much the review was required to read, by kind, as its packet measured it. ``None``,
+    #: and not written, on a review whose packet recorded none, so it is recorded as before.
+    reading_size: ReadingSize | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @property
     def owes_assumptions(self) -> bool:

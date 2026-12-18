@@ -39,6 +39,7 @@ from physgate.reviewers.packet import (
     check_parts,
     joined_parts,
     split_parts,
+    unmarked,
 )
 from physgate.reviewers.rubric import Rubric
 from physgate.reviewers.transcript import joined
@@ -145,13 +146,14 @@ def test_a_part_changed_or_missing_is_refused_before_the_review(tmp_path: Path) 
         check_parts(packet, repo=attempt.worktree, base_commit=attempt.spec_commit)
 
 
-def test_a_line_too_long_for_one_read_is_refused_when_the_packet_is_built(
+def test_a_line_too_long_for_one_read_is_split_for_display_when_the_packet_is_built(
     tmp_path: Path,
 ) -> None:
-    with pytest.raises(PacketError, match="longer than one read can show"):
-        split_parts(
-            b"short\n" + b"x" * (PART_MAX_BYTES + 1) + b"\n", "diff-{n:02d}-of-{total:02d}.patch"
-        )
+    # Split, never refused: the pieces are the line's own bytes, each in a part of its own.
+    data = b"short\n" + b"x" * (PART_MAX_BYTES + 1) + b"\n"
+    cut = split_parts(data, "diff-{n:02d}-of-{total:02d}.patch", "0123456789abcdef")
+    assert unmarked(b"".join(body for _, body in cut), "0123456789abcdef") == data
+    assert all(len(body) <= PART_MAX_BYTES for _, body in cut)
     assert split_parts(b"a\nb\n", "diff-{n:02d}-of-{total:02d}.patch") == [
         ("diff-01-of-01.patch", b"a\nb\n")
     ]

@@ -307,6 +307,7 @@ class Patching(FakeChanges):
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         if subtask_id == INTEG and self.armed:
             self.monkeypatch.setitem(roles.ROLES, CLOSER.name, CLOSER)

@@ -24,7 +24,7 @@ from physgate.orchestrator.accounting import (
     held_to_totals,
     require_matching_totals,
 )
-from physgate.orchestrator.decompose import compact_boundaries, read_stream
+from physgate.orchestrator.decompose import boundary_sizes, compact_boundaries, read_stream
 from physgate.orchestrator.dispatch import captured_from, session_lines
 from physgate.orchestrator.events import Incident, TokensUsed, read_events
 from physgate.orchestrator.exceptions import AccountingError
@@ -129,7 +129,11 @@ def test_a_stream_read_as_the_plan_call_and_a_re_plan_read_theirs_is_held_with_i
     result, usage, _ = read_stream(stdout)
     assert compact_boundaries(stdout) == 1
     lines = held_to_totals(
-        result, usage, compactions=compact_boundaries(stdout), message_id="compaction-1"
+        result,
+        usage,
+        compactions=compact_boundaries(stdout),
+        message_id="compaction-1",
+        pre_tokens=boundary_sizes(stdout),
     )
     assert [m.usage.input_tokens for m in lines if m.compaction] == [COMPACTION_INPUT]
     with pytest.raises(AccountingError):

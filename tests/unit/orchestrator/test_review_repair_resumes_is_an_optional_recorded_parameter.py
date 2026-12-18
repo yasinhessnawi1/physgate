@@ -121,7 +121,7 @@ def test_named_it_is_recorded_read_back_part_of_the_digest_and_given_to_the_revi
     assert NAME in refused.value.context["changed"]
 
 
-@pytest.mark.parametrize("value", [0, 2, -1, True, "1", 1.0])
+@pytest.mark.parametrize("value", [0, 4, -1, True, "1", 1.0])
 def test_a_value_no_review_could_run_under_is_refused(value: object) -> None:
     refused = _reviewing(**{NAME: value})
     assert not isinstance(refused, RunConfig), value

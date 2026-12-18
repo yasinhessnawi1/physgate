@@ -12,7 +12,13 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from physgate.orchestrator.managed import SessionManaged
-    from physgate.orchestrator.protocols import MessageUsage, SpecDefect, UnavailableCause
+    from physgate.orchestrator.protocols import (
+        MessageUsage,
+        ReadingSize,
+        SpecDefect,
+        UnavailableCause,
+        UnreconciledAccount,
+    )
     from physgate.orchestrator.usage_limit import UsageLimit
 
 
@@ -53,6 +59,28 @@ class GateContractError(OrchestratorError):
 
 class AccountingError(OrchestratorError):
     """The token record contradicts itself: one message, two usages."""
+
+
+class UnreconciledError(AccountingError):
+    """A session's account that the binary's own totals do not bear out, with its figures.
+
+    ``account`` is what the check read; ``lines`` are the session's lines as the account would
+    record them, each cut response no settling marked kept apart, so a caller records what was
+    spent before it stops on the refusal.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        account: UnreconciledAccount,
+        lines: tuple[MessageUsage, ...],
+        **context: str,
+    ) -> None:
+        """Store the figures and the lines beside the message and its context."""
+        super().__init__(message, **context)
+        self.account = account
+        self.lines = lines
 
 
 class RoutingTokensError(OrchestratorError):
@@ -190,6 +218,9 @@ class ReviewUnavailableError(OrchestratorError):
         managed: tuple[SessionManaged, ...] = (),
         compactions: int | None = None,
         session_cause: str | None = None,
+        unreconciled: UnreconciledAccount | None = None,
+        reading_size: ReadingSize | None = None,
+        blocked_refused: int | None = None,
         **context: str,
     ) -> None:
         """Store the cause and what the review spent beside the message."""
@@ -213,6 +244,14 @@ class ReviewUnavailableError(OrchestratorError):
         #: the loop halts the run for the machine's cause as it does for a role session; ``None``
         #: for every other cause, or where no session ended.
         self.session_cause = session_cause
+        #: In a run that records an unreconciled account, the figures of this session's: the
+        #: loop records them beside what the review spent.
+        self.unreconciled = unreconciled
+        #: How much the review was required to read, where its packet was built.
+        self.reading_size = reading_size
+        #: In a run at level 5, how many ``blocked`` verdicts the review gave and had refused;
+        #: ``None`` where it gave none.
+        self.blocked_refused = blocked_refused
 
 
 class HeldOutExposedError(OrchestratorError):

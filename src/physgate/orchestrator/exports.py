@@ -127,10 +127,13 @@ def suffix_of(path: str) -> str | None:
     return next((suffix for suffix in EXPORT_SUFFIXES if name.endswith(suffix)), None)
 
 
-def cap_of(path: str) -> int:
-    """The largest file of ``path``'s kind a commit may hold (:data:`EXPORT_CAPS`)."""
+def cap_of(path: str, scale: int = 1) -> int:
+    """The largest file of ``path``'s kind a commit may hold (:data:`EXPORT_CAPS`).
+
+    ``scale`` is the run's ``limits.export_scale``: each cap times it, one where it names none.
+    """
     kind = suffix_of(path)
-    return MAX_EXPORT_BYTES if kind is None else EXPORT_CAPS[kind]
+    return (MAX_EXPORT_BYTES if kind is None else EXPORT_CAPS[kind]) * scale
 
 
 def shown_in_full(path: str) -> bool:

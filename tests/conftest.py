@@ -87,6 +87,14 @@ def _decompose_against_the_fixture_library(
     monkeypatch.setattr("physgate.orchestrator.cli._library_root", lambda: fixture_library)
 
 
+@pytest.fixture(autouse=True)
+def _plans_at_the_code_s_sizes() -> None:
+    """Every test starts with plans held to the code's sizes: a run it reads sets its own."""
+    from physgate.orchestrator.plan import set_plan_scale
+
+    set_plan_scale(1)
+
+
 @pytest.fixture
 def no_law_table(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
     """For one test, the law table the gate loads wherever a caller names none holds no law.

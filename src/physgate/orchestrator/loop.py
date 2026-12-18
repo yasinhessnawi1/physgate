@@ -33,6 +33,11 @@ from physgate.gate.exceptions import GateError
 from physgate.orchestrator import assumptions as assumed
 from physgate.orchestrator import integration_state as render
 from physgate.orchestrator import merged_values
+from physgate.orchestrator.accounting import (
+    COMPACTION_OUTPUT_BOUND,
+    UNRECONCILED_LINE,
+    unreconciled_words,
+)
 from physgate.orchestrator.apply import ProposalRefusedError
 from physgate.orchestrator.arbitration import (
     ContractConflict,
@@ -74,8 +79,10 @@ from physgate.orchestrator.dispute import DISPUTES_DIR, UNRECORDABLE, disputer_p
 from physgate.orchestrator.escalation import TO_THE_QUEUE, EscalationInterface, bind
 from physgate.orchestrator.escalation_state import RUBRIC_ITEM, escalation_state
 from physgate.orchestrator.events import (
+    LEVEL5_FRESH_REVIEWS,
     RULE,
     RULE_REASON,
+    AccountRecorded,
     ArbitrationDecided,
     AssumptionStated,
     AttemptRejected,
@@ -132,6 +139,7 @@ from physgate.orchestrator.events import (
     ReviewRan,
     ReviewSkipped,
     ReviewUnavailable,
+    RuleApplied,
     SessionEnded,
     SessionFinding,
     SessionSpawned,
@@ -148,6 +156,7 @@ from physgate.orchestrator.events import (
     WorktreeRemoved,
     WriteDone,
     WriteIntended,
+    blocked_refused_words,
     completion_mark_problem,
     completion_owner_problem,
 )
@@ -167,6 +176,7 @@ from physgate.orchestrator.exceptions import (
     RunStateError,
     StoreRefusalError,
     TrajectoryTamperedError,
+    UnreconciledError,
     WorktreeMisplacedError,
 )
 from physgate.orchestrator.follow_up import follow_up_order, owed
@@ -207,6 +217,7 @@ from physgate.orchestrator.ports import (
     MaterialCheck,
     Merger,
     RecordsSpawns,
+    SessionKind,
     SessionReport,
     SessionRequest,
     TellsPromptsSent,
@@ -229,6 +240,7 @@ from physgate.orchestrator.protocols import (
     SessionTrajectory,
     StatedAssumption,
     UnjudgedAttempt,
+    UnreconciledAccount,
     require_mode,
     require_separate_models,
 )
@@ -418,6 +430,7 @@ def refuse_unregistered(
 #: limits, a possible abort, an unverified reaping.
 LEFTOVER_HALTS: tuple[IncidentCause, ...] = (
     "trajectory_tampered",
+    "account_unreconciled",
     "held_out_read",
     "review_material_read",
     "stream_quarantined",
@@ -621,6 +634,9 @@ class Loop:
         self._escalation = escalation
         self._material = material
         self._sleep = sleep
+        #: The figures of each unreconciled account found, by the incident's words for it: the
+        #: lone incident carries them, for a person's resolution to be bound to.
+        self._figures: dict[str, UnreconciledAccount] = {}
         self._clock = clock
         self._appends: tuple[str, ...] = ()
         #: The items the operator confirms on this resume, and who; none on a plain run.
@@ -971,6 +987,14 @@ class Loop:
             for left in leftovers
             if (why := left.tampered) is not None
         ]
+        # An account the binary's totals do not bear out, on a stream the runtime alone wrote:
+        # an incident a person may resolve, or, in a run that records it, a line beside the
+        # leftover's own.
+        for left in leftovers:
+            if left.unreconciled is not None and self._halts_on(left.kind, left.unreconciled):
+                words = unreconciled_words(left.unreconciled)
+                self._figures[words] = left.unreconciled
+                found.append(("account_unreconciled", words))
         for left in leftovers:
             found += self._taken_up_findings(left)
         for left in leftovers:
@@ -984,7 +1008,15 @@ class Loop:
             listed = tuple(SessionFinding(cause=cause, detail=detail) for cause, detail in found)
             self._emit(FindingsRecorded(**self._env(), subtask_id=None, findings=listed, halt=halt))
         for cause, detail in found[:1] if len(found) == 1 else ():
-            self._emit(Incident(**self._env(), subtask_id=None, cause=cause, detail=detail))
+            self._emit(
+                Incident(
+                    **self._env(),
+                    subtask_id=None,
+                    cause=cause,
+                    detail=detail,
+                    account=self._figures_of(cause, detail),
+                )
+            )
         # Only now, with what they showed on the record, are they ended: a process killed before
         # this finds them again.
         self._dispatcher.end_leftovers()
@@ -1020,8 +1052,11 @@ class Loop:
                         compaction=message.compaction,
                         abandoned=message.abandoned,
                         in_binary_totals=message.in_binary_totals,
+                        window_bound=message.window_bound,
                     )
                 )
+            if left.unreconciled is not None and not self._halts_on(left.kind, left.unreconciled):
+                self._record_account(None, left.unreconciled)
         for cause, detail in found if len(found) > 1 else ():
             self._emit(Incident(**self._env(), subtask_id=None, cause=cause, detail=detail))
         if halt is not None:
@@ -1220,6 +1255,7 @@ class Loop:
             "hold",
             "release",
             "sign_off",
+            "restart_owed",
         ):
             self._record_environment()
         while True:
@@ -1234,7 +1270,7 @@ class Loop:
                 continue
             if self._at_a_boundary(step) and self._take_decisions():
                 continue  # what a decision did changes what comes next
-            if step.kind in ("done", "unrun", "halted", "escalated", "wait"):
+            if step.kind in ("done", "unrun", "halted", "escalated", "wait", "restart_owed"):
                 if self._decisions_refused_at_the_end():
                     continue  # the run halts on it: that is the step it ends on
                 if step.kind == "wait" and self._waits_on_nothing():
@@ -2134,8 +2170,17 @@ class Loop:
                     compaction=message.compaction,
                     abandoned=message.abandoned,
                     in_binary_totals=message.in_binary_totals,
+                    window_bound=message.window_bound,
                 )
             )
+        account = report.account_unreconciled
+        # A tampered stream wins: its account is neither recorded nor halted on, as a review's.
+        if (
+            account is not None
+            and report.trajectory_tampered is None
+            and not self._halts_on("session", account)
+        ):
+            self._record_account(subtask_id, account)
         env = self._env()
         self._emit(
             SessionEnded(
@@ -2233,6 +2278,19 @@ class Loop:
             # The canary is not recorded.
             found.append(("held_out_read", f"held-out material in the stream of session "
                           f"{report.session_id}"))  # fmt: skip
+        account = report.account_unreconciled
+        if (
+            account is not None
+            and report.trajectory_tampered is None
+            and self._halts_on("session", account)
+        ):
+            # The binary's totals do not bear out the session's account, on a stream the runtime
+            # alone wrote: a person looks first. Alone, it is resolvable at a terminal; beside any
+            # other finding the session's end is a findings line, neither lone nor resolvable, so
+            # it never hides another incident.
+            words = unreconciled_words(account)
+            self._figures[words] = account
+            found.append(("account_unreconciled", words))
         other = self._other_incident(report)
         if other is not None:
             found.append(other)
@@ -2275,7 +2333,11 @@ class Loop:
                 FindingsRecorded(**self._env(), subtask_id=subtask_id, findings=listed, halt=halt)
                 if len(found) > 1
                 else Incident(
-                    **self._env(), subtask_id=subtask_id, cause=found[0][0], detail=found[0][1]
+                    **self._env(),
+                    subtask_id=subtask_id,
+                    cause=found[0][0],
+                    detail=found[0][1],
+                    account=self._figures_of(*found[0]),
                 )
             )
             return
@@ -2304,6 +2366,23 @@ class Loop:
         owed = self.state.owed_halt()
         if owed is not None:
             self._halt_for(owed.subtask_id, owed.cause)
+
+    def _find_nodes(self, role: str) -> dict[str, frozenset[str]]:
+        """The parts a session of ``role`` was told to write a find record for, as the check's.
+
+        At level 5 with a parts record released, each part of the role no person has (every part
+        not ``have``); empty, and not passed, otherwise, so every other check is as before.
+        """
+        released = self.state.parts_released
+        if self.config.autonomy != "level5" or released is None:
+            return {}
+        roles = {c.node: c.role for c in self.state.components or ()}
+        nodes = frozenset(
+            part.node
+            for part in released.components
+            if part.choice != "have" and roles.get(part.node) == role
+        )
+        return {"find_nodes": nodes} if nodes else {}
 
     def _parts_record_holds(self, subtask_id: str) -> tuple[bool, IssuedState | None]:
         """The parts record a session reads, built again and held to the line that released it.
@@ -2644,6 +2723,7 @@ class Loop:
             state.parts_ids,
             {part.item_id: part for part in taken},
             owners[0] if len(owners) == 1 else None,
+            frozenset(node for node, _, _ in state.parts_landed),
         )
         # A write is owed again where the node's last landed payload is not this round's.
         latest = {node: digest for node, digest, _ in state.parts_landed}
@@ -2656,14 +2736,20 @@ class Loop:
                     **self._env(),
                     node_id=write.node_id,
                     item_id=write.item_id,
-                    parts=StatedPart.model_validate(write.body.model_dump()),
+                    parts=None
+                    if write.body is None
+                    else StatedPart.model_validate(write.body.model_dump()),
                     actor_role=write.owner_role,
                     payload_sha256=write.payload_sha256,
                     expected_revision=expected,
                 )
             )
             try:
-                revision = self._graph.declare(write.payload, (write.item_id,))
+                revision = (
+                    self._graph.withdraw(write.payload)
+                    if write.withdraws
+                    else self._graph.declare(write.payload, (write.item_id,))
+                )
             except StoreStaleError:
                 if self._journal_clean():
                     detail = "the store handle went stale"
@@ -2940,6 +3026,7 @@ class Loop:
                         role,
                         series=session.series,
                         follows=follows,
+                        **self._find_nodes(role),
                     ),
                 )
             ),
@@ -3128,8 +3215,11 @@ class Loop:
                     compaction=message.compaction,
                     abandoned=message.abandoned,
                     in_binary_totals=message.in_binary_totals,
+                    window_bound=message.window_bound,
                 )
             )
+        if review.unreconciled is not None:
+            self._record_account(subtask_id, review.unreconciled)
         # An earlier attempt is judged only where the verdict confirmed or dismissed every one of
         # its hits, by answers naming it: a reviewer that left one unanswered or only noted it
         # judged none of that attempt, which stays unjudged. The line records what it was shown.
@@ -3140,6 +3230,7 @@ class Loop:
             if indicator_scan_runs(artefact)
             else ()
         )
+        self._blocked_refused(subtask_id, attempt, review.blocked_refused)
         self._emit(
             ReviewRan(
                 **self._env(),
@@ -3387,9 +3478,16 @@ class Loop:
                             compaction=message.compaction,
                             abandoned=message.abandoned,
                             in_binary_totals=message.in_binary_totals,
+                            window_bound=message.window_bound,
                         )
                     )
                 self._halt_for(subtask_id, "held_out_read")
+                return None
+            except UnreconciledError as exc:
+                # The review session's account, which its binary's totals do not bear out, in a
+                # run that halts on it: what it spent first, then its try ended as one the
+                # machine ended, owed again at the resume, then the incident and the halt.
+                self._unreconciled_review(subtask_id, attempt, reviewer, exc)
                 return None
             except ReviewUnavailableError as exc:
                 for message in exc.usage:
@@ -3402,8 +3500,11 @@ class Loop:
                             compaction=message.compaction,
                             abandoned=message.abandoned,
                             in_binary_totals=message.in_binary_totals,
+                            window_bound=message.window_bound,
                         )
                     )
+                if exc.unreconciled is not None:
+                    self._record_account(subtask_id, exc.unreconciled)
                 if self._review_held(subtask_id, exc.session_id, exc.managed):
                     return None  # it ran under other conditions: neither recorded nor retried
                 if exc.usage_limit is not None:
@@ -3416,6 +3517,10 @@ class Loop:
                 ):
                     return None
                 retry = exc.cause == "infrastructure"
+                # Level 5's ladder: a review with no verdict for the reviewer's own reasons, its
+                # repair resumes spent, is run again fresh before the attempt is decided.
+                fresh = not retry and self._fresh_left(subtask_id)
+                self._blocked_refused(subtask_id, attempt, exc.blocked_refused)
                 self._emit(
                     ReviewUnavailable(
                         **self._env(),
@@ -3429,8 +3534,12 @@ class Loop:
                         spec_defects=exc.spec_defects,
                         managed=exc.managed,
                         compactions=exc.compactions,
+                        reading_size=exc.reading_size,
+                        fresh=True if fresh else None,
                     )
                 )
+                if fresh:
+                    continue
                 if not retry:
                     return None
                 if retried:
@@ -3445,6 +3554,27 @@ class Loop:
             if self._review_held(subtask_id, review.session_id, review.managed, review):
                 return None
             return review
+
+    def _fresh_left(self, subtask_id: str) -> bool:
+        """Whether, at level 5, the attempt's review may be run again fresh: twice at most."""
+        if self.config.autonomy != "level5":
+            return False
+        return self.state.subtasks[subtask_id].attempts[-1].fresh_reviews < LEVEL5_FRESH_REVIEWS
+
+    def _blocked_refused(self, subtask_id: str, attempt: int, count: int | None) -> None:
+        """At level 5, the rule line for each review that had a ``blocked`` verdict refused.
+
+        Written before the review's own line, as every rule's line comes before what it does.
+        """
+        if count and self.config.autonomy == "level5":
+            self._emit(
+                RuleApplied(
+                    **self._env(),
+                    rule="blocked_refused",
+                    subtask_id=subtask_id,
+                    detail=blocked_refused_words(count, f"{subtask_id} attempt {attempt}"),
+                )
+            )
 
     def _review_halts(
         self, subtask_id: str, attempt: int, exc: ReviewUnavailableError, *, retried: bool
@@ -3492,6 +3622,102 @@ class Loop:
         self._emit(Halted(**self._env(), reason="infrastructure_exhausted", detail=detail))
         return True
 
+    def _unreconciled_review(
+        self, subtask_id: str, attempt: int, reviewer: Reviewer, exc: UnreconciledError
+    ) -> None:
+        """Halt on a review session's account its totals do not bear out, the review owed again.
+
+        What it spent is recorded first, its counted lines and each cut response kept apart, so
+        the account holds every line the stream shows; then the try ends on a retried
+        ``review_unavailable`` line, as a try the machine ended does, so a resume runs the review
+        again; then the incident with the figures a person's resolution is bound to, and the halt.
+        """
+        account = exc.account
+        session_id = account.session_id or "none"
+        for message in exc.lines:
+            self._emit(
+                TokensUsed(
+                    **self._env(),
+                    attribution=f"reviewer:{session_id}",
+                    message_id=message.message_id,
+                    usage=message.usage,
+                    compaction=message.compaction,
+                    abandoned=message.abandoned,
+                    in_binary_totals=message.in_binary_totals,
+                    window_bound=message.window_bound,
+                )
+            )
+        words = unreconciled_words(account)
+        self._emit(
+            ReviewUnavailable(
+                **self._env(),
+                subtask_id=subtask_id,
+                attempt=attempt,
+                cause="infrastructure",
+                detail=(
+                    f"{words}; the run halts account_unreconciled, the review owed again at its "
+                    "resume"
+                )[:900],
+                retry=True,
+                session_id=account.session_id,
+                reviewer_model=reviewer.model,
+            )
+        )
+        self._emit(
+            Incident(
+                **self._env(),
+                subtask_id=subtask_id,
+                cause="account_unreconciled",
+                detail=words,
+                account=account,
+            )
+        )
+        self._halt_for(subtask_id, "account_unreconciled")
+
+    def _record_account(self, subtask_id: str | None, account: UnreconciledAccount) -> None:
+        """Record a session's account its totals do not bear out, in a run that goes on past it.
+
+        The difference first, as a token line of its own (``unreconciled``), so the account
+        equals the binary's totals; then the line with the figures. Where the totals are less
+        than the lines in a class no line settles it, and the figures alone are recorded.
+        """
+        settling = account.settling()
+        if settling is not None and account.attribution is not None:
+            self._emit(
+                TokensUsed(
+                    **self._env(),
+                    attribution=account.attribution,
+                    message_id=UNRECONCILED_LINE,
+                    usage=settling,
+                    unreconciled=True,
+                )
+            )
+        self._emit(
+            AccountRecorded(
+                **self._env(),
+                subtask_id=subtask_id,
+                account=account,
+                settled=settling is not None,
+            )
+        )
+
+    def _halts_on(self, kind: SessionKind, account: UnreconciledAccount) -> bool:
+        """Whether an account its totals do not bear out halts the run, or is recorded.
+
+        Under ``halt`` every one halts. Under ``record`` a review's is recorded: its session has
+        no tool that writes, so it cannot have changed its own stream. A role session's shell
+        could, so its account is recorded only where its own stream explains the difference
+        (:meth:`~physgate.orchestrator.protocols.UnreconciledAccount.explained`: the boundaries'
+        own context sizes and the cut responses); any other still halts, for a person.
+        """
+        if self.config.accounting_mismatch == "halt":
+            return True
+        return kind == "session" and not account.explained(output_bound=COMPACTION_OUTPUT_BOUND)
+
+    def _figures_of(self, cause: IncidentCause, detail: str) -> UnreconciledAccount | None:
+        """The figures an ``account_unreconciled`` incident in ``detail``'s words carries."""
+        return self._figures.get(detail) if cause == "account_unreconciled" else None
+
     def _owed_again(
         self, subtask_id: str, attempt: int, exc: ReviewUnavailableError, halt: str
     ) -> None:
@@ -3520,6 +3746,7 @@ class Loop:
                 spec_defects=exc.spec_defects,
                 managed=exc.managed,
                 compactions=exc.compactions,
+                reading_size=exc.reading_size,
             )
         )
 
@@ -3552,8 +3779,11 @@ class Loop:
                         compaction=message.compaction,
                         abandoned=message.abandoned,
                         in_binary_totals=message.in_binary_totals,
+                        window_bound=message.window_bound,
                     )
                 )
+            if review.unreconciled is not None:
+                self._record_account(subtask_id, review.unreconciled)
         detail = f"review session {session_id or 'none'} {changed}"
         self._emit(
             Incident(
@@ -3994,7 +4224,9 @@ class Loop:
             },
         )
         if not refused:
-            refused = assumed.too_many(assumed.stated(proposals))
+            refused = assumed.too_many(
+                assumed.stated(proposals), limit=self.config.limits.assumptions_per_change
+            )
         if not refused:
             refused = assumed.repeats(assumed.stated(proposals), self._rejected_before(subtask_id))
         if not refused:

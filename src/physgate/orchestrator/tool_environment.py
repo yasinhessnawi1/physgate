@@ -41,7 +41,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from physgate.orchestrator.common import first_problem
 from physgate.orchestrator.exceptions import InvocationError, RunConfigError
 from physgate.orchestrator.invocation import MAX_SERVER_OUTPUT_TOKENS
-from physgate.orchestrator.run_config import ToolServers
+from physgate.orchestrator.run_config import MAX_TOOL_ANSWER_TOKENS, ToolServers
 from physgate.oslayer.placement import machine_writable
 from physgate.oslayer.session_temp import session_temps_root
 from physgate.series.collect import SeriesEnvironment
@@ -231,16 +231,16 @@ def changed_while_running(recorded: ToolEnvironment, at_start: str) -> str | Non
     return None
 
 
-def recorded_servers() -> ToolServers:
+def recorded_servers(max_output_tokens: int = MAX_SERVER_OUTPUT_TOKENS) -> ToolServers:
     """The tool servers a run naming a tool environment records, from the register now.
 
     Every server of the register, for the role profile and the raw agent alike; the bound on one
-    answer every session is told; the register's digest.
+    answer every session is told, the run's ``limits.tool_answer_tokens``; the register's digest.
     """
     every = tuple(sorted(load_register().servers))
     return ToolServers(
         profiles={"role": every, "baseline": every},
-        max_output_tokens=MAX_SERVER_OUTPUT_TOKENS,
+        max_output_tokens=max_output_tokens,
         register_sha256=register_sha256(),
     )
 
@@ -279,10 +279,10 @@ def profile_launches(
             "would be offered other tools; no tool server is started"
         )
         raise RunConfigError(msg, recorded=recorded.register_sha256)
-    if recorded.max_output_tokens != MAX_SERVER_OUTPUT_TOKENS:
+    if not 0 < recorded.max_output_tokens <= MAX_TOOL_ANSWER_TOKENS:
         msg = (
-            "the bound on a tool server's answer differs from the one the run recorded; no tool "
-            "server is started"
+            "the bound on a tool server's answer the run recorded is not one a run may name; no "
+            "tool server is started"
         )
         raise RunConfigError(msg, recorded=str(recorded.max_output_tokens))
     try:

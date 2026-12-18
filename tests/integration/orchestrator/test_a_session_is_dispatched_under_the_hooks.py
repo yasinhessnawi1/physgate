@@ -476,8 +476,13 @@ def test_each_message_is_counted_once_at_its_final_usage_and_matches_the_binary(
 def test_an_account_that_differs_from_the_binary_s_totals_is_an_error(
     tmp_path: Path, install_bin: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # A whole message the account lost, in a stream with no compaction boundary and no cut
+    # response: nothing the stream shows explains the difference. The session's end carries
+    # the figures on its report for the loop to halt on (``account_unreconciled``), its lines
+    # as read; the check itself refuses the account with its own words.
     import physgate.orchestrator.dispatch as dispatch_module
-    from physgate.orchestrator.exceptions import AccountingError
+    from physgate.orchestrator.accounting import COMPACTION_OUTPUT_BOUND
+    from physgate.orchestrator.exceptions import UnreconciledError
 
     real = dispatch_module.read_stream  # type: ignore[attr-defined]
 
@@ -488,8 +493,23 @@ def test_an_account_that_differs_from_the_binary_s_totals_is_an_error(
     monkeypatch.setattr(dispatch_module, "read_stream", losing_a_message)
     worktree = tmp_path / "run" / "worktrees" / "s1"
     steps = [*knowledge_reads(worktree), tool("Read", file_path=str(worktree / SPEC)), text("done")]
-    with pytest.raises(AccountingError, match="differs from the binary's own totals"):
-        dispatch(tmp_path, install_bin, steps)
+    api, (report, _), _ = dispatch(tmp_path, install_bin, steps)
+    account = report.account_unreconciled
+    assert account is not None, report
+    assert account.reason == "the per-message account differs from the binary's own totals"
+    assert (account.compactions, account.pre_tokens) == (0, ())
+    assert not any(account.cut.model_dump().values()), account
+    difference = account.difference()
+    assert all(v >= 0 for v in difference.values()) and difference["output_tokens"] > 0
+    assert not account.explained(output_bound=COMPACTION_OUTPUT_BOUND)
+    assert account.session_id == report.session_id
+    assert account.attribution == f"session:{report.session_id}"
+    assert account.seal_sha256 == report.trajectory_seal.sha256
+    assert report.trajectory_tampered is None
+    assert len(report.usage) == len(api.requests) - 1
+    stream = dispatch_module.read_stream_file(Path(str(report.trajectory)))
+    with pytest.raises(UnreconciledError, match="differs from the binary's own totals"):
+        dispatch_module.session_lines(dispatch_module.captured_from(stream))
 
 
 def test_remote_settings_delivered_during_a_session_are_reported_as_drift(
@@ -915,7 +935,7 @@ def test_a_sandboxed_session_and_an_unsandboxed_one_end_through_the_same_steps(
         "redact",
         "read_captured",
         "review_material_seen",
-        "require_matching_totals",
+        "held_to_totals",
         "session_end",
         "commit_attempt",
         "drift",

@@ -178,8 +178,9 @@ def test_replay_refuses_a_choice_that_reopens_a_module_at_the_cap(
     forged = {**rows[at], "effect": "reopen", "acts": True, "why_not": None, "reopens": FW}
     said = refusal([*rows[:at], forged])
     assert said is not None and "does other than the record allows" in said, said
-    # Nor does a reopen past the cap replay after it: under five its attempt is outside the
-    # schema, and under three replay holds it to the cap the run's own budget gives.
+    # Nor does a reopen past the cap replay after it: replay holds it to the cap the run's own
+    # budget gives (an attempt's number is inside the schema's bound for any budget a run may
+    # name, up to ten).
     reopen = {
         **{k: rows[at][k] for k in ("ts", "run_id", "gate_mode", "shown_sha256")},
         "kind": "subtask_reopened",
@@ -189,12 +190,7 @@ def test_replay_refuses_a_choice_that_reopens_a_module_at_the_cap(
         "attempt": cap + 1,
     }
     said = refusal([*rows[: at + 1], reopen])
-    if budget == BUDGET_BEFORE_RECORDED:
-        # Inside the schema's bound, so replay holds it to the cap the run's own budget gives.
-        assert said == "a reopen past the last attempt number the run's repair budget allows"
-    else:
-        assert said is not None and "subtask_reopened.attempt" in said, said
-        assert f"less than or equal to {cap}" in said, said
+    assert said == "a reopen past the last attempt number the run's repair budget allows"
 
 
 # --- each other way to a next attempt stops at the cap ------------------------------------------

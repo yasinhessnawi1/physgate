@@ -13,6 +13,11 @@ derives the same bytes from the log.
 The record (``parts.json``) is the decisions as a role reads them: each component, its choice,
 the values and the texts. It is a function of the plan and the released decisions too.
 
+At level 5 a part a rule had and the release blocked is made and found instead: its nodes
+are written again with the declared quantities taken off (:func:`withdrawal_payload`), the one
+write that drops a declared value, owed for every node of a part to find that a parts write
+landed on.
+
 What landed is held to the journal (:func:`unlanded_declared`): every declared quantity at the
 journal's head is one a landed parts write wrote, so a declared value that reached the journal
 any other way, or a landed line changed afterwards, is found and never taken as the person's.
@@ -21,7 +26,7 @@ any other way, or a landed line changed afterwards, is found and never taken as 
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -53,16 +58,25 @@ class TakenPart:
 
 @dataclass(frozen=True)
 class PartsWrite:
-    """One node write the parts decisions owe: where, by whom, from which decision, what."""
+    """One node write the parts decisions owe: where, by whom, from which decision, what.
+
+    ``body`` is ``None`` for a withdrawal: the node of a part now to be found, its declared
+    quantities taken off.
+    """
 
     node_id: str
     owner_role: str
     component: str
     shared: bool
     item_id: str
-    body: PartsBody
+    body: PartsBody | None
     payload: Payload
     payload_sha256: str
+
+    @property
+    def withdraws(self) -> bool:
+        """Whether the write takes the part's declared values off its node."""
+        return self.body is None
 
 
 def names_of(component: Component, body: PartsBody, *, shared: bool) -> tuple[str, ...]:
@@ -114,15 +128,72 @@ def parts_payload(
     }
 
 
+def withdrawal_payload(
+    component: Component, *, shared: bool, owner_role: str, decided_ts: str
+) -> Payload:
+    """The node of ``component`` as it stands once its declared quantities are taken off.
+
+    Every field but the quantities is the one the declared write gave it, so the store holds
+    the two to be the same node; ``updated`` is the time of the decision to find the part.
+    """
+    return {
+        "id": shared_node_id(owner_role, component.node) if shared else component.node,
+        "kind": "component",
+        "domain": "cross" if shared else component.domain,
+        "owner_role": owner_role,
+        "quantities": {},
+        "requirements": [],
+        "constrains": [component.node] if shared else [],
+        "model": None,
+        "geometry_hash": PARTS_GEOMETRY_HASH,
+        "updated": decided_ts,
+    }
+
+
+def _withdrawals(
+    component: Component,
+    item_id: str,
+    part: TakenPart,
+    cross_owner: str | None,
+    landed: Collection[str],
+) -> list[PartsWrite]:
+    """The withdrawal of each node of a part to find that a parts write landed on."""
+    owed: list[PartsWrite] = []
+    for shared in (False, True):
+        owner = cross_owner if shared else component.role
+        if owner is None:
+            continue
+        payload = withdrawal_payload(
+            component, shared=shared, owner_role=owner, decided_ts=part.decided_ts
+        )
+        if payload["id"] in landed:
+            owed.append(
+                PartsWrite(
+                    node_id=str(payload["id"]),
+                    owner_role=owner,
+                    component=component.node,
+                    shared=shared,
+                    item_id=item_id,
+                    body=None,
+                    payload=payload,
+                    payload_sha256=payload_digest(payload),
+                )
+            )
+    return owed
+
+
 def parts_writes(
     components: Sequence[Component],
     item_ids: Sequence[str],
     taken: Mapping[str, TakenPart],
     cross_owner: str | None,
+    landed: Collection[str] = (),
 ) -> tuple[PartsWrite, ...]:
     """Every write the decisions owe, in the plan's order: a component's node, then its cross node.
 
-    A component the person will find, and one whose body states nothing a node holds, owes none.
+    A component the person will find, and one whose body states nothing a node holds, owes none,
+    but for a part to find whose node an earlier round's write landed on (``landed``, by node
+    id): that node is owed its withdrawal (:func:`withdrawal_payload`).
 
     Raises:
         ValueError: a decision states a shared name and the run has no role for the cross nodes.
@@ -130,7 +201,10 @@ def parts_writes(
     owed: list[PartsWrite] = []
     for component, item_id in zip(components, item_ids, strict=True):
         part = taken[item_id]
-        if part.choice == "find" or part.body is None:
+        if part.choice == "find":
+            owed.extend(_withdrawals(component, item_id, part, cross_owner, landed))
+            continue
+        if part.body is None:
             continue
         for shared in (False, True):
             owner = cross_owner if shared else component.role

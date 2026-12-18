@@ -38,7 +38,7 @@ import secrets
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from physgate.knowledge import loader
 from physgate.knowledge.library import LibraryError, read_library
@@ -63,7 +63,10 @@ from physgate.reviewers.packet import (
     Part,
     cut_lines,
     file_listing,
+    has_long_line,
+    note_code,
     split_parts,
+    unmarked,
 )
 from physgate.reviewers.places import READ_DIRNAME
 from physgate.reviewers.rubric import Rubric
@@ -111,6 +114,11 @@ class PlanPacket(_Frozen):
     decomposition_session_id: NonEmptyStr
     #: The models the stream shows answering, from the one read the packet was written from.
     answering_models: tuple[NonEmptyStr, ...]
+    #: The code every note on a split line carries (``packet.note_code``), where a line was split;
+    #: left out of every other packet, which reads and hashes as before.
+    note_code: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{16}$")] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @property
     def indicators(self) -> tuple[()]:
@@ -274,12 +282,16 @@ def build_plan_packet(
         msg = "a review is prepared into a directory of its own, new"
         raise PacketError(msg, read=str(read))
     read.mkdir(parents=True)
-    brief_parts = _write_parts(read, split_parts(brief, BRIEF_PART))
     plan_text, plan_nonce = render_plan(under.plan)
-    plan_parts = _write_parts(read, split_parts(plan_text.encode("utf-8"), PLAN_PART))
     transcript, transcript_nonce = render(stream)
     transcript_bytes = transcript.encode("utf-8")
-    transcript_parts = _write_parts(read, split_parts(transcript_bytes, TRANSCRIPT_PART))
+    shown = (brief, plan_text.encode("utf-8"), transcript_bytes)
+    # The code of the notes on a split line, recorded only where a line is split.
+    code = note_code(*shown)
+    split = any(has_long_line(data) for data in shown)
+    brief_parts = _write_parts(read, split_parts(brief, BRIEF_PART, code))
+    plan_parts = _write_parts(read, split_parts(plan_text.encode("utf-8"), PLAN_PART, code))
+    transcript_parts = _write_parts(read, split_parts(transcript_bytes, TRANSCRIPT_PART, code))
     text = rubric.text.encode("utf-8")
     if _digest(text) != rubric.sha256:
         msg = "the rubric is not the one that was loaded"
@@ -299,7 +311,8 @@ def build_plan_packet(
         copies.append(copy)
     (read / WORKTREE_NAME).mkdir()
     # Last, once every other file is in place: the listing of them, read first.
-    files_parts = _write_parts(read, split_parts(file_listing(read, set()), FILES_PART))
+    listing = file_listing(read, set(), code if split else None)
+    files_parts = _write_parts(read, split_parts(listing, FILES_PART, code))
     reading = [
         *(read / part.name for part in (*files_parts, *brief_parts, *plan_parts)),
         *(read / part.name for part in transcript_parts),
@@ -321,6 +334,7 @@ def build_plan_packet(
         knowledge_sha256=knowledge,
         files_parts=files_parts,
         required_reading=tuple(str(p) for p in reading),
+        note_code=code if split else None,
         decomposition_model=under.decomposition_model,
         decomposition_session_id=under.decomposition_session_id,
         answering_models=answering,
@@ -367,7 +381,10 @@ def check_plan_packet(packet: PlanPacket, under: PlanUnderReview) -> None:
         "brief": (packet.brief_parts, brief),
         "plan": (packet.plan_parts, plan_text.encode("utf-8")),
         "transcript": (packet.transcript_parts, transcript.encode("utf-8")),
-        "listing": (packet.files_parts, file_listing(read, {p.name for p in packet.files_parts})),
+        "listing": (
+            packet.files_parts,
+            file_listing(read, {p.name for p in packet.files_parts}, packet.note_code),
+        ),
     }
     for kind, (parts, source) in owed.items():
         bodies = []
@@ -378,7 +395,7 @@ def check_plan_packet(packet: PlanPacket, under: PlanUnderReview) -> None:
                 msg = f"a {kind} part is missing or is not what was issued"
                 raise PacketError(msg, part=part.name)
             bodies.append(body)
-        if not parts or b"".join(bodies) != source:
+        if not parts or unmarked(b"".join(bodies), packet.note_code) != source:
             msg = f"the {kind}'s parts joined are not what they were cut from"
             raise PacketError(msg, read=str(read))
     recorded = (packet.brief_sha256, packet.plan_sha256, packet.stream_seal)

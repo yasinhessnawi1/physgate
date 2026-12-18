@@ -138,6 +138,9 @@ def shown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, form: str) -> dict[st
     record = json.loads((review / "packet.json").read_text())
     for part in record["files_parts"]:
         part.update(sha256="<listing>", bytes="<listing>")
+    # The size of the required reading counts the listing, whose size depends on the directory's
+    # as its digest does: it is left out, and nothing the review is shown changes with it.
+    record.pop("reading_size", None)
     found["packet.json"] = normal(json.dumps(record, indent=1).encode())
     found["<prompt>"] = normal(spawned["prompt"].encode())
     found["<schema>"] = normal(json.dumps(spawned["schema"], sort_keys=True).encode())

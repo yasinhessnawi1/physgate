@@ -27,6 +27,7 @@ from pydantic import ValidationError
 from physgate.contracts.pairs import ContractPair, recorded_pairs_problem
 from physgate.flags import Assumptions, Reviewers, replans
 from physgate.orchestrator import closing_wait, design_wait, restart_rules
+from physgate.orchestrator.accounting import UNRECONCILED_LINE, unreconciled_words
 from physgate.orchestrator.arbitration import (
     ClauseConflict,
     Held,
@@ -62,8 +63,11 @@ from physgate.orchestrator.escalation import (
 )
 from physgate.orchestrator.escalation_state import EscalationState, escalation_state
 from physgate.orchestrator.events import (
+    LEVEL5_FRESH_REVIEWS,
     RESUMABLE_HALTS,
     RETRIED_CAUSE,
+    AccountRecorded,
+    AccountResolved,
     ArbitrationDecided,
     AssumptionStated,
     AttemptRejected,
@@ -92,6 +96,7 @@ from physgate.orchestrator.events import (
     EscalationDecided,
     Event,
     FindingsRecorded,
+    FindsRechecked,
     Followable,
     FollowUpEnded,
     FollowUpWhy,
@@ -127,6 +132,7 @@ from physgate.orchestrator.events import (
     ReviewRan,
     ReviewSkipped,
     ReviewUnavailable,
+    RuleApplied,
     RunStarted,
     SessionEnded,
     SessionSpawned,
@@ -164,6 +170,7 @@ from physgate.orchestrator.parts_write import (
     parts_payload,
     parts_record,
     parts_writes,
+    withdrawal_payload,
 )
 from physgate.orchestrator.plan import (
     INTEGRATION_MODULE_DIR,
@@ -229,6 +236,9 @@ class AttemptState:
     #: A review that was not a verdict: retried for infrastructure (at once, then along the run's
     #: ladder, then the run halts), otherwise final.
     unavailable: list[ReviewUnavailable] = field(default_factory=list)
+    #: At level 5, how many times the attempt's review was run again fresh. Kept across a
+    #: resume, as the ladder is the attempt's: a kill between tries never resets it.
+    fresh_reviews: int = 0
     rejected: AttemptRejected | None = None
     merged: Merged | None = None
     diff: DiffChecked | None = None
@@ -284,7 +294,7 @@ class AttemptState:
     def unavailable_final(self) -> ReviewUnavailable | None:
         """The review outcome that sends the attempt to a person, if there is one."""
         last = self.unavailable[-1] if self.unavailable else None
-        return last if last is not None and not last.retry else None
+        return last if last is not None and not last.retry and not last.fresh else None
 
 
 @dataclass
@@ -376,6 +386,7 @@ class Step:
         "release",
         "sign_off",
         "unrun",
+        "restart_owed",
         "done",
     ]
     subtask_id: str | None = None
@@ -388,9 +399,19 @@ def at_a_boundary(step: Step) -> bool:
 
     Between subtasks, at the integration call, or at the end of the run (ARCH-133). The loop
     takes decisions only where this holds, and the replay refuses one taken anywhere else. A hold
-    or release line stands where its subtask's dispatch would: a boundary as that is.
+    or release line stands where its subtask's dispatch would: a boundary as that is. A run that
+    ends owing sizing's first pass its restart ends between subtasks, where a restart is taken.
     """
-    if step.kind in ("integrate", "done", "unrun", "escalated", "wait", "hold", "release"):
+    if step.kind in (
+        "integrate",
+        "done",
+        "unrun",
+        "escalated",
+        "wait",
+        "hold",
+        "release",
+        "restart_owed",
+    ):
         return True
     return step.kind == "attempt" and step.point == "resolve"
 
@@ -617,6 +638,16 @@ class RunState:
         self.resolved: IncidentResolved | None = None
         #: The rule's resolution of a session's change, before the session's end line.
         self.ruled: IncidentResolved | None = None
+        #: A person's resolution of the halt on an unreconciled account, if one is recorded since.
+        self.account_resolved: AccountResolved | None = None
+        #: Every rule of level 5 the run applied, in order.
+        self.rules_applied: list[RuleApplied] = []
+        #: Every reading of the run's find records, in order (level 5).
+        self.finds_rechecked: list[FindsRechecked] = []
+        #: ``level5`` where the first line names it: every point a person decides is a rule.
+        self.autonomy: Literal["level4", "level5"] = "level4"
+        #: The line before the one being taken: a resolution of an account follows its own line.
+        self.last_line: Event | None = None
         #: The version of the sign-off rule table the run's first line names; ``None`` on a run
         #: started before the table existed, which owes no sign-off.
         self.sign_off_rules: SignOffRules | None = None
@@ -641,6 +672,9 @@ class RunState:
         #: superseded the closing pass they followed.
         self.restarts = 0
         self.follow_up_scope = -1
+        #: Whether the first line names the sizing hold: a rejected first sizing pass holds every
+        #: later dispatch while nothing after it has run, and the run ends owing its restart.
+        self.sizing_hold = False
         #: Each re-plan a person's restart made, by its line's sequence number; the token lines
         #: just before the line now read, by attribution, in order; and how many token lines each
         #: decomposition session has, so a re-plan's session is one that spent just before it.
@@ -676,6 +710,7 @@ class RunState:
                 event,
                 WorktreeRemoved
                 | DecisionTaken
+                | RuleApplied
                 | ModuleCompleted
                 | SubtaskRestarted
                 | RestartReplanned,
@@ -690,6 +725,7 @@ class RunState:
             # this name: no session is ever named so, by the record's rule, not a harness's habit.
             _refuse(f"no session is named {DECOMPOSITION_NAME}, the decomposition stream's name")
         self._record(event)
+        self.last_line = event
         if isinstance(event, TokensUsed):
             self.tokens_before.append(event.attribution)
             if event.attribution.startswith("decomposition:"):
@@ -711,6 +747,10 @@ class RunState:
             self.escalation_backend = event.escalation_backend
             self.repair_budget = event.budget
             self.restarts = event.restarts or 0
+            self.sizing_hold = event.sizing_restart == "hold"
+            self.autonomy = "level5" if event.autonomy == "level5" else "level4"
+            if self.sizing_hold and not self.restarts:
+                _refuse("a run under the sizing hold allows restarts: its first line names them")
             self.acts = event.queue_decisions == "act"
             self.producer_waits.strict = event.producer_wait == "hold"
             self.closing_wait = event.closing_wait == "hold"
@@ -733,6 +773,19 @@ class RunState:
             return
         if isinstance(event, IncidentResolved):
             self._incident_resolved(event)
+            return
+        if isinstance(event, AccountResolved):
+            self._account_resolved(event)
+            return
+        if isinstance(event, RuleApplied):
+            if self.autonomy != "level5":
+                _refuse("a rule of level 5 is applied only in a run whose first line names it")
+            self.rules_applied.append(event)
+            return
+        if isinstance(event, FindsRechecked):
+            if self.autonomy != "level5":
+                _refuse("find records are read again only in a run at level 5")
+            self.finds_rechecked.append(event)
             return
         if isinstance(event, Halted):
             listed = self.findings
@@ -765,6 +818,7 @@ class RunState:
             LeftoverStopped
             | LeftoverRead
             | TokensUsed
+            | AccountRecorded
             | InstallChecked
             | SessionSpawned
             | OsLayerChecked
@@ -1068,6 +1122,13 @@ class RunState:
             self._expect(
                 not (event.retry and retried and not machine), "a second retry of a review"
             )
+            if event.fresh:
+                # Level 5's ladder: a review with no verdict run again fresh, twice at most.
+                self._expect(
+                    self.autonomy == "level5" and now.fresh_reviews < LEVEL5_FRESH_REVIEWS,
+                    "a fresh review past level 5's ladder",
+                )
+                now.fresh_reviews += 1
             now.unavailable.append(event)
             if now.unavailable_final is not None:
                 self._ended(sub, now)
@@ -1415,7 +1476,12 @@ class RunState:
             self.parts_pending = None
             quantities = (self._parts_payload or {}).get("quantities") or {}
             self.parts_declared[event.node_id] = frozenset(quantities)
-            self.parts_holder[event.node_id] = components[self._parts_place[0]].node
+            if quantities:
+                self.parts_holder[event.node_id] = components[self._parts_place[0]].node
+            else:
+                # Withdrawn: the node holds no declared value, so no gate or interface raises
+                # its part again.
+                self.parts_holder.pop(event.node_id, None)
             self.parts_gate = None
             return
         if isinstance(event, PartsGateRan):
@@ -1443,18 +1509,31 @@ class RunState:
             index = self.parts_ids.index(event.item_id)
             component = components[index]
             shared = event.node_id != component.node
-            if body is None or (shared and self._cross_owner() != event.actor_role):
+            if shared and self._cross_owner() != event.actor_role:
                 _refuse("a parts write is the part's own node, or its cross node by sizing's role")
             decided = self.taken[event.item_id]
-            payload = parts_payload(
-                component,
-                shared=shared,
-                owner_role=event.actor_role,
-                item_id=event.item_id,
-                body=body,
-                operator=decided.resolved_by,
-                decided_ts=decided.decided_ts,
-            )
+            payload: dict[str, Any] | None
+            if body is None:
+                # A part to find writes nothing, but at level 5 a node an earlier round's write
+                # landed on: its declared values are taken off it.
+                if self.autonomy != "level5" or event.node_id not in self._landed_nodes():
+                    _refuse("a part to be found owes no write but a withdrawal, at level 5")
+                payload = withdrawal_payload(
+                    component,
+                    shared=shared,
+                    owner_role=event.actor_role,
+                    decided_ts=decided.decided_ts,
+                )
+            else:
+                payload = parts_payload(
+                    component,
+                    shared=shared,
+                    owner_role=event.actor_role,
+                    item_id=event.item_id,
+                    body=body,
+                    operator=decided.resolved_by,
+                    decided_ts=decided.decided_ts,
+                )
             if (
                 payload is None
                 or payload["id"] != event.node_id
@@ -1502,7 +1581,11 @@ class RunState:
         owed: tuple[PartsWrite, ...]
         try:
             owed = parts_writes(
-                components, self.parts_ids, {t.item_id: t for t in stated}, self._cross_owner()
+                components,
+                self.parts_ids,
+                {t.item_id: t for t in stated},
+                self._cross_owner(),
+                self._landed_nodes(),
             )
         except ValueError as exc:
             _refuse(str(exc))
@@ -1522,6 +1605,10 @@ class RunState:
         ):
             _refuse("the release's record is not the record the decisions give")
         self.parts_released = event
+
+    def _landed_nodes(self) -> frozenset[str]:
+        """Every node a parts write of this run landed on."""
+        return frozenset(node for node, _, _ in self.parts_landed)
 
     @staticmethod
     def _parts_blocked(ran: PartsGateRan) -> bool:
@@ -2486,6 +2573,13 @@ class RunState:
             require_taken(self, event)
         except ValueError as exc:
             _refuse(str(exc))
+        if (
+            event.item_id in self.parts_again
+            and event.position == "find"
+            and self.autonomy != "level5"
+        ):
+            # Its values are on its nodes: only at level 5 are they taken off for a find.
+            _refuse("a part raised again after its values were written is found only at level 5")
         if event.confirmed_by is not None:
             self.confirmed.add(event.item_id)
             self.confirmed_at[event.item_id] = event.seq
@@ -2945,6 +3039,8 @@ class RunState:
                 "sizing's closing pass waits while a dispute's or a contract's item is undecided"
             )
         due = dispatch_due(self, sub.plan.subtask_id)
+        if due and (held := restart_rules.held_dispatch(self, sub.plan.subtask_id)):
+            _refuse(held)
         if due and (held := held_dispatch(self, sub.plan.subtask_id)):
             _refuse(held)
         if due and (held := closing_wait.held_dispatch(self, sub.plan.subtask_id)):
@@ -3127,8 +3223,49 @@ class RunState:
         halted = self.halted
         if halted is None or halted.reason in RESUMABLE_HALTS:
             return True
-        resolved = self.resolved
-        return halted.reason == "incident" and resolved is not None and resolved.seq > halted.seq
+        if halted.reason != "incident":
+            return False
+        return any(
+            line is not None and line.seq > halted.seq
+            for line in (self.resolved, self.account_resolved)
+        )
+
+    def _account_resolved(self, event: AccountResolved) -> None:
+        """Take a person's resolution of a lone ``account_unreconciled`` halt, once.
+
+        Bound to the incident: the same subtask, and the very figures it carries, its words the
+        ones those figures give (``accounting.unreconciled_words``). A token line of the
+        difference, marked ``unreconciled`` and under the incident's attribution, comes first.
+        """
+        halted, incident = self.halted, self.incident
+        lone = (
+            halted is not None
+            and halted.reason == "incident"
+            and incident is not None
+            and self.open_incidents == [incident]
+            and incident.cause == "account_unreconciled"
+            and incident.subtask_id == event.subtask_id
+            and incident.account == event.account
+            and incident.detail == unreconciled_words(event.account)
+            and event.account.seal_sha256 is not None
+            and not self.halt_resumable()
+        )
+        if not lone:
+            _refuse("a person resolves the halt of one unreconciled account, once, by its figures")
+        # Right after the line that settles the difference, as the resolution writes it: under the
+        # incident's attribution, with exactly the usage its figures give. A process killed between
+        # the two leaves the line, and the next resolution writes it again before its own line.
+        line = self.last_line
+        settled = (
+            isinstance(line, TokensUsed)
+            and line.message_id == UNRECONCILED_LINE
+            and line.unreconciled
+            and line.attribution == event.account.attribution
+            and line.usage == event.account.settling()
+        )
+        if not settled:
+            _refuse("a resolution of an account follows the line that settles its difference")
+        self.account_resolved = event
 
     def _incident_resolved(self, event: IncidentResolved) -> None:
         """Take a resolution: from the baseline as it stands, of the one change it names.
@@ -3224,7 +3361,8 @@ class RunState:
         Every planned subtask in order, then the integration call, then integration's own
         subtask where the call lets it run, then each completion its accepted attempt owes. A
         contract result the record owes comes before all of them, and the halt an incident owes
-        before anything.
+        before anything. A restart of sizing's first pass the run owes ends it before any
+        dispatch.
         """
         if self.halt_owed():
             return Step(kind="halt")
@@ -3246,6 +3384,11 @@ class RunState:
             return Step(kind="reopen", subtask_id=self.pending_reopen.reopens)
         if any(o is not None for o in (self.owed_ruling(), self.owed_item(), self.owed_contract())):
             return Step(kind="contract")
+        owed = restart_rules.restart_owed(self)
+        if owed is not None:
+            # A run under the sizing hold whose first pass ended rejected before anything after it
+            # ran: nothing more is dispatched, and the run ends owing the restart.
+            return Step(kind="restart_owed", subtask_id=owed)
         for subtask_id in self.integrated():
             step = self._step_of(subtask_id)
             # A dispatch held while a subtask it reads from waits on a person, or while the module

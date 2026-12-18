@@ -56,7 +56,6 @@ from physgate.lines import split_lines
 from physgate.orchestrator.accounting import (
     FIRST_COMPACTION,
     held_to_totals,
-    require_matching_totals,
 )
 from physgate.orchestrator.budget import DISK_FULL_BELOW_BYTES, WRITES_LOST_VERSIONS
 from physgate.orchestrator.canaries import canary_seen, redact_text
@@ -75,6 +74,7 @@ from physgate.orchestrator.decompose import (
     DEBUG_LOG,
     INTERFACES_DIR,
     binary_version,
+    boundary_sizes,
     compact_boundaries,
     interface_contract,
     interface_contracts,
@@ -96,8 +96,10 @@ from physgate.orchestrator.exceptions import (
     InvocationError,
     OrchestratorError,
     RunStateError,
+    UnreconciledError,
     WorktreeMisplacedError,
 )
+from physgate.orchestrator.find import FIND_INSTRUCTION
 from physgate.orchestrator.git import common_dir, named_from, object_format, verified_git_dir
 from physgate.orchestrator.held_records import second_names
 from physgate.orchestrator.install import InstallFacts, build_record_path, install_facts
@@ -148,7 +150,7 @@ from physgate.orchestrator.processes import (
     started_at,
     stop_tree,
 )
-from physgate.orchestrator.protocols import MessageUsage
+from physgate.orchestrator.protocols import MessageUsage, UnreconciledAccount
 from physgate.orchestrator.queue import DECISIONS_NAME
 from physgate.orchestrator.role_python import PROBE, require_same, session_bin
 from physgate.orchestrator.run_config import RunConfig, harness_root, os_layer_refusal
@@ -620,6 +622,8 @@ class Captured:
     #: The compactions the stream shows up to its result (``compact_boundary`` events): each one's
     #: own call is in the result's totals and in no message.
     compactions: int = 0
+    #: Each of those compactions' context size as its boundary names it (``None`` where none).
+    pre_tokens: tuple[int | None, ...] = ()
 
 
 def free_bytes(*places: Path) -> int | None:
@@ -715,6 +719,7 @@ def captured_from(data: bytes, *, own_tail_of: str | None = None) -> Captured:
         answered=answered,
         lost=lost,
         compactions=compact_boundaries(text),
+        pre_tokens=boundary_sizes(text),
     )
 
 
@@ -724,20 +729,19 @@ def session_lines(captured: Captured) -> tuple[MessageUsage, ...]:
     A compaction's own call is in the totals and in no message: where the stream shows a
     boundary, the difference is that call's usage, one line of its own, as a review's
     (:func:`~physgate.orchestrator.accounting.held_to_totals`). With none, the messages are held
-    to the totals exactly, as they always were.
+    to the totals exactly, a cut response counted or kept apart as the totals count it.
 
     Raises:
-        AccountingError: the account differs from the totals with no boundary, or by more than
+        UnreconciledError: the account differs from the totals with no boundary, or by more than
             the boundaries' calls could spend.
     """
-    if captured.compactions:
-        return held_to_totals(
-            captured.result,
-            captured.usage,
-            compactions=captured.compactions,
-            message_id=FIRST_COMPACTION,
-        )
-    return require_matching_totals(captured.result, captured.usage)
+    return held_to_totals(
+        captured.result,
+        captured.usage,
+        compactions=captured.compactions,
+        message_id=FIRST_COMPACTION,
+        pre_tokens=captured.pre_tokens,
+    )
 
 
 def review_material_seen(stream: Path, live: frozenset[str]) -> str | None:
@@ -816,14 +820,20 @@ def write_issued_state(path: Path, data: bytes) -> None:
 
 
 def role_prompt(
-    request: SessionRequest, state: Path | None = None, merged: Path | None = None
+    request: SessionRequest,
+    state: Path | None = None,
+    merged: Path | None = None,
+    *,
+    finds: bool = False,
 ) -> str:
     """What a role session is told: a template, with the repair instruction if any.
 
     A session handed an issued state (integration's) is told where it is, and where and how it
     declares modules complete; a session handed merged interfaces is told where they are
     (``merged``, their directory) and that each stands in place of its worktree's copy; every
-    other session's prompt is what it always was.
+    other session's prompt is what it always was. With ``finds`` (a run at level 5 that names
+    parts) the session is told to write a find record for each part (:mod:`~physgate.orchestrator.
+    find`).
     """
     text = (
         f"You implement subtask {request.subtask_id} in the {request.assigned_role} role.\n\n"
@@ -907,6 +917,8 @@ def role_prompt(
         )
     if request.repair_instruction:
         text += f"\n{request.repair_instruction}\n"
+    if finds:
+        text += FIND_INSTRUCTION
     return text
 
 
@@ -2479,6 +2491,7 @@ class ClaudeDispatcher:
             max_output_tokens=self._config.max_output_tokens,
             base_url=self._base_url,
             api_key=None,
+            tool_answer_tokens=self._config.limits.tool_answer_tokens,
         )
         recorded_tools = self._config.tool_environment
         wired: dict[str, str] = {}
@@ -2539,6 +2552,8 @@ class ClaudeDispatcher:
             told,
             issued_state_path(sdir) if request.issued_state is not None else None,
             handed if told.merged_interfaces else None,
+            # At level 5 a part no person has is found as well as made.
+            finds=self._config.autonomy == "level5" and request.parts_record is not None,
         )
         argv = role_argv(
             self._binary,
@@ -2758,7 +2773,21 @@ class ClaudeDispatcher:
         held_out_seen = scanned[0] or self.held_out_seen(stdout)
         sealed, tampered = captured.seal, captured.tampered
         result, answered = captured.result, captured.answered
-        usage = session_lines(captured)
+        # An account the binary's totals do not bear out is carried on the report, its lines as
+        # read, for the loop to halt on or record as the run says; a stream something else wrote
+        # is the forged tail's to say, above.
+        unreconciled: UnreconciledAccount | None = None
+        try:
+            usage = session_lines(captured)
+        except UnreconciledError as exc:
+            usage = exc.lines
+            unreconciled = exc.account.model_copy(
+                update={
+                    "session_id": session_id,
+                    "attribution": f"session:{session_id}",
+                    "seal_sha256": sealed.sha256,
+                }
+            )
         # An API error the stream names as the account's usage limit is that limit, its own cause.
         streamed = read_stream_file(stdout)
         end, usage_limit = session_end(
@@ -2877,6 +2906,7 @@ class ClaudeDispatcher:
             ),
             trajectory_seal=sealed,
             trajectory_tampered=tampered,
+            account_unreconciled=unreconciled,
             review_material_seen=seen,
             held_out_seen=held_out_seen,
             issued_spec_sha256=issued,
@@ -3158,22 +3188,40 @@ class ClaudeDispatcher:
         # after its result: a tail is a forged one here on every pin.
         # A compaction's own call is read from the totals as the session's end reads it, one
         # line per stream that compacted, named as a review names it: by the boundaries before.
+        # A stream with no result has no totals to read its boundaries' calls from: they are in
+        # the next result's totals, which are the whole session's, and are counted there.
         usage: tuple[MessageUsage, ...] = ()
         tampered: str | None = None
         complete = True
         boundaries = 0
+        uncounted: tuple[int | None, ...] = ()
+        unreconciled: UnreconciledAccount | None = None
         for each in read:
             captured = captured_from(each)
             usage = (*usage, *captured.usage)
             complete = complete and captured.result is not None
+            sizes = (*uncounted, *captured.pre_tokens)
+            uncounted = sizes if captured.result is None else ()
             why = captured.tampered
             if why is None:
                 try:
                     usage = held_to_totals(
                         captured.result,
                         usage,
-                        compactions=captured.compactions,
+                        compactions=len(sizes),
                         message_id=f"compaction-{boundaries + 1}",
+                        pre_tokens=sizes,
+                    )
+                except UnreconciledError as exc:
+                    # Arithmetic on a stream the runtime alone wrote: its own finding, not a
+                    # tampered stream's, read as the session's own end reads it. Each result's
+                    # totals are the whole session's so far, so the last stream's account stands.
+                    unreconciled = exc.account.model_copy(
+                        update={
+                            "session_id": session_id,
+                            "attribution": f"{kind}:{session_id}",
+                            "seal_sha256": captured.seal.sha256,
+                        }
                     )
                 except AccountingError as exc:
                     why = f"{exc}: {exc.context}"
@@ -3189,6 +3237,7 @@ class ClaudeDispatcher:
             complete=complete,
             seal=first.seal,
             tampered=tampered,
+            unreconciled=unreconciled,
             kind=kind,
             # Scanned as a session that ended under its orchestrator is: every stream it wrote.
             held_out_seen=(

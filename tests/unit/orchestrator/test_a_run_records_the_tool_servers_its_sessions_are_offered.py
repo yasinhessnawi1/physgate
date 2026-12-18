@@ -16,7 +16,12 @@ from pydantic import ValidationError
 
 from physgate.orchestrator.exceptions import RunConfigError
 from physgate.orchestrator.invocation import MAX_SERVER_OUTPUT_TOKENS
-from physgate.orchestrator.run_config import ToolServers, load_run_config, write_run_config
+from physgate.orchestrator.run_config import (
+    RunLimits,
+    ToolServers,
+    load_run_config,
+    write_run_config,
+)
 from physgate.orchestrator.tool_environment import recorded_servers, server_launches
 from physgate.toolenv.record import ToolEnvironment
 from physgate.toolenv.register import load_register, register_sha256
@@ -89,13 +94,29 @@ def test_the_role_sessions_servers_start_from_the_record_and_the_register(tmp_pa
 def test_a_run_continued_on_another_register_or_bound_starts_no_server(tmp_path: Path) -> None:
     recorded = recorded_servers()
     environment = _environment(tmp_path)
-    for changed in ({"register_sha256": "0" * 64}, {"max_output_tokens": 1000}):
-        config = make_config(
+    config = make_config(
+        tool_environment=environment,
+        tool_servers=ToolServers.model_validate(
+            {**recorded.model_dump(), "register_sha256": "0" * 64}
+        ),
+    )
+    with pytest.raises(RunConfigError, match="tool server"):
+        server_launches(config)
+    # A bound other than the run's own limit is no configuration at all.
+    with pytest.raises(ValidationError, match="tool_answer_tokens"):
+        make_config(
             tool_environment=environment,
-            tool_servers=ToolServers.model_validate({**recorded.model_dump(), **changed}),
+            tool_servers=ToolServers.model_validate(
+                {**recorded.model_dump(), "max_output_tokens": 1000}
+            ),
         )
-        with pytest.raises(RunConfigError, match="tool server"):
-            server_launches(config)
+    # The run's own bound, past the binary's default, starts its servers.
+    raised = make_config(
+        tool_environment=environment,
+        tool_servers=recorded_servers(100_000),
+        limits=RunLimits(tool_answer_tokens=100_000),
+    )
+    assert server_launches(raised)
 
 
 def test_a_run_whose_role_set_names_a_server_the_register_cannot_start_is_refused(

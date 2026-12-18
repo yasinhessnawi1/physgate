@@ -5,7 +5,10 @@ fixture: the only sheet this slice has is one written by hand for demonstration,
 any output must be able to tell that from the sheet itself. Each entry names the plan node ids it
 answers, exactly; the part's maker and the maker's part number; up to the five facts ARCH-120
 asks of a line, each with a note of where its figure came from, or that it is an example value;
-and the region the part ships from, which decides the line's import VAT and customs flags.
+and the region the part ships from, which decides the line's import VAT and customs flags. An
+entry may also say the owner already has the part (``on_hand``), with the values it is stated
+with: a run at level 5 reads that as a person choosing have would state it
+(:mod:`physgate.orchestrator.autonomy`). The price check reads no such block.
 
 A bare number where a quantity goes is a schema error, as everywhere in the design-state graph:
 a price is ``{value, unit}`` with a currency code, a count is ``{value, unit: "1"}``, and a lead
@@ -162,6 +165,23 @@ class Facts(_Frozen):
     lead_time_to_norway: LeadTime | None = None
 
 
+class OnHandValue(_Frozen):
+    """One value the owner states of a part on hand: a number, its unit, and where it came from."""
+
+    value: float | int
+    unit: Text
+    source: Source
+
+
+class OnHand(_Frozen):
+    """The owner has this part: each value it is stated with, by the quantity's catalogue name.
+
+    The names are any the owner knows; a run declares only those its plan lists for the part.
+    """
+
+    declared: Annotated[dict[Text, OnHandValue], Field(min_length=1)]
+
+
 class Entry(_Frozen):
     """One purchasable part, and the plan node ids it answers."""
 
@@ -172,6 +192,8 @@ class Entry(_Frozen):
     facts: Facts
     #: Absent means not stated, and is read exactly as ``unknown``: never as a source in Norway.
     region: Region | None = None
+    #: Absent means the owner has no such part: it is bought, made or found as the run decides.
+    on_hand: OnHand | None = None
 
 
 class Header(_Frozen):

@@ -191,6 +191,8 @@ class FakeChanges:
     calls: int = 0
     #: Per call: the series the loop handed the check.
     seen: list[SessionSeries | None] = field(default_factory=list)
+    #: The parts each check was told the session may write a find record for.
+    find_nodes: list[frozenset[str]] = field(default_factory=list)
     #: Per call: the quantities' checks against their records the check reports.
     series_checks: dict[int, tuple[SeriesCheck, ...]] = field(default_factory=dict)
     #: What each subtask's checks read as its declaration, unless ``declared`` names the call.
@@ -218,8 +220,10 @@ class FakeChanges:
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         self.calls += 1
+        self.find_nodes.append(find_nodes)
         self.seen.append(series)
         refused = self.refuse.get(self.calls)
         declaration = self.declared.get(self.calls, self.declares.get(subtask_id))
@@ -476,6 +480,9 @@ class FakeGraph:
             line = {"rev": revision, "id": payload["id"], "payload": payload}
             handle.write(json.dumps(line) + "\n")
         return revision
+
+    def withdraw(self, payload: dict[str, Any]) -> int:
+        return self.declare(payload, ())
 
     def divergences(
         self, since: int, acting_role: str, admitted: frozenset[int] = frozenset()

@@ -41,6 +41,7 @@ from physgate.flags import (
     replans,
 )
 from physgate.orchestrator.binaries import ClaudeBinary
+from physgate.orchestrator.budget import MAX_MODULE_RESTARTS, MAX_REPAIR_BUDGET
 from physgate.orchestrator.common import (
     AuthMode,
     GateMode,
@@ -53,6 +54,7 @@ from physgate.orchestrator.credentials import Credential, fingerprint
 from physgate.orchestrator.escalation import REGISTER, BackendName
 from physgate.orchestrator.exceptions import EscalationBackendError, GitError, RunConfigError
 from physgate.orchestrator.git import GitBinary, git
+from physgate.orchestrator.plan import set_plan_scale
 from physgate.orchestrator.role_python import RolePython
 from physgate.oslayer.probe import Absent, OsLayerState, Present
 from physgate.toolenv.record import ToolEnvironment
@@ -350,6 +352,9 @@ def plan_review_bounds_named(params: Mapping[str, object]) -> dict[str, object]:
     return {**dict.fromkeys(PLAN_REVIEW_RUN_WIDE), **params}
 
 
+#: The most times a run may have one review resumed after its verdict was refused.
+MAX_REVIEW_REPAIR_RESUMES = 3
+
 #: How many times a review whose verdict was refused is resumed, the same session told why:
 #: ``None`` for none, which a parameters file that names none and a run recorded before the field
 #: existed read as, and what a run at that value leaves out of its recorded form.
@@ -362,6 +367,155 @@ def review_repairs_named(params: Mapping[str, object]) -> dict[str, object]:
     Any value a file does name is left for the configuration's validation to judge.
     """
     return {REVIEW_REPAIR_RESUMES: None, **params}
+
+
+#: Whether a rejected first sizing pass holds every later dispatch so a person may restart it:
+#: ``hold``, or ``None`` for today's rule, which a parameters file that names none and a run
+#: recorded before the field existed read as, and what a run at that value leaves out of its
+#: recorded form.
+SIZING_RESTART = "sizing_restart"
+
+
+def sizing_restart_named(params: Mapping[str, object]) -> dict[str, object]:
+    """``params`` with the sizing hold set to none (``None``) where it names none.
+
+    Any value a file does name is left for the configuration's validation to judge.
+    """
+    return {SIZING_RESTART: None, **params}
+
+
+#: What a session's account the binary's totals do not bear out does to the run: ``halt``, an
+#: incident a person resolves at a terminal, or ``record``, a line with the figures and the
+#: difference counted as its own token line, and the run goes on. ``halt`` is what a parameters
+#: file that names none and a run recorded before the field existed read as, and what a run at
+#: that value leaves out of its recorded form.
+ACCOUNTING_MISMATCH = "accounting_mismatch"
+#: The most a review's required reading may be, in estimated tokens, before its session is
+#: spawned: ``None`` for no bound. A parameters file that names none and a run recorded before
+#: the field existed read as ``None``, which a run leaves out of its recorded form.
+REVIEW_INPUT_BOUND = "review_input_bound"
+#: How a review requires the earlier sessions of an attempt that a session ended for
+#: infrastructure: ``markers``, each earlier session shown whole and required only as the scan's
+#: marker excerpts, the last session in full; or ``None``, every session required in full. A
+#: parameters file that names none and a run recorded before the field existed read as ``None``,
+#: which a run leaves out of its recorded form.
+REVIEW_EARLIER_SESSIONS = "review_earlier_sessions"
+
+
+def limits_named(params: Mapping[str, object]) -> dict[str, object]:
+    """``params`` with the accounting rule, the review's input bound and its reading named.
+
+    Where a file names none of them: ``halt``, no bound, and every session required in full, as
+    every run before the fields existed. Any value a file does name is left for the
+    configuration's validation to judge.
+    """
+    return {
+        ACCOUNTING_MISMATCH: "halt",
+        REVIEW_INPUT_BOUND: None,
+        REVIEW_EARLIER_SESSIONS: None,
+        **params,
+    }
+
+
+#: The most a run may name for each of the harness's own limits: high enough that a run measures
+#: the model's and the machine's limits rather than the harness's (four times the plan's sizes,
+#: the exports' caps and a tool server's answer; ten attempts; four restarts; two retries), and
+#: still bounded, so every schema that holds a run's records stays finite.
+MAX_DECOMPOSITION_RETRIES = 2
+MAX_SCALE = 4
+MAX_ASSUMPTIONS_PER_CHANGE = 64
+MAX_REGENERATION_TIMEOUT_S = 1_800
+MAX_REGENERATION_TOTAL_S = 3_600
+MAX_REGENERATION_SETS = 16
+MAX_TOOL_ANSWER_TOKENS = 100_000
+
+
+class RunLimits(_Frozen):
+    """The limits the harness set itself, each a run parameter at the value the code held.
+
+    Every default is the constant a run started before the field existed ran under, so such a
+    run, and a run that names none, records nothing here and replays as it did. A run that names
+    any records all of them.
+    """
+
+    #: Implementation attempts per subtask before the subtask is decided (ARCH-030).
+    repair_budget: Annotated[int, Field(ge=1, le=MAX_REPAIR_BUDGET)] = 5
+    #: Restarts of one module in one run. ``None`` keeps the earlier rule: two in a run a person
+    #: may restart, never in a measured run. A number allows that many, a measured run included,
+    #: each restart free to re-plan its module.
+    module_restarts: Annotated[int, Field(ge=1, le=MAX_MODULE_RESTARTS)] | None = None
+    #: How many times the decomposition's call is made again after a refused answer.
+    decomposition_retries: Annotated[int, Field(ge=1, le=MAX_DECOMPOSITION_RETRIES)] = 1
+    #: Which refusals are retried: ``schema``, an answer its schema refused, or ``any``, an
+    #: answer refused by its schema, by the plan's start check or by the library.
+    decomposition_retry_on: Literal["schema", "any"] = "schema"
+    #: The plan's sizes (a specification's characters, system requirements, components), as a
+    #: multiple of the code's.
+    plan_scale: Annotated[int, Field(ge=1, le=MAX_SCALE)] = 1
+    #: The most assumptions one attempt may state.
+    assumptions_per_change: Annotated[int, Field(ge=1, le=MAX_ASSUMPTIONS_PER_CHANGE)] = 16
+    #: A committed line longer than a review packet's part: ``refuse`` the attempt, or ``split``
+    #: it for display across the part's lines, the file unchanged.
+    long_lines: Literal["refuse", "split"] = "refuse"
+    #: The exports' byte and file caps, as a multiple of the code's.
+    export_scale: Annotated[int, Field(ge=1, le=MAX_SCALE)] = 1
+    #: The most seconds one regeneration of an export set may be given.
+    regeneration_timeout_s: Annotated[int, Field(ge=1, le=MAX_REGENERATION_TIMEOUT_S)] = 600
+    #: The seconds all of one change check's regenerations share.
+    regeneration_total_s: Annotated[int, Field(ge=1, le=MAX_REGENERATION_TOTAL_S)] = 900
+    #: The most export sets one change check makes again.
+    regeneration_sets: Annotated[int, Field(ge=1, le=MAX_REGENERATION_SETS)] = 8
+    #: The most one answer of a tool server may hold, in tokens (``MAX_MCP_OUTPUT_TOKENS``).
+    tool_answer_tokens: Annotated[int, Field(ge=1, le=MAX_TOOL_ANSWER_TOKENS)] = 25_000
+
+
+#: The harness's limits and the autonomy level, by their names in a parameters file.
+LIMITS = "limits"
+AUTONOMY = "autonomy"
+
+#: ``level4``: a person, or an AI in a person's place under a written delegation, decides each
+#: queue item. ``level5``: every point a person decides at level 4 is a fixed rule of the
+#: harness, each application of one an event on the run's record, and no item ever waits.
+Autonomy = Literal["level4", "level5"]
+
+
+def autonomy_named(params: Mapping[str, object]) -> dict[str, object]:
+    """``params`` with today's limits and ``level4`` where a file names neither.
+
+    Any value a file does name is left for the configuration's validation to judge.
+    """
+    return {LIMITS: {}, AUTONOMY: "level4", **params}
+
+
+def restarts_per_module(config: RunConfig) -> int | None:
+    """The restarts of one module a run under ``config`` allows, or ``None`` for none.
+
+    A run that names ``module_restarts`` allows that many wherever :func:`allows_restarts` holds;
+    one that names none keeps the earlier allowance of two.
+    """
+    if not allows_restarts(config):
+        return None
+    named = config.limits.module_restarts
+    return EARLIER_RESTARTS if named is None else named
+
+
+#: The restarts per module a run that names none allows, where it allows any.
+EARLIER_RESTARTS = 2
+
+
+def allows_restarts(config: RunConfig) -> bool:
+    """Whether a run under ``config`` allows a module that did not merge to be restarted.
+
+    Only a run that acts on decisions, since at level 4 a restart is a person's act, and one with
+    reviewers, since nothing else would judge the changed work. A run that names no
+    ``module_restarts`` is never a measured one either: not reportable, not an ablation, with no
+    held-out tier; one that names them is allowed restarts in a measured run.
+    """
+    measured = config.reportable or config.ablation or bool(config.held_out)
+    if config.limits.module_restarts is not None:
+        measured = False
+    unjudged = bool(config.held_out_canaries) or config.reviewers == "off"
+    return config.queue_decisions == "act" and not measured and not unjudged
 
 
 #: The values of each switch that something implements, by the flag's name: the rest of what
@@ -416,10 +570,44 @@ class RunConfig(_Frozen):
     plan_review_max_output_tokens: Annotated[int, Field(gt=0)] | None
     #: How many times one of the run's reviews is resumed, the same session told the check's own
     #: reason, when its verdict was refused (the binary's cap on refused answers, or the check
-    #: after the session): ``1``, or ``None`` for none. The resumed answer is judged whole and
-    #: afresh, and the review's line counts the resume. ``None`` is what a parameters file that
+    #: after the session): ``1`` to ``3``, or ``None`` for none. The resumed answer is judged
+    #: whole and afresh, and the review's line counts the resume. ``None`` is what a parameters
+    #: file that names none reads as, and what a run recorded before the field existed ran with.
+    review_repair_resumes: Annotated[int, Field(ge=1, le=MAX_REVIEW_REPAIR_RESUMES)] | None
+    #: ``hold``: once sizing's first pass ends rejected while nothing after it has run, every later
+    #: dispatch is held and the run ends owing its restart, which a person may then take; once the
+    #: module's restart allowance is spent the run goes on as before. Only in a run that allows
+    #: restarts. ``None`` for none: sizing's passes are never restarted and nothing is held, which
+    #: is what a parameters file that names none reads as, and what a run recorded before the
+    #: field existed ran with.
+    sizing_restart: Literal["hold"] | None
+    #: A session's account that the binary's totals do not bear out, after every reading the
+    #: account takes (``accounting.reconcile``): ``halt``, an ``account_unreconciled`` incident a
+    #: person resolves at a terminal; ``record``, a line with the figures, the difference counted
+    #: as a token line of its own, and the run goes on, a review keeping its verdict. A role
+    #: session, whose shell could write its own stream, is recorded only where its stream
+    #: explains the difference; any other still halts. A stream something else wrote halts in
+    #: both. ``halt`` is what a parameters file that names none
+    #: reads as, and what a run recorded before the field existed ran with.
+    accounting_mismatch: Literal["halt", "record"]
+    #: The most a review's required reading may be, in tokens estimated from its bytes, before
+    #: its session is spawned: a packet over it is no review, ``input_over_bound``, and spends
+    #: nothing. ``None`` for no bound, which a parameters file that names none reads as, and
+    #: which a run recorded before the field existed ran with.
+    review_input_bound: Annotated[int, Field(gt=0)] | None
+    #: ``markers``: where a session of an attempt ended for infrastructure and a fresh one
+    #: carried on in the same worktree, the review requires the last session in full and each
+    #: earlier one only as the scan's marker excerpts, every session still shown whole. ``None``
+    #: requires every session in full, which a parameters file that names none reads as, and
+    #: which a run recorded before the field existed ran with.
+    review_earlier_sessions: Literal["markers"] | None
+    #: The limits the harness set itself (:class:`RunLimits`), each at the code's earlier value
+    #: unless named, which a parameters file that names none reads as, and which a run recorded
+    #: before the field existed ran with.
+    limits: RunLimits
+    #: ``level4`` or ``level5`` (:data:`Autonomy`). ``level4`` is what a parameters file that
     #: names none reads as, and what a run recorded before the field existed ran with.
-    review_repair_resumes: Annotated[int, Field(ge=1, le=1)] | None
+    autonomy: Autonomy
     #: Passed to every role session as ``--thinking-display``. ``summarized`` puts a
     #: summary of the session's reasoning into its trajectory, which its reviewer reads;
     #: the binary's own default leaves the reasoning out. A run recorded before this
@@ -683,6 +871,68 @@ class RunConfig(_Frozen):
         return self
 
     @model_validator(mode="after")
+    def _the_sizing_hold_needs_restarts(self) -> RunConfig:
+        # A hold that waits for a restart the run cannot take would end the run for nothing.
+        if self.sizing_restart == "hold" and not allows_restarts(self):
+            msg = (
+                "sizing_restart: hold ends the run so a person may restart sizing's first pass, "
+                "and this run allows no restart: only a run that acts on decisions "
+                "(queue_decisions: act), is not measured (not reportable, not an ablation, no "
+                "held-out tier) and has reviewers takes one; leave it out"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _restarts_named_need_a_judge_and_decisions(self) -> RunConfig:
+        # A restart allowance the run cannot take would be recorded as a choice that did nothing.
+        if self.limits.module_restarts is not None and not allows_restarts(self):
+            msg = (
+                "limits.module_restarts allows restarts, and this run takes none: a restart is "
+                "taken only in a run that acts on decisions (queue_decisions: act) and has "
+                "reviewers to judge the restarted work; leave it out"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _decomposition_retries_are_not_built(self) -> RunConfig:
+        # The decomposition retries its call once, on a schema refusal, as before: a run that
+        # names more would record a choice that changes nothing it does.
+        today = RunLimits()
+        named = (self.limits.decomposition_retries, self.limits.decomposition_retry_on)
+        if named != (today.decomposition_retries, today.decomposition_retry_on):
+            msg = (
+                "limits.decomposition_retries and decomposition_retry_on are not built: the "
+                "decomposition retries once, on a schema refusal; leave them out"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _level5_acts_on_its_rules(self) -> RunConfig:
+        # At level 5 each point a person decides is a rule whose decision acts, so the run acts on
+        # decisions; a run that only records them would wait on every item for ever.
+        if self.autonomy == "level5" and self.queue_decisions != "act":
+            msg = (
+                "autonomy: level5 decides every queue item by a rule that acts, so the run acts "
+                f"on decisions: it needs queue_decisions: act, here {self.queue_decisions}"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _the_tool_answer_is_the_limit_named(self) -> RunConfig:
+        tokens = self.limits.tool_answer_tokens
+        if self.tool_servers is not None and self.tool_servers.max_output_tokens != tokens:
+            msg = (
+                "tool_servers.max_output_tokens records the run's limits.tool_answer_tokens "
+                f"({tokens}), and names {self.tool_servers.max_output_tokens}"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
     def _repair_is_an_experiment_arm(self) -> RunConfig:
         # A re-plan is a second decomposition call, which the one-call rule allows in no run but
         # an experiment's arm, and an experiment's runs are reportable.
@@ -765,9 +1015,10 @@ class RunConfig(_Frozen):
         ``tool_servers`` when ``None``,
         ``tool_search`` when ``offered``, ``python_bytecode`` when ``written``, ``binary`` and
         ``account`` when ``None``, and ``plan_review_effort`` and ``plan_review_max_output_tokens``
-        when ``None`` (the run's own values), and ``review_repair_resumes`` when ``None``, so their
-        recorded digests still name them. A run that names a binding always records it, so the
-        binding is part of its manifest id.
+        when ``None`` (the run's own values), ``review_repair_resumes``, ``sizing_restart``,
+        ``review_input_bound`` and ``review_earlier_sessions`` when ``None``, and
+        ``accounting_mismatch`` when ``halt``, so their recorded digests still name them. A run
+        that names a binding always records it, so the binding is part of its manifest id.
         """
         exclude = set()
         if self.thinking_display == "omitted":
@@ -822,6 +1073,18 @@ class RunConfig(_Frozen):
         exclude |= {name for name in PLAN_REVIEW_RUN_WIDE if getattr(self, name) is None}
         if self.review_repair_resumes is None:
             exclude.add(REVIEW_REPAIR_RESUMES)
+        if self.sizing_restart is None:
+            exclude.add(SIZING_RESTART)
+        if self.accounting_mismatch == "halt":
+            exclude.add(ACCOUNTING_MISMATCH)
+        if self.review_input_bound is None:
+            exclude.add(REVIEW_INPUT_BOUND)
+        if self.review_earlier_sessions is None:
+            exclude.add(REVIEW_EARLIER_SESSIONS)
+        if self.limits == RunLimits():
+            exclude.add(LIMITS)
+        if self.autonomy == "level4":
+            exclude.add(AUTONOMY)
         return self.model_dump_json(indent=None, exclude=exclude or None).encode() + b"\n"
 
     def sha256(self) -> str:
@@ -956,6 +1219,7 @@ def load_run_config(path: Path) -> RunConfig:
         # Recorded before the field existed: the OS layer's state was not recorded.
         recorded = {**recorded, "os_layer": None}
         raw = json.dumps(recorded).encode()
+    before: object
     for name, before in (
         ("held_out", []),
         ("held_out_canaries", []),
@@ -990,6 +1254,17 @@ def load_run_config(path: Path) -> RunConfig:
         *((name, None) for name in PLAN_REVIEW_RUN_WIDE),
         # Recorded before the field existed: no review was resumed.
         (REVIEW_REPAIR_RESUMES, None),
+        # Recorded before the field existed: no first sizing pass held the run for its restart.
+        (SIZING_RESTART, None),
+        # Recorded before the fields existed: an unreconciled account halted, no review's reading
+        # was bounded, and every session of an attempt was required in full.
+        (ACCOUNTING_MISMATCH, "halt"),
+        (REVIEW_INPUT_BOUND, None),
+        (REVIEW_EARLIER_SESSIONS, None),
+        # Recorded before the fields existed: the harness's limits were its constants, and a
+        # person, or one in a person's place, decided.
+        (LIMITS, {}),
+        (AUTONOMY, "level4"),
         # Recorded before the switches existed: paired reviewers, the skill file and the design
         # discipline were all there, and no run was an ablation.
         *BEFORE_THE_SWITCH.items(),
@@ -1000,10 +1275,13 @@ def load_run_config(path: Path) -> RunConfig:
             recorded = {**recorded, name: before}
             raw = json.dumps(recorded).encode()
     try:
-        return RunConfig.model_validate_json(raw)
+        config = RunConfig.model_validate_json(raw)
     except ValidationError as exc:
         msg = "the recorded run configuration is not valid"
         raise RunConfigError(msg, path=str(path), reason=first_problem(exc)) from None
+    # Every plan this process reads or writes for the run from now is held to the run's own sizes.
+    set_plan_scale(config.limits.plan_scale)
+    return config
 
 
 def require_recorded(path: Path, config: RunConfig) -> RunConfig:

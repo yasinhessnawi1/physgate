@@ -149,8 +149,9 @@ def test_a_first_line_that_names_three_is_one_no_code_wrote() -> None:
     }
     assert RunStarted.model_validate(line).budget == 3
     assert RunStarted.model_validate(line | {"repair_budget": 5}).budget == 5
-    # Only the budget this code writes is a line it could have written: three is the reading of
-    # no field, and any other number was put there by hand.
-    for refused in (0, 1, 2, 3, 4, 6):
+    # A budget a run may name, from one to ten, is a line this code could have written; three is
+    # also the reading of no field. Past the largest a run may name, it was put there by hand.
+    assert RunStarted.model_validate(line | {"repair_budget": 10}).budget == 10
+    for refused in (0, -1, 11):
         with pytest.raises(ValueError):
             RunStarted.model_validate(line | {"repair_budget": refused})

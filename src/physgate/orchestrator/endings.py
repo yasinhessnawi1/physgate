@@ -76,7 +76,13 @@ REVIEW_CLASSES: Mapping[str, ReviewClass] = {
         "unavailable",
     ),
     **dict.fromkeys(
-        ("infrastructure", "unprepared", "invocation_error", "model_separation"),
+        (
+            "infrastructure",
+            "unprepared",
+            "input_over_bound",
+            "invocation_error",
+            "model_separation",
+        ),
         "infrastructure",
     ),
     "held_out_exposed": "exposure",

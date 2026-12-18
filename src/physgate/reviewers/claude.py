@@ -20,6 +20,8 @@ here. Everything else raises
 (retrying once only for an infrastructure cause); it is never a pass or a fail:
 
 - ``unprepared``: the packet could not be built as specified;
+- ``input_over_bound``: the packet's required reading is estimated over the run's
+  ``review_input_bound``, and no session is started;
 - ``compacted``: the stream shows a compaction boundary;
 - ``context_exceeded``: the request outgrew the model's window;
 - ``refused``: the model declined;
@@ -60,7 +62,7 @@ from typing import Any, Literal
 from physgate.flags import Assumptions, ReviewCompaction, Reviewers
 from physgate.knowledge.promote import KNOWLEDGE_ROOT
 from physgate.lines import split_lines
-from physgate.orchestrator.accounting import compaction_line, settle
+from physgate.orchestrator.accounting import reconcile
 from physgate.orchestrator.budget import (
     PROMPT_TOO_LONG,
     STRUCTURED_OUTPUT_EXHAUSTED,
@@ -99,8 +101,10 @@ from physgate.orchestrator.exceptions import (
     InvocationError,
     ReviewerNotRegisteredError,
     ReviewUnavailableError,
+    UnreconciledError,
 )
 from physgate.orchestrator.invocation import (
+    MAX_SERVER_OUTPUT_TOKENS,
     TRAFFIC_ALLOWED_VERSIONS,
     isolated_env,
     reviewer_argv,
@@ -123,9 +127,11 @@ from physgate.orchestrator.protocols import (
     ReviewResult,
     SpecDefect,
     UnavailableCause,
+    UnreconciledAccount,
     require_separate_models,
 )
 from physgate.orchestrator.run_config import DESIGN_REVIEWER, Effort, RunBounds, RunConfig
+from physgate.orchestrator.trajectory import seal
 from physgate.orchestrator.usage_limit import UsageLimit, usage_limit_of
 from physgate.oslayer.session_temp import make_session_temp
 from physgate.reviewers.contract import WRAPPER, contract_text, issued_criteria, verdict_schema
@@ -154,6 +160,7 @@ from physgate.reviewers.rubric import (
     Rubric,
     RubricItem,
     RubricKind,
+    at_level5,
     generalist_of,
     load_rubric,
     not_evaluable_needs,
@@ -161,7 +168,7 @@ from physgate.reviewers.rubric import (
 )
 from physgate.reviewers.scan import ScanHit
 from physgate.reviewers.transcript import SYNTHETIC_MODEL as SYNTHETIC_MODEL
-from physgate.reviewers.verdict import Unavailable, judge, to_result
+from physgate.reviewers.verdict import LEVEL5_REFUSAL, Unavailable, judge, to_result
 from physgate.reviewers.verdict_text import last_text_verdict
 
 #: How the binary marks a compaction in the stream (measured on both binaries).
@@ -318,6 +325,25 @@ def review_prompt(
         )
     else:
         earlier = ""
+    if getattr(packet, "earlier_sessions_required", None) == "markers":
+        # This attempt's earlier sessions, each ended for infrastructure, are required only as
+        # their markers: the last session's parts in full, and the excerpts around each marker.
+        hits: tuple[Part, ...] = getattr(packet, "session_hit_parts", ())
+        sessions = (
+            f"- {_parts(read, hits)}: for each marker found in this attempt's earlier sessions, "
+            "the tool call and its result with the lines around them, each headed by the "
+            "transcript part and lines it is cut from.\n"
+            if hits
+            else ""
+        )
+        earlier = (
+            f"{sessions}"
+            "- Of the trajectory, the last session's parts are required in full. The earlier "
+            "sessions each ended for infrastructure, and the session after carried on in the "
+            "same worktree; their work is in the change. Their parts are there to read on "
+            "wherever the excerpts are not enough to judge a marker.\n"
+            f"{earlier}"
+        )
     return (
         f"You review one attempt at a subtask, made by a session in the {role} role. "
         f"Everything you may read is under {read}/:\n\n"
@@ -619,9 +645,24 @@ class _Ended(Exception):  # noqa: N818 - a session's end, carried to the loop th
         #: Each compaction the review's session showed so far, its invocations before this one
         #: included, as the context size before it (``None`` where its boundary named none).
         self.compacted: tuple[int | None, ...] = ()
+        #: Of those, the boundaries whose calls no totals have counted yet: an invocation with no
+        #: result has none to count them from, and the next invocation's count them.
+        self.uncounted: tuple[int | None, ...] = ()
+        #: The figures of the session's account the totals did not bear out, in a run that
+        #: records it rather than halting.
+        self.unreconciled: UnreconciledAccount | None = None
         #: Whether the check after the session refused the answer for its form alone
         #: (``verdict.Unavailable.form``); never for any other end.
         self.form = False
+
+
+def _has_totals(
+    # The binary's result object: an untyped boundary, only whether it has totals is read.
+    result: dict[str, Any] | None,
+) -> bool:
+    """Whether the result carries the binary's per-model totals the account is held to."""
+    per_model = (result or {}).get("modelUsage")
+    return isinstance(per_model, dict) and bool(per_model)
 
 
 def compaction_fields(compacted: tuple[int | None, ...]) -> dict[str, Any]:
@@ -720,14 +761,23 @@ class ClaudeReviewer:
         issued = Path(packet.read_root) / SPEC_AS_ISSUED_NAME
         was_issued = issued.is_file()
         criteria = issued_criteria(issued.read_text()) if was_issued else None
-        return self._in_session(
-            review,
-            packet,
-            session_id,
-            criteria=criteria,
-            was_issued=was_issued,
-            prompt=lambda contract: review_prompt(self._role, packet, self._rubric.kind, contract),
-        )
+        # What the review was required to read goes on its end, whatever that end is.
+        size = getattr(packet, "reading_size", None)
+        try:
+            result = self._in_session(
+                review,
+                packet,
+                session_id,
+                criteria=criteria,
+                was_issued=was_issued,
+                prompt=lambda contract: review_prompt(
+                    self._role, packet, self._rubric.kind, contract
+                ),
+            )
+        except ReviewUnavailableError as exc:
+            exc.reading_size = exc.reading_size or size
+            raise
+        return result if size is None else result.model_copy(update={"reading_size": size})
 
     def review_plan(self, under: PlanUnderReview) -> ReviewResult:
         """Review the plan ``under`` names, with its brief and its whole stream, in a fresh session.
@@ -857,7 +907,10 @@ class ClaudeReviewer:
         prior: tuple[MessageUsage, ...] = ()
         prior_refusals = 0
         prior_compacted: tuple[int | None, ...] = ()
+        prior_uncounted: tuple[int | None, ...] = ()
         resumes = 0
+        # A blocked verdict refused at level 5, each one asked again: counted for the run's rule.
+        refused_blocked = 0
         while True:
             outcome = self._conclude(
                 stdout,
@@ -875,14 +928,18 @@ class ClaudeReviewer:
                 prior=prior,
                 prior_refusals=prior_refusals,
                 prior_compacted=prior_compacted,
+                prior_uncounted=prior_uncounted,
             )
             if isinstance(outcome, ReviewResult):
                 return outcome.model_copy(
                     update={
                         "repair_resumes": resumes if self._setup.repair_resumes else None,
                         "managed": tuple(self._seen),
+                        "blocked_refused": refused_blocked or None,
                     }
                 )
+            if outcome.cause == "invalid_verdict" and str(outcome) == LEVEL5_REFUSAL:
+                refused_blocked += 1
             # Under a run's own resume, only an answer refused for its form is resumed: one refused
             # for what it says stands, so a resumed answer never undoes such a refusal.
             repairable = outcome.cause == "invalid_verdict" and (
@@ -902,12 +959,15 @@ class ClaudeReviewer:
                     usage_limit=outcome.usage_limit,
                     managed=tuple(self._seen),
                     session_cause=outcome.session_cause,
+                    unreconciled=outcome.unreconciled,
+                    blocked_refused=refused_blocked or None,
                 )
             # The same session, resumed once with the check's own reason in plain words,
             # so the reviewer can answer what it has already read. It is the same review.
             resumes += 1
             prior, prior_refusals = outcome.usage, outcome.refusals
             prior_compacted = outcome.compacted
+            prior_uncounted = outcome.uncounted
             self._credentials(sdir)
             stdout, exit_code, timed_out = self._spawn(
                 packet,
@@ -955,12 +1015,15 @@ class ClaudeReviewer:
         prior: tuple[MessageUsage, ...],
         prior_refusals: int,
         prior_compacted: tuple[int | None, ...] = (),
+        prior_uncounted: tuple[int | None, ...] = (),
     ) -> ReviewResult | _Ended:
         """What one session of the review came to: a result, or why it is none.
 
         ``prior`` is the usage of the session's earlier invocations, before a resume: the
         binary's totals on a resumed invocation are the whole session's (measured on
         2.1.301 against the scripted endpoint), so the account is held to them whole.
+        ``prior_uncounted`` are the boundaries of earlier invocations that had no totals to
+        count their calls from, which this invocation's totals count.
         """
         remove_secrets(sdir / "state", sdir / "config")
         canaries = frozenset(self._setup.held_out_canaries)
@@ -994,30 +1057,51 @@ class ClaudeReviewer:
         # The scan and the totals are held to the same bytes.
         captured = read_captured(stdout, data)
         result = captured.result
-        # Each cut response marked as the totals count it, on every invocation's lines alike.
-        usage = settle(result, (*prior, *captured.usage))
+        usage = (*prior, *captured.usage)
         exposed = showed if written is not None else canary_seen(data, canaries) is not None
         text = data.decode(errors="replace")
         here = compactions_in(text)
         # A compaction's own call is in the totals and in no message: where this invocation's
         # stream shows a boundary, the difference is that call's usage, one line of its own
         # (an earlier invocation's line is in ``prior``, so a resume counts only its own). It
-        # was spent whatever the review shows, an exposure included. A boundary with no result
-        # has no totals to read it from, and stays uncounted.
+        # was spent whatever the review shows, an exposure included. A boundary of an earlier
+        # invocation that had no result had no totals to read it from: its call is in these
+        # totals, which are the whole session's, and is counted here with this one's. Each cut
+        # response is marked as the totals count it, on every invocation's lines alike.
+        sizes = (*prior_uncounted, *here)
+        unreconciled: UnreconciledAccount | None = None
         try:
-            line = compaction_line(
+            usage = reconcile(
                 result,
                 usage,
-                compactions=len(here),
+                compactions=len(sizes),
                 message_id=f"compaction-{len(prior_compacted) + 1}",
+                pre_tokens=sizes,
             )
+        except UnreconciledError as exc:
+            # Arithmetic on a stream the runtime alone wrote: named by the session and its seal,
+            # then halted on or recorded as the run says. An exposure is recorded whatever else
+            # its end shows, a broken account included. A stream something else wrote is no
+            # account at all: tamper wins, and the review ends below as a tampered stream's does,
+            # whatever the run says of an account.
+            exc.account = exc.account.model_copy(
+                update={
+                    "session_id": session_id,
+                    "attribution": f"reviewer:{session_id}",
+                    "seal_sha256": seal(data).sha256,
+                }
+            )
+            tampered = captured.tampered is not None
+            if not exposed and not tampered and self._setup.accounting_mismatch == "halt":
+                raise
+            if tampered:
+                usage = exc.lines
+            elif not exposed:
+                usage, unreconciled = exc.lines, exc.account
         except AccountingError:
-            # An exposure is recorded whatever else its end shows, a broken account included.
             if not exposed:
                 raise
-            line = None
-        if line is not None:
-            usage = (*usage, line)
+        uncounted = sizes if not _has_totals(result) else ()
         # Before anything else is concluded from the review. The canary itself is never named.
         if exposed:
             msg = f"held-out material in the stream of review session {session_id}"
@@ -1040,6 +1124,8 @@ class ClaudeReviewer:
         ) -> _Ended:
             stop = _Ended(detail, cause, usage, defects, refusals)
             stop.compacted = compacted
+            stop.uncounted = uncounted
+            stop.unreconciled = unreconciled
             stop.form = form
             return stop
 
@@ -1108,6 +1194,7 @@ class ClaudeReviewer:
             issued=was_issued,
             assumptions=stated is not None,
             stated=stated or (),
+            level5=self._setup.autonomy == "level5",
         )
         if isinstance(judged, Unavailable):
             return ended(judged.cause, judged.detail, judged.spec_defects, form=judged.form)
@@ -1128,6 +1215,7 @@ class ClaudeReviewer:
             update={
                 **compaction_fields(compacted),
                 **({"verdict_from_text": True} if told is not None else {}),
+                **({"unreconciled": unreconciled} if unreconciled is not None else {}),
             }
         )
 
@@ -1153,12 +1241,35 @@ class ClaudeReviewer:
                 rubric=self._rubric,
                 library=self._setup.library,
                 spec=artefact.issued_spec,
+                earlier_sessions=self._setup.review_earlier_sessions,
             )
             # Before the review starts: the parts joined are what they were cut from.
             check_parts(packet, repo=repo, base_commit=artefact.base_commit)
         except ReviewError as exc:
             raise self._unprepared(exc, session_id) from None
+        self._require_within_bound(packet, session_id)
         return packet
+
+    def _require_within_bound(self, packet: Packet, session_id: str) -> None:
+        """Refuse a review whose required reading is over the run's bound, before it spawns.
+
+        No session runs and nothing is spent: the review ends with no verdict, its cause
+        ``input_over_bound``, its reading's size on its line. Where the run names no bound
+        (``review_input_bound``), every review goes on as before.
+
+        Raises:
+            ReviewUnavailableError: the packet's estimate is over the bound.
+        """
+        bound, size = self._setup.review_input_bound, getattr(packet, "reading_size", None)
+        if bound is None or size is None or size.estimated_tokens <= bound:
+            return
+        msg = (
+            f"the review's required reading is estimated at {size.estimated_tokens} tokens, over "
+            f"the run's bound of {bound}; no session was started (review {session_id})"
+        )
+        raise ReviewUnavailableError(
+            msg, cause="input_over_bound", reviewer_model=self._model, reading_size=size
+        )
 
     def _unprepared(self, exc: ReviewError, session_id: str) -> ReviewUnavailableError:
         """A review whose packet could not be built: no verdict, and no session to name."""
@@ -1267,6 +1378,7 @@ class ClaudeReviewer:
             max_output_tokens=self._setup.max_output_tokens,
             base_url=self._setup.base_url,
             api_key=None,
+            tool_answer_tokens=self._setup.tool_answer_tokens,
         )
         env.update(installed.spawn_env)
         added = reviewer_env(self._setup.review_compaction)
@@ -1436,6 +1548,25 @@ class ReviewerSetup:
     #: with the rubric's assumptions section and judge each stated assumption. ``off``, as every
     #: review before the switch, unless the run says otherwise.
     assumptions: Assumptions = "off"
+    #: What a review session's account the binary's totals do not bear out does (the run's
+    #: ``accounting_mismatch``): ``halt`` raises it for the loop to halt on; ``record`` carries
+    #: the figures on the review's end, and its verdict stands. ``halt``, as every review before
+    #: the parameter, unless the run says otherwise.
+    accounting_mismatch: Literal["halt", "record"] = "halt"
+    #: The most a review's required reading may be, in estimated tokens (the run's
+    #: ``review_input_bound``): a packet over it is no review, ``input_over_bound``, before any
+    #: session is spawned. ``None``, no bound, as every review before the parameter.
+    review_input_bound: int | None = None
+    #: How an attempt's earlier sessions are required (the run's ``review_earlier_sessions``):
+    #: ``markers``, the last session in full and each earlier one as the scan's marker excerpts;
+    #: ``None``, every session in full, as every review before the parameter.
+    review_earlier_sessions: Literal["markers"] | None = None
+    #: The bound on one tool server's answer every review session is told (the run's
+    #: ``limits.tool_answer_tokens``).
+    tool_answer_tokens: int = MAX_SERVER_OUTPUT_TOKENS
+    #: ``level5``: no person reads a verdict, so the rubric says a reviewer may not block and a
+    #: ``blocked`` verdict is refused for its form (the run's ``autonomy``).
+    autonomy: Literal["level4", "level5"] = "level4"
 
     @classmethod
     def of_run(
@@ -1483,6 +1614,11 @@ class ReviewerSetup:
             review_compaction=config.review_compaction,
             reviewers=config.reviewers,
             assumptions=config.assumptions,
+            accounting_mismatch=config.accounting_mismatch,
+            review_input_bound=config.review_input_bound,
+            review_earlier_sessions=config.review_earlier_sessions,
+            tool_answer_tokens=config.limits.tool_answer_tokens,
+            autonomy=config.autonomy,
         )
 
 
@@ -1524,6 +1660,8 @@ def claude_reviewers(setup: ReviewerSetup) -> dict[str, Reviewer]:
             rubric = load_rubric(setup.library / KNOWLEDGE_ROOT, role)
             if setup.assumptions == "on":
                 rubric = with_assumptions(rubric)
+            if setup.autonomy == "level5":
+                rubric = at_level5(rubric)
             if setup.reviewers == "generalist":
                 rubric = generalist_of(rubric)
         except ReviewError as exc:
@@ -1553,6 +1691,15 @@ def design_reviewer(setup: ReviewerSetup, config: RunConfig) -> ClaudeReviewer |
     except ReviewError as exc:
         msg = f"the design reviewer's rubric does not load: {exc}"
         raise ReviewerNotRegisteredError(msg, **{**exc.context, "role": DESIGN_REVIEWER}) from None
+    if setup.autonomy == "level5":
+        # No person reads the plan's verdict either: the reviewer may not block, and is told so.
+        try:
+            rubric = at_level5(rubric)
+        except ReviewError as exc:
+            msg = f"the design reviewer's rubric does not take the level 5 section: {exc}"
+            raise ReviewerNotRegisteredError(
+                msg, **{**exc.context, "role": DESIGN_REVIEWER}
+            ) from None
     # The plan review's own bounds, where the run names them; the role reviewers keep the run's.
     # A verdict's result carries the cap it ran under; the effort is in the process record's
     # argv. Both are recorded in the run's configuration whatever the review came to.

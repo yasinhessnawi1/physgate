@@ -14,7 +14,9 @@ readers that merged without it), and exits 1; so does one that ends ``escalated`
 owed while such a subtask is left. A run whose first line allows restarts and whose integration
 call was skipped on an incomplete design names each module that did not merge under
 ``complete_except`` (why, and whether it can be restarted); where it would end ``done`` it prints
-the step ``incomplete`` and exits 1. Every other step prints and exits as before.
+the step ``incomplete`` and exits 1. A run started under ``sizing_restart: hold`` that ends owing
+a restart of sizing's first pass prints the step ``incomplete`` too, exit 1, naming that pass under
+``complete_except`` as restartable. Every other step prints and exits as before.
 """
 
 from __future__ import annotations
@@ -38,6 +40,9 @@ WAITING_FOR_LIMIT = "waiting_for_limit"
 #: The step printed in place of ``done`` for a run that allows restarts and ended without every
 #: module merged: the run is over, its design is not whole, and a person may restart a module.
 INCOMPLETE = "incomplete"
+#: The step at which a run under the sizing hold ends, owing a restart of sizing's first pass. It
+#: prints as ``incomplete``: the run is over until a person restarts the pass.
+RESTART = "restart_owed"
 
 
 def limit_words(halted_at: str, limit: UsageLimit | None) -> dict[str, object]:
@@ -63,8 +68,10 @@ def printed_step(kind: str, state: RunState) -> tuple[dict[str, object], int]:
         return limit_words(halted.ts, halted.usage_limit), EXIT_WAITING_FOR_LIMIT
     printed: dict[str, object] = {"step": kind}
     # Sizing's closing pass held while a domain module has not settled, with the modules it
-    # waits for; left out where none is held, so every other step prints as it always has.
-    printed |= closing_waits(state)
+    # waits for; left out where none is held, so every other step prints as it always has. Left
+    # out too where the run ends owing the first pass's restart: nothing waits on the modules then.
+    if kind != RESTART:
+        printed |= closing_waits(state)
     named = never_ran_at(state, kind)
     if kind == "unrun" or named:
         # A run that ended with subtasks that never ran says which, why, and what ran without
@@ -79,11 +86,11 @@ def printed_step(kind: str, state: RunState) -> tuple[dict[str, object], int]:
             else module
             for module in owed
         )
-    unmerged = complete_except(state) if kind in ("done", "unrun", "escalated") else []
+    unmerged = complete_except(state) if kind in ("done", "unrun", "escalated", RESTART) else []
     if unmerged:
         # A run a person can still restart a module of: it says so, and a done end is incomplete.
         printed["complete_except"] = unmerged
-        if kind == "done":
+        if kind in ("done", RESTART):
             printed["step"] = INCOMPLETE
             return printed, 1
     return printed, 0 if kind == "done" else 1

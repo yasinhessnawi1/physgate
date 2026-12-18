@@ -49,6 +49,7 @@ from physgate.orchestrator.arbitration import (
 from physgate.orchestrator.budget import (
     ATTEMPT_LIMIT,
     BUDGET_BEFORE_RECORDED,
+    MAX_MODULE_RESTARTS,
     InfraCause,
     RecordedBudget,
 )
@@ -80,23 +81,26 @@ from physgate.orchestrator.managed import (
     stricter_only,
 )
 from physgate.orchestrator.plan import (
-    MAX_COMPONENTS,
-    Component,
+    PLAN_MAX_SCALE,
+    Components,
     CriterionWords,
     InterfaceConsumers,
     SystemRequirements,
     component_list_problems,
     list_problems,
+    plan_scale,
     words_problems,
 )
 from physgate.orchestrator.protocols import (
     GateResult,
     QuantityRef,
+    ReadingSize,
     RecordedUnavailableCause,
     ReviewResult,
     SpecDefect,
     StatedAssumption,
     UnavailableCause,
+    UnreconciledAccount,
     Usage,
 )
 from physgate.orchestrator.repair import Finding
@@ -140,7 +144,10 @@ Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 #: owes it again and nothing changes, so the run halts on it rather than writing it for ever.
 #: ``waits_on_nothing`` is a run started under ``release_2`` that reached a wait with no item open
 #: to a person: whatever the wait rules did, nothing is left to wait for, so it halts naming what is
-#: held on what.
+#: held on what. ``account_unreconciled`` is a session's account that the binary's own totals do
+#: not bear out after every reading the account takes, in a run under ``accounting_mismatch:
+#: halt``: an arithmetic disagreement on a stream the runtime alone wrote, which a person may
+#: resolve at a terminal. A stream something else wrote is ``trajectory_tampered``, never this.
 IncidentCause = Literal[
     "cross_role_write",
     "merge_conflict",
@@ -151,6 +158,7 @@ IncidentCause = Literal[
     "managed_settings_changed",
     "run_branch_moved",
     "trajectory_tampered",
+    "account_unreconciled",
     "review_material_read",
     "held_out_read",
     "placeholder_refused",
@@ -298,6 +306,19 @@ class RunStarted(_Event):
     #: other run, and of a run started before restarts existed, which allows none, so its line
     #: keeps its bytes and a restart line in its log is refused.
     restarts: RecordedRestarts | None = None
+    #: ``hold`` in a run that allows restarts and was started under the rule that a rejected
+    #: first sizing pass holds every later dispatch while nothing after it has run, so a person
+    #: may restart it; replay refuses such a dispatch and ends the run owing the restart. Left out
+    #: of every other run, so a line written before the rule keeps its bytes and replays as it did.
+    sizing_restart: Literal["hold"] | None = None
+    #: ``level5`` in a run where every point a person decides is a fixed rule of the harness and
+    #: no queue item waits; replay admits the lines only such a run writes. Left out of every
+    #: other run, so a line written before the level existed keeps its bytes.
+    autonomy: Literal["level5"] | None = None
+    #: The run's own plan sizes as a multiple of the code's (``limits.plan_scale``), where the run
+    #: names more than one: every later line of the log is read back held to them. Left out of
+    #: every other run, so its lines are held to the code's sizes and keep their bytes.
+    plan_scale: Annotated[int, Field(ge=2, le=PLAN_MAX_SCALE)] | None = None
 
     @property
     def budget(self) -> int:
@@ -308,6 +329,7 @@ class RunStarted(_Event):
     def _omit_record(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
         for absent in (
+            "plan_scale",
             "repair_budget",
             "queue_decisions",
             "design_review",
@@ -323,16 +345,18 @@ class RunStarted(_Event):
             "wait_cycle",
             "sign_offs",
             "restarts",
+            "sizing_restart",
+            "autonomy",
         ):
             if getattr(self, absent) is None:
                 data.pop(absent, None)
         return data
 
 
-#: Restarts a person may take of one module in one run: the one allowance this code starts a run
-#: under. A line naming any other number was put there by hand.
+#: Restarts of one module in one run: the allowance this code starts a run under unless the run
+#: names another (``limits.module_restarts``), up to :data:`MAX_MODULE_RESTARTS`.
 RESTARTS_PER_MODULE = 2
-RecordedRestarts = Annotated[int, Field(ge=RESTARTS_PER_MODULE, le=RESTARTS_PER_MODULE)]
+RecordedRestarts = Annotated[int, Field(ge=1, le=MAX_MODULE_RESTARTS)]
 
 
 class SubtaskPlanned(_Event):
@@ -625,6 +649,11 @@ class ReviewRan(_Event):
         return self
 
 
+#: How many times, at level 5, a review that came to no verdict for the reviewer's own reasons,
+#: its repair resumes spent, is run again fresh before the attempt counts as rejected.
+LEVEL5_FRESH_REVIEWS = 2
+
+
 class ReviewUnavailable(_Event):
     """A review that is not a verdict, and why.
 
@@ -655,11 +684,21 @@ class ReviewUnavailable(_Event):
     compactions: Annotated[int, Field(ge=1)] | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+    #: How much the review was required to read, where its packet was built and measured it.
+    #: Left out where it was not, so every earlier line keeps its bytes.
+    reading_size: ReadingSize | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: In a run at level 5, a review with no verdict for the reviewer's own reasons, its repair
+    #: resumes spent, that is run again fresh (at most :data:`LEVEL5_FRESH_REVIEWS` times per
+    #: attempt): the attempt goes to no item yet. Left out of every other line.
+    fresh: Literal[True] | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _only_infrastructure_is_retried(self) -> ReviewUnavailable:
         if self.retry and self.cause != "infrastructure":
             msg = "only an infrastructure failure of a review is retried"
+            raise ValueError(msg)
+        if self.fresh and (self.retry or self.cause == "infrastructure"):
+            msg = "a fresh review follows a review with no verdict for the reviewer's own reasons"
             raise ValueError(msg)
         return self
 
@@ -704,11 +743,25 @@ class TokensUsed(_Event):
     #: A cut response the binary's per-model totals count: counted in the account's sums as
     #: they count it, and still listed as cut short. Left out of every other line.
     in_binary_totals: bool = Field(default=False, exclude_if=lambda v: not v)
+    #: The difference between the binary's totals and a session's counted lines where nothing
+    #: in the stream explains it, written when the account is recorded or resolved
+    #: (:class:`AccountRecorded`, :class:`AccountResolved`): counted, so the account equals the
+    #: totals, and listed apart. Left out of every other line.
+    unreconciled: bool = Field(default=False, exclude_if=lambda v: not v)
+    #: A compaction's call held to the context window for a boundary that named no context size
+    #: (``protocols.MessageUsage.window_bound``). Left out of every other line.
+    window_bound: bool = Field(default=False, exclude_if=lambda v: not v)
 
     @model_validator(mode="after")
     def _one_kind_of_line(self) -> TokensUsed:
         if self.compaction and self.abandoned:
             msg = "a compaction's call is no response of the stream, so none is cut short"
+            raise ValueError(msg)
+        if self.window_bound and not self.compaction:
+            msg = "only a compaction's call is held to the window"
+            raise ValueError(msg)
+        if self.unreconciled and (self.compaction or self.abandoned):
+            msg = "an unreconciled difference is neither a compaction's call nor a cut response"
             raise ValueError(msg)
         if self.in_binary_totals and not self.abandoned:
             msg = "only a response cut short is marked as counted in the binary's totals"
@@ -1480,6 +1533,193 @@ class Incident(_Event):
     subtask_id: NonEmptyStr | None
     cause: IncidentCause
     detail: NonEmptyStr
+    #: For a lone ``account_unreconciled`` incident: the figures the check read, which a
+    #: person's resolution is bound to. Left out of every other line, so each keeps its bytes.
+    account: UnreconciledAccount | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @model_validator(mode="after")
+    def _figures_of_an_account(self) -> Incident:
+        if self.account is not None and self.cause != "account_unreconciled":
+            msg = "only an unreconciled account's incident carries its figures"
+            raise ValueError(msg)
+        return self
+
+
+class AccountRecorded(_Event):
+    """A session's account the binary's totals do not bear out, recorded, and the run goes on.
+
+    Written in a run under ``accounting_mismatch: record`` in place of an incident: the figures
+    the check read, the session, its attribution and its stream's seal, after the token line of
+    the difference (``unreconciled``), so the account still equals the binary's totals. Where the
+    totals are less than the lines in a class, no line settles it, and :attr:`settled` is false.
+    A review keeps its verdict; a role session's work is taken as any other. A role session's
+    account is recorded so only where its own stream explains the difference
+    (``UnreconciledAccount.explained``); any other halts as under ``halt``.
+    """
+
+    kind: Literal["account_recorded"] = "account_recorded"
+    subtask_id: NonEmptyStr | None
+    account: UnreconciledAccount
+    #: Whether the difference was written as its own token line.
+    settled: bool
+
+    @model_validator(mode="after")
+    def _named(self) -> AccountRecorded:
+        if self.account.session_id is None or self.account.attribution is None:
+            msg = "a recorded account names its session and its attribution"
+            raise ValueError(msg)
+        if self.settled != (self.account.settling() is not None):
+            msg = "an account is settled by a line exactly where its totals exceed its lines"
+            raise ValueError(msg)
+        return self
+
+
+#: The fixed rules of a run at level 5, one for each point where a person decides at level 4.
+RuleName = Literal[
+    # A review with no verdict, its ladder spent: the attempt counts as rejected.
+    "no_verdict_rejected",
+    # A blocked review that still stood: no person to hand it to, so it is rejected.
+    "blocked_rejected",
+    # A blocked verdict refused for its form: the review was asked again for accept or reject.
+    "blocked_refused",
+    # The last attempt rejected with a restart left: the module ends, to restart with a re-plan.
+    "ended_to_restart",
+    # A module restarted by the rule, its specification re-planned where the call answered.
+    "restart_replan",
+    # A restart the rule owed that the harness refused: said, and never counted as applied.
+    "restart_refused",
+    # Restarts spent and the review still rejects: the attempt merges, marked unapproved.
+    "merge_unapproved",
+    # Restarts spent and nothing an approve may merge: the module ends without a merge.
+    "ended_unmerged",
+    # A subtask a backend routed to a person with attempts left: its next attempt follows.
+    "routed_back",
+    # A sign-off: signed, no person signed (level 5).
+    "sign_off_auto",
+    # A part: every part no person has is both made and found.
+    "part_make_and_find",
+    # A part the run's parts sheet lists as on hand: had, with the values the sheet states.
+    "part_have_from_sheet",
+    # A had part the release raised again (its gate, or an interface, refused its values): its
+    # values are taken off its nodes, and it is made and found.
+    "part_blocked_make_and_find",
+    # A plan its review did not pass: released, every module's own review judging the work.
+    "plan_released",
+    # A dispute the precedence left open: the graph's value (sizing's) stands.
+    "arbitration_sizing",
+    # A failed contract: the producer's merged work stands, the consumer reopens.
+    "contract_producer",
+    # An integration failure: recorded, as a person's decision on it would be.
+    "integration_recorded",
+    # The account's usage limit: the run resumed at the reset.
+    "limit_resumed",
+]
+
+
+def blocked_refused_words(count: int, judged: str) -> str:
+    """The words of a ``blocked_refused`` rule line: how often, and what the review judged."""
+    times = "once" if count == 1 else f"{count} times"
+    return (
+        f"the review of {judged} gave blocked {times}; at level 5 blocked is refused for its form "
+        "and the review was asked again for accept or reject"
+    )
+
+
+#: What a find record says it is, on every reading of it: never a supplier's quote.
+FIND_BASIS = "the session's own research, its sources named; not a supplier quote"
+
+
+class FindReading(BaseModel):
+    """One part's find record as one reading found it on the run branch, and what changed.
+
+    ``first``: no earlier reading named it. ``same`` or ``changed`` against the last reading's
+    facts (``changes`` names each fact by part number). ``gone``: the last reading had it and the
+    branch holds none now. ``missing``: a part released to be found has no record, and none was
+    read before. ``unreadable``: the file does not hold to the record's form (``problem`` says
+    why). ``unavailable`` names each candidate discontinued or of unknown
+    availability.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    node: NonEmptyStr
+    status: Literal["first", "same", "changed", "gone", "missing", "unreadable"]
+    sha256: Sha256 | None = None
+    #: Each candidate's facts, by part number: part, maker, ratings, price, availability, lead
+    #: time, source and the date they were read on.
+    facts: dict[NonEmptyStr, dict[NonEmptyStr, str]] = Field(default_factory=dict)
+    changes: tuple[NonEmptyStr, ...] = ()
+    unavailable: tuple[NonEmptyStr, ...] = ()
+    problem: NonEmptyStr | None = None
+
+    @property
+    def surfaced(self) -> bool:
+        """Whether the reading is one no result may keep silently."""
+        return self.status in ("changed", "gone", "missing", "unreadable") or bool(self.unavailable)
+
+
+class FindsRechecked(_Event):
+    """Every find record on the run branch read again, at level 5, after a drive of the run.
+
+    Each part's reading (:class:`FindReading`) against the last reading of this run, or of the
+    earlier run its driver names as the baseline (``since_run``). ``surfaced`` names every part
+    whose record changed, went, cannot be read or names a candidate that cannot be had: a
+    result reports them, never keeps them silently. A find record is the session's own research
+    with its sources named, never a supplier's quote (``basis``).
+    """
+
+    kind: Literal["finds_rechecked"] = "finds_rechecked"
+    #: The run branch's commit the records were read at.
+    commit: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")]
+    since_run: NonEmptyStr | None = Field(default=None, exclude_if=lambda v: v is None)
+    basis: Literal["the session's own research, its sources named; not a supplier quote"]
+    finds: tuple[FindReading, ...]
+    surfaced: tuple[NonEmptyStr, ...] = ()
+
+
+class RuleApplied(_Event):
+    """A fixed rule of a run at level 5 applied where a person decides at level 4.
+
+    Written before what the rule does (a decision on the item it names, written as the rule's,
+    or a restart), so a result counts every application. Only a run whose first line names
+    ``level5`` writes one; replay refuses it in any other.
+    """
+
+    kind: Literal["rule_applied"] = "rule_applied"
+    rule: RuleName
+    subtask_id: NonEmptyStr | None = None
+    item_id: NonEmptyStr | None = None
+    #: What the rule decided on the item, where it decided one.
+    verb: Literal["approve", "reject", "choose"] | None = None
+    position: NonEmptyStr | None = None
+    detail: NonEmptyStr
+
+
+class AccountResolved(_Event):
+    """A person's resolution of a lone ``account_unreconciled`` halt, at a terminal.
+
+    Bound to the incident's figures, its session and its stream's seal: the replay refuses one
+    whose figures are not the incident's. The difference is written as its own token line
+    (``unreconciled``) just before this line, so the account equals the binary's totals again,
+    and the resume accepts the run. A run that used it still counts: this line holds everything
+    a result file needs to disclose it.
+    """
+
+    kind: Literal["account_resolved"] = "account_resolved"
+    subtask_id: NonEmptyStr | None
+    by: NonEmptyStr
+    reason: NonEmptyStr
+    account: UnreconciledAccount
+
+    @model_validator(mode="after")
+    def _settled(self) -> AccountResolved:
+        if self.by == RULE:
+            msg = f"a person resolves an unreconciled account; {RULE!r} is the rule's"
+            raise ValueError(msg)
+        if self.account.session_id is None or self.account.settling() is None:
+            msg = "a resolution names the session and a difference one line settles"
+            raise ValueError(msg)
+        return self
 
 
 #: Who resolves an incident by the owner's rule rather than by a person: never a person's name.
@@ -1614,7 +1854,7 @@ class Decomposed(_Event):
     #: asks which parts they have lists them, none included; left out of a run that does not
     #: ask, so its line keeps its bytes. Typed with the plan's own model and bound, and held to
     #: the plan's rules for the list and the line's own interface nodes.
-    components: Annotated[tuple[Component, ...], Field(max_length=MAX_COMPONENTS)] | None = None
+    components: Components | None = None
     #: The files the planner read before it planned, each by path, size and sha256, in the order
     #: they were sent; left out of a line written before they were sent, or by a run with no
     #: library.
@@ -1779,6 +2019,9 @@ class DesignUnavailable(BaseModel):
     #: end, beside the ``infrastructure`` cause: no attempt and no machine end, but a wait for a
     #: person, as for the plan's call; left out of every other end, so such a line keeps its bytes.
     session_cause: Literal["credential_refused"] | None = None
+    #: In a run at level 5, how many ``blocked`` verdicts the review gave and had refused before
+    #: it ended with no verdict; left out where it gave none, so such a line keeps its bytes.
+    blocked_refused: Annotated[int, Field(ge=1)] | None = None
 
     @model_validator(mode="after")
     def _only_infrastructure_ends_on_the_limit(self) -> DesignUnavailable:
@@ -1803,6 +2046,8 @@ class DesignUnavailable(BaseModel):
             data.pop("usage_limit", None)
         if self.session_cause is None:
             data.pop("session_cause", None)
+        if self.blocked_refused is None:
+            data.pop("blocked_refused", None)
         return data
 
 
@@ -2233,13 +2478,14 @@ class PartsWriteIntended(_Event):
     Synced before the write, as :class:`WriteIntended` is, and belonging to no subtask: it names
     the node, the part's item, what the decision stated, the role that owns the node, the payload's
     digest and the revision it expects. Replay derives the payload from the plan and the decision
-    and refuses a line that is not that derivation.
+    and refuses a line that is not that derivation. ``parts`` is absent only for a withdrawal at
+    level 5: a part now to be found, its declared values taken off a node an earlier round wrote.
     """
 
     kind: Literal["parts_write_intended"] = "parts_write_intended"
     node_id: NonEmptyStr
     item_id: NonEmptyStr
-    parts: StatedPart
+    parts: StatedPart | None = Field(default=None, exclude_if=lambda v: v is None)
     actor_role: NonEmptyStr
     payload_sha256: Sha256
     expected_revision: Annotated[int, Field(ge=1)]
@@ -2566,6 +2812,10 @@ Event = Annotated[
     | FindingsRecorded
     | Incident
     | IncidentResolved
+    | AccountRecorded
+    | AccountResolved
+    | RuleApplied
+    | FindsRechecked
     | Resumed
     | Decomposed
     | DecompositionRetried
@@ -2645,6 +2895,8 @@ class _Context:
     def __init__(self) -> None:
         self.count = 0
         self.run: tuple[str, str] | None = None
+        #: The run's own plan sizes, as its first line names them: every later line is read so.
+        self.scale = 1
         #: Each planned subtask's role, by subtask.
         self.planned: dict[str, str] = {}
 
@@ -2706,6 +2958,8 @@ class _Context:
         """Take ``event`` as the next line. Call only after :meth:`check` passed."""
         if self.run is None:
             self.run = (event.run_id, event.gate_mode)
+            if isinstance(event, RunStarted):
+                self.scale = event.plan_scale or 1
         if isinstance(event, SubtaskPlanned):
             self.planned[event.subtask_id] = event.assigned_role
         if isinstance(event, SubtaskRestarted):
@@ -2840,7 +3094,9 @@ def require_writable(lines: Iterable[Event], state: RecordState) -> None:
 
 def _parse_in(context: _Context, state: RecordState | None) -> Callable[[bytes], Event]:
     def parse(raw: bytes) -> Event:
-        event = _EVENT.validate_json(raw)
+        # Held to the run's own plan sizes, as its first line names them.
+        with plan_scale(context.scale):
+            event = _EVENT.validate_json(raw)
         context.check(event)
         if state is not None:
             state.check(event)

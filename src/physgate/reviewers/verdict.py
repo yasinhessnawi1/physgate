@@ -133,8 +133,13 @@ def judge(
     issued: bool = True,
     assumptions: bool = False,
     stated: tuple[str, ...] = (),
+    level5: bool = False,
 ) -> Answered | Unavailable:
     """What the reviewer's structured answer ``structured`` amounts to.
+
+    ``level5``: the run is at level 5, where no person reads the verdict, so a ``blocked``
+    verdict is refused for its form (:data:`LEVEL5_REFUSAL`) and the run's repair resume asks the
+    same session for an accept or a reject.
 
     ``assumptions`` says whether the run admits assumptions, and ``stated`` names each one the
     attempt stated, as its verdict is to answer them.
@@ -151,7 +156,7 @@ def judge(
     of a later check, which is no verdict all the same.
     """
     try:
-        return _judge(
+        judged = _judge(
             structured,
             scan_hits,
             rubric_items,
@@ -163,6 +168,17 @@ def judge(
     except Exception as exc:  # noqa: BLE001 - every failure of a check is no verdict, never form
         detail = f"the answer could not be read: {type(exc).__name__}"
         return Unavailable(cause="invalid_verdict", detail=detail)
+    if level5 and isinstance(judged, Answered) and judged.answer.verdict == "blocked":
+        return Unavailable(cause="invalid_verdict", detail=LEVEL5_REFUSAL, form=True)
+    return judged
+
+
+#: Why a ``blocked`` verdict is refused at level 5, as the repair resume tells the session.
+LEVEL5_REFUSAL = (
+    "this run is at level 5: no person reads the verdict, so blocked is not a verdict here; "
+    "take the missing input as assumed at a defensible value, judge the work against it, and "
+    "give accept or reject"
+)
 
 
 def _judge(

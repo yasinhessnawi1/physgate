@@ -104,6 +104,7 @@ from physgate.orchestrator.invocation import (
 )
 from physgate.orchestrator.loop import Loop, escalation_for, refuse_unregistered, require_gate
 from physgate.orchestrator.merge import GitMerger, RunGit
+from physgate.orchestrator.plan import set_plan_scale
 from physgate.orchestrator.protocols import Gate, PlanReviewer, Reviewer
 from physgate.orchestrator.queue import (
     POSITIONS,
@@ -130,10 +131,13 @@ from physgate.orchestrator.role_python import measure as measure_role_python
 from physgate.orchestrator.run_config import (
     Network,
     RunConfig,
+    RunLimits,
     account_in_effect,
+    autonomy_named,
     endpoint_of,
     harness_root,
     harness_state,
+    limits_named,
     load_run_config,
     network_enforced,
     os_layer_refusal,
@@ -143,6 +147,7 @@ from physgate.orchestrator.run_config import (
     require_reportable,
     require_same_account,
     review_repairs_named,
+    sizing_restart_named,
 )
 from physgate.orchestrator.stop_signals import (
     RunDrivenError,
@@ -404,12 +409,18 @@ def add_parsers(
     incident_actions = incident.add_subparsers(dest="action", required=True)
     settle = incident_actions.add_parser(
         "resolve",
-        help="resolve a managed-settings incident at a terminal, so the run can resume",
+        help=(
+            "resolve a managed-settings or unreconciled-account incident at a terminal, so the "
+            "run can resume"
+        ),
         description=(
             "Resolve the halt of a run whose session received other policy limits than the "
             "run's. Shows the change by key and value, asks you to type yes, and records who "
             "resolved it, why, and both digests; the run's resume then accepts it, and every "
-            "later session is held to the new limits. Refused unless run at a terminal."
+            "later session is held to the new limits. Resolves too the halt of a run on one "
+            "session's account that its binary's totals did not bear out: shows the figures, "
+            "asks you to type yes, and records the difference as its own token line and who "
+            "resolved it and why. Refused unless run at a terminal."
         ),
     )
     settle.add_argument("--run-dir", required=True, type=Path)
@@ -417,6 +428,7 @@ def add_parsers(
     settle.add_argument("--reason", required=True, help="why the new limits are accepted")
     settle.set_defaults(func=_incident_resolve)
     _add_restart_role(subparsers)
+    _add_autopilot(subparsers, registrations)
 
     g = subparsers.add_parser(
         "gate-events",
@@ -547,17 +559,15 @@ def _restart_role(args: argparse.Namespace) -> int:
     return 0
 
 
-def _replan_role(args: argparse.Namespace, run_dir: Path, note: str) -> int:
-    """``restart-role --replan --brief``: show the re-plan, or make its one call and print it."""
-    try:
-        brief = args.brief.read_bytes()
-    except OSError as exc:
-        return _fail("the brief cannot be read", error=str(exc))
+def _replan_caller(
+    environ: Mapping[str, str],
+) -> Callable[[RunConfig], Callable[[str, Path, str], Called]]:
+    """What makes a re-plan's one call, its credential read only once every check passed."""
 
     def caller(config: RunConfig) -> Callable[[str, Path, str], Called]:
         # Read only here, once every check before the call passed: a dry run reads none.
-        credential = credential_for(config.auth, os.environ)
-        base_url = os.environ.get("ANTHROPIC_BASE_URL")
+        credential = credential_for(config.auth, environ)
+        base_url = environ.get("ANTHROPIC_BASE_URL")
         return lambda prompt, workdir, session_id: invoke(
             prompt,
             config=config,
@@ -566,6 +576,87 @@ def _replan_role(args: argparse.Namespace, run_dir: Path, note: str) -> int:
             credential=credential,
             session_id=session_id,
         )
+
+    return caller
+
+
+def _add_autopilot(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+    registrations: Registrations | None = None,
+) -> None:
+    """Register ``autopilot``: its body is :mod:`physgate.orchestrator.autopilot`."""
+    a = subparsers.add_parser(
+        "autopilot",
+        help="drive a run to its end: wait out the usage limit, and at level 5 apply the rules",
+        description=(
+            "Drive a run with resume until nothing is left to wait for or decide. Where a drive "
+            "waits for the account's usage limit, sleep to its reset and drive again. At level 5, "
+            "decide every open item by its rule and restart, with a re-plan, every module a rule "
+            "ended, then drive again. The arguments after -- are resume's."
+        ),
+    )
+    a.add_argument("--run-dir", required=True, type=Path)
+    a.add_argument("--target", required=True, type=Path, help="the target repository")
+    a.add_argument("--brief", type=Path, help="the run's brief, for a re-plan's call (level 5)")
+    a.add_argument(
+        "--max-drives",
+        type=int,
+        default=None,
+        help="the most drives of resume this command makes before it stops (default 1000)",
+    )
+    a.add_argument(
+        "--finds-since",
+        type=Path,
+        default=None,
+        help="an earlier run of the same brief, whose find records the first reading is held to",
+    )
+    a.add_argument(
+        "--parts-sheet",
+        type=Path,
+        default=None,
+        help=(
+            "the run's parts sheet (level 5): a part an entry lists as on hand is had, with the "
+            "values the entry states; every other part is made and found"
+        ),
+    )
+    a.add_argument("rest", nargs=argparse.REMAINDER, help="-- then resume's own arguments")
+    a.set_defaults(func=functools.partial(_autopilot, registrations=registrations))
+
+
+def _own_commands(registrations: Registrations | None) -> Callable[[Sequence[str]], int]:
+    """The orchestrator's own commands as one entry: each drive's ``resume`` goes through it.
+
+    Built from this module's parsers alone, so the driver reaches nothing the top-level command
+    also wires (the evaluation's tiers among them).
+    """
+
+    def main(argv: Sequence[str]) -> int:
+        parser = argparse.ArgumentParser(prog="physgate")
+        add_parsers(parser.add_subparsers(dest="command", required=True), registrations)
+        args = parser.parse_args(list(argv))
+        result: int = args.func(args)
+        return result
+
+    return main
+
+
+def _autopilot(args: argparse.Namespace, registrations: Registrations | None = None) -> int:
+    from physgate.orchestrator.autopilot import autopilot  # noqa: PLC0415
+
+    try:
+        return autopilot(args, _own_commands(registrations))
+    except OrchestratorError as exc:
+        return _fail(str(exc), **exc.context)
+
+
+def _replan_role(args: argparse.Namespace, run_dir: Path, note: str) -> int:
+    """``restart-role --replan --brief``: show the re-plan, or make its one call and print it."""
+    try:
+        brief = args.brief.read_bytes()
+    except OSError as exc:
+        return _fail("the brief cannot be read", error=str(exc))
+
+    caller = _replan_caller(os.environ)
 
     try:
         if not args.dry_run:
@@ -862,8 +953,15 @@ def _fail(message: str, **context: str) -> int:
 
 
 def _config(args: argparse.Namespace, credential: Credential | None) -> RunConfig:
-    # A plan-review bound the file does not name is the run's own, and so are repair resumes.
-    params = review_repairs_named(plan_review_bounds_named(json.loads(args.params.read_text())))
+    # A plan-review bound the file does not name is the run's own, and so are repair resumes; a
+    # file that names no sizing hold holds nothing, and one that names no accounting rule halts.
+    params = autonomy_named(
+        limits_named(
+            sizing_restart_named(
+                review_repairs_named(plan_review_bounds_named(json.loads(args.params.read_text())))
+            )
+        )
+    )
     # The git every harness git command will run, first: below 2.42 git ignores the attribute
     # source the harness sets, and the run is refused here. Measured, never chosen.
     found_git = harness_git()
@@ -913,7 +1011,9 @@ def _config(args: argparse.Namespace, credential: Credential | None) -> RunConfi
         # Taken from the register, never from the parameters: the servers a run naming a tool
         # environment offers its sessions, the bound on one answer, and the register's digest.
         "tool_servers": (
-            recorded_servers().model_dump(mode="json")
+            recorded_servers(
+                RunLimits.model_validate(params["limits"]).tool_answer_tokens
+            ).model_dump(mode="json")
             if params.get("tool_environment") is not None
             else None
         ),
@@ -936,6 +1036,8 @@ def _config(args: argparse.Namespace, credential: Credential | None) -> RunConfi
     if isinstance(fields.get("role_python"), RolePython):
         fields["role_python"] = fields["role_python"].model_dump()
     config = RunConfig.model_validate_json(json.dumps(fields))
+    # The plan this run asks for, and every record of it, is held to the run's own sizes.
+    set_plan_scale(config.limits.plan_scale)
     if config.escalation_backend is None:
         # A null binding is how a run recorded before the binding existed reads back; a new
         # run names one, or it would be recorded as a run no loop drives.
@@ -1201,8 +1303,13 @@ def _decompose_run(
         _print(printed | limit_words(halt.ts, halt.usage_limit))
         return EXIT_WAITING_FOR_LIMIT
     _print(printed)
-    # A review whose stream showed held-out material halted the run: nothing will be dispatched.
-    return 0 if made.ok and not (reviewed is not None and reviewed.exposed) else 1
+    # A review whose stream showed held-out material, or whose account halts the run, halted it:
+    # nothing will be dispatched.
+    halted_on_review = reviewed is not None and (
+        reviewed.exposed
+        or (reviewed.unreconciled is not None and config.accounting_mismatch == "halt")
+    )
+    return 0 if made.ok and not halted_on_review else 1
 
 
 def _project_root() -> Path:
@@ -1391,6 +1498,8 @@ def _drive_run(
                 environment=dispatcher.held_tool_environment,
                 withheld=dispatcher.regeneration_withheld,
                 assumptions=config.assumptions == "on",
+                limits=config.limits,
+                finds=config.autonomy == "level5",
             ),
             merger=GitMerger(run, removal_timeout_s=REMOVAL_TIMEOUT_S),
             graph=keeper,

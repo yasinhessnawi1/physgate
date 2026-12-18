@@ -37,15 +37,23 @@ REPAIR_BUDGET = 5
 #: its budget ran under three.
 BUDGET_BEFORE_RECORDED = 3
 
-#: The highest attempt number a subtask of any run this code reads can reach: the largest
-#: budget, and the one fix a person may order after a review that blocked (ARCH-133), which is
-#: outside the budget and always the subtask's last attempt. It bounds the schemas; a run's own
-#: last number is :func:`attempt_limit` of its own budget, and replay holds it to that.
-ATTEMPT_LIMIT = REPAIR_BUDGET + 1
+#: The largest budget a run may name (``limits.repair_budget``): :data:`REPAIR_BUDGET` is what a
+#: run that names none runs under.
+MAX_REPAIR_BUDGET = 10
 
-#: A budget a run's opening line may record: the one budget this code starts a run under. Three
-#: is the reading of no field, so a line naming any other number was put there by hand.
-RecordedBudget = Annotated[int, Field(ge=REPAIR_BUDGET, le=REPAIR_BUDGET)]
+#: The most restarts of one module a run may name (``limits.module_restarts``).
+MAX_MODULE_RESTARTS = 4
+
+#: The highest attempt number a subtask of any run this code reads can reach: the largest
+#: budget a run may name, and the one fix a person may order after a review that blocked
+#: (ARCH-133), which is outside the budget and always the subtask's last attempt. It bounds the
+#: schemas; a run's own last number is :func:`attempt_limit` of its own budget, and replay holds
+#: it to that.
+ATTEMPT_LIMIT = MAX_REPAIR_BUDGET + 1
+
+#: A budget a run's opening line may record: the budget the run started under, the one this code
+#: starts a run under unless the run names another. Three is the reading of no field.
+RecordedBudget = Annotated[int, Field(ge=1, le=MAX_REPAIR_BUDGET)]
 
 
 def attempt_limit(budget: int) -> int:

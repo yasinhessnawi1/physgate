@@ -14,15 +14,24 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from physgate.contracts.pairs import ContractPair
+from physgate.orchestrator.accounting import UNRECONCILED_LINE, unreconciled_words
 from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, REPAIR_BUDGET
 from physgate.orchestrator.common import NonEmptyStr, Timestamp, utc_now, utc_stamp
 from physgate.orchestrator.design_pairs import DesignPair
 from physgate.orchestrator.events import (
     RESTARTS_PER_MODULE,
     RETRIED_CAUSE,
+    AccountRecorded,
     ContractPairsPlanned,
     Decomposed,
     DecompositionRetried,
@@ -38,10 +47,12 @@ from physgate.orchestrator.events import (
     InstallChecked,
     PlannerFile,
     PlanProposed,
+    RuleApplied,
     RunStarted,
     SubtaskPlanned,
     SubtaskRemoved,
     TokensUsed,
+    blocked_refused_words,
     require_writable,
 )
 from physgate.orchestrator.exceptions import (
@@ -57,7 +68,7 @@ from physgate.orchestrator.plan import (
     InterfaceConsumers,
     SystemRequirement,
 )
-from physgate.orchestrator.protocols import MessageUsage, ReviewResult
+from physgate.orchestrator.protocols import MessageUsage, ReviewResult, UnreconciledAccount
 from physgate.orchestrator.queue import (
     PLAN,
     ApprovalQueue,
@@ -69,7 +80,13 @@ from physgate.orchestrator.queue import (
     round_stream,
 )
 from physgate.orchestrator.replay import RunState, project_ledger
-from physgate.orchestrator.run_config import RunConfig, require_recorded, write_run_config
+from physgate.orchestrator.run_config import (
+    RunConfig,
+    RunLimits,
+    require_recorded,
+    restarts_per_module,
+    write_run_config,
+)
 from physgate.orchestrator.sign_off import CURRENT_SHA256
 from physgate.orchestrator.trajectory import Seal
 from physgate.orchestrator.usage_limit import UsageLimit, held_at
@@ -180,6 +197,18 @@ class RoundReview(BaseModel):
     unavailable: DesignUnavailable | None = None
     #: The review's stream showed one of the run's held-out canaries (ARCH-141).
     exposed: bool = False
+    #: The review session's account its binary's totals do not bear out, where the review came to
+    #: no verdict: under ``halt`` its end is no verdict and the run halts on the figures, under
+    #: ``record`` they are recorded beside why there is none. A verdict carries its own. Left out
+    #: of every other round's record, which keeps its bytes.
+    unreconciled: UnreconciledAccount | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_no_account(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        data: dict[str, object] = handler(self)
+        if self.unreconciled is None:
+            data.pop("unreconciled", None)
+        return data
 
     @model_validator(mode="after")
     def _one_ending(self) -> RoundReview:
@@ -382,6 +411,16 @@ class RunRecord:
                     run_dir=str(self.run_dir),
                     logged=f"assumptions={told or 'off'}",
                     recorded=f"assumptions={config.assumptions}",
+                )
+            held = first.sizing_restart if isinstance(first, RunStarted) else None
+            if isinstance(first, RunStarted) and held != config.sizing_restart:
+                # Replay reads the hold from the first line alone, as it reads the others.
+                msg = "the run's first line says other than its config of the sizing hold"
+                raise RunConfigError(
+                    msg,
+                    run_dir=str(self.run_dir),
+                    logged=f"sizing_restart={held}",
+                    recorded=f"sizing_restart={config.sizing_restart}",
                 )
         elif self.log.events:
             msg = "the run has events but no recorded configuration"
@@ -630,8 +669,14 @@ class RunRecord:
             sign_offs=SIGN_OFF_RULES,
             # Never a parameter of the run either: the budget is this code's (ARCH-030), and the
             # run names it so replay and every rule read the budget it ran under.
-            repair_budget=None if RUN_BUDGET == BUDGET_BEFORE_RECORDED else RUN_BUDGET,
+            repair_budget=None if self._budget() == BUDGET_BEFORE_RECORDED else self._budget(),
             restarts=self._restarts(),
+            # Named only in a run started under the hold, so every other line keeps its bytes.
+            sizing_restart=self.config.sizing_restart,
+            # Named only at level 5, so every other line keeps its bytes.
+            autonomy="level5" if self.config.autonomy == "level5" else None,
+            # Named only where the run names more than the code's plan sizes.
+            plan_scale=self.config.limits.plan_scale if self.config.limits.plan_scale > 1 else None,
         )
         calls = [*(one.call for one in earlier), *((call,) if call is not None else ())]
         if calls:
@@ -690,6 +735,7 @@ class RunRecord:
                 compaction=message.compaction,
                 abandoned=message.abandoned,
                 in_binary_totals=message.in_binary_totals,
+                window_bound=message.window_bound,
             )
         for one in proposed:
             yield PlanProposed(
@@ -697,19 +743,20 @@ class RunRecord:
             )
 
     def _restarts(self) -> int | None:
-        """The restarts per module the first line allows: code's, never a parameter of the run.
+        """The restarts per module the first line allows (:func:`restarts_per_module`).
 
-        Only a run that acts on decisions, since a restart is a person's act, and never a
-        measured one: not reportable, not an ablation, with no held-out tier and with reviewers,
-        since a restarted run is no measured result and nothing else would judge the changed work.
-        Left out of every other run, so its first line keeps its bytes.
+        Two in a run that names none and allows them: one that acts on decisions, is not
+        measured and has reviewers. A run that names ``limits.module_restarts`` allows that many,
+        a measured one included. Left out of every other run, so its first line keeps its bytes.
         """
-        config = self.config
-        measured = config.reportable or config.ablation or config.held_out
-        unjudged = config.held_out_canaries or config.reviewers == "off"
-        if config.queue_decisions != "act" or measured or unjudged:
-            return None
-        return RESTARTS_PER_MODULE
+        allowed = restarts_per_module(self.config)
+        named = self.config.limits.module_restarts
+        return RESTARTS_PER_MODULE if allowed is not None and named is None else allowed
+
+    def _budget(self) -> int:
+        """The repair budget the first line names: the run's own, else this code's."""
+        named = self.config.limits.repair_budget
+        return RUN_BUDGET if named == RunLimits().repair_budget else named
 
     def _assumes(self) -> Literal["on"] | None:
         """What the first line says of the assumptions switch: ``on``, or nothing under ``off``."""
@@ -744,6 +791,37 @@ class RunRecord:
                 compaction=message.compaction,
                 abandoned=message.abandoned,
                 in_binary_totals=message.in_binary_totals,
+                window_bound=message.window_bound,
+            )
+        account = (
+            reviewed.result.unreconciled if reviewed.result is not None else reviewed.unreconciled
+        )
+        if account is not None and self.config.accounting_mismatch == "halt":
+            # A run that halts on an account its totals do not bear out: what it spent above, then
+            # the incident with the figures a person's resolution is bound to, and one halt.
+            yield Incident(
+                **envelope(),
+                subtask_id=None,
+                cause="account_unreconciled",
+                detail=unreconciled_words(account),
+                account=account,
+            )
+            yield Halted(**envelope(), reason="incident", detail="account_unreconciled")
+            return
+        if account is not None:
+            # A run that records an account its totals do not bear out: the difference as its
+            # own line, then the figures, and the verdict stands.
+            settling = account.settling()
+            if settling is not None and account.attribution is not None:
+                yield TokensUsed(
+                    **envelope(),
+                    attribution=account.attribution,
+                    message_id=UNRECONCILED_LINE,
+                    usage=settling,
+                    unreconciled=True,
+                )
+            yield AccountRecorded(
+                **envelope(), subtask_id=None, account=account, settled=settling is not None
             )
         if reviewed.exposed:
             # The held-out tier counts as exposed (ARCH-141): the exposure, then one halt, and
@@ -765,6 +843,16 @@ class RunRecord:
             started=timed.review_started if timed else None,
             ended=timed.review_ended if timed else None,
         )
+        ending = reviewed.result or reviewed.unavailable
+        refused = ending.blocked_refused if ending is not None else None
+        if refused and self.config.autonomy == "level5":
+            # The plan's reviewer gave blocked, which level 5 refuses for its form: the rule's
+            # application, on the record after the review it was applied in.
+            yield RuleApplied(
+                **envelope(),
+                rule="blocked_refused",
+                detail=blocked_refused_words(refused, "the plan"),
+            )
 
     def plan_item(self) -> QueueItem | None:
         """The item the plan's review holds the run on, built from the log; ``None`` if none."""

@@ -853,6 +853,7 @@ class _RealChecks(FakeChanges):
         *,
         series: Any = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         self.calls += 1
         return self._real.check(subtask_id, self._commit, role, series=series)

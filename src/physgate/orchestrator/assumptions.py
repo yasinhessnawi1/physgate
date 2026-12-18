@@ -273,17 +273,25 @@ def _shown_node(node_id: str) -> str:
     return node_id if NODE_ID_PATTERN.fullmatch(node_id) else "(an id that is not a node id)"
 
 
-def too_many(stated_now: Sequence[StatedAssumption]) -> list[tuple[str, str]]:
-    """The refusal of an attempt that states more assumptions than one may, or none.
+#: The assumptions one attempt states at most where its run names no number.
+EARLIER_STATED = 16
 
-    Every place that shows an attempt's assumptions shows them all, so an attempt over the
-    limit is refused whole, before the gate and before any reviewer, and spends the attempt.
+
+def too_many(
+    stated_now: Sequence[StatedAssumption], *, limit: int = EARLIER_STATED
+) -> list[tuple[str, str]]:
+    """The refusal of an attempt that states more assumptions than its run allows, or none.
+
+    ``limit`` is the run's ``limits.assumptions_per_change``, at most :data:`MAX_STATED`. Every
+    place that shows an attempt's assumptions shows them all, so an attempt over the limit is
+    refused whole, before the gate and before any reviewer, and spends the attempt.
     """
-    if len(stated_now) <= MAX_STATED:
+    limit = min(limit, MAX_STATED)
+    if len(stated_now) <= limit:
         return []
     nodes = sorted({one.node_id for one in stated_now})
     why = (
-        f"states {len(stated_now)} assumptions, and an attempt states at most {MAX_STATED}: "
+        f"states {len(stated_now)} assumptions, and an attempt states at most {limit}: "
         "decide the values the work rests on, or state fewer"
     )
     return [(node_id, f"{node_id}: {why}") for node_id in nodes]

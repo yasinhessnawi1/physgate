@@ -44,7 +44,13 @@ from physgate.orchestrator.decompose import (
 from physgate.orchestrator.events import Decomposed, SubtaskPlanned, read_events
 from physgate.orchestrator.exceptions import CorruptEventLogError, DecompositionError
 from physgate.orchestrator.git import head_of
-from physgate.orchestrator.run_config import ModelStrings, RunBounds, RunConfig, endpoint_of
+from physgate.orchestrator.run_config import (
+    ModelStrings,
+    RunBounds,
+    RunConfig,
+    RunLimits,
+    endpoint_of,
+)
 from physgate.reviewers.contract import issued_criteria
 from physgate.roles import CrossCuttingRole
 
@@ -139,6 +145,12 @@ def config(repo: Path, run_roles: tuple[str, ...], gate_mode: GateMode = "on") -
         plan_review_effort=None,
         plan_review_max_output_tokens=None,
         review_repair_resumes=None,
+        sizing_restart=None,
+        accounting_mismatch="halt",
+        review_input_bound=None,
+        review_earlier_sessions=None,
+        limits=RunLimits(),
+        autonomy="level4",
         held_out=(),
         held_out_canaries=(),
         held_out_sha256=(),

@@ -21,23 +21,45 @@ and both have been seen: a real run's review, whose network broke mid-response a
 which ended in an API error, had totals of the first response alone (its top-level
 ``usage`` added the cut one); at the scripted endpoint, on both pinned binaries, the
 totals counted the cut response, whether the binary then retried and completed or
-ended in an API error. So the totals decide (:func:`settle`). Where they equal every
-line, the cut responses included, each cut response is counted as they count it and
-marked ``in_binary_totals``. Otherwise it is kept apart from every sum held to the
-totals, its billing unknown, and that is read only at an API error's end, the one
-end it was seen at; a cut response the totals leave out of a session that ended any
-other way is an error. Either way it is recorded under the attribution that spent
-it and listed, so each token the totals count is in exactly one bucket and the cut
+ended in an API error. So the totals decide. Where they count it, each cut response is
+counted and marked ``in_binary_totals``; otherwise it is kept apart from every sum held
+to the totals, its billing unknown. Either way it is recorded under the attribution that
+spent it and listed, so each token the totals count is in exactly one bucket and the cut
 one is visible beside them.
+
+The harness's session ends read the totals with :func:`reconcile`, at any end of the
+session and against any compaction's call (:func:`held_to_totals`). The raw arm and the
+per-role trials keep the earlier reading (:func:`settle`, :func:`lines_in_totals`,
+:func:`compaction_line`, :func:`compaction_of`), which reads a cut response the totals
+leave out only at an API error's end and cannot tell it from a compaction's call, so an
+arm's record is what it was. :func:`reconcile` accepts a cut response the totals leave out at
+any end of the session, not only an API error's: the totals, not the end, say what they count,
+and either way the account sums exactly to the binary's totals.
+
+A compaction's call is held to the context size its own boundary names (``pre_tokens``). A
+boundary that names none is held to the context window, as every boundary was before the sizes
+were read, and the line the account then allows says so (``window_bound``).
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable, Mapping
 
 from physgate.orchestrator.events import Event, TokensUsed
-from physgate.orchestrator.exceptions import AccountingError, RoutingTokensError
-from physgate.orchestrator.protocols import MessageUsage, Usage
+from physgate.orchestrator.exceptions import (
+    AccountingError,
+    RoutingTokensError,
+    UnreconciledError,
+)
+from physgate.orchestrator.protocols import (
+    COMPACTION_WINDOW,
+    MessageUsage,
+    UnreconciledAccount,
+    Usage,
+    compaction_fits,
+    compaction_sizes,
+)
 
 _ZERO = Usage(
     input_tokens=0, output_tokens=0, cache_read_input_tokens=0, cache_creation_input_tokens=0
@@ -200,7 +222,7 @@ def require_matching_totals(
 #: written together): the context window both pinned binaries report for the reviewer's model
 #: (``modelUsage.contextWindow``, 1,000,000). The call reads the conversation it summarises,
 #: which the window bounds.
-COMPACTION_INPUT_BOUND = 1_000_000
+COMPACTION_INPUT_BOUND = COMPACTION_WINDOW
 #: The most one compaction call may add to the output totals: the output cap both pinned binaries
 #: report for the reviewer's model (``modelUsage.maxOutputTokens``, 64,000).
 COMPACTION_OUTPUT_BOUND = 64_000
@@ -294,6 +316,167 @@ def compaction_of(
     return line, None
 
 
+def _less(left: Usage, right: Usage) -> dict[str, int]:
+    """``left`` less ``right``, class by class; a class may be negative."""
+    return {
+        field: int(getattr(left, field)) - int(getattr(right, field))
+        for field in _MODEL_USAGE_FIELDS
+    }
+
+
+def _within(
+    difference: Mapping[str, int], compactions: int, pre_tokens: tuple[int | None, ...]
+) -> bool:
+    """Whether ``difference`` is what ``compactions`` calls could spend: none where there are none.
+
+    Non-negative in every class, its input classes together within the context sizes the stream's
+    own boundaries name (``pre_tokens``), the window only for a boundary that names none (said on
+    the line, :attr:`~physgate.orchestrator.protocols.MessageUsage.window_bound`), and its output
+    within the output cap per call (:data:`COMPACTION_OUTPUT_BOUND`).
+    The one reading :meth:`~physgate.orchestrator.protocols.UnreconciledAccount.explained` takes.
+    """
+    return compaction_fits(
+        difference, compactions, pre_tokens, output_bound=COMPACTION_OUTPUT_BOUND
+    )
+
+
+def reconcile(  # noqa: PLR0913 - one invocation's end, read with what its stream showed
+    # The binary's result object: an untyped boundary, only its totals are read.
+    result: Mapping[str, object] | None,
+    usages: Iterable[MessageUsage],
+    *,
+    compactions: int,
+    message_id: str,
+    pre_tokens: tuple[int | None, ...] = (),
+) -> tuple[MessageUsage, ...]:
+    """One invocation's lines held to the binary's totals, at whatever end the session had.
+
+    The lines not yet settled are of two kinds: ``base``, every line but a cut response no
+    settling has marked (an earlier invocation's compaction line, and a cut response an earlier
+    invocation's totals counted, included), and ``cut``, the unmarked cut responses. The totals
+    less ``base`` and ``cut`` is ``D_in``, the difference if the totals count the cut responses;
+    the totals less ``base`` alone is ``D_out``, if they leave them out. With no boundary the
+    difference must be nothing: ``D_in`` marks every cut response ``in_binary_totals``, ``D_out``
+    keeps them apart (listed, billing unknown), and neither refuses. With ``compactions``
+    boundaries the difference is those calls' usage, one line named ``message_id``: ``D_in`` is
+    taken where it is non-negative and within what the calls could spend, else ``D_out``, else
+    the account is refused. It is all or none over the cut responses. The session's end is not
+    read: a cut response the totals leave out is accepted at any end, since the totals, not the
+    end, say what they count.
+
+    The account's sum then equals the binary's totals either way; what the reading chooses is
+    only which bucket a cut response is in. Removing a real message still leaves a difference
+    that no boundary explains, or one past the same bound as before.
+
+    A result with no totals has nothing to hold the lines against: they are returned as given.
+
+    Raises:
+        UnreconciledError: neither figure fits, with both figures, the cut responses' sum and
+            each boundary's size on its context, and the figures and lines on the error.
+    """
+    usages = tuple(usages)
+    per_model = (result or {}).get("modelUsage")
+    if not isinstance(per_model, dict) or not per_model:
+        return usages
+    totals = _charged(per_model)
+    base = _ZERO
+    cut = _ZERO
+    for message in usages:
+        if message.counted:
+            base = _plus(base, message.usage)
+        else:
+            cut = _plus(cut, message.usage)
+    counted_in = _less(totals, _plus(base, cut))
+    left_out = _less(totals, base)
+    marked = tuple(
+        m.model_copy(update={"in_binary_totals": True}) if not m.counted else m for m in usages
+    )
+    if compactions == 0:
+        if not any(counted_in.values()):
+            return marked
+        if not any(left_out.values()):
+            return usages
+    else:
+        for lines, difference in ((marked, counted_in), (usages, left_out)):
+            if _within(difference, compactions, pre_tokens):
+                if not any(difference.values()):
+                    return lines
+                # Where a boundary named no size and the window was needed to fit, the line says
+                # the account fell back on the window for it.
+                named_only = tuple(0 if p is None else p for p in pre_tokens)
+                fell_back = compaction_sizes(compactions, pre_tokens)[1] and not _within(
+                    difference, compactions, named_only + (0,) * (compactions - len(named_only))
+                )
+                call = MessageUsage(
+                    message_id=message_id,
+                    usage=Usage(**difference),
+                    compaction=True,
+                    window_bound=fell_back,
+                )
+                return (*lines, call)
+    reason = (
+        "the per-message account differs from the binary's own totals"
+        if compactions == 0
+        else "the binary's totals are not the lines and what the compactions could spend"
+    )
+    account = UnreconciledAccount(
+        totals=totals,
+        lines=base,
+        cut=cut,
+        compactions=compactions,
+        pre_tokens=pre_tokens,
+        reason=reason,
+    )
+    read = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+    # The first class the lines without the cut responses do not bear out, as the check named it.
+    field = next((f for f, v in left_out.items() if v < 0), None) or next(
+        (f for f, v in left_out.items() if v), "input_tokens"
+    )
+    raise UnreconciledError(
+        reason,
+        account=account,
+        lines=usages,
+        field=field,
+        account_sum=str(getattr(base, field)),
+        result=str(getattr(totals, field)),
+        compactions=str(compactions),
+        counted=json.dumps(counted_in),
+        apart=json.dumps(left_out),
+        counted_read=str(sum(counted_in[f] for f in read)),
+        apart_read=str(sum(left_out[f] for f in read)),
+        cut_read=str(sum(int(getattr(cut, f)) for f in read)),
+        pre_tokens=",".join("unnamed" if p is None else str(p) for p in pre_tokens),
+    )
+
+
+#: The message id of the token line that settles an unreconciled account's difference.
+UNRECONCILED_LINE = "unreconciled-1"
+
+
+def unreconciled_words(account: UnreconciledAccount) -> str:
+    """The incident's words for an unreconciled account, built from its figures alone.
+
+    A person's resolution and the replay build them again from the figures the resolution
+    carries, and hold the incident to them.
+    """
+    names = ("input", "output", "cache read", "cache write")
+    fields = tuple(_MODEL_USAGE_FIELDS)
+
+    def shown(usage: Usage) -> str:
+        return " / ".join(f"{n} {getattr(usage, f)}" for n, f in zip(names, fields, strict=True))
+
+    sizes = ", ".join("unnamed" if p is None else str(p) for p in account.pre_tokens) or "none"
+    difference = account.difference()
+    return (
+        f"the account of {account.attribution or 'a session'} is not the binary's totals: "
+        f"{account.reason}; totals {shown(account.totals)}; counted lines {shown(account.lines)}; "
+        f"cut responses kept apart {shown(account.cut)}; {account.compactions} compaction "
+        f"boundaries, context sizes {sizes}; difference "
+        + " / ".join(f"{n} {difference[f]}" for n, f in zip(names, fields, strict=True))
+        + f"; stream sealed {account.seal_sha256 or 'unsealed'}"
+    )
+
+
 def held_to_totals(
     # The binary's result object: an untyped boundary, only its totals are read.
     result: Mapping[str, object] | None,
@@ -301,24 +484,21 @@ def held_to_totals(
     *,
     compactions: int,
     message_id: str,
+    pre_tokens: tuple[int | None, ...] = (),
 ) -> tuple[MessageUsage, ...]:
     """One invocation's lines held to the binary's totals, its compaction calls a line of their own.
 
     The account every session's end keeps, a role session's, the plan call's and a re-plan's as a
-    review's: with no boundary in the stream, exactly :func:`require_matching_totals`, so any
-    difference still refuses. Where the stream shows ``compactions`` boundaries, the lines as the
-    totals settle them (:func:`settle`), and after them the compaction calls' usage as one line
-    (:func:`compaction_line`), named ``message_id``, where the totals exceed the lines.
+    review's: :func:`reconcile`. With no boundary in the stream any difference but the cut
+    responses' still refuses; where the stream shows ``compactions`` boundaries, the compaction
+    calls' usage is one line, named ``message_id``, where the totals exceed the lines.
 
     Raises:
-        AccountingError: as :func:`require_matching_totals` with no boundary, and as
-            :func:`compaction_line` with one or more.
+        UnreconciledError: as :func:`reconcile`.
     """
-    if compactions == 0:
-        return require_matching_totals(result, usages)
-    settled = settle(result, usages)
-    line = compaction_line(result, settled, compactions=compactions, message_id=message_id)
-    return settled if line is None else (*settled, line)
+    return reconcile(
+        result, usages, compactions=compactions, message_id=message_id, pre_tokens=pre_tokens
+    )
 
 
 class TokenAccount:
@@ -326,7 +506,7 @@ class TokenAccount:
 
     def __init__(self) -> None:
         """An empty account."""
-        self._messages: dict[tuple[str, str], tuple[Usage, bool, bool]] = {}
+        self._messages: dict[tuple[str, str], tuple[Usage, bool, bool, bool]] = {}
 
     @classmethod
     def from_events(cls, events: Iterable[Event]) -> TokenAccount:
@@ -340,6 +520,7 @@ class TokenAccount:
                     event.usage,
                     abandoned=event.abandoned,
                     in_binary_totals=event.in_binary_totals,
+                    unreconciled=event.unreconciled,
                 )
         return account
 
@@ -351,18 +532,20 @@ class TokenAccount:
         *,
         abandoned: bool = False,
         in_binary_totals: bool = False,
+        unreconciled: bool = False,
     ) -> None:
         """Count one message's usage once; a response cut short (``abandoned``) is listed.
 
         A cut response is counted in the sums only where the binary's totals count it
-        (``in_binary_totals``), and kept apart from them otherwise.
+        (``in_binary_totals``), and kept apart from them otherwise. An ``unreconciled`` line, the
+        difference a recorded or resolved account settles, is counted and listed apart.
 
         Raises:
             AccountingError: the same message was already counted with other usage, or
                 was recorded once as one kind of line and once as another.
         """
         key = (attribution, message_id)
-        line = (usage, abandoned, in_binary_totals)
+        line = (usage, abandoned, in_binary_totals, unreconciled)
         seen = self._messages.get(key)
         if seen is not None and seen != line:
             msg = "one message reported with two different usages"
@@ -372,7 +555,7 @@ class TokenAccount:
     def _summed(self, keep: Callable[[bool, bool], bool]) -> dict[str, Usage]:
         """Usage per attribution of the lines ``keep`` takes, given: cut short, counted."""
         totals: dict[str, Usage] = {}
-        for (attribution, _), (usage, cut, in_totals) in sorted(self._messages.items()):
+        for (attribution, _), (usage, cut, in_totals, _) in sorted(self._messages.items()):
             if keep(cut, in_totals):
                 totals[attribution] = _plus(totals.get(attribution, _ZERO), usage)
         return totals
@@ -398,6 +581,18 @@ class TokenAccount:
         a reader sees that what each streamed before it was cut is in no figure.
         """
         return self._summed(lambda cut, in_totals: cut and in_totals)
+
+    def unreconciled(self) -> dict[str, Usage]:
+        """The differences recorded or resolved accounts settled, per attribution.
+
+        Each is counted in every sum here, as the binary's totals count it; listed so a reader
+        sees which part of a session's figure no line of its stream explains.
+        """
+        totals: dict[str, Usage] = {}
+        for (attribution, _), (usage, _, _, apart) in sorted(self._messages.items()):
+            if apart:
+                totals[attribution] = _plus(totals.get(attribution, _ZERO), usage)
+        return totals
 
     def by_kind(self) -> dict[str, Usage]:
         """Summed usage per kind of spender: decomposition, session, reviewer, routing."""

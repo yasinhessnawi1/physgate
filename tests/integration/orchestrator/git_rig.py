@@ -37,7 +37,13 @@ from physgate.orchestrator.protocols import (
     Usage,
 )
 from physgate.orchestrator.record import PlanEntry
-from physgate.orchestrator.run_config import ModelStrings, RunBounds, RunConfig, harness_state
+from physgate.orchestrator.run_config import (
+    ModelStrings,
+    RunBounds,
+    RunConfig,
+    RunLimits,
+    harness_state,
+)
 from physgate.series.seal import SessionSeries
 from physgate.state.divergence import Divergence
 
@@ -175,6 +181,7 @@ class ScopeChecker:
         *,
         series: SessionSeries | None = None,
         follows: int | None = None,
+        find_nodes: frozenset[str] = frozenset(),
     ) -> ChangeCheck:
         base = sh(self.run.repo, "merge-base", self.run.run_branch, attempt_commit).strip()
         found = write_scope_violations(
@@ -310,6 +317,9 @@ class EmptyGraph:
     def declare(self, payload: dict[str, Any], item_ids: tuple[str, ...]) -> int:
         raise AssertionError("no part is decided, so nothing is declared")
 
+    def withdraw(self, payload: dict[str, Any]) -> int:
+        raise AssertionError("no part is decided, so nothing is withdrawn")
+
     def divergences(
         self, since: int, acting_role: str, admitted: frozenset[int] = frozenset()
     ) -> tuple[Divergence, ...]:
@@ -346,6 +356,12 @@ PARAMS = {
     "plan_review_effort",
     "plan_review_max_output_tokens",
     "review_repair_resumes",
+    "sizing_restart",
+    "accounting_mismatch",
+    "review_input_bound",
+    "review_earlier_sessions",
+    "limits",
+    "autonomy",
     "reviewers",
     "skills",
     "hooks",
@@ -427,6 +443,12 @@ def config(run_id: str = "run-1") -> RunConfig:
         plan_review_effort=None,
         plan_review_max_output_tokens=None,
         review_repair_resumes=None,
+        sizing_restart=None,
+        accounting_mismatch="halt",
+        review_input_bound=None,
+        review_earlier_sessions=None,
+        limits=RunLimits(),
+        autonomy="level4",
         held_out=(),
         held_out_canaries=(),
         held_out_sha256=(),

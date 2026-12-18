@@ -728,7 +728,8 @@ def _blocked_accepting(artefact: Artefact) -> ReviewResult:
 def test_an_attempt_at_the_limit_is_shown_whole_to_its_reviewer_and_a_person(
     tmp_path: Path,
 ) -> None:
-    from physgate.orchestrator.protocols import MAX_STATED
+    # The limit of a run that names none.
+    from physgate.orchestrator.assumptions import EARLIER_STATED as MAX_STATED
 
     reviewer = JudgingReviewer(judge={1: _blocked_accepting})
     rig = Rig(tmp_path, reviewer=reviewer, diff=AssumingGraph(script=[[_many(MAX_STATED)]]))
@@ -742,7 +743,8 @@ def test_an_attempt_at_the_limit_is_shown_whole_to_its_reviewer_and_a_person(
 def test_an_attempt_over_the_limit_is_refused_before_its_reviewer_and_any_item(
     tmp_path: Path,
 ) -> None:
-    from physgate.orchestrator.protocols import MAX_STATED
+    # The limit of a run that names none.
+    from physgate.orchestrator.assumptions import EARLIER_STATED as MAX_STATED
 
     # The first review is the second attempt's: the first never reached a reviewer.
     reviewer = JudgingReviewer(judge={1: _judging("accepted", 1)})

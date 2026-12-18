@@ -1,0 +1,465 @@
+"""``physgate autopilot``: drive a run to its end, waiting out the usage limit, rules at level 5.
+
+The run's own ``resume`` is driven again and again (:func:`~physgate.orchestrator.autonomy.drive`):
+
+- where it ends waiting for the account's usage limit (exit 75), the command sleeps to the reset
+  the run's log names and drives it again: the launch kit's wait, built in, at either level;
+- at level 5, every open item is decided by its rule and every module a rule ended is restarted
+  with a re-plan (:mod:`physgate.orchestrator.autonomy`), and the run is driven again; a part
+  the run's parts sheet (``--parts-sheet``) lists as on hand is had, every other part is made
+  and found;
+- at level 5, after every drive, every find record on the run branch is read again and the
+  reading written on the run's log (:func:`recheck_finds`), against the run's last reading or,
+  before its first, the last reading of an earlier run of the brief (``--finds-since``).
+
+It stops once a drive ends with nothing left to wait for or decide, and exits as that drive did;
+or once its bound on drives (``--max-drives``) is spent, with
+:data:`~physgate.orchestrator.autonomy.EXIT_DRIVES_SPENT`, so it never loops for good. Every step
+is one the commands a person would run take: ``resume``, a decision written to the queue by
+:func:`~physgate.orchestrator.queue.record_decision`, and ``restart-role --replan``'s three steps,
+each bound to the digest the one before printed.
+
+A stop signal (SIGTERM, an interrupt, a hang-up) between drives ends the command cleanly: a wait
+ends at once, and a step that writes the run's record (a rule's lines and decisions, a restart)
+is let finish first, so nothing is left half written. Inside a drive, or a restart's
+re-plan call, the signal is the step's own to handle, as it is for the command a person runs:
+its sessions are stopped and their credentials removed before it ends. Whatever ends the command,
+no credential file of a call it made is left (the sweep the next command on a killed run makes).
+It says why it stopped, and after how many drives, on one line of standard error and of
+:data:`STOPS_FILE` in the run's directory: ``ended``, ``drives_spent`` or the signal's name. A
+signal during a drive ends the process in that drive's own handler, so no line is written for it
+then. Nothing is written to the run's record for a stop, so a run at level 4 is recorded as it
+was.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import getpass
+import json
+import os
+import signal
+import sys
+import threading
+import time
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path, PurePosixPath
+from types import FrameType
+from typing import TypeVar
+
+from physgate.build.bom.sheet import SheetError
+from physgate.orchestrator import autonomy
+from physgate.orchestrator.common import utc_now
+from physgate.orchestrator.credentials import remove_held_secrets
+from physgate.orchestrator.events import FindsRechecked, RuleApplied, read_events
+from physgate.orchestrator.exceptions import OrchestratorError
+from physgate.orchestrator.find import FIND_DIR, is_find_path, last_readings, rechecked
+from physgate.orchestrator.git import git, git_blob
+from physgate.orchestrator.ports import MaterialCheck
+from physgate.orchestrator.record import RunRecord
+from physgate.orchestrator.replan import Called, Replanned, ReplanStore
+from physgate.orchestrator.replay import replay
+from physgate.orchestrator.run_config import RunConfig, load_run_config
+from physgate.orchestrator.stop_signals import (
+    STOP_SIGNALS,
+    on_stop_signals,
+    remove_left_credentials,
+)
+from physgate.orchestrator.waiting import EXIT_WAITING_FOR_LIMIT, limit_wait
+
+#: The change a restart by the rule writes under the module's specification.
+RESTART_NOTE = (
+    "Restarted by the level 5 rule: every attempt of this module was rejected. Its specification "
+    "is written again from the review's findings."
+)
+#: The most drives one command makes where ``--max-drives`` names none.
+MAX_DRIVES = 1_000
+#: The file in the run's directory each stop of the command is appended to, one line each: why
+#: it stopped, after how many drives, with what exit. Beside the run's record, never in it.
+STOPS_FILE = "autopilot-stops.jsonl"
+#: How long a drive that waits for the usage limit is waited for where its record names no reset.
+UNNAMED_RESET_WAIT_S = 300
+
+_T = TypeVar("_T")
+
+#: What makes a re-plan's one call, given the run's configuration.
+Caller = Callable[[RunConfig], Callable[[str, Path, str], Called]]
+
+
+@dataclass(frozen=True)
+class Ports:
+    """What a restart reaches outside the run's record, each a test's to replace.
+
+    ``store_for`` is the run branch the specifications are read from and written to; ``caller``
+    makes a re-plan's one call, its credential read only then; ``material`` is what a text a
+    session will read is held to.
+    """
+
+    store_for: Callable[[RunConfig], ReplanStore]
+    caller: Caller
+    material: Callable[[RunConfig], MaterialCheck]
+
+
+class _Stopped(BaseException):  # noqa: N818 - a stop, not an error: never caught as one
+    """A stop signal that reached the command between its steps."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(signal.Signals(signum).name)
+        self.signum = signum
+
+
+def _emit(run_dir: Path) -> Callable[[dict[str, object]], RuleApplied]:
+    def emit(fields: dict[str, object]) -> RuleApplied:
+        record = RunRecord(load_run_config(run_dir / "run.json"), run_dir)
+        try:
+            line = RuleApplied.model_validate({**record.envelope(), **fields})
+            record.emit(line)
+        finally:
+            record.close()
+        return line
+
+    return emit
+
+
+def _run_once(
+    main: Callable[[Sequence[str]], int], argv: Sequence[str], run_dir: Path
+) -> Callable[[], autonomy.Driven]:
+    def once() -> autonomy.Driven:
+        code = main(["resume", *argv])
+        if code != EXIT_WAITING_FOR_LIMIT:
+            return autonomy.Driven(code)
+        waiting = limit_wait(run_dir, utc_now(), limit_reset=False)
+        after = waiting["resume_after"] if waiting else None
+        # A wait whose record names no reset is waited a while all the same, never driven again
+        # at once: a drive that waits again would otherwise spend the bound on drives at once.
+        unnamed = utc_now() + timedelta(seconds=UNNAMED_RESET_WAIT_S)
+        return autonomy.Driven(code, datetime.fromisoformat(after) if after else unnamed)
+
+    return once
+
+
+def _branch_finds(target: Path, commit: str) -> dict[str, bytes]:
+    """Every find record the run branch holds at ``commit``, by node, as its bytes."""
+    listed = git(
+        target, "ls-tree", "-r", "-z", "--name-only", commit, "--", f"{FIND_DIR}/",
+        objects_only=True, errors="surrogateescape",
+    )  # fmt: skip
+    return {
+        PurePosixPath(path).stem: git_blob(target, f"{commit}:{path}")
+        for path in listed.split("\0")
+        if path and is_find_path(path)
+    }
+
+
+def recheck_finds(run_dir: Path, target: Path, since: Path | None = None) -> FindsRechecked | None:
+    """Read every find record on the run branch again, and write the reading on the run's log.
+
+    Against the run's last reading, or, before its first, the last reading of the run at
+    ``since`` (an earlier evaluation run of the same brief), so each run monitors the finds
+    the last one made. Written where the branch moved since the last reading, or where none was
+    written yet and a record is there to read; ``None`` where nothing was written.
+    """
+    events = read_events(run_dir / "events.jsonl")
+    state = replay(events)
+    head = state.run_head
+    if head is None:
+        return None
+    # Every part released to be found: one with no record is surfaced, never passed over.
+    released = state.parts_released
+    expected = frozenset(
+        part.node for part in (released.components if released else ()) if part.choice != "have"
+    )
+    last, before = last_readings(events)
+    since_run: str | None = None
+    if last is not None and last.commit == head:
+        return None
+    if last is None and since is not None:
+        earlier = read_events(since / "events.jsonl")
+        _, before = last_readings(earlier)
+        since_run = load_run_config(since / "run.json").run_id
+    now = _branch_finds(target, head)
+    if not now and not before and not expected:
+        return None
+    record = RunRecord(load_run_config(run_dir / "run.json"), run_dir)
+    try:
+        line = FindsRechecked.model_validate(
+            {
+                **record.envelope(),
+                **rechecked(head, before, now, since_run=since_run, expected=expected),
+            }
+        )
+        record.emit(line)
+    finally:
+        record.close()
+    return line
+
+
+def _parts_sheet(path: Path | None, *, level5: bool, run_dir: Path) -> autonomy.PartsSheet | None:
+    """The run's parts sheet, read once before the first drive; ``None`` where none is named.
+
+    Read only at level 5, where its parts on hand are had by rule; at level 4 a person decides
+    each part, so naming one is refused rather than ignored.
+
+    Raises:
+        OrchestratorError: a sheet is named at level 4, or cannot be read as one.
+    """
+    if path is None:
+        return None
+    if not level5:
+        msg = "a parts sheet is read only at level 5: at level 4 a person decides each part"
+        raise OrchestratorError(msg, run_dir=str(run_dir))
+    try:
+        return autonomy.read_parts_sheet(path)
+    except SheetError as exc:
+        raise OrchestratorError(str(exc), parts_sheet=str(path)) from None
+
+
+def _decide(
+    run_dir: Path, sheet: autonomy.PartsSheet | None = None
+) -> Callable[[], list[RuleApplied]]:
+    def decide() -> list[RuleApplied]:
+        state = replay(read_events(run_dir / "events.jsonl"))
+        return autonomy.decide_open_items(run_dir, state, _emit(run_dir), sheet)
+
+    return decide
+
+
+def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[str]]:
+    from physgate.orchestrator.replan import replan_role  # noqa: PLC0415
+    from physgate.orchestrator.restart import restart_role  # noqa: PLC0415
+
+    def restarted(subtask_id: str, *, dry_run: bool, sha256: str | None, replan: bool) -> str:
+        done = restart_role(
+            run_dir,
+            store_for=ports.store_for,
+            subtask=subtask_id,
+            role=None,
+            note=RESTART_NOTE,
+            by=autonomy.LEVEL5_BY,
+            os_user=getpass.getuser(),
+            material=ports.material(load_run_config(run_dir / "run.json")),
+            dry_run=dry_run,
+            sha256=sha256,
+            replan=replan,
+        )
+        return done.proposal.sha256
+
+    def replanned(subtask_id: str, *, dry_run: bool, sha256: str | None) -> Replanned:
+        if not dry_run:
+            # A call a kill left may hold its credential still: removed before this one is made.
+            remove_left_credentials(run_dir)
+        return replan_role(
+            run_dir,
+            store_for=ports.store_for,
+            subtask=subtask_id,
+            role=None,
+            note=RESTART_NOTE,
+            by=autonomy.LEVEL5_BY,
+            brief=brief,
+            material=ports.material(load_run_config(run_dir / "run.json")),
+            dry_run=dry_run,
+            sha256=sha256,
+            caller=ports.caller,
+        )
+
+    def restart() -> list[str]:
+        events = read_events(run_dir / "events.jsonl")
+        done: list[str] = []
+        for subtask_id in autonomy.owed_restarts(replay(events), events):
+            try:
+                # The call's own stop: a signal during it stops its process and removes its
+                # credential before the command ends, as restart-role's does.
+                with on_stop_signals():
+                    shown = replanned(subtask_id, dry_run=True, sha256=None)
+                    made = replanned(subtask_id, dry_run=False, sha256=shown.bound.sha256)
+                answered = made.restart
+                sha256 = (
+                    answered.sha256
+                    if answered is not None
+                    # The re-plan's call is spent with no answer: the restart is under the old one.
+                    else restarted(subtask_id, dry_run=True, sha256=None, replan=False)
+                )
+                restarted(subtask_id, dry_run=False, sha256=sha256, replan=answered is not None)
+            except OrchestratorError as exc:
+                # Refused: said on a line of its own, which no count takes as a rule applied.
+                _emit(run_dir)(
+                    {
+                        "rule": "restart_refused",
+                        "subtask_id": subtask_id,
+                        "detail": f"the restart was refused: {exc}"[:900],
+                    }
+                )
+                continue
+            # Written once the restart is taken: a line names only a restart that was made.
+            _emit(run_dir)(
+                {
+                    "rule": "restart_replan",
+                    "subtask_id": subtask_id,
+                    "detail": "re-planned" if answered else "the re-plan gave no answer",
+                }
+            )
+            done.append(subtask_id)
+        return done
+
+    return restart
+
+
+def _resumed(run_dir: Path) -> None:
+    _emit(run_dir)({"rule": "limit_resumed", "detail": "the run resumed at the account's reset"})
+
+
+class _Guard:
+    """A stop signal between the command's steps ends it; one during a step waits for its end.
+
+    A wait (the usage limit's sleep) ends at once with :class:`_Stopped`. A step that writes the
+    run's record (a rule's lines and decisions, a restart's) is let finish, so nothing is left
+    half written, and the command stops after it. A step that holds a session or a call puts its
+    own handler in for its length (``resume``'s, a re-plan's) and puts this one back after.
+    """
+
+    def __init__(self) -> None:
+        self.stepping = False
+        self.pending: int | None = None
+
+    def handle(self, signum: int, _frame: FrameType | None) -> None:
+        if self.stepping:
+            self.pending = signum
+            return
+        raise _Stopped(signum)
+
+    def step(self, body: Callable[[], _T]) -> Callable[[], _T]:
+        def guarded() -> _T:
+            self.stepping = True
+            try:
+                return body()
+            finally:
+                self.stepping = False
+                if self.pending is not None:
+                    raise _Stopped(self.pending)
+
+        return guarded
+
+    @contextlib.contextmanager
+    def installed(self) -> Iterator[None]:
+        """Inside, the stop signals are this guard's; a signal the launcher ignored stays so."""
+        if threading.current_thread() is not threading.main_thread():
+            yield
+            return
+        found: dict[signal.Signals, object] = {}
+        for signum in STOP_SIGNALS:
+            handler = signal.getsignal(signum)
+            if handler == signal.SIG_IGN:
+                continue
+            found[signum] = handler
+            signal.signal(signum, self.handle)
+        try:
+            yield
+        finally:
+            for each, before in found.items():
+                signal.signal(each, before)  # type: ignore[arg-type]
+
+
+def _say_unread(exc: Exception) -> None:
+    line = {"finds_not_read": str(exc)[:500] or type(exc).__name__}
+    with contextlib.suppress(OSError, ValueError):
+        sys.stderr.write(json.dumps(line, sort_keys=True) + "\n")
+        sys.stderr.flush()
+
+
+def _say(run_dir: Path, reason: str, drives: int, code: int) -> None:
+    """Say why the command stopped: on standard error, and on a line of :data:`STOPS_FILE`."""
+    line = {
+        "autopilot_stopped": reason,
+        "drives": drives,
+        "exit": code,
+        "at": utc_now().isoformat(),
+    }
+    text = json.dumps(line, sort_keys=True) + "\n"
+    with contextlib.suppress(OSError, ValueError):
+        sys.stderr.write(text)
+        sys.stderr.flush()
+    with contextlib.suppress(OSError), (run_dir / STOPS_FILE).open("a", encoding="utf-8") as out:
+        out.write(text)
+
+
+def default_ports(target: Path, run_dir: Path, environ: Mapping[str, str] | None = None) -> Ports:
+    """The command's own ports: the run branch in ``target``, and the real call and check."""
+    from physgate.orchestrator.cli import _replan_caller, material_check  # noqa: PLC0415
+    from physgate.orchestrator.merge import RunGit  # noqa: PLC0415
+    from physgate.orchestrator.restart import GitSpecs  # noqa: PLC0415
+
+    def store_for(config: RunConfig) -> ReplanStore:
+        return GitSpecs(RunGit(repo=target, run_dir=run_dir, run_id=config.run_id))
+
+    return Ports(
+        store_for=store_for,
+        caller=_replan_caller(os.environ if environ is None else environ),
+        material=material_check,
+    )
+
+
+def autopilot(
+    args: argparse.Namespace,
+    main: Callable[[Sequence[str]], int],
+    *,
+    ports: Ports | None = None,
+    now: Callable[[], datetime] = utc_now,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """The command: drive ``resume`` with ``args.rest`` until nothing is left to wait or decide.
+
+    ``ports``, ``now`` and ``sleep`` are the command's own unless a test gives its stand-ins.
+    """
+    run_dir = args.run_dir.resolve()
+    rest = list(args.rest[1:] if args.rest[:1] == ["--"] else args.rest)
+    config = load_run_config(run_dir / "run.json")
+    level5 = config.autonomy == "level5"
+    brief = args.brief.read_bytes() if args.brief is not None else b""
+    if level5 and args.brief is None:
+        msg = "a run at level 5 restarts its modules with a re-plan, which is sent the brief"
+        raise OrchestratorError(msg, run_dir=str(run_dir))
+    sheet = _parts_sheet(getattr(args, "parts_sheet", None), level5=level5, run_dir=run_dir)
+    rounds = getattr(args, "max_drives", None) or MAX_DRIVES
+    guard = _Guard()
+    since = getattr(args, "finds_since", None)
+    drive_once = _run_once(main, ["--run-dir", str(run_dir), *rest], run_dir)
+
+    def once() -> autonomy.Driven:
+        ended = drive_once()
+        if level5:
+            # Every drive of an evaluation run at level 5 reads its find records again.
+            try:
+                guard.step(lambda: recheck_finds(run_dir, args.target.resolve(), since))()
+            except Exception as exc:  # noqa: BLE001 - a reading that fails never ends the driver
+                _say_unread(exc)
+        return ended
+
+    used = ports if ports is not None else default_ports(args.target.resolve(), run_dir)
+    said: list[tuple[str, int]] = []
+    code = 1
+    try:
+        with guard.installed():
+            code = autonomy.drive(
+                run_once=once,
+                level5=level5,
+                decide=guard.step(_decide(run_dir, sheet)),
+                restart=guard.step(_restart(run_dir, brief=brief, ports=used)),
+                now=now,
+                sleep=sleep,
+                limit_resumed=guard.step(lambda: _resumed(run_dir)),
+                rounds=rounds,
+                stopped=lambda reason, drives: said.append((reason, drives)),
+            )
+    except _Stopped as stop:
+        code = 128 + stop.signum
+        said.append((str(stop), 0))
+    finally:
+        # Whatever ended the command: no credential file of a call it made is left behind.
+        remove_held_secrets()
+        remove_left_credentials(run_dir)
+        reason, drives = said[-1] if said else ("raised", 0)
+        _say(run_dir, reason, drives, code)
+    return code
