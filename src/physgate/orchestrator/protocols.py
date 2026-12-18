@@ -1165,6 +1165,7 @@ UnavailableCause = Literal[
     "compacted",
     "context_exceeded",
     "unprepared",
+    "input_over_bound",
 ]
 
 #: How many bytes of required reading the review's size is estimated to take per token: the

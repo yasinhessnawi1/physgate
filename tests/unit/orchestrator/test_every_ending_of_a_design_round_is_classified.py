@@ -89,6 +89,8 @@ REVIEW_TABLE: dict[str, str] = {
     "context_exceeded": "unavailable",
     "infrastructure": "infrastructure",
     "unprepared": "infrastructure",
+    # A review the run's input bound ended before it spawned: the instrument's limit.
+    "input_over_bound": "infrastructure",
     "invocation_error": "infrastructure",
     "model_separation": "infrastructure",
     "held_out_exposed": "exposure",

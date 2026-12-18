@@ -20,6 +20,8 @@ here. Everything else raises
 (retrying once only for an infrastructure cause); it is never a pass or a fail:
 
 - ``unprepared``: the packet could not be built as specified;
+- ``input_over_bound``: the packet's required reading is estimated over the run's
+  ``review_input_bound``, and no session is started;
 - ``compacted``: the stream shows a compaction boundary;
 - ``context_exceeded``: the request outgrew the model's window;
 - ``refused``: the model declined;
@@ -1211,7 +1213,29 @@ class ClaudeReviewer:
             check_parts(packet, repo=repo, base_commit=artefact.base_commit)
         except ReviewError as exc:
             raise self._unprepared(exc, session_id) from None
+        self._require_within_bound(packet, session_id)
         return packet
+
+    def _require_within_bound(self, packet: Packet, session_id: str) -> None:
+        """Refuse a review whose required reading is over the run's bound, before it spawns.
+
+        No session runs and nothing is spent: the review ends with no verdict, its cause
+        ``input_over_bound``, its reading's size on its line. Where the run names no bound
+        (``review_input_bound``), every review goes on as before.
+
+        Raises:
+            ReviewUnavailableError: the packet's estimate is over the bound.
+        """
+        bound, size = self._setup.review_input_bound, packet.reading_size
+        if bound is None or size is None or size.estimated_tokens <= bound:
+            return
+        msg = (
+            f"the review's required reading is estimated at {size.estimated_tokens} tokens, over "
+            f"the run's bound of {bound}; no session was started (review {session_id})"
+        )
+        raise ReviewUnavailableError(
+            msg, cause="input_over_bound", reviewer_model=self._model, reading_size=size
+        )
 
     def _unprepared(self, exc: ReviewError, session_id: str) -> ReviewUnavailableError:
         """A review whose packet could not be built: no verdict, and no session to name."""
@@ -1494,6 +1518,10 @@ class ReviewerSetup:
     #: the figures on the review's end, and its verdict stands. ``halt``, as every review before
     #: the parameter, unless the run says otherwise.
     accounting_mismatch: Literal["halt", "record"] = "halt"
+    #: The most a review's required reading may be, in estimated tokens (the run's
+    #: ``review_input_bound``): a packet over it is no review, ``input_over_bound``, before any
+    #: session is spawned. ``None``, no bound, as every review before the parameter.
+    review_input_bound: int | None = None
 
     @classmethod
     def of_run(
@@ -1542,6 +1570,7 @@ class ReviewerSetup:
             reviewers=config.reviewers,
             assumptions=config.assumptions,
             accounting_mismatch=config.accounting_mismatch,
+            review_input_bound=config.review_input_bound,
         )
 
 
