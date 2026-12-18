@@ -217,6 +217,7 @@ class ReviewUnavailableError(OrchestratorError):
         managed: tuple[SessionManaged, ...] = (),
         compactions: int | None = None,
         session_cause: str | None = None,
+        unreconciled: UnreconciledAccount | None = None,
         **context: str,
     ) -> None:
         """Store the cause and what the review spent beside the message."""
@@ -240,6 +241,9 @@ class ReviewUnavailableError(OrchestratorError):
         #: the loop halts the run for the machine's cause as it does for a role session; ``None``
         #: for every other cause, or where no session ended.
         self.session_cause = session_cause
+        #: In a run that records an unreconciled account, the figures of this session's: the
+        #: loop records them beside what the review spent.
+        self.unreconciled = unreconciled
 
 
 class HeldOutExposedError(OrchestratorError):

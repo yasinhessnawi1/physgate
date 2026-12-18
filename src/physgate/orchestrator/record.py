@@ -17,12 +17,14 @@ from typing import TYPE_CHECKING, Annotated, Literal, TypedDict
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from physgate.contracts.pairs import ContractPair
+from physgate.orchestrator.accounting import UNRECONCILED_LINE
 from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, REPAIR_BUDGET
 from physgate.orchestrator.common import NonEmptyStr, Timestamp, utc_now, utc_stamp
 from physgate.orchestrator.design_pairs import DesignPair
 from physgate.orchestrator.events import (
     RESTARTS_PER_MODULE,
     RETRIED_CAUSE,
+    AccountRecorded,
     ContractPairsPlanned,
     Decomposed,
     DecompositionRetried,
@@ -756,6 +758,22 @@ class RunRecord:
                 compaction=message.compaction,
                 abandoned=message.abandoned,
                 in_binary_totals=message.in_binary_totals,
+            )
+        account = reviewed.result.unreconciled if reviewed.result is not None else None
+        if account is not None:
+            # A run that records an account its totals do not bear out: the difference as its
+            # own line, then the figures, and the verdict stands.
+            settling = account.settling()
+            if settling is not None and account.attribution is not None:
+                yield TokensUsed(
+                    **envelope(),
+                    attribution=account.attribution,
+                    message_id=UNRECONCILED_LINE,
+                    usage=settling,
+                    unreconciled=True,
+                )
+            yield AccountRecorded(
+                **envelope(), subtask_id=None, account=account, settled=settling is not None
             )
         if reviewed.exposed:
             # The held-out tier counts as exposed (ARCH-141): the exposure, then one halt, and

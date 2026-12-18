@@ -27,6 +27,7 @@ from pydantic import ValidationError
 from physgate.contracts.pairs import ContractPair, recorded_pairs_problem
 from physgate.flags import Assumptions, Reviewers, replans
 from physgate.orchestrator import closing_wait, design_wait, restart_rules
+from physgate.orchestrator.accounting import unreconciled_words
 from physgate.orchestrator.arbitration import (
     ClauseConflict,
     Held,
@@ -64,6 +65,8 @@ from physgate.orchestrator.escalation_state import EscalationState, escalation_s
 from physgate.orchestrator.events import (
     RESUMABLE_HALTS,
     RETRIED_CAUSE,
+    AccountRecorded,
+    AccountResolved,
     ArbitrationDecided,
     AssumptionStated,
     AttemptRejected,
@@ -628,6 +631,8 @@ class RunState:
         self.resolved: IncidentResolved | None = None
         #: The rule's resolution of a session's change, before the session's end line.
         self.ruled: IncidentResolved | None = None
+        #: A person's resolution of the halt on an unreconciled account, if one is recorded since.
+        self.account_resolved: AccountResolved | None = None
         #: The version of the sign-off rule table the run's first line names; ``None`` on a run
         #: started before the table existed, which owes no sign-off.
         self.sign_off_rules: SignOffRules | None = None
@@ -751,6 +756,9 @@ class RunState:
         if isinstance(event, IncidentResolved):
             self._incident_resolved(event)
             return
+        if isinstance(event, AccountResolved):
+            self._account_resolved(event)
+            return
         if isinstance(event, Halted):
             listed = self.findings
             if listed is not None:
@@ -782,6 +790,7 @@ class RunState:
             LeftoverStopped
             | LeftoverRead
             | TokensUsed
+            | AccountRecorded
             | InstallChecked
             | SessionSpawned
             | OsLayerChecked
@@ -3146,8 +3155,35 @@ class RunState:
         halted = self.halted
         if halted is None or halted.reason in RESUMABLE_HALTS:
             return True
-        resolved = self.resolved
-        return halted.reason == "incident" and resolved is not None and resolved.seq > halted.seq
+        if halted.reason != "incident":
+            return False
+        return any(
+            line is not None and line.seq > halted.seq
+            for line in (self.resolved, self.account_resolved)
+        )
+
+    def _account_resolved(self, event: AccountResolved) -> None:
+        """Take a person's resolution of a lone ``account_unreconciled`` halt, once.
+
+        Bound to the incident: the same subtask, and the very figures it carries, its words the
+        ones those figures give (``accounting.unreconciled_words``). A token line of the
+        difference, marked ``unreconciled`` and under the incident's attribution, comes first.
+        """
+        halted, incident = self.halted, self.incident
+        lone = (
+            halted is not None
+            and halted.reason == "incident"
+            and incident is not None
+            and self.open_incidents == [incident]
+            and incident.cause == "account_unreconciled"
+            and incident.subtask_id == event.subtask_id
+            and incident.account == event.account
+            and incident.detail == unreconciled_words(event.account)
+            and not self.halt_resumable()
+        )
+        if not lone:
+            _refuse("a person resolves the halt of one unreconciled account, once, by its figures")
+        self.account_resolved = event
 
     def _incident_resolved(self, event: IncidentResolved) -> None:
         """Take a resolution: from the baseline as it stands, of the one change it names.

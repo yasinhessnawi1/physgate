@@ -406,12 +406,18 @@ def add_parsers(
     incident_actions = incident.add_subparsers(dest="action", required=True)
     settle = incident_actions.add_parser(
         "resolve",
-        help="resolve a managed-settings incident at a terminal, so the run can resume",
+        help=(
+            "resolve a managed-settings or unreconciled-account incident at a terminal, so the "
+            "run can resume"
+        ),
         description=(
             "Resolve the halt of a run whose session received other policy limits than the "
             "run's. Shows the change by key and value, asks you to type yes, and records who "
             "resolved it, why, and both digests; the run's resume then accepts it, and every "
-            "later session is held to the new limits. Refused unless run at a terminal."
+            "later session is held to the new limits. Resolves too the halt of a run on one "
+            "session's account that its binary's totals did not bear out: shows the figures, "
+            "asks you to type yes, and records the difference as its own token line and who "
+            "resolved it and why. Refused unless run at a terminal."
         ),
     )
     settle.add_argument("--run-dir", required=True, type=Path)

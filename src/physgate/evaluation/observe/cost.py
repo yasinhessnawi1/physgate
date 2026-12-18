@@ -342,6 +342,13 @@ class CostLine(_Frozen):
     cut_short_in_binary_totals: dict[NonEmptyStr, Usage] = Field(
         default_factory=dict, exclude_if=lambda v: not v
     )
+    #: The difference a recorded or resolved account settled, by call: the binary's totals less
+    #: every line of the session's stream, which no line of it explains. Priced in this line's
+    #: figures, as the totals count it. Left out of a line with none, so such a line keeps its
+    #: bytes.
+    unreconciled: dict[NonEmptyStr, Usage] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
 
     @model_validator(mode="after")
     def _basis_follows_auth(self) -> CostLine:
@@ -648,6 +655,7 @@ def price_events(
         lower_bound=lower_bound,
         not_in_binary_totals_billing_unknown=dict(sorted(cut.items())),
         cut_short_in_binary_totals=dict(sorted(counted_cut.items())),
+        unreconciled=dict(sorted(account.unreconciled().items())),
     )
 
 

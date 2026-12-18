@@ -113,7 +113,10 @@ def test_a_leftover_whose_result_does_not_bear_out_its_messages_is_reported(
     run_dir = tmp_path / "run"
     _left(run_dir, "short", [*_message("msg_real", 10), _result(999_999)])
     (left,) = _dispatcher(run_dir).stop_leftovers()
-    assert left.tampered is not None and "differs from the binary's own totals" in left.tampered
+    # Arithmetic on a stream the runtime alone wrote: its own finding, never a tampered stream.
+    assert left.tampered is None
+    assert left.unreconciled is not None
+    assert "differs from the binary's own totals" in left.unreconciled.reason
 
 
 def test_a_clean_finished_leftover_is_complete_and_untouched(tmp_path: Path) -> None:
@@ -313,7 +316,9 @@ def test_a_leftover_with_the_same_difference_and_no_boundary_is_still_reported(
     lines = [*_message("msg_a", 200), *_message("msg_b", 192), TOTALS]
     _left(run_dir, "uncompacted", lines)
     (left,) = _dispatcher(run_dir).stop_leftovers()
-    assert left.tampered is not None and "differs from the binary's own totals" in left.tampered
+    assert left.tampered is None
+    assert left.unreconciled is not None
+    assert "differs from the binary's own totals" in left.unreconciled.reason
     assert not any(u.compaction for u in left.usage)
 
 

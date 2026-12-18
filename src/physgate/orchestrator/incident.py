@@ -19,6 +19,15 @@ The resume then accepts the run, and every later session is held to the new limi
 baseline moves by that line alone; the replay refuses a resolution the record does not support.
 A change that only adds restrictions set to ``allowed: false`` is resolved by the owner's rule
 as the session ends, recorded the same way with ``by: "rule"``, and never halts the run.
+
+The same command, with the same gate, takes the halt of one ``account_unreconciled`` incident:
+a session's account its binary's totals did not bear out, on a stream the runtime alone wrote.
+It shows the session, its stream's seal, the totals, the counted lines, the cut responses kept
+apart, each boundary's context size and the difference, and, once the person types ``yes``,
+writes the difference as a token line of its own (so the account equals the binary's totals)
+and the resolution bound to the incident's figures. A difference the totals fall short of in any
+class is no line, and is not resolved here. ``trajectory_tampered`` is never resolved: a stream
+something else wrote is not an account to settle.
 """
 
 from __future__ import annotations
@@ -28,7 +37,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 from physgate.knowledge.promote import PromotionError, require_interactive
-from physgate.orchestrator.events import RULE, IncidentResolved
+from physgate.orchestrator.accounting import UNRECONCILED_LINE, unreconciled_words
+from physgate.orchestrator.events import RULE, AccountResolved, IncidentResolved, TokensUsed
 from physgate.orchestrator.exceptions import RunStateError
 from physgate.orchestrator.managed import (
     PolicyEntry,
@@ -40,6 +50,7 @@ from physgate.orchestrator.managed import (
     read_limits,
     session_limits,
 )
+from physgate.orchestrator.protocols import UnreconciledAccount, Usage
 from physgate.orchestrator.record import RunRecord
 from physgate.orchestrator.replay import RunState
 from physgate.orchestrator.run_config import load_run_config
@@ -77,7 +88,10 @@ def proposed(state: RunState, run_dir: Path) -> Proposed:
         or incident.cause != "managed_settings_changed"
         or state.open_incidents != [incident]
     ):
-        msg = "only a run halted on one managed-settings incident is resolved here"
+        msg = (
+            "only a run halted on one managed-settings incident, or on one unreconciled "
+            "account, is resolved here"
+        )
         raise RunStateError(msg, halted=halted.detail if halted else "not halted")
     if state.halt_resumable():
         msg = "the incident is resolved already; resume the run"
@@ -118,6 +132,108 @@ def shown(change: Proposed) -> list[str]:
     return lines + (diff_lines(change.changes, change.omitted) or ["(no key differs)"])
 
 
+def unreconciled_shown(state: RunState) -> tuple[UnreconciledAccount, list[str]] | None:
+    """The figures of a lone ``account_unreconciled`` halt and what a person is shown, or None.
+
+    ``None`` where the run is not halted on one such incident.
+
+    Raises:
+        RunStateError: it is resolved already, carries no figures, its words are not its
+            figures', or no one line settles its difference.
+    """
+    halted, incident = state.halted, state.incident
+    if (
+        halted is None
+        or halted.reason != "incident"
+        or incident is None
+        or incident.cause != "account_unreconciled"
+        or state.open_incidents != [incident]
+    ):
+        return None
+    if state.halt_resumable():
+        msg = "the incident is resolved already; resume the run"
+        raise RunStateError(msg, detail=halted.detail)
+    account = incident.account
+    if (
+        account is None
+        or account.session_id is None
+        or incident.detail != unreconciled_words(account)
+    ):
+        msg = "the incident carries no figures of its own to resolve it by"
+        raise RunStateError(msg, detail=incident.detail)
+    settling = account.settling()
+    if settling is None:
+        msg = (
+            "the binary's totals are less than the counted lines in a class: no line settles "
+            "the account, and it is not resolved here"
+        )
+        raise RunStateError(msg, detail=incident.detail)
+
+    def usage(of: Usage) -> str:
+        return (
+            f"input {of.input_tokens}, output {of.output_tokens}, cache read "
+            f"{of.cache_read_input_tokens}, cache write {of.cache_creation_input_tokens}"
+        )
+
+    sizes = ", ".join("unnamed" if p is None else str(p) for p in account.pre_tokens)
+    lines = [
+        f"session {account.session_id} ({account.attribution}) of subtask "
+        f"{incident.subtask_id or 'none'}: its account is not its binary's totals",
+        f"incident: {incident.detail}",
+        f"stream sealed: {account.seal_sha256 or 'unsealed'}",
+        f"the binary's totals: {usage(account.totals)}",
+        f"the counted lines:   {usage(account.lines)}",
+        f"cut responses apart: {usage(account.cut)}",
+        f"compaction boundaries: {account.compactions} ({sizes or 'no context size named'})",
+        f"difference, written as its own line {UNRECONCILED_LINE}: {usage(settling)}",
+        f"the check's words: {account.reason}",
+    ]
+    return account, lines
+
+
+def _resolve_account(
+    record: RunRecord,
+    account: UnreconciledAccount,
+    shown_lines: list[str],
+    *,
+    by: str,
+    reason: str,
+    confirm: Callable[[str], str],
+    notice: Callable[[str], None],
+) -> AccountResolved:
+    """Show the figures, ask, then write the difference's line and the resolution."""
+    for line in shown_lines:
+        notice(line)
+    if confirm(f"Type {YES} to record this resolution by {by}: ").strip() != YES:
+        msg = "nothing was recorded: the resolution was not confirmed"
+        raise RunStateError(msg, by=by)
+    settling = account.settling()
+    incident = record.state.incident
+    if settling is None or account.attribution is None or incident is None:  # pragma: no cover
+        msg = "the incident carries no figures of its own to resolve it by"
+        raise RunStateError(msg)
+    # The line first: a process killed between the two leaves the line, which the next
+    # resolution writes again with the same usage, and the account counts once.
+    record.emit(
+        TokensUsed(
+            **record.envelope(),
+            attribution=account.attribution,
+            message_id=UNRECONCILED_LINE,
+            usage=settling,
+            unreconciled=True,
+        )
+    )
+    event = AccountResolved(
+        **record.envelope(),
+        subtask_id=incident.subtask_id,
+        by=by,
+        reason=reason,
+        account=account,
+    )
+    record.emit(event)
+    return event
+
+
 def record_resolution(
     run_dir: Path,
     *,
@@ -125,7 +241,7 @@ def record_resolution(
     reason: str,
     confirm: Callable[[str], str],
     notice: Callable[[str], None],
-) -> IncidentResolved:
+) -> IncidentResolved | AccountResolved:
     """Show the change, ask, and record the resolution: everything but the terminal check.
 
     Raises:
@@ -139,6 +255,16 @@ def record_resolution(
     run_dir = Path(run_dir).resolve()
     record = RunRecord(load_run_config(run_dir / "run.json"), run_dir)
     try:
+        unreconciled = unreconciled_shown(record.state)
+        if unreconciled is not None:
+            return _resolve_account(
+                record,
+                *unreconciled,
+                by=by,
+                reason=reason,
+                confirm=confirm,
+                notice=notice,
+            )
         change = proposed(record.state, run_dir)
         for line in shown(change):
             notice(line)
@@ -163,7 +289,7 @@ def record_resolution(
         record.close()
 
 
-def resolve(run_dir: Path, *, by: str, reason: str) -> IncidentResolved:
+def resolve(run_dir: Path, *, by: str, reason: str) -> IncidentResolved | AccountResolved:
     """Refuse unless a person is at a terminal, then show, ask and record the resolution.
 
     The one function the command calls. Nothing calls :func:`record_resolution` past this check

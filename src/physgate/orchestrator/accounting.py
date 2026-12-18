@@ -427,6 +427,34 @@ def reconcile(  # noqa: PLR0913 - one invocation's end, read with what its strea
     )
 
 
+#: The message id of the token line that settles an unreconciled account's difference.
+UNRECONCILED_LINE = "unreconciled-1"
+
+
+def unreconciled_words(account: UnreconciledAccount) -> str:
+    """The incident's words for an unreconciled account, built from its figures alone.
+
+    A person's resolution and the replay build them again from the figures the resolution
+    carries, and hold the incident to them.
+    """
+    names = ("input", "output", "cache read", "cache write")
+    fields = tuple(_MODEL_USAGE_FIELDS)
+
+    def shown(usage: Usage) -> str:
+        return " / ".join(f"{n} {getattr(usage, f)}" for n, f in zip(names, fields, strict=True))
+
+    sizes = ", ".join("unnamed" if p is None else str(p) for p in account.pre_tokens) or "none"
+    difference = account.difference()
+    return (
+        f"the account of {account.attribution or 'a session'} is not the binary's totals: "
+        f"{account.reason}; totals {shown(account.totals)}; counted lines {shown(account.lines)}; "
+        f"cut responses kept apart {shown(account.cut)}; {account.compactions} compaction "
+        f"boundaries, context sizes {sizes}; difference "
+        + " / ".join(f"{n} {difference[f]}" for n, f in zip(names, fields, strict=True))
+        + f"; stream sealed {account.seal_sha256 or 'unsealed'}"
+    )
+
+
 def held_to_totals(
     # The binary's result object: an untyped boundary, only its totals are read.
     result: Mapping[str, object] | None,
@@ -456,7 +484,7 @@ class TokenAccount:
 
     def __init__(self) -> None:
         """An empty account."""
-        self._messages: dict[tuple[str, str], tuple[Usage, bool, bool]] = {}
+        self._messages: dict[tuple[str, str], tuple[Usage, bool, bool, bool]] = {}
 
     @classmethod
     def from_events(cls, events: Iterable[Event]) -> TokenAccount:
@@ -470,6 +498,7 @@ class TokenAccount:
                     event.usage,
                     abandoned=event.abandoned,
                     in_binary_totals=event.in_binary_totals,
+                    unreconciled=event.unreconciled,
                 )
         return account
 
@@ -481,18 +510,20 @@ class TokenAccount:
         *,
         abandoned: bool = False,
         in_binary_totals: bool = False,
+        unreconciled: bool = False,
     ) -> None:
         """Count one message's usage once; a response cut short (``abandoned``) is listed.
 
         A cut response is counted in the sums only where the binary's totals count it
-        (``in_binary_totals``), and kept apart from them otherwise.
+        (``in_binary_totals``), and kept apart from them otherwise. An ``unreconciled`` line, the
+        difference a recorded or resolved account settles, is counted and listed apart.
 
         Raises:
             AccountingError: the same message was already counted with other usage, or
                 was recorded once as one kind of line and once as another.
         """
         key = (attribution, message_id)
-        line = (usage, abandoned, in_binary_totals)
+        line = (usage, abandoned, in_binary_totals, unreconciled)
         seen = self._messages.get(key)
         if seen is not None and seen != line:
             msg = "one message reported with two different usages"
@@ -502,7 +533,7 @@ class TokenAccount:
     def _summed(self, keep: Callable[[bool, bool], bool]) -> dict[str, Usage]:
         """Usage per attribution of the lines ``keep`` takes, given: cut short, counted."""
         totals: dict[str, Usage] = {}
-        for (attribution, _), (usage, cut, in_totals) in sorted(self._messages.items()):
+        for (attribution, _), (usage, cut, in_totals, _) in sorted(self._messages.items()):
             if keep(cut, in_totals):
                 totals[attribution] = _plus(totals.get(attribution, _ZERO), usage)
         return totals
@@ -528,6 +559,18 @@ class TokenAccount:
         a reader sees that what each streamed before it was cut is in no figure.
         """
         return self._summed(lambda cut, in_totals: cut and in_totals)
+
+    def unreconciled(self) -> dict[str, Usage]:
+        """The differences recorded or resolved accounts settled, per attribution.
+
+        Each is counted in every sum here, as the binary's totals count it; listed so a reader
+        sees which part of a session's figure no line of its stream explains.
+        """
+        totals: dict[str, Usage] = {}
+        for (attribution, _), (usage, _, _, apart) in sorted(self._messages.items()):
+            if apart:
+                totals[attribution] = _plus(totals.get(attribution, _ZERO), usage)
+        return totals
 
     def by_kind(self) -> dict[str, Usage]:
         """Summed usage per kind of spender: decomposition, session, reviewer, routing."""

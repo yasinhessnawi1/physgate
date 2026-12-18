@@ -99,6 +99,7 @@ from physgate.orchestrator.exceptions import (
     InvocationError,
     ReviewerNotRegisteredError,
     ReviewUnavailableError,
+    UnreconciledError,
 )
 from physgate.orchestrator.invocation import (
     TRAFFIC_ALLOWED_VERSIONS,
@@ -123,9 +124,11 @@ from physgate.orchestrator.protocols import (
     ReviewResult,
     SpecDefect,
     UnavailableCause,
+    UnreconciledAccount,
     require_separate_models,
 )
 from physgate.orchestrator.run_config import DESIGN_REVIEWER, Effort, RunBounds, RunConfig
+from physgate.orchestrator.trajectory import seal
 from physgate.orchestrator.usage_limit import UsageLimit, usage_limit_of
 from physgate.oslayer.session_temp import make_session_temp
 from physgate.reviewers.contract import WRAPPER, contract_text, issued_criteria, verdict_schema
@@ -622,6 +625,9 @@ class _Ended(Exception):  # noqa: N818 - a session's end, carried to the loop th
         #: Of those, the boundaries whose calls no totals have counted yet: an invocation with no
         #: result has none to count them from, and the next invocation's count them.
         self.uncounted: tuple[int | None, ...] = ()
+        #: The figures of the session's account the totals did not bear out, in a run that
+        #: records it rather than halting.
+        self.unreconciled: UnreconciledAccount | None = None
         #: Whether the check after the session refused the answer for its form alone
         #: (``verdict.Unavailable.form``); never for any other end.
         self.form = False
@@ -916,6 +922,7 @@ class ClaudeReviewer:
                     usage_limit=outcome.usage_limit,
                     managed=tuple(self._seen),
                     session_cause=outcome.session_cause,
+                    unreconciled=outcome.unreconciled,
                 )
             # The same session, resumed once with the check's own reason in plain words,
             # so the reviewer can answer what it has already read. It is the same review.
@@ -1024,6 +1031,7 @@ class ClaudeReviewer:
         # totals, which are the whole session's, and is counted here with this one's. Each cut
         # response is marked as the totals count it, on every invocation's lines alike.
         sizes = (*prior_uncounted, *here)
+        unreconciled: UnreconciledAccount | None = None
         try:
             usage = reconcile(
                 result,
@@ -1032,8 +1040,22 @@ class ClaudeReviewer:
                 message_id=f"compaction-{len(prior_compacted) + 1}",
                 pre_tokens=sizes,
             )
+        except UnreconciledError as exc:
+            # Arithmetic on a stream the runtime alone wrote: named by the session and its seal,
+            # then halted on or recorded as the run says. An exposure is recorded whatever else
+            # its end shows, a broken account included.
+            exc.account = exc.account.model_copy(
+                update={
+                    "session_id": session_id,
+                    "attribution": f"reviewer:{session_id}",
+                    "seal_sha256": seal(data).sha256,
+                }
+            )
+            if not exposed and self._setup.accounting_mismatch == "halt":
+                raise
+            if not exposed:
+                usage, unreconciled = exc.lines, exc.account
         except AccountingError:
-            # An exposure is recorded whatever else its end shows, a broken account included.
             if not exposed:
                 raise
         uncounted = sizes if not _has_totals(result) else ()
@@ -1060,6 +1082,7 @@ class ClaudeReviewer:
             stop = _Ended(detail, cause, usage, defects, refusals)
             stop.compacted = compacted
             stop.uncounted = uncounted
+            stop.unreconciled = unreconciled
             stop.form = form
             return stop
 
@@ -1148,6 +1171,7 @@ class ClaudeReviewer:
             update={
                 **compaction_fields(compacted),
                 **({"verdict_from_text": True} if told is not None else {}),
+                **({"unreconciled": unreconciled} if unreconciled is not None else {}),
             }
         )
 
@@ -1456,6 +1480,11 @@ class ReviewerSetup:
     #: with the rubric's assumptions section and judge each stated assumption. ``off``, as every
     #: review before the switch, unless the run says otherwise.
     assumptions: Assumptions = "off"
+    #: What a review session's account the binary's totals do not bear out does (the run's
+    #: ``accounting_mismatch``): ``halt`` raises it for the loop to halt on; ``record`` carries
+    #: the figures on the review's end, and its verdict stands. ``halt``, as every review before
+    #: the parameter, unless the run says otherwise.
+    accounting_mismatch: Literal["halt", "record"] = "halt"
 
     @classmethod
     def of_run(
@@ -1503,6 +1532,7 @@ class ReviewerSetup:
             review_compaction=config.review_compaction,
             reviewers=config.reviewers,
             assumptions=config.assumptions,
+            accounting_mismatch=config.accounting_mismatch,
         )
 
 

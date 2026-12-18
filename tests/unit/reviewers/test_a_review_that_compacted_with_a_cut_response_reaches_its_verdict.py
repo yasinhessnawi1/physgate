@@ -14,6 +14,7 @@ it, once.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -46,7 +47,7 @@ from test_a_reviewer_that_compacts_carries_on_to_a_verdict import (
 
 import physgate.reviewers.claude as claude
 from physgate.orchestrator.dispatch import Installed
-from physgate.orchestrator.exceptions import ReviewUnavailableError
+from physgate.orchestrator.exceptions import ReviewUnavailableError, UnreconciledError
 from physgate.orchestrator.protocols import MessageUsage, ReviewResult, Usage
 from physgate.reviewers.claude import ClaudeReviewer
 from physgate.reviewers.rubric import load_rubric
@@ -58,9 +59,10 @@ def _review(
     sessions: list[tuple[list[dict[str, Any]], dict[str, Any] | None, tuple[MessageUsage, ...]]],
     *,
     repairs: int = 0,
+    mismatch: str = "halt",
 ) -> ReviewResult | ReviewUnavailableError:
     """A review whose invocations' boundaries, results and lines are scripted in order."""
-    setup = _setup(tmp_path, "on", repairs)
+    setup = replace(_setup(tmp_path, "on", repairs), accounting_mismatch=mismatch)
     read = tmp_path / "rs" / "review" / "read"
     read.mkdir(parents=True)
     packet = SimpleNamespace(read_root=str(read), indicators=(), sha256=lambda: "0" * 64)
@@ -169,3 +171,35 @@ def test_a_boundary_of_an_invocation_with_no_result_is_counted_once_by_the_next(
     assert len(calls) == 1
     assert calls[0].usage == _plus(ONE_CALL, ONE_CALL)
     assert _plus(*(m.usage for m in reviewed.usage if m.counted)) == totals
+
+
+def _past_the_bound() -> tuple[list[dict[str, Any]], dict[str, Any], tuple[MessageUsage, ...]]:
+    # Two calls' worth past one boundary: no reading explains it.
+    totals = _plus(*(m.usage for m in ONE_LINES), ONE_CALL, ONE_CALL)
+    return (
+        [boundary(988_451), COMPLETED],
+        _with_totals(VALID, totals, "completed"),
+        tuple(ONE_LINES),
+    )
+
+
+def test_under_halt_an_unreconciled_review_raises_its_figures_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(UnreconciledError) as caught:
+        _review(tmp_path, monkeypatch, [_past_the_bound()])
+    account = caught.value.account
+    assert account.attribution == f"reviewer:{account.session_id}"
+    assert account.seal_sha256 is not None and account.pre_tokens == (988_451,)
+    assert account.settling() == _plus(ONE_CALL, ONE_CALL)
+
+
+def test_under_record_an_unreconciled_review_keeps_its_verdict_and_carries_its_figures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reviewed = _review(tmp_path, monkeypatch, [_past_the_bound()], mismatch="record")
+    assert isinstance(reviewed, ReviewResult), reviewed
+    assert reviewed.verdict == "pass"
+    assert reviewed.unreconciled is not None
+    assert reviewed.unreconciled.settling() == _plus(ONE_CALL, ONE_CALL)
+    assert not any(m.compaction for m in reviewed.usage)

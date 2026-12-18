@@ -96,6 +96,7 @@ from physgate.orchestrator.exceptions import (
     InvocationError,
     OrchestratorError,
     RunStateError,
+    UnreconciledError,
     WorktreeMisplacedError,
 )
 from physgate.orchestrator.git import common_dir, named_from, object_format, verified_git_dir
@@ -148,7 +149,7 @@ from physgate.orchestrator.processes import (
     started_at,
     stop_tree,
 )
-from physgate.orchestrator.protocols import MessageUsage
+from physgate.orchestrator.protocols import MessageUsage, UnreconciledAccount
 from physgate.orchestrator.queue import DECISIONS_NAME
 from physgate.orchestrator.role_python import PROBE, require_same, session_bin
 from physgate.orchestrator.run_config import RunConfig, harness_root, os_layer_refusal
@@ -2760,7 +2761,21 @@ class ClaudeDispatcher:
         held_out_seen = scanned[0] or self.held_out_seen(stdout)
         sealed, tampered = captured.seal, captured.tampered
         result, answered = captured.result, captured.answered
-        usage = session_lines(captured)
+        # An account the binary's totals do not bear out is carried on the report, its lines as
+        # read, for the loop to halt on or record as the run says; a stream something else wrote
+        # is the forged tail's to say, above.
+        unreconciled: UnreconciledAccount | None = None
+        try:
+            usage = session_lines(captured)
+        except UnreconciledError as exc:
+            usage = exc.lines
+            unreconciled = exc.account.model_copy(
+                update={
+                    "session_id": session_id,
+                    "attribution": f"session:{session_id}",
+                    "seal_sha256": sealed.sha256,
+                }
+            )
         # An API error the stream names as the account's usage limit is that limit, its own cause.
         streamed = read_stream_file(stdout)
         end, usage_limit = session_end(
@@ -2879,6 +2894,7 @@ class ClaudeDispatcher:
             ),
             trajectory_seal=sealed,
             trajectory_tampered=tampered,
+            account_unreconciled=unreconciled,
             review_material_seen=seen,
             held_out_seen=held_out_seen,
             issued_spec_sha256=issued,
@@ -3167,6 +3183,7 @@ class ClaudeDispatcher:
         complete = True
         boundaries = 0
         uncounted: tuple[int | None, ...] = ()
+        unreconciled: UnreconciledAccount | None = None
         for each in read:
             captured = captured_from(each)
             usage = (*usage, *captured.usage)
@@ -3183,6 +3200,16 @@ class ClaudeDispatcher:
                         message_id=f"compaction-{boundaries + 1}",
                         pre_tokens=sizes,
                     )
+                except UnreconciledError as exc:
+                    # Arithmetic on a stream the runtime alone wrote: its own finding, not a
+                    # tampered stream's, read as the session's own end reads it.
+                    unreconciled = unreconciled or exc.account.model_copy(
+                        update={
+                            "session_id": session_id,
+                            "attribution": f"{kind}:{session_id}",
+                            "seal_sha256": captured.seal.sha256,
+                        }
+                    )
                 except AccountingError as exc:
                     why = f"{exc}: {exc.context}"
             boundaries += captured.compactions
@@ -3197,6 +3224,7 @@ class ClaudeDispatcher:
             complete=complete,
             seal=first.seal,
             tampered=tampered,
+            unreconciled=unreconciled,
             kind=kind,
             # Scanned as a session that ended under its orchestrator is: every stream it wrote.
             held_out_seen=(

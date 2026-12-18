@@ -97,6 +97,7 @@ from physgate.orchestrator.protocols import (
     SpecDefect,
     StatedAssumption,
     UnavailableCause,
+    UnreconciledAccount,
     Usage,
 )
 from physgate.orchestrator.repair import Finding
@@ -140,7 +141,10 @@ Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 #: owes it again and nothing changes, so the run halts on it rather than writing it for ever.
 #: ``waits_on_nothing`` is a run started under ``release_2`` that reached a wait with no item open
 #: to a person: whatever the wait rules did, nothing is left to wait for, so it halts naming what is
-#: held on what.
+#: held on what. ``account_unreconciled`` is a session's account that the binary's own totals do
+#: not bear out after every reading the account takes, in a run under ``accounting_mismatch:
+#: halt``: an arithmetic disagreement on a stream the runtime alone wrote, which a person may
+#: resolve at a terminal. A stream something else wrote is ``trajectory_tampered``, never this.
 IncidentCause = Literal[
     "cross_role_write",
     "merge_conflict",
@@ -151,6 +155,7 @@ IncidentCause = Literal[
     "managed_settings_changed",
     "run_branch_moved",
     "trajectory_tampered",
+    "account_unreconciled",
     "review_material_read",
     "held_out_read",
     "placeholder_refused",
@@ -710,11 +715,19 @@ class TokensUsed(_Event):
     #: A cut response the binary's per-model totals count: counted in the account's sums as
     #: they count it, and still listed as cut short. Left out of every other line.
     in_binary_totals: bool = Field(default=False, exclude_if=lambda v: not v)
+    #: The difference between the binary's totals and a session's counted lines where nothing
+    #: in the stream explains it, written when the account is recorded or resolved
+    #: (:class:`AccountRecorded`, :class:`AccountResolved`): counted, so the account equals the
+    #: totals, and listed apart. Left out of every other line.
+    unreconciled: bool = Field(default=False, exclude_if=lambda v: not v)
 
     @model_validator(mode="after")
     def _one_kind_of_line(self) -> TokensUsed:
         if self.compaction and self.abandoned:
             msg = "a compaction's call is no response of the stream, so none is cut short"
+            raise ValueError(msg)
+        if self.unreconciled and (self.compaction or self.abandoned):
+            msg = "an unreconciled difference is neither a compaction's call nor a cut response"
             raise ValueError(msg)
         if self.in_binary_totals and not self.abandoned:
             msg = "only a response cut short is marked as counted in the binary's totals"
@@ -1486,6 +1499,70 @@ class Incident(_Event):
     subtask_id: NonEmptyStr | None
     cause: IncidentCause
     detail: NonEmptyStr
+    #: For a lone ``account_unreconciled`` incident: the figures the check read, which a
+    #: person's resolution is bound to. Left out of every other line, so each keeps its bytes.
+    account: UnreconciledAccount | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @model_validator(mode="after")
+    def _figures_of_an_account(self) -> Incident:
+        if self.account is not None and self.cause != "account_unreconciled":
+            msg = "only an unreconciled account's incident carries its figures"
+            raise ValueError(msg)
+        return self
+
+
+class AccountRecorded(_Event):
+    """A session's account the binary's totals do not bear out, recorded, and the run goes on.
+
+    Written in a run under ``accounting_mismatch: record`` in place of an incident: the figures
+    the check read, the session, its attribution and its stream's seal, after the token line of
+    the difference (``unreconciled``), so the account still equals the binary's totals. Where the
+    totals are less than the lines in a class, no line settles it, and :attr:`settled` is false.
+    A review keeps its verdict; a role session's work is taken as any other.
+    """
+
+    kind: Literal["account_recorded"] = "account_recorded"
+    subtask_id: NonEmptyStr | None
+    account: UnreconciledAccount
+    #: Whether the difference was written as its own token line.
+    settled: bool
+
+    @model_validator(mode="after")
+    def _named(self) -> AccountRecorded:
+        if self.account.session_id is None or self.account.attribution is None:
+            msg = "a recorded account names its session and its attribution"
+            raise ValueError(msg)
+        if self.settled != (self.account.settling() is not None):
+            msg = "an account is settled by a line exactly where its totals exceed its lines"
+            raise ValueError(msg)
+        return self
+
+
+class AccountResolved(_Event):
+    """A person's resolution of a lone ``account_unreconciled`` halt, at a terminal.
+
+    Bound to the incident's figures, its session and its stream's seal: the replay refuses one
+    whose figures are not the incident's. The difference is written as its own token line
+    (``unreconciled``) just before this line, so the account equals the binary's totals again,
+    and the resume accepts the run. A run that used it still counts: this line holds everything
+    a result file needs to disclose it.
+    """
+
+    kind: Literal["account_resolved"] = "account_resolved"
+    subtask_id: NonEmptyStr | None
+    by: NonEmptyStr
+    reason: NonEmptyStr
+    account: UnreconciledAccount
+
+    @model_validator(mode="after")
+    def _settled(self) -> AccountResolved:
+        if self.by == RULE:
+            msg = f"a person resolves an unreconciled account; {RULE!r} is the rule's"
+            raise ValueError(msg)
+        if self.account.session_id is None or self.account.settling() is None:
+            msg = "a resolution names the session and a difference one line settles"
+            raise ValueError(msg)
+        return self
 
 
 #: Who resolves an incident by the owner's rule rather than by a person: never a person's name.
@@ -2572,6 +2649,8 @@ Event = Annotated[
     | FindingsRecorded
     | Incident
     | IncidentResolved
+    | AccountRecorded
+    | AccountResolved
     | Resumed
     | Decomposed
     | DecompositionRetried

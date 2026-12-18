@@ -29,6 +29,7 @@ from physgate.orchestrator.protocols import (
     IssuedState,
     MergedInterface,
     MessageUsage,
+    UnreconciledAccount,
 )
 from physgate.orchestrator.run_config import RunBounds
 from physgate.orchestrator.trajectory import Seal
@@ -112,6 +113,11 @@ class SessionReport(_Frozen):
     trajectory_seal: Seal | None = None
     #: Why the stream is not one the runtime alone wrote (a forged tail), if it is not.
     trajectory_tampered: NonEmptyStr | None = None
+    #: The figures of the session's account where the binary's totals do not bear it out, with
+    #: the session, its attribution and its stream's seal: the run's ``accounting_mismatch``
+    #: says whether that halts it or is recorded. ``usage`` is then the lines as read, each cut
+    #: response no settling marked kept apart.
+    account_unreconciled: UnreconciledAccount | None = None
     #: The digest of the policy limits the invocation received, if it received any.
     policy_limits_sha256: NonEmptyStr | None = None
     #: The served catalog and feature flags the session's own debug log showed, on a pin whose
@@ -203,6 +209,9 @@ class Leftover(_Frozen):
     #: Why the stream is not the runtime's alone (a tail, or an account the result
     #: does not bear out), if it is not. Then its usage ends at the runtime's result.
     tampered: NonEmptyStr | None = None
+    #: The figures of its account where the binary's totals do not bear it out, read as its
+    #: session's end reads them: halted on or recorded as the run's ``accounting_mismatch`` says.
+    unreconciled: UnreconciledAccount | None = None
     #: Whose session it was: a role's, or a reviewer's, which its tokens are put to.
     kind: SessionKind = "session"
     #: A held-out task's canary found in its stream, if one was, as at a normal session
