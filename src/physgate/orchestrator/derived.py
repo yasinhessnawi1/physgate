@@ -62,7 +62,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 from pydantic import (
     BaseModel,
@@ -90,8 +90,10 @@ DERIVED_FILE = "derived.json"
 MAX_DERIVED_BYTES = 64_000
 #: The largest committed source that is regenerated from.
 MAX_SOURCE_BYTES = 10_000_000
-#: The most seconds one regeneration may be given.
+#: The most seconds one regeneration may be given where the run names none
+#: (``limits.regeneration_timeout_s``); a run may name up to :data:`MAX_NAMED_TIMEOUT_S`.
 MAX_TIMEOUT_S = 600
+MAX_NAMED_TIMEOUT_S = 1_800
 #: The most sets one change check makes again. A module is one board, or a board and a few
 #: daughter boards; eight sets is a module with room to spare, and past it the change is
 #: refused, never checked in part.
@@ -131,6 +133,34 @@ Runner = Callable[
 ]
 
 
+class Regeneration(NamedTuple):
+    """The run's bounds on making exports again (its ``limits``); ``None``, the code's own."""
+
+    #: The most seconds one regeneration is given, whatever its recipe names.
+    timeout_s: int | None = None
+    #: The seconds all of one change check's regenerations share.
+    total_s: float | None = None
+    #: The most sets one change check makes again.
+    sets: int | None = None
+
+    def resolved(self) -> tuple[int, float, int]:
+        """The bounds, each the code's own where the run names none."""
+        return (
+            MAX_TIMEOUT_S if self.timeout_s is None else self.timeout_s,
+            TOTAL_DEADLINE_S if self.total_s is None else self.total_s,
+            MAX_SETS_PER_CHECK if self.sets is None else self.sets,
+        )
+
+
+class _Given(NamedTuple):
+    """What one change check's regenerations are given: its deadline, bounds and scale."""
+
+    deadline: float
+    timeout_s: int
+    total_s: float
+    scale: int
+
+
 class DerivedError(RuntimeError):
     """The record of how exports are made again is refused."""
 
@@ -143,7 +173,7 @@ class Derivation(BaseModel):
     source: Suffix
     products: tuple[Suffix, ...] = Field(min_length=1, max_length=8)
     argv: tuple[Words, ...] = Field(min_length=1, max_length=32)
-    timeout_s: int = Field(ge=1, le=MAX_TIMEOUT_S)
+    timeout_s: int = Field(ge=1, le=MAX_NAMED_TIMEOUT_S)
     refusals: dict[Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,2}$")], Words] = Field(
         default_factory=dict, max_length=16
     )
@@ -317,8 +347,12 @@ def held_exports(  # noqa: PLR0913 - the change and the two ways to act on it
     environment: Callable[[], ToolEnvironment | None],
     runner: Runner,
     git_dir: GitDir | None = None,
+    bounds: Regeneration = Regeneration(),  # noqa: B008 - an immutable tuple of the code's values
+    export_scale: int = 1,
 ) -> HeldExports:
     """Why the exports ``commit`` holds in ``module_dir`` are not what their sources produce.
+
+    ``bounds`` and ``export_scale`` are the run's (``limits``): the code's where it names none.
 
     No refusal when every set the change from ``base`` touches regenerates to the committed
     bytes, or when it touches none; the result counts the sets made again and found equal. A
@@ -329,13 +363,14 @@ def held_exports(  # noqa: PLR0913 - the change and the two ways to act on it
     environment, and only from it.
     """
     module = PurePosixPath(module_dir)
-    picked = _picked(repo, base, commit, module, environment, git_dir)
+    timeout_s, total_s, most = bounds.resolved()
+    picked = _picked(repo, base, commit, module, environment, git_dir, most=most)
     if isinstance(picked, ExportRefusal):
         return HeldExports(refusal=picked)
-    deadline = time.monotonic() + TOTAL_DEADLINE_S
+    given = _Given(time.monotonic() + total_s, timeout_s, total_s, export_scale)
     for done, (found, held) in enumerate(picked):
         try:
-            refusal = _regenerated(repo, commit, module, found, held, runner, git_dir, deadline)
+            refusal = _regenerated(repo, commit, module, found, held, runner, git_dir, given)
         except _UNMADE as exc:
             refusal = _unmade(found.sources[0], exc)
         if refusal is not None:
@@ -350,6 +385,8 @@ def _picked(  # noqa: PLR0911 - each refusal is its own return
     module: PurePosixPath,
     environment: Callable[[], ToolEnvironment | None],
     git_dir: GitDir | None,
+    *,
+    most: int = MAX_SETS_PER_CHECK,
 ) -> ExportRefusal | list[tuple[_Set, ToolEnvironment]]:
     """The sets the change touches, each with the held environment, or why none may be made.
 
@@ -408,13 +445,13 @@ def _picked(  # noqa: PLR0911 - each refusal is its own return
     sets = _sets(_listed(repo, commit, module, git_dir), module, recipes)
     # A set whose every file was removed is gone from the commit: nothing is left to hold.
     chosen = [sets[key] for key in sorted(keys) if key in sets]
-    if len(chosen) > MAX_SETS_PER_CHECK:
+    if len(chosen) > most:
         return ExportRefusal(
             reason=(
                 f"the change touches {len(chosen)} sources with exports, and one change check "
-                f"makes at most {MAX_SETS_PER_CHECK} sets again; commit fewer at a time"
+                f"makes at most {most} sets again; commit fewer at a time"
             ),
-            subject=(chosen[MAX_SETS_PER_CHECK].sources or chosen[MAX_SETS_PER_CHECK].products)[0],
+            subject=(chosen[most].sources or chosen[most].products)[0],
         )
     for found in chosen:
         refusal = _paired(found, exports_dir)
@@ -511,7 +548,7 @@ def _regenerated(  # noqa: PLR0913 - the one call's parts
     recorded: ToolEnvironment,
     runner: Runner,
     git_dir: GitDir | None,
-    deadline: float,
+    given: _Given,
 ) -> ExportRefusal | None:
     """Make one set again from its committed source, in a folder made for it, and compare."""
     source = found.sources[0]
@@ -536,9 +573,7 @@ def _regenerated(  # noqa: PLR0913 - the one call's parts
         target = placed / PurePosixPath(source).relative_to(module)
         target.parent.mkdir(parents=True)
         target.write_bytes(git_blob(repo, spec, git_dir=git_dir))
-        return _run_and_compare(
-            repo, commit, found, recorded, runner, git_dir, work, target, deadline
-        )
+        return _run_and_compare(repo, commit, found, recorded, runner, git_dir, work, target, given)
     finally:
         _remove(work)
 
@@ -552,9 +587,11 @@ def _run_and_compare(  # noqa: PLR0911, PLR0913 - each refusal is its own return
     git_dir: GitDir | None,
     work: Path,
     target: Path,
-    deadline: float,
+    bounded: _Given,
 ) -> ExportRefusal | None:
     source, derivation, placed = found.sources[0], found.recipe.derivation, work / "module"
+    # The recipe's own timeout, never past the run's bound on one regeneration.
+    timeout_s = min(derivation.timeout_s, bounded.timeout_s)
     # The two directories this check made, as they are before the command runs: what is read
     # after it is read beneath these very ones, or not at all.
     made_here = [(info.st_dev, info.st_ino) for info in (os.lstat(work), os.lstat(placed))]
@@ -572,10 +609,10 @@ def _run_and_compare(  # noqa: PLR0911, PLR0913 - each refusal is its own return
         "name": found.stem,
     }
     argv = _argv(derivation.argv, places)
-    left = deadline - time.monotonic()
-    given = min(float(derivation.timeout_s), left)
+    left = bounded.deadline - time.monotonic()
+    given = min(float(timeout_s), left)
     if given <= 0:
-        return _out_of_time(source)
+        return _out_of_time(source, bounded.total_s)
     try:
         # What the command said is never read here: only how it ended.
         code, _ = runner(argv, work, env, given, recorded.roots)
@@ -583,12 +620,12 @@ def _run_and_compare(  # noqa: PLR0911, PLR0913 - each refusal is its own return
         return ExportRefusal(
             reason=f"the exports of {source} cannot be made again here: {exc}", subject=source
         )
-    if code is None and given < derivation.timeout_s:
-        return _out_of_time(source)
+    if code is None and given < timeout_s:
+        return _out_of_time(source, bounded.total_s)
     if code is None:
         return ExportRefusal(
             reason=(
-                f"making the exports of {source} again timed out after {derivation.timeout_s} s; "
+                f"making the exports of {source} again timed out after {timeout_s} s; "
                 "the exports are refused"
             ),
             subject=source,
@@ -603,7 +640,7 @@ def _run_and_compare(  # noqa: PLR0911, PLR0913 - each refusal is its own return
             exit_code=code,
         )
     for path in found.products:
-        refusal = _same(repo, commit, path, work, git_dir, source, made_here)
+        refusal = _same(repo, commit, path, work, git_dir, source, made_here, bounded.scale)
         if refusal is not None:
             return refusal
     return None
@@ -637,10 +674,11 @@ def last_line(said: str) -> str:
     return lines[-1] if len(lines[-1]) <= MAX_SAID else lines[-1][: MAX_SAID - 1] + "…"
 
 
-def _out_of_time(source: str) -> ExportRefusal:
+def _out_of_time(source: str, total_s: float | None = None) -> ExportRefusal:
+    total_s = TOTAL_DEADLINE_S if total_s is None else total_s
     return ExportRefusal(
         reason=(
-            f"the change check's deadline of {TOTAL_DEADLINE_S:g} s for making exports again ran "
+            f"the change check's deadline of {total_s:g} s for making exports again ran "
             f"out at {source}; the exports are refused: commit fewer sources at a time"
         ),
         subject=source,
@@ -655,6 +693,7 @@ def _same(  # noqa: PLR0913 - the committed file, the made one and where they co
     git_dir: GitDir | None,
     source: str,
     made_here: Sequence[tuple[int, int]],
+    scale: int = 1,
 ) -> ExportRefusal | None:
     """Why the committed ``path`` is not the file made again in ``work``, if it is not.
 
@@ -665,7 +704,7 @@ def _same(  # noqa: PLR0913 - the committed file, the made one and where they co
     and nothing outside its folder is read for it, whatever it named. Anything that is not one
     regular file of one name there was not written; one over the cap is over it.
     """
-    cap = cap_of(path)
+    cap = cap_of(path, scale)
     names = ("module", EXPORTS_DIR, PurePosixPath(path).name)
     try:
         made = read_beneath(work, names, limit=cap, identity=made_here)

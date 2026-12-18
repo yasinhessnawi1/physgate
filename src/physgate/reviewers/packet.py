@@ -157,6 +157,7 @@ from physgate.orchestrator.protocols import (
     estimated_tokens,
 )
 from physgate.orchestrator.repair import quoted
+from physgate.orchestrator.run_config import MAX_SCALE
 from physgate.orchestrator.trajectory import Seal, read_sealed
 from physgate.oslayer.harness_temp import harness_temp_dir
 from physgate.reviewers.exceptions import ReviewError
@@ -1317,7 +1318,8 @@ def _export_side(repo: GitDir, path: str, blob: str, admitted: Admitted) -> str 
     digest = _digest(body)
     told = summary(path, body)
     free = free_text(path, body)
-    if (path, digest) not in admitted or len(body) > MAX_EXPORT_BYTES or told is None:
+    # The change check admitted it within the run's own caps, at most the largest scale's.
+    if (path, digest) not in admitted or len(body) > MAX_EXPORT_BYTES * MAX_SCALE or told is None:
         return None
     if free is None or not free.summarised:
         return None

@@ -1415,6 +1415,7 @@ def _drive_run(
                 environment=dispatcher.held_tool_environment,
                 withheld=dispatcher.regeneration_withheld,
                 assumptions=config.assumptions == "on",
+                limits=config.limits,
             ),
             merger=GitMerger(run, removal_timeout_s=REMOVAL_TIMEOUT_S),
             graph=keeper,

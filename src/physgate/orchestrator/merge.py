@@ -307,8 +307,12 @@ def write_scope_violations(
     declares: bool = False,
     disputes: bool = False,
     git_dir: GitDir | None = None,
+    export_scale: int = 1,
 ) -> list[str]:
     """Every change from ``base`` to ``commit`` outside the attempt's own scope.
+
+    ``export_scale`` is the run's ``limits.export_scale``: each export cap, the module's total
+    and its file count times it, one where the run names none.
 
     In scope: regular files and executables under ``module_dir``, regular files that
     are node proposals, for an attempt of the role that owns completion
@@ -394,7 +398,9 @@ def write_scope_violations(
         rest = len(built) - MAX_ARTEFACTS_NAMED
         found.append(f"{module_dir} ({rest} more built files, not named)")
     if exported:
-        found += _export_bytes_problems(repo, commit, exported, exports_dir, git_dir)
+        found += _export_bytes_problems(
+            repo, commit, exported, exports_dir, git_dir, scale=export_scale
+        )
     return found
 
 
@@ -430,8 +436,14 @@ def _misplaced_export(path: PurePosixPath, exports_dir: PurePosixPath) -> str | 
     return None
 
 
-def _export_bytes_problems(
-    repo: Path, commit: str, paths: list[str], exports_dir: PurePosixPath, git_dir: GitDir | None
+def _export_bytes_problems(  # noqa: PLR0913 - the commit's exports and the run's scale
+    repo: Path,
+    commit: str,
+    paths: list[str],
+    exports_dir: PurePosixPath,
+    git_dir: GitDir | None,
+    *,
+    scale: int = 1,
 ) -> list[str]:
     """Each export of ``paths`` too big or not its kind; then the module's total, if over.
 
@@ -439,26 +451,26 @@ def _export_bytes_problems(
     is refused for that alone, before any of its files is read.
     """
     count, total = _module_exports(repo, commit, exports_dir, git_dir)
-    if count > MAX_MODULE_EXPORTS:
+    if count > MAX_MODULE_EXPORTS * scale:
         return [
             f"{exports_dir}/ (the module's exports folder holds {count} files, over "
-            f"{MAX_MODULE_EXPORTS})"
+            f"{MAX_MODULE_EXPORTS * scale})"
         ]
     found = []
     for path in paths:
-        problem, _ = _export_read(repo, f"{commit}:{path}", path, git_dir)
+        problem, _ = _export_read(repo, f"{commit}:{path}", path, git_dir, scale=scale)
         if problem is not None:
             found.append(f"{path} ({problem})")
-    if total > MAX_MODULE_EXPORT_BYTES:
+    if total > MAX_MODULE_EXPORT_BYTES * scale:
         found.append(
             f"{exports_dir}/ (the module's exports hold {total} bytes, over "
-            f"{MAX_MODULE_EXPORT_BYTES})"
+            f"{MAX_MODULE_EXPORT_BYTES * scale})"
         )
     return found
 
 
 def _export_read(
-    repo: Path, spec: str, path: str, git_dir: GitDir | None
+    repo: Path, spec: str, path: str, git_dir: GitDir | None, *, scale: int = 1
 ) -> tuple[str | None, bytes]:
     """Why the export ``spec`` names may not stand, or ``None``; and the bytes read.
 
@@ -466,7 +478,7 @@ def _export_read(
     the bytes are read as git holds them, never decoded.
     """
     size = int(git(repo, "cat-file", "-s", spec, objects_only=True, git_dir=git_dir))
-    cap = cap_of(path)
+    cap = cap_of(path, scale)
     if size > cap:
         return export_too_big(cap), b""
     body = git_blob(repo, spec, git_dir=git_dir)
@@ -505,6 +517,7 @@ def admitted_exports(
     module_dir: str,
     *,
     git_dir: GitDir | None = None,
+    export_scale: int = 1,
 ) -> tuple[AdmittedExport, ...]:
     """Each side of each export change from ``base`` to ``commit`` the commit-time rule admits.
 
@@ -526,7 +539,7 @@ def admitted_exports(
     """
     exports_dir = _module_path(module_dir) / EXPORTS_DIR
     count, total = _module_exports(repo, commit, exports_dir, git_dir)
-    if count > MAX_MODULE_EXPORTS or total > MAX_MODULE_EXPORT_BYTES:
+    if count > MAX_MODULE_EXPORTS * export_scale or total > MAX_MODULE_EXPORT_BYTES * export_scale:
         return ()
     found: set[tuple[str, str]] = set()
     for change in changes_between(repo, base, commit, git_dir=git_dir):
@@ -537,7 +550,9 @@ def admitted_exports(
         for side, mode in ((base, change.old_mode), (commit, change.new_mode)):
             if mode not in (_REGULAR, "100755"):
                 continue
-            problem, body = _export_read(repo, f"{side}:{change.path}", change.path, git_dir)
+            problem, body = _export_read(
+                repo, f"{side}:{change.path}", change.path, git_dir, scale=export_scale
+            )
             told = free_text(change.path, body)
             if problem is None and told is not None and told.summarised:
                 found.add((change.path, hashlib.sha256(body).hexdigest()))

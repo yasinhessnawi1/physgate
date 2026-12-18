@@ -82,7 +82,7 @@ from physgate.orchestrator.declaration import (
     DeclarationError,
     parse,
 )
-from physgate.orchestrator.derived import ExportRefusal, Runner, held_exports
+from physgate.orchestrator.derived import ExportRefusal, Regeneration, Runner, held_exports
 from physgate.orchestrator.dispatch import place_apart
 from physgate.orchestrator.dispute import DISPUTES_DIR, Dispute, DisputeError, disputer_problem
 from physgate.orchestrator.events import SessionEnded, read_events
@@ -106,6 +106,7 @@ from physgate.orchestrator.git import (
 )
 from physgate.orchestrator.merge import RunGit, admitted_exports, write_scope_violations
 from physgate.orchestrator.ports import ChangeCheck
+from physgate.orchestrator.run_config import RunLimits
 from physgate.oslayer.regeneration import default_runner
 from physgate.reviewers.packet import (
     LINE_MAX_BYTES,
@@ -666,10 +667,13 @@ class GitChangeChecker:
         regenerate: Runner | None = None,
         withheld: Callable[[], Sequence[str]] | None = None,
         assumptions: bool = False,
+        limits: RunLimits | None = None,
     ) -> None:
         """Check attempts of ``run`` against the canonical store at ``store_root``.
 
         ``assumptions`` is whether the run admits assumptions (:func:`read_proposals`).
+        ``limits`` are the run's own (the export caps' scale, the regeneration bounds, and what a
+        line longer than a review packet's part does), the code's where it names none.
 
         ``environment`` holds the run's tool environment to its record and gives it (the
         dispatcher's, which holds it before every session), and ``regenerate`` runs the command
@@ -684,6 +688,7 @@ class GitChangeChecker:
         self._environment = environment or (lambda: None)
         self._regenerate = regenerate or default_runner(withheld=withheld)
         self._assumptions = assumptions
+        self._limits = limits or RunLimits()
 
     def check(
         self,
@@ -721,6 +726,7 @@ class GitChangeChecker:
             declares=declares,
             disputes=disputes,
             git_dir=pinned,
+            export_scale=self._limits.export_scale,
         )
         scratch = self._run.run_dir / "scratch" / f"{subtask_id}-{attempt_commit[:12]}"
         if outside:
@@ -738,6 +744,8 @@ class GitChangeChecker:
             environment=self._environment,
             runner=self._regenerate,
             git_dir=pinned,
+            bounds=self._regeneration(),
+            export_scale=self._limits.export_scale,
         )
         if held.refusal is not None:
             if held.refusal.exit_code is not None:
@@ -754,6 +762,21 @@ class GitChangeChecker:
         )
         # Whatever is decided past the exports, the check says how many sets it made again.
         return found.model_copy(update={"exports_regenerated": held.regenerated})
+
+    def _regeneration(self) -> Regeneration:
+        """The run's bounds on making exports again: each named only where the run names one."""
+        named, today = self._limits, RunLimits()
+        return Regeneration(
+            timeout_s=named.regeneration_timeout_s
+            if named.regeneration_timeout_s != today.regeneration_timeout_s
+            else None,
+            total_s=float(named.regeneration_total_s)
+            if named.regeneration_total_s != today.regeneration_total_s
+            else None,
+            sets=named.regeneration_sets
+            if named.regeneration_sets != today.regeneration_sets
+            else None,
+        )
 
     def _past_exports(  # noqa: PLR0913 - the attempt and where the check stands
         self,
@@ -773,7 +796,14 @@ class GitChangeChecker:
         declares = declares_completion(role)
         disputes = disputer_problem(role) is None
         # What the review may show of the attempt's exports by line, by the rule just passed.
-        exported = admitted_exports(repo, base, attempt_commit, module_dir, git_dir=pinned)
+        exported = admitted_exports(
+            repo,
+            base,
+            attempt_commit,
+            module_dir,
+            git_dir=pinned,
+            export_scale=self._limits.export_scale,
+        )
         try:
             declared = self._declaration(attempt_commit, subtask_id, pinned) if declares else None
         except DeclarationError as exc:
